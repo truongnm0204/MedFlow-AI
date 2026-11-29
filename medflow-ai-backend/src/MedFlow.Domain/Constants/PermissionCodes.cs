@@ -22,6 +22,7 @@ public static class PermissionCodes
     public const string PaymentCollect = "PAYMENT_COLLECT";
     public const string PatientIdentityVerify = "PATIENT_IDENTITY_VERIFY";
     public const string QueueEnroll = "QUEUE_ENROLL";
+    public const string DiagnosticReroute = "DIAGNOSTIC_REROUTE";
 
     // #872 / #876 — financial exception handling and administrative check-out.
     public const string PaymentExceptionResolve = "PAYMENT_EXCEPTION_RESOLVE";

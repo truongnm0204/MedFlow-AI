@@ -5,11 +5,13 @@ import {
   confirmDiagnosticOrdersBatch,
   fetchDiagnosticOrderReviewDetail,
   fetchDiagnosticOrdersForReview,
+  reassignDiagnosticOrderApi,
 } from '../api/diagnostic.api';
 import type {
   ConfirmDiagnosticOrderRequest,
   ConfirmDiagnosticOrdersBatchRequest,
   GetDiagnosticOrdersForReviewParams,
+  ReassignDiagnosticOrderRequest,
 } from '../types/diagnostic-order-review.types';
 
 export function useDiagnosticOrdersForReview(
@@ -60,6 +62,26 @@ export function useConfirmDiagnosticOrdersBatch() {
       confirmDiagnosticOrdersBatch(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'orders', 'review'] });
+      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'dashboard'] });
+    },
+  });
+}
+
+export function useReassignDiagnosticOrder() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      idOrCode,
+      payload,
+    }: {
+      idOrCode: string;
+      payload: ReassignDiagnosticOrderRequest;
+    }) => reassignDiagnosticOrderApi(idOrCode, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'orders', 'review'] });
+      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'assignment-slip'] });
+      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'worklist'] });
       void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'dashboard'] });
     },
   });

@@ -113,3 +113,18 @@ export type ConfirmDiagnosticOrderFormValues = z.infer<typeof confirmDiagnosticO
 export type ConfirmDiagnosticOrdersBatchFormValues = z.infer<
   typeof confirmDiagnosticOrdersBatchSchema
 >;
+
+export const reassignDiagnosticOrderSchema = z.object({
+  targetServicePointId: z
+    .number()
+    .int()
+    .min(1, 'Vui lòng chọn điểm phục vụ đích để điều phối lại phiếu chỉ định.'),
+  targetRoomId: z.number().int().min(1).nullable().optional(),
+  reason: z
+    .string()
+    .trim()
+    .min(1, 'Vui lòng nhập lý do điều phối lại phiếu chỉ định cận lâm sàng.')
+    .max(500, 'Lý do điều phối lại không được vượt quá 500 ký tự.'),
+});
+
+export type ReassignDiagnosticOrderFormValues = z.infer<typeof reassignDiagnosticOrderSchema>;

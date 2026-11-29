@@ -11,6 +11,7 @@ import {
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { DiagnosticAssignmentPatientView } from '@/features/diagnostic/components/diagnostic-assignment-patient-view';
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
@@ -320,6 +321,8 @@ export function VisitPaymentPage() {
           ) : charges ? (
             <div className="space-y-4">
               {mutationError ? <Alert tone="error">{getErrorMessage(mutationError)}</Alert> : null}
+
+              <DiagnosticAssignmentPatientView visitIdOrCode={visitIdOrCode} />
 
               {charges.readyForReturnAt &&
               !charges.isPresentToday &&
