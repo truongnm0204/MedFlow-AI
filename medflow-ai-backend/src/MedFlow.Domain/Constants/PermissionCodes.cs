@@ -23,6 +23,9 @@ public static class PermissionCodes
     public const string PatientIdentityVerify = "PATIENT_IDENTITY_VERIFY";
     public const string QueueEnroll = "QUEUE_ENROLL";
 
+    // WQ-G3 #868: chọn lô thuốc lệch ưu tiên FEFO (bắt buộc kèm lý do + audit).
+    public const string PharmacyFefoOverride = "PHARMACY_FEFO_OVERRIDE";
+
     // Clinical Session Recovery authority (PR #859 / F01 Option B) — catalog-only, never blanket-granted.
     public const string ClinicalSessionRecoveryGrant = "CLINICAL_SESSION_RECOVERY_GRANT";
     public const string ClinicalSessionRecover = "CLINICAL_SESSION_RECOVER";

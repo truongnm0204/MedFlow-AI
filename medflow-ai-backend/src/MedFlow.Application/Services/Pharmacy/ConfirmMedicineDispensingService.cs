@@ -27,17 +27,20 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
     private readonly TimeProvider _timeProvider;
     private readonly IVisitChargeSettlementReader _settlementReader;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
+    private readonly IStockReservationService _reservations;
 
     public ConfirmMedicineDispensingService(
         IApplicationDbContext dbContext,
         TimeProvider? timeProvider = null,
         IVisitChargeSettlementReader? settlementReader = null,
-        IRealtimeNotificationPublisher? realtimePublisher = null)
+        IRealtimeNotificationPublisher? realtimePublisher = null,
+        IStockReservationService? reservationService = null)
     {
         _db = dbContext;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _settlementReader = settlementReader ?? new VisitChargeSettlementReader(dbContext, _timeProvider);
         _realtimePublisher = realtimePublisher ?? NullRealtimeNotificationPublisher.Instance;
+        _reservations = reservationService ?? new StockReservationService(dbContext, _settlementReader);
     }
 
     public async Task<DispenseConfirmContextDto> GetDispenseContextAsync(
@@ -821,6 +824,13 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                 }
 
                 prescription.Status = "DISPENSED";
+
+                // Kết thúc giữ thuốc: ACTIVE → CONSUMED trong cùng transaction trừ tồn kho thật.
+                await _reservations.ConsumeForDispenseAsync(
+                    prescription.Id,
+                    nowUtc,
+                    actorUserId,
+                    ct);
 
                 // PH-02: Atomically close open PHARMACY queue entry inside the exact same transaction as stock deduction.
                 // If FEFO batch validation threw above, we never reach here and the queue entry remains open.

@@ -22,6 +22,8 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
     private const string AuditPrepareAction = "PRESCRIPTION_PREPARED";
     private const string AuditPrepareViewReason = "Xem thông tin đơn thuốc để soạn theo FEFO (UC45)";
     private const string AuditPrepareReason = "Soạn thuốc theo đơn và chọn lô FEFO hoàn tất (UC45)";
+    private const int MinOverrideReasonLength = 5;
+    private const int MaxOverrideReasonLength = 500;
 
     private static readonly GppCheckItemDto[] StandardGppChecks =
     [
@@ -49,13 +51,16 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly IStockReservationService _reservations;
 
     public PrepareMedicinesService(
         IApplicationDbContext dbContext,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IStockReservationService? reservationService = null)
     {
         _db = dbContext;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _reservations = reservationService ?? new StockReservationService(dbContext);
     }
 
     public async Task<PreparePrescriptionContextDto> GetPreparationContextAsync(
@@ -70,6 +75,7 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
         var nowLocal = HospitalClock.GetNow(_timeProvider);
         var todayDateOnly = HospitalClock.GetToday(_timeProvider);
         var staffContext = await ValidatePharmacyStaffAccessAsync(actorUserId, nowUtc, ct);
+        var canOverrideFefo = await _reservations.HasFefoOverridePermissionAsync(actorUserId, ct);
 
         var prescription = await ResolveScopedPrescriptionAsync(idOrCode, staffContext.HospitalId, ct);
 
@@ -191,7 +197,7 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             .Where(b => b.MedicineId.HasValue &&
                         medicineIds.Contains(b.MedicineId.Value) &&
                         b.IsBlocked != true &&
-                        b.ExpiryDate > todayDateOnly)
+                        b.ExpiryDate >= todayDateOnly)
             .OrderBy(b => b.ExpiryDate)
             .ThenBy(b => b.Id)
             .ToListAsync(ct);
@@ -199,6 +205,14 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
         var batchesByMedicineId = allBatches
             .GroupBy(b => b.MedicineId!.Value)
             .ToDictionary(g => g.Key, g => g.ToList());
+
+        // Available = QuantityOnHand - reservation ACTIVE còn hạn / đã thanh toán của đơn KHÁC.
+        // Reservation của chính đơn này bị loại trừ để màn hình soạn lại không tự báo thiếu tồn.
+        var reservedByBatch = await _reservations.GetReservedQuantitiesByBatchAsync(
+            allBatches.Select(b => b.Id).ToList(),
+            nowUtc,
+            prescription.Id,
+            ct);
 
         var itemDtos = new List<PrepareMedicineItemDto>(rawItems.Count);
         for (var i = 0; i < rawItems.Count; i++)
@@ -210,14 +224,15 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             batchesByMedicineId.TryGetValue(med.Id, out var candidateBatches);
             candidateBatches ??= new List<MedicineBatch>();
 
-            // Determine FEFO recommended batch: earliest non-expired, non-blocked batch with stock > 0
-            var fefoBatch = candidateBatches.FirstOrDefault(b => (b.QuantityOnHand ?? 0) > 0);
+            // Determine FEFO recommended batch: earliest non-expired, non-blocked batch with available stock > 0
+            var fefoBatch = candidateBatches.FirstOrDefault(b =>
+                Math.Max(0m, (b.QuantityOnHand ?? 0m) - reservedByBatch.GetValueOrDefault(b.Id)) > 0m);
 
             var batchOptions = candidateBatches.Select(b => new MedicineBatchOptionDto(
                 BatchId: b.Id,
                 BatchCode: b.BatchNumber ?? $"LO-{b.Id}",
                 ExpiryDate: b.ExpiryDate?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "N/A",
-                AvailableStock: b.QuantityOnHand ?? 0,
+                AvailableStock: Math.Max(0m, (b.QuantityOnHand ?? 0m) - reservedByBatch.GetValueOrDefault(b.Id)),
                 ShelfLocation: "Chưa cập nhật",
                 IsFefoRecommended: fefoBatch != null && b.Id == fefoBatch.Id
             )).ToList();
@@ -305,7 +320,9 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             DispenseId: existingDispense?.Id,
             IssuedAt: prescription.IssuedAt,
             Items: itemDtos,
-            GppChecks: gppChecks);
+            GppChecks: gppChecks,
+            CanOverrideFefo: canOverrideFefo,
+            ReservationHoldMinutes: StockReservationPolicy.HoldMinutes);
 
         // Audit Log for view
         _db.AuditLogs.Add(new AuditLog
@@ -350,6 +367,7 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
         var nowLocal = HospitalClock.GetNow(_timeProvider);
         var todayDateOnly = HospitalClock.GetToday(_timeProvider);
         var staffContext = await ValidatePharmacyStaffAccessAsync(actorUserId, nowUtc, ct);
+        var canOverrideFefo = await _reservations.HasFefoOverridePermissionAsync(actorUserId, ct);
 
         var preCheckPrescription = await ResolveScopedPrescriptionAsync(idOrCode, staffContext.HospitalId, ct);
         var visitId = preCheckPrescription.VisitId
@@ -431,11 +449,21 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             .Where(b => b.MedicineId.HasValue && medicineIds.Contains(b.MedicineId.Value))
             .ToListAsync(ct);
 
+        // Tồn khả dụng = QuantityOnHand - reservation ACTIVE còn hạn/đã thanh toán của đơn KHÁC.
+        // Đơn này giữ khóa prescription + toàn bộ batch FOR UPDATE nên hai lượt soạn đồng thời
+        // trên cùng lô bị tuần tự hóa, không thể cùng vượt tồn.
+        var reservedByBatch = await _reservations.GetReservedQuantitiesByBatchAsync(
+            candidateBatchIds,
+            nowUtc,
+            prescription.Id,
+            ct);
+
         // Validate batches and per-batch aggregated stocks
         // BR-BF03-03: no partial preparation — request.ShortageReason is kept only for contract
         // backward-compatibility and is deliberately ignored (it can never relax quantity checks or be persisted).
         var preparedItemsData = new List<(PrescriptionItem Item, Medicine Medicine, MedicineBatch Batch, decimal PickedQty)>();
         var totalPickedByBatchId = new Dictionary<long, decimal>();
+        var fefoOverrides = new List<object>();
 
         foreach (var reqItem in request.Items)
         {
@@ -471,17 +499,74 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
                 throw new ConflictException($"Lô thuốc {batch.BatchNumber} của thuốc {med.Name} đang bị tạm khóa.");
             }
 
-            if (batch.ExpiryDate.HasValue && batch.ExpiryDate.Value <= todayDateOnly)
+            if (batch.ExpiryDate.HasValue && batch.ExpiryDate.Value < todayDateOnly)
             {
                 throw new ConflictException($"Lô thuốc {batch.BatchNumber} của thuốc {med.Name} đã hết hạn sử dụng ({batch.ExpiryDate.Value:dd/MM/yyyy}).");
             }
 
             totalPickedByBatchId.TryGetValue(batch.Id, out var priorPickedForBatch);
             var cumulativeForBatch = priorPickedForBatch + reqItem.PickedQuantity;
-            var availableStock = batch.QuantityOnHand ?? 0;
+            var availableStock = Math.Max(0m, (batch.QuantityOnHand ?? 0m) - reservedByBatch.GetValueOrDefault(batch.Id));
             if (availableStock < cumulativeForBatch)
             {
-                throw new ConflictException($"Lô thuốc {batch.BatchNumber} không đủ tồn kho khả dụng ({availableStock} < {cumulativeForBatch}) cho thuốc {med.Name}. Vui lòng báo bệnh nhân và kết thúc luồng cấp phát.");
+                throw new ConflictException($"Lô thuốc {batch.BatchNumber} không đủ tồn kho khả dụng ({availableStock:0.###} < {cumulativeForBatch:0.###}) cho thuốc {med.Name}. Vui lòng báo bệnh nhân và kết thúc luồng cấp phát.");
+            }
+
+            // Ép FEFO: lô chọn phải là lô còn đủ tồn khả dụng có hạn dùng sớm nhất.
+            // Lô hạn dùng xa hơn lô FEFO → cần quyền PHARMACY_FEFO_OVERRIDE + lý do (>= 5 ký tự) + audit.
+            var eligibleFefoBatches = lockedBatches
+                .Where(b =>
+                    b.MedicineId == med.Id &&
+                    b.IsBlocked != true &&
+                    b.ExpiryDate.HasValue &&
+                    b.ExpiryDate.Value >= todayDateOnly)
+                .Select(b => new
+                {
+                    Batch = b,
+                    Remaining = Math.Max(0m, (b.QuantityOnHand ?? 0m) - reservedByBatch.GetValueOrDefault(b.Id))
+                                - totalPickedByBatchId.GetValueOrDefault(b.Id),
+                })
+                .Where(x => x.Remaining >= reqItem.PickedQuantity)
+                .OrderBy(x => x.Batch.ExpiryDate!.Value)
+                .ThenBy(x => x.Batch.Id)
+                .ToList();
+
+            if (eligibleFefoBatches.Count > 0)
+            {
+                var fefoBatch = eligibleFefoBatches[0].Batch;
+                var isFefoOverride = batch.ExpiryDate!.Value > fefoBatch.ExpiryDate!.Value;
+
+                if (isFefoOverride)
+                {
+                    if (!canOverrideFefo)
+                    {
+                        throw new ForbiddenException(
+                            $"Lô {batch.BatchNumber} có hạn dùng xa hơn lô ưu tiên FEFO {fefoBatch.BatchNumber}. Cần quyền PHARMACY_FEFO_OVERRIDE để chọn lô lệch FEFO.");
+                    }
+
+                    var normalizedReason = (reqItem.OverrideReason ?? request.Notes)?.Trim();
+                    if (string.IsNullOrWhiteSpace(normalizedReason) || normalizedReason.Length < MinOverrideReasonLength)
+                    {
+                        throw new ValidationException(
+                            $"Lô {batch.BatchNumber} (HSD {batch.ExpiryDate.Value:dd/MM/yyyy}) lệch ưu tiên FEFO so với lô {fefoBatch.BatchNumber} (HSD {fefoBatch.ExpiryDate.Value:dd/MM/yyyy}). Vui lòng nhập lý do hợp lệ (tối thiểu {MinOverrideReasonLength} ký tự).");
+                    }
+
+                    if (normalizedReason.Length > MaxOverrideReasonLength)
+                    {
+                        throw new ValidationException($"Lý do chọn lô ngoài ưu tiên FEFO không được vượt quá {MaxOverrideReasonLength} ký tự.");
+                    }
+
+                    fefoOverrides.Add(new
+                    {
+                        prescriptionItemId = pi.Id,
+                        medicineId = med.Id,
+                        chosenBatchId = batch.Id,
+                        chosenBatchCode = batch.BatchNumber,
+                        fefoBatchId = fefoBatch.Id,
+                        fefoBatchCode = fefoBatch.BatchNumber,
+                        reason = normalizedReason,
+                    });
+                }
             }
 
             totalPickedByBatchId[batch.Id] = cumulativeForBatch;
@@ -591,6 +676,19 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
         // Update Prescription Status to READY
         prescription.Status = "READY";
 
+        // Giữ thuốc 60 phút kể từ lúc "xác nhận giữ" = prepare hoàn tất (owner decision 8a).
+        var reservationConfirmedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var reservationResult = await _reservations.ReconcileForPrepareAsync(
+            staffContext.HospitalId,
+            visitId,
+            prescription.Id,
+            preparedItemsData
+                .Select(p => new StockReservationAllocation(p.Item.Id, p.Medicine.Id, p.Batch.Id, p.PickedQty))
+                .ToList(),
+            actorUserId,
+            reservationConfirmedAtUtc,
+            ct);
+
         // Audit Log
         _db.AuditLogs.Add(new AuditLog
         {
@@ -608,6 +706,10 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
                 preparedItemCount = preparedItemsData.Count,
                 staffId = staffContext.Staff.Id,
                 notes = request.Notes,
+                reservationExpiresAt = reservationResult.ExpiresAt,
+                reservationHoldMinutes = StockReservationPolicy.HoldMinutes,
+                reservationIsPaidHold = reservationResult.IsPaidHold,
+                fefoOverrides,
             }),
             IpAddress = IPAddress.TryParse(ipAddress, out var prepIp) ? prepIp : null,
             OccurredAt = nowUtc,
@@ -628,7 +730,9 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             PreparedAt: nowUtc,
             PreparedByStaffName: staffName,
             PreparedItemCount: preparedItemsData.Count,
-            Message: $"Đã hoàn tất soạn {preparedItemsData.Count} khoản thuốc theo nguyên tắc FEFO. Đơn thuốc đã sẵn sàng chuyển sang quầy phát.");
+            Message: $"Đã hoàn tất soạn {preparedItemsData.Count} khoản thuốc theo nguyên tắc FEFO. Thuốc được giữ {StockReservationPolicy.HoldMinutes} phút kể từ lúc xác nhận; đơn đã sẵn sàng chuyển sang quầy phát.",
+            ReservationExpiresAt: reservationResult.ExpiresAt,
+            ReservationHoldMinutes: StockReservationPolicy.HoldMinutes);
     }
 
     private static void ValidateIdOrCode(string idOrCode)

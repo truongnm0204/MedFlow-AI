@@ -19,4 +19,5 @@ public sealed class ScheduleJobsOptions
     public int DefaultSlotDurationMinutes { get; set; } = 30;
     public int PaymentIntentRecoveryIntervalSeconds { get; set; } = 30;
     public int DefaultSlotCapacity { get; set; } = 3;
+    public int StockReservationExpiryIntervalMinutes { get; set; } = 5;
 }

@@ -51,16 +51,20 @@ public sealed record PreparePrescriptionContextDto(
     long? DispenseId,
     DateTime? IssuedAt,
     IReadOnlyList<PrepareMedicineItemDto> Items,
-    IReadOnlyList<GppCheckItemDto> GppChecks);
+    IReadOnlyList<GppCheckItemDto> GppChecks,
+    bool CanOverrideFefo = false,
+    int ReservationHoldMinutes = 60);
 
 // ShortageReason: giữ lại để tương thích hợp đồng API với FE cũ.
 // BR-BF03-03: backend bỏ qua hoàn toàn — không được dùng để soạn thiếu và không được lưu vào DB.
+// OverrideReason: bắt buộc khi chọn lô lệch FEFO (cần quyền PHARMACY_FEFO_OVERRIDE), tối thiểu 5 ký tự.
 public sealed record PrepareMedicineItemRequest(
     long PrescriptionItemId,
     long? MedicineBatchId,
     string? BatchCode,
     decimal PickedQuantity,
-    string? ShortageReason = null);
+    string? ShortageReason = null,
+    string? OverrideReason = null);
 
 public sealed record PreparePrescriptionRequest(
     IReadOnlyList<PrepareMedicineItemRequest> Items,
@@ -74,4 +78,6 @@ public sealed record PreparePrescriptionResponseDto(
     DateTime PreparedAt,
     string PreparedByStaffName,
     int PreparedItemCount,
-    string Message);
+    string Message,
+    DateTime? ReservationExpiresAt = null,
+    int ReservationHoldMinutes = 60);

@@ -56,7 +56,8 @@ public static class DependencyInjection
                      o.DefaultRollingSlotWindowDays > 0 &&
                      o.MaxRollingSlotWindowDays >= o.DefaultRollingSlotWindowDays &&
                      o.DefaultSlotDurationMinutes >= 10 &&
-                     o.DefaultSlotCapacity > 0,
+                     o.DefaultSlotCapacity > 0 &&
+                     o.StockReservationExpiryIntervalMinutes > 0,
                 "ScheduleJobs options must specify positive intervals/capacities and ProcessingLeaseSeconds > SmtpTimeoutSeconds.")
             .ValidateOnStart();
 
@@ -71,6 +72,9 @@ public static class DependencyInjection
 
         services.AddSingleton<BackgroundJobs.PaymentEnrollmentIntentRecoveryProcessor>();
         services.AddHostedService(sp => sp.GetRequiredService<BackgroundJobs.PaymentEnrollmentIntentRecoveryProcessor>());
+
+        services.AddSingleton<BackgroundJobs.StockReservationExpiryProcessor>();
+        services.AddHostedService(sp => sp.GetRequiredService<BackgroundJobs.StockReservationExpiryProcessor>());
 
         return services;
     }
