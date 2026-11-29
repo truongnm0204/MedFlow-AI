@@ -27,6 +27,7 @@ import { ClinicalRecoveryModal } from '@/features/clinical-recovery/components/c
 import { JourneySlipViewer } from '@/features/patient/components/journey-slip';
 
 import { ApplyClinicalPriorityModal } from '../components/apply-clinical-priority-modal';
+import { AdministrativeCheckoutModal } from '../components/administrative-checkout-modal';
 import { CallNextResultBanner } from '../components/call-next-result-banner';
 import { CancelQueueEntryModal } from '../components/cancel-queue-entry-modal';
 import { EarlyArrivalBackfillModal } from '../components/early-arrival-backfill-modal';
@@ -110,6 +111,10 @@ export function ExaminationQueuePage() {
   const canCheckIn = hasPermission(user?.roles, 'PATIENT_CHECKIN');
   const canCollectCash = hasPermission(user?.roles, 'PAYMENT_COLLECT');
   const [cashTarget, setCashTarget] = useState<ReceptionCashCollectionTarget | null>(null);
+  const [checkoutTarget, setCheckoutTarget] = useState<{
+    visitCode: string;
+    patientName: string;
+  } | null>(null);
   const [isCrossDayResumeOpen, setIsCrossDayResumeOpen] = useState(false);
   const [isReturnCoordinationOpen, setIsReturnCoordinationOpen] = useState(false);
   const [isClinicalRecoveryOpen, setIsClinicalRecoveryOpen] = useState(false);
@@ -836,6 +841,13 @@ export function ExaminationQueuePage() {
                                 }
                               : undefined
                           }
+                          onCheckOut={(entry) => {
+                            setUpdateNotice(null);
+                            setCheckoutTarget({
+                              visitCode: entry.visitCode,
+                              patientName: entry.patientName,
+                            });
+                          }}
                         />
                       ))
                     ) : (
@@ -1043,6 +1055,20 @@ export function ExaminationQueuePage() {
               void refetch();
               setUpdateNotice(
                 `Đã thu tiền mặt ${receipt.paymentCode} (${receipt.amount.toLocaleString('vi-VN')} VNĐ) cho bệnh nhân ${cashTarget.patientName}.`,
+              );
+            }}
+          />
+        )}
+
+        {checkoutTarget && (
+          <AdministrativeCheckoutModal
+            open
+            initialVisitCode={checkoutTarget.visitCode}
+            onClose={() => setCheckoutTarget(null)}
+            onCheckedOut={(status) => {
+              void refetch();
+              setUpdateNotice(
+                `Đã check-out hành chính cho ${checkoutTarget.patientName} (${status.visitCode ?? checkoutTarget.visitCode}).`,
               );
             }}
           />

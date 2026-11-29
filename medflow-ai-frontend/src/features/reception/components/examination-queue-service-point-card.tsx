@@ -1,4 +1,4 @@
-import { Banknote, FileCheck2, Megaphone, Stethoscope, XCircle } from 'lucide-react';
+import { Banknote, DoorOpen, FileCheck2, Megaphone, Stethoscope, XCircle } from 'lucide-react';
 
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -40,6 +40,7 @@ export interface ExaminationQueueServicePointCardProps {
   ) => void;
   onCallNext?: (servicePoint: ServicePointQueueDto) => void;
   onCollectCash?: (entry: ExaminationQueueEntryDto) => void;
+  onCheckOut?: (entry: ExaminationQueueEntryDto) => void;
   isCallingNext?: boolean;
 }
 
@@ -143,6 +144,7 @@ export function ExaminationQueueServicePointCard({
   onOpenReturnToDoctor,
   onCallNext,
   onCollectCash,
+  onCheckOut,
   isCallingNext,
 }: ExaminationQueueServicePointCardProps) {
   return (
@@ -433,6 +435,17 @@ export function ExaminationQueueServicePointCard({
                             >
                               <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
                               Thu tiền mặt
+                            </Button>
+                          )}
+                          {onCheckOut && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => onCheckOut(entry)}
+                              aria-label={`Check-out hành chính cho ${entry.patientName}`}
+                            >
+                              <DoorOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                              Check-out
                             </Button>
                           )}
                           <Button

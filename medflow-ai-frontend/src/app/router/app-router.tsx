@@ -568,6 +568,13 @@ const AuditLogListPage = withRouteSuspense(
     })),
   ),
 );
+const PaymentExceptionListPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/payment-exceptions/pages/payment-exception-list-page').then((m) => ({
+      default: m.PaymentExceptionListPage,
+    })),
+  ),
+);
 const IntegrationConfigPage = withRouteSuspense(
   lazy(() =>
     import('@/features/admin-integrations/pages/integration-config-page').then((m) => ({
@@ -1441,6 +1448,16 @@ function AppRoutes() {
             <RequireIdentityClaimVerify adminOnly>
               <ReceptionIdentityClaimPage />
             </RequireIdentityClaimVerify>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/payment-exceptions"
+        element={
+          <RequireAuth>
+            <RequireAdmin>
+              <PaymentExceptionListPage />
+            </RequireAdmin>
           </RequireAuth>
         }
       />
