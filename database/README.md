@@ -64,7 +64,8 @@ database/
 │   ├── preflight_033_audit.sql                    # read-only preflight audit for Migration 033
 │   ├── preflight_034_audit.sql                    # read-only preflight audit for Migration 034
 │   ├── preflight_040_audit.sql                    # read-only preflight audit for Migration 040 (payment exceptions)
-│   └── preflight_041_audit.sql                    # read-only preflight audit for Migration 041 (administrative check-out)
+│   ├── preflight_041_audit.sql                    # read-only preflight audit for Migration 041 (administrative check-out)
+│   └── reset-dev-db.ps1                           # fast Docker dev DB reset (template-clone; see "Reset nhanh (Docker)")
 └── README.md
 ```
 
@@ -90,6 +91,35 @@ docker cp database/migrations/003_v41_priority1_seed.sql medflow-postgres:/tmp/s
 docker exec medflow-postgres psql -U postgres -d medflow_db -v ON_ERROR_STOP=1 -f /tmp/schema.sql
 docker exec medflow-postgres psql -U postgres -d medflow_db -v ON_ERROR_STOP=1 -f /tmp/seed.sql
 ```
+
+## Reset nhanh (Docker)
+
+Script `database/scripts/reset-dev-db.ps1` tạo lại database dev trong container Docker (`medflow-postgres`) mà không cần cài `psql` trên máy host — mọi thao tác chạy qua `docker exec` trong 1 phiên psql duy nhất. Lần đầu áp toàn bộ migration rồi lưu thành template `medflow_tpl_<NNN>`; các lần sau (khi không có migration mới) clone từ template nên chỉ ~1 giây.
+
+```powershell
+# Xoá + tạo lại medflow_dev (dùng template nếu đã có)
+./database/scripts/reset-dev-db.ps1
+
+# Giữ dữ liệu hiện có, chỉ áp migration từ 034 trở đi
+./database/scripts/reset-dev-db.ps1 -From 34
+
+# Bỏ qua template, áp lại từ đầu
+./database/scripts/reset-dev-db.ps1 -NoTemplate
+
+# Tuỳ chọn khác: -Database <ten> -Container <ten> -User <user>
+```
+
+Tham số:
+
+| Tham số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `-Database` | `medflow_dev` | Database đích bị xoá và tạo lại |
+| `-Container` | `medflow-postgres` | Container Docker PostgreSQL |
+| `-User` | `postgres` | User kết nối |
+| `-From <N>` | `0` | Nếu > 0: giữ dữ liệu, chỉ áp migration có số >= N |
+| `-NoTemplate` | off | Bỏ qua template, áp lại toàn bộ migration từ đầu |
+
+Cảnh báo: lệnh mặc định **XOÁ hoàn toàn `medflow_dev`** (và database đích nói chung) rồi nạp lại schema + seed demo. Không chạy trên database có dữ liệu cần giữ; dùng `-From` nếu chỉ muốn áp migration mới. Chạy được với cả Windows PowerShell 5.1 lẫn PowerShell 7+ (`pwsh`).
 
 ## Table inventory (53)
 
