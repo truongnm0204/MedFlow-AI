@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 
-import { fetchPatientHomeSummary, searchQuickSlots } from '../api/home.api';
+import { fetchHomeSpecialties, fetchPatientHomeSummary, searchQuickSlots } from '../api/home.api';
 import type { QuickSlotSearchRequest } from '../types/home.types';
 
 export function usePatientHomeSummary(enabledOverride?: boolean) {
@@ -14,6 +14,14 @@ export function usePatientHomeSummary(enabledOverride?: boolean) {
     queryFn: fetchPatientHomeSummary,
     enabled,
     staleTime: 60_000,
+  });
+}
+
+export function useHomeSpecialties() {
+  return useQuery({
+    queryKey: ['home', 'specialties'],
+    queryFn: fetchHomeSpecialties,
+    staleTime: 5 * 60_000,
   });
 }
 

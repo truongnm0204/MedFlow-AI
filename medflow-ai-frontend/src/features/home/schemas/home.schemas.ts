@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 export const quickBookingSchema = z.object({
+  // 'all' = không lọc chuyên khoa (không gửi specialtyId lên backend); ngoài ra là id số của chuyên khoa.
   specialtyId: z.string().min(1, 'Vui lòng chọn chuyên khoa khám.'),
-  doctorId: z.string().min(1, 'Vui lòng chọn bác sĩ hoặc chế độ phân bổ tự động.'),
   dateOption: z.enum(['today', 'tomorrow', 'weekend'], {
     message: 'Vui lòng chọn ngày khám hợp lệ.',
   }),
