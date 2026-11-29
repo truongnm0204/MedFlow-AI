@@ -17,6 +17,12 @@ public class Visit
     public int PresenceSessionNo { get; set; } = 1;
     public DateTime? LastResumedAt { get; set; }
     public DateTime? ReadyForReturnAt { get; set; }
+    /// <summary>
+    /// Đánh dấu Visit thuộc diện chưa hoàn tất do quá 7 ngày kể từ ngày hẹn quay lại (#873).
+    /// KHÔNG tự hoàn tất hồ sơ lâm sàng, KHÔNG ghi chẩn đoán, KHÔNG xoá kết quả CLS.
+    /// </summary>
+    public DateTime? ReturnIncompleteAt { get; set; }
+    public string? ReturnIncompleteReason { get; set; }
     public long? OverdueReturnApprovedByDoctorId { get; set; }
     public DateTime? OverdueReturnApprovedAt { get; set; }
     public string? OverdueReturnApprovalNote { get; set; }

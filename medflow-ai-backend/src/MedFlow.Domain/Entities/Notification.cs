@@ -18,6 +18,8 @@ public class Notification
     public const string TypeAppointmentReminder = "APPOINTMENT_REMINDER";
     public const string TypeAppointmentNoShow = "APPOINTMENT_NO_SHOW";
     public const string TypeVisitReturnReady = "VISIT_RETURN_READY";
+    public const string TypeVisitResultEarly = "VISIT_RESULT_EARLY";
+    public const string TypeVisitResultDelayed = "VISIT_RESULT_DELAYED";
 
     public long Id { get; set; }
     public long? PatientId { get; set; }

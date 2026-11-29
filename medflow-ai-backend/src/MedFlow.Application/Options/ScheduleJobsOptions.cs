@@ -19,4 +19,8 @@ public sealed class ScheduleJobsOptions
     public int DefaultSlotDurationMinutes { get; set; } = 30;
     public int PaymentIntentRecoveryIntervalSeconds { get; set; } = 30;
     public int DefaultSlotCapacity { get; set; } = 3;
+    public int VisitReturnScheduleSweepIntervalMinutes { get; set; } = 10;
+    public int QueueDayCloseIntervalMinutes { get; set; } = 5;
+    public int QueueDayCloseHour { get; set; } = 23;
+    public int QueueDayCloseMinute { get; set; } = 55;
 }

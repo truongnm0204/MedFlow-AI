@@ -68,6 +68,7 @@ public class MedFlowDbContext : DbContext, IApplicationDbContext
     public DbSet<Appointment> Appointments => Set<Appointment>();
     public DbSet<PatientFamilyLink> PatientFamilyLinks => Set<PatientFamilyLink>();
     public DbSet<Visit> Visits => Set<Visit>();
+    public DbSet<VisitReturnSchedule> VisitReturnSchedules => Set<VisitReturnSchedule>();
     public DbSet<QueueEntry> QueueEntries => Set<QueueEntry>();
     public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
