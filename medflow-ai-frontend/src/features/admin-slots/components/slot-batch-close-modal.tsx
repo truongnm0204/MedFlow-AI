@@ -17,9 +17,17 @@ interface SlotBatchCloseModalProps {
   open: boolean;
   onClose: () => void;
   onSuccess?: (count: number, message: string) => void;
+  /** Được gọi sau khi đóng thành công nếu còn lượt đặt cần hủy/đổi lịch. */
+  onClosedWithAffectedBookings?: (affectedSlots: ExaminationSlot[]) => void;
 }
 
-export function SlotBatchCloseModal({ slots, open, onClose, onSuccess }: SlotBatchCloseModalProps) {
+export function SlotBatchCloseModal({
+  slots,
+  open,
+  onClose,
+  onSuccess,
+  onClosedWithAffectedBookings,
+}: SlotBatchCloseModalProps) {
   const batchCloseSlots = useExaminationSlotStore((state) => state.batchCloseSlots);
 
   const [reasonCode, setReasonCode] = useState<CloseSlotReasonCode>('SCHEDULE_ADJUSTMENT');
@@ -80,6 +88,9 @@ export function SlotBatchCloseModal({ slots, open, onClose, onSuccess }: SlotBat
         affectedBookingsAction,
       });
       onSuccess?.(res.count, `Đã đóng thành công ${res.count} khung giờ khám được chọn.`);
+      if (affectedSlots.length > 0) {
+        onClosedWithAffectedBookings?.(affectedSlots);
+      }
       onClose();
     } catch (err) {
       setErrorMessage(

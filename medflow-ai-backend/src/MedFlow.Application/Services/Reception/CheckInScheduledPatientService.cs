@@ -449,6 +449,12 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
         var assignedRoomId = room?.Id ?? slot.RoomId;
         var visitStatus = assignedRoomId.HasValue && assignedDoctorId.HasValue ? "WAITING" : "CHECKED_IN";
 
+        var (visitPurpose, followUpOfVisitId) = await VisitPurposeResolver.ResolveAsync(
+            _db,
+            request.VisitPurpose,
+            patient.Id,
+            ct);
+
         var visit = new Visit
         {
             PatientId = patient.Id,
@@ -457,6 +463,8 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             ExaminationRoomId = assignedRoomId,
             CheckedInByStaffId = actor.ActorStaffId,
             ReasonForVisit = resolvedReason,
+            VisitPurpose = visitPurpose,
+            FollowUpOfVisitId = followUpOfVisitId,
             Status = visitStatus,
             CheckedInAt = nowLocal,
             LastPresentDate = today,
@@ -705,7 +713,9 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             CheckedInAtIso: nowLocal,
             CheckedInByStaffId: actor.ActorStaffId,
             CheckedInByStaffName: actor.ActorStaffName,
-            NextStepInstructions: instructions);
+            NextStepInstructions: instructions,
+            VisitPurpose: visit.VisitPurpose ?? VisitPurposes.FirstVisit,
+            FollowUpOfVisitId: visit.FollowUpOfVisitId);
     }
 
     public async Task<CheckInScheduledPatientResponseDto> GetCheckInResultByAppointmentAsync(
@@ -1830,7 +1840,9 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             CheckedInAtIso: checkedInAtValue,
             CheckedInByStaffId: checkedInByStaffId,
             CheckedInByStaffName: checkedInByStaffName,
-            NextStepInstructions: instructions);
+            NextStepInstructions: instructions,
+            VisitPurpose: visit.VisitPurpose ?? VisitPurposes.FirstVisit,
+            FollowUpOfVisitId: visit.FollowUpOfVisitId);
     }
 
     private async Task<(string? BloodPressure, int? HeartRate, double? Temperature, bool IsIdentityVerified, bool IsInsuranceVerified)> LoadCheckInAuditMetadataAsync(

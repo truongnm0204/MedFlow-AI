@@ -527,6 +527,40 @@ public sealed class QueueStatusServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateQueueEntryStatusAsync_BaselineAliases_MapCheckedInToWaitingAndPassedToSkipped()
+    {
+        var checkedIn = await _service.UpdateQueueEntryStatusAsync(
+            5,
+            "q-011",
+            new UpdateQueueStatusRequest(TargetStatus: "CHECKED_IN", PresenceStatus: "PRESENT"));
+
+        Assert.Equal("CALLED", checkedIn.PreviousStatus);
+        Assert.Equal("WAITING", checkedIn.CurrentStatus);
+
+        var passed = await _service.UpdateQueueEntryStatusAsync(
+            5,
+            "10",
+            new UpdateQueueStatusRequest(TargetStatus: "PASSED", Reason: "Gọi quá số lần quy định"));
+
+        Assert.Equal("SKIPPED", passed.CurrentStatus);
+        Assert.Equal("Gọi quá số lần quy định", passed.BlockedReason);
+    }
+
+    [Theory]
+    [InlineData("BLOCKED", "BLOCKED không phải trạng thái")]
+    [InlineData("EXPIRED", "EXPIRED thuộc vòng đời thanh toán")]
+    public async Task UpdateQueueEntryStatusAsync_NonQueueStatuses_ThrowValidationException(string status, string expected)
+    {
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.UpdateQueueEntryStatusAsync(
+                5,
+                "10",
+                new UpdateQueueStatusRequest(TargetStatus: status)));
+
+        Assert.Contains(expected, ex.Message);
+    }
+
+    [Fact]
     public async Task UpdateQueueEntryStatusAsync_SkipAndRequeue_SetsAndClearsBlockedReason()
     {
         var skipRes = await _service.UpdateQueueEntryStatusAsync(

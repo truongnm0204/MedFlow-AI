@@ -55,4 +55,6 @@ public sealed record CreateWalkInVisitResponseDto(
     DateTime CheckedInAtIso,
     long? CheckedInByStaffId,
     string? CheckedInByStaffName,
-    IReadOnlyList<string> NextStepInstructions);
+    IReadOnlyList<string> NextStepInstructions,
+    string VisitPurpose,
+    long? FollowUpOfVisitId);

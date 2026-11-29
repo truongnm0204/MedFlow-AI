@@ -10,6 +10,10 @@ public class Visit
     public long? ExaminationRoomId { get; set; }
     public long? CheckedInByStaffId { get; set; }
     public string? ReasonForVisit { get; set; }
+    /// <summary>BF-05 classification: FIRST_VISIT, FOLLOW_UP, HEALTH_CHECKUP, CONSULTATION.</summary>
+    public string? VisitPurpose { get; set; }
+    /// <summary>Latest completed visit this follow-up continues (follow-up remains a new Visit).</summary>
+    public long? FollowUpOfVisitId { get; set; }
     public string? Status { get; set; }
     public DateTime? CheckedInAt { get; set; }
     public DateOnly? LastPresentDate { get; set; }

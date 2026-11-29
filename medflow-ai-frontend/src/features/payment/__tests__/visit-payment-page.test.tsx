@@ -477,4 +477,67 @@ describe('VisitPaymentPage', () => {
     expect(secondBody?.idempotencyKey).toBeTruthy();
     expect(secondBody?.idempotencyKey).not.toBe(firstBody?.idempotencyKey);
   });
+
+  it('renders the baseline status badge for each charge row', async () => {
+    renderPage({
+      ...baseCharges,
+      charges: [
+        {
+          chargeId: 301,
+          chargeSource: 'PERSISTED',
+          serviceId: 1,
+          serviceCode: 'KHAM-01',
+          serviceName: 'Khám Nội',
+          diagnosticOrderId: null,
+          unitPrice: 120000,
+          paymentRequirement: 'REQUIRED',
+          payable: true,
+          chargeDataStatus: 'VALID',
+          chargeType: 'EXAMINATION',
+          chargeStatus: 'ACTIVE',
+          lineSettlementStatus: 'PAID',
+          baselineStatus: 'PAID',
+          canPayByQr: false,
+        },
+        {
+          chargeId: 302,
+          chargeSource: 'PERSISTED',
+          serviceId: 2,
+          serviceCode: 'XN-01',
+          serviceName: 'Xét nghiệm máu',
+          diagnosticOrderId: 901,
+          unitPrice: 150000,
+          paymentRequirement: 'REQUIRED',
+          payable: true,
+          chargeDataStatus: 'VALID',
+          chargeType: 'DIAGNOSTIC',
+          chargeStatus: 'ACTIVE',
+          lineSettlementStatus: 'UNPAID',
+          baselineStatus: 'UNPAID',
+          canPayByQr: true,
+        },
+        {
+          chargeId: 303,
+          chargeSource: 'PERSISTED',
+          serviceId: 3,
+          serviceCode: 'XN-02',
+          serviceName: 'Xét nghiệm nước tiểu',
+          diagnosticOrderId: 902,
+          unitPrice: 80000,
+          paymentRequirement: 'REQUIRED',
+          payable: false,
+          chargeDataStatus: 'VALID',
+          chargeType: 'DIAGNOSTIC',
+          chargeStatus: 'CANCELLED',
+          lineSettlementStatus: 'CANCELLED',
+          baselineStatus: 'CANCELLED',
+          canPayByQr: false,
+        },
+      ],
+    });
+
+    expect(await screen.findByText('Đã thu')).toBeInTheDocument();
+    expect(screen.getByText('Chưa thu')).toBeInTheDocument();
+    expect(screen.getAllByTitle('Trạng thái cơ sở của khoản phí')).toHaveLength(3);
+  });
 });

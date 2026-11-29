@@ -1029,4 +1029,112 @@ public sealed class CreateWalkInVisitServiceTests : IDisposable
                 _service.GetWalkInCatalogAsync(actorUserId: actorId));
         }
     }
+
+    [Fact]
+    public async Task CreateWalkInVisitAsync_NoPriorCompletedVisit_DefaultsToFirstVisit()
+    {
+        var result = await _service.CreateWalkInVisitAsync(
+            actorUserId: 5,
+            request: new CreateWalkInVisitRequest(
+                PatientId: "1",
+                DepartmentId: "2",
+                ServiceId: "1",
+                IsIdentityVerified: true,
+                ReasonForVisit: "Khám tiêu hóa lần đầu."));
+
+        Assert.Equal("FIRST_VISIT", result.VisitPurpose);
+        Assert.Null(result.FollowUpOfVisitId);
+
+        var saved = await _db.Visits.SingleAsync(v => v.Id == result.VisitId);
+        Assert.Equal("FIRST_VISIT", saved.VisitPurpose);
+        Assert.Null(saved.FollowUpOfVisitId);
+    }
+
+    [Fact]
+    public async Task CreateWalkInVisitAsync_PriorCompletedVisit_ClassifiesFollowUpAndLinksLatestVisit()
+    {
+        _db.Visits.AddRange(
+            new Visit
+            {
+                Id = 801,
+                VisitCode = "VIS-202601-0801",
+                PatientId = 1,
+                ReasonForVisit = "Khám cũ",
+                Status = "COMPLETED",
+                CheckedInAt = new DateTime(2026, 1, 5, 8, 0, 0),
+                CompletedAt = new DateTime(2026, 1, 5, 9, 0, 0),
+            },
+            new Visit
+            {
+                Id = 802,
+                VisitCode = "VIS-202602-0802",
+                PatientId = 1,
+                ReasonForVisit = "Khám cũ hơn",
+                Status = "COMPLETED",
+                CheckedInAt = new DateTime(2026, 2, 5, 8, 0, 0),
+                CompletedAt = new DateTime(2026, 2, 5, 9, 0, 0),
+            });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.CreateWalkInVisitAsync(
+            actorUserId: 5,
+            request: new CreateWalkInVisitRequest(
+                PatientId: "1",
+                DepartmentId: "2",
+                ServiceId: "1",
+                IsIdentityVerified: true,
+                ReasonForVisit: "Tái khám tiêu hóa."));
+
+        Assert.Equal("FOLLOW_UP", result.VisitPurpose);
+        Assert.Equal(802, result.FollowUpOfVisitId);
+
+        var saved = await _db.Visits.SingleAsync(v => v.Id == result.VisitId);
+        Assert.Equal("FOLLOW_UP", saved.VisitPurpose);
+        Assert.Equal(802, saved.FollowUpOfVisitId);
+    }
+
+    [Fact]
+    public async Task CreateWalkInVisitAsync_ExplicitHealthCheckup_OverridesPriorVisitClassification()
+    {
+        _db.Visits.Add(new Visit
+        {
+            Id = 803,
+            VisitCode = "VIS-202603-0803",
+            PatientId = 1,
+            Status = "COMPLETED",
+            CheckedInAt = new DateTime(2026, 3, 5, 8, 0, 0),
+            CompletedAt = new DateTime(2026, 3, 5, 9, 0, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.CreateWalkInVisitAsync(
+            actorUserId: 5,
+            request: new CreateWalkInVisitRequest(
+                PatientId: "1",
+                DepartmentId: "2",
+                ServiceId: "1",
+                IsIdentityVerified: true,
+                ReasonForVisit: "Khám sức khỏe định kỳ.",
+                VisitPurpose: "health_checkup"));
+
+        Assert.Equal("HEALTH_CHECKUP", result.VisitPurpose);
+        Assert.Null(result.FollowUpOfVisitId);
+    }
+
+    [Fact]
+    public async Task CreateWalkInVisitAsync_InvalidVisitPurpose_ThrowsValidationExceptionWithoutVisit()
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.CreateWalkInVisitAsync(
+                actorUserId: 5,
+                request: new CreateWalkInVisitRequest(
+                    PatientId: "1",
+                    DepartmentId: "2",
+                    ServiceId: "1",
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Khám bệnh.",
+                    VisitPurpose: "EMERGENCY")));
+
+        Assert.Equal(0, await _db.Visits.CountAsync());
+    }
 }

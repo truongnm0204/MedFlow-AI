@@ -33,6 +33,18 @@ public interface IExaminationSlotAdminService
         string? ipAddress = null,
         CancellationToken ct = default);
 
+    Task<BulkAffectedBookingsResponseDto> BulkCancelAffectedBookingsAsync(
+        long? actorUserId,
+        BulkCancelAffectedBookingsRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default);
+
+    Task<BulkAffectedBookingsResponseDto> BulkRescheduleAffectedBookingsAsync(
+        long? actorUserId,
+        BulkRescheduleAffectedBookingsRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default);
+
     Task<CloseExaminationSlotResponseDto> ReopenExaminationSlotAsync(
         long? actorUserId,
         string idOrCode,

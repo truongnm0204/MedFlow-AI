@@ -39,7 +39,8 @@ public sealed record FefoBatchSelectionContextDto(
     string Status,
     long? DispenseId,
     DateOnly TodayHospitalDate,
-    IReadOnlyList<FefoPrescriptionItemRequirementDto> Items);
+    IReadOnlyList<FefoPrescriptionItemRequirementDto> Items,
+    bool CanOverrideFefo = false);
 
 public sealed record SelectFefoBatchItemRequest(
     long PrescriptionItemId,

@@ -20,7 +20,20 @@ export interface PrepareMedicineItem {
   availableBatches: MedicineBatchOption[];
   selectedBatchId?: number | null;
   selectedBatchCode: string;
+  overrideReason?: string;
   isPrepared: boolean;
+}
+
+/** Lô đang chọn không phải lô ưu tiên FEFO (cần quyền lệch FEFO + lý do). */
+export function isPrepareItemFefoOverride(item: PrepareMedicineItem): boolean {
+  if (!item.selectedBatchCode && item.selectedBatchId == null) return false;
+  const chosen =
+    item.availableBatches.find(
+      (batch) =>
+        batch.batchId === item.selectedBatchId || batch.batchCode === item.selectedBatchCode,
+    ) ?? undefined;
+  if (!chosen) return false;
+  return chosen.isFefoRecommended !== true;
 }
 
 export interface GppCheckItem {
@@ -47,6 +60,10 @@ export interface PreparePrescriptionContext {
   status?: string;
   items: PrepareMedicineItem[];
   gppChecks: GppCheckItem[];
+  /** Có quyền chọn lô lệch ưu tiên FEFO (PHARMACY_FEFO_OVERRIDE). */
+  canOverrideFefo: boolean;
+  /** Số phút giữ thuốc sau khi soạn xong (mặc định 60). */
+  reservationHoldMinutes: number;
 }
 
 export interface PrepareMedicineItemPayload {
@@ -54,6 +71,8 @@ export interface PrepareMedicineItemPayload {
   medicineBatchId?: number | null;
   batchCode?: string | null;
   pickedQuantity: number;
+  /** Bắt buộc (tối thiểu 5 ký tự) khi lô chọn lệch ưu tiên FEFO. */
+  overrideReason?: string | null;
 }
 
 export interface PreparePrescriptionPayload {
@@ -70,4 +89,7 @@ export interface PreparePrescriptionResponse {
   preparedByStaffName: string;
   preparedItemCount: number;
   message: string;
+  /** Mốc hết hạn giữ thuốc (null khi không giữ tồn kho). */
+  reservationExpiresAt: string | null;
+  reservationHoldMinutes: number;
 }

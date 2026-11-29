@@ -27,9 +27,17 @@ interface SlotCloseModalProps {
   open: boolean;
   onClose: () => void;
   onSuccess?: (slot: ExaminationSlot, message: string) => void;
+  /** Được gọi sau khi đóng thành công nếu khung giờ còn lượt đặt cần hủy/đổi lịch. */
+  onClosedWithAffectedBookings?: (affectedSlots: ExaminationSlot[]) => void;
 }
 
-export function SlotCloseModal({ slot, open, onClose, onSuccess }: SlotCloseModalProps) {
+export function SlotCloseModal({
+  slot,
+  open,
+  onClose,
+  onSuccess,
+  onClosedWithAffectedBookings,
+}: SlotCloseModalProps) {
   const closeSlot = useExaminationSlotStore((state) => state.closeSlot);
 
   const [reasonCode, setReasonCode] = useState<CloseSlotReasonCode>('DOCTOR_UNAVAILABLE');
@@ -89,6 +97,9 @@ export function SlotCloseModal({ slot, open, onClose, onSuccess }: SlotCloseModa
     try {
       const res = await closeSlot(slot.id, payload);
       onSuccess?.(slot, res.message);
+      if (slot.capacityBooked > 0) {
+        onClosedWithAffectedBookings?.([slot]);
+      }
       onClose();
     } catch (err) {
       setErrorMessage(

@@ -55,6 +55,7 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<Medicine> Medicines => Set<Medicine>();
         public DbSet<MedicineBatch> MedicineBatches => Set<MedicineBatch>();
+        public DbSet<MedicineStockReservation> MedicineStockReservations => Set<MedicineStockReservation>();
         public DbSet<Prescription> Prescriptions => Set<Prescription>();
         public DbSet<PrescriptionItem> PrescriptionItems => Set<PrescriptionItem>();
         public DbSet<MedicationDispense> MedicationDispenses => Set<MedicationDispense>();
@@ -101,6 +102,7 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
             modelBuilder.Entity<Payment>().HasKey(p => p.Id);
             modelBuilder.Entity<Medicine>().HasKey(m => m.Id);
             modelBuilder.Entity<MedicineBatch>().HasKey(mb => mb.Id);
+            modelBuilder.Entity<MedicineStockReservation>().HasKey(r => r.Id);
             modelBuilder.Entity<Prescription>().HasKey(pr => pr.Id);
             modelBuilder.Entity<PrescriptionItem>().HasKey(pi => pi.Id);
             modelBuilder.Entity<MedicationDispense>().HasKey(md => md.Id);

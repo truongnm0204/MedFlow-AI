@@ -17,7 +17,7 @@ interface ServicePillar {
 const SERVICE_PILLARS: ServicePillar[] = [
   {
     title: 'Check-in QR',
-    subtitle: 'Tiếp nhận tự động tại quầy & Kiosk',
+    subtitle: 'Tiếp nhận tự động tại quầy tiếp đón',
     icon: QrCode,
     tone: 'text-primary',
   },

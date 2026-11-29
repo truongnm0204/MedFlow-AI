@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Lock, MapPin, ShieldAlert } from 'lucide-react';
 
+import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
@@ -12,6 +13,8 @@ import {
 
 interface FefoBatchSelectorCardProps {
   requirement: MedicineBatchRequirement;
+  /** Có quyền chọn lô lệch ưu tiên FEFO hay không. */
+  canOverrideFefo?: boolean;
   onSelectBatch: (requirementId: string, batch: FefoBatchRecord) => void;
   onOverrideReasonChange?: (requirementId: string, reason: string) => void;
 }
@@ -28,11 +31,19 @@ const STATUS_META: Record<
 
 export function FefoBatchSelectorCard({
   requirement,
+  canOverrideFefo = false,
   onSelectBatch,
   onOverrideReasonChange,
 }: FefoBatchSelectorCardProps) {
   const requiresOverrideReason = isRequirementFefoOverride(requirement);
   const reasonInputId = `fefo-override-reason-${requirement.id}`;
+  const hasNonFefoBatches = requirement.batches.some(
+    (batch) =>
+      batch.isFefoRecommended !== true &&
+      batch.isSelectable !== false &&
+      batch.status !== 'EXPIRED' &&
+      batch.status !== 'BLOCKED',
+  );
 
   return (
     <Card>
@@ -56,21 +67,32 @@ export function FefoBatchSelectorCard({
             batch.status === 'BLOCKED' ||
             batch.isSelectable === false;
           const isSelected = requirement.selectedBatchId === batch.id;
+          const isOverrideLocked =
+            batch.isFefoRecommended !== true && !canOverrideFefo && !isSelected;
+          const isDisabled = isBlocked || isOverrideLocked;
           const meta = STATUS_META[batch.status];
 
           return (
             <button
               key={batch.id}
               type="button"
-              disabled={isBlocked}
-              onClick={() => onSelectBatch(requirement.id, batch)}
+              disabled={isDisabled}
+              title={
+                isOverrideLocked ? 'Tài khoản không có quyền chọn lô lệch ưu tiên FEFO' : undefined
+              }
+              onClick={() => {
+                if (isDisabled) return;
+                onSelectBatch(requirement.id, batch);
+              }}
               aria-pressed={isSelected}
               className={`w-full rounded-xl border p-3.5 text-left transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                 isBlocked
                   ? 'cursor-not-allowed border-rose-200 bg-rose-50/50 opacity-75'
-                  : isSelected
-                    ? 'border-primary bg-sky-50/50 ring-2 ring-primary shadow-2xs'
-                    : 'border-border bg-white hover:border-slate-300'
+                  : isOverrideLocked
+                    ? 'cursor-not-allowed border-amber-200 bg-amber-50/50 opacity-75'
+                    : isSelected
+                      ? 'border-primary bg-sky-50/50 ring-2 ring-primary shadow-2xs'
+                      : 'border-border bg-white hover:border-slate-300'
               }`}
             >
               <div className="space-y-1">
@@ -110,6 +132,11 @@ export function FefoBatchSelectorCard({
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                     Không thể chọn
                   </span>
+                ) : isOverrideLocked ? (
+                  <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                    Cần quyền lệch FEFO
+                  </span>
                 ) : isSelected ? (
                   <span className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1 text-[11px] font-bold text-white">
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -126,25 +153,55 @@ export function FefoBatchSelectorCard({
           );
         })}
 
-        {requiresOverrideReason && (
-          <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
-            <label
-              htmlFor={reasonInputId}
-              className="flex items-center gap-1.5 text-xs font-bold text-amber-900"
-            >
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
-              <span>Lý do chọn lô hạn dùng xa hơn lô ưu tiên FEFO (Bắt buộc)</span>
-            </label>
-            <input
-              id={reasonInputId}
-              type="text"
-              value={requirement.overrideReason ?? ''}
-              onChange={(e) => onOverrideReasonChange?.(requirement.id, e.target.value)}
-              maxLength={500}
-              placeholder="Nhập lý do chuyên môn (tối thiểu 5 ký tự, VD: lô hạn gần đang kiểm kê)..."
-              className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs text-ink placeholder:text-sub focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
-          </div>
+        {!canOverrideFefo && hasNonFefoBatches && !requiresOverrideReason && (
+          <Alert tone="info">
+            Tài khoản hiện tại không có quyền lệch FEFO — chỉ được chọn lô ưu tiên FEFO (hạn dùng
+            gần nhất còn đủ tồn kho).
+          </Alert>
+        )}
+
+        {requiresOverrideReason && !canOverrideFefo && (
+          <Alert tone="warning">
+            <p className="font-bold">Lô đang chọn lệch nguyên tắc FEFO (hạn gần xuất trước).</p>
+            <p className="mt-0.5">
+              Tài khoản hiện tại không có quyền lệch FEFO. Vui lòng chọn lô ưu tiên FEFO — hệ thống
+              sẽ chặn xác nhận cho tới khi lô hợp lệ được chọn.
+            </p>
+          </Alert>
+        )}
+
+        {requiresOverrideReason && canOverrideFefo && (
+          <>
+            <Alert tone="warning">
+              <p className="font-bold">Lô đã chọn lệch nguyên tắc FEFO (hạn gần xuất trước).</p>
+              <p className="mt-0.5">
+                Chọn lô có hạn dùng xa hơn lô ưu tiên FEFO cần nêu lý do chuyên môn để lưu vết kiểm
+                định GPP.
+              </p>
+            </Alert>
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
+              <label
+                htmlFor={reasonInputId}
+                className="flex items-center gap-1.5 text-xs font-bold text-amber-900"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                <span>Lý do chọn lô hạn dùng xa hơn lô ưu tiên FEFO (Bắt buộc)</span>
+              </label>
+              <input
+                id={reasonInputId}
+                type="text"
+                value={requirement.overrideReason ?? ''}
+                onChange={(e) => onOverrideReasonChange?.(requirement.id, e.target.value)}
+                maxLength={500}
+                aria-invalid={(requirement.overrideReason?.trim().length ?? 0) < 5}
+                placeholder="Nhập lý do chuyên môn (tối thiểu 5 ký tự, VD: lô hạn gần đang kiểm kê)..."
+                className="w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs text-ink placeholder:text-sub focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+              <p className="text-[11px] font-medium text-amber-800">
+                Bắt buộc tối thiểu 5 ký tự. Không nhập lý do, hệ thống sẽ chặn xác nhận lô xuất kho.
+              </p>
+            </div>
+          </>
         )}
       </CardContent>
     </Card>

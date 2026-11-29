@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  baselineStatusLabel,
   chargeStatusLabel,
   formatCountdown,
   formatDateTime,
@@ -36,5 +37,13 @@ describe('payment-format unified utilities', () => {
     expect(chargeStatusLabel('UNPRICED')).toBe('Chưa có giá');
     expect(formatDateTime('')).toBe('');
     expect(formatDateTime('invalid-date')).toBe('');
+  });
+
+  it('maps backend charge baseline statuses to Vietnamese labels', () => {
+    expect(baselineStatusLabel('UNPAID')).toBe('Chưa thu');
+    expect(baselineStatusLabel('paid')).toBe('Đã thu');
+    expect(baselineStatusLabel('CANCELLED')).toBe('Đã hủy');
+    expect(baselineStatusLabel('')).toBe('');
+    expect(baselineStatusLabel(null)).toBe('');
   });
 });

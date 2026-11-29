@@ -1,6 +1,7 @@
 import { Activity, AlertTriangle, FileText } from 'lucide-react';
 
 import type { CheckInFormData, CheckInPriority } from '../types/checkin.types';
+import { VisitPurposeField } from './visit-purpose-field';
 
 interface CheckInVitalsSectionProps {
   formData: CheckInFormData;
@@ -48,6 +49,13 @@ export function CheckInVitalsSection({
           <p className="text-[11px] text-rose-600 font-medium">{errors.reasonForVisit}</p>
         )}
       </div>
+
+      <VisitPurposeField
+        idPrefix="checkin"
+        value={formData.visitPurpose ?? ''}
+        onChange={(visitPurpose) => onChange({ visitPurpose: visitPurpose || undefined })}
+        errors={errors}
+      />
 
       {/* Vitals inputs */}
       <div className="space-y-2">

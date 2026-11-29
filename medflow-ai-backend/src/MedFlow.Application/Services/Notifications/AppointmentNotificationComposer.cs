@@ -42,6 +42,9 @@ public static class AppointmentNotificationComposer
     public static string BuildNoShowIdempotencyKey(long appointmentId, long slotId)
         => $"appt-noshow:{appointmentId.ToString(CultureInfo.InvariantCulture)}:{slotId.ToString(CultureInfo.InvariantCulture)}";
 
+    public static string BuildSlotClosedIdempotencyKey(long appointmentId, long slotId)
+        => $"appt-slot-closed:{appointmentId.ToString(CultureInfo.InvariantCulture)}:{slotId.ToString(CultureInfo.InvariantCulture)}";
+
     public static bool IsSyntacticallyValidEmail(string? candidate)
     {
         if (string.IsNullOrWhiteSpace(candidate))
@@ -268,6 +271,39 @@ public static class AppointmentNotificationComposer
             appointmentId: appointmentId,
             notificationType: Notification.TypeAppointmentNoShow,
             idempotencyKey: BuildNoShowIdempotencyKey(appointmentId, slotId),
+            subject: subject,
+            body: body,
+            authorizedEmail: authorizedEmail,
+            nowLocal: nowLocal);
+    }
+
+    public static Notification CreateSlotClosedNotification(
+        long patientId,
+        long appointmentId,
+        long slotId,
+        string appointmentCode,
+        string serviceName,
+        string? doctorDisplayName,
+        DateTime startsAt,
+        string closeReason,
+        string affectedBookingsAction,
+        string? authorizedEmail,
+        DateTime nowLocal)
+    {
+        var dateLabel = startsAt.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        var doctorClause = string.IsNullOrWhiteSpace(doctorDisplayName) ? string.Empty : $" với {doctorDisplayName.Trim()}";
+        var actionClause = string.Equals(affectedBookingsAction, "RESCHEDULE_REQUIRED", StringComparison.OrdinalIgnoreCase)
+            ? "Lịch hẹn cần được đổi sang khung giờ khác. Vui lòng liên hệ quầy tiếp nhận để được hỗ trợ đổi lịch miễn phí."
+            : "Lịch hẹn của bạn đang được bệnh viện giữ và xử lý; bệnh viện sẽ liên hệ để xác nhận phương án tiếp theo.";
+
+        var subject = $"Thay đổi khung giờ khám #{appointmentCode}";
+        var body = $"Khung giờ khám {serviceName}{doctorClause} lúc {startsAt.ToString("HH:mm", CultureInfo.InvariantCulture)} ngày {dateLabel} đã đóng. Lý do: {closeReason}. {actionClause}";
+
+        return BuildEntity(
+            patientId: patientId,
+            appointmentId: appointmentId,
+            notificationType: Notification.TypeAppointmentSlotClosed,
+            idempotencyKey: BuildSlotClosedIdempotencyKey(appointmentId, slotId),
             subject: subject,
             body: body,
             authorizedEmail: authorizedEmail,

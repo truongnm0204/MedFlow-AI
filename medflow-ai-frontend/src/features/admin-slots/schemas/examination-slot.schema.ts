@@ -123,3 +123,44 @@ export const slotCloseSchema = z
   );
 
 export type SlotCloseFormValues = z.infer<typeof slotCloseSchema>;
+
+export const bulkAffectedBookingsSchema = z
+  .object({
+    action: z.enum(['CANCEL', 'RESCHEDULE'], { message: 'Vui lòng chọn cách xử lý lịch hẹn' }),
+    reasonText: z
+      .string()
+      .trim()
+      .min(10, 'Vui lòng nhập lý do xử lý (tối thiểu 10 ký tự)')
+      .max(500, 'Lý do xử lý không được vượt quá 500 ký tự'),
+    notifyPatients: z.boolean(),
+    targetSlotId: z.string().optional(),
+    appointmentCodes: z.array(z.string()).default([]),
+  })
+  .superRefine((data, ctx) => {
+    if (data.action !== 'RESCHEDULE') return;
+
+    if (!data.targetSlotId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['targetSlotId'],
+        message: 'Vui lòng chọn khung giờ đích để đổi lịch',
+      });
+    }
+
+    const codes = data.appointmentCodes.map((code) => code.trim()).filter(Boolean);
+    if (codes.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['appointmentCodes'],
+        message: 'Vui lòng nhập ít nhất một mã lịch hẹn cần đổi',
+      });
+    } else if (codes.length !== data.appointmentCodes.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['appointmentCodes'],
+        message: 'Vui lòng nhập mã cho tất cả các dòng lịch hẹn',
+      });
+    }
+  });
+
+export type BulkAffectedBookingsFormValues = z.infer<typeof bulkAffectedBookingsSchema>;

@@ -25,4 +25,5 @@ public sealed record CreateWalkInVisitRequest(
     string? RoomId = null,
     string? RoomCode = null,
     string? Notes = null,
-    bool? AllowNewEpisodeWhileVisitOpen = null);
+    bool? AllowNewEpisodeWhileVisitOpen = null,
+    string? VisitPurpose = null);

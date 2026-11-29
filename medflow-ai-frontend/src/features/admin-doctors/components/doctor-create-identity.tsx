@@ -125,7 +125,7 @@ export function DoctorCreateAssignment({ register, errors }: Pick<Props, 'regist
         <span>
           <b>Kích hoạt nhận lịch khám ngay (Active)</b>
           <small className="mt-1 block text-sub">
-            Cho phép Cổng Bệnh nhân và Kiosk phân bổ slot khám theo lịch trực buồng.
+            Cho phép Cổng Bệnh nhân phân bổ slot khám theo lịch trực buồng.
           </small>
         </span>
         <input type="checkbox" className="accent-emerald-500" {...register('active')} />
