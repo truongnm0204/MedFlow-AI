@@ -124,6 +124,12 @@ export function PrepareMedicinesPage() {
       confirmedStatusAtByRx[activeRxCode] !== undefined &&
       confirmedStatusAtByRx[activeRxCode] === (serverStatus ?? ''));
 
+  // Quầy thuốc không còn hiển thị nhãn "Miễn phí / BHYT": backend trả trạng thái thanh toán thật.
+  const paymentBadgeText = ctx?.paymentBadge?.trim() ?? '';
+  const isLegacyFreeBadge = /miễn phí|bhyt/i.test(paymentBadgeText);
+  const showPaymentBadge = paymentBadgeText.length > 0 && !isLegacyFreeBadge;
+  const paymentBadgeTone = /đã thanh toán/i.test(paymentBadgeText) ? 'emerald' : 'amber';
+
   const updateItemDraft = (
     itemId: string,
     updater: (
@@ -411,7 +417,7 @@ export function PrepareMedicinesPage() {
                   </div>
 
                   <div className="space-y-2 text-right">
-                    <Badge tone="emerald">{ctx.paymentBadge}</Badge>
+                    {showPaymentBadge && <Badge tone={paymentBadgeTone}>{paymentBadgeText}</Badge>}
                     <div className="text-[11px] text-sub">
                       BS kê đơn: <strong className="text-navy">{ctx.doctorName}</strong>
                     </div>
