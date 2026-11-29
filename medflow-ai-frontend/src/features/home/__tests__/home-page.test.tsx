@@ -8,6 +8,7 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import type { UserDto } from '@/features/auth/types/auth.types';
 
 import * as homeApi from '../api/home.api';
+import * as doctorSearchApi from '@/features/appointment/api/doctor-search.api';
 import { MOCK_PATIENT_HOME_SUMMARY, MOCK_QUICK_SLOTS } from '../data/patient-home-mock';
 import { HomePage } from '../pages/home-page';
 
@@ -64,6 +65,31 @@ describe('HomePage & PatientHomeHub (M1-009)', () => {
       accessToken: null,
       refreshToken: null,
       isAuthenticated: false,
+    });
+    vi.spyOn(doctorSearchApi, 'fetchDoctorsApi').mockResolvedValue({
+      items: [
+        {
+          id: '1',
+          name: 'TS. BS. Nguyễn Văn Hùng',
+          title: 'Tiến sĩ',
+          roleTag: 'Bác sĩ',
+          specialty: 'Nội Tiêu Hóa',
+          specialtyId: '1',
+          yearsOfExperience: 20,
+          room: 'P.102',
+          nearestSchedule: 'Hôm nay',
+          scheduleStatus: 'AVAILABLE',
+          scheduleStatusText: 'Còn lịch',
+          price: 350000,
+          avatarUrl: '',
+          hasScheduleToday: true,
+          hasScheduleThisWeek: true,
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 100,
+      totalPages: 1,
     });
   });
 
@@ -154,7 +180,11 @@ describe('HomePage & PatientHomeHub (M1-009)', () => {
     renderHomePage();
 
     // 1. Tìm slot hợp lệ trước -> hiển thị danh sách khung giờ trống và chọn slot
-    fireEvent.change(screen.getByLabelText('Chuyên Khoa'), { target: { value: 'gastro' } });
+    // chờ danh sách chuyên khoa (từ GET /doctors) load xong rồi mới chọn id '1'
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: 'Nội Tiêu Hóa' })).toBeInTheDocument();
+    });
+    fireEvent.change(screen.getByLabelText('Chuyên Khoa'), { target: { value: '1' } });
     fireEvent.click(screen.getByText('Tìm Lịch Khám (AI)'));
 
     await waitFor(() => {
@@ -164,11 +194,12 @@ describe('HomePage & PatientHomeHub (M1-009)', () => {
     fireEvent.click(screen.getAllByText('Chọn khung giờ')[0]);
     expect(screen.getByText(/Đã chọn khung giờ 08:45 - 09:15/i)).toBeInTheDocument();
 
-    // 2. Chọn chuyên khoa rỗng rồi submit lại -> báo lỗi validation và ẩn kết quả slot cũ
-    fireEvent.change(screen.getByLabelText('Chuyên Khoa'), { target: { value: '' } });
+    // 2. Chọn 'Tất cả chuyên khoa' rồi submit lại -> vẫn hợp lệ (không gửi specialtyId), slot mới hiển thị
+    fireEvent.change(screen.getByLabelText('Chuyên Khoa'), { target: { value: 'all' } });
     fireEvent.click(screen.getByText('Tìm Lịch Khám (AI)'));
-    expect(screen.getByText('Vui lòng chọn chuyên khoa khám.')).toBeInTheDocument();
-    expect(screen.queryByText('08:45 - 09:15')).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByText('08:45 - 09:15')).toBeInTheDocument();
+    });
 
     // 3. AI Triage: nhập quá ngắn -> báo lỗi, nhập hợp lệ -> hiện gợi ý
     fireEvent.change(screen.getByLabelText('Mô tả triệu chứng'), { target: { value: 'ho' } });

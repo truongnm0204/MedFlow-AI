@@ -68,10 +68,16 @@ export interface PatientHomeSummary {
 }
 
 export interface QuickSlotSearchRequest {
-  specialtyId: string;
-  doctorId: string;
+  /** Numeric string; omit (không gửi field) khi chọn 'Tất cả chuyên khoa'. */
+  specialtyId?: string;
   dateOption: 'today' | 'tomorrow' | 'weekend';
   symptomNote?: string;
+}
+
+/** Chuyên khoa distinct suy ra từ danh bạ bác sĩ (`GET /doctors`). */
+export interface HomeSpecialty {
+  id: string;
+  name: string;
 }
 
 export interface QuickSlotItem {

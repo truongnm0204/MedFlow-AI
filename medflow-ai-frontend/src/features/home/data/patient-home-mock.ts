@@ -1,9 +1,4 @@
-import type {
-  PatientHomeSummary,
-  PatientQuickAction,
-  QuickSlotItem,
-  QuickSlotSearchRequest,
-} from '../types/home.types';
+import type { PatientHomeSummary, PatientQuickAction, QuickSlotItem } from '../types/home.types';
 
 /** Danh sách lối vào chức năng được phép hiển thị cho vai trò PATIENT ở M1. */
 export const PATIENT_QUICK_ACTIONS: PatientQuickAction[] = [
@@ -132,18 +127,3 @@ export const MOCK_QUICK_SLOTS: Record<string, QuickSlotItem[]> = {
   ],
   eye: [],
 };
-
-export function filterMockQuickSlots(req: QuickSlotSearchRequest): QuickSlotItem[] {
-  const list = MOCK_QUICK_SLOTS[req.specialtyId] ?? [];
-  if (req.doctorId === 'all') return list;
-
-  const doctorKeywordMap: Record<string, string> = {
-    doc1: 'Nguyễn Văn Hùng',
-    doc2: 'Trần Mai Anh',
-    doc3: 'Lê Thu Hà',
-    doc4: 'Phạm Quang Minh',
-  };
-  const keyword = doctorKeywordMap[req.doctorId];
-  if (!keyword) return list;
-  return list.filter((slot) => slot.doctorName.includes(keyword));
-}

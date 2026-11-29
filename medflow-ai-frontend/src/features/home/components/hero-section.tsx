@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import { CalendarCheck, Check, FileText, QrCode, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 
-import { useQuickSlotSearch } from '../hooks/use-patient-home';
+import { useHomeSpecialties, useQuickSlotSearch } from '../hooks/use-patient-home';
 import { quickBookingSchema } from '../schemas/home.schemas';
 import type { QuickSlotItem } from '../types/home.types';
 import { QuickSlotResults } from './quick-slot-results';
@@ -43,13 +43,13 @@ const SERVICE_PILLARS: ServicePillar[] = [
 
 /** Hero + thẻ đặt lịch nhanh (Quick-Booking) có kiểm tra hợp lệ và tra cứu slot trực tiếp. */
 export function HeroSection() {
-  const [selectedSpecialty, setSelectedSpecialty] = useState('gastro');
-  const [selectedDoctor, setSelectedDoctor] = useState('all');
+  const [selectedSpecialty, setSelectedSpecialty] = useState('all');
   const [selectedDate, setSelectedDate] = useState<'today' | 'tomorrow' | 'weekend'>('today');
   const [symptomNote, setSymptomNote] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<QuickSlotItem | null>(null);
   const slotSearch = useQuickSlotSearch();
+  const specialties = useHomeSpecialties();
 
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,7 +58,6 @@ export function HeroSection() {
 
     const parsed = quickBookingSchema.safeParse({
       specialtyId: selectedSpecialty,
-      doctorId: selectedDoctor,
       dateOption: selectedDate,
       symptomNote: symptomNote.trim() || undefined,
     });
@@ -67,7 +66,12 @@ export function HeroSection() {
       setValidationError(parsed.error.issues[0]?.message ?? 'Thông tin đặt khám chưa hợp lệ.');
       return;
     }
-    slotSearch.mutate(parsed.data);
+    // 'all' = không lọc chuyên khoa -> không gửi specialtyId (backend coi là không filter).
+    slotSearch.mutate({
+      specialtyId: parsed.data.specialtyId === 'all' ? undefined : parsed.data.specialtyId,
+      dateOption: parsed.data.dateOption,
+      symptomNote: parsed.data.symptomNote,
+    });
   };
 
   return (
@@ -106,7 +110,7 @@ export function HeroSection() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <label
                 htmlFor="specialty-select"
@@ -120,31 +124,12 @@ export function HeroSection() {
                 onChange={(e) => setSelectedSpecialty(e.target.value)}
                 className="w-full rounded-lg border border-border bg-canvas p-2.5 text-xs font-medium text-ink focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none"
               >
-                <option value="">-- Chọn chuyên khoa --</option>
-                <option value="gastro">Nội Tiêu Hóa</option>
-                <option value="cardio">Tim Mạch Can Thiệp</option>
-                <option value="ent">Tai Mũi Họng</option>
-                <option value="pediatrics">Nhi Khoa</option>
-                <option value="ortho">Cơ Xương Khớp</option>
-                <option value="eye">Mắt & Khúc Xạ</option>
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="doctor-select"
-                className="mb-1 block text-[11px] font-bold tracking-wider text-sub uppercase"
-              >
-                Bác Sĩ Trực Khám
-              </label>
-              <select
-                id="doctor-select"
-                value={selectedDoctor}
-                onChange={(e) => setSelectedDoctor(e.target.value)}
-                className="w-full rounded-lg border border-border bg-canvas p-2.5 text-xs font-medium text-ink focus:bg-white focus:ring-2 focus:ring-primary focus:outline-none"
-              >
-                <option value="all">Bất kỳ bác sĩ có lịch trống sớm nhất</option>
-                <option value="specialist">Theo lịch phân công chuyên khoa</option>
+                <option value="all">Tất cả chuyên khoa</option>
+                {(specialties.data ?? []).map((spec) => (
+                  <option key={spec.id} value={spec.id}>
+                    {spec.name}
+                  </option>
+                ))}
               </select>
             </div>
 
