@@ -116,8 +116,8 @@ export const JOURNEY_STEPS: JourneyStep[] = [
   },
   {
     step: '02',
-    title: 'Quét QR Kiosk',
-    desc: 'Đến viện quét mã QR tại Kiosk để nhận số thứ tự vào thẳng phòng khám.',
+    title: 'Nhận Số Tại Quầy',
+    desc: 'Số thứ tự do hệ thống tự phân tại quầy tiếp nhận; bệnh nhân không tự chọn điểm cận lâm sàng.',
   },
   {
     step: '03',
