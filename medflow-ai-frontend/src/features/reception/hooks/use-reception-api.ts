@@ -19,6 +19,7 @@ import {
   searchReceptionPatients,
   updatePatientAtReception,
 } from '../api/reception.api';
+import type { VisitPurpose } from '../constants/visit-purpose';
 import type { AssignDoctorPayload } from '../types/assign-doctor.types';
 import type { CheckInFormData } from '../types/checkin.types';
 import type { CreatePatientFormData } from '../types/create-patient.types';
@@ -103,6 +104,8 @@ export function useCreateWalkInMutation() {
       paymentMethod: PaymentMethod;
       serviceName: string;
       priceFormatted: string;
+      visitPurpose?: VisitPurpose;
+      followUpOfVisitId?: number;
     }) => createWalkInVisit(input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reception', 'search'] });

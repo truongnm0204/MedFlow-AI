@@ -39,6 +39,7 @@ import type {
 } from '../types/payment.types';
 import {
   PAYMENT_QR_TTL_MS,
+  baselineStatusLabel,
   formatVnd,
   lineSettlementLabel,
   selectionStatusLabel,
@@ -482,6 +483,13 @@ export function VisitPaymentPage() {
                         status === 'UNPAID' &&
                         line.diagnosticOrderId != null &&
                         (line.canDecline ?? true);
+                      const baselineUpper = line.baselineStatus?.toUpperCase();
+                      const baselineTone =
+                        baselineUpper === 'PAID'
+                          ? 'emerald'
+                          : baselineUpper === 'CANCELLED'
+                            ? 'rose'
+                            : 'amber';
 
                       return (
                         <div key={line.chargeId ?? `chg-${idx}`} className="space-y-2 p-4 text-xs">
@@ -522,6 +530,13 @@ export function VisitPaymentPage() {
                                   >
                                     {lineSettlementLabel(status)}
                                   </Badge>
+                                  {line.baselineStatus ? (
+                                    <span title="Trạng thái cơ sở của khoản phí">
+                                      <Badge tone={baselineTone}>
+                                        {baselineStatusLabel(line.baselineStatus)}
+                                      </Badge>
+                                    </span>
+                                  ) : null}
                                   {selUpper &&
                                   selUpper !== 'ACCEPTED' &&
                                   status !== 'PAID_NOT_PERFORMED' ? (

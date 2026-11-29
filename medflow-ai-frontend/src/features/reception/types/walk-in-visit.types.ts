@@ -1,3 +1,5 @@
+import type { VisitPurpose } from '../constants/visit-purpose';
+
 export type ClinicalPriority = 'NORMAL' | 'ELDERLY' | 'PREGNANT';
 
 export type PaymentMethod = 'VIETQR' | 'CASHIER';
@@ -38,6 +40,8 @@ export interface CreateWalkInVisitPayload {
   reasonForVisit: string;
   symptoms: string[];
   paymentMethod: PaymentMethod;
+  visitPurpose?: VisitPurpose;
+  followUpOfVisitId?: number;
 }
 
 export interface CreatedWalkInVisitResult {
@@ -50,4 +54,6 @@ export interface CreatedWalkInVisitResult {
   receptionTime: string;
   paymentMethod: PaymentMethod;
   priceFormatted: string;
+  visitPurpose?: string;
+  followUpOfVisitId?: number | null;
 }

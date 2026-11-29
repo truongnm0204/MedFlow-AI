@@ -1,3 +1,5 @@
+import type { VisitPurpose } from '../constants/visit-purpose';
+
 export type CheckInPriority = 'NORMAL' | 'ELDERLY' | 'PREGNANT';
 
 export interface ScheduledCheckInAppointment {
@@ -29,6 +31,8 @@ export interface CheckInFormData {
   isInsuranceVerified: boolean;
   priority: CheckInPriority;
   priorityVerificationConfirmed?: boolean;
+  visitPurpose?: VisitPurpose;
+  followUpOfVisitId?: number;
 }
 
 export interface CheckInSuccessResult {
@@ -46,4 +50,6 @@ export interface CheckInSuccessResult {
   waitingCountBefore?: number;
   estimatedWaitMinutes?: number;
   nextStepInstructions?: string[];
+  visitPurpose?: string;
+  followUpOfVisitId?: number | null;
 }

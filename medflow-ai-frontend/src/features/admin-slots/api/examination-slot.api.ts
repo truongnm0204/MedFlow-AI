@@ -5,6 +5,8 @@ import { apiClient } from '@/shared/lib/axios';
 import type { ExaminationSlotFormValues } from '../schemas/examination-slot.schema';
 import type {
   AffectedBookingsAction,
+  BulkAffectedBookingItemResult,
+  BulkAffectedBookingsResult,
   CloseSlotPayload,
   CloseSlotReasonCode,
   ExaminationSlot,
@@ -44,6 +46,43 @@ interface ExaminationSlotAdminListResponseDto {
   total?: number;
 }
 
+export interface BulkCancelAffectedBookingsRequest {
+  slotIds?: string[] | null;
+  appointmentIds?: string[] | null;
+  reasonText?: string | null;
+  notifyPatients?: boolean;
+}
+
+export interface BulkRescheduleAffectedBookingItem {
+  appointmentId?: string | number | null;
+  appointmentCode?: string | null;
+  targetSlotId?: string | number | null;
+}
+
+export interface BulkRescheduleAffectedBookingsRequest {
+  items?: BulkRescheduleAffectedBookingItem[] | null;
+  reasonText?: string | null;
+  notifyPatients?: boolean;
+}
+
+export interface BulkAffectedBookingItemResultDto {
+  appointmentId?: number | string | null;
+  appointmentCode?: string | null;
+  status?: string | null;
+  newAppointmentId?: number | string | null;
+  newAppointmentCode?: string | null;
+  targetSlotId?: number | string | null;
+}
+
+export interface BulkAffectedBookingsResponseDto {
+  action?: string | null;
+  success?: boolean;
+  requestedCount?: number;
+  succeededCount?: number;
+  items?: BulkAffectedBookingItemResultDto[] | null;
+  message?: string | null;
+}
+
 interface ProblemDetailsBody {
   detail?: string;
   title?: string;
@@ -78,6 +117,40 @@ function parseNumericId(raw?: string | number | null): number | null {
   if (raw == null || raw === '') return null;
   const n = Number(raw);
   return Number.isFinite(n) ? n : null;
+}
+
+function toNullableString(raw?: string | number | null): string | null {
+  if (raw == null || raw === '') return null;
+  return String(raw);
+}
+
+function mapBulkAffectedBookingsResponse(
+  dto: BulkAffectedBookingsResponseDto | null | undefined,
+  fallbackMessage: string,
+): BulkAffectedBookingsResult {
+  const items: BulkAffectedBookingItemResult[] = (dto?.items ?? []).map((item) => ({
+    appointmentId: toNullableString(item.appointmentId) ?? '',
+    appointmentCode: item.appointmentCode?.trim() ?? '',
+    status: item.status?.trim() ?? '',
+    newAppointmentId: toNullableString(item.newAppointmentId),
+    newAppointmentCode: item.newAppointmentCode?.trim() || null,
+    targetSlotId: toNullableString(item.targetSlotId),
+  }));
+
+  return {
+    action: dto?.action?.trim().toUpperCase() ?? '',
+    success: dto?.success === true,
+    requestedCount:
+      typeof dto?.requestedCount === 'number' && Number.isFinite(dto.requestedCount)
+        ? dto.requestedCount
+        : 0,
+    succeededCount:
+      typeof dto?.succeededCount === 'number' && Number.isFinite(dto.succeededCount)
+        ? dto.succeededCount
+        : 0,
+    items,
+    message: dto?.message?.trim() || fallbackMessage,
+  };
 }
 
 export function mapExaminationSlotDto(dto: ExaminationSlotApiItemDto): ExaminationSlot {
@@ -248,5 +321,62 @@ export async function batchCloseAdminExaminationSlotsApi(
     };
   } catch (error) {
     throw extractSlotApiError(error, 'Không thể đóng hàng loạt khung giờ khám.');
+  }
+}
+
+/**
+ * POST /admin/examination-slots/affected-bookings/cancel
+ * Hủy toàn bộ lượt đặt thuộc các khung giờ bị đóng (bác sĩ nghỉ / đóng khung giờ).
+ */
+export async function bulkCancelAffectedBookingsApi(
+  body: BulkCancelAffectedBookingsRequest,
+): Promise<BulkAffectedBookingsResult> {
+  const slotIds = (body.slotIds ?? []).map((id) => id.trim()).filter(Boolean);
+  const appointmentIds = (body.appointmentIds ?? []).map((id) => id.trim()).filter(Boolean);
+
+  try {
+    const { data } = await apiClient.post<BulkAffectedBookingsResponseDto>(
+      '/admin/examination-slots/affected-bookings/cancel',
+      {
+        slotIds: slotIds.length > 0 ? slotIds : null,
+        appointmentIds: appointmentIds.length > 0 ? appointmentIds : null,
+        reasonText: body.reasonText?.trim() ?? null,
+        notifyPatients: body.notifyPatients ?? true,
+      },
+    );
+    return mapBulkAffectedBookingsResponse(data, 'Đã hủy các lịch hẹn bị ảnh hưởng.');
+  } catch (error) {
+    throw extractSlotApiError(error, 'Không thể hủy hàng loạt lịch hẹn bị ảnh hưởng.');
+  }
+}
+
+/**
+ * POST /admin/examination-slots/affected-bookings/reschedule
+ * Đổi toàn bộ lượt đặt bị ảnh hưởng sang khung giờ đích đã chọn.
+ */
+export async function bulkRescheduleAffectedBookingsApi(
+  body: BulkRescheduleAffectedBookingsRequest,
+): Promise<BulkAffectedBookingsResult> {
+  const items = (body.items ?? []).map((item) => ({
+    appointmentId: item.appointmentId != null ? String(item.appointmentId).trim() : null,
+    appointmentCode: item.appointmentCode?.trim() || null,
+    targetSlotId: item.targetSlotId != null ? String(item.targetSlotId).trim() : null,
+  }));
+
+  try {
+    const { data } = await apiClient.post<BulkAffectedBookingsResponseDto>(
+      '/admin/examination-slots/affected-bookings/reschedule',
+      {
+        items,
+        reasonText: body.reasonText?.trim() ?? null,
+        notifyPatients: body.notifyPatients ?? true,
+      },
+    );
+    return mapBulkAffectedBookingsResponse(
+      data,
+      'Đã đổi các lịch hẹn bị ảnh hưởng sang khung giờ mới.',
+    );
+  } catch (error) {
+    throw extractSlotApiError(error, 'Không thể đổi hàng loạt lịch hẹn bị ảnh hưởng.');
   }
 }

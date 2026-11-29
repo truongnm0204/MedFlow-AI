@@ -50,6 +50,12 @@ const CHARGE_STATUS_LABELS: Record<ChargeDataStatus, string> = {
   UNPRICED: 'Chưa có giá',
 };
 
+const BASELINE_STATUS_LABELS: Record<string, string> = {
+  UNPAID: 'Chưa thu',
+  PAID: 'Đã thu',
+  CANCELLED: 'Đã hủy',
+};
+
 const vndFormatter = new Intl.NumberFormat('vi-VN');
 
 /**
@@ -129,4 +135,10 @@ export function chargeStatusLabel(status: ChargeDataStatus): string {
 export function selectionStatusLabel(status: string | null | undefined): string {
   if (!status) return '';
   return SELECTION_STATUS_LABELS[status.toUpperCase()] ?? status;
+}
+
+/** Nhãn tiếng Việt cho trạng thái cơ sở của khoản phí; rỗng khi backend cũ chưa trả. */
+export function baselineStatusLabel(status: string | null | undefined): string {
+  if (!status) return '';
+  return BASELINE_STATUS_LABELS[status.toUpperCase()] ?? status;
 }

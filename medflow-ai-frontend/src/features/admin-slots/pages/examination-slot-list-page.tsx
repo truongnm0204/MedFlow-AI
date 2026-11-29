@@ -6,6 +6,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
 import { AdminSlotShell } from '../components/admin-slot-shell';
+import { SlotAffectedBookingsModal } from '../components/slot-affected-bookings-modal';
 import { SlotBatchCloseModal } from '../components/slot-batch-close-modal';
 import { SlotCloseModal } from '../components/slot-close-modal';
 import { SlotFilters } from '../components/slot-filters';
@@ -81,6 +82,7 @@ export function ExaminationSlotListPage() {
   const [closingSlot, setClosingSlot] = useState<ExaminationSlot | null>(null);
   const [reopeningSlot, setReopeningSlot] = useState<ExaminationSlot | null>(null);
   const [batchClosingSlots, setBatchClosingSlots] = useState<ExaminationSlot[] | null>(null);
+  const [affectedSlots, setAffectedSlots] = useState<ExaminationSlot[] | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -218,6 +220,7 @@ export function ExaminationSlotListPage() {
         onSuccess={(slot, message) => {
           setFeedbackMessage(message || `Đã đóng khung giờ ${slot.code} thành công.`);
         }}
+        onClosedWithAffectedBookings={(affected) => setAffectedSlots(affected)}
       />
 
       {/* Reopen Single Slot Modal */}
@@ -237,6 +240,21 @@ export function ExaminationSlotListPage() {
         onClose={() => setBatchClosingSlots(null)}
         onSuccess={(count, message) => {
           setFeedbackMessage(message || `Đã đóng hàng loạt ${count} khung giờ thành công.`);
+        }}
+        onClosedWithAffectedBookings={(affected) => setAffectedSlots(affected)}
+      />
+
+      {/* Bulk cancel/reschedule follow-up for bookings affected by the closed slots */}
+      <SlotAffectedBookingsModal
+        key={affectedSlots?.map((slot) => slot.id).join('-') ?? 'none'}
+        slots={affectedSlots ?? []}
+        open={Boolean(affectedSlots && affectedSlots.length > 0)}
+        onClose={() => setAffectedSlots(null)}
+        onSuccess={(result) => {
+          setFeedbackMessage(result.message);
+          if (result.success) {
+            void refetch();
+          }
         }}
       />
     </AdminSlotShell>

@@ -11,6 +11,9 @@ export type SettlementStatus = 'UNPAID' | 'PAID' | 'MISMATCH' | 'UNDETERMINED';
 
 export type LineSettlementStatus = SettlementStatus | 'WAIVED' | 'CANCELLED' | 'PAID_NOT_PERFORMED';
 
+/** Trạng thái cơ sở của khoản phí (backend VisitChargeBaselineStatuses). */
+export type VisitChargeBaselineStatus = 'UNPAID' | 'PAID' | 'CANCELLED';
+
 export type DiagnosticSelectionStatus =
   'UNDECIDED' | 'ACCEPTED' | 'DECLINED' | 'REVIEW_REQUIRED' | 'SKIPPED_AFTER_PAID';
 
@@ -33,6 +36,8 @@ export interface VisitChargeLine {
   chargeType?: ChargeType;
   chargeStatus?: ChargeStatus;
   lineSettlementStatus?: LineSettlementStatus;
+  /** Trạng thái tổng hợp backend tính từ chargeStatus + lineSettlementStatus. */
+  baselineStatus?: VisitChargeBaselineStatus | string | null;
   paymentId?: number | null;
   paymentCode?: string | null;
   paymentStatus?: PaymentStatus | null;

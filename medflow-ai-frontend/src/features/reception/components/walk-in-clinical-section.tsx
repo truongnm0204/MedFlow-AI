@@ -3,11 +3,13 @@ import { Activity, AlertTriangle, Building2, FileText, Stethoscope } from 'lucid
 
 import { Badge } from '@/shared/ui/badge';
 
+import type { VisitPurpose } from '../constants/visit-purpose';
 import type {
   ClinicalPriority,
   WalkInDepartment,
   WalkInService,
 } from '../types/walk-in-visit.types';
+import { VisitPurposeField } from './visit-purpose-field';
 
 interface WalkInClinicalSectionProps {
   priority: ClinicalPriority;
@@ -22,6 +24,10 @@ interface WalkInClinicalSectionProps {
   currentService: WalkInService | null;
   reasonForVisit: string;
   onReasonChange: (reason: string) => void;
+  visitPurpose: VisitPurpose | '';
+  onVisitPurposeChange: (visitPurpose: VisitPurpose | '') => void;
+  followUpOfVisitId?: number;
+  onFollowUpOfVisitIdChange: (value: number | undefined) => void;
   symptoms: string[];
   onToggleSymptom: (symptom: string) => void;
   symptomOptions: string[];
@@ -41,6 +47,10 @@ export function WalkInClinicalSection({
   currentService,
   reasonForVisit,
   onReasonChange,
+  visitPurpose,
+  onVisitPurposeChange,
+  followUpOfVisitId,
+  onFollowUpOfVisitIdChange,
   symptoms,
   onToggleSymptom,
   symptomOptions,
@@ -243,6 +253,15 @@ export function WalkInClinicalSection({
 
       {/* Reason for visit & Clinical symptoms */}
       <div className="space-y-3 pt-2 border-t border-slate-100">
+        <VisitPurposeField
+          idPrefix="walk-in"
+          value={visitPurpose}
+          onChange={onVisitPurposeChange}
+          followUpOfVisitId={followUpOfVisitId}
+          onFollowUpOfVisitIdChange={onFollowUpOfVisitIdChange}
+          errors={errors}
+        />
+
         <div className="space-y-1.5">
           <label
             htmlFor="reasonForVisit"

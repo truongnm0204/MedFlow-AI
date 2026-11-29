@@ -14,6 +14,7 @@ import { WalkInClinicalSection } from '../components/walk-in-clinical-section';
 import { WalkInPatientBanner } from '../components/walk-in-patient-banner';
 import { WalkInPaymentSection } from '../components/walk-in-payment-section';
 import { WalkInSuccessModal } from '../components/walk-in-success-modal';
+import type { VisitPurpose } from '../constants/visit-purpose';
 import {
   useCreateWalkInMutation,
   useReceptionPatientSearch,
@@ -43,6 +44,8 @@ export function WalkInVisitPage() {
   const [departmentId, setDepartmentId] = useState('');
   const [serviceId, setServiceId] = useState('');
   const [reasonForVisit, setReasonForVisit] = useState('');
+  const [visitPurpose, setVisitPurpose] = useState<VisitPurpose | ''>('');
+  const [followUpOfVisitId, setFollowUpOfVisitId] = useState<number | undefined>(undefined);
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('VIETQR');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -96,6 +99,8 @@ export function WalkInVisitPage() {
       reasonForVisit,
       symptoms,
       paymentMethod,
+      visitPurpose: visitPurpose || undefined,
+      followUpOfVisitId: visitPurpose === 'FOLLOW_UP' ? followUpOfVisitId : undefined,
     });
 
     if (!parseResult.success) {
@@ -123,6 +128,8 @@ export function WalkInVisitPage() {
         paymentMethod,
         serviceName: currentService?.name ?? '',
         priceFormatted: currentService?.priceFormatted ?? '',
+        visitPurpose: visitPurpose || undefined,
+        followUpOfVisitId: visitPurpose === 'FOLLOW_UP' ? followUpOfVisitId : undefined,
       });
       setSuccessResult(result);
     } catch (error) {
@@ -250,6 +257,28 @@ export function WalkInVisitPage() {
                 currentService={currentService}
                 reasonForVisit={reasonForVisit}
                 onReasonChange={setReasonForVisit}
+                visitPurpose={visitPurpose}
+                onVisitPurposeChange={(next) => {
+                  setVisitPurpose(next);
+                  if (next !== 'FOLLOW_UP') {
+                    setFollowUpOfVisitId(undefined);
+                  }
+                  setErrors((prev) => {
+                    const rest = { ...prev };
+                    delete rest.visitPurpose;
+                    delete rest.followUpOfVisitId;
+                    return rest;
+                  });
+                }}
+                followUpOfVisitId={followUpOfVisitId}
+                onFollowUpOfVisitIdChange={(next) => {
+                  setFollowUpOfVisitId(next);
+                  setErrors((prev) => {
+                    const rest = { ...prev };
+                    delete rest.followUpOfVisitId;
+                    return rest;
+                  });
+                }}
                 symptoms={symptoms}
                 onToggleSymptom={handleToggleSymptom}
                 symptomOptions={symptomOptions}

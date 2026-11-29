@@ -1,5 +1,6 @@
 import { apiClient } from '@/shared/lib/axios';
 
+import type { VisitPurpose } from '../constants/visit-purpose';
 import type {
   AssignDoctorPayload,
   DoctorWorkloadItem,
@@ -175,6 +176,8 @@ interface CheckInResponseDto {
   estimatedWaitMinutes: number;
   checkedInAt: string;
   nextStepInstructions: string[];
+  visitPurpose?: string | null;
+  followUpOfVisitId?: number | null;
 }
 
 const PRIORITIES: Record<string, true> = {
@@ -202,6 +205,8 @@ function mapCheckInResponse(data: CheckInResponseDto): CheckInSuccessResult {
     waitingCountBefore: data.waitingCountBefore,
     estimatedWaitMinutes: data.estimatedWaitMinutes,
     nextStepInstructions: data.nextStepInstructions ?? [],
+    visitPurpose: data.visitPurpose ?? undefined,
+    followUpOfVisitId: data.followUpOfVisitId ?? null,
   };
 }
 
@@ -223,6 +228,10 @@ export async function checkInScheduledPatient(
         form.priority === 'ELDERLY' || form.priority === 'PREGNANT'
           ? form.priorityVerificationConfirmed === true
           : false,
+      ...(form.visitPurpose ? { visitPurpose: form.visitPurpose } : {}),
+      ...(form.visitPurpose === 'FOLLOW_UP' && form.followUpOfVisitId != null
+        ? { followUpOfVisitId: form.followUpOfVisitId }
+        : {}),
     },
   );
 
@@ -302,6 +311,8 @@ interface CreateWalkInResponseDto {
   patientName: string;
   departmentName: string;
   checkedInAt: string;
+  visitPurpose?: string | null;
+  followUpOfVisitId?: number | null;
 }
 
 export async function createWalkInVisit(input: {
@@ -315,6 +326,8 @@ export async function createWalkInVisit(input: {
   paymentMethod: PaymentMethod;
   serviceName: string;
   priceFormatted: string;
+  visitPurpose?: VisitPurpose;
+  followUpOfVisitId?: number;
 }): Promise<CreatedWalkInVisitResult> {
   const mappedPriority = CLINICAL_PRIORITY_MAP[input.clinicalPriority];
   const { data } = await apiClient.post<CreateWalkInResponseDto>('/reception/visits/walk-in', {
@@ -332,6 +345,10 @@ export async function createWalkInVisit(input: {
         : false,
     paymentMethod: input.paymentMethod,
     isIdentityVerified: true,
+    ...(input.visitPurpose ? { visitPurpose: input.visitPurpose } : {}),
+    ...(input.visitPurpose === 'FOLLOW_UP' && input.followUpOfVisitId != null
+      ? { followUpOfVisitId: input.followUpOfVisitId }
+      : {}),
   });
 
   return {
@@ -344,6 +361,8 @@ export async function createWalkInVisit(input: {
     receptionTime: data.checkedInAt,
     paymentMethod: input.paymentMethod,
     priceFormatted: input.priceFormatted,
+    visitPurpose: data.visitPurpose ?? undefined,
+    followUpOfVisitId: data.followUpOfVisitId ?? null,
   };
 }
 
