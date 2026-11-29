@@ -266,6 +266,8 @@ export function DiagnosticWorklistPage() {
       navigate('/diagnostic/execution');
     } else if (navId === 'results') {
       navigate('/diagnostic/results');
+    } else if (navId === 'return-schedules') {
+      navigate('/diagnostic/return-schedules');
     }
   };
 

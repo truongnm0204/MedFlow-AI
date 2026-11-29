@@ -344,6 +344,14 @@ const DiagnosticWorklistPage = withRouteSuspense(
     })),
   ),
 );
+const ReturnScheduleWorklistPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/return-schedule/pages/return-schedule-worklist-page').then((m) => ({
+      default: m.ReturnScheduleWorklistPage,
+    })),
+  ),
+);
+
 const DoctorDashboardPage = withRouteSuspense(
   lazy(() =>
     import('@/features/doctor/pages/doctor-dashboard-page').then((m) => ({
@@ -1400,6 +1408,26 @@ function AppRoutes() {
           <RequireAuth>
             <RequireDiagnostic>
               <DiagnosticResultEntryPage />
+            </RequireDiagnostic>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/diagnostic/return-schedules"
+        element={
+          <RequireAuth>
+            <RequireDiagnostic>
+              <ReturnScheduleWorklistPage />
+            </RequireDiagnostic>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/diagnostic/return-schedules/:scheduleIdOrCode"
+        element={
+          <RequireAuth>
+            <RequireDiagnostic>
+              <ReturnScheduleWorklistPage />
             </RequireDiagnostic>
           </RequireAuth>
         }

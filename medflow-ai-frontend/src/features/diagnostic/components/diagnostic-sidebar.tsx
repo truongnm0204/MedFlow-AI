@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
+  CalendarClock,
   ChevronsLeft,
   ChevronsRight,
   ClipboardCheck,
@@ -52,6 +53,11 @@ const NAV_ITEMS: DiagnosticNavItem[] = [
     id: 'results',
     label: 'Nhập & trả kết quả',
     icon: FileText,
+  },
+  {
+    id: 'return-schedules',
+    label: 'Phiếu hẹn trả kết quả',
+    icon: CalendarClock,
   },
 ];
 

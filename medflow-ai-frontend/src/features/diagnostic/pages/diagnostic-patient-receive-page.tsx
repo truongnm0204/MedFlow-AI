@@ -262,6 +262,8 @@ export function DiagnosticPatientReceivePage() {
       navigate('/diagnostic/execution');
     } else if (navItem === 'results') {
       navigate('/diagnostic/results');
+    } else if (navItem === 'return-schedules') {
+      navigate('/diagnostic/return-schedules');
     }
   };
 

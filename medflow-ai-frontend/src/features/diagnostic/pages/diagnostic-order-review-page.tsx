@@ -243,6 +243,8 @@ export function DiagnosticOrderReviewPage() {
       navigate('/diagnostic');
     } else if (navItem === 'results') {
       navigate('/diagnostic/results');
+    } else if (navItem === 'return-schedules') {
+      navigate('/diagnostic/return-schedules');
     } else if (navItem === 'orders') {
       navigate('/diagnostic/orders');
     } else if (navItem === 'queue') {

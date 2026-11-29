@@ -91,6 +91,7 @@ export function DiagnosticResultViewPage() {
           if (navItem === 'queue') navigate('/diagnostic/queue');
           if (navItem === 'execution') navigate('/diagnostic/execution');
           if (navItem === 'results') navigate('/diagnostic/results');
+          if (navItem === 'return-schedules') navigate('/diagnostic/return-schedules');
         }}
       />
 
