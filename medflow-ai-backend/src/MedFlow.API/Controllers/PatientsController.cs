@@ -20,6 +20,7 @@ public sealed class PatientsController : ControllerBase
     private readonly IPatientIdentityClaimService _identityClaimService;
     private readonly IPatientVisitListService _visitListService;
     private readonly IPatientMedicalRecordService _medicalRecordService;
+    private readonly IPatientHomeService _patientHomeService;
 
     public PatientsController(
         IPatientProfileService profileService,
@@ -28,7 +29,8 @@ public sealed class PatientsController : ControllerBase
         IPatientIdentityClaimService identityClaimService,
         IPatientPrescriptionService prescriptionService,
         IPatientVisitListService visitListService,
-        IPatientMedicalRecordService medicalRecordService)
+        IPatientMedicalRecordService medicalRecordService,
+        IPatientHomeService patientHomeService)
     {
         _profileService = profileService;
         _familyProfileService = familyProfileService;
@@ -37,9 +39,20 @@ public sealed class PatientsController : ControllerBase
         _prescriptionService = prescriptionService;
         _visitListService = visitListService;
         _medicalRecordService = medicalRecordService;
+        _patientHomeService = patientHomeService;
     }
 
-    /// <summary>GET /api/v1/patients/me/profile — Xem thông tin hồ sơ cá nhân của bệnh nhân đang đăng nhập.</summary>
+    /// <summary>GET /api/v1/patients/me/home — Tổng quan trang chủ bệnh nhân (số liệu + lịch hẹn sắp tới).</summary>
+    [HttpGet("me/home")]
+    [ProducesResponseType<PatientHomeSummaryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PatientHomeSummaryResponse>> GetMyHome(CancellationToken ct)
+        => Ok(await _patientHomeService.GetMyHomeAsync(GetUserId(), ct));
+
+    /// <summary>GET /api/v1/patients/me (+ alias /me/profile) — Xem thông tin hồ sơ cá nhân của bệnh nhân đang đăng nhập.</summary>
+    [HttpGet("me")]
     [HttpGet("me/profile")]
     [ProducesResponseType<PatientProfileResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]

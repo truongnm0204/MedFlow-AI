@@ -52,6 +52,7 @@ public static class DependencyInjection
         services.AddScoped<IPatientIdentityClaimService, PatientIdentityClaimService>();
         services.AddScoped<IPatientVisitListService, PatientVisitListService>();
         services.AddScoped<IPatientMedicalRecordService, PatientMedicalRecordService>();
+        services.AddScoped<IPatientHomeService, PatientHomeService>();
         services.AddScoped<IAppointmentPolicyService, AppointmentPolicyService>();
         services.AddScoped<IQueuePolicyService, QueuePolicyService>();
         services.AddScoped<IDepartmentService, DepartmentService>();
@@ -65,6 +66,7 @@ public static class DependencyInjection
         services.AddScoped<IAppointmentRescheduleService, AppointmentRescheduleService>();
         services.AddScoped<IAppointmentStatusTrackingService, AppointmentStatusTrackingService>();
         services.AddScoped<IAppointmentQueueTrackingService, AppointmentQueueTrackingService>();
+        services.AddScoped<IAppointmentQuickSlotService, AppointmentQuickSlotService>();
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<ISystemAdminDashboardService, SystemAdminDashboardService>();
         services.AddScoped<IStaffAccountListService, StaffAccountListService>();

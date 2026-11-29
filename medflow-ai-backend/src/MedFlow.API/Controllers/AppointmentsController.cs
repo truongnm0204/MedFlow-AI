@@ -21,6 +21,7 @@ public sealed class AppointmentsController : ControllerBase
     private readonly IAppointmentRescheduleService _rescheduleService;
     private readonly IAppointmentStatusTrackingService _statusTrackingService;
     private readonly IAppointmentQueueTrackingService _queueTrackingService;
+    private readonly IAppointmentQuickSlotService _quickSlotService;
 
     public AppointmentsController(
         IAppointmentSlotService slotService,
@@ -30,7 +31,8 @@ public sealed class AppointmentsController : ControllerBase
         IAppointmentCancelService cancelService,
         IAppointmentRescheduleService rescheduleService,
         IAppointmentStatusTrackingService statusTrackingService,
-        IAppointmentQueueTrackingService queueTrackingService)
+        IAppointmentQueueTrackingService queueTrackingService,
+        IAppointmentQuickSlotService quickSlotService)
     {
         _slotService = slotService;
         _bookingService = bookingService;
@@ -40,7 +42,19 @@ public sealed class AppointmentsController : ControllerBase
         _rescheduleService = rescheduleService;
         _statusTrackingService = statusTrackingService;
         _queueTrackingService = queueTrackingService;
+        _quickSlotService = quickSlotService;
     }
+
+    /// <summary>POST /api/v1/appointments/quick-slots — Tra cứu nhanh khung giờ khám còn chỗ theo chuyên khoa/bác sĩ/ngày.</summary>
+    [HttpPost("quick-slots")]
+    [ProducesResponseType<IReadOnlyList<QuickSlotItemDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<QuickSlotItemDto>>> SearchQuickSlots(
+        [FromBody] QuickSlotSearchRequest request,
+        CancellationToken ct)
+        => Ok(await _quickSlotService.SearchQuickSlotsAsync(GetUserId(), request, ct));
 
     /// <summary>GET /api/v1/appointments/available-slots — Xem ngày/ca/slot còn khả dụng theo bác sĩ và dịch vụ khám.</summary>
     [HttpGet("available-slots")]
