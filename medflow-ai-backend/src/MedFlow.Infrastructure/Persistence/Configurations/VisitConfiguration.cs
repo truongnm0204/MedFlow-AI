@@ -83,6 +83,14 @@ public class VisitConfiguration : IEntityTypeConfiguration<Visit>
             .HasColumnName("ready_for_return_at")
             .HasColumnType("timestamp without time zone");
 
+        builder.Property(v => v.ReturnIncompleteAt)
+            .HasColumnName("return_incomplete_at")
+            .HasColumnType("timestamp without time zone");
+
+        builder.Property(v => v.ReturnIncompleteReason)
+            .HasColumnName("return_incomplete_reason")
+            .HasMaxLength(500);
+
         builder.Property(v => v.OverdueReturnApprovedByDoctorId)
             .HasColumnName("overdue_return_approved_by_doctor_id");
 

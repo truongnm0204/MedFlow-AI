@@ -107,6 +107,8 @@ public static class DependencyInjection
         services.AddScoped<IAdministrativeCheckoutService, AdministrativeCheckoutService>();
         services.AddScoped<IClinicalSessionRecoveryService, ClinicalSessionRecoveryService>();
         services.AddScoped<IReturnCoordinationService, ReturnCoordinationService>();
+        services.AddScoped<IVisitReturnScheduleService, VisitReturnScheduleService>();
+        services.AddScoped<IQueueDayCloseService, QueueDayCloseService>();
         services.AddScoped<IVisitQueueEnrollmentService, VisitQueueEnrollmentService>();
         services.AddScoped<IPaymentEnrollmentIntentProcessor, PaymentEnrollmentIntentProcessor>();
         services.AddScoped<IVisitChargeSettlementReader, VisitChargeSettlementReader>();

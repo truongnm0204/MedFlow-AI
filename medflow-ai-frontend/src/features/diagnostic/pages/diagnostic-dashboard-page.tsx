@@ -79,6 +79,8 @@ export function DiagnosticDashboardPage() {
       navigate('/diagnostic/execution');
     } else if (navId === 'results') {
       navigate('/diagnostic/results');
+    } else if (navId === 'return-schedules') {
+      navigate('/diagnostic/return-schedules');
     }
   };
 
@@ -249,6 +251,13 @@ export function DiagnosticDashboardPage() {
                     className="w-full rounded-xl border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
                   >
                     Mở bảng điều phối hàng đợi CLS (UC41)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/diagnostic/return-schedules')}
+                    className="w-full rounded-xl border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                  >
+                    Phiếu hẹn trả kết quả CLS (Baseline IX.4)
                   </button>
                 </CardContent>
               </Card>

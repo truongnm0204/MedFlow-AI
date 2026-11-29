@@ -1,4 +1,4 @@
-import { CheckCircle2, Filter, RefreshCw, Search } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Filter, RefreshCw, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -9,6 +9,8 @@ import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
+
+import { CreateReturnScheduleModal } from '@/features/return-schedule/components/create-return-schedule-modal';
 
 import { DiagnosticResultEntryDetailPanel } from '../components/diagnostic-result-entry-detail-panel';
 import { DiagnosticResultEntryStatCards } from '../components/diagnostic-result-entry-stat-cards';
@@ -52,6 +54,7 @@ export function DiagnosticResultEntryPage() {
   const [pendingFinalizationOnly, setPendingFinalizationOnly] = useState(false);
 
   const [selectedOrderCode, setSelectedOrderCode] = useState<string | null>(null);
+  const [returnScheduleOpen, setReturnScheduleOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [lastEntryResult, setLastEntryResult] = useState<EnterDiagnosticResultResponseDto | null>(
     null,
@@ -241,6 +244,8 @@ export function DiagnosticResultEntryPage() {
       navigateGuarded('/diagnostic/queue');
     } else if (navItem === 'results') {
       navigateGuarded('/diagnostic/results');
+    } else if (navItem === 'return-schedules') {
+      navigateGuarded('/diagnostic/return-schedules');
     }
   };
 
@@ -516,8 +521,30 @@ export function DiagnosticResultEntryPage() {
               </Card>
             </div>
 
-            {/* Right 5 columns: Result Entry Detail Panel */}
-            <div className="xl:col-span-5">
+            {/* Right 5 columns: return-schedule entry (G5 #873) + Result Entry Detail Panel */}
+            <div className="space-y-3 xl:col-span-5">
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-dashed border-primary/40 bg-sky-50/50 px-3.5 py-2.5">
+                <p className="text-[11px] leading-snug text-sub">
+                  Kết quả không trả trong ngày? Lập phiếu hẹn để bệnh nhân quay lại nhận kết quả
+                  (Baseline IX.4).
+                </p>
+                <button
+                  type="button"
+                  data-testid="open-create-return-schedule"
+                  disabled={!activeOrder}
+                  title={
+                    activeOrder
+                      ? `Lập phiếu hẹn trả kết quả cho phiếu ${activeOrder.orderCode}`
+                      : 'Chọn một phiếu chỉ định trước khi lập phiếu hẹn'
+                  }
+                  onClick={() => setReturnScheduleOpen(true)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Lập phiếu hẹn trả KQ</span>
+                </button>
+              </div>
+
               <DiagnosticResultEntryDetailPanel
                 order={activeOrder}
                 clinicalContext={detailQuery.data?.clinicalContext ?? null}
@@ -533,6 +560,18 @@ export function DiagnosticResultEntryPage() {
           </div>
         </main>
       </div>
+      <CreateReturnScheduleModal
+        open={returnScheduleOpen}
+        onClose={() => setReturnScheduleOpen(false)}
+        prefill={
+          activeOrder
+            ? {
+                visitId: String(activeOrder.visitId),
+                diagnosticOrderId: String(activeOrder.orderId),
+              }
+            : null
+        }
+      />
 
       <UnsavedChangesModal open={isBlocked} onStay={cancelNavigation} onLeave={confirmNavigation} />
     </div>

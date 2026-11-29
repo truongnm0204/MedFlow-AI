@@ -51,6 +51,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
         "PAYMENT_COLLECT",
         "PATIENT_IDENTITY_VERIFY",
         "QUEUE_ENROLL",
+        "VISIT_RETURN_SCHEDULE",
     ];
     private static readonly HashSet<string> ValidScopes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -102,6 +103,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
             ["PAYMENT_COLLECT"] = new("Thu tiền viện phí tại quầy tiếp nhận / quầy thuốc", "Viện phí"),
             ["PATIENT_IDENTITY_VERIFY"] = new("Xác minh định danh hồ sơ bệnh nhân", "Hồ sơ & Tiếp đón"),
             ["QUEUE_ENROLL"] = new("Đăng ký & Điều phối lấy số hàng đợi", "Tiếp đón & Hàng đợi"),
+            ["VISIT_RETURN_SCHEDULE"] = new("Lập phiếu hẹn trả kết quả CLS", "Cận lâm sàng"),
             // #872 / #876 (G4): financial exception handling + administrative check-out.
             ["PAYMENT_EXCEPTION_RESOLVE"] = new("Xử lý ngoại lệ thanh toán", "Viện phí"),
             ["VISIT_ADMIN_CHECKOUT"] = new("Check-out hành chính lượt khám", "Tiếp đón & Hàng đợi"),
