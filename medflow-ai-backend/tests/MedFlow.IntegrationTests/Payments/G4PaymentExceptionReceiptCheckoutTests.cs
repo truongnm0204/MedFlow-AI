@@ -245,13 +245,67 @@ public sealed class G4PaymentExceptionReceiptCheckoutTests : AuthTestBase
     }
 
     [Fact]
+    public async Task Reception_CanCreateExceptionForCheckout_ButCannotListViewOrResolve()
+    {
+        var seeded = await SeedVisitAsync(price: 120_000m, paid: false, clinicallyCompleted: true);
+        try
+        {
+            var receptionToken = GenerateToken(SeedReceptionUserId, "reception01@medflow.test", RoleNames.Reception);
+            var adminToken = GenerateToken(SeedHospitalAdminUserId, "hospital_admin01@medflow.test", RoleNames.HospitalAdmin);
+
+            var create = await PostJsonAsync(
+                "/api/v1/admin/payment-exceptions",
+                receptionToken,
+                new { visitIdOrCode = seeded.VisitCode, visitChargeId = seeded.ChargeId, reason = "Lễ tân chuyển nợ sang ngoại lệ khi check-out." });
+
+            Assert.Equal(HttpStatusCode.Created, create.StatusCode);
+            var opened = Deserialize<PaymentExceptionDto>(await create.Content.ReadAsStringAsync());
+            Assert.NotNull(opened);
+            Assert.Equal(PaymentExceptionStatuses.Open, opened!.Status);
+            Assert.Equal(PaymentExceptionCategories.ManualDebtTransfer, opened.Category);
+            Assert.Equal(120_000m, opened.Amount);
+
+            // RECEPTION has VISIT_ADMIN_CHECKOUT but NOT PAYMENT_EXCEPTION_RESOLVE: list/view/resolve stay admin-only.
+            var list = await GetAsync("/api/v1/admin/payment-exceptions", receptionToken);
+            Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
+
+            var detail = await GetAsync($"/api/v1/admin/payment-exceptions/{opened.ExceptionCode}", receptionToken);
+            Assert.Equal(HttpStatusCode.Forbidden, detail.StatusCode);
+
+            var receptionResolve = await PostJsonAsync(
+                $"/api/v1/admin/payment-exceptions/{opened.ExceptionCode}/resolve",
+                receptionToken,
+                new { method = "REFUND_CASH", refundAmount = 120_000m, receiptCode = "PT-REC-0001", note = "Lễ tân thử xử lý." });
+            Assert.Equal(HttpStatusCode.Forbidden, receptionResolve.StatusCode);
+
+            Db.ChangeTracker.Clear();
+            var stillOpen = await Db.PaymentExceptions.AsNoTracking().FirstAsync(e => e.Id == opened.Id);
+            Assert.Equal(PaymentExceptionStatuses.Open, stillOpen.Status);
+            Assert.Null(stillOpen.ResolvedAt);
+
+            var adminResolve = await PostJsonAsync(
+                $"/api/v1/admin/payment-exceptions/{opened.ExceptionCode}/resolve",
+                adminToken,
+                new { method = "REFUND_CASH", refundAmount = 120_000m, receiptCode = "PT-ADM-0001", note = "Quản trị bệnh viện hoàn tiền mặt." });
+            Assert.Equal(HttpStatusCode.OK, adminResolve.StatusCode);
+            var resolved = Deserialize<PaymentExceptionDto>(await adminResolve.Content.ReadAsStringAsync());
+            Assert.NotNull(resolved);
+            Assert.Equal(PaymentExceptionStatuses.Resolved, resolved!.Status);
+            Assert.Equal(SeedHospitalAdminUserId, resolved.ResolvedByUserId);
+        }
+        finally
+        {
+            await CleanupAsync(seeded);
+        }
+    }
+
+    [Fact]
     public async Task Checkout_BlockedByDebt_AllowedAfterDebtMovedToOpenException()
     {
         var seeded = await SeedVisitAsync(price: 180_000m, paid: false, clinicallyCompleted: true);
         try
         {
             var receptionToken = GenerateToken(SeedReceptionUserId, "reception01@medflow.test", RoleNames.Reception);
-            var adminToken = GenerateToken(SeedHospitalAdminUserId, "hospital_admin01@medflow.test", RoleNames.HospitalAdmin);
             var checkoutUrl = $"/api/v1/reception/visits/{seeded.VisitCode}/check-out";
 
             var statusBefore = await GetAsync(checkoutUrl, receptionToken);
@@ -272,9 +326,10 @@ public sealed class G4PaymentExceptionReceiptCheckoutTests : AuthTestBase
             var stillPending = await Db.Visits.AsNoTracking().FirstAsync(v => v.Id == seeded.VisitId);
             Assert.Equal(VisitAdministrativeStatuses.Pending, stillPending.AdministrativeStatus);
 
+            // Owner #876: RECEPTION itself moves the debt into the exception process at the counter.
             var createException = await PostJsonAsync(
                 "/api/v1/admin/payment-exceptions",
-                adminToken,
+                receptionToken,
                 new { visitIdOrCode = seeded.VisitCode, visitChargeId = seeded.ChargeId, reason = "Chuyển khoản nợ sang quy trình ngoại lệ theo yêu cầu." });
             Assert.Equal(HttpStatusCode.Created, createException.StatusCode);
             var opened = Deserialize<PaymentExceptionDto>(await createException.Content.ReadAsStringAsync());

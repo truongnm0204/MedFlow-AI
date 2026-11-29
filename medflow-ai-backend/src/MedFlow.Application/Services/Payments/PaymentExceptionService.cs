@@ -21,6 +21,8 @@ public sealed class PaymentExceptionService : IPaymentExceptionService
     public const string ForbiddenMessage = "Bạn không có quyền xử lý ngoại lệ thanh toán.";
     public const string MissingPermissionMessage =
         "[PAYMENT_EXCEPTION_RESOLVE_REQUIRED] Tài khoản chưa được cấp quyền xử lý ngoại lệ thanh toán (PAYMENT_EXCEPTION_RESOLVE).";
+    public const string MissingCheckoutPermissionMessage =
+        "[VISIT_ADMIN_CHECKOUT_REQUIRED] Tài khoản chưa được cấp quyền check-out hành chính (VISIT_ADMIN_CHECKOUT) để chuyển khoản nợ sang ngoại lệ thanh toán.";
     public const string StaffMissingHospitalMessage = "Tài khoản nhân sự chưa được gán cơ sở y tế.";
     public const string InactiveStaffMessage = "Hồ sơ nhân sự của người dùng hiện không ở trạng thái hoạt động.";
     public const string InactiveHospitalMessage = "Cơ sở y tế của nhân sự hiện đang ngừng hoạt động.";
@@ -66,7 +68,7 @@ public sealed class PaymentExceptionService : IPaymentExceptionService
         int? pageSize,
         CancellationToken ct = default)
     {
-        var actor = await RequireActorAsync(actorUserId, ct);
+        var actor = await RequireActorAsync(actorUserId, ExceptionActorOperation.Resolve, ct);
         var normalizedStatus = NormalizeStatusFilter(status);
 
         var pageNo = page is > 0 ? page.Value : 1;
@@ -100,7 +102,7 @@ public sealed class PaymentExceptionService : IPaymentExceptionService
         string idOrCode,
         CancellationToken ct = default)
     {
-        var actor = await RequireActorAsync(actorUserId, ct);
+        var actor = await RequireActorAsync(actorUserId, ExceptionActorOperation.Resolve, ct);
         var entity = await FindAsync(idOrCode, ct);
         EnsureScope(actor, entity);
         return (await MapAsync([entity], ct))[0];
@@ -112,7 +114,7 @@ public sealed class PaymentExceptionService : IPaymentExceptionService
         string? ipAddress = null,
         CancellationToken ct = default)
     {
-        var actor = await RequireActorAsync(actorUserId, ct);
+        var actor = await RequireActorAsync(actorUserId, ExceptionActorOperation.Create, ct);
 
         if (request is null || request.VisitChargeId is not > 0)
             throw new ValidationException(ChargeNotFoundMessage);
@@ -211,7 +213,7 @@ public sealed class PaymentExceptionService : IPaymentExceptionService
         string? ipAddress = null,
         CancellationToken ct = default)
     {
-        var actor = await RequireActorAsync(actorUserId, ct);
+        var actor = await RequireActorAsync(actorUserId, ExceptionActorOperation.Resolve, ct);
         if (request is null)
             throw new ValidationException(InvalidMethodMessage);
 
@@ -363,21 +365,39 @@ public sealed class PaymentExceptionService : IPaymentExceptionService
         return System.Net.IPAddress.TryParse(ipAddress.Trim(), out var parsed) ? parsed : null;
     }
 
-    private async Task<ExceptionActor> RequireActorAsync(long actorUserId, CancellationToken ct)
+    private async Task<ExceptionActor> RequireActorAsync(
+        long actorUserId,
+        ExceptionActorOperation operation,
+        CancellationToken ct)
     {
         await VisitPaymentAccess.RequireActiveUserAsync(_db, actorUserId, _timeProvider, ct);
         var (roleIds, roleCodes) = await VisitPaymentAccess.LoadActorRolesAsync(_db, actorUserId, ct);
 
         var isSystemAdmin = roleCodes.Contains(RoleNames.SystemAdmin);
         var isHospitalAdmin = roleCodes.Contains(RoleNames.HospitalAdmin);
-        if (!isSystemAdmin && !isHospitalAdmin)
+        var isReception = roleCodes.Contains(RoleNames.Reception);
+
+        // Owner #876: RECEPTION may only MOVE DEBT into the exception process during check-out.
+        // Listing, viewing and resolving stay Hospital Admin / System Admin only.
+        var allowedByRole = operation == ExceptionActorOperation.Create
+            ? isSystemAdmin || isHospitalAdmin || isReception
+            : isSystemAdmin || isHospitalAdmin;
+
+        if (!allowedByRole)
             throw new ForbiddenException(ForbiddenMessage);
 
         if (!isSystemAdmin)
         {
             var permissions = await VisitPaymentAccess.LoadRolePermissionCodesAsync(_db, roleIds, ct);
-            if (!permissions.Contains(PermissionCodes.PaymentExceptionResolve))
+            if (operation == ExceptionActorOperation.Create && isReception)
+            {
+                if (!permissions.Contains(PermissionCodes.VisitAdminCheckout))
+                    throw new ForbiddenException(MissingCheckoutPermissionMessage);
+            }
+            else if (!permissions.Contains(PermissionCodes.PaymentExceptionResolve))
+            {
                 throw new ForbiddenException(MissingPermissionMessage);
+            }
         }
 
         var staff = await _db.Staff.AsNoTracking()
@@ -499,4 +519,10 @@ public sealed class PaymentExceptionService : IPaymentExceptionService
     }
 
     private sealed record ExceptionActor(bool IsSystemAdmin, long? HospitalId);
+
+    private enum ExceptionActorOperation
+    {
+        Create,
+        Resolve,
+    }
 }

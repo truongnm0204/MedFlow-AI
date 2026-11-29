@@ -33,10 +33,14 @@ Gap analysis on `develop` found three missing financial/administrative capabilit
    - `QueueStatusService` when a paid examination charge is cancelled.
    Unmatched transfers without a resolvable payment stay audit-only: there is no hospital/visit to
    attribute, so they cannot enter a hospital-scoped work queue.
-3. **Hospital Admin API** — `/api/v1/admin/payment-exceptions` list/detail/create-from-charge/resolve.
-   `POST` on the collection moves an ACTIVE UNPAID charge into `MANUAL_DEBT_TRANSFER`; this is the
-   #872 -> #876 hand-off. Permission `PAYMENT_EXCEPTION_RESOLVE` is granted in every environment
-   (owner pre-approval); SYSTEM_ADMIN keeps the service-level bypass.
+3. **Payment exception API** — `/api/v1/admin/payment-exceptions` list/detail/create-from-charge/resolve,
+   with operation-level role gates (owner #876 follow-up):
+   - `POST` on the collection moves an ACTIVE UNPAID charge into `MANUAL_DEBT_TRANSFER`; this is the
+     #872 -> #876 hand-off. Allowed for `RECEPTION` (hospital-scoped, gated by `VISIT_ADMIN_CHECKOUT`)
+     and `HOSPITAL_ADMIN` (gated by `PAYMENT_EXCEPTION_RESOLVE`). SYSTEM_ADMIN bypasses role/permission checks.
+   - list/detail/resolve remain `HOSPITAL_ADMIN` + `PAYMENT_EXCEPTION_RESOLVE` (+ SYSTEM_ADMIN).
+     `PAYMENT_EXCEPTION_RESOLVE` is granted in every environment (owner pre-approval); reception
+     cannot list, view, or resolve.
 4. **Receipt (no new table)** — `PaymentReceiptDto` is projected on demand from a PAID payment plus its
    PAID allocations (`/api/v1/visits/{idOrCode}/payments/{paymentIdOrCode}/receipt`, `/receipt/print`).
    Receipt number is the payment code (fallback `PT-{id}`), so reprints are stable. View/print emit

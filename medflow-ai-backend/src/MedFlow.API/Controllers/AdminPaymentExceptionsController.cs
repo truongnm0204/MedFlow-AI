@@ -11,10 +11,11 @@ namespace MedFlow.API.Controllers;
 /// <summary>
 /// Payment exception handling (#872). Owner D5: Hospital Admin resolves financial exceptions and
 /// records manual refund evidence; the original gateway/payment rows are never deleted.
+/// Owner #876: RECEPTION may create (move debt into) an exception during check-out, but cannot
+/// list/view/resolve — those remain Hospital Admin / System Admin.
 /// </summary>
 [ApiController]
 [Route("api/v1/admin/payment-exceptions")]
-[Authorize(Roles = $"{RoleNames.HospitalAdmin},{RoleNames.SystemAdmin}")]
 public sealed class AdminPaymentExceptionsController : ControllerBase
 {
     private readonly IPaymentExceptionService _service;
@@ -26,6 +27,7 @@ public sealed class AdminPaymentExceptionsController : ControllerBase
 
     /// <summary>GET /api/v1/admin/payment-exceptions — Danh sách ngoại lệ thanh toán theo cơ sở (mặc định OPEN).</summary>
     [HttpGet]
+    [Authorize(Roles = $"{RoleNames.HospitalAdmin},{RoleNames.SystemAdmin}")]
     [ProducesResponseType<PaymentExceptionListResponseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -40,6 +42,7 @@ public sealed class AdminPaymentExceptionsController : ControllerBase
 
     /// <summary>GET /api/v1/admin/payment-exceptions/{idOrCode} — Chi tiết ngoại lệ kèm chứng từ xử lý.</summary>
     [HttpGet("{idOrCode}")]
+    [Authorize(Roles = $"{RoleNames.HospitalAdmin},{RoleNames.SystemAdmin}")]
     [ProducesResponseType<PaymentExceptionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -54,6 +57,7 @@ public sealed class AdminPaymentExceptionsController : ControllerBase
     /// POST /api/v1/admin/payment-exceptions — Chuyển khoản phí chưa thanh toán sang quy trình ngoại lệ (#876 linkage).
     /// </summary>
     [HttpPost]
+    [Authorize(Roles = $"{RoleNames.Reception},{RoleNames.HospitalAdmin},{RoleNames.SystemAdmin}")]
     [ProducesResponseType<PaymentExceptionDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -74,6 +78,7 @@ public sealed class AdminPaymentExceptionsController : ControllerBase
     /// </summary>
     [HttpPost("{idOrCode}/resolve")]
     [HttpPut("{idOrCode}/resolve")]
+    [Authorize(Roles = $"{RoleNames.HospitalAdmin},{RoleNames.SystemAdmin}")]
     [ProducesResponseType<PaymentExceptionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
