@@ -760,6 +760,39 @@ internal static class DiagnosticOrderLifecycleHelper
                 diagCharge.CancelledAt = nowLocal;
                 resultingChargeStatus = VisitChargeStatuses.Cancelled;
             }
+
+            // #872: cancelling an ALREADY-PAID charge opens the financial exception instead of leaving an
+            // orphaned PAID_NOT_PERFORMED / CANCELLED_REFUND_PENDING flag. Payment/allocation rows stay intact.
+            if (wasAlreadyPaid &&
+                resultingChargeStatus is VisitChargeStatuses.PaidNotPerformed or VisitChargeStatuses.CancelledRefundPending)
+            {
+                var paidAllocation = effectiveAllocations.FirstOrDefault(a =>
+                    a.VisitChargeId == diagCharge.Id &&
+                    string.Equals(a.Status, PaymentAllocationStatuses.Paid, StringComparison.OrdinalIgnoreCase));
+                var paidPayment = paidAllocation?.Payment
+                    ?? visitPayments.FirstOrDefault(p =>
+                        p.VisitChargeId == diagCharge.Id &&
+                        string.Equals(p.Status?.Trim(), "PAID", StringComparison.OrdinalIgnoreCase));
+                var paidAmount = paidAllocation?.AllocatedAmount
+                    ?? paidPayment?.Amount
+                    ?? diagCharge.UnitPrice
+                    ?? 0m;
+
+                await MedFlow.Application.Services.Payments.PaymentExceptionWriter
+                    .TryOpenForCancelledPaidChargeAsync(
+                        db,
+                        hospitalId,
+                        visit?.Id ?? order.VisitId ?? 0,
+                        diagCharge.Id,
+                        paidAllocation?.PaymentId ?? paidPayment?.Id,
+                        paidAmount,
+                        resultingChargeStatus!,
+                        actorUserId,
+                        reason,
+                        nowLocal,
+                        nowUtc,
+                        ct);
+            }
         }
 
         if (!cancelledByDoctor && isTechnicalAbort && order.RequiredForConclusion != false)

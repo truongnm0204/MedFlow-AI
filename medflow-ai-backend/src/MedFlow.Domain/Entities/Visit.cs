@@ -23,4 +23,13 @@ public class Visit
     public string? OverdueReturnResultSnapshot { get; set; }
     public DateTime? CompletedAt { get; set; }
     public long? CompletedByDoctorId { get; set; }
+
+    /// <summary>
+    /// Administrative lifecycle (#876, BR-BF04-14), independent of the clinical lifecycle:
+    /// PENDING until reception/Hospital Admin runs the debt-aware check-out.
+    /// </summary>
+    public string AdministrativeStatus { get; set; } = Constants.VisitAdministrativeStatuses.Pending;
+    public DateTime? AdministrativeCheckedOutAt { get; set; }
+    public long? AdministrativeCheckedOutByUserId { get; set; }
+    public string? AdministrativeNote { get; set; }
 }

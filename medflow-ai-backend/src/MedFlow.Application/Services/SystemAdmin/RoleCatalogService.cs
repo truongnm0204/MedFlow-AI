@@ -102,6 +102,9 @@ public sealed class RoleCatalogService : IRoleCatalogService
             ["PAYMENT_COLLECT"] = new("Thu tiền mặt tại quầy tiếp nhận", "Viện phí"),
             ["PATIENT_IDENTITY_VERIFY"] = new("Xác minh định danh hồ sơ bệnh nhân", "Hồ sơ & Tiếp đón"),
             ["QUEUE_ENROLL"] = new("Đăng ký & Điều phối lấy số hàng đợi", "Tiếp đón & Hàng đợi"),
+            // #872 / #876 (G4): financial exception handling + administrative check-out.
+            ["PAYMENT_EXCEPTION_RESOLVE"] = new("Xử lý ngoại lệ thanh toán", "Viện phí"),
+            ["VISIT_ADMIN_CHECKOUT"] = new("Check-out hành chính lượt khám", "Tiếp đón & Hàng đợi"),
         };
 
     private static readonly Dictionary<string, RoleCatalogMetadata> RoleMetadataCatalog =

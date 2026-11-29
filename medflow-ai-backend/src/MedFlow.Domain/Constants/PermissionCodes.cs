@@ -23,6 +23,10 @@ public static class PermissionCodes
     public const string PatientIdentityVerify = "PATIENT_IDENTITY_VERIFY";
     public const string QueueEnroll = "QUEUE_ENROLL";
 
+    // #872 / #876 — financial exception handling and administrative check-out.
+    public const string PaymentExceptionResolve = "PAYMENT_EXCEPTION_RESOLVE";
+    public const string VisitAdminCheckout = "VISIT_ADMIN_CHECKOUT";
+
     // Clinical Session Recovery authority (PR #859 / F01 Option B) — catalog-only, never blanket-granted.
     public const string ClinicalSessionRecoveryGrant = "CLINICAL_SESSION_RECOVERY_GRANT";
     public const string ClinicalSessionRecover = "CLINICAL_SESSION_RECOVER";

@@ -427,6 +427,31 @@ public sealed class DiagnosticOrderSelectionService : IDiagnosticOrderSelectionS
                     {
                         diagCharge.Status = VisitChargeStatuses.PaidNotPerformed;
                         diagCharge.CancelledAt = nowLocal;
+
+                        // #872: paid optional service skipped -> Hospital Admin must decide the refund.
+                        var paidAllocation = effectiveAllocations.FirstOrDefault(a =>
+                            a.VisitChargeId == diagCharge.Id &&
+                            string.Equals(a.Status, PaymentAllocationStatuses.Paid, StringComparison.OrdinalIgnoreCase));
+                        var paidAmount = paidAllocation?.AllocatedAmount
+                            ?? payments.FirstOrDefault(p =>
+                                p.VisitChargeId == diagCharge.Id &&
+                                string.Equals(p.Status?.Trim(), PaymentStatuses.Paid, StringComparison.OrdinalIgnoreCase))?.Amount
+                            ?? diagCharge.UnitPrice
+                            ?? 0m;
+
+                        await PaymentExceptionWriter.TryOpenForCancelledPaidChargeAsync(
+                            _db,
+                            hospitalId,
+                            lockedVisit.Id,
+                            diagCharge.Id,
+                            paidAllocation?.PaymentId,
+                            paidAmount,
+                            VisitChargeStatuses.PaidNotPerformed,
+                            actorUserId,
+                            reason,
+                            nowLocal,
+                            nowUtc,
+                            ct);
                     }
                 }
 
