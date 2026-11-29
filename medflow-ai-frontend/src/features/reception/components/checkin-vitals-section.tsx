@@ -54,8 +54,6 @@ export function CheckInVitalsSection({
         idPrefix="checkin"
         value={formData.visitPurpose ?? ''}
         onChange={(visitPurpose) => onChange({ visitPurpose: visitPurpose || undefined })}
-        followUpOfVisitId={formData.followUpOfVisitId}
-        onFollowUpOfVisitIdChange={(followUpOfVisitId) => onChange({ followUpOfVisitId })}
         errors={errors}
       />
 

@@ -26,8 +26,6 @@ interface WalkInClinicalSectionProps {
   onReasonChange: (reason: string) => void;
   visitPurpose: VisitPurpose | '';
   onVisitPurposeChange: (visitPurpose: VisitPurpose | '') => void;
-  followUpOfVisitId?: number;
-  onFollowUpOfVisitIdChange: (value: number | undefined) => void;
   symptoms: string[];
   onToggleSymptom: (symptom: string) => void;
   symptomOptions: string[];
@@ -49,8 +47,6 @@ export function WalkInClinicalSection({
   onReasonChange,
   visitPurpose,
   onVisitPurposeChange,
-  followUpOfVisitId,
-  onFollowUpOfVisitIdChange,
   symptoms,
   onToggleSymptom,
   symptomOptions,
@@ -257,8 +253,6 @@ export function WalkInClinicalSection({
           idPrefix="walk-in"
           value={visitPurpose}
           onChange={onVisitPurposeChange}
-          followUpOfVisitId={followUpOfVisitId}
-          onFollowUpOfVisitIdChange={onFollowUpOfVisitIdChange}
           errors={errors}
         />
 

@@ -5,7 +5,8 @@ import { apiClient } from '@/shared/lib/axios';
 
 import { checkInScheduledPatient } from '../api/reception.api';
 import { CheckInModal } from '../components/checkin-modal';
-import type { ScheduledCheckInAppointment } from '../types/checkin.types';
+import { CheckInResultContent } from '../components/checkin-result-modal';
+import type { CheckInSuccessResult, ScheduledCheckInAppointment } from '../types/checkin.types';
 
 vi.mock('@/shared/lib/axios', () => ({
   apiClient: {
@@ -47,7 +48,7 @@ describe('Visit purpose on reception visit creation', () => {
     vi.clearAllMocks();
   });
 
-  it('renders the four visit purpose options and reveals the follow-up visit link', () => {
+  it('renders the four visit purpose options and never an editable follow-up visit id', () => {
     render(
       <CheckInModal
         isOpen={true}
@@ -64,12 +65,13 @@ describe('Visit purpose on reception visit creation', () => {
     expect(screen.getByRole('option', { name: 'Khám sức khỏe' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Tư vấn' })).toBeInTheDocument();
 
-    expect(screen.queryByLabelText(/Mã lượt khám cũ/i)).not.toBeInTheDocument();
+    // Backend auto-links FOLLOW_UP to the patient's latest completed visit; the
+    // form never lets staff type a prior visit id.
     fireEvent.change(select, { target: { value: 'FOLLOW_UP' } });
-    expect(screen.getByLabelText(/Mã lượt khám cũ/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Mã lượt khám cũ/i)).not.toBeInTheDocument();
   });
 
-  it('submits FOLLOW_UP with the prior visit id', async () => {
+  it('submits FOLLOW_UP with only visitPurpose (no followUpOfVisitId field)', async () => {
     const onSubmit = vi.fn().mockResolvedValue({
       visitId: '12',
       visitCode: 'VIS-TEST-0012',
@@ -94,22 +96,16 @@ describe('Visit purpose on reception visit creation', () => {
     fireEvent.change(screen.getByLabelText(/Mục đích lượt khám/i), {
       target: { value: 'FOLLOW_UP' },
     });
-    fireEvent.change(screen.getByLabelText(/Mã lượt khám cũ/i), {
-      target: { value: '1024' },
-    });
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
 
     await waitFor(() => {
-      expect(onSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({
-          visitPurpose: 'FOLLOW_UP',
-          followUpOfVisitId: 1024,
-        }),
-      );
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ visitPurpose: 'FOLLOW_UP' }));
     });
+    const submitted = onSubmit.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(submitted).not.toHaveProperty('followUpOfVisitId');
   });
 
-  it('maps FOLLOW_UP to the check-in payload with the prior visit id', async () => {
+  it('maps FOLLOW_UP to the payload with only visitPurpose and preserves the response link', async () => {
     vi.mocked(apiClient.post).mockResolvedValue({
       data: {
         visitId: 12,
@@ -137,16 +133,12 @@ describe('Visit purpose on reception visit creation', () => {
       isInsuranceVerified: false,
       priority: 'NORMAL',
       visitPurpose: 'FOLLOW_UP',
-      followUpOfVisitId: 88,
     });
 
-    expect(apiClient.post).toHaveBeenCalledWith(
-      '/reception/appointments/APT-2026-0012/check-in',
-      expect.objectContaining({
-        visitPurpose: 'FOLLOW_UP',
-        followUpOfVisitId: 88,
-      }),
-    );
+    const body = vi.mocked(apiClient.post).mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(body).toMatchObject({ visitPurpose: 'FOLLOW_UP' });
+    expect(body).not.toHaveProperty('followUpOfVisitId');
+    // Response still carries the auto-linked prior visit.
     expect(result.visitPurpose).toBe('FOLLOW_UP');
     expect(result.followUpOfVisitId).toBe(88);
   });
@@ -181,5 +173,23 @@ describe('Visit purpose on reception visit creation', () => {
     const body = vi.mocked(apiClient.post).mock.calls[0]?.[1] as Record<string, unknown>;
     expect(body).not.toHaveProperty('visitPurpose');
     expect(body).not.toHaveProperty('followUpOfVisitId');
+  });
+
+  it('shows the auto-linked prior visit on the check-in result', () => {
+    const result: CheckInSuccessResult = {
+      visitId: '12',
+      visitCode: 'VIS-TEST-0012',
+      ticketNo: 'A018',
+      patientName: mockAppointment.patientName,
+      roomName: mockAppointment.roomName,
+      doctorName: mockAppointment.doctorName,
+      checkedInAt: '09:20',
+      visitPurpose: 'FOLLOW_UP',
+      followUpOfVisitId: 88,
+    };
+
+    render(<CheckInResultContent result={result} onClose={vi.fn()} />);
+    expect(screen.getByText(/Tái khám theo lượt khám trước/i)).toBeInTheDocument();
+    expect(screen.getByText(/#88/)).toBeInTheDocument();
   });
 });

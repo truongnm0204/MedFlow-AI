@@ -32,7 +32,6 @@ export interface CheckInFormData {
   priority: CheckInPriority;
   priorityVerificationConfirmed?: boolean;
   visitPurpose?: VisitPurpose;
-  followUpOfVisitId?: number;
 }
 
 export interface CheckInSuccessResult {

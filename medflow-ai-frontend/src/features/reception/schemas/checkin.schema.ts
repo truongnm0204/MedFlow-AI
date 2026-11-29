@@ -31,11 +31,6 @@ export const checkInSchema = z
         message: 'Mục đích lượt khám không hợp lệ',
       })
       .optional(),
-    followUpOfVisitId: z
-      .number({ message: 'Mã lượt khám cũ phải là số' })
-      .int('Mã lượt khám cũ phải là số nguyên')
-      .positive('Mã lượt khám cũ phải lớn hơn 0')
-      .optional(),
   })
   .superRefine((data, ctx) => {
     if (

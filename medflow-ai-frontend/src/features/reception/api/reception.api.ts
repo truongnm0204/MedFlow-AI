@@ -229,9 +229,6 @@ export async function checkInScheduledPatient(
           ? form.priorityVerificationConfirmed === true
           : false,
       ...(form.visitPurpose ? { visitPurpose: form.visitPurpose } : {}),
-      ...(form.visitPurpose === 'FOLLOW_UP' && form.followUpOfVisitId != null
-        ? { followUpOfVisitId: form.followUpOfVisitId }
-        : {}),
     },
   );
 
@@ -327,7 +324,6 @@ export async function createWalkInVisit(input: {
   serviceName: string;
   priceFormatted: string;
   visitPurpose?: VisitPurpose;
-  followUpOfVisitId?: number;
 }): Promise<CreatedWalkInVisitResult> {
   const mappedPriority = CLINICAL_PRIORITY_MAP[input.clinicalPriority];
   const { data } = await apiClient.post<CreateWalkInResponseDto>('/reception/visits/walk-in', {
@@ -346,9 +342,6 @@ export async function createWalkInVisit(input: {
     paymentMethod: input.paymentMethod,
     isIdentityVerified: true,
     ...(input.visitPurpose ? { visitPurpose: input.visitPurpose } : {}),
-    ...(input.visitPurpose === 'FOLLOW_UP' && input.followUpOfVisitId != null
-      ? { followUpOfVisitId: input.followUpOfVisitId }
-      : {}),
   });
 
   return {

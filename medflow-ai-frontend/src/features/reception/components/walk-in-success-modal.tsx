@@ -70,6 +70,12 @@ export function WalkInSuccessModal({
             <div className="text-xs text-slate-600 font-mono">
               Mã lượt khám: <strong className="text-slate-800">{result.visitCode}</strong>
             </div>
+            {result.followUpOfVisitId ? (
+              <div className="text-xs text-slate-600">
+                Tái khám theo lượt khám trước:{' '}
+                <strong className="font-mono text-slate-800">#{result.followUpOfVisitId}</strong>
+              </div>
+            ) : null}
           </div>
 
           {/* Ticket summary card */}

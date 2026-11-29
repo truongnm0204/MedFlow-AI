@@ -45,7 +45,6 @@ export function WalkInVisitPage() {
   const [serviceId, setServiceId] = useState('');
   const [reasonForVisit, setReasonForVisit] = useState('');
   const [visitPurpose, setVisitPurpose] = useState<VisitPurpose | ''>('');
-  const [followUpOfVisitId, setFollowUpOfVisitId] = useState<number | undefined>(undefined);
   const [symptoms, setSymptoms] = useState<string[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('VIETQR');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -100,7 +99,6 @@ export function WalkInVisitPage() {
       symptoms,
       paymentMethod,
       visitPurpose: visitPurpose || undefined,
-      followUpOfVisitId: visitPurpose === 'FOLLOW_UP' ? followUpOfVisitId : undefined,
     });
 
     if (!parseResult.success) {
@@ -129,7 +127,6 @@ export function WalkInVisitPage() {
         serviceName: currentService?.name ?? '',
         priceFormatted: currentService?.priceFormatted ?? '',
         visitPurpose: visitPurpose || undefined,
-        followUpOfVisitId: visitPurpose === 'FOLLOW_UP' ? followUpOfVisitId : undefined,
       });
       setSuccessResult(result);
     } catch (error) {
@@ -260,22 +257,9 @@ export function WalkInVisitPage() {
                 visitPurpose={visitPurpose}
                 onVisitPurposeChange={(next) => {
                   setVisitPurpose(next);
-                  if (next !== 'FOLLOW_UP') {
-                    setFollowUpOfVisitId(undefined);
-                  }
                   setErrors((prev) => {
                     const rest = { ...prev };
                     delete rest.visitPurpose;
-                    delete rest.followUpOfVisitId;
-                    return rest;
-                  });
-                }}
-                followUpOfVisitId={followUpOfVisitId}
-                onFollowUpOfVisitIdChange={(next) => {
-                  setFollowUpOfVisitId(next);
-                  setErrors((prev) => {
-                    const rest = { ...prev };
-                    delete rest.followUpOfVisitId;
                     return rest;
                   });
                 }}

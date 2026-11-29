@@ -41,7 +41,6 @@ export interface CreateWalkInVisitPayload {
   symptoms: string[];
   paymentMethod: PaymentMethod;
   visitPurpose?: VisitPurpose;
-  followUpOfVisitId?: number;
 }
 
 export interface CreatedWalkInVisitResult {
