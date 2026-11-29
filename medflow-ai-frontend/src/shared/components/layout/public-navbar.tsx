@@ -53,8 +53,6 @@ export function PublicNavbar() {
         <div className="hidden items-center gap-3 lg:flex">
           <Button variant="ghost" size="sm">
             <Link to="/login">Đăng nhập</Link>
-            <span className="text-slate-300">/</span>
-            <Link to="/register">Đăng ký</Link>
           </Button>
           <Link
             to="/booking"
@@ -100,7 +98,7 @@ export function PublicNavbar() {
             })}
             <li className="flex gap-3 pt-2">
               <Button variant="secondary" size="sm" className="flex-1">
-                <Link to="/login">Đăng nhập / Đăng ký</Link>
+                <Link to="/login">Đăng nhập</Link>
               </Button>
               <Link
                 to="/booking"

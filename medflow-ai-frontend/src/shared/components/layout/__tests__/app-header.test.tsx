@@ -40,9 +40,11 @@ describe('AppHeader', () => {
     });
   });
 
-  it('guest → render PublicNavbar với nút Đăng nhập', () => {
+  it('guest → render PublicNavbar với nút Đăng nhập duy nhất, không có Đăng ký', () => {
     renderHeader();
-    expect(screen.getByText('Đăng nhập')).toBeDefined();
+    expect(screen.getAllByText('Đăng nhập').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Đăng ký')).toBeNull();
+    expect(screen.queryByText('Đăng nhập / Đăng ký')).toBeNull();
   });
 
   it('guest ở /doctors → link Bác sĩ aria-current="page", CTA Đặt lịch khám href=/booking', () => {
