@@ -2755,11 +2755,12 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         _ => 2,
     };
 
+    // Outpatient clinical priority is NORMAL/ELDERLY/PREGNANT only (ADR-0015). EMERGENCY is not a
+    // clinical priority and must never elevate a diagnostic queue entry (owner 7a).
     private static int GetClinicalPrioritySortRank(string clinicalPriority) => clinicalPriority switch
     {
         "PREGNANT" => 0,
         "ELDERLY" => 1,
-        "EMERGENCY" => 0,
         _ => 2,
     };
 

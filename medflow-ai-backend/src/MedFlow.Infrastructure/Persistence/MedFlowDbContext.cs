@@ -75,10 +75,12 @@ public class MedFlowDbContext : DbContext, IApplicationDbContext
     public DbSet<PaymentEnrollmentIntent> PaymentEnrollmentIntents => Set<PaymentEnrollmentIntent>();
     public DbSet<PatientIdentityClaim> PatientIdentityClaims => Set<PatientIdentityClaim>();
     public DbSet<PaymentGatewayEvent> PaymentGatewayEvents => Set<PaymentGatewayEvent>();
+    public DbSet<PaymentException> PaymentExceptions => Set<PaymentException>();
     public DbSet<VisitCharge> VisitCharges => Set<VisitCharge>();
     public DbSet<Medicine> Medicines => Set<Medicine>();
     public DbSet<MedicinePrice> MedicinePrices => Set<MedicinePrice>();
     public DbSet<MedicineBatch> MedicineBatches => Set<MedicineBatch>();
+    public DbSet<MedicineStockReservation> MedicineStockReservations => Set<MedicineStockReservation>();
     public DbSet<Prescription> Prescriptions => Set<Prescription>();
     public DbSet<PrescriptionItem> PrescriptionItems => Set<PrescriptionItem>();
     public DbSet<MedicationDispense> MedicationDispenses => Set<MedicationDispense>();

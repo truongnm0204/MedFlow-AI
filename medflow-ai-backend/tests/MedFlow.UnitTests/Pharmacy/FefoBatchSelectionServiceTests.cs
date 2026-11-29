@@ -52,6 +52,7 @@ public sealed class FefoBatchSelectionServiceTests : IDisposable
         public DbSet<Payment> Payments => throw NotUsed();
         public DbSet<Medicine> Medicines => Set<Medicine>();
         public DbSet<MedicineBatch> MedicineBatches => Set<MedicineBatch>();
+        public DbSet<MedicineStockReservation> MedicineStockReservations => Set<MedicineStockReservation>();
         public DbSet<Prescription> Prescriptions => Set<Prescription>();
         public DbSet<PrescriptionItem> PrescriptionItems => Set<PrescriptionItem>();
         public DbSet<MedicationDispense> MedicationDispenses => Set<MedicationDispense>();
@@ -90,6 +91,7 @@ public sealed class FefoBatchSelectionServiceTests : IDisposable
             modelBuilder.Entity<Visit>().HasKey(v => v.Id);
             modelBuilder.Entity<Medicine>().HasKey(m => m.Id);
             modelBuilder.Entity<MedicineBatch>().HasKey(mb => mb.Id);
+            modelBuilder.Entity<MedicineStockReservation>().HasKey(r => r.Id);
             modelBuilder.Entity<Prescription>().HasKey(p => p.Id);
             modelBuilder.Entity<PrescriptionItem>().HasKey(pi => pi.Id);
             modelBuilder.Entity<MedicationDispense>().HasKey(md => md.Id);
@@ -130,8 +132,12 @@ public sealed class FefoBatchSelectionServiceTests : IDisposable
             new Role { Id = 1, Code = "PHARMACY_STAFF", Name = "Dược sĩ" },
             new Role { Id = 2, Code = "DOCTOR", Name = "Bác sĩ" });
 
-        _db.Permissions.Add(new Permission { Id = 1, Code = "MEDICINE_DISPENSE" });
-        _db.RolePermissions.Add(new RolePermission { RoleId = 1, PermissionId = 1 });
+        _db.Permissions.AddRange(
+            new Permission { Id = 1, Code = "MEDICINE_DISPENSE" },
+            new Permission { Id = 2, Code = "PHARMACY_FEFO_OVERRIDE" });
+        _db.RolePermissions.AddRange(
+            new RolePermission { RoleId = 1, PermissionId = 1 },
+            new RolePermission { RoleId = 1, PermissionId = 2 });
 
         _db.Users.AddRange(
             new User { Id = 10, Email = "pha1@medflow.test", AccountStatus = AccountStatus.ACTIVE },
@@ -365,6 +371,72 @@ public sealed class FefoBatchSelectionServiceTests : IDisposable
                 10,
                 "RX-FEFO-100",
                 new SelectFefoBatchesRequest([new SelectFefoBatchItemRequest(1001, MedicineBatchId: 505)])));
+    }
+
+    [Fact]
+    public async Task SelectFefoBatchesAsync_LaterExpiryWithReasonButWithoutOverridePermission_ThrowsForbidden()
+    {
+        var overridePermission = await _db.Permissions.SingleAsync(p => p.Code == "PHARMACY_FEFO_OVERRIDE");
+        _db.RolePermissions.RemoveRange(_db.RolePermissions.Where(rp => rp.PermissionId == overridePermission.Id));
+        await _db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _sut.SelectFefoBatchesAsync(
+                10,
+                "RX-FEFO-100",
+                new SelectFefoBatchesRequest(
+                    Items:
+                    [
+                        new SelectFefoBatchItemRequest(
+                            PrescriptionItemId: 1001,
+                            MedicineBatchId: 503,
+                            PickedQuantity: 20m,
+                            OverrideReason: "Bao bì lô hạn gần đang chờ kiểm tra cảm quan tại quầy"),
+                    ])));
+
+        Assert.Contains("PHARMACY_FEFO_OVERRIDE", ex.Message);
+    }
+
+    [Fact]
+    public async Task GetFefoBatchesAsync_SubtractsActiveReservations_AndDoesNotRequireOverrideWhenEarliestIsReserved()
+    {
+        _db.MedicineStockReservations.Add(new MedicineStockReservation
+        {
+            HospitalId = 1,
+            PrescriptionId = 999,
+            PrescriptionItemId = 9999,
+            MedicineId = 1,
+            MedicineBatchId = 504,
+            Quantity = 60m, // giữ toàn bộ lô FEFO gần nhất cho đơn khác
+            ReservedAt = _fixedNowUtc.UtcDateTime.AddMinutes(-5),
+            ExpiresAt = _fixedNowUtc.UtcDateTime.AddMinutes(55),
+            Status = "ACTIVE",
+            IsPaidHold = false,
+        });
+        await _db.SaveChangesAsync();
+
+        var context = await _sut.GetFefoBatchesAsync(10, "RX-FEFO-100");
+        var item = Assert.Single(context.Items);
+
+        var reservedBatch = Assert.Single(item.Batches, b => b.BatchId == 504);
+        Assert.Equal(0m, reservedBatch.AvailableStock);
+        Assert.False(reservedBatch.IsSelectable);
+
+        var nextBatch = Assert.Single(item.Batches, b => b.BatchId == 503);
+        Assert.True(nextBatch.IsFefoRecommended);
+        Assert.Equal(503, item.SelectedBatchId);
+
+        // Chọn lô FEFO khả dụng kế tiếp (503) không còn là override → không cần lý do.
+        var response = await _sut.SelectFefoBatchesAsync(
+            10,
+            "RX-FEFO-100",
+            new SelectFefoBatchesRequest(
+                Items: [new SelectFefoBatchItemRequest(1001, MedicineBatchId: 503, PickedQuantity: 20m)]));
+
+        var allocation = Assert.Single(response.Allocations);
+        Assert.True(allocation.IsFefoRecommended);
+        Assert.False(allocation.IsFefoOverride);
+        Assert.Null(allocation.OverrideReason);
     }
 
     [Fact]

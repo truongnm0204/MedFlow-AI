@@ -40,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<IMedicinePriceAdminService, MedicinePriceAdminService>();
         services.AddScoped<IMedicinePriceResolver, MedicinePriceResolver>();
         services.AddScoped<IFefoBatchSelectionService, FefoBatchSelectionService>();
+        services.AddScoped<IStockReservationService, StockReservationService>();
         services.AddScoped<IDoctorAdminService, DoctorAdminService>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IDoctorCatalogService, DoctorCatalogService>();
@@ -103,6 +104,7 @@ public static class DependencyInjection
         services.AddScoped<ICheckInScheduledPatientService, CheckInScheduledPatientService>();
         services.AddScoped<ICreateWalkInVisitService, CreateWalkInVisitService>();
         services.AddScoped<IVisitCrossDayLifecycleService, VisitCrossDayLifecycleService>();
+        services.AddScoped<IAdministrativeCheckoutService, AdministrativeCheckoutService>();
         services.AddScoped<IClinicalSessionRecoveryService, ClinicalSessionRecoveryService>();
         services.AddScoped<IReturnCoordinationService, ReturnCoordinationService>();
         services.AddScoped<IVisitReturnScheduleService, VisitReturnScheduleService>();
@@ -115,6 +117,8 @@ public static class DependencyInjection
         services.AddScoped<ICollectCashPaymentService, CollectCashPaymentService>();
         services.AddScoped<IDiagnosticOrderSelectionService, DiagnosticOrderSelectionService>();
         services.AddScoped<ISePayWebhookService, SePayWebhookService>();
+        services.AddScoped<IPaymentExceptionService, PaymentExceptionService>();
+        services.AddScoped<IPaymentReceiptService, PaymentReceiptService>();
         services.AddScoped<IConsultationWorkspaceService, ConsultationWorkspaceService>();
         services.AddScoped<IMedicalHistoryService, MedicalHistoryService>();
         services.AddScoped<IEkycSessionService, MedFlow.Application.Services.Ekyc.EkycSessionService>();

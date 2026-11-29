@@ -1,3 +1,5 @@
+using MedFlow.Domain.Constants;
+
 namespace MedFlow.Application.DTOs.Payments;
 
 public sealed record VisitChargeLineDto(
@@ -30,4 +32,8 @@ public sealed record VisitChargeLineDto(
     string? MedicineCode = null,
     string? MedicineName = null,
     decimal? Quantity = null,
-    decimal? MedicineUnitPrice = null);
+    decimal? MedicineUnitPrice = null)
+{
+    /// <summary>Business-baseline projection: UNPAID / PAID / CANCELLED (ADR-0063).</summary>
+    public string BaselineStatus => VisitChargeBaselineStatuses.Resolve(ChargeStatus, LineSettlementStatus);
+}

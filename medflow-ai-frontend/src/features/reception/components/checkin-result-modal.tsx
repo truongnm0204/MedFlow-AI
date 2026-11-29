@@ -72,6 +72,12 @@ export function CheckInResultContent({
             {result.visitCode ?? result.visitId}
           </span>
         </p>
+        {result.followUpOfVisitId ? (
+          <p className="text-xs text-slate-500">
+            Tái khám theo lượt khám trước:{' '}
+            <span className="font-mono font-bold text-slate-700">#{result.followUpOfVisitId}</span>
+          </p>
+        ) : null}
       </div>
 
       {/* Ticket & Room Information Card */}

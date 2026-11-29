@@ -32,6 +32,26 @@ export type CloseSlotReasonCode =
 
 export type AffectedBookingsAction = 'KEEP_EXISTING' | 'RESCHEDULE_REQUIRED';
 
+export type BulkAffectedBookingsAction = 'CANCEL' | 'RESCHEDULE';
+
+export interface BulkAffectedBookingItemResult {
+  appointmentId: string;
+  appointmentCode: string;
+  status: string;
+  newAppointmentId: string | null;
+  newAppointmentCode: string | null;
+  targetSlotId: string | null;
+}
+
+export interface BulkAffectedBookingsResult {
+  action: string;
+  success: boolean;
+  requestedCount: number;
+  succeededCount: number;
+  items: BulkAffectedBookingItemResult[];
+  message: string;
+}
+
 export interface CloseSlotPayload {
   slotId: string;
   reasonCode: CloseSlotReasonCode;

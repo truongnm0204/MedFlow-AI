@@ -186,6 +186,50 @@ public sealed class AdminExaminationSlotsController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>POST /api/v1/admin/examination-slots/affected-bookings/cancel — Hủy hàng loạt lịch hẹn bị ảnh hưởng (bác sĩ nghỉ/đóng khung giờ).</summary>
+    [HttpPost("affected-bookings/cancel")]
+    [HttpPost("cancel-affected-bookings")]
+    [HttpPost("bulk-cancel")]
+    [ProducesResponseType<BulkAffectedBookingsResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<BulkAffectedBookingsResponseDto>> BulkCancelAffectedBookings(
+        [FromBody] BulkCancelAffectedBookingsRequest request,
+        CancellationToken ct = default)
+    {
+        var result = await _service.BulkCancelAffectedBookingsAsync(
+            GetUserId(),
+            request,
+            GetIp(),
+            ct);
+        return Ok(result);
+    }
+
+    /// <summary>POST /api/v1/admin/examination-slots/affected-bookings/reschedule — Đổi hàng loạt lịch hẹn bị ảnh hưởng sang khung giờ mới.</summary>
+    [HttpPost("affected-bookings/reschedule")]
+    [HttpPost("reschedule-affected-bookings")]
+    [HttpPost("bulk-reschedule")]
+    [ProducesResponseType<BulkAffectedBookingsResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<BulkAffectedBookingsResponseDto>> BulkRescheduleAffectedBookings(
+        [FromBody] BulkRescheduleAffectedBookingsRequest request,
+        CancellationToken ct = default)
+    {
+        var result = await _service.BulkRescheduleAffectedBookingsAsync(
+            GetUserId(),
+            request,
+            GetIp(),
+            ct);
+        return Ok(result);
+    }
+
     /// <summary>POST /api/v1/admin/examination-slots/{idOrCode}/reopen — Mở lại khung giờ khám đã đóng.</summary>
     [HttpPost("{idOrCode}/reopen")]
     [HttpPatch("{idOrCode}/reopen")]

@@ -245,6 +245,8 @@ interface PreparePrescriptionContextDto {
     description: string;
     checked: boolean;
   }>;
+  canOverrideFefo?: boolean;
+  reservationHoldMinutes?: number;
 }
 
 /**
@@ -302,10 +304,13 @@ export async function fetchPreparePrescriptionContext(
           availableBatches: batches,
           selectedBatchId: item.selectedBatchId ?? fallbackBatch?.batchId ?? null,
           selectedBatchCode: item.selectedBatchCode || fallbackBatch?.batchCode || '',
+          overrideReason: '',
           isPrepared: Boolean(item.isPrepared),
         };
       }),
       gppChecks: data.gppChecks ?? [],
+      canOverrideFefo: Boolean(data.canOverrideFefo),
+      reservationHoldMinutes: Number(data.reservationHoldMinutes ?? 60),
     };
   } catch (error) {
     throw extractPharmacyApiError(error, 'Không thể tải thông tin soạn thuốc của đơn thuốc.');
@@ -329,7 +334,11 @@ export async function submitPreparePrescription(
       `/pharmacy/prescriptions/${encodeURIComponent(trimmed)}/prepare`,
       payload,
     );
-    return data;
+    return {
+      ...data,
+      reservationExpiresAt: data.reservationExpiresAt ?? null,
+      reservationHoldMinutes: Number(data.reservationHoldMinutes ?? 60),
+    };
   } catch (error) {
     throw extractPharmacyApiError(error, 'Không thể xác nhận hoàn tất soạn đơn thuốc.');
   }
@@ -377,6 +386,7 @@ interface FefoBatchSelectionContextApiDto {
   dispenseId?: number | null;
   todayHospitalDate: string;
   items: FefoPrescriptionItemApiDto[];
+  canOverrideFefo?: boolean;
 }
 
 function normalizeBatchStatus(rawStatus: string, isFefoRecommended: boolean): BatchStatus {
@@ -454,6 +464,7 @@ export async function fetchFefoBatchSelectionContext(
       dispenseId: data.dispenseId,
       todayHospitalDate: data.todayHospitalDate,
       items,
+      canOverrideFefo: Boolean(data.canOverrideFefo),
     };
   } catch (error) {
     throw extractPharmacyApiError(error, 'Không thể tải danh sách lô thuốc FEFO.');

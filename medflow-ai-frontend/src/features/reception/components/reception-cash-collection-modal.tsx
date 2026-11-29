@@ -1,7 +1,8 @@
-import { Banknote, CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
+import { Banknote, CheckCircle2, Printer, RefreshCw, XCircle } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { PaymentReceiptModal } from '@/features/payment/components/payment-receipt-modal';
 import type {
   CollectCashPaymentResponse,
   VisitChargeLine,
@@ -56,6 +57,7 @@ export function ReceptionCashCollectionModal({
   const [selectedById, setSelectedById] = useState<Record<number, boolean>>({});
   const [notes, setNotes] = useState('');
   const [receipt, setReceipt] = useState<CollectCashPaymentResponse | null>(null);
+  const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [skipConfirmOrderId, setSkipConfirmOrderId] = useState<number | null>(null);
   const [skipReason, setSkipReason] = useState('');
 
@@ -233,7 +235,16 @@ export function ReceptionCashCollectionModal({
                   ))}
                 </ul>
 
-                <div className="flex items-center justify-end gap-2 pt-2">
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setIsReceiptOpen(true)}
+                  >
+                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                    In biên nhận
+                  </Button>
                   <Button
                     type="button"
                     variant="secondary"
@@ -441,6 +452,15 @@ export function ReceptionCashCollectionModal({
               </>
             )}
           </div>
+        ) : null}
+
+        {receipt ? (
+          <PaymentReceiptModal
+            open={isReceiptOpen}
+            visitCode={receipt.visitCode}
+            paymentIdOrCode={String(receipt.paymentId)}
+            onClose={() => setIsReceiptOpen(false)}
+          />
         ) : null}
       </div>
     </Modal>

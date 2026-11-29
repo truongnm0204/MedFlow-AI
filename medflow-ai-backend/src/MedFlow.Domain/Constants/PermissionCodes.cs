@@ -25,6 +25,13 @@ public static class PermissionCodes
     public const string VisitReturnSchedule = "VISIT_RETURN_SCHEDULE";
     public const string DiagnosticReroute = "DIAGNOSTIC_REROUTE";
 
+    // #872 / #876 — financial exception handling and administrative check-out.
+    public const string PaymentExceptionResolve = "PAYMENT_EXCEPTION_RESOLVE";
+    public const string VisitAdminCheckout = "VISIT_ADMIN_CHECKOUT";
+
+    // WQ-G3 #868: chọn lô thuốc lệch ưu tiên FEFO (bắt buộc kèm lý do + audit).
+    public const string PharmacyFefoOverride = "PHARMACY_FEFO_OVERRIDE";
+
     // Clinical Session Recovery authority (PR #859 / F01 Option B) — catalog-only, never blanket-granted.
     public const string ClinicalSessionRecoveryGrant = "CLINICAL_SESSION_RECOVERY_GRANT";
     public const string ClinicalSessionRecover = "CLINICAL_SESSION_RECOVER";

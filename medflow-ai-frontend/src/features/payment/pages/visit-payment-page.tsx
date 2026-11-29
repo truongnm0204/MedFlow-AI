@@ -25,6 +25,7 @@ import { PaymentNoticeCard } from '../components/payment-notice-card';
 import { PaymentPageSkeleton } from '../components/payment-page-skeleton';
 import { PaymentPaidCard } from '../components/payment-paid-card';
 import { PaymentQrCard } from '../components/payment-qr-card';
+import { PaymentReceiptModal } from '../components/payment-receipt-modal';
 import {
   useCreateQrPaymentMutation,
   useDeclineDiagnosticOrderMutation,
@@ -40,6 +41,7 @@ import type {
 } from '../types/payment.types';
 import {
   PAYMENT_QR_TTL_MS,
+  baselineStatusLabel,
   formatVnd,
   lineSettlementLabel,
   selectionStatusLabel,
@@ -99,6 +101,11 @@ export function VisitPaymentPage() {
   >({});
   const [confirmingDeclineOrderId, setConfirmingDeclineOrderId] = useState<number | null>(null);
   const [declineReason, setDeclineReason] = useState('');
+  const [isReceiptOpen, setIsReceiptOpen] = useState(false);
+
+  const receiptVisitCode = charges?.visitCode ?? visitIdOrCode;
+  const receiptPaymentIdOrCode =
+    charges?.paymentId != null ? String(charges.paymentId) : (charges?.paymentCode ?? null);
 
   const remainingMs = useRemainingMs(expiresAt);
 
@@ -353,6 +360,7 @@ export function VisitPaymentPage() {
                   }
                   paidAt={charges.paidAt}
                   reference={charges.externalReference}
+                  onViewReceipt={receiptPaymentIdOrCode ? () => setIsReceiptOpen(true) : undefined}
                 />
               ) : isMismatch ? (
                 <PaymentNoticeCard
@@ -485,6 +493,13 @@ export function VisitPaymentPage() {
                         status === 'UNPAID' &&
                         line.diagnosticOrderId != null &&
                         (line.canDecline ?? true);
+                      const baselineUpper = line.baselineStatus?.toUpperCase();
+                      const baselineTone =
+                        baselineUpper === 'PAID'
+                          ? 'emerald'
+                          : baselineUpper === 'CANCELLED'
+                            ? 'rose'
+                            : 'amber';
 
                       return (
                         <div key={line.chargeId ?? `chg-${idx}`} className="space-y-2 p-4 text-xs">
@@ -525,6 +540,13 @@ export function VisitPaymentPage() {
                                   >
                                     {lineSettlementLabel(status)}
                                   </Badge>
+                                  {line.baselineStatus ? (
+                                    <span title="Trạng thái cơ sở của khoản phí">
+                                      <Badge tone={baselineTone}>
+                                        {baselineStatusLabel(line.baselineStatus)}
+                                      </Badge>
+                                    </span>
+                                  ) : null}
                                   {selUpper &&
                                   selUpper !== 'ACCEPTED' &&
                                   status !== 'PAID_NOT_PERFORMED' ? (
@@ -683,6 +705,15 @@ export function VisitPaymentPage() {
           ) : null}
         </div>
       </main>
+
+      {charges ? (
+        <PaymentReceiptModal
+          open={isReceiptOpen}
+          visitCode={receiptVisitCode}
+          paymentIdOrCode={receiptPaymentIdOrCode}
+          onClose={() => setIsReceiptOpen(false)}
+        />
+      ) : null}
 
       <PatientFooter />
     </div>

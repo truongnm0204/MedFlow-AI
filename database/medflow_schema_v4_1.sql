@@ -1553,6 +1553,92 @@ CREATE INDEX IF NOT EXISTS "ix_medicine_prices_hospital_id"
   ON "medicine_prices" ("hospital_id");
 
 -- ============================================================================
+-- Migration 035: MEDICINE visit charges (#866 / S3b) — one charge per prescription item.
+-- ============================================================================
+ALTER TABLE "visit_charges"
+  ADD COLUMN IF NOT EXISTS "prescription_id" bigint NULL,
+  ADD COLUMN IF NOT EXISTS "prescription_item_id" bigint NULL,
+  ADD COLUMN IF NOT EXISTS "medicine_id" bigint NULL,
+  ADD COLUMN IF NOT EXISTS "quantity" numeric(14,3) NULL,
+  ADD COLUMN IF NOT EXISTS "medicine_unit_price" numeric(14,2) NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_visit_charges_prescription'
+                   AND conrelid = '"visit_charges"'::regclass) THEN
+    ALTER TABLE "visit_charges"
+      ADD CONSTRAINT "fk_visit_charges_prescription"
+      FOREIGN KEY ("prescription_id") REFERENCES "prescriptions" ("id") ON DELETE RESTRICT;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_visit_charges_prescription_item'
+                   AND conrelid = '"visit_charges"'::regclass) THEN
+    ALTER TABLE "visit_charges"
+      ADD CONSTRAINT "fk_visit_charges_prescription_item"
+      FOREIGN KEY ("prescription_item_id") REFERENCES "prescription_items" ("id") ON DELETE RESTRICT;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_visit_charges_medicine'
+                   AND conrelid = '"visit_charges"'::regclass) THEN
+    ALTER TABLE "visit_charges"
+      ADD CONSTRAINT "fk_visit_charges_medicine"
+      FOREIGN KEY ("medicine_id") REFERENCES "medicines" ("id") ON DELETE RESTRICT;
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_visit_charges_medicine_quantity'
+                   AND conrelid = '"visit_charges"'::regclass) THEN
+    ALTER TABLE "visit_charges"
+      ADD CONSTRAINT "chk_visit_charges_medicine_quantity"
+      CHECK ("quantity" IS NULL OR "quantity" > 0);
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_visit_charges_medicine_unit_price'
+                   AND conrelid = '"visit_charges"'::regclass) THEN
+    ALTER TABLE "visit_charges"
+      ADD CONSTRAINT "chk_visit_charges_medicine_unit_price"
+      CHECK ("medicine_unit_price" IS NULL OR "medicine_unit_price" >= 0);
+  END IF;
+END $$;
+
+ALTER TABLE "visit_charges" DROP CONSTRAINT IF EXISTS "chk_visit_charges_type_consistency";
+ALTER TABLE "visit_charges"
+  ADD CONSTRAINT "chk_visit_charges_type_consistency"
+  CHECK (
+    ("charge_type" = 'EXAMINATION' AND "diagnostic_order_id" IS NULL)
+    OR ("charge_type" = 'DIAGNOSTIC' AND "diagnostic_order_id" IS NOT NULL)
+    OR (
+      "charge_type" = 'MEDICINE'
+      AND "diagnostic_order_id" IS NULL
+      AND "prescription_id" IS NOT NULL
+      AND "prescription_item_id" IS NOT NULL
+      AND "medicine_id" IS NOT NULL
+      AND "quantity" IS NOT NULL
+      AND "medicine_unit_price" IS NOT NULL
+    )
+  );
+
+CREATE UNIQUE INDEX IF NOT EXISTS "uq_visit_charges_prescription_item"
+  ON "visit_charges" ("prescription_item_id")
+  WHERE "prescription_item_id" IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS "ix_visit_charges_prescription_id"
+  ON "visit_charges" ("prescription_id");
+
+CREATE INDEX IF NOT EXISTS "ix_visit_charges_medicine_id"
+  ON "visit_charges" ("medicine_id");
+
+CREATE INDEX IF NOT EXISTS "ix_visit_charges_visit_type"
+  ON "visit_charges" ("visit_id", "charge_type");
+
+INSERT INTO "role_permissions" ("role_id", "permission_id")
+SELECT r."id", p."id"
+FROM "roles" r
+CROSS JOIN "permissions" p
+WHERE p."code" = 'PAYMENT_COLLECT'
+  AND r."code" = 'PHARMACY_STAFF'
+ON CONFLICT DO NOTHING;
+
+-- ============================================================================
 -- Migration 036: CLS routing config + assigned point/sequence (#869).
 -- ============================================================================
 ALTER TABLE "services" ADD COLUMN IF NOT EXISTS "diagnostic_group" varchar(32) NULL;
@@ -1608,6 +1694,219 @@ CREATE INDEX IF NOT EXISTS "ix_diagnostic_order_routing_history_visit"
 INSERT INTO "permissions" ("code")
 SELECT 'DIAGNOSTIC_REROUTE'
 WHERE NOT EXISTS (SELECT 1 FROM "permissions" WHERE "code" = 'DIAGNOSTIC_REROUTE');
+
+-- ============================================================================
+-- Migration 040: payment exceptions (#872) — OWNER D5: Hospital Admin handles financial
+-- exceptions; refund evidence (reason/amount/method/receipt code) is persisted and the
+-- source payment rows are never deleted.
+-- ============================================================================
+
+-- ============================================================================
+-- 1. payment_exceptions
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS "payment_exceptions" (
+  "id" bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+  "exception_code" varchar(40) NOT NULL,
+  "hospital_id" bigint NULL REFERENCES "hospitals" ("id") ON DELETE SET NULL,
+  "visit_id" bigint NULL REFERENCES "visits" ("id") ON DELETE SET NULL,
+  "visit_charge_id" bigint NULL REFERENCES "visit_charges" ("id") ON DELETE SET NULL,
+  "payment_id" bigint NULL REFERENCES "payments" ("id") ON DELETE SET NULL,
+  "payment_gateway_event_id" bigint NULL REFERENCES "payment_gateway_events" ("id") ON DELETE SET NULL,
+  "category" varchar(32) NOT NULL,
+  "status" varchar(16) NOT NULL DEFAULT 'OPEN',
+  "amount" numeric(14,2) NOT NULL,
+  "currency" varchar(3) NOT NULL DEFAULT 'VND',
+  "reason" varchar(500) NOT NULL,
+  "opened_at" timestamp without time zone NOT NULL,
+  "opened_by_user_id" bigint NULL REFERENCES "users" ("id") ON DELETE SET NULL,
+  "resolved_at" timestamp without time zone NULL,
+  "resolved_by_user_id" bigint NULL REFERENCES "users" ("id") ON DELETE SET NULL,
+  "resolution_method" varchar(32) NULL,
+  "refund_amount" numeric(14,2) NULL,
+  "refund_receipt_code" varchar(50) NULL,
+  "refunded_at" timestamp without time zone NULL,
+  "resolution_note" varchar(500) NULL,
+  "updated_at" timestamp without time zone NOT NULL
+);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_exceptions_status'
+                   AND conrelid = '"payment_exceptions"'::regclass) THEN
+    ALTER TABLE "payment_exceptions"
+      ADD CONSTRAINT "chk_payment_exceptions_status"
+      CHECK ("status" IN ('OPEN', 'RESOLVED'));
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_exceptions_category'
+                   AND conrelid = '"payment_exceptions"'::regclass) THEN
+    ALTER TABLE "payment_exceptions"
+      ADD CONSTRAINT "chk_payment_exceptions_category"
+      CHECK ("category" IN (
+        'GATEWAY_LATE_DUPLICATE',
+        'GATEWAY_OVERPAID',
+        'GATEWAY_CANCELLED_SERVICE',
+        'CANCELLED_PAID_CHARGE',
+        'MANUAL_DEBT_TRANSFER'));
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_exceptions_resolution_method'
+                   AND conrelid = '"payment_exceptions"'::regclass) THEN
+    ALTER TABLE "payment_exceptions"
+      ADD CONSTRAINT "chk_payment_exceptions_resolution_method"
+      CHECK ("resolution_method" IS NULL OR "resolution_method" IN (
+        'REFUND_CASH',
+        'REFUND_TRANSFER',
+        'APPLIED_TO_OTHER_CHARGE',
+        'NO_REFUND_REQUIRED',
+        'OTHER'));
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_exceptions_amount_positive'
+                   AND conrelid = '"payment_exceptions"'::regclass) THEN
+    ALTER TABLE "payment_exceptions"
+      ADD CONSTRAINT "chk_payment_exceptions_amount_positive"
+      CHECK ("amount" > 0);
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_exceptions_refund_amount'
+                   AND conrelid = '"payment_exceptions"'::regclass) THEN
+    ALTER TABLE "payment_exceptions"
+      ADD CONSTRAINT "chk_payment_exceptions_refund_amount"
+      CHECK ("refund_amount" IS NULL OR ("refund_amount" >= 0 AND "refund_amount" <= "amount"));
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_payment_exceptions_resolution_shape'
+                   AND conrelid = '"payment_exceptions"'::regclass) THEN
+    ALTER TABLE "payment_exceptions"
+      ADD CONSTRAINT "chk_payment_exceptions_resolution_shape"
+      CHECK (
+        ("status" = 'OPEN'
+          AND "resolved_at" IS NULL
+          AND "resolution_method" IS NULL
+          AND "refund_amount" IS NULL
+          AND "refund_receipt_code" IS NULL
+          AND "refunded_at" IS NULL)
+        OR
+        ("status" = 'RESOLVED'
+          AND "resolved_at" IS NOT NULL
+          AND "resolved_by_user_id" IS NOT NULL
+          AND "resolution_method" IS NOT NULL
+          AND "refund_receipt_code" IS NOT NULL)
+      );
+  END IF;
+END $$;
+
+-- ============================================================================
+-- 2. Indexes
+-- ============================================================================
+CREATE UNIQUE INDEX IF NOT EXISTS "uq_payment_exceptions_code"
+  ON "payment_exceptions" ("exception_code");
+
+-- A gateway event can open at most one OPEN exception (late/duplicate/overpaid).
+CREATE UNIQUE INDEX IF NOT EXISTS "ux_payment_exceptions_open_gateway_event"
+  ON "payment_exceptions" ("payment_gateway_event_id")
+  WHERE "payment_gateway_event_id" IS NOT NULL AND "status" = 'OPEN';
+
+-- A charge can be in at most one OPEN exception (cancelled-paid or moved debt).
+CREATE UNIQUE INDEX IF NOT EXISTS "ux_payment_exceptions_open_charge"
+  ON "payment_exceptions" ("visit_charge_id")
+  WHERE "visit_charge_id" IS NOT NULL AND "status" = 'OPEN';
+
+CREATE INDEX IF NOT EXISTS "ix_payment_exceptions_hospital_status_opened"
+  ON "payment_exceptions" ("hospital_id", "status", "opened_at" DESC);
+
+CREATE INDEX IF NOT EXISTS "ix_payment_exceptions_visit_status"
+  ON "payment_exceptions" ("visit_id", "status");
+
+CREATE INDEX IF NOT EXISTS "ix_payment_exceptions_payment_id"
+  ON "payment_exceptions" ("payment_id");
+
+-- ============================================================================
+-- 3. Permission PAYMENT_EXCEPTION_RESOLVE
+--    Owner ruling (pre-approved): granted in EVERY environment (not dev/test-seeded only),
+--    because resolving financial exceptions is a production Hospital Admin duty.
+--    SYSTEM_ADMIN keeps the existing service-level bypass.
+-- ============================================================================
+INSERT INTO "permissions" ("code")
+VALUES ('PAYMENT_EXCEPTION_RESOLVE')
+ON CONFLICT ("code") DO NOTHING;
+
+INSERT INTO "role_permissions" ("role_id", "permission_id")
+SELECT r."id", p."id"
+FROM "roles" r
+CROSS JOIN "permissions" p
+WHERE p."code" = 'PAYMENT_EXCEPTION_RESOLVE'
+  AND r."code" IN ('HOSPITAL_ADMIN', 'SYSTEM_ADMIN')
+ON CONFLICT DO NOTHING;
+
+
+-- ============================================================================
+-- Migration 041: administrative check-out lifecycle (#876) — OWNER D9: blocked while debt
+-- remains, except debt moved to an OPEN payment exception; clinical Finalize is never blocked.
+-- ============================================================================
+
+
+
+-- ============================================================================
+-- 1. visits administrative lifecycle
+-- ============================================================================
+ALTER TABLE "visits"
+  ADD COLUMN IF NOT EXISTS "administrative_status" varchar(16) NOT NULL DEFAULT 'PENDING',
+  ADD COLUMN IF NOT EXISTS "administrative_checked_out_at" timestamp without time zone NULL,
+  ADD COLUMN IF NOT EXISTS "administrative_checked_out_by_user_id" bigint NULL,
+  ADD COLUMN IF NOT EXISTS "administrative_note" varchar(500) NULL;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_visits_administrative_status'
+                   AND conrelid = '"visits"'::regclass) THEN
+    ALTER TABLE "visits"
+      ADD CONSTRAINT "chk_visits_administrative_status"
+      CHECK ("administrative_status" IN ('PENDING', 'CHECKED_OUT'));
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'chk_visits_administrative_shape'
+                   AND conrelid = '"visits"'::regclass) THEN
+    ALTER TABLE "visits"
+      ADD CONSTRAINT "chk_visits_administrative_shape"
+      CHECK (
+        ("administrative_status" = 'PENDING' AND "administrative_checked_out_at" IS NULL)
+        OR
+        ("administrative_status" = 'CHECKED_OUT'
+          AND "administrative_checked_out_at" IS NOT NULL
+          AND "administrative_checked_out_by_user_id" IS NOT NULL)
+      );
+  END IF;
+
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_visits_administrative_checked_out_by_user_id'
+                   AND conrelid = '"visits"'::regclass) THEN
+    ALTER TABLE "visits"
+      ADD CONSTRAINT "fk_visits_administrative_checked_out_by_user_id"
+      FOREIGN KEY ("administrative_checked_out_by_user_id") REFERENCES "users" ("id") ON DELETE SET NULL;
+  END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "ix_visits_administrative_status_checked_in"
+  ON "visits" ("administrative_status", "checked_in_at" DESC);
+
+-- ============================================================================
+-- 2. Permission VISIT_ADMIN_CHECKOUT
+--    Owner ruling (pre-approved): granted in EVERY environment. Reception runs the administrative
+--    close-out at the counter; Hospital Admin supervises; SYSTEM_ADMIN keeps the service bypass.
+-- ============================================================================
+INSERT INTO "permissions" ("code")
+VALUES ('VISIT_ADMIN_CHECKOUT')
+ON CONFLICT ("code") DO NOTHING;
+
+INSERT INTO "role_permissions" ("role_id", "permission_id")
+SELECT r."id", p."id"
+FROM "roles" r
+CROSS JOIN "permissions" p
+WHERE p."code" = 'VISIT_ADMIN_CHECKOUT'
+  AND r."code" IN ('RECEPTION', 'HOSPITAL_ADMIN', 'SYSTEM_ADMIN')
+ON CONFLICT DO NOTHING;
+
 INSERT INTO "role_permissions" ("role_id", "permission_id")
 SELECT r."id", p."id"
 FROM "roles" r

@@ -35,10 +35,12 @@ public interface IApplicationDbContext
     DbSet<PaymentAllocation> PaymentAllocations => throw new NotSupportedException("PaymentAllocations DbSet is not configured in this test context.");
     DbSet<PaymentEnrollmentIntent> PaymentEnrollmentIntents => throw new NotSupportedException("PaymentEnrollmentIntents DbSet is not configured in this test context.");
     DbSet<PaymentGatewayEvent> PaymentGatewayEvents => throw new NotSupportedException("PaymentGatewayEvents DbSet is not configured in this test context.");
+    DbSet<PaymentException> PaymentExceptions => throw new NotSupportedException("PaymentExceptions DbSet is not configured in this test context.");
     DbSet<VisitCharge> VisitCharges => throw new NotSupportedException("VisitCharges DbSet is not configured in this test context.");
     DbSet<Medicine> Medicines => throw new NotSupportedException("Medicines DbSet is not configured in this test context.");
     DbSet<MedicinePrice> MedicinePrices => throw new NotSupportedException("MedicinePrices DbSet is not configured in this test context.");
     DbSet<MedicineBatch> MedicineBatches => throw new NotSupportedException("MedicineBatches DbSet is not configured in this test context.");
+    DbSet<MedicineStockReservation> MedicineStockReservations => throw new NotSupportedException("MedicineStockReservations DbSet is not configured in this test context.");
     DbSet<Prescription> Prescriptions => throw new NotSupportedException("Prescriptions DbSet is not configured in this test context.");
     DbSet<PrescriptionItem> PrescriptionItems => throw new NotSupportedException("PrescriptionItems DbSet is not configured in this test context.");
     DbSet<MedicationDispense> MedicationDispenses => throw new NotSupportedException("MedicationDispenses DbSet is not configured in this test context.");

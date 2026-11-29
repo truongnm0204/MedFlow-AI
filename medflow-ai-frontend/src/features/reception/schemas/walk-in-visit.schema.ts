@@ -13,6 +13,11 @@ export const walkInVisitSchema = z
       .max(500, 'Lý do đến khám không được vượt quá 500 ký tự'),
     symptoms: z.array(z.string()).default([]),
     paymentMethod: z.enum(['VIETQR', 'CASHIER']),
+    visitPurpose: z
+      .enum(['FIRST_VISIT', 'FOLLOW_UP', 'HEALTH_CHECKUP', 'CONSULTATION'], {
+        message: 'Mục đích lượt khám không hợp lệ',
+      })
+      .optional(),
   })
   .superRefine((data, ctx) => {
     if (

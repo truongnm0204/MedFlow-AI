@@ -57,6 +57,7 @@ public static class DependencyInjection
                      o.MaxRollingSlotWindowDays >= o.DefaultRollingSlotWindowDays &&
                      o.DefaultSlotDurationMinutes >= 10 &&
                      o.DefaultSlotCapacity > 0 &&
+                     o.StockReservationExpiryIntervalMinutes > 0 &&
                      o.VisitReturnScheduleSweepIntervalMinutes > 0 &&
                      o.QueueDayCloseIntervalMinutes > 0 &&
                      o.QueueDayCloseHour is >= 0 and <= 23 &&
@@ -75,6 +76,9 @@ public static class DependencyInjection
 
         services.AddSingleton<BackgroundJobs.PaymentEnrollmentIntentRecoveryProcessor>();
         services.AddHostedService(sp => sp.GetRequiredService<BackgroundJobs.PaymentEnrollmentIntentRecoveryProcessor>());
+
+        services.AddSingleton<BackgroundJobs.StockReservationExpiryProcessor>();
+        services.AddHostedService(sp => sp.GetRequiredService<BackgroundJobs.StockReservationExpiryProcessor>());
 
         services.AddSingleton<BackgroundJobs.VisitReturnScheduleProcessor>();
         services.AddHostedService(sp => sp.GetRequiredService<BackgroundJobs.VisitReturnScheduleProcessor>());

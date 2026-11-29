@@ -19,6 +19,7 @@ const SAMPLE_FEFO_CONTEXT = {
   status: 'ISSUED',
   dispenseId: null,
   todayHospitalDate: '2026-11-25',
+  canOverrideFefo: true,
   items: [
     {
       prescriptionItemId: 101,
@@ -182,7 +183,22 @@ describe('FefoBatchSelectionPage (UC45 / GH-818 real /fefo-batches contract)', (
     // Select later-expiry batch LO-2412
     fireEvent.click(screen.getByRole('button', { name: /LO-2412/i }));
 
+    // Warning must be shown: deviating from FEFO requires a justification
+    expect(await screen.findByText(/Lô đã chọn lệch nguyên tắc FEFO/i)).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/Lý do chọn lô hạn dùng xa hơn lô ưu tiên FEFO/i),
+    ).toBeInTheDocument();
+
     // Try submitting without reason -> blocked on client
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận chọn lô FEFO/i }));
+    expect(await screen.findByText(/Vui lòng nhập lý do hợp lệ/i)).toBeInTheDocument();
+    expect(postSpy).not.toHaveBeenCalled();
+
+    // Reason shorter than 5 characters is still rejected
+    const shortReasonInput = screen.getByLabelText(
+      /Lý do chọn lô hạn dùng xa hơn lô ưu tiên FEFO/i,
+    );
+    fireEvent.change(shortReasonInput, { target: { value: 'ab' } });
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận chọn lô FEFO/i }));
     expect(await screen.findByText(/Vui lòng nhập lý do hợp lệ/i)).toBeInTheDocument();
     expect(postSpy).not.toHaveBeenCalled();
@@ -295,5 +311,53 @@ describe('FefoBatchSelectionPage (UC45 / GH-818 real /fefo-batches contract)', (
     renderFefoPage('/pharmacy/prescriptions/RX-OTHER-0099/fefo-batches');
     expect(await screen.findByText('Bismuth subsalicylate 300mg')).toBeInTheDocument();
     expect(screen.queryByText(/Đã chọn lô LO-2412/i)).not.toBeInTheDocument();
+  });
+
+  it('locks non-FEFO batch selection when account lacks FEFO override permission', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: { ...SAMPLE_FEFO_CONTEXT, canOverrideFefo: false },
+    } as AxiosResponse);
+
+    renderFefoPage();
+
+    expect(await screen.findByText('Bismuth subsalicylate 300mg')).toBeInTheDocument();
+
+    const nonFefoBatchButton = screen.getByRole('button', { name: /LO-2412/i });
+    expect(nonFefoBatchButton).toBeDisabled();
+    expect(screen.getByRole('button', { name: /LO-2405/i })).not.toBeDisabled();
+
+    fireEvent.click(nonFefoBatchButton);
+
+    expect(
+      screen.queryByLabelText(/Lý do chọn lô hạn dùng xa hơn lô ưu tiên FEFO/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/không có quyền lệch FEFO/i)).toBeInTheDocument();
+  });
+
+  it('blocks submit with permission message when server preselected a non-FEFO batch without override permission', async () => {
+    const postSpy = vi.spyOn(apiClient, 'post');
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: {
+        ...SAMPLE_FEFO_CONTEXT,
+        canOverrideFefo: false,
+        items: [
+          {
+            ...SAMPLE_FEFO_CONTEXT.items[0],
+            selectedBatchId: 1002,
+            selectedBatchCode: 'LO-2412',
+            overrideReason: 'Lô hạn gần đang kiểm kê',
+          },
+        ],
+      },
+    } as AxiosResponse);
+
+    renderFefoPage();
+
+    expect(await screen.findByText('Bismuth subsalicylate 300mg')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận chọn lô FEFO/i }));
+
+    expect(await screen.findByText(/hoặc liên hệ Dược sĩ trưởng/i)).toBeInTheDocument();
+    expect(postSpy).not.toHaveBeenCalled();
   });
 });

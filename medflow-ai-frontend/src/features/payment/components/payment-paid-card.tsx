@@ -1,5 +1,6 @@
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, ReceiptText } from 'lucide-react';
 
+import { Button } from '@/shared/ui/button';
 import { Card } from '@/shared/ui/card';
 
 import { formatPaidAt, formatVnd } from '../utils/payment-format';
@@ -8,9 +9,15 @@ interface PaymentPaidCardProps {
   amount: number | null;
   paidAt: string | null;
   reference: string | null;
+  onViewReceipt?: () => void;
 }
 
-export function PaymentPaidCard({ amount, paidAt, reference }: PaymentPaidCardProps) {
+export function PaymentPaidCard({
+  amount,
+  paidAt,
+  reference,
+  onViewReceipt,
+}: PaymentPaidCardProps) {
   return (
     <Card className="p-6">
       <div className="flex items-start gap-3">
@@ -47,6 +54,15 @@ export function PaymentPaidCard({ amount, paidAt, reference }: PaymentPaidCardPr
           </div>
         ) : null}
       </dl>
+
+      {onViewReceipt ? (
+        <div className="mt-4 flex justify-end">
+          <Button type="button" variant="secondary" size="sm" onClick={onViewReceipt}>
+            <ReceiptText className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Xem biên nhận</span>
+          </Button>
+        </div>
+      ) : null}
     </Card>
   );
 }

@@ -37,6 +37,21 @@ public class VisitConfiguration : IEntityTypeConfiguration<Visit>
         builder.Property(v => v.ReasonForVisit)
             .HasColumnName("reason_for_visit");
 
+        builder.Property(v => v.VisitPurpose)
+            .HasColumnName("visit_purpose")
+            .HasMaxLength(20);
+
+        builder.Property(v => v.FollowUpOfVisitId)
+            .HasColumnName("follow_up_of_visit_id");
+
+        builder.HasOne<Visit>()
+            .WithMany()
+            .HasForeignKey(v => v.FollowUpOfVisitId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(v => v.FollowUpOfVisitId)
+            .HasDatabaseName("ix_visits_follow_up_of_visit");
+
         builder.Property(v => v.Status)
             .HasColumnName("status")
             .HasMaxLength(30);
@@ -104,5 +119,31 @@ public class VisitConfiguration : IEntityTypeConfiguration<Visit>
 
         builder.Property(v => v.CompletedByDoctorId)
             .HasColumnName("completed_by_doctor_id");
+
+        // #876 — administrative lifecycle, independent of clinical Finalize.
+        builder.Property(v => v.AdministrativeStatus)
+            .HasColumnName("administrative_status")
+            .HasMaxLength(16)
+            .HasDefaultValue("PENDING")
+            .IsRequired();
+
+        builder.Property(v => v.AdministrativeCheckedOutAt)
+            .HasColumnName("administrative_checked_out_at")
+            .HasColumnType("timestamp without time zone");
+
+        builder.Property(v => v.AdministrativeCheckedOutByUserId)
+            .HasColumnName("administrative_checked_out_by_user_id");
+
+        builder.Property(v => v.AdministrativeNote)
+            .HasColumnName("administrative_note")
+            .HasMaxLength(500);
+
+        builder.HasIndex(v => new { v.AdministrativeStatus, v.CheckedInAt })
+            .HasDatabaseName("ix_visits_administrative_status_checked_in");
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(v => v.AdministrativeCheckedOutByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }

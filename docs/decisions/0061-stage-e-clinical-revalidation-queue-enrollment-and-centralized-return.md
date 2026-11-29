@@ -1,7 +1,7 @@
 # 0061 — Stage E Clinical Revalidation, Overdue Return Snapshot & Queue Coordination Roadmap
 
 - Ngay: 2026-11-26
-- Trang thai: accepted (Part 1 — Stage E1 `#857` & Part 2 — Stage E2 `#858` implemented)
+- Trang thai: accepted (Part 1 — Stage E1 `#857` & Part 2 — Stage E2 `#858` implemented; Part 2 patient-facing CLS enrollment selection superseded by `0065`)
 - Lane: high-risk
 - Supersedes / refines: Overdue clinical override clauses of `0060-grouped-payment-allocations-selective-cls-and-cross-day-foundations.md`
 
@@ -41,6 +41,8 @@ Post-Stage D clinical, payment, and concurrency verification (`Issue #856`) iden
    - Overdue `RETURN_CONSULTATION` (`RESULT_CONCLUSION`) may be coordinated by Reception so the patient sees the physician, while `ConsultationWorkspaceService` blocks `CONFIRMED` diagnosis, `ISSUED` prescription, and `CompleteVisit` (`409 [OVERDUE_RETURN_DOCTOR_APPROVAL_REQUIRED]`) until the currently assigned `DOCTOR` submits a matching 64-hex `ExpectedResultSnapshot` (`v2` digest of order states, result IDs, version IDs/numbers, verification state, and result text/conclusion/file content) via `POST /api/v1/doctor/consultation/{visit}/approve-overdue-results` (or inline with matching `ExpectedResultSnapshot`, failing closed with `409 [OVERDUE_RESULT_SNAPSHOT_MISMATCH]` on concurrent edits and preserving `ReadyForReturnAt` on already-overdue visits when additional orders are added — `SN-14`).
 
 ### Part 2 — Stage E2: Unified Queue Enrollment, Durable Intents, Centralized Reception Return & Pharmacy Queue (`Migration 027`)
+
+> **Superseded in part (2026-11-29):** the patient-facing CLS enrollment/selection clauses below are superseded by `0065-patient-enrollment-system-owned-cls-and-identity-status.md` (Issue #863 / PR #883). Specifically: client-selected `EnrollDiagnosticOrderId`/`EnrollDiagnosticOrderCode` in cash/QR requests (item 3, Tx 1), and the pre-S1 patient-initiated `DIAGNOSTIC` path on `POST /api/v1/visits/{idOrCode}/queue-enrollments`, including client-selected CLS `ServicePointId`, that Part 2 left open. The remaining Part 2 invariants — single active queue, two-transaction intent consumer, centralized return coordination, pharmacy queue, leave and journey slip — stay in force.
 
 1. **Additive Schema, Composite FKs & Canonical Partial Unique Index (`027_queue_enrollment_intents_pharmacy_and_single_active_index.sql`)**:
    - Seeds `permissions.code = 'QUEUE_ENROLL'` (granted in dev/seed environments gated on `reception01@medflow.test` to `RECEPTION`, `DIAGNOSTIC_STAFF`, `PHARMACY_STAFF`, and `HOSPITAL_ADMIN` — never `SYSTEM_ADMIN` or `DOCTOR`; exposed in `UC58` `RoleCatalogService`).

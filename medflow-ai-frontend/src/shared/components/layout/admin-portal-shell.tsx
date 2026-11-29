@@ -14,6 +14,7 @@ import {
   Phone,
   Pill,
   Plug,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   UserCheck,
@@ -49,6 +50,7 @@ export type AdminPortalTab =
   | 'Xác minh hồ sơ'
   | 'Vai trò & Phân quyền'
   | 'Nhật ký kiểm toán'
+  | 'Ngoại lệ thanh toán'
   | 'Báo cáo vận hành';
 
 export interface AdminPortalBreadcrumb {
@@ -82,6 +84,7 @@ const TABS: { name: AdminPortalTab; href?: string; icon: LucideIcon }[] = [
   { name: 'Xác minh hồ sơ', href: '/admin/identity-claims', icon: ShieldCheck },
   { name: 'Vai trò & Phân quyền', href: '/admin/roles', icon: ShieldCheck },
   { name: 'Nhật ký kiểm toán', href: '/admin/audit-logs', icon: FileSearch },
+  { name: 'Ngoại lệ thanh toán', href: '/admin/payment-exceptions', icon: ShieldAlert },
   { name: 'Báo cáo vận hành', href: '/admin/reports', icon: BarChart3 },
 ];
 
