@@ -12,6 +12,7 @@ import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
 import { CheckInModal } from '../components/checkin-modal';
+import { DiagnosticDeclineRecordModal } from '../components/diagnostic-decline-record-modal';
 import { CheckInResultModal } from '../components/checkin-result-modal';
 import { CreatePatientModal } from '../components/create-patient-modal';
 import { AssignExaminationRoomModal } from '../components/assign-examination-room-modal';
@@ -134,6 +135,10 @@ export function ReceptionDashboardPage() {
   const [assigningVisitTarget, setAssigningVisitTarget] = useState<AssignRoomVisitTarget | null>(
     null,
   );
+  const [diagnosticDeclineTarget, setDiagnosticDeclineTarget] = useState<{
+    visitIdOrCode: string;
+    patientName: string;
+  } | null>(null);
 
   const queueEntries = (queueQuery.data?.servicePoints ?? []).flatMap((sp) =>
     (sp.entries ?? []).map(toQueueEntry),
@@ -332,6 +337,14 @@ export function ReceptionDashboardPage() {
                       : undefined
                   }
                   onPrintTicket={(entry) => setPrintingVisitCode(entry.visitCode ?? entry.ticketNo)}
+                  onRecordDiagnosticDecline={(entry) => {
+                    setUpdateNotice(null);
+                    setResultError(null);
+                    setDiagnosticDeclineTarget({
+                      visitIdOrCode: entry.visitCode ?? entry.ticketNo,
+                      patientName: entry.patientName,
+                    });
+                  }}
                   onCollectCash={
                     canCollectCash
                       ? (entry) => {
@@ -572,6 +585,22 @@ export function ReceptionDashboardPage() {
             setAssigningVisitTarget(null);
             setUpdateNotice(
               `Đã phân buồng khám ${result.roomCode} (${result.roomName}) cho lượt khám ${result.visitCode}`,
+            );
+          }}
+        />
+      )}
+
+      {diagnosticDeclineTarget && (
+        <DiagnosticDeclineRecordModal
+          key={diagnosticDeclineTarget.visitIdOrCode}
+          open
+          visitIdOrCode={diagnosticDeclineTarget.visitIdOrCode}
+          patientName={diagnosticDeclineTarget.patientName}
+          onClose={() => setDiagnosticDeclineTarget(null)}
+          onRecorded={(result) => {
+            void queueQuery.refetch();
+            setUpdateNotice(
+              `Đã ghi nhận bệnh nhân ${diagnosticDeclineTarget.patientName} từ chối chỉ định ${result.orderCode ?? ''} — ${result.doctorNotified ? 'đã thông báo bác sĩ' : 'chưa thông báo bác sĩ'}`,
             );
           }}
         />

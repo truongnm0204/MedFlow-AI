@@ -180,6 +180,33 @@ export interface ConfirmDiagnosticOrderRequest {
   expectedStateVersion?: number | null;
 }
 
+export interface ReassignDiagnosticOrderRequest {
+  targetServicePointId?: number | null;
+  targetRoomId?: number | null;
+  reason?: string | null;
+}
+
+export interface ReassignDiagnosticOrderResponseDto {
+  orderId: number;
+  orderCode: string;
+  visitId: number;
+  visitCode: string;
+  previousServicePointId?: number | null;
+  previousServicePointName?: string | null;
+  assignedServicePointId?: number | null;
+  assignedServicePointName?: string | null;
+  roomId?: number | null;
+  roomCode?: string | null;
+  roomName?: string | null;
+  reason?: string | null;
+  queueEntryId?: number | null;
+  queueEntryMoved: boolean;
+  queueStatus?: string | null;
+  sequenceNo?: number | null;
+  routingHistoryId?: number | null;
+  changedAtUtc: string;
+}
+
 export interface ConfirmDiagnosticOrdersBatchRequest {
   orderId?: number | null;
   orderCode?: string | null;

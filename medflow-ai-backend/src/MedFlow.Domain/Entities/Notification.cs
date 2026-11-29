@@ -20,9 +20,11 @@ public class Notification
     public const string TypeVisitReturnReady = "VISIT_RETURN_READY";
     public const string TypeVisitResultEarly = "VISIT_RESULT_EARLY";
     public const string TypeVisitResultDelayed = "VISIT_RESULT_DELAYED";
+    public const string TypeDiagnosticOrderDeclined = "DIAGNOSTIC_ORDER_DECLINED";
 
     public long Id { get; set; }
     public long? PatientId { get; set; }
+    public long? RecipientUserId { get; set; }
     public long? AppointmentId { get; set; }
     public long? VisitId { get; set; }
     public string? Channel { get; set; }
