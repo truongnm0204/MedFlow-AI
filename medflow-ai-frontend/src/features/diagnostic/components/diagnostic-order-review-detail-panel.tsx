@@ -1,10 +1,12 @@
 import {
   AlertTriangle,
+  ArrowRightLeft,
   CheckCircle2,
   ClipboardCheck,
   FileText,
   Layers,
   Lock,
+  Printer,
   ShieldAlert,
   Stethoscope,
   UserCheck,
@@ -27,7 +29,10 @@ import type {
   DiagnosticOrderReviewItemDto,
   DiagnosticPriority,
   DiagnosticServicePointOptionDto,
+  ReassignDiagnosticOrderResponseDto,
 } from '../types/diagnostic.types';
+import { DiagnosticAssignmentSlipModal } from './diagnostic-assignment-slip-modal';
+import { DiagnosticOrderReassignModal } from './diagnostic-order-reassign-modal';
 
 interface DiagnosticOrderReviewDetailPanelProps {
   order: DiagnosticOrderReviewItemDto | null;
@@ -336,6 +341,12 @@ export function DiagnosticOrderReviewDetailPanel({
   isSubmitting,
   onConfirmOrder,
 }: DiagnosticOrderReviewDetailPanelProps) {
+  const [isReassignOpen, setIsReassignOpen] = useState(false);
+  const [isSlipOpen, setIsSlipOpen] = useState(false);
+  const [reassignResult, setReassignResult] = useState<ReassignDiagnosticOrderResponseDto | null>(
+    null,
+  );
+
   if (!order) {
     return (
       <Card>
@@ -355,6 +366,24 @@ export function DiagnosticOrderReviewDetailPanel({
 
   const isPendingOrder = order.status === 'ORDERED';
   const canSubmitConfirm = isPendingOrder && order.canConfirm && hasConfirmPermission;
+  const isBeingPerformed = order.status === 'IN_PROGRESS';
+  const canReassign = hasConfirmPermission && order.status === 'CONFIRMED';
+  const reassignDisabledReason = isBeingPerformed
+    ? 'Không thể điều phối lại khi phiếu chỉ định đang được thực hiện.'
+    : order.status !== 'CONFIRMED'
+      ? 'Chỉ điều phối lại được phiếu chỉ định đã xác nhận và chưa thực hiện.'
+      : !hasConfirmPermission
+        ? 'Tài khoản chưa được cấp quyền điều phối lại phiếu chỉ định.'
+        : null;
+
+  const assignmentResult =
+    reassignResult && reassignResult.orderCode === order.orderCode ? reassignResult : null;
+  const assignedServicePointName =
+    assignmentResult?.assignedServicePointName ?? order.servicePointName ?? null;
+  const assignedRoomLabel = assignmentResult
+    ? (assignmentResult.roomCode ?? assignmentResult.roomName ?? null)
+    : (order.roomCode ?? order.roomName ?? null);
+  const assignedSequenceNo = assignmentResult?.sequenceNo ?? order.queueNumber ?? null;
 
   return (
     <Card data-testid="diagnostic-review-detail-panel">
@@ -375,25 +404,69 @@ export function DiagnosticOrderReviewDetailPanel({
               Mã DV: <span className="font-mono">{order.serviceCode}</span> • Đơn giá:{' '}
               <span className="font-semibold text-navy">{formatCurrency(order.unitPrice)}</span>
             </div>
+            <div className="mt-1 text-[11px] text-sub" data-testid="current-assignment-info">
+              Điểm thực hiện:{' '}
+              <span className="font-semibold text-ink">
+                {assignedServicePointName ?? 'Chưa phân điểm'}
+              </span>
+              {assignedRoomLabel ? ` — ${assignedRoomLabel}` : ''}
+              {assignedSequenceNo != null && (
+                <span className="ml-1 font-mono font-semibold text-sky-700">
+                  • Thứ tự: {assignedSequenceNo}
+                </span>
+              )}
+            </div>
           </div>
 
-          <Badge
-            tone={
-              order.status === 'ORDERED'
-                ? 'amber'
+          <div className="flex flex-col items-end gap-2">
+            <Badge
+              tone={
+                order.status === 'ORDERED'
+                  ? 'amber'
+                  : order.status === 'CONFIRMED'
+                    ? 'sky'
+                    : order.status === 'IN_PROGRESS'
+                      ? 'emerald'
+                      : 'slate'
+              }
+            >
+              {order.status === 'ORDERED'
+                ? 'Chờ xác nhận (ORDERED)'
                 : order.status === 'CONFIRMED'
-                  ? 'sky'
+                  ? 'Đã xác nhận (CONFIRMED)'
                   : order.status === 'IN_PROGRESS'
-                    ? 'emerald'
-                    : 'slate'
-            }
-          >
-            {order.status === 'ORDERED'
-              ? 'Chờ xác nhận (ORDERED)'
-              : order.status === 'CONFIRMED'
-                ? 'Đã xác nhận (CONFIRMED)'
-                : order.status}
-          </Badge>
+                    ? 'Đang thực hiện (IN_PROGRESS)'
+                    : order.status}
+            </Badge>
+
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => setIsSlipOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-navy transition-colors hover:border-primary hover:text-primary"
+              >
+                <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>In phiếu chỉ định</span>
+              </button>
+              <button
+                type="button"
+                data-testid="reassign-order-trigger"
+                disabled={!canReassign}
+                title={reassignDisabledReason ?? 'Điều phối lại sang điểm phục vụ khác'}
+                onClick={() => setIsReassignOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition-colors hover:border-sky-300 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Điều phối lại</span>
+              </button>
+            </div>
+
+            {isBeingPerformed && (
+              <p className="max-w-[180px] text-right text-[10px] text-amber-700">
+                Phiếu đang thực hiện — không thể điều phối lại.
+              </p>
+            )}
+          </div>
         </div>
       </CardHeader>
 
@@ -655,6 +728,20 @@ export function DiagnosticOrderReviewDetailPanel({
           </section>
         )}
       </CardContent>
+
+      <DiagnosticOrderReassignModal
+        key={order.orderCode}
+        open={isReassignOpen}
+        order={order}
+        availableServicePoints={availableServicePoints}
+        onClose={() => setIsReassignOpen(false)}
+        onReassigned={setReassignResult}
+      />
+      <DiagnosticAssignmentSlipModal
+        open={isSlipOpen}
+        visitIdOrCode={order.visitCode}
+        onClose={() => setIsSlipOpen(false)}
+      />
     </Card>
   );
 }

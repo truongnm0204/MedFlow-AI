@@ -29,6 +29,8 @@ import type {
   GetDiagnosticOrdersForReviewParams,
   GetDiagnosticQueueParams,
   ManageDiagnosticQueueActionResponseDto,
+  ReassignDiagnosticOrderRequest,
+  ReassignDiagnosticOrderResponseDto,
   ReceiveDiagnosticPatientRequest,
   ReceiveDiagnosticPatientResponseDto,
   ReceiveDiagnosticPatientsBatchRequest,
@@ -501,6 +503,22 @@ export async function updateDiagnosticResult(
   const encoded = encodeURIComponent(idOrCode.trim());
   const { data } = await apiClient.post<EnterDiagnosticResultResponseDto>(
     `/diagnostic/orders/${encoded}/result/amend`,
+    payload,
+  );
+  return data;
+}
+
+/**
+ * Điều phối lại phiếu chỉ định CLS sang điểm phục vụ / phòng khác.
+ * Dùng alias tiếp đón (`POST /reception/diagnostic-orders/{idOrCode}/reassign`) — DiagnosticStaff & Reception đều được phép.
+ */
+export async function reassignDiagnosticOrderApi(
+  idOrCode: string,
+  payload: ReassignDiagnosticOrderRequest,
+): Promise<ReassignDiagnosticOrderResponseDto> {
+  const encoded = encodeURIComponent(idOrCode.trim());
+  const { data } = await apiClient.post<ReassignDiagnosticOrderResponseDto>(
+    `/reception/diagnostic-orders/${encoded}/reassign`,
     payload,
   );
   return data;
