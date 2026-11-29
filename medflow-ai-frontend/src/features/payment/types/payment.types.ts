@@ -2,7 +2,7 @@ export type ChargeSource = 'PERSISTED' | 'DERIVED';
 
 export type ChargeDataStatus = 'VALID' | 'INVALID' | 'UNPRICED';
 
-export type ChargeType = 'EXAMINATION' | 'DIAGNOSTIC';
+export type ChargeType = 'EXAMINATION' | 'DIAGNOSTIC' | 'MEDICINE';
 
 export type ChargeStatus =
   'ACTIVE' | 'CANCELLED' | 'PAID_NOT_PERFORMED' | 'CANCELLED_REFUND_PENDING';
@@ -48,6 +48,15 @@ export interface VisitChargeLine {
   canSelect?: boolean;
   canDecline?: boolean;
   canSkipPaid?: boolean;
+  // ── MEDICINE lines only (pharmacy counter collection, #866/#867) ─────────────
+  prescriptionId?: number | null;
+  prescriptionItemId?: number | null;
+  medicineId?: number | null;
+  medicineCode?: string | null;
+  medicineName?: string | null;
+  quantity?: number | null;
+  /** Đơn giá trên một đơn vị. Với dòng MEDICINE, `unitPrice` là TỔNG tiền của dòng. */
+  medicineUnitPrice?: number | null;
 }
 
 export interface VisitChargesResponse {

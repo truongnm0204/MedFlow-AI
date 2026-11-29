@@ -1,4 +1,4 @@
-import { Banknote, Printer } from 'lucide-react';
+import { Banknote, FileX2, Printer } from 'lucide-react';
 
 import { Badge } from '@/shared/ui/badge';
 
@@ -11,6 +11,7 @@ interface QueuePreviewTableProps {
   onPrintTicket?: (entry: QueueEntry) => void;
   onAssignRoom?: (entry: QueueEntry) => void;
   onCollectCash?: (entry: QueueEntry) => void;
+  onRecordDiagnosticDecline?: (entry: QueueEntry) => void;
 }
 
 const STATUS_META: Record<
@@ -37,6 +38,7 @@ export function QueuePreviewTable({
   onPrintTicket,
   onAssignRoom,
   onCollectCash,
+  onRecordDiagnosticDecline,
 }: QueuePreviewTableProps) {
   return (
     <div className="overflow-x-auto">
@@ -51,7 +53,7 @@ export function QueuePreviewTable({
             <th className="py-2 pr-3">Ưu tiên</th>
             <th className="py-2 pr-3">Trạng thái</th>
             <th className="py-2 pr-3 text-right">Phiếu khám</th>
-            {(onTransferRoom || onAssignRoom || onCollectCash) && (
+            {(onTransferRoom || onAssignRoom || onCollectCash || onRecordDiagnosticDecline) && (
               <th className="py-2 text-right">Điều phối</th>
             )}
           </tr>
@@ -98,7 +100,7 @@ export function QueuePreviewTable({
                   <span>In phiếu</span>
                 </button>
               </td>
-              {(onTransferRoom || onAssignRoom || onCollectCash) && (
+              {(onTransferRoom || onAssignRoom || onCollectCash || onRecordDiagnosticDecline) && (
                 <td className="py-2.5 text-right">
                   <div className="inline-flex items-center justify-end gap-1.5">
                     {onCollectCash && (
@@ -133,6 +135,18 @@ export function QueuePreviewTable({
                         className="rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         Chuyển phòng
+                      </button>
+                    )}
+                    {onRecordDiagnosticDecline && (
+                      <button
+                        type="button"
+                        disabled={entry.status === 'DONE' || entry.status === 'SKIPPED'}
+                        onClick={() => onRecordDiagnosticDecline(entry)}
+                        aria-label={`Ghi nhận từ chối chỉ định CLS cho ${entry.patientName}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <FileX2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Từ chối CLS</span>
                       </button>
                     )}
                   </div>

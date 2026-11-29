@@ -40,7 +40,7 @@ export interface PharmacyApiError extends Error {
   status?: number;
 }
 
-function extractPharmacyApiError(error: unknown, fallbackMessage: string): PharmacyApiError {
+export function extractPharmacyApiError(error: unknown, fallbackMessage: string): PharmacyApiError {
   if (axios.isAxiosError(error)) {
     const status = error.response?.status;
     const body = error.response?.data as ProblemDetailsBody | undefined;

@@ -21,6 +21,7 @@ import {
   DispenseMedicationCounselingList,
   type DispenseLineEditState,
 } from '../components/dispense-medication-counseling-list';
+import { MedicineChargePanel } from '../components/medicine-charge-panel';
 import { PharmacySidebar } from '../components/pharmacy-sidebar';
 import { PHARMACY_WORKBENCH_META } from '../data/pharmacy-mock-data';
 import {
@@ -124,6 +125,9 @@ export function DispenseConfirmPage() {
   const isServerDispensed = ctx?.dispenseStatus === 'DISPENSED';
   const isServerCancelled = ctx?.dispenseStatus === 'CANCELLED';
   const isServerBlocked = isServerDispensed || isServerCancelled || ctx?.canDispense === false;
+  const isMedicinePaymentBlocked =
+    ctx?.canDispense === false &&
+    (ctx.disabledReason ?? '').includes('[MEDICINE_PAYMENT_REQUIRED]');
   const receiverIdentityKey = ctx
     ? `${activeRxCode}:${ctx.receiver.identityCard}:${ctx.receiver.receiverName}`
     : '';
@@ -466,6 +470,26 @@ export function DispenseConfirmPage() {
 
           {ctx && (
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+              {isMedicinePaymentBlocked && (
+                <>
+                  <div className="xl:col-span-12" role="alert">
+                    <Alert tone="warning">
+                      <p className="font-semibold">
+                        {ctx.disabledReason ||
+                          'Chưa thanh toán tiền thuốc. Vui lòng thu tiền thuốc tại quầy thuốc trước khi bàn giao.'}
+                      </p>
+                      <p className="mt-1">
+                        Thu đủ tiền thuốc bằng tiền mặt hoặc mã QR bên dưới. Sau khi hệ thống ghi
+                        nhận thanh toán, nút xác nhận bàn giao sẽ được mở khóa.
+                      </p>
+                    </Alert>
+                  </div>
+                  <div className="xl:col-span-12">
+                    <MedicineChargePanel visitIdOrCode={ctx.visitCode} rxCode={activeRxCode} />
+                  </div>
+                </>
+              )}
+
               <div className="xl:col-span-5">
                 <DispenseIdentityVerificationCard
                   context={ctx}
