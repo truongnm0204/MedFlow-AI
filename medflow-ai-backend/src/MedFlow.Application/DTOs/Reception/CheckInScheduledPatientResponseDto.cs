@@ -46,4 +46,6 @@ public sealed record CheckInScheduledPatientResponseDto(
     DateTime CheckedInAtIso,
     long? CheckedInByStaffId,
     string? CheckedInByStaffName,
-    IReadOnlyList<string> NextStepInstructions);
+    IReadOnlyList<string> NextStepInstructions,
+    string VisitPurpose,
+    long? FollowUpOfVisitId);

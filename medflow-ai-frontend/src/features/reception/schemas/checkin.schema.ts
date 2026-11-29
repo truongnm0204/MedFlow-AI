@@ -26,6 +26,11 @@ export const checkInSchema = z
     isInsuranceVerified: z.boolean().default(false),
     priority: z.enum(['NORMAL', 'ELDERLY', 'PREGNANT']).default('NORMAL'),
     priorityVerificationConfirmed: z.boolean().optional(),
+    visitPurpose: z
+      .enum(['FIRST_VISIT', 'FOLLOW_UP', 'HEALTH_CHECKUP', 'CONSULTATION'], {
+        message: 'Mục đích lượt khám không hợp lệ',
+      })
+      .optional(),
   })
   .superRefine((data, ctx) => {
     if (

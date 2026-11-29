@@ -211,4 +211,61 @@ describe('WalkInVisitPage (Issue #75)', () => {
     expect(screen.getByText('A019')).toBeInTheDocument();
     expect(screen.getByText('VIS-2026-0415-0145')).toBeInTheDocument();
   });
+
+  it('sends visitPurpose (no followUpOfVisitId field) for a follow-up walk-in visit', async () => {
+    renderPage();
+
+    const reasonInput = await screen.findByLabelText(/Lý do đến khám/i);
+    fireEvent.change(reasonInput, {
+      target: { value: 'Tái khám sau điều trị viêm dạ dày.' },
+    });
+    fireEvent.change(screen.getByLabelText(/Mục đích lượt khám/i), {
+      target: { value: 'FOLLOW_UP' },
+    });
+    // Backend auto-links the prior visit; no editable field exists.
+    expect(screen.queryByLabelText(/Mã lượt khám cũ/i)).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Tạo lượt khám & Chuyển sang phân buồng/i }),
+    );
+
+    await waitFor(
+      () => {
+        expect(apiClient.post).toHaveBeenCalledWith(
+          '/reception/visits/walk-in',
+          expect.objectContaining({ visitPurpose: 'FOLLOW_UP' }),
+        );
+      },
+      { timeout: 2000 },
+    );
+    const body = vi.mocked(apiClient.post).mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(body).not.toHaveProperty('followUpOfVisitId');
+  });
+
+  it('omits visit purpose from the walk-in payload when left unset', async () => {
+    renderPage();
+
+    const reasonInput = await screen.findByLabelText(/Lý do đến khám/i);
+    fireEvent.change(reasonInput, {
+      target: { value: 'Khám sức khỏe tổng quát định kỳ.' },
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Tạo lượt khám & Chuyển sang phân buồng/i }),
+    );
+
+    await waitFor(
+      () => {
+        expect(apiClient.post).toHaveBeenCalledWith(
+          '/reception/visits/walk-in',
+          expect.objectContaining({ patientCode: 'BN-2024-0021' }),
+        );
+      },
+      { timeout: 2000 },
+    );
+
+    const body = vi.mocked(apiClient.post).mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(body).not.toHaveProperty('visitPurpose');
+    expect(body).not.toHaveProperty('followUpOfVisitId');
+  });
 });

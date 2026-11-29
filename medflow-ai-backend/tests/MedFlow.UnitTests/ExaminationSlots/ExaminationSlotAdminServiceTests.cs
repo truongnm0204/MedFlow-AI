@@ -43,9 +43,10 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
         public DbSet<HospitalPolicy> HospitalPolicies => throw NotUsed();
         public DbSet<Appointment> Appointments => Set<Appointment>();
         public DbSet<PatientFamilyLink> PatientFamilyLinks => throw NotUsed();
-        public DbSet<Visit> Visits => throw NotUsed();
-        public DbSet<QueueEntry> QueueEntries => throw NotUsed();
+        public DbSet<Visit> Visits => Set<Visit>();
+        public DbSet<QueueEntry> QueueEntries => Set<QueueEntry>();
         public DbSet<Payment> Payments => throw NotUsed();
+        public DbSet<Notification> Notifications => Set<Notification>();
 
         public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct = default)
             => Database.BeginTransactionAsync(ct);
@@ -58,8 +59,6 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
             modelBuilder.Ignore<ServicePrice>();
             modelBuilder.Ignore<HospitalPolicy>();
             modelBuilder.Ignore<PatientFamilyLink>();
-            modelBuilder.Ignore<Visit>();
-            modelBuilder.Ignore<QueueEntry>();
             modelBuilder.Ignore<Payment>();
 
             modelBuilder.Entity<User>(b => b.HasKey(u => u.Id));
@@ -106,6 +105,15 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
                 b.HasKey(a => a.Id);
                 b.HasOne(a => a.Slot).WithMany(s => s.Appointments).HasForeignKey(a => a.SlotId);
                 b.HasOne(a => a.Patient).WithMany().HasForeignKey(a => a.PatientId);
+            });
+            modelBuilder.Entity<Visit>(b => b.HasKey(v => v.Id));
+            modelBuilder.Entity<QueueEntry>(b => b.HasKey(q => q.Id));
+            modelBuilder.Entity<Notification>(b =>
+            {
+                b.HasKey(n => n.Id);
+                b.Ignore(n => n.Patient);
+                b.Ignore(n => n.Appointment);
+                b.Ignore(n => n.Visit);
             });
         }
     }
@@ -1410,6 +1418,159 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
         Assert.Equal(2, batchResult.Count);
         Assert.Equal(2, batchResult.TotalAffectedBookings);
         Assert.All(batchResult.Slots, s => Assert.Equal("CLOSED", s.Status));
+    }
+
+    [Fact]
+    public async Task CloseExaminationSlot_WithDependentBookings_CreatesPatientSlotClosedNotifications()
+    {
+        var req = new CloseExaminationSlotRequest(
+            ReasonCode: "DOCTOR_UNAVAILABLE",
+            Note: "Bác sĩ nghỉ đột xuất",
+            AffectedBookingsAction: "RESCHEDULE_REQUIRED",
+            ConfirmUnderstood: true,
+            NotifyPatients: true);
+
+        await _service.CloseExaminationSlotAsync(11, "SLT-001", req);
+
+        var notifications = await _db.Notifications
+            .Where(n => n.NotificationType == Notification.TypeAppointmentSlotClosed)
+            .OrderBy(n => n.AppointmentId)
+            .ToListAsync();
+
+        Assert.Equal(2, notifications.Count);
+        Assert.Equal(new long[] { 1, 2 }, notifications.Select(n => n.AppointmentId!.Value).ToArray());
+        Assert.All(notifications, n =>
+        {
+            Assert.Equal(Notification.ChannelInApp, n.Channel);
+            Assert.Equal(Notification.StatusDelivered, n.Status);
+            Assert.Contains("Bác sĩ nghỉ đột xuất", n.Body);
+            Assert.Contains("liên hệ quầy tiếp nhận", n.Body);
+        });
+    }
+
+    [Fact]
+    public async Task BulkCancelAffectedBookingsAsync_CancelsActiveAppointmentsNotifiesAndAudits()
+    {
+        var response = await _service.BulkCancelAffectedBookingsAsync(
+            11,
+            new BulkCancelAffectedBookingsRequest(
+                SlotIds: ["SLT-002"],
+                ReasonText: "Bác sĩ nghỉ đột xuất, hủy toàn bộ lịch hẹn trong ca."),
+            "127.0.0.1");
+
+        Assert.True(response.Success);
+        Assert.Equal("CANCEL", response.Action);
+        Assert.Equal(2, response.SucceededCount);
+        Assert.All(response.Items, item => Assert.Equal("CANCELLED", item.Status));
+
+        var appointments = await _db.Appointments.Where(a => a.SlotId == 2).ToListAsync();
+        Assert.All(appointments, a =>
+        {
+            Assert.Equal("CANCELLED", a.Status);
+            Assert.Equal(11, a.CancelledByUserId);
+            Assert.Contains("Bác sĩ nghỉ đột xuất", a.CancellationReason);
+        });
+
+        Assert.Equal(2, await _db.Notifications.CountAsync(n =>
+            n.NotificationType == Notification.TypeAppointmentCancelled));
+        Assert.Equal(2, await _db.AuditLogs.CountAsync(a =>
+            a.Action == ExaminationSlotAdminService.AppointmentBulkCancelledAuditAction));
+    }
+
+    [Fact]
+    public async Task BulkCancelAffectedBookingsAsync_CheckedInAppointment_ThrowsConflict()
+    {
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.BulkCancelAffectedBookingsAsync(
+                11,
+                new BulkCancelAffectedBookingsRequest(
+                    SlotIds: ["SLT-001"],
+                    ReasonText: "Bác sĩ nghỉ và cần hủy ca khám.")));
+
+        Assert.Contains("đã tiếp nhận", ex.Message);
+        Assert.Equal("BOOKED", (await _db.Appointments.FindAsync(1L))!.Status);
+        Assert.Equal("CHECKED_IN", (await _db.Appointments.FindAsync(2L))!.Status);
+    }
+
+    [Fact]
+    public async Task BulkCancelAffectedBookingsAsync_ShortReason_ThrowsValidationException()
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.BulkCancelAffectedBookingsAsync(
+                11,
+                new BulkCancelAffectedBookingsRequest(
+                    SlotIds: ["SLT-002"],
+                    ReasonText: "ngắn")));
+    }
+
+    [Fact]
+    public async Task BulkRescheduleAffectedBookingsAsync_MovesBookingsToTargetSlotAndNotifies()
+    {
+        var response = await _service.BulkRescheduleAffectedBookingsAsync(
+            11,
+            new BulkRescheduleAffectedBookingsRequest(
+                Items:
+                [
+                    new BulkRescheduleAffectedBookingItem(AppointmentId: "4", TargetSlotId: "SLT-004"),
+                    new BulkRescheduleAffectedBookingItem(AppointmentCode: "APT-202610-0005", TargetSlotId: "4"),
+                ],
+                ReasonText: "Bác sĩ nghỉ đột xuất, chuyển sang khung giờ khác."));
+
+        Assert.True(response.Success);
+        Assert.Equal("RESCHEDULE", response.Action);
+        Assert.Equal(2, response.SucceededCount);
+        Assert.All(response.Items, item =>
+        {
+            Assert.Equal("CANCELLED", item.Status);
+            Assert.NotNull(item.NewAppointmentId);
+            Assert.Equal(4, item.TargetSlotId);
+        });
+
+        var sourceAppointments = await _db.Appointments.Where(a => a.Id == 4 || a.Id == 5).ToListAsync();
+        Assert.All(sourceAppointments, a => Assert.Equal("CANCELLED", a.Status));
+
+        var replacements = await _db.Appointments.Where(a => a.SlotId == 4).OrderBy(a => a.Id).ToListAsync();
+        Assert.Equal(2, replacements.Count);
+        Assert.All(replacements, a =>
+        {
+            Assert.Equal("BOOKED", a.Status);
+            Assert.NotNull(a.AppointmentCode);
+            Assert.NotNull(a.RescheduledFromAppointmentId);
+        });
+
+        Assert.Equal(2, await _db.Notifications.CountAsync(n =>
+            n.NotificationType == Notification.TypeAppointmentRescheduled));
+        Assert.Equal(2, await _db.AuditLogs.CountAsync(a =>
+            a.Action == ExaminationSlotAdminService.AppointmentBulkRescheduledAuditAction));
+    }
+
+    [Fact]
+    public async Task BulkRescheduleAffectedBookingsAsync_DifferentServiceTarget_ThrowsValidationException()
+    {
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 6,
+            DoctorId = 1,
+            ServiceId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 11, 20, 9, 0, 0),
+            EndsAt = new DateTime(2026, 11, 20, 9, 30, 0),
+            Capacity = 5,
+            Status = "OPEN",
+        });
+        await _db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.BulkRescheduleAffectedBookingsAsync(
+                11,
+                new BulkRescheduleAffectedBookingsRequest(
+                    Items:
+                    [
+                        new BulkRescheduleAffectedBookingItem(AppointmentId: "4", TargetSlotId: "SLT-006"),
+                    ],
+                    ReasonText: "Bác sĩ nghỉ, chuyển sang khung giờ cùng dịch vụ.")));
+
+        Assert.Contains("cùng dịch vụ", ex.Message);
     }
 
     [Fact]

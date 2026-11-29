@@ -299,6 +299,8 @@ public sealed class CreateWalkInVisitEndpointTests : AuthTestBase
             Assert.Equal("PRESENT", created.PresenceStatus);
             Assert.Equal("VIETQR", created.PaymentMethod);
             Assert.Equal(patientCode, created.PatientCode);
+            Assert.False(string.IsNullOrWhiteSpace(created.VisitPurpose));
+            Assert.Contains(created.VisitPurpose, new[] { "FIRST_VISIT", "FOLLOW_UP" });
 
             // 3. Query Walk-in Visit detail
             using (var getWalkInReq = AuthedGet($"/api/v1/reception/visits/{created.VisitCode}/walk-in"))
@@ -320,6 +322,7 @@ public sealed class CreateWalkInVisitEndpointTests : AuthTestBase
                 Assert.NotNull(checkInDto);
                 Assert.Equal("WALK_IN", checkInDto.VisitType);
                 Assert.Equal("120/80", checkInDto.BloodPressure);
+                Assert.Equal(created.VisitPurpose, checkInDto.VisitPurpose);
             }
 
             // 5. Duplicate Walk-in Visit on the same day must return 409 Conflict

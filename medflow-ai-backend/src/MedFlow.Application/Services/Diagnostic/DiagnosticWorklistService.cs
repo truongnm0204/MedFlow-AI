@@ -1729,7 +1729,7 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
         var key = AppointmentBookingRules.NormalizeStatusKey(rawPriority);
         return key switch
         {
-            "STAT" or "EMERGENCY" => ("STAT", "Cấp cứu STAT"),
+            "STAT" => ("STAT", "Cấp cứu STAT"),
             "URGENT" or "HIGH" => ("URGENT", "Khẩn"),
             _ => ("NORMAL", "Bình thường"),
         };

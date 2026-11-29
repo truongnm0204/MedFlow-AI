@@ -388,6 +388,7 @@ public sealed class NotificationService : INotificationService
             Notification.TypeAppointmentRescheduled => "APPOINTMENT_REMINDER",
             Notification.TypeAppointmentCancelled => "SYSTEM",
             Notification.TypeAppointmentNoShow => "SYSTEM",
+            Notification.TypeAppointmentSlotClosed => "SYSTEM",
             _ => "SYSTEM",
         };
 

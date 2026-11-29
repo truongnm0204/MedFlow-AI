@@ -1182,4 +1182,49 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
             }
         }
     }
+
+    [Fact]
+    public async Task BulkCancelAffectedBookings_Unauthenticated_Returns401()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/examination-slots/affected-bookings/cancel");
+        request.Content = JsonContent.Create(new BulkCancelAffectedBookingsRequest(
+            SlotIds: ["SLT-001"],
+            ReasonText: "Bác sĩ nghỉ đột xuất, hủy lịch hẹn."));
+
+        var response = await Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BulkCancelAffectedBookings_ShortReason_Returns400()
+    {
+        var token = GenerateToken(11, "hospital_admin01@medflow.test", "HOSPITAL_ADMIN");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/examination-slots/affected-bookings/cancel");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Content = JsonContent.Create(new BulkCancelAffectedBookingsRequest(
+            SlotIds: ["SLT-001"],
+            ReasonText: "ngắn"));
+
+        var response = await Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task BulkRescheduleAffectedBookings_EmptyItems_Returns400()
+    {
+        var token = GenerateToken(11, "hospital_admin01@medflow.test", "HOSPITAL_ADMIN");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/admin/examination-slots/affected-bookings/reschedule");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Content = JsonContent.Create(new BulkRescheduleAffectedBookingsRequest(
+            Items: [],
+            ReasonText: "Bác sĩ nghỉ đột xuất, đổi lịch hẹn."));
+
+        var response = await Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }
