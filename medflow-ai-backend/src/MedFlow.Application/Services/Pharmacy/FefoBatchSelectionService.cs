@@ -4,6 +4,7 @@ using System.Text.Json;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Pharmacy;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -30,13 +31,16 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly IStockReservationService _reservations;
 
     public FefoBatchSelectionService(
         IApplicationDbContext db,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IStockReservationService? reservationService = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _reservations = reservationService ?? new StockReservationService(db);
     }
 
     public async Task<FefoBatchSelectionContextDto> GetFefoBatchesAsync(
@@ -51,6 +55,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
         var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
         var today = HospitalClock.GetToday(_timeProvider);
         var staffContext = await ValidatePharmacyStaffAccessAsync(actorUserId, nowUtc, ct);
+        var canOverrideFefo = await _reservations.HasFefoOverridePermissionAsync(actorUserId, ct);
 
         var prescription = await ResolveScopedPrescriptionAsync(idOrCode, staffContext.HospitalId, ct);
 
@@ -112,6 +117,14 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
             .GroupBy(b => b.MedicineId!.Value)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        // Available = QuantityOnHand - reservation ACTIVE còn hạn/đã thanh toán của đơn KHÁC
+        // (đơn hiện tại không tự chặn chính nó khi xem lại/chọn lại lô).
+        var reservedByBatch = await _reservations.GetReservedQuantitiesByBatchAsync(
+            allBatches.Select(b => b.Id).ToList(),
+            nowUtc,
+            prescription.Id,
+            ct);
+
         var requirementDtos = new List<FefoPrescriptionItemRequirementDto>(rawItems.Count);
         for (var i = 0; i < rawItems.Count; i++)
         {
@@ -130,7 +143,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
                 var batchCode = !string.IsNullOrWhiteSpace(b.BatchNumber)
                     ? b.BatchNumber.Trim()
                     : $"LO-{b.Id}";
-                var stock = b.QuantityOnHand ?? 0m;
+                var stock = Math.Max(0m, (b.QuantityOnHand ?? 0m) - reservedByBatch.GetValueOrDefault(b.Id));
                 var days = b.ExpiryDate.HasValue
                     ? b.ExpiryDate.Value.DayNumber - today.DayNumber
                     : -1;
@@ -249,7 +262,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
                         ExpiryDate: entry.Batch.ExpiryDate!.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
                         ExpiryDateIso: entry.Batch.ExpiryDate!.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                         DaysUntilExpiry: entry.DaysUntilExpiry,
-                        AvailableStock: entry.Batch.QuantityOnHand ?? 0m,
+                        AvailableStock: Math.Max(0m, (entry.Batch.QuantityOnHand ?? 0m) - reservedByBatch.GetValueOrDefault(entry.Batch.Id)),
                         ShelfLocation: UnknownShelfFallback,
                         Status: isFefo ? "FEFO_RECOMMENDED" : "AVAILABLE",
                         IsFefoRecommended: isFefo,
@@ -296,7 +309,8 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
             Status: prescription.Status ?? "ISSUED",
             DispenseId: existingDispense?.Id,
             TodayHospitalDate: today,
-            Items: requirementDtos);
+            Items: requirementDtos,
+            CanOverrideFefo: canOverrideFefo);
 
         _db.AuditLogs.Add(new AuditLog
         {
@@ -356,6 +370,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
         var nowLocal = HospitalClock.GetNow(_timeProvider);
         var today = HospitalClock.GetToday(_timeProvider);
         var staffContext = await ValidatePharmacyStaffAccessAsync(actorUserId, nowUtc, ct);
+        var canOverrideFefo = await _reservations.HasFefoOverridePermissionAsync(actorUserId, ct);
 
         var preCheckPrescription = await ResolveScopedPrescriptionAsync(idOrCode, staffContext.HospitalId, ct);
         var visitId = preCheckPrescription.VisitId
@@ -447,6 +462,12 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
             .GroupBy(b => b.MedicineId!.Value)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        var reservedByBatch = await _reservations.GetReservedQuantitiesByBatchAsync(
+            allMedicineBatches.Select(b => b.Id).ToList(),
+            nowUtc,
+            prescription.Id,
+            ct);
+
         var cumulativeAllocatedByBatchId = new Dictionary<long, decimal>();
         var validatedSelections = new List<(
             PrescriptionItem Item,
@@ -511,7 +532,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
 
             cumulativeAllocatedByBatchId.TryGetValue(selectedBatch.Id, out var priorOnSelectedBatch);
             var totalRequestedForBatch = priorOnSelectedBatch + allocatedQty;
-            var availableStock = selectedBatch.QuantityOnHand ?? 0m;
+            var availableStock = Math.Max(0m, (selectedBatch.QuantityOnHand ?? 0m) - reservedByBatch.GetValueOrDefault(selectedBatch.Id));
             if (availableStock < totalRequestedForBatch)
             {
                 throw new ConflictException(
@@ -524,15 +545,28 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
                     if (b.IsBlocked == true || !b.ExpiryDate.HasValue || b.ExpiryDate.Value < today)
                         return false;
                     cumulativeAllocatedByBatchId.TryGetValue(b.Id, out var priorOnCandidate);
-                    return (b.QuantityOnHand ?? 0m) - priorOnCandidate >= allocatedQty;
+                    var netAvailable = Math.Max(0m, (b.QuantityOnHand ?? 0m) - reservedByBatch.GetValueOrDefault(b.Id));
+                    return netAvailable - priorOnCandidate >= allocatedQty;
                 })
                 .OrderBy(b => b.ExpiryDate!.Value)
                 .ThenBy(b => b.Id)
                 .ToList();
 
-            var earliestBatch = eligibleBatches.First();
+            if (eligibleBatches.Count == 0)
+            {
+                throw new ConflictException($"Không còn lô thuốc khả dụng cho thuốc {med.Name} sau khi trừ thuốc đang giữ cho đơn khác.");
+            }
+
+            var earliestBatch = eligibleBatches[0];
             var isFefoRecommended = selectedBatch.Id == earliestBatch.Id;
             var isFefoOverride = selectedBatch.ExpiryDate.Value > earliestBatch.ExpiryDate!.Value;
+
+            if (isFefoOverride && !canOverrideFefo)
+            {
+                var earliestCodeForbidden = earliestBatch.BatchNumber ?? $"LO-{earliestBatch.Id}";
+                throw new ForbiddenException(
+                    $"Lô {batchLabel} có hạn dùng xa hơn lô ưu tiên FEFO {earliestCodeForbidden}. Cần quyền PHARMACY_FEFO_OVERRIDE để chọn lô lệch FEFO.");
+            }
 
             var rawOverrideReason = FirstNonEmpty(
                 reqItem.OverrideReason,

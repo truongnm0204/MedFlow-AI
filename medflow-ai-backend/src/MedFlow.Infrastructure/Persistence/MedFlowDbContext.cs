@@ -78,6 +78,7 @@ public class MedFlowDbContext : DbContext, IApplicationDbContext
     public DbSet<Medicine> Medicines => Set<Medicine>();
     public DbSet<MedicinePrice> MedicinePrices => Set<MedicinePrice>();
     public DbSet<MedicineBatch> MedicineBatches => Set<MedicineBatch>();
+    public DbSet<MedicineStockReservation> MedicineStockReservations => Set<MedicineStockReservation>();
     public DbSet<Prescription> Prescriptions => Set<Prescription>();
     public DbSet<PrescriptionItem> PrescriptionItems => Set<PrescriptionItem>();
     public DbSet<MedicationDispense> MedicationDispenses => Set<MedicationDispense>();

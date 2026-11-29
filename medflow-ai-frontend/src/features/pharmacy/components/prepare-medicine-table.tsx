@@ -1,21 +1,30 @@
 import { CheckCircle2, MapPin, PackageCheck } from 'lucide-react';
 
+import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
-import type { PrepareMedicineItem } from '../types/prepare-medicine.types';
+import {
+  isPrepareItemFefoOverride,
+  type PrepareMedicineItem,
+} from '../types/prepare-medicine.types';
 
 interface PrepareMedicineTableProps {
   items: PrepareMedicineItem[];
+  /** Có quyền chọn lô lệch ưu tiên FEFO hay không. */
+  canOverrideFefo?: boolean;
   onPickedQtyChange: (itemId: string, qty: number) => void;
   onBatchChange: (itemId: string, batchCode: string) => void;
+  onOverrideReasonChange: (itemId: string, reason: string) => void;
   onTogglePrepared: (itemId: string) => void;
 }
 
 export function PrepareMedicineTable({
   items,
+  canOverrideFefo = false,
   onPickedQtyChange,
   onBatchChange,
+  onOverrideReasonChange,
   onTogglePrepared,
 }: PrepareMedicineTableProps) {
   const preparedCount = items.filter((i) => i.isPrepared).length;
@@ -78,6 +87,7 @@ export function PrepareMedicineTable({
                   item.availableBatches.find((b) => b.batchCode === item.selectedBatchCode) ??
                   item.availableBatches[0];
                 const isQtyMatched = item.pickedQty === item.prescribedQty;
+                const requiresOverrideReason = isPrepareItemFefoOverride(item);
 
                 return (
                   <tr
@@ -124,19 +134,57 @@ export function PrepareMedicineTable({
 
                     <td className="px-4 py-4">
                       {item.availableBatches.length > 0 ? (
-                        <select
-                          value={selectedBatch?.batchCode ?? ''}
-                          aria-label={`Chọn lô thuốc ${item.drugName}`}
-                          onChange={(e) => onBatchChange(item.id, e.target.value)}
-                          className="w-full min-w-[180px] rounded-lg border border-border bg-white px-2.5 py-1.5 font-mono text-[11px] text-navy focus:outline-hidden focus:ring-2 focus:ring-primary"
-                        >
-                          {item.availableBatches.map((b) => (
-                            <option key={b.batchCode} value={b.batchCode}>
-                              {b.batchCode} • HSD: {b.expiryDate}
-                              {b.isFefoRecommended ? ' (FEFO)' : ''}
-                            </option>
-                          ))}
-                        </select>
+                        <>
+                          <select
+                            value={selectedBatch?.batchCode ?? ''}
+                            aria-label={`Chọn lô thuốc ${item.drugName}`}
+                            onChange={(e) => onBatchChange(item.id, e.target.value)}
+                            className="w-full min-w-[180px] rounded-lg border border-border bg-white px-2.5 py-1.5 font-mono text-[11px] text-navy focus:outline-hidden focus:ring-2 focus:ring-primary"
+                          >
+                            {item.availableBatches.map((b) => (
+                              <option
+                                key={b.batchCode}
+                                value={b.batchCode}
+                                disabled={
+                                  !canOverrideFefo &&
+                                  b.isFefoRecommended !== true &&
+                                  b.batchCode !== item.selectedBatchCode
+                                }
+                              >
+                                {b.batchCode} • HSD: {b.expiryDate}
+                                {b.isFefoRecommended
+                                  ? ' (FEFO)'
+                                  : canOverrideFefo
+                                    ? ' (lệch FEFO)'
+                                    : ' (cần quyền lệch FEFO)'}
+                              </option>
+                            ))}
+                          </select>
+
+                          {requiresOverrideReason && (
+                            <div className="mt-2 min-w-[220px] space-y-1.5">
+                              <Alert tone="warning">
+                                Lô <strong>{selectedBatch?.batchCode}</strong> lệch ưu tiên FEFO
+                                (hạn dùng xa hơn lô ưu tiên).{' '}
+                                {canOverrideFefo
+                                  ? 'Cần lý do chuyên môn tối thiểu 5 ký tự.'
+                                  : 'Tài khoản hiện tại không có quyền lệch FEFO — vui lòng chọn lô ưu tiên FEFO.'}
+                              </Alert>
+                              {canOverrideFefo && (
+                                <input
+                                  type="text"
+                                  value={item.overrideReason ?? ''}
+                                  onChange={(e) => onOverrideReasonChange(item.id, e.target.value)}
+                                  maxLength={500}
+                                  aria-label={`Lý do chọn lô lệch FEFO ${item.drugName}`}
+                                  aria-invalid={(item.overrideReason?.trim().length ?? 0) < 5}
+                                  placeholder="Nhập lý do chọn lô lệch FEFO (tối thiểu 5 ký tự)..."
+                                  className="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-[11px] text-ink placeholder:text-sub focus:border-primary focus:outline-hidden focus:ring-2 focus:ring-primary/20"
+                                />
+                              )}
+                            </div>
+                          )}
+                        </>
                       ) : (
                         <span className="text-xs font-semibold text-rose-600">
                           Chưa có lô khả dụng

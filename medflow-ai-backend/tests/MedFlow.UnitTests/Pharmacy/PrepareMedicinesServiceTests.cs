@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using MedFlow.Application.DTOs.Pharmacy;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Pharmacy;
@@ -55,6 +56,7 @@ public sealed class PrepareMedicinesServiceTests : IDisposable
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<Medicine> Medicines => Set<Medicine>();
         public DbSet<MedicineBatch> MedicineBatches => Set<MedicineBatch>();
+        public DbSet<MedicineStockReservation> MedicineStockReservations => Set<MedicineStockReservation>();
         public DbSet<Prescription> Prescriptions => Set<Prescription>();
         public DbSet<PrescriptionItem> PrescriptionItems => Set<PrescriptionItem>();
         public DbSet<MedicationDispense> MedicationDispenses => Set<MedicationDispense>();
@@ -103,6 +105,7 @@ public sealed class PrepareMedicinesServiceTests : IDisposable
             modelBuilder.Entity<Payment>().HasKey(p => p.Id);
             modelBuilder.Entity<Medicine>().HasKey(m => m.Id);
             modelBuilder.Entity<MedicineBatch>().HasKey(mb => mb.Id);
+            modelBuilder.Entity<MedicineStockReservation>().HasKey(r => r.Id);
             modelBuilder.Entity<Prescription>().HasKey(p => p.Id);
             modelBuilder.Entity<PrescriptionItem>().HasKey(pi => pi.Id);
             modelBuilder.Entity<MedicationDispense>().HasKey(md => md.Id);
@@ -193,8 +196,12 @@ public sealed class PrepareMedicinesServiceTests : IDisposable
             new UserRole { UserId = 13, RoleId = 2 },
             new UserRole { UserId = 14, RoleId = 1 });
 
-        _db.Permissions.Add(new Permission { Id = 1, Code = "MEDICINE_DISPENSE" });
-        _db.RolePermissions.Add(new RolePermission { RoleId = 1, PermissionId = 1 });
+        _db.Permissions.AddRange(
+            new Permission { Id = 1, Code = "MEDICINE_DISPENSE" },
+            new Permission { Id = 2, Code = "PHARMACY_FEFO_OVERRIDE" });
+        _db.RolePermissions.AddRange(
+            new RolePermission { RoleId = 1, PermissionId = 1 },
+            new RolePermission { RoleId = 1, PermissionId = 2 });
 
         _db.Staff.AddRange(
             new Staff { Id = 20, UserId = 10, HospitalId = 1, StaffCode = "STF-PHA-01", FullName = "Dược sĩ Nguyễn Văn Hòa", Status = "ACTIVE" },
@@ -499,6 +506,20 @@ public sealed class PrepareMedicinesServiceTests : IDisposable
         var audit = await _db.AuditLogs.FirstOrDefaultAsync(a => a.Action == "PRESCRIPTION_PREPARED");
         Assert.NotNull(audit);
         Assert.Equal("100", audit.EntityId);
+
+        // Reservation: giữ thuốc 60 phút kể từ lúc xác nhận soạn.
+        var reservations = await _db.MedicineStockReservations
+            .Where(r => r.PrescriptionId == 100 && r.Status == "ACTIVE")
+            .OrderBy(r => r.Id)
+            .ToListAsync();
+        Assert.Equal(2, reservations.Count);
+        var nexiumReservation = Assert.Single(reservations, r => r.MedicineBatchId == 11);
+        Assert.Equal(28m, nexiumReservation.Quantity);
+        Assert.Equal(_fixedNow.UtcDateTime, nexiumReservation.ReservedAt);
+        Assert.Equal(_fixedNow.UtcDateTime.AddMinutes(60), nexiumReservation.ExpiresAt);
+        Assert.False(nexiumReservation.IsPaidHold);
+        Assert.Equal(_fixedNow.UtcDateTime.AddMinutes(60), response.ReservationExpiresAt);
+        Assert.Equal(60, response.ReservationHoldMinutes);
     }
 
     [Fact]
@@ -780,11 +801,11 @@ public sealed class PrepareMedicinesServiceTests : IDisposable
 
         var res1 = await _service.PreparePrescriptionAsync(10, "RX-2026-0415-0088", request1);
 
-        // Second preparation with switched batch for Nexium
+        // Second preparation with switched batch for Nexium (lô xa hơn FEFO → cần quyền + lý do)
         var request2 = new PreparePrescriptionRequest(
             Items:
             [
-                new PrepareMedicineItemRequest(201, 10, "NX-2027", 28),
+                new PrepareMedicineItemRequest(201, 10, "NX-2027", 28, OverrideReason: "Lô FEFO đang chờ kiểm tra cảm quan GPP"),
                 new PrepareMedicineItemRequest(202, 20, "BM-2027", 56),
             ],
             Notes: "Cập nhật lại lô thuốc Nexium");
@@ -801,6 +822,16 @@ public sealed class PrepareMedicinesServiceTests : IDisposable
 
         var nexiumDisp = await _db.DispenseItems.FirstAsync(di => di.DispenseId == res1.DispenseId && di.PrescriptionItemId == 201);
         Assert.Equal(10, nexiumDisp.MedicineBatchId); // Updated to batch 10!
+
+        var movedReservation = await _db.MedicineStockReservations
+            .SingleAsync(r => r.PrescriptionId == 100 && r.PrescriptionItemId == 201 && r.Status == "ACTIVE");
+        Assert.Equal(10, movedReservation.MedicineBatchId);
+        Assert.Equal(28m, movedReservation.Quantity);
+
+        var releasedReservation = await _db.MedicineStockReservations
+            .SingleAsync(r => r.PrescriptionId == 100 && r.PrescriptionItemId == 201 && r.MedicineBatchId == 11);
+        Assert.Equal("RELEASED", releasedReservation.Status);
+        Assert.NotNull(releasedReservation.ReleasedAt);
     }
 
     [Fact]
@@ -919,5 +950,125 @@ public sealed class PrepareMedicinesServiceTests : IDisposable
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.PreparePrescriptionAsync(10, "RX-2026-0415-0088", request));
+    }
+
+    [Fact]
+    public async Task PreparePrescription_FefoOverrideWithoutPermission_ThrowsForbiddenException()
+    {
+        var overridePermission = await _db.Permissions.SingleAsync(p => p.Code == "PHARMACY_FEFO_OVERRIDE");
+        _db.RolePermissions.RemoveRange(_db.RolePermissions.Where(rp => rp.PermissionId == overridePermission.Id));
+        await _db.SaveChangesAsync();
+
+        var request = new PreparePrescriptionRequest(
+            Items:
+            [
+                new PrepareMedicineItemRequest(201, 10, "NX-2027", 28, OverrideReason: "Lô FEFO đang chờ kiểm tra cảm quan GPP"),
+                new PrepareMedicineItemRequest(202, 20, "BM-2027", 56),
+            ]);
+
+        var ex = await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _service.PreparePrescriptionAsync(10, "RX-2026-0415-0088", request));
+
+        Assert.Contains("PHARMACY_FEFO_OVERRIDE", ex.Message);
+        Assert.Equal(0, await _db.MedicationDispenses.CountAsync(md => md.PrescriptionId == 100));
+        Assert.False(await _db.MedicineStockReservations.AnyAsync());
+    }
+
+    [Fact]
+    public async Task PreparePrescription_FefoOverrideWithPermissionButNoReason_ThrowsValidationException()
+    {
+        var request = new PreparePrescriptionRequest(
+            Items:
+            [
+                new PrepareMedicineItemRequest(201, 10, "NX-2027", 28),
+                new PrepareMedicineItemRequest(202, 20, "BM-2027", 56),
+            ]);
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.PreparePrescriptionAsync(10, "RX-2026-0415-0088", request));
+
+        Assert.Contains("lý do", ex.Message);
+        Assert.False(await _db.MedicineStockReservations.AnyAsync());
+    }
+
+    [Fact]
+    public async Task PreparePrescription_FefoOverrideWithPermissionAndReason_SucceedsAndAudits()
+    {
+        const string reason = "Lô FEFO đang chờ kiểm tra cảm quan GPP tại quầy";
+
+        var request = new PreparePrescriptionRequest(
+            Items:
+            [
+                new PrepareMedicineItemRequest(201, 10, "NX-2027", 28, OverrideReason: reason),
+                new PrepareMedicineItemRequest(202, 20, "BM-2027", 56),
+            ]);
+
+        var response = await _service.PreparePrescriptionAsync(10, "RX-2026-0415-0088", request);
+
+        Assert.Equal("READY", response.Status);
+        Assert.Equal(10, (await _db.DispenseItems.SingleAsync(di => di.DispenseId == response.DispenseId && di.PrescriptionItemId == 201)).MedicineBatchId);
+
+        var prepareAudit = await _db.AuditLogs.SingleAsync(a => a.Action == "PRESCRIPTION_PREPARED");
+        using var prepareJson = JsonDocument.Parse(prepareAudit.ChangeData!);
+        var overrideEntry = prepareJson.RootElement.GetProperty("fefoOverrides")[0];
+        Assert.Equal(10, overrideEntry.GetProperty("chosenBatchId").GetInt64());
+        Assert.Equal(11, overrideEntry.GetProperty("fefoBatchId").GetInt64());
+        Assert.Equal(reason, overrideEntry.GetProperty("reason").GetString());
+        Assert.True(prepareJson.RootElement.TryGetProperty("reservationExpiresAt", out _));
+
+        var reservationAudit = await _db.AuditLogs.SingleAsync(a => a.Action == "MEDICINE_RESERVED");
+        Assert.Contains("expiresAt", reservationAudit.ChangeData);
+
+        var activeReservation = await _db.MedicineStockReservations
+            .SingleAsync(r => r.PrescriptionId == 100 && r.PrescriptionItemId == 201 && r.Status == "ACTIVE");
+        Assert.Equal(10, activeReservation.MedicineBatchId);
+        Assert.Equal(28m, activeReservation.Quantity);
+    }
+
+    [Fact]
+    public async Task GetPreparationContext_SubtractsActiveReservationsOfOtherPrescriptions_AndIgnoresExpired()
+    {
+        _db.MedicineStockReservations.AddRange(
+            new MedicineStockReservation
+            {
+                HospitalId = 1,
+                PrescriptionId = 999,
+                PrescriptionItemId = 9001,
+                MedicineId = 1,
+                MedicineBatchId = 11,
+                Quantity = 150m, // toàn bộ tồn lô FEFO gần nhất đang bị đơn khác giữ
+                ReservedAt = _fixedNow.UtcDateTime.AddMinutes(-10),
+                ExpiresAt = _fixedNow.UtcDateTime.AddMinutes(50),
+                Status = "ACTIVE",
+                IsPaidHold = false,
+            },
+            new MedicineStockReservation
+            {
+                HospitalId = 1,
+                PrescriptionId = 998,
+                PrescriptionItemId = 9002,
+                MedicineId = 1,
+                MedicineBatchId = 10,
+                Quantity = 500m, // đã hết hạn → không được trừ tồn
+                ReservedAt = _fixedNow.UtcDateTime.AddMinutes(-120),
+                ExpiresAt = _fixedNow.UtcDateTime.AddMinutes(-60),
+                Status = "ACTIVE",
+                IsPaidHold = false,
+            });
+        await _db.SaveChangesAsync();
+
+        var context = await _service.GetPreparationContextAsync(10, "RX-2026-0415-0088");
+        var nexiumItem = context.Items.Single(i => i.MedicineId == 1);
+
+        var fefoNearest = nexiumItem.AvailableBatches.Single(b => b.BatchId == 11);
+        Assert.Equal(0m, fefoNearest.AvailableStock);
+        Assert.False(fefoNearest.IsFefoRecommended);
+
+        var nextBatch = nexiumItem.AvailableBatches.Single(b => b.BatchId == 10);
+        Assert.Equal(200m, nextBatch.AvailableStock);
+        Assert.True(nextBatch.IsFefoRecommended);
+        Assert.Equal(10, nexiumItem.SelectedBatchId);
+        Assert.True(context.CanOverrideFefo);
+        Assert.Equal(60, context.ReservationHoldMinutes);
     }
 }

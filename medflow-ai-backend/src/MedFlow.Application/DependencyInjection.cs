@@ -40,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<IMedicinePriceAdminService, MedicinePriceAdminService>();
         services.AddScoped<IMedicinePriceResolver, MedicinePriceResolver>();
         services.AddScoped<IFefoBatchSelectionService, FefoBatchSelectionService>();
+        services.AddScoped<IStockReservationService, StockReservationService>();
         services.AddScoped<IDoctorAdminService, DoctorAdminService>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IDoctorCatalogService, DoctorCatalogService>();

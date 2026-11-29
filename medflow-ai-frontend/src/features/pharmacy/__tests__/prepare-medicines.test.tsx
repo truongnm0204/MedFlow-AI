@@ -64,6 +64,8 @@ const SAMPLE_PREPARE_CONTEXT = {
       checked: false,
     },
   ],
+  canOverrideFefo: true,
+  reservationHoldMinutes: 60,
 };
 
 function renderPreparePage(entry = '/pharmacy/prescriptions/RX-2026-0415-0088/prepare') {
@@ -354,5 +356,227 @@ describe('PrepareMedicinesPage (real API)', () => {
     renderPreparePage('/pharmacy/prescriptions/RX-SECOND-0099/prepare');
     expect(await screen.findByText('NGUYỄN VĂN AN')).toBeInTheDocument();
     expect(screen.getByText('0/1 khoản')).toBeInTheDocument();
+  });
+
+  it('shows reservation hold countdown to reservationExpiresAt after successful prepare', async () => {
+    const reservationExpiresAt = new Date(Date.now() + 90_000).toISOString();
+    vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        prescriptionId: 88,
+        prescriptionCode: 'RX-2026-0415-0088',
+        dispenseId: 301,
+        status: 'PREPARED',
+        preparedAt: '2026-11-24T09:00:00Z',
+        preparedByStaffName: 'DS. Trần Thu Hương',
+        preparedItemCount: 1,
+        message: 'Đã hoàn tất soạn đơn RX-2026-0415-0088 trên máy chủ.',
+        reservationExpiresAt,
+        reservationHoldMinutes: 60,
+      },
+    } as AxiosResponse);
+
+    renderPreparePage();
+
+    expect(await screen.findByText('NGUYỄN VĂN AN')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Xác nhận đã soạn Bismuth subsalicylate 300mg/i }),
+    );
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Xác nhận Đã soạn xong & Chuyển Phát thuốc/i }),
+    );
+
+    expect(await screen.findByText(/Giữ thuốc còn/)).toBeInTheDocument();
+    expect(screen.getByText(/Thời gian giữ thuốc/)).toBeInTheDocument();
+    expect(screen.getByText('60 phút')).toBeInTheDocument();
+  });
+
+  it('shows expired reservation state when reservationExpiresAt is in the past', async () => {
+    const reservationExpiresAt = new Date(Date.now() - 60_000).toISOString();
+    vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        prescriptionId: 88,
+        prescriptionCode: 'RX-2026-0415-0088',
+        dispenseId: 301,
+        status: 'PREPARED',
+        preparedAt: '2026-11-24T09:00:00Z',
+        preparedByStaffName: 'DS. Trần Thu Hương',
+        preparedItemCount: 1,
+        message: 'Đã hoàn tất soạn đơn RX-2026-0415-0088 trên máy chủ.',
+        reservationExpiresAt,
+        reservationHoldMinutes: 60,
+      },
+    } as AxiosResponse);
+
+    renderPreparePage();
+
+    expect(await screen.findByText('NGUYỄN VĂN AN')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /Xác nhận đã soạn Bismuth subsalicylate 300mg/i }),
+    );
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Xác nhận Đã soạn xong & Chuyển Phát thuốc/i }),
+    );
+
+    expect(await screen.findByText('Hết hạn giữ thuốc')).toBeInTheDocument();
+    expect(screen.queryByText(/Giữ thuốc còn/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Đã quá thời gian giữ thuốc/)).toBeInTheDocument();
+  });
+
+  it('requires override reason when preparing with a non-FEFO batch and sends it in payload', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: {
+        ...SAMPLE_PREPARE_CONTEXT,
+        items: [
+          {
+            ...SAMPLE_PREPARE_CONTEXT.items[0],
+            availableBatches: [
+              SAMPLE_PREPARE_CONTEXT.items[0].availableBatches[0],
+              {
+                batchId: 1002,
+                batchCode: 'LO-2412',
+                expiryDate: '30/06/2028',
+                availableStock: 90,
+                shelfLocation: 'Kệ A-02',
+                isFefoRecommended: false,
+              },
+            ],
+          },
+        ],
+      },
+    } as AxiosResponse);
+
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        prescriptionId: 88,
+        prescriptionCode: 'RX-2026-0415-0088',
+        dispenseId: 301,
+        status: 'PREPARED',
+        preparedAt: '2026-11-24T09:00:00Z',
+        preparedByStaffName: 'DS. Trần Thu Hương',
+        preparedItemCount: 1,
+        message: 'Đã hoàn tất soạn đơn RX-2026-0415-0088 trên máy chủ.',
+        reservationExpiresAt: null,
+        reservationHoldMinutes: 60,
+      },
+    } as AxiosResponse);
+
+    renderPreparePage();
+
+    expect(await screen.findByText('NGUYỄN VĂN AN')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Chọn lô thuốc Bismuth subsalicylate 300mg'), {
+      target: { value: 'LO-2412' },
+    });
+    expect(await screen.findByText(/lệch ưu tiên FEFO/i)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Xác nhận đã soạn Bismuth subsalicylate 300mg/i }),
+    );
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Xác nhận Đã soạn xong & Chuyển Phát thuốc/i }),
+    );
+
+    expect(await screen.findByText(/Vui lòng nhập lý do hợp lệ/i)).toBeInTheDocument();
+    expect(postSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Lý do chọn lô lệch FEFO/), {
+      target: { value: 'Lô hạn gần đang kiểm kê tại kho chính' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Xác nhận Đã soạn xong & Chuyển Phát thuốc/i }),
+    );
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/pharmacy/prescriptions/RX-2026-0415-0088/prepare',
+        expect.objectContaining({
+          items: [
+            expect.objectContaining({
+              prescriptionItemId: 101,
+              medicineBatchId: 1002,
+              batchCode: 'LO-2412',
+              overrideReason: 'Lô hạn gần đang kiểm kê tại kho chính',
+            }),
+          ],
+        }),
+      );
+    });
+  });
+
+  it('blocks non-FEFO prepare batch when account lacks FEFO override permission', async () => {
+    const postSpy = vi.spyOn(apiClient, 'post');
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: {
+        ...SAMPLE_PREPARE_CONTEXT,
+        canOverrideFefo: false,
+        items: [
+          {
+            ...SAMPLE_PREPARE_CONTEXT.items[0],
+            selectedBatchId: 1002,
+            selectedBatchCode: 'LO-2412',
+            availableBatches: [
+              SAMPLE_PREPARE_CONTEXT.items[0].availableBatches[0],
+              {
+                batchId: 1002,
+                batchCode: 'LO-2412',
+                expiryDate: '30/06/2028',
+                availableStock: 90,
+                shelfLocation: 'Kệ A-02',
+                isFefoRecommended: false,
+              },
+            ],
+          },
+        ],
+      },
+    } as AxiosResponse);
+
+    renderPreparePage();
+
+    expect(await screen.findByText('NGUYỄN VĂN AN')).toBeInTheDocument();
+    expect(screen.getByText(/lệch ưu tiên FEFO/i)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Xác nhận đã soạn Bismuth subsalicylate 300mg/i }),
+    );
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Xác nhận Đã soạn xong & Chuyển Phát thuốc/i }),
+    );
+
+    expect(await screen.findByText(/hoặc liên hệ Dược sĩ trưởng/i)).toBeInTheDocument();
+    expect(postSpy).not.toHaveBeenCalled();
+  });
+
+  it('disables non-FEFO batch options in prepare table when account lacks override permission', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: {
+        ...SAMPLE_PREPARE_CONTEXT,
+        canOverrideFefo: false,
+        items: [
+          {
+            ...SAMPLE_PREPARE_CONTEXT.items[0],
+            availableBatches: [
+              SAMPLE_PREPARE_CONTEXT.items[0].availableBatches[0],
+              {
+                batchId: 1002,
+                batchCode: 'LO-2412',
+                expiryDate: '30/06/2028',
+                availableStock: 90,
+                shelfLocation: 'Kệ A-02',
+                isFefoRecommended: false,
+              },
+            ],
+          },
+        ],
+      },
+    } as AxiosResponse);
+
+    renderPreparePage();
+
+    expect(await screen.findByText('NGUYỄN VĂN AN')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /LO-2412/i })).toBeDisabled();
+    expect(screen.getByRole('option', { name: /LO-2405/i })).not.toBeDisabled();
   });
 });

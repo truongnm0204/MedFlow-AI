@@ -48,6 +48,7 @@ export function FefoBatchSelectionPage() {
 
   const serverRequirements = contextQuery.data?.items;
   const serverStatus = contextQuery.data?.status;
+  const canOverrideFefo = contextQuery.data?.canOverrideFefo ?? false;
   const isLockedStatus = serverStatus === 'DISPENSED' || serverStatus === 'CANCELLED';
   const activeEdits = activeRxCode ? editsByRx[activeRxCode] : undefined;
   const notice = noticeState?.rxCode === activeRxCode ? noticeState : null;
@@ -100,6 +101,15 @@ export function FefoBatchSelectionPage() {
       return;
     }
 
+    if (batch.isFefoRecommended !== true && !canOverrideFefo) {
+      setNoticeState({
+        rxCode: activeRxCode,
+        tone: 'error',
+        message: `Lô ${batch.batchCode} lệch ưu tiên FEFO. Tài khoản hiện tại không có quyền lệch FEFO.`,
+      });
+      return;
+    }
+
     const reqKey = String(requirementId);
     setEditsByRx((prev) => {
       const rxEdits = prev[activeRxCode] ?? {};
@@ -110,6 +120,8 @@ export function FefoBatchSelectionPage() {
           [reqKey]: {
             ...rxEdits[reqKey],
             selectedBatchId: batch.id,
+            overrideReason:
+              batch.isFefoRecommended === true ? undefined : rxEdits[reqKey]?.overrideReason,
           },
         },
       };
@@ -157,6 +169,18 @@ export function FefoBatchSelectionPage() {
         message: `Còn ${missing.length} loại thuốc chưa chọn lô xuất kho hợp lệ.`,
       });
       return;
+    }
+
+    if (!canOverrideFefo) {
+      const unauthorizedOverride = requirements.find((req) => isRequirementFefoOverride(req));
+      if (unauthorizedOverride) {
+        setNoticeState({
+          rxCode: activeRxCode,
+          tone: 'error',
+          message: `${unauthorizedOverride.drugName}: tài khoản hiện tại không có quyền lệch FEFO. Vui lòng chọn lô ưu tiên FEFO hoặc liên hệ Dược sĩ trưởng.`,
+        });
+        return;
+      }
     }
 
     const missingOverrideReason = requirements.find(
@@ -317,6 +341,7 @@ export function FefoBatchSelectionPage() {
                 <FefoBatchSelectorCard
                   key={req.id}
                   requirement={req}
+                  canOverrideFefo={canOverrideFefo}
                   onSelectBatch={handleSelectBatch}
                   onOverrideReasonChange={handleOverrideReasonChange}
                 />
