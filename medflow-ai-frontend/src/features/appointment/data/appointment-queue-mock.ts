@@ -25,7 +25,7 @@ export function buildMockQueueStatus(appointment: AppointmentListItem): Appointm
         title: '1. Tiếp đón & Check-in',
         state: 'done',
         statusLabel: 'Đã check-in',
-        note: 'Kiosk / Quầy Tiếp đón',
+        note: 'Quầy Tiếp đón',
       },
       {
         key: 'CONSULTATION',
@@ -51,7 +51,7 @@ export function buildMockQueueStatus(appointment: AppointmentListItem): Appointm
         title: '1. Tiếp đón & Check-in',
         state: 'done',
         statusLabel: 'Đã check-in',
-        note: 'Kiosk / Quầy Tiếp đón',
+        note: 'Quầy Tiếp đón',
       },
       {
         key: 'CONSULTATION',

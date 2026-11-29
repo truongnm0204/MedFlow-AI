@@ -43,7 +43,7 @@ export function ConfirmationQueueCard({ appointment }: ConfirmationQueueCardProp
       </div>
 
       <p className="mt-3 text-xs text-sub">
-        Quét mã này tại {counterLabel} hoặc Kiosk tự phục vụ để in phiếu vào buồng khám.
+        Quét mã này tại {counterLabel} để in phiếu vào buồng khám.
       </p>
     </section>
   );
