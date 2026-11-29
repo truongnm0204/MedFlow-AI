@@ -139,4 +139,6 @@ export const PREPARE_MEDICINE_CONTEXT_MOCK: PreparePrescriptionContext = {
       checked: false,
     },
   ],
+  canOverrideFefo: true,
+  reservationHoldMinutes: 60,
 };

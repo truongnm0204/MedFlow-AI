@@ -19,16 +19,22 @@ import { Button } from '@/shared/ui/button';
 import { PharmacySidebar } from '../components/pharmacy-sidebar';
 import { PrepareGppChecklist } from '../components/prepare-gpp-checklist';
 import { PrepareMedicineTable } from '../components/prepare-medicine-table';
+import { ReservationHoldBanner } from '../components/reservation-hold-banner';
 import { PHARMACY_WORKBENCH_META } from '../data/pharmacy-mock-data';
 import {
   usePreparePrescriptionContext,
   useSubmitPreparePrescription,
 } from '../hooks/use-pharmacy-workbench';
-import type { GppCheckItem, PrepareMedicineItem } from '../types/prepare-medicine.types';
+import {
+  isPrepareItemFefoOverride,
+  type GppCheckItem,
+  type PrepareMedicineItem,
+} from '../types/prepare-medicine.types';
 
 interface PrepareItemDraftEdit {
   pickedQty?: number;
   selectedBatchCode?: string;
+  overrideReason?: string;
   isPrepared?: boolean;
   basePrescribedQty: number;
 }
@@ -36,6 +42,11 @@ interface PrepareItemDraftEdit {
 interface PrepareRxDraft {
   items: Record<string, PrepareItemDraftEdit>;
   checks: Record<string, boolean>;
+}
+
+interface PrepareReservationResult {
+  reservationExpiresAt: string | null;
+  reservationHoldMinutes: number;
 }
 
 export function PrepareMedicinesPage() {
@@ -52,6 +63,9 @@ export function PrepareMedicinesPage() {
 
   const [draftsByRx, setDraftsByRx] = useState<Record<string, PrepareRxDraft>>({});
   const [confirmedStatusAtByRx, setConfirmedStatusAtByRx] = useState<Record<string, string>>({});
+  const [reservationByRx, setReservationByRx] = useState<Record<string, PrepareReservationResult>>(
+    {},
+  );
   const [noticeState, setNoticeState] = useState<{
     rxCode: string;
     tone: 'error' | 'info' | 'success';
@@ -100,6 +114,8 @@ export function PrepareMedicinesPage() {
           edit.selectedBatchCode !== undefined
             ? (matchedBatch.batchId ?? null)
             : serverItem.selectedBatchId,
+        overrideReason:
+          edit.overrideReason !== undefined ? edit.overrideReason : serverItem.overrideReason,
         isPrepared: edit.isPrepared ?? serverItem.isPrepared,
       };
     });
@@ -160,9 +176,22 @@ export function PrepareMedicinesPage() {
   };
 
   const handleBatchChange = (itemId: string, batchCode: string) => {
+    updateItemDraft(itemId, (current, prevEdit) => {
+      const targetBatch = current.availableBatches.find((b) => b.batchCode === batchCode);
+      return {
+        ...prevEdit,
+        selectedBatchCode: batchCode,
+        overrideReason:
+          targetBatch?.isFefoRecommended === true ? undefined : prevEdit?.overrideReason,
+        basePrescribedQty: current.prescribedQty,
+      };
+    });
+  };
+
+  const handleOverrideReasonChange = (itemId: string, reason: string) => {
     updateItemDraft(itemId, (current, prevEdit) => ({
       ...prevEdit,
-      selectedBatchCode: batchCode,
+      overrideReason: reason,
       basePrescribedQty: current.prescribedQty,
     }));
   };
@@ -209,6 +238,28 @@ export function PrepareMedicinesPage() {
     const unprepared = items.filter((i) => !i.isPrepared);
     const uncheckedGpp = gppChecks.filter((c) => !c.checked);
     const mismatchedQty = items.filter((i) => i.pickedQty !== i.prescribedQty);
+    const overrideItems = items.filter(isPrepareItemFefoOverride);
+
+    if (!ctx?.canOverrideFefo && overrideItems.length > 0) {
+      setNoticeState({
+        rxCode: activeRxCode,
+        tone: 'error',
+        message: `${overrideItems.map((item) => item.drugName).join(', ')}: tài khoản hiện tại không có quyền lệch FEFO. Vui lòng chọn lô ưu tiên FEFO hoặc liên hệ Dược sĩ trưởng.`,
+      });
+      return;
+    }
+
+    const missingOverrideReason = overrideItems.find(
+      (item) => (item.overrideReason?.trim().length ?? 0) < 5,
+    );
+    if (missingOverrideReason) {
+      setNoticeState({
+        rxCode: activeRxCode,
+        tone: 'error',
+        message: `Vui lòng nhập lý do hợp lệ (tối thiểu 5 ký tự) khi chọn lô lệch ưu tiên FEFO cho ${missingOverrideReason.drugName}.`,
+      });
+      return;
+    }
 
     if (mismatchedQty.length > 0) {
       setNoticeState({
@@ -244,6 +295,9 @@ export function PrepareMedicinesPage() {
           medicineBatchId: item.selectedBatchId ?? null,
           batchCode: item.selectedBatchCode || null,
           pickedQuantity: item.pickedQty,
+          overrideReason: isPrepareItemFefoOverride(item)
+            ? item.overrideReason?.trim() || null
+            : null,
         })),
       });
 
@@ -252,6 +306,14 @@ export function PrepareMedicinesPage() {
         delete next[activeRxCode];
         return next;
       });
+      setReservationByRx((prev) => ({
+        ...prev,
+        [activeRxCode]: {
+          reservationExpiresAt: response.reservationExpiresAt ?? null,
+          reservationHoldMinutes:
+            response.reservationHoldMinutes ?? ctx?.reservationHoldMinutes ?? 60,
+        },
+      }));
       setConfirmedStatusAtByRx((prev) => ({
         ...prev,
         [activeRxCode]: serverStatus ?? '',
@@ -435,10 +497,19 @@ export function PrepareMedicinesPage() {
                 </div>
               )}
 
+              {activeRxCode && reservationByRx[activeRxCode]?.reservationExpiresAt && (
+                <ReservationHoldBanner
+                  expiresAt={reservationByRx[activeRxCode].reservationExpiresAt}
+                  holdMinutes={reservationByRx[activeRxCode].reservationHoldMinutes}
+                />
+              )}
+
               <PrepareMedicineTable
                 items={items}
+                canOverrideFefo={ctx.canOverrideFefo}
                 onPickedQtyChange={handlePickedQtyChange}
                 onBatchChange={handleBatchChange}
+                onOverrideReasonChange={handleOverrideReasonChange}
                 onTogglePrepared={handleTogglePrepared}
               />
 

@@ -27,12 +27,12 @@ export interface MedicineBatchRequirement {
   batches: FefoBatchRecord[];
 }
 
+/** Lô đang chọn không phải lô ưu tiên FEFO → cần quyền lệch FEFO + lý do (tối thiểu 5 ký tự). */
 export function isRequirementFefoOverride(requirement: MedicineBatchRequirement): boolean {
   if (!requirement.selectedBatchId) return false;
   const chosen = requirement.batches.find((b) => b.id === requirement.selectedBatchId);
-  const recommended = requirement.batches.find((b) => b.status === 'FEFO_RECOMMENDED');
-  if (!chosen || !recommended || chosen.id === recommended.id) return false;
-  return chosen.daysUntilExpiry > recommended.daysUntilExpiry || chosen.status === 'AVAILABLE';
+  if (!chosen) return false;
+  return chosen.isFefoRecommended !== true;
 }
 
 export interface FefoBatchSelectionContext {
@@ -46,6 +46,8 @@ export interface FefoBatchSelectionContext {
   dispenseId?: number | null;
   todayHospitalDate: string;
   items: MedicineBatchRequirement[];
+  /** Có quyền chọn lô lệch ưu tiên FEFO (PHARMACY_FEFO_OVERRIDE). */
+  canOverrideFefo: boolean;
 }
 
 export interface SelectFefoBatchItemPayload {
