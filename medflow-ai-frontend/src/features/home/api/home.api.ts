@@ -22,14 +22,23 @@ export async function fetchPatientHomeSummary(): Promise<PatientHomeSummary> {
  * Không có endpoint `/specialties`; suy ra từ `specialtyId`/`specialty` của từng bác sĩ.
  */
 export async function fetchHomeSpecialties(): Promise<HomeSpecialty[]> {
-  const response = await fetchDoctorsApi({ page: 1, pageSize: 100 });
+  // GET /doctors giới hạn PageSize tối đa 50 (DoctorCatalogService) — lặp qua các trang
+  // cho tới khi hết totalPages để gộp đủ distinct chuyên khoa.
+  const PAGE_SIZE = 50;
   const map = new Map<string, string>();
-  for (const doctor of response.items) {
-    const id = doctor.specialtyId?.trim();
-    if (id && !map.has(id)) {
-      map.set(id, doctor.specialty?.trim() || id);
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const response = await fetchDoctorsApi({ page, pageSize: PAGE_SIZE });
+    totalPages = response.totalPages || 1;
+    for (const doctor of response.items) {
+      const id = doctor.specialtyId?.trim();
+      if (id && !map.has(id)) {
+        map.set(id, doctor.specialty?.trim() || id);
+      }
     }
-  }
+    page += 1;
+  } while (page <= totalPages);
   return Array.from(map.entries())
     .map(([id, name]) => ({ id, name }))
     .sort((a, b) => a.name.localeCompare(b.name, 'vi'));

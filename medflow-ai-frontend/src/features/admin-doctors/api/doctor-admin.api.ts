@@ -126,7 +126,7 @@ export async function fetchAdminDoctorsApi(): Promise<AdminDoctorRecord[]> {
   try {
     const { data } = await apiClient.get<DoctorAdminListApiResponseDto | DoctorAdminApiItemDto[]>(
       '/admin/doctors',
-      { params: { page: 1, pageSize: 200 } },
+      { params: { page: 1, pageSize: 100 } },
     );
     const raw = Array.isArray(data) ? data : (data.data ?? []);
     return raw.map(mapAdminDoctorDto);
