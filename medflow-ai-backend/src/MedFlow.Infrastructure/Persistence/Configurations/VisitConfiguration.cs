@@ -37,6 +37,21 @@ public class VisitConfiguration : IEntityTypeConfiguration<Visit>
         builder.Property(v => v.ReasonForVisit)
             .HasColumnName("reason_for_visit");
 
+        builder.Property(v => v.VisitPurpose)
+            .HasColumnName("visit_purpose")
+            .HasMaxLength(20);
+
+        builder.Property(v => v.FollowUpOfVisitId)
+            .HasColumnName("follow_up_of_visit_id");
+
+        builder.HasOne<Visit>()
+            .WithMany()
+            .HasForeignKey(v => v.FollowUpOfVisitId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(v => v.FollowUpOfVisitId)
+            .HasDatabaseName("ix_visits_follow_up_of_visit");
+
         builder.Property(v => v.Status)
             .HasColumnName("status")
             .HasMaxLength(30);

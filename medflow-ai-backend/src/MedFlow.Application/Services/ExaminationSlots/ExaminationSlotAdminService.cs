@@ -5,6 +5,8 @@ using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.ExaminationSlots;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Notifications;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -21,10 +23,14 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
 
     public const string ActionKeepExisting = "KEEP_EXISTING";
     public const string ActionRescheduleRequired = "RESCHEDULE_REQUIRED";
+    public const string AppointmentBulkCancelledAuditAction = "APPOINTMENT_BULK_CANCELLED";
+    public const string AppointmentBulkRescheduledAuditAction = "APPOINTMENT_BULK_RESCHEDULED";
 
     private const string UnknownFacilityFallback = "Chưa cập nhật";
     private const int MinOtherNoteLength = 5;
+    private const int MinBulkReasonLength = 10;
     private const int MaxNoteLength = 500;
+    private const int MaxBulkItems = 50;
 
     private static readonly string[] AllowedSlotAdminPermissions =
     [
@@ -1070,6 +1076,17 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
 
         slot.Status = "CLOSED";
 
+        if (request.NotifyPatients && activeAppointments.Count > 0)
+        {
+            await EnqueueSlotClosedNotificationsAsync(
+                slot,
+                activeAppointments,
+                effectiveAction,
+                displayCloseReason,
+                HospitalClock.GetNow(_timeProvider),
+                ct);
+        }
+
         var slotHospitalId = ResolveSlotHospitalId(slot) ?? actorHospitalId;
         TryAddSlotAuditLog(
             actorUserId: actorUserId,
@@ -1264,6 +1281,17 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
 
             slot.Status = "CLOSED";
 
+            if (request.NotifyPatients && slotAppointments is { Count: > 0 })
+            {
+                await EnqueueSlotClosedNotificationsAsync(
+                    slot,
+                    slotAppointments,
+                    effectiveAction,
+                    displayCloseReason,
+                    HospitalClock.GetNow(_timeProvider),
+                    ct);
+            }
+
             var slotHospitalId = ResolveSlotHospitalId(slot) ?? actorHospitalId;
             TryAddSlotAuditLog(
                 actorUserId: actorUserId,
@@ -1301,6 +1329,656 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             TotalAffectedBookings: totalActiveBookings,
             Message: $"Đã đóng thành công {updatedDtos.Count} khung giờ khám được chọn.",
             Slots: updatedDtos);
+    }
+
+    public async Task<BulkAffectedBookingsResponseDto> BulkCancelAffectedBookingsAsync(
+        long? actorUserId,
+        BulkCancelAffectedBookingsRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+        var reason = ResolveBulkReason(request.ReasonText, "lý do hủy lịch hẹn hàng loạt");
+        var (isSystemAdmin, actorHospitalId) = await EnsureAdminAccessAsync(actorUserId, nowUtc, ct);
+
+        var requestedSlotIds = new List<long>();
+        foreach (var rawSlotId in request.SlotIds ?? [])
+        {
+            var parsed = ParseSlotIdentifier(rawSlotId);
+            if (!requestedSlotIds.Contains(parsed))
+            {
+                requestedSlotIds.Add(parsed);
+            }
+        }
+
+        var appointmentIds = new List<long>();
+        var appointmentCodes = new List<string>();
+        foreach (var rawAppointmentId in request.AppointmentIds ?? [])
+        {
+            var (parsedId, parsedCode) = ParseAppointmentIdentifier(rawAppointmentId);
+            if (parsedId.HasValue && !appointmentIds.Contains(parsedId.Value))
+            {
+                appointmentIds.Add(parsedId.Value);
+            }
+
+            if (parsedCode is not null && !appointmentCodes.Contains(parsedCode, StringComparer.OrdinalIgnoreCase))
+            {
+                appointmentCodes.Add(parsedCode);
+            }
+        }
+
+        if (requestedSlotIds.Count == 0 && appointmentIds.Count == 0 && appointmentCodes.Count == 0)
+        {
+            throw new ValidationException("Vui lòng chọn ít nhất một khung giờ hoặc lịch hẹn cần hủy hàng loạt.");
+        }
+
+        var slots = await LoadSlotsForBulkActionAsync(requestedSlotIds, ct);
+        if (slots.Count != requestedSlotIds.Count)
+        {
+            var missing = requestedSlotIds.First(id => slots.All(s => s.Id != id));
+            throw new NotFoundException("ExaminationSlot", missing);
+        }
+
+        foreach (var slot in slots)
+        {
+            EnsureSlotHospitalOwnership(slot, isSystemAdmin, actorHospitalId);
+        }
+
+        var appointments = new Dictionary<long, Appointment>();
+        if (requestedSlotIds.Count > 0)
+        {
+            var bySlot = await _db.Appointments
+                .Include(a => a.Patient)
+                .Include(a => a.Slot).ThenInclude(s => s!.Service)
+                .Where(a => a.SlotId != null && requestedSlotIds.Contains(a.SlotId.Value))
+                .OrderBy(a => a.Id)
+                .ToListAsync(ct);
+            foreach (var appointment in bySlot)
+            {
+                appointments[appointment.Id] = appointment;
+            }
+        }
+
+        if (appointmentIds.Count > 0)
+        {
+            var byId = await _db.Appointments
+                .Include(a => a.Patient)
+                .Include(a => a.Slot).ThenInclude(s => s!.Service)
+                .Where(a => appointmentIds.Contains(a.Id))
+                .ToListAsync(ct);
+            if (byId.Count != appointmentIds.Count)
+            {
+                var missing = appointmentIds.First(id => byId.All(a => a.Id != id));
+                throw new NotFoundException("Appointment", missing);
+            }
+
+            foreach (var appointment in byId)
+            {
+                appointments[appointment.Id] = appointment;
+            }
+        }
+
+        if (appointmentCodes.Count > 0)
+        {
+            var normalizedCodes = appointmentCodes.Select(c => c.ToUpperInvariant()).ToList();
+            var byCode = await _db.Appointments
+                .Include(a => a.Patient)
+                .Include(a => a.Slot).ThenInclude(s => s!.Service)
+                .Where(a => a.AppointmentCode != null && normalizedCodes.Contains(a.AppointmentCode.ToUpper()))
+                .ToListAsync(ct);
+            if (byCode.Count != appointmentCodes.Count)
+            {
+                var missing = appointmentCodes.First(code => byCode.All(a =>
+                    !string.Equals(a.AppointmentCode, code, StringComparison.OrdinalIgnoreCase)));
+                throw new NotFoundException("Appointment", missing);
+            }
+
+            foreach (var appointment in byCode)
+            {
+                appointments[appointment.Id] = appointment;
+            }
+        }
+
+        var additionalSlotIds = appointments.Values
+            .Select(a => a.SlotId)
+            .Where(id => id.HasValue && slots.All(s => s.Id != id.Value))
+            .Select(id => id!.Value)
+            .Distinct()
+            .OrderBy(id => id)
+            .ToList();
+        if (additionalSlotIds.Count > 0)
+        {
+            var additionalSlots = await LoadSlotsForBulkActionAsync(additionalSlotIds, ct);
+            if (additionalSlots.Count != additionalSlotIds.Count)
+            {
+                var missing = additionalSlotIds.First(id => additionalSlots.All(s => s.Id != id));
+                throw new NotFoundException("ExaminationSlot", missing);
+            }
+
+            foreach (var slot in additionalSlots)
+            {
+                EnsureSlotHospitalOwnership(slot, isSystemAdmin, actorHospitalId);
+            }
+
+            slots.AddRange(additionalSlots);
+        }
+
+        if (!isSystemAdmin && appointments.Values.Any(a => !a.SlotId.HasValue))
+        {
+            throw new ForbiddenException("Không xác định được cơ sở y tế của một lịch hẹn cần hủy.");
+        }
+
+        var explicitAppointmentIds = appointmentIds.Concat(
+            appointmentCodes.Select(code => appointments.Values.First(a =>
+                string.Equals(a.AppointmentCode, code, StringComparison.OrdinalIgnoreCase)).Id)).ToHashSet();
+
+        var candidates = new List<Appointment>(appointments.Count);
+        foreach (var appointment in appointments.Values.OrderBy(a => a.Id))
+        {
+            var status = AppointmentBookingRules.NormalizeStatusKey(appointment.Status);
+            if (status is "CANCELLED" or "NO_SHOW")
+            {
+                if (explicitAppointmentIds.Contains(appointment.Id))
+                {
+                    throw new ConflictException(
+                        $"Lịch hẹn {DescribeAppointment(appointment)} đã ở trạng thái {status}, không thể hủy lại.");
+                }
+
+                continue;
+            }
+
+            if (!IsModifiableAppointmentStatus(status))
+            {
+                throw new ConflictException(
+                    $"Lịch hẹn {DescribeAppointment(appointment)} đang ở trạng thái {status}. Chỉ có thể hủy hàng loạt lịch hẹn BOOKED/CONFIRMED/PENDING chưa check-in; lịch đã tiếp nhận cần chuyển giao hoặc hủy lượt khám theo quy trình.");
+            }
+
+            candidates.Add(appointment);
+        }
+
+        if (candidates.Count == 0)
+        {
+            throw new ConflictException("Không có lịch hẹn đang hoạt động để hủy.");
+        }
+
+        var candidateIds = candidates.Select(a => a.Id).ToList();
+        var appointmentIdsWithVisits = await _db.Visits
+            .AsNoTracking()
+            .Where(v => v.AppointmentId != null && candidateIds.Contains(v.AppointmentId.Value))
+            .Select(v => v.AppointmentId!.Value)
+            .Distinct()
+            .ToListAsync(ct);
+        if (appointmentIdsWithVisits.Count > 0)
+        {
+            var blocked = candidates.First(a => appointmentIdsWithVisits.Contains(a.Id));
+            throw new ConflictException(
+                $"Lịch hẹn {DescribeAppointment(blocked)} đã có lượt khám. Vui lòng xử lý lượt khám/hàng đợi trước khi hủy hàng loạt.");
+        }
+
+        var hospitalId = slots.Select(ResolveSlotHospitalId).FirstOrDefault(id => id.HasValue) ?? actorHospitalId;
+        var results = new List<BulkAffectedBookingItemResultDto>(candidates.Count);
+
+        await using var tx = await AppointmentBookingService.BeginTransactionSafeAsync(_db, ct);
+        try
+        {
+            await _db.TryLockSlotsForUpdateAsync(
+                requestedSlotIds.Concat(candidates
+                        .Select(a => a.SlotId)
+                        .Where(id => id.HasValue)
+                        .Select(id => id!.Value))
+                    .Distinct()
+                    .OrderBy(id => id)
+                    .ToList(),
+                ct);
+            await _db.TryLockAppointmentsForUpdateAsync(candidateIds.OrderBy(id => id).ToList(), ct);
+
+            var reservedQueueIds = await _db.QueueEntries
+                .AsNoTracking()
+                .Where(q =>
+                    q.AppointmentId != null &&
+                    candidateIds.Contains(q.AppointmentId.Value) &&
+                    q.VisitId == null &&
+                    q.Status != null &&
+                    q.Status.ToUpper() == "RESERVED")
+                .OrderBy(q => q.Id)
+                .Select(q => q.Id)
+                .ToListAsync(ct);
+            if (reservedQueueIds.Count > 0)
+            {
+                await _db.TryLockQueueEntriesForUpdateAsync(reservedQueueIds, ct);
+            }
+
+            foreach (var appointment in candidates)
+            {
+                await ReloadAppointmentAsync(appointment, ct);
+                var reloadedStatus = AppointmentBookingRules.NormalizeStatusKey(appointment.Status);
+                if (!IsModifiableAppointmentStatus(reloadedStatus))
+                {
+                    throw new ConflictException(
+                        $"Lịch hẹn {DescribeAppointment(appointment)} vừa đổi sang trạng thái {reloadedStatus} bởi thao tác khác. Vui lòng tải lại.");
+                }
+
+                appointment.Status = AppointmentBookingRules.CancelledStatus;
+                appointment.CancellationReason = reason;
+                appointment.CancelledAt = nowLocal;
+                appointment.CancelledByUserId = actorUserId;
+
+                await AppointmentNotificationComposer.InvalidatePendingRemindersAsync(
+                    _db,
+                    appointment.Id,
+                    "Hủy gửi nhắc lịch do khung giờ khám đã đóng/bác sĩ nghỉ.",
+                    ct);
+
+                await AppointmentNotificationComposer.CancelReservedQueueEntriesForAppointmentAsync(
+                    _db,
+                    appointment.Id,
+                    actorUserId,
+                    hospitalId,
+                    $"Hủy lượt xếp hàng đặt trước do hủy lịch hàng loạt: {reason}",
+                    ipAddress,
+                    nowUtc,
+                    ct);
+
+                if (request.NotifyPatients && appointment.PatientId.HasValue)
+                {
+                    var authorizedEmail = await AppointmentNotificationComposer.ResolveAuthorizedRecipientEmailAsync(
+                        _db,
+                        appointment.PatientId.Value,
+                        appointment.BookedByUserId,
+                        nowLocal,
+                        ct);
+                    _db.Notifications.Add(AppointmentNotificationComposer.CreateCancelledNotification(
+                        patientId: appointment.PatientId.Value,
+                        appointmentId: appointment.Id,
+                        appointmentCode: DescribeAppointment(appointment),
+                        serviceName: appointment.Slot?.Service?.Name ?? "Khám ngoại trú",
+                        startsAt: appointment.Slot?.StartsAt ?? nowLocal,
+                        authorizedEmail: authorizedEmail,
+                        nowLocal: nowLocal));
+                }
+
+                TryAddAuditLog(
+                    actorUserId,
+                    hospitalId,
+                    AppointmentBulkCancelledAuditAction,
+                    "APPOINTMENT",
+                    appointment.Id.ToString(CultureInfo.InvariantCulture),
+                    reason,
+                    new { appointmentId = appointment.Id, newStatus = appointment.Status, reason },
+                    ipAddress,
+                    nowUtc);
+
+                results.Add(new BulkAffectedBookingItemResultDto(
+                    AppointmentId: appointment.Id,
+                    AppointmentCode: DescribeAppointment(appointment),
+                    Status: appointment.Status));
+            }
+
+            await _db.SaveChangesAsync(ct);
+            if (tx is not null)
+            {
+                await tx.CommitAsync(ct);
+            }
+        }
+        catch (Exception ex) when (AppointmentBookingService.IsConcurrencyOrLockConflict(ex))
+        {
+            await AppointmentBookingService.RollbackAndClearTrackerAsync(_db, tx, ct);
+            throw new ConflictException("Lịch hẹn đang được thao tác đồng thời. Vui lòng tải lại và thử lại.");
+        }
+
+        return new BulkAffectedBookingsResponseDto(
+            Action: "CANCEL",
+            Success: true,
+            RequestedCount: results.Count,
+            SucceededCount: results.Count,
+            Items: results,
+            Message: $"Đã hủy {results.Count} lịch hẹn bị ảnh hưởng và gửi thông báo cho bệnh nhân (nếu có).");
+    }
+
+    public async Task<BulkAffectedBookingsResponseDto> BulkRescheduleAffectedBookingsAsync(
+        long? actorUserId,
+        BulkRescheduleAffectedBookingsRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var items = request.Items?.ToList() ?? [];
+        if (items.Count == 0 || items.Count > MaxBulkItems)
+        {
+            throw new ValidationException($"Vui lòng chọn từ 1 đến {MaxBulkItems} lịch hẹn cần đổi hàng loạt.");
+        }
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+        var reason = ResolveBulkReason(request.ReasonText, "lý do đổi lịch hẹn hàng loạt");
+        var (isSystemAdmin, actorHospitalId) = await EnsureAdminAccessAsync(actorUserId, nowUtc, ct);
+
+        var parsedItems = new List<(long? AppointmentId, string? AppointmentCode, long TargetSlotId)>(items.Count);
+        foreach (var item in items)
+        {
+            var (parsedId, parsedCode) = ParseAppointmentIdentifier(
+                !string.IsNullOrWhiteSpace(item.AppointmentId) ? item.AppointmentId : item.AppointmentCode);
+            if (!parsedId.HasValue && parsedCode is null)
+            {
+                throw new ValidationException("Mỗi dòng đổi lịch phải có mã lịch hẹn hợp lệ.");
+            }
+
+            if (string.IsNullOrWhiteSpace(item.TargetSlotId))
+            {
+                throw new ValidationException("Mỗi dòng đổi lịch phải chọn khung giờ đích.");
+            }
+
+            parsedItems.Add((parsedId, parsedCode, ParseSlotIdentifier(item.TargetSlotId)));
+        }
+
+        if (parsedItems.Select(i => i.TargetSlotId).Distinct().Count() > MaxBulkItems)
+        {
+            throw new ValidationException($"Số khung giờ đích không được vượt quá {MaxBulkItems}.");
+        }
+
+        var sourceIds = parsedItems.Where(i => i.AppointmentId.HasValue)
+            .Select(i => i.AppointmentId!.Value)
+            .Distinct()
+            .ToList();
+        var sourceCodes = parsedItems.Where(i => i.AppointmentCode is not null)
+            .Select(i => i.AppointmentCode!.ToUpperInvariant())
+            .Distinct()
+            .ToList();
+
+        var sources = await _db.Appointments
+            .Include(a => a.Patient)
+            .Include(a => a.Slot).ThenInclude(s => s!.Service)
+            .Include(a => a.Slot).ThenInclude(s => s!.Doctor).ThenInclude(d => d!.Staff)
+            .Include(a => a.Slot).ThenInclude(s => s!.Room)
+            .Where(a => sourceIds.Contains(a.Id) ||
+                        (a.AppointmentCode != null && sourceCodes.Contains(a.AppointmentCode.ToUpper())))
+            .OrderBy(a => a.Id)
+            .ToListAsync(ct);
+
+        var resolvedSources = new List<(Appointment Appointment, long TargetSlotId)>(parsedItems.Count);
+        foreach (var parsed in parsedItems)
+        {
+            var source = parsed.AppointmentId.HasValue
+                ? sources.FirstOrDefault(a => a.Id == parsed.AppointmentId.Value)
+                : sources.FirstOrDefault(a => string.Equals(a.AppointmentCode, parsed.AppointmentCode, StringComparison.OrdinalIgnoreCase));
+
+            if (source is null)
+            {
+                throw new NotFoundException("Appointment", parsed.AppointmentId?.ToString(CultureInfo.InvariantCulture) ?? parsed.AppointmentCode!);
+            }
+
+            if (resolvedSources.Any(r => r.Appointment.Id == source.Id))
+            {
+                throw new ValidationException($"Lịch hẹn {DescribeAppointment(source)} xuất hiện nhiều lần trong yêu cầu đổi lịch.");
+            }
+
+            var status = AppointmentBookingRules.NormalizeStatusKey(source.Status);
+            if (!IsModifiableAppointmentStatus(status))
+            {
+                throw new ConflictException(
+                    $"Lịch hẹn {DescribeAppointment(source)} đang ở trạng thái {status}. Chỉ có thể đổi hàng loạt lịch hẹn BOOKED/CONFIRMED/PENDING chưa check-in.");
+            }
+
+            if (source.SlotId == parsed.TargetSlotId)
+            {
+                throw new ValidationException($"Lịch hẹn {DescribeAppointment(source)} đã nằm trong khung giờ đích.");
+            }
+
+            resolvedSources.Add((source, parsed.TargetSlotId));
+        }
+
+        var targetSlotIds = resolvedSources.Select(r => r.TargetSlotId).Distinct().OrderBy(id => id).ToList();
+        var targetSlots = await LoadSlotsForBulkActionAsync(targetSlotIds, ct);
+        if (targetSlots.Count != targetSlotIds.Count)
+        {
+            var missing = targetSlotIds.First(id => targetSlots.All(s => s.Id != id));
+            throw new NotFoundException("ExaminationSlot", missing);
+        }
+
+        var contactableTargetIds = targetSlots
+            .Where(IsSlotOperationallyActive)
+            .Select(s => s.Id)
+            .ToHashSet();
+
+        foreach (var pair in resolvedSources)
+        {
+            var sourceSlot = pair.Appointment.Slot;
+            if (sourceSlot is null)
+            {
+                throw new ConflictException($"Lịch hẹn {DescribeAppointment(pair.Appointment)} không còn khung giờ gốc hợp lệ.");
+            }
+
+            var target = targetSlots.First(s => s.Id == pair.TargetSlotId);
+            EnsureSlotHospitalOwnership(target, isSystemAdmin, actorHospitalId);
+            EnsureSlotHospitalOwnership(sourceSlot, isSystemAdmin, actorHospitalId);
+
+            if (!contactableTargetIds.Contains(target.Id))
+            {
+                throw new ConflictException(
+                    $"Khung giờ SLT-{target.Id:D3} không còn khả dụng (bác sĩ/phòng/dịch vụ không hoạt động hoặc chưa được phân quyền).");
+            }
+
+            var targetStatus = AppointmentBookingRules.NormalizeStatusKey(target.Status);
+            if (targetStatus != "OPEN")
+            {
+                throw new ConflictException($"Khung giờ SLT-{target.Id:D3} đã đóng, không thể chuyển lịch hẹn sang.");
+            }
+
+            if (target.StartsAt is null || target.EndsAt is null || target.StartsAt.Value <= nowLocal)
+            {
+                throw new ValidationException($"Khung giờ SLT-{target.Id:D3} đã bắt đầu hoặc không hợp lệ để đổi lịch.");
+            }
+
+            if (target.ServiceId != sourceSlot.ServiceId)
+            {
+                throw new ValidationException(
+                    $"Khung giờ SLT-{target.Id:D3} phải cùng dịch vụ với lịch hẹn {DescribeAppointment(pair.Appointment)}.");
+            }
+
+            var sourceHospitalId = ResolveSlotHospitalId(sourceSlot);
+            var targetHospitalId = ResolveSlotHospitalId(target);
+            if (sourceHospitalId.HasValue && targetHospitalId.HasValue && sourceHospitalId.Value != targetHospitalId.Value)
+            {
+                throw new ValidationException("Không thể đổi lịch hẹn sang khung giờ thuộc cơ sở y tế khác.");
+            }
+        }
+
+        var sourceAppointmentIds = resolvedSources.Select(r => r.Appointment.Id).ToList();
+        var appointmentsWithVisits = await _db.Visits
+            .AsNoTracking()
+            .Where(v => v.AppointmentId != null && sourceAppointmentIds.Contains(v.AppointmentId.Value))
+            .Select(v => v.AppointmentId!.Value)
+            .Distinct()
+            .ToListAsync(ct);
+        if (appointmentsWithVisits.Count > 0)
+        {
+            var blocked = resolvedSources.First(r => appointmentsWithVisits.Contains(r.Appointment.Id)).Appointment;
+            throw new ConflictException(
+                $"Lịch hẹn {DescribeAppointment(blocked)} đã có lượt khám. Vui lòng xử lý lượt khám/hàng đợi trước khi đổi hàng loạt.");
+        }
+
+        var activeTargetCounts = await _db.Appointments
+            .AsNoTracking()
+            .Where(a => a.SlotId != null &&
+                        targetSlotIds.Contains(a.SlotId.Value) &&
+                        (a.Status == null ||
+                         (a.Status.ToUpper() != AppointmentBookingRules.CancelledStatus &&
+                          a.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)))
+            .GroupBy(a => a.SlotId!.Value)
+            .Select(g => new { SlotId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.SlotId, x => x.Count, ct);
+        var incomingCounts = resolvedSources
+            .GroupBy(r => r.TargetSlotId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        foreach (var target in targetSlots)
+        {
+            var capacity = target.Capacity ?? 0;
+            if (capacity <= 0)
+            {
+                continue;
+            }
+
+            var occupied = activeTargetCounts.GetValueOrDefault(target.Id);
+            var incoming = incomingCounts.GetValueOrDefault(target.Id);
+            if (occupied + incoming > capacity)
+            {
+                throw new ConflictException(
+                    $"Khung giờ SLT-{target.Id:D3} không đủ chỗ: sức chứa {capacity}, đã đặt {occupied}, cần thêm {incoming}.");
+            }
+        }
+
+        var hospitalId = targetSlots.Select(ResolveSlotHospitalId).FirstOrDefault(id => id.HasValue) ?? actorHospitalId;
+        var results = new List<BulkAffectedBookingItemResultDto>(resolvedSources.Count);
+
+        await using var tx = await AppointmentBookingService.BeginTransactionSafeAsync(_db, ct);
+        try
+        {
+            var slotIdsToLock = targetSlotIds
+                .Concat(resolvedSources
+                    .Select(r => r.Appointment.SlotId)
+                    .Where(id => id.HasValue)
+                    .Select(id => id!.Value))
+                .Distinct()
+                .OrderBy(id => id)
+                .ToList();
+            await _db.TryLockSlotsForUpdateAsync(slotIdsToLock, ct);
+            await _db.TryLockAppointmentsForUpdateAsync(sourceAppointmentIds.OrderBy(id => id).ToList(), ct);
+
+            var replacements = new List<(Appointment Source, Appointment Replacement, ExaminationSlot Target)>(resolvedSources.Count);
+            foreach (var pair in resolvedSources)
+            {
+                var source = pair.Appointment;
+                await ReloadAppointmentAsync(source, ct);
+                var reloadedStatus = AppointmentBookingRules.NormalizeStatusKey(source.Status);
+                if (!IsModifiableAppointmentStatus(reloadedStatus))
+                {
+                    throw new ConflictException(
+                        $"Lịch hẹn {DescribeAppointment(source)} vừa đổi sang trạng thái {reloadedStatus} bởi thao tác khác. Vui lòng tải lại.");
+                }
+
+                var target = targetSlots.First(s => s.Id == pair.TargetSlotId);
+                var replacement = new Appointment
+                {
+                    PatientId = source.PatientId,
+                    SlotId = target.Id,
+                    BookingChannel = "RESCHEDULE",
+                    Status = AppointmentBookingRules.BookedStatus,
+                    BookedByUserId = actorUserId,
+                    BookedAt = nowLocal,
+                    ReasonForVisit = source.ReasonForVisit,
+                    IdempotencyKey = null,
+                    ReceptionNote = null,
+                    RootAppointmentId = source.RootAppointmentId ?? source.Id,
+                    RescheduledFromAppointmentId = source.Id,
+                };
+
+                source.Status = AppointmentBookingRules.CancelledStatus;
+                source.CancellationReason = reason;
+                source.CancelledAt = nowLocal;
+                source.CancelledByUserId = actorUserId;
+                _db.Appointments.Add(replacement);
+
+                await AppointmentNotificationComposer.InvalidatePendingRemindersAsync(
+                    _db,
+                    source.Id,
+                    "Hủy gửi nhắc lịch do đổi lịch hàng loạt.",
+                    ct);
+
+                await AppointmentNotificationComposer.CancelReservedQueueEntriesForAppointmentAsync(
+                    _db,
+                    source.Id,
+                    actorUserId,
+                    hospitalId,
+                    $"Hủy lượt xếp hàng đặt trước do đổi lịch hàng loạt: {reason}",
+                    ipAddress,
+                    nowUtc,
+                    ct);
+
+                replacements.Add((source, replacement, target));
+            }
+
+            await _db.SaveChangesAsync(ct);
+
+            foreach (var entry in replacements)
+            {
+                entry.Replacement.AppointmentCode = $"APT-{nowLocal:yyyyMM}-{entry.Replacement.Id:D4}";
+
+                if (request.NotifyPatients && entry.Replacement.PatientId.HasValue)
+                {
+                    var authorizedEmail = await AppointmentNotificationComposer.ResolveAuthorizedRecipientEmailAsync(
+                        _db,
+                        entry.Replacement.PatientId.Value,
+                        actorUserId,
+                        nowLocal,
+                        ct);
+                    var roomLabel = !string.IsNullOrWhiteSpace(entry.Target.Room?.Name)
+                        ? entry.Target.Room.Name
+                        : entry.Target.Room?.RoomCode;
+                    _db.Notifications.Add(AppointmentNotificationComposer.CreateRescheduledNotification(
+                        patientId: entry.Replacement.PatientId.Value,
+                        newAppointmentId: entry.Replacement.Id,
+                        oldAppointmentCode: DescribeAppointment(entry.Source),
+                        newAppointmentCode: entry.Replacement.AppointmentCode,
+                        serviceName: entry.Target.Service?.Name ?? entry.Source.Slot?.Service?.Name ?? "Khám ngoại trú",
+                        newStartsAt: entry.Target.StartsAt!.Value,
+                        newEndsAt: entry.Target.EndsAt!.Value,
+                        roomLabel: roomLabel,
+                        authorizedEmail: authorizedEmail,
+                        nowLocal: nowLocal));
+                }
+
+                TryAddAuditLog(
+                    actorUserId,
+                    hospitalId,
+                    AppointmentBulkRescheduledAuditAction,
+                    "APPOINTMENT",
+                    entry.Source.Id.ToString(CultureInfo.InvariantCulture),
+                    reason,
+                    new
+                    {
+                        fromAppointmentId = entry.Source.Id,
+                        fromAppointmentCode = DescribeAppointment(entry.Source),
+                        toAppointmentId = entry.Replacement.Id,
+                        toAppointmentCode = entry.Replacement.AppointmentCode,
+                        toSlotId = entry.Target.Id,
+                        reason,
+                    },
+                    ipAddress,
+                    nowUtc);
+
+                results.Add(new BulkAffectedBookingItemResultDto(
+                    AppointmentId: entry.Source.Id,
+                    AppointmentCode: DescribeAppointment(entry.Source),
+                    Status: entry.Source.Status ?? AppointmentBookingRules.CancelledStatus,
+                    NewAppointmentId: entry.Replacement.Id,
+                    NewAppointmentCode: entry.Replacement.AppointmentCode,
+                    TargetSlotId: entry.Target.Id));
+            }
+
+            await _db.SaveChangesAsync(ct);
+            if (tx is not null)
+            {
+                await tx.CommitAsync(ct);
+            }
+        }
+        catch (Exception ex) when (AppointmentBookingService.IsConcurrencyOrLockConflict(ex))
+        {
+            await AppointmentBookingService.RollbackAndClearTrackerAsync(_db, tx, ct);
+            throw new ConflictException("Lịch hẹn hoặc khung giờ khám đang được thao tác đồng thời. Vui lòng tải lại và thử lại.");
+        }
+
+        return new BulkAffectedBookingsResponseDto(
+            Action: "RESCHEDULE",
+            Success: true,
+            RequestedCount: results.Count,
+            SucceededCount: results.Count,
+            Items: results,
+            Message: $"Đã đổi {results.Count} lịch hẹn sang khung giờ mới và gửi thông báo cho bệnh nhân (nếu có).");
     }
 
     public async Task<CloseExaminationSlotResponseDto> ReopenExaminationSlotAsync(
@@ -1584,6 +2262,158 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             AffectedBookings: affectedBookings,
             Slot: item);
 
+    private static string ResolveBulkReason(string? rawReason, string fieldLabel)
+    {
+        var reason = rawReason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new ValidationException($"Vui lòng nhập {fieldLabel}.");
+        }
+
+        if (reason.Length < MinBulkReasonLength)
+        {
+            throw new ValidationException($"Nội dung {fieldLabel} phải có ít nhất {MinBulkReasonLength} ký tự.");
+        }
+
+        if (reason.Length > MaxNoteLength)
+        {
+            throw new ValidationException($"Nội dung {fieldLabel} không được vượt quá {MaxNoteLength} ký tự.");
+        }
+
+        return reason;
+    }
+
+    private static (long? Id, string? Code) ParseAppointmentIdentifier(string? rawIdentifier)
+    {
+        if (string.IsNullOrWhiteSpace(rawIdentifier))
+        {
+            throw new ValidationException("Mã định danh lịch hẹn không được để trống.");
+        }
+
+        var trimmed = rawIdentifier.Trim();
+        if (long.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numericId))
+        {
+            if (numericId <= 0)
+            {
+                throw new ValidationException("Mã lịch hẹn phải là số nguyên dương.");
+            }
+
+            return (numericId, null);
+        }
+
+        if (trimmed.StartsWith("APT-", StringComparison.OrdinalIgnoreCase))
+        {
+            return (null, trimmed);
+        }
+
+        throw new ValidationException("Mã định danh lịch hẹn không hợp lệ.");
+    }
+
+    private static bool IsSlotOperationallyActive(ExaminationSlot slot)
+    {
+        if (slot.ServiceId.HasValue &&
+            (slot.Service is null || slot.Service.IsActive == false))
+        {
+            return false;
+        }
+
+        if (slot.RoomId.HasValue &&
+            (slot.Room is null || !string.Equals(slot.Room.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        if (slot.DoctorId.HasValue)
+        {
+            if (slot.Doctor is null || !slot.Doctor.IsActive)
+            {
+                return false;
+            }
+
+            if (slot.Doctor.Staff is not null &&
+                !string.Equals(slot.Doctor.Staff.Status ?? "ACTIVE", "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private async Task ReloadAppointmentAsync(Appointment appointment, CancellationToken ct)
+    {
+        if (_db is DbContext efDbContext)
+        {
+            await efDbContext.Entry(appointment).ReloadAsync(ct);
+        }
+    }
+
+    private static string DescribeAppointment(Appointment appointment)
+        => string.IsNullOrWhiteSpace(appointment.AppointmentCode)
+            ? $"APT-{appointment.Id:D4}"
+            : appointment.AppointmentCode;
+
+    private async Task<List<ExaminationSlot>> LoadSlotsForBulkActionAsync(
+        IReadOnlyCollection<long> slotIds,
+        CancellationToken ct)
+    {
+        if (slotIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await _db.ExaminationSlots
+            .Include(s => s.Doctor).ThenInclude(d => d!.Staff)
+            .Include(s => s.Service).ThenInclude(srv => srv!.Department)
+            .Include(s => s.Room).ThenInclude(r => r!.Department)
+            .Where(s => slotIds.Contains(s.Id))
+            .OrderBy(s => s.Id)
+            .ToListAsync(ct);
+    }
+
+    private void TryAddAuditLog(
+        long? actorUserId,
+        long? hospitalId,
+        string action,
+        string entityType,
+        string entityId,
+        string? reason,
+        object changeDataObject,
+        string? ipAddress,
+        DateTime occurredAt)
+    {
+        try
+        {
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = hospitalId > 0 ? hospitalId : null,
+                Action = action,
+                EntityType = entityType,
+                EntityId = entityId,
+                Reason = reason,
+                ChangeData = JsonSerializer.Serialize(changeDataObject),
+                IpAddress = string.IsNullOrWhiteSpace(ipAddress) ? null : IPAddress.Parse(ipAddress),
+                OccurredAt = occurredAt,
+            });
+        }
+        catch (FormatException)
+        {
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = hospitalId > 0 ? hospitalId : null,
+                Action = action,
+                EntityType = entityType,
+                EntityId = entityId,
+                Reason = reason,
+                ChangeData = JsonSerializer.Serialize(changeDataObject),
+                IpAddress = null,
+                OccurredAt = occurredAt,
+            });
+        }
+    }
+
     private static long ParseSlotIdentifier(string? idOrCode)
     {
         if (string.IsNullOrWhiteSpace(idOrCode))
@@ -1747,6 +2577,54 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         }
 
         return $"{existingNote.Trim()} | {marker}";
+    }
+
+    private async Task EnqueueSlotClosedNotificationsAsync(
+        ExaminationSlot slot,
+        IReadOnlyList<Appointment> appointments,
+        string affectedBookingsAction,
+        string closeReason,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        if (!slot.StartsAt.HasValue)
+        {
+            return;
+        }
+
+        var doctorDisplayName = slot.Doctor?.Staff?.FullName is { Length: > 0 } fullName
+            ? AppointmentNotificationComposer.FormatDoctorDisplayName(fullName, slot.Doctor.ProfessionalTitle)
+            : null;
+        var serviceName = string.IsNullOrWhiteSpace(slot.Service?.Name) ? "Khám ngoại trú" : slot.Service.Name;
+
+        foreach (var appointment in appointments)
+        {
+            if (!appointment.PatientId.HasValue)
+            {
+                continue;
+            }
+
+            var authorizedEmail = await AppointmentNotificationComposer.ResolveAuthorizedRecipientEmailAsync(
+                _db,
+                appointment.PatientId.Value,
+                appointment.BookedByUserId,
+                nowLocal,
+                ct);
+            _db.Notifications.Add(AppointmentNotificationComposer.CreateSlotClosedNotification(
+                patientId: appointment.PatientId.Value,
+                appointmentId: appointment.Id,
+                slotId: slot.Id,
+                appointmentCode: string.IsNullOrWhiteSpace(appointment.AppointmentCode)
+                    ? $"APT-{appointment.Id:D4}"
+                    : appointment.AppointmentCode,
+                serviceName: serviceName,
+                doctorDisplayName: doctorDisplayName,
+                startsAt: slot.StartsAt.Value,
+                closeReason: closeReason,
+                affectedBookingsAction: affectedBookingsAction,
+                authorizedEmail: authorizedEmail,
+                nowLocal: nowLocal));
+        }
     }
 
     private async Task<ExaminationSlot?> LoadSlotWithDetailsAsync(long slotId, CancellationToken ct) =>

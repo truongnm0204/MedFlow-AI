@@ -5,6 +5,8 @@ using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Doctors;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.ExaminationSlots;
+using MedFlow.Application.Services.Notifications;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -457,7 +459,7 @@ public sealed class DoctorAdminService : IDoctorAdminService
                 var nowLocal = HospitalClock.GetNow(_timeProvider);
                 var todayLocal = HospitalClock.GetToday(_timeProvider);
 
-                var (_, activeBookingsCount) = await LockAndGuardDoctorDeactivationAsync(
+                var (_, activeBookingsCount, _) = await LockAndGuardDoctorDeactivationAsync(
                     doctor.Id,
                     nowLocal,
                     todayLocal,
@@ -824,13 +826,14 @@ public sealed class DoctorAdminService : IDoctorAdminService
         int activeSlotsCount;
         int activeBookingsCount;
         bool hasActiveBookings;
+        IReadOnlyList<ExaminationSlot> closedSlots;
 
         try
         {
             var nowLocal = HospitalClock.GetNow(_timeProvider);
             var todayLocal = HospitalClock.GetToday(_timeProvider);
 
-            (activeSlotsCount, activeBookingsCount) = await LockAndGuardDoctorDeactivationAsync(
+            (activeSlotsCount, activeBookingsCount, closedSlots) = await LockAndGuardDoctorDeactivationAsync(
                 doctor.Id,
                 nowLocal,
                 todayLocal,
@@ -849,6 +852,13 @@ public sealed class DoctorAdminService : IDoctorAdminService
 
             reloadedDoctor.IsActive = false;
             doctor.IsActive = false;
+
+            await TryEnqueueDoctorLeaveNotificationsAsync(
+                closedSlots,
+                doctor,
+                request.Reason ?? "Bác sĩ ngừng hoạt động",
+                nowLocal,
+                ct);
 
             TryAddDoctorAuditLog(
                 actorUserId,
@@ -896,7 +906,7 @@ public sealed class DoctorAdminService : IDoctorAdminService
         );
     }
 
-    private async Task<(int ClosedSlotsCount, int ActiveBookingsCount)> LockAndGuardDoctorDeactivationAsync(
+    private async Task<(int ClosedSlotsCount, int ActiveBookingsCount, IReadOnlyList<ExaminationSlot> ClosedSlots)> LockAndGuardDoctorDeactivationAsync(
         long doctorId,
         DateTime nowLocal,
         DateOnly todayLocal,
@@ -1058,7 +1068,95 @@ public sealed class DoctorAdminService : IDoctorAdminService
             sp.IsActive = false;
         }
 
-        return (futureSlots.Count, activeBookingsCount);
+        return (futureSlots.Count, activeBookingsCount, futureSlots);
+    }
+
+    private async Task TryEnqueueDoctorLeaveNotificationsAsync(
+        IReadOnlyList<ExaminationSlot> closedSlots,
+        Doctor doctor,
+        string reason,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        if (closedSlots.Count == 0)
+        {
+            return;
+        }
+
+        var slotIds = closedSlots.Select(s => s.Id).ToList();
+        try
+        {
+            var appointments = await _db.Appointments
+                .Where(a =>
+                    a.SlotId != null &&
+                    slotIds.Contains(a.SlotId.Value) &&
+                    (a.Status == null ||
+                     (a.Status.ToUpper() != AppointmentBookingRules.CancelledStatus &&
+                      a.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)))
+                .OrderBy(a => a.Id)
+                .ToListAsync(ct);
+
+            if (appointments.Count == 0)
+            {
+                return;
+            }
+
+            var slotsById = closedSlots.ToDictionary(s => s.Id);
+            var serviceIds = closedSlots
+                .Where(s => s.ServiceId.HasValue)
+                .Select(s => s.ServiceId!.Value)
+                .Distinct()
+                .ToList();
+            var serviceNames = serviceIds.Count == 0
+                ? new Dictionary<long, string>()
+                : await _db.Services
+                    .AsNoTracking()
+                    .Where(s => serviceIds.Contains(s.Id))
+                    .ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+            var doctorDisplayName = AppointmentNotificationComposer.FormatDoctorDisplayName(
+                doctor.Staff?.FullName,
+                doctor.ProfessionalTitle);
+
+            foreach (var appointment in appointments)
+            {
+                if (!appointment.PatientId.HasValue ||
+                    !appointment.SlotId.HasValue ||
+                    !slotsById.TryGetValue(appointment.SlotId.Value, out var slot) ||
+                    !slot.StartsAt.HasValue)
+                {
+                    continue;
+                }
+
+                var authorizedEmail = await AppointmentNotificationComposer.ResolveAuthorizedRecipientEmailAsync(
+                    _db,
+                    appointment.PatientId.Value,
+                    appointment.BookedByUserId,
+                    nowLocal,
+                    ct);
+                _db.Notifications.Add(AppointmentNotificationComposer.CreateSlotClosedNotification(
+                    patientId: appointment.PatientId.Value,
+                    appointmentId: appointment.Id,
+                    slotId: slot.Id,
+                    appointmentCode: string.IsNullOrWhiteSpace(appointment.AppointmentCode)
+                        ? $"APT-{appointment.Id:D4}"
+                        : appointment.AppointmentCode,
+                    serviceName: slot.ServiceId.HasValue &&
+                                 serviceNames.TryGetValue(slot.ServiceId.Value, out var serviceName) &&
+                                 !string.IsNullOrWhiteSpace(serviceName)
+                        ? serviceName
+                        : "Khám ngoại trú",
+                    doctorDisplayName: doctorDisplayName,
+                    startsAt: slot.StartsAt.Value,
+                    closeReason: reason,
+                    affectedBookingsAction: ExaminationSlotAdminService.ActionRescheduleRequired,
+                    authorizedEmail: authorizedEmail,
+                    nowLocal: nowLocal));
+            }
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit-test contexts do not configure notifications/patients.
+        }
     }
 
     public async Task<DeactivateDoctorResponseDto> ReactivateDoctorAsync(

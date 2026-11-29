@@ -13,4 +13,5 @@ public sealed record CheckInScheduledPatientRequest(
     string? Notes = null,
     long? AppointmentId = null,
     string? AppointmentCode = null,
-    bool? AllowNewEpisodeWhileVisitOpen = null);
+    bool? AllowNewEpisodeWhileVisitOpen = null,
+    string? VisitPurpose = null);

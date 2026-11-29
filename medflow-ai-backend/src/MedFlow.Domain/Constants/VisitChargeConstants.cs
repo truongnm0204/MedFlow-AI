@@ -14,6 +14,41 @@ public static class VisitChargeStatuses
     public const string CancelledRefundPending = "CANCELLED_REFUND_PENDING";
 }
 
+/// <summary>
+/// Projection of the richer charge lifecycle + settlement model onto the business-baseline
+/// UNPAID / PAID / CANCELLED vocabulary (ADR-0063, owner 12a). The persisted fields remain the
+/// source of truth; this type only maps for baseline-facing reporting/contracts.
+/// </summary>
+public static class VisitChargeBaselineStatuses
+{
+    public const string Unpaid = "UNPAID";
+    public const string Paid = "PAID";
+    public const string Cancelled = "CANCELLED";
+
+    public static string Resolve(string? chargeStatus, string? lineSettlementStatus)
+    {
+        var charge = Normalize(chargeStatus);
+        var settlement = Normalize(lineSettlementStatus);
+
+        if (charge is VisitChargeStatuses.Cancelled or VisitChargeStatuses.CancelledRefundPending ||
+            settlement == VisitChargeStatuses.Cancelled)
+        {
+            return Cancelled;
+        }
+
+        if (charge == VisitChargeStatuses.PaidNotPerformed ||
+            settlement is "PAID" or "PAID_LEGACY" or "WAIVED")
+        {
+            return Paid;
+        }
+
+        return Unpaid;
+    }
+
+    private static string Normalize(string? value)
+        => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim().ToUpperInvariant();
+}
+
 public static class PaymentScopes
 {
     public const string Charge = "CHARGE";

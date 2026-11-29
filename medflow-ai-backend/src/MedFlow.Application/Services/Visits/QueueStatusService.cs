@@ -1245,6 +1245,18 @@ public sealed class QueueStatusService : IQueueStatusService
             throw new ValidationException("Vui lòng sử dụng chức năng Hủy lượt (POST /api/v1/queue-entries/{idOrCode}/cancel) để hủy lượt xếp hàng.");
         }
 
+        if (resolved == "BLOCKED")
+        {
+            throw new ValidationException(
+                "BLOCKED không phải trạng thái lưu trữ của hàng đợi: hệ thống tính điều kiện phục vụ động (blockedReason) trong khi lượt vẫn ở WAITING/READY. Vui lòng cập nhật blockedReason thay vì chuyển trạng thái BLOCKED.");
+        }
+
+        if (resolved == "EXPIRED")
+        {
+            throw new ValidationException(
+                "EXPIRED thuộc vòng đời thanh toán/giữ chỗ, không phải trạng thái hàng đợi. Vui lòng hủy lượt qua endpoint /cancel nếu bệnh nhân không còn đến.");
+        }
+
         if (!ValidTargetStatuses.Contains(resolved))
         {
             throw new ValidationException("Trạng thái hàng đợi không hợp lệ. Chỉ chấp nhận: WAITING, READY, CALLED, IN_PROGRESS, COMPLETED, SKIPPED.");
@@ -1260,6 +1272,10 @@ public sealed class QueueStatusService : IQueueStatusService
         {
             "IN_CONSULTATION" or "SERVING" => "IN_PROGRESS",
             "DONE" => "COMPLETED",
+            // Baseline names with equivalent business meaning (ADR-0063):
+            // CHECKED_IN = patient arrived and is waiting; PASSED = turn was skipped.
+            "CHECKED_IN" => "WAITING",
+            "PASSED" => "SKIPPED",
             _ => key,
         };
     }

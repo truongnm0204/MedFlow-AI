@@ -95,7 +95,6 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         "ROUTINE",
         "URGENT",
         "STAT",
-        "EMERGENCY",
     };
 
     private static readonly JsonSerializerOptions AuditJsonOptions = new(JsonSerializerDefaults.Web)
@@ -3304,7 +3303,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
             }
 
             var upperPriority = trimmedPriority.ToUpperInvariant();
-            normalizedPriority = upperPriority is "STANDARD" or "ROUTINE" ? "NORMAL" : upperPriority is "EMERGENCY" ? "STAT" : upperPriority;
+            normalizedPriority = upperPriority is "STANDARD" or "ROUTINE" ? "NORMAL" : upperPriority;
         }
 
         if (request.VisitId is <= 0)
@@ -3799,7 +3798,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         return normalized switch
         {
             "URGENT" => "URGENT",
-            "STAT" or "EMERGENCY" => "STAT",
+            "STAT" => "STAT",
             _ => "NORMAL",
         };
     }

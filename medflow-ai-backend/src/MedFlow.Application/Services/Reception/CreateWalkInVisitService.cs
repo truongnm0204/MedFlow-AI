@@ -461,6 +461,12 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
         var assignedRoomId = room?.Id;
         var visitStatus = assignedDoctorId.HasValue && assignedRoomId.HasValue ? "WAITING" : "CHECKED_IN";
 
+        var (visitPurpose, followUpOfVisitId) = await VisitPurposeResolver.ResolveAsync(
+            _db,
+            request.VisitPurpose,
+            patient.Id,
+            ct);
+
         var visit = new Visit
         {
             PatientId = patient.Id,
@@ -469,6 +475,8 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
             ExaminationRoomId = assignedRoomId,
             CheckedInByStaffId = actor.ActorStaffId,
             ReasonForVisit = resolvedReason,
+            VisitPurpose = visitPurpose,
+            FollowUpOfVisitId = followUpOfVisitId,
             Status = visitStatus,
             CheckedInAt = nowLocal,
             LastPresentDate = today,
@@ -2204,9 +2212,11 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
             ReceptionTime: timeLabel,
             CheckedInAt: timeLabel,
             CheckedInAtIso: checkedInAtLocal,
-            CheckedInByStaffId: checkedInByStaffId,
+            CheckedInByStaffId: visit.CheckedInByStaffId,
             CheckedInByStaffName: checkedInByStaffName,
-            NextStepInstructions: instructions);
+            NextStepInstructions: instructions,
+            VisitPurpose: visit.VisitPurpose ?? VisitPurposes.FirstVisit,
+            FollowUpOfVisitId: visit.FollowUpOfVisitId);
     }
 
     internal sealed record WalkInAuditMetadata(
