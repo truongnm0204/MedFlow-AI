@@ -22,6 +22,7 @@ public static class PermissionCodes
     public const string PaymentCollect = "PAYMENT_COLLECT";
     public const string PatientIdentityVerify = "PATIENT_IDENTITY_VERIFY";
     public const string QueueEnroll = "QUEUE_ENROLL";
+    public const string DiagnosticReroute = "DIAGNOSTIC_REROUTE";
 
     // WQ-G3 #868: chọn lô thuốc lệch ưu tiên FEFO (bắt buộc kèm lý do + audit).
     public const string PharmacyFefoOverride = "PHARMACY_FEFO_OVERRIDE";

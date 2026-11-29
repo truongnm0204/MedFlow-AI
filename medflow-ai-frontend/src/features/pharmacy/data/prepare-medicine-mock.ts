@@ -13,7 +13,7 @@ export const PREPARE_MEDICINE_CONTEXT_MOCK: PreparePrescriptionContext = {
   secondaryDiagnosis: 'K21.0 - GERD độ A (Trào ngược dạ dày thực quản)',
   criticalAllergy:
     'DỊ ỨNG THUỐC ĐẶC BIỆT NGUY HIỂM: PENICILLIN (Phản vệ độ II) • NSAIDs (Dị ứng da dày)',
-  paymentBadge: 'VIỆN PHÍ NGOẠI TRÚ TỰ NGUYỆN (100% Tự nguyện - Không BHYT)',
+  paymentBadge: 'Chờ thanh toán tiền thuốc',
   items: [
     {
       id: 'med-1',
