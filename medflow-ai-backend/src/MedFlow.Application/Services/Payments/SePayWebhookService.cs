@@ -92,6 +92,7 @@ public sealed class SePayWebhookService : ISePayWebhookService
         long? settledPaymentIdForEnrollment = null;
         var shouldPublishPaymentChanged = false;
         var queueNotifications = new List<QueueChangedNotification>();
+        PaymentExceptionDraft? exceptionDraft = null;
 
         await using (var tx = await _db.BeginTransactionAsync(ct))
         {
@@ -249,6 +250,12 @@ public sealed class SePayWebhookService : ISePayWebhookService
                             alreadyPaidPaymentId = payment.Id,
                             alreadyPaidPaymentCode = payment.PaymentCode,
                         });
+
+                    exceptionDraft = new PaymentExceptionDraft(
+                        PaymentExceptionCategories.GatewayLateDuplicate,
+                        amount,
+                        $"Giao dịch chuyển khoản trễ/trùng cho giao dịch {payment.PaymentCode ?? payment.Id.ToString(CultureInfo.InvariantCulture)} đã thanh toán. Mã cổng: {externalId}.",
+                        payment.VisitChargeId);
                 }
                 else if (IsAnyTargetCancelledOrDeclined(visit, targetOrders, targetCharges))
                 {
@@ -334,6 +341,12 @@ public sealed class SePayWebhookService : ISePayWebhookService
                             visitChargeIds = targetChargeIds,
                             diagnosticOrderIds = targetOrderIds,
                         });
+
+                    exceptionDraft = new PaymentExceptionDraft(
+                        PaymentExceptionCategories.GatewayCancelledService,
+                        amount,
+                        $"Giao dịch chuyển khoản đến sau khi dịch vụ đã hủy/từ chối. Mã cổng: {externalId}.",
+                        payment.VisitChargeId);
                 }
                 else if (targetChargeIds.Count > 0 &&
                          FindAlreadyPaidCompetingAllocation(effectiveAllocations, payment.Id, targetChargeIds) is { } competingPaid)
@@ -369,6 +382,12 @@ public sealed class SePayWebhookService : ISePayWebhookService
                             alreadyPaidPaymentId = competingPaid.PaymentId,
                             alreadyPaidPaymentCode = competingPaid.Payment?.PaymentCode,
                         });
+
+                    exceptionDraft = new PaymentExceptionDraft(
+                        PaymentExceptionCategories.GatewayLateDuplicate,
+                        amount,
+                        $"Giao dịch chuyển khoản trễ/trùng cho khoản phí đã được thanh toán bởi giao dịch khác. Mã cổng: {externalId}.",
+                        competingPaid.VisitChargeId);
                 }
                 else if (status is PaymentStatuses.Pending or PaymentStatuses.Expired ||
                          (status == PaymentStatuses.Cancelled && isAllocatedOrHasRows))
@@ -451,6 +470,12 @@ public sealed class SePayWebhookService : ISePayWebhookService
                                     visitId = payment.VisitId,
                                     visitChargeId = payment.VisitChargeId,
                                 });
+
+                            exceptionDraft = new PaymentExceptionDraft(
+                                PaymentExceptionCategories.GatewayOverpaid,
+                                amount,
+                                $"Giao dịch chuyển khoản vượt số tiền cần thu của giao dịch {payment.PaymentCode ?? payment.Id.ToString(CultureInfo.InvariantCulture)}. Mã cổng: {externalId}.",
+                                payment.VisitChargeId);
                         }
                     }
                     else if (amount != expected)
@@ -486,6 +511,15 @@ public sealed class SePayWebhookService : ISePayWebhookService
                                 visitChargeId = payment.VisitChargeId,
                                 visitChargeIds = targetChargeIds,
                             });
+
+                        if (outcome == PaymentGatewayOutcomes.Overpaid)
+                        {
+                            exceptionDraft = new PaymentExceptionDraft(
+                                PaymentExceptionCategories.GatewayOverpaid,
+                                amount,
+                                $"Giao dịch chuyển khoản vượt số tiền cần thu của lượt khám. Mã cổng: {externalId}.",
+                                payment.VisitChargeId);
+                        }
                     }
                     else
                     {
@@ -572,6 +606,27 @@ public sealed class SePayWebhookService : ISePayWebhookService
 
                 _store.Add(gatewayEvent);
                 await _db.SaveChangesAsync(ct);
+
+                if (exceptionDraft is not null)
+                {
+                    // #872: reconcile anomalies become durable OPEN exceptions for Hospital Admin.
+                    var opened = await PaymentExceptionWriter.TryOpenFromGatewayEventAsync(
+                        _db,
+                        hospitalId,
+                        payment.Id,
+                        gatewayEvent.Id,
+                        payment.VisitId,
+                        exceptionDraft.VisitChargeId,
+                        exceptionDraft.Category,
+                        exceptionDraft.Amount,
+                        exceptionDraft.Reason,
+                        HospitalClock.GetNow(_timeProvider),
+                        nowUtcForGateway,
+                        ct);
+                    if (opened)
+                        await _db.SaveChangesAsync(ct);
+                }
+
                 await tx.CommitAsync(ct);
             }
             catch (DbUpdateException ex) when (PostgresUniqueViolation.Is(ex) || PostgresConcurrencyException.IsUniqueViolation(ex))
@@ -916,6 +971,12 @@ public sealed class SePayWebhookService : ISePayWebhookService
 
     private static string? Normalize(string? status) =>
         string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToUpperInvariant();
+
+    private sealed record PaymentExceptionDraft(
+        string Category,
+        decimal Amount,
+        string Reason,
+        long? VisitChargeId);
 
     private static string? TrimTo(string? value, int maxLength)
     {

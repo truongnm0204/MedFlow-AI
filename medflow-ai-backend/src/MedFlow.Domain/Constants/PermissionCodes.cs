@@ -24,6 +24,10 @@ public static class PermissionCodes
     public const string QueueEnroll = "QUEUE_ENROLL";
     public const string DiagnosticReroute = "DIAGNOSTIC_REROUTE";
 
+    // #872 / #876 — financial exception handling and administrative check-out.
+    public const string PaymentExceptionResolve = "PAYMENT_EXCEPTION_RESOLVE";
+    public const string VisitAdminCheckout = "VISIT_ADMIN_CHECKOUT";
+
     // WQ-G3 #868: chọn lô thuốc lệch ưu tiên FEFO (bắt buộc kèm lý do + audit).
     public const string PharmacyFefoOverride = "PHARMACY_FEFO_OVERRIDE";
 

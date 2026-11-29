@@ -1890,6 +1890,25 @@ public sealed class QueueStatusService : IQueueStatusService
                     IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
                     OccurredAt = nowUtc,
                 });
+
+                // #872: paid consultation charge cancelled -> financial exception for manual refund.
+                var paidAllocation = paidAllocs.FirstOrDefault();
+                var paidPayment = visitPayments.FirstOrDefault(p =>
+                    p.VisitChargeId == examCharge.Id &&
+                    string.Equals(p.Status?.Trim(), PaymentStatuses.Paid, StringComparison.OrdinalIgnoreCase));
+                await PaymentExceptionWriter.TryOpenForCancelledPaidChargeAsync(
+                    _db,
+                    hospitalId,
+                    cancelledVisit.Id,
+                    examCharge.Id,
+                    paidAllocation?.PaymentId ?? paidPayment?.Id,
+                    paidAllocation?.AllocatedAmount ?? paidPayment?.Amount ?? examCharge.UnitPrice ?? 0m,
+                    VisitChargeStatuses.CancelledRefundPending,
+                    actorUserId,
+                    reason,
+                    nowLocal,
+                    nowUtc,
+                    ct);
             }
             else
             {

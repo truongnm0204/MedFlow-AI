@@ -25,6 +25,7 @@ import { PaymentNoticeCard } from '../components/payment-notice-card';
 import { PaymentPageSkeleton } from '../components/payment-page-skeleton';
 import { PaymentPaidCard } from '../components/payment-paid-card';
 import { PaymentQrCard } from '../components/payment-qr-card';
+import { PaymentReceiptModal } from '../components/payment-receipt-modal';
 import {
   useCreateQrPaymentMutation,
   useDeclineDiagnosticOrderMutation,
@@ -100,6 +101,11 @@ export function VisitPaymentPage() {
   >({});
   const [confirmingDeclineOrderId, setConfirmingDeclineOrderId] = useState<number | null>(null);
   const [declineReason, setDeclineReason] = useState('');
+  const [isReceiptOpen, setIsReceiptOpen] = useState(false);
+
+  const receiptVisitCode = charges?.visitCode ?? visitIdOrCode;
+  const receiptPaymentIdOrCode =
+    charges?.paymentId != null ? String(charges.paymentId) : (charges?.paymentCode ?? null);
 
   const remainingMs = useRemainingMs(expiresAt);
 
@@ -354,6 +360,7 @@ export function VisitPaymentPage() {
                   }
                   paidAt={charges.paidAt}
                   reference={charges.externalReference}
+                  onViewReceipt={receiptPaymentIdOrCode ? () => setIsReceiptOpen(true) : undefined}
                 />
               ) : isMismatch ? (
                 <PaymentNoticeCard
@@ -698,6 +705,15 @@ export function VisitPaymentPage() {
           ) : null}
         </div>
       </main>
+
+      {charges ? (
+        <PaymentReceiptModal
+          open={isReceiptOpen}
+          visitCode={receiptVisitCode}
+          paymentIdOrCode={receiptPaymentIdOrCode}
+          onClose={() => setIsReceiptOpen(false)}
+        />
+      ) : null}
 
       <PatientFooter />
     </div>
