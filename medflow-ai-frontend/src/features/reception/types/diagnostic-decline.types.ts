@@ -17,4 +17,6 @@ export interface DeclineDiagnosticOrderByReceptionResponse {
   cancelledPendingQrCount: number;
   transitionedToReturnConsultation: boolean;
   doctorNotified: boolean;
+  refusalRecorded: boolean;
+  notifiedDoctorId: number | null;
 }

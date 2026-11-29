@@ -76,6 +76,8 @@ const DECLINE_RESPONSE: DeclineDiagnosticOrderByReceptionResponse = {
   cancelledPendingQrCount: 0,
   transitionedToReturnConsultation: false,
   doctorNotified: true,
+  refusalRecorded: true,
+  notifiedDoctorId: 12,
 };
 
 function renderModal() {

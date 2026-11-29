@@ -106,7 +106,11 @@ export function DiagnosticDeclineRecordModal({
             <div className="space-y-1 text-xs" data-testid="decline-result">
               <div className="flex items-center gap-1.5 font-bold">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-                <span>Đã ghi nhận từ chối chỉ định {lastResult.orderCode}</span>
+                <span>
+                  {lastResult.refusalRecorded
+                    ? `Đã ghi nhận từ chối chỉ định ${lastResult.orderCode}`
+                    : `Đã xử lý từ chối chỉ định ${lastResult.orderCode}`}
+                </span>
               </div>
               <div
                 className="inline-flex items-center gap-1.5 font-semibold"
