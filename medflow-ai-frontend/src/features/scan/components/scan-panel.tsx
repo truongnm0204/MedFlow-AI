@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { AxiosError } from 'axios';
+import { Camera } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
+import { Button } from '@/shared/ui/button';
 
 import { fetchScanResolve } from '../api/scan.api';
 import type { ScanResolveResponse } from '../types/scan.types';
 import { extractScanCode, INVALID_SCAN_CODE_MESSAGE } from '../utils/extract-scan-code';
 import { ScanCodeInput } from './scan-code-input';
 import { ScanResultModal } from './scan-result-modal';
+import { WebcamScanModal } from './webcam-scan-modal';
 
 const SCAN_RESOLVE_FALLBACK = 'Không thể tra cứu mã phiếu. Vui lòng thử lại.';
 
@@ -45,6 +48,7 @@ export function ScanPanel({ compact = false }: ScanPanelProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [result, setResult] = useState<ScanResolveResponse | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
+  const [webcamOpen, setWebcamOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const consumedScanParamRef = useRef<string | null>(null);
   // useReducer: cập nhật lỗi từ URL trong effect mà không gọi trực tiếp setState của useState.
@@ -99,15 +103,32 @@ export function ScanPanel({ compact = false }: ScanPanelProps) {
   };
 
   const visibleScanError = scanError ?? urlScanError ?? invalidUrlScanError;
+  // Ẩn nút camera ở môi trường không có MediaDevices (trình duyệt cũ, chế độ bảo mật).
+  const supportsWebcam =
+    typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
 
   return (
     <div className="relative flex items-center gap-3">
       <ScanCodeInput ref={inputRef} onScan={handleScan} compact={compact} />
+      {supportsWebcam && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="h-9 shrink-0 px-2.5"
+          onClick={() => setWebcamOpen(true)}
+          aria-label="Quét QR bằng camera"
+          title="Quét QR bằng camera"
+        >
+          <Camera className="h-4 w-4" aria-hidden="true" />
+        </Button>
+      )}
       {visibleScanError && (
         <div className="absolute right-0 top-full z-20 mt-1 w-80 max-w-[90vw]" role="alert">
           <Alert tone="error">{visibleScanError}</Alert>
         </div>
       )}
+      <WebcamScanModal open={webcamOpen} onClose={() => setWebcamOpen(false)} onScan={handleScan} />
       <ScanResultModal open={Boolean(result)} result={result} onClose={handleCloseResult} />
     </div>
   );
