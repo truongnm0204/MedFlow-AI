@@ -2,6 +2,7 @@ export { Button } from './button';
 export type { ButtonProps } from './button';
 export { Input } from './input';
 export type { InputProps } from './input';
+export { DateOfBirthInput } from './date-of-birth-input';
 export { PasswordInput } from './password-input';
 export { Badge } from './badge';
 export { Card, CardHeader, CardContent, CardFooter } from './card';

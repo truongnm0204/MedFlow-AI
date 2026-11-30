@@ -2,6 +2,7 @@ import { useState, type ChangeEvent, type FormEvent } from 'react';
 
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
+import { DateOfBirthInput } from '@/shared/ui/date-of-birth-input';
 import { Modal } from '@/shared/ui/modal';
 
 import { updatePatientSchema } from '../schemas/update-patient.schema';
@@ -100,7 +101,16 @@ export function UpdatePatientModal({ open, patient, onClose, onSubmit }: UpdateP
           <div className="md:col-span-2">
             <Input label="Họ và tên" {...bind('fullName')} />
           </div>
-          <Input label="Ngày sinh" type="date" {...bind('dateOfBirth')} />
+          <DateOfBirthInput
+            id="update-patient-dateOfBirth"
+            label="Ngày sinh"
+            value={values.dateOfBirth}
+            error={errors.dateOfBirth}
+            onChange={(iso) => {
+              setValues((v) => ({ ...v, dateOfBirth: iso }));
+              setErrors((er) => ({ ...er, dateOfBirth: undefined }));
+            }}
+          />
           <div className="flex flex-col gap-2">
             <label
               htmlFor="update-patient-gender"

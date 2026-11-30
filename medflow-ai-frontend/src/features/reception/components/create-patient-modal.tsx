@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
+import { DateOfBirthInput } from '@/shared/ui/date-of-birth-input';
 import { Modal } from '@/shared/ui/modal';
 
 import type { FinalizeEkycSessionResponse } from '@/features/ekyc/types/ekyc.types';
@@ -203,7 +204,13 @@ export function CreatePatientModal({
                 <Section title="Thông tin định danh">
                   {field('identityCard', 'CCCD/VNeID', { inputMode: 'numeric', maxLength: 12 })}
                   {field('fullName', 'Họ và tên')}
-                  {field('dateOfBirth', 'Ngày sinh', { type: 'date' })}
+                  <DateOfBirthInput
+                    id="create-patient-dateOfBirth"
+                    label="Ngày sinh"
+                    value={form.dateOfBirth}
+                    error={errors.dateOfBirth}
+                    onChange={(iso) => setField('dateOfBirth', iso)}
+                  />
                   <div className="flex flex-col gap-2">
                     <label
                       htmlFor="patient-gender"

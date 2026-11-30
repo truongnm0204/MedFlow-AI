@@ -19,7 +19,7 @@ describe('UpdatePatientModal', () => {
     setup();
     expect(screen.getByTestId('patient-code')).toHaveTextContent('BN-2024-0018');
     expect(screen.getByLabelText('Họ và tên')).toHaveValue('Nguyễn Văn An');
-    expect(screen.getByLabelText('Ngày sinh')).toHaveValue('1985-03-12');
+    expect(screen.getByLabelText('Ngày sinh')).toHaveValue('12/03/1985');
     expect(screen.getByLabelText('Giới tính')).toHaveValue('MALE');
     expect(screen.getByLabelText('Số CCCD/VNeID')).toHaveValue('079085001234');
     expect(screen.getByLabelText('Số điện thoại')).toHaveValue('0912345678');

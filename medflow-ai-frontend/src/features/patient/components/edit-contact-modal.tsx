@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  Calendar,
   Check,
   Droplets,
   FileEdit,
@@ -16,6 +15,7 @@ import {
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
+import { DateOfBirthInput } from '@/shared/ui/date-of-birth-input';
 import { Modal } from '@/shared/ui/modal';
 
 import type {
@@ -215,23 +215,13 @@ export function EditContactModal({
         {!identity.isIdentityVerified && (
           <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="profile-dob" className="block text-xs font-semibold text-ink">
-                Ngày sinh (chưa khóa CCCD)
-              </label>
-              <div className="relative mt-1.5">
-                <Calendar
-                  className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-sub"
-                  aria-hidden="true"
-                />
-                <input
-                  id="profile-dob"
-                  type="date"
-                  value={dateOfBirth}
-                  onChange={(e) => setDateOfBirth(e.target.value)}
-                  disabled={isSubmitting}
-                  className="w-full rounded-xl border border-border bg-white py-2.5 pr-4 pl-10 text-xs font-medium text-ink focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-hidden disabled:opacity-60"
-                />
-              </div>
+              <DateOfBirthInput
+                id="profile-dob"
+                label="Ngày sinh (chưa khóa CCCD)"
+                value={dateOfBirth}
+                onChange={setDateOfBirth}
+                disabled={isSubmitting}
+              />
             </div>
 
             <div>
