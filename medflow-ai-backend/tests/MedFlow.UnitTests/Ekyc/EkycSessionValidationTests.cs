@@ -195,7 +195,11 @@ public sealed class EkycSessionValidationTests : IDisposable
         var response = await _sessionService.CreateAsync(10, ValidConsent(), "127.0.0.1", "agent/1.0");
 
         Assert.NotNull(response.SessionId);
-        Assert.StartsWith("/api/v1/ekyc/proxy/", response.ProxyBasePath);
+        var proxyPrefix = $"/api/v1/ekyc/proxy/{response.SessionId}/";
+        Assert.StartsWith(proxyPrefix, response.ProxyBasePath);
+        var proxyToken = response.ProxyBasePath[proxyPrefix.Length..];
+        Assert.Equal(43, proxyToken.Length);
+        Assert.DoesNotContain('=', proxyToken);
         Assert.Equal(EkycVerificationStatuses.Initiated, response.Status);
         Assert.True(response.ExpiresAt > DateTime.UtcNow.AddMinutes(-1));
 
@@ -207,6 +211,10 @@ public sealed class EkycSessionValidationTests : IDisposable
         Assert.Equal(EkycPurposes.AccountActivation, session.Purpose);
         Assert.NotNull(session.DeclaredIdentificationHmac);
         Assert.Equal(EkycBindingStates.Pending, session.BindingState);
+        // Hash-only at rest: the plaintext token never lands in the session row.
+        Assert.NotNull(session.ProxyTokenHash);
+        Assert.NotEqual(proxyToken, session.ProxyTokenHash);
+        Assert.Equal(EkycProxyToken.ComputeHash(proxyToken), session.ProxyTokenHash);
     }
 
     [Fact]
@@ -261,8 +269,13 @@ public sealed class EkycSessionValidationTests : IDisposable
     private EkycProxyService BuildProxyService()
         => new(_db, httpClientFactory: null!, options: Options.Create(new EkycOptions()));
 
-    private async Task<long> SeedSessionAsync(long userId, string status, DateTime expiresAt)
+    private async Task<(long SessionId, string ProxyToken)> SeedSessionAsync(
+        long userId,
+        string status,
+        DateTime expiresAt,
+        bool withProxyToken = true)
     {
+        var proxyToken = EkycProxyToken.Generate();
         var session = new EkycVerificationSession
         {
             UserId = userId,
@@ -271,77 +284,106 @@ public sealed class EkycSessionValidationTests : IDisposable
             Purpose = EkycPurposes.AccountActivation,
             ExpiresAt = expiresAt,
             BindingState = EkycBindingStates.Pending,
+            ProxyTokenHash = withProxyToken ? EkycProxyToken.ComputeHash(proxyToken) : null,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
         };
         _db.EkycVerificationSessions.Add(session);
         await _db.SaveChangesAsync();
-        return session.Id;
+        return (session.Id, proxyToken);
     }
 
-    [Fact]
-    public async Task ValidateForForward_RejectsTerminalSession()
+    private static Task<NotFoundException> AssertProxyNotFound(Func<Task> action)
+        => Assert.ThrowsAsync<NotFoundException>(action);
+
+    [Theory]
+    [InlineData(EkycVerificationStatuses.Finalized)]
+    [InlineData(EkycVerificationStatuses.Verified)]
+    [InlineData(EkycVerificationStatuses.Rejected)]
+    [InlineData(EkycVerificationStatuses.Consumed)]
+    public async Task ValidateForForward_RejectsFinalizedOrTerminalSession_AsNotFound(string status)
     {
         var proxy = BuildProxyService();
-        var id = await SeedSessionAsync(10, EkycVerificationStatuses.Verified, DateTime.UtcNow.AddMinutes(10));
+        var (id, token) = await SeedSessionAsync(10, status, DateTime.UtcNow.AddMinutes(10));
 
-        var ex = await Assert.ThrowsAsync<ConflictException>(
-            () => proxy.ValidateSessionForForwardAsync(10, id));
-
-        Assert.Equal(EkycProxyService.SessionNotForwardableMessage, ex.Message);
+        await AssertProxyNotFound(() => proxy.ValidateSessionForForwardAsync(id, token));
     }
 
-    [Fact]
-    public async Task ValidateForForward_RejectsConsumedSession()
+    [Theory]
+    [InlineData(EkycVerificationStatuses.Initiated)]
+    [InlineData(EkycVerificationStatuses.DocumentFrontDone)]
+    [InlineData(EkycVerificationStatuses.DocumentBackDone)]
+    [InlineData(EkycVerificationStatuses.FaceDone)]
+    public async Task ValidateForForward_AcceptsActiveStates(string status)
     {
         var proxy = BuildProxyService();
-        var id = await SeedSessionAsync(10, EkycVerificationStatuses.Consumed, DateTime.UtcNow.AddMinutes(10));
+        var (id, token) = await SeedSessionAsync(10, status, DateTime.UtcNow.AddMinutes(10));
 
-        await Assert.ThrowsAsync<ConflictException>(
-            () => proxy.ValidateSessionForForwardAsync(10, id));
-    }
-
-    [Fact]
-    public async Task ValidateForForward_RejectsExpiredSession()
-    {
-        var proxy = BuildProxyService();
-        var id = await SeedSessionAsync(10, EkycVerificationStatuses.Initiated, DateTime.UtcNow.AddMinutes(-5));
-
-        var ex = await Assert.ThrowsAsync<ConflictException>(
-            () => proxy.ValidateSessionForForwardAsync(10, id));
-
-        Assert.Equal(EkycProxyService.SessionExpiredMessage, ex.Message);
-    }
-
-    [Fact]
-    public async Task ValidateForForward_RejectsWrongOwner_AsNotFound()
-    {
-        var proxy = BuildProxyService();
-        var id = await SeedSessionAsync(10, EkycVerificationStatuses.Initiated, DateTime.UtcNow.AddMinutes(10));
-
-        await Assert.ThrowsAsync<NotFoundException>(
-            () => proxy.ValidateSessionForForwardAsync(11, id));
-    }
-
-    [Fact]
-    public async Task ValidateForForward_RejectsUnknownSession()
-    {
-        var proxy = BuildProxyService();
-
-        await Assert.ThrowsAsync<NotFoundException>(
-            () => proxy.ValidateSessionForForwardAsync(10, 424242));
-    }
-
-    [Fact]
-    public async Task ValidateForForward_AcceptsActiveOwnedSession()
-    {
-        var proxy = BuildProxyService();
-        var id = await SeedSessionAsync(10, EkycVerificationStatuses.Initiated, DateTime.UtcNow.AddMinutes(10));
-
-        var session = await proxy.ValidateSessionForForwardAsync(10, id);
+        var session = await proxy.ValidateSessionForForwardAsync(id, token);
 
         Assert.Equal(id, session.Id);
         Assert.Equal(10, session.UserId);
+    }
+
+    [Fact]
+    public async Task ValidateForForward_RejectsExpiredSession_AsNotFound()
+    {
+        var proxy = BuildProxyService();
+        var (id, token) = await SeedSessionAsync(10, EkycVerificationStatuses.Initiated, DateTime.UtcNow.AddMinutes(-5));
+
+        await AssertProxyNotFound(() => proxy.ValidateSessionForForwardAsync(id, token));
+    }
+
+    [Fact]
+    public async Task ValidateForForward_RejectsWrongToken_AsNotFound()
+    {
+        var proxy = BuildProxyService();
+        var (id, _) = await SeedSessionAsync(10, EkycVerificationStatuses.Initiated, DateTime.UtcNow.AddMinutes(10));
+
+        await AssertProxyNotFound(
+            () => proxy.ValidateSessionForForwardAsync(id, EkycProxyToken.Generate()));
+    }
+
+    [Fact]
+    public async Task ValidateForForward_RejectsNullStoredHash_AsNotFound()
+    {
+        var proxy = BuildProxyService();
+        var (id, token) = await SeedSessionAsync(
+            10, EkycVerificationStatuses.Initiated, DateTime.UtcNow.AddMinutes(10), withProxyToken: false);
+
+        await AssertProxyNotFound(() => proxy.ValidateSessionForForwardAsync(id, token));
+    }
+
+    [Fact]
+    public async Task ValidateForForward_RejectsUnknownSession_AsNotFound()
+    {
+        var proxy = BuildProxyService();
+
+        await AssertProxyNotFound(
+            () => proxy.ValidateSessionForForwardAsync(424242, EkycProxyToken.Generate()));
+    }
+
+    [Fact]
+    public async Task ValidateForForward_RejectsEmptyToken_AsNotFound()
+    {
+        var proxy = BuildProxyService();
+        var (id, _) = await SeedSessionAsync(10, EkycVerificationStatuses.Initiated, DateTime.UtcNow.AddMinutes(10));
+
+        await AssertProxyNotFound(() => proxy.ValidateSessionForForwardAsync(id, string.Empty));
+    }
+
+    [Fact]
+    public void IsForwardableStatus_AllowsOnlyPreFinalizeStates()
+    {
+        Assert.True(EkycProxyService.IsForwardableStatus(EkycVerificationStatuses.Initiated));
+        Assert.True(EkycProxyService.IsForwardableStatus(EkycVerificationStatuses.DocumentFrontDone));
+        Assert.True(EkycProxyService.IsForwardableStatus(EkycVerificationStatuses.DocumentBackDone));
+        Assert.True(EkycProxyService.IsForwardableStatus(EkycVerificationStatuses.FaceDone));
+        Assert.False(EkycProxyService.IsForwardableStatus(EkycVerificationStatuses.Finalized));
+        Assert.False(EkycProxyService.IsForwardableStatus(EkycVerificationStatuses.Verified));
+        Assert.False(EkycProxyService.IsForwardableStatus(EkycVerificationStatuses.Rejected));
+        Assert.False(EkycProxyService.IsForwardableStatus(EkycVerificationStatuses.Expired));
+        Assert.False(EkycProxyService.IsForwardableStatus(EkycVerificationStatuses.Consumed));
     }
 
     // ---------------------------------------------------------------

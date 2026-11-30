@@ -161,7 +161,7 @@ public sealed class EkycProxyEndpointTests : IClassFixture<EkycTestWebAppFactory
     // ------------------------------------------------------------------
 
     [Fact]
-    public async Task Proxy_Forward_InjectsCredentials_NoOrigin_LogsMetadata()
+    public async Task Proxy_Forward_InjectsCredentials_NoOrigin_LogsMetadata_IgnoresGarbageAuthorization()
     {
         var token = await CreatePatientTokenAsync();
         var (sessionId, proxyBase) = await CreateSessionAsync(token);
@@ -173,12 +173,15 @@ public sealed class EkycProxyEndpointTests : IClassFixture<EkycTestWebAppFactory
         {
             Content = new StringContent(payload, Encoding.UTF8, "application/json"),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        // Root-cause reproduction: the VNPT SDK owns the Authorization header and sends a
+        // placeholder that is NOT a MedFlow JWT. It must neither cause a 401 nor reach upstream.
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "sdk-placeholder-not-a-jwt");
         // Even if the client sends an Origin header, upstream must never see it.
         request.Headers.Add("Origin", "https://evil.example.com");
 
         var response = await _client.SendAsync(request);
 
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var seen = Assert.Single(_factory.VnptHandler.Seen, s => s.Path == "/ai/v1/web/card/liveness-credcheck");
         Assert.Equal("Bearer integration-access-token", seen.Authorization);
         Assert.Equal("integration-token-id", seen.TokenId);
@@ -193,22 +196,146 @@ public sealed class EkycProxyEndpointTests : IClassFixture<EkycTestWebAppFactory
     }
 
     [Fact]
-    public async Task Proxy_RejectsForeignSession()
+    public async Task Proxy_ValidCapabilityToken_WorksWithoutAnyJwt()
     {
         var token = await CreatePatientTokenAsync();
         var (_, proxyBase) = await CreateSessionAsync(token);
 
-        // A second user must not even learn the session exists.
-        var otherToken = await CreatePatientTokenAsync();
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"{proxyBase}/ai/v1/web/card/liveness")
+        // No Authorization header at all — the path capability token is the only credential.
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{proxyBase}/ai/v1/web/card/liveness-nojwt")
         {
             Content = new StringContent("{}", Encoding.UTF8, "application/json"),
         };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", otherToken);
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Single(_factory.VnptHandler.Seen, s => s.Path == "/ai/v1/web/card/liveness-nojwt");
+    }
+
+    [Fact]
+    public async Task Proxy_WrongCapabilityToken_Returns404_AndNeverForwards()
+    {
+        var token = await CreatePatientTokenAsync();
+        var (_, proxyBase) = await CreateSessionAsync(token);
+        var sessionIdPart = proxyBase[..proxyBase.LastIndexOf('/')];
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post, $"{sessionIdPart}/wrong-capability-token/ai/v1/web/card/liveness-badtoken")
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        };
+
+        var response = await _client.SendAsync(request);
+
+        // Same 404 as an unknown session — no existence/reason oracle.
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.DoesNotContain(_factory.VnptHandler.Seen, s => s.Path == "/ai/v1/web/card/liveness-badtoken");
+    }
+
+    [Fact]
+    public async Task Proxy_ExpiredSession_Returns404()
+    {
+        var token = await CreatePatientTokenAsync();
+        var (sessionId, proxyBase) = await CreateSessionAsync(token);
+
+        var session = await Db.EkycVerificationSessions.FirstAsync(s => s.Id == sessionId);
+        // Timestamps are timestamp-without-time-zone: Npgsql rejects Kind=Utc writes.
+        session.ExpiresAt = DateTime.SpecifyKind(DateTime.UtcNow.AddMinutes(-1), DateTimeKind.Unspecified);
+        await Db.SaveChangesAsync();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{proxyBase}/ai/v1/web/card/liveness-expired")
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        };
 
         var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.DoesNotContain(_factory.VnptHandler.Seen, s => s.Path == "/ai/v1/web/card/liveness-expired");
+    }
+
+    [Theory]
+    [InlineData(EkycVerificationStatuses.Finalized)]
+    [InlineData(EkycVerificationStatuses.Consumed)]
+    [InlineData(EkycVerificationStatuses.Expired)]
+    public async Task Proxy_FinalizedOrTerminalSession_Returns404(string status)
+    {
+        var token = await CreatePatientTokenAsync();
+        var (sessionId, proxyBase) = await CreateSessionAsync(token);
+
+        var session = await Db.EkycVerificationSessions.FirstAsync(s => s.Id == sessionId);
+        session.Status = status;
+        await Db.SaveChangesAsync();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{proxyBase}/ai/v1/web/card/liveness-terminal")
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        };
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.DoesNotContain(_factory.VnptHandler.Seen, s => s.Path == "/ai/v1/web/card/liveness-terminal");
+    }
+
+    [Fact]
+    public async Task Proxy_NullTokenHash_LegacySession_Returns404()
+    {
+        var token = await CreatePatientTokenAsync();
+        var (sessionId, proxyBase) = await CreateSessionAsync(token);
+
+        var session = await Db.EkycVerificationSessions.FirstAsync(s => s.Id == sessionId);
+        session.ProxyTokenHash = null;
+        await Db.SaveChangesAsync();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{proxyBase}/ai/v1/web/card/liveness-legacy")
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        };
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.DoesNotContain(_factory.VnptHandler.Seen, s => s.Path == "/ai/v1/web/card/liveness-legacy");
+    }
+
+    [Fact]
+    public async Task SessionCreate_StoresHashOnly_NeverLogsPlaintextToken()
+    {
+        var token = await CreatePatientTokenAsync();
+        var (sessionId, proxyBase) = await CreateSessionAsync(token);
+        var capabilityToken = proxyBase[(proxyBase.LastIndexOf('/') + 1)..];
+
+        Assert.Equal(43, capabilityToken.Length);
+
+        var session = await Db.EkycVerificationSessions.AsNoTracking()
+            .FirstAsync(s => s.Id == sessionId);
+        Assert.NotNull(session.ProxyTokenHash);
+        Assert.Equal(64, session.ProxyTokenHash!.Length);
+        Assert.NotEqual(capabilityToken, session.ProxyTokenHash);
+
+        // Make one proxied call, then prove the capability token leaked into no persisted column.
+        using (var request = new HttpRequestMessage(HttpMethod.Post, $"{proxyBase}/ai/v1/web/card/liveness-tokencheck")
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+        })
+        {
+            var response = await _client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        var logs = await Db.EkycProxyCallLogs.AsNoTracking()
+            .Where(l => l.SessionId == sessionId)
+            .ToListAsync();
+        Assert.NotEmpty(logs);
+        foreach (var log in logs)
+        {
+            Assert.False(log.EndpointPath.Contains(capabilityToken, StringComparison.Ordinal));
+            Assert.False(log.RequestObjectHashes?.Contains(capabilityToken, StringComparison.Ordinal) == true);
+            Assert.False(log.ResponseObjectHash?.Contains(capabilityToken, StringComparison.Ordinal) == true);
+            Assert.False(log.ParseWarning?.Contains(capabilityToken, StringComparison.Ordinal) == true);
+        }
     }
 
     [Fact]

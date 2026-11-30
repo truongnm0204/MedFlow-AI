@@ -12,13 +12,13 @@ public sealed record EkycProxyForwardResult(
 public interface IEkycProxyService
 {
     /// <summary>
-    /// Validates session ownership/state then forwards the request verbatim to VNPT
+    /// Validates the session capability token/state then forwards the request verbatim to VNPT
     /// (strip Origin, inject credentials, never persist payloads). Logs per-call metadata
     /// and maintains step-binding validation state (fail-closed).
     /// </summary>
     Task<EkycProxyForwardResult> ForwardAsync(
-        long actorUserId,
         long sessionId,
+        string proxyToken,
         string endpointPath,
         string httpMethod,
         string? contentType,
@@ -26,12 +26,14 @@ public interface IEkycProxyService
         CancellationToken ct = default);
 
     /// <summary>
-    /// Validates that the session exists, belongs to <paramref name="actorUserId"/>, and is in a
-    /// forwardable state (not terminal, not expired). Throws NotFound/Forbidden/Conflict otherwise.
-    /// Shared by the proxy endpoint and any future step endpoints.
+    /// Validates the path-scoped capability token against the session's stored SHA-256 digest and
+    /// that the session is in a forwardable state (active status, within TTL). Ownership comes from
+    /// the session itself — the endpoint is anonymous (no JWT). Every failure is a single
+    /// <see cref="MedFlow.Domain.Exceptions.NotFoundException"/> so callers cannot use the response
+    /// to probe session existence or the failure reason (ADR 0067).
     /// </summary>
     Task<EkycVerificationSession> ValidateSessionForForwardAsync(
-        long actorUserId,
         long sessionId,
+        string proxyToken,
         CancellationToken ct = default);
 }

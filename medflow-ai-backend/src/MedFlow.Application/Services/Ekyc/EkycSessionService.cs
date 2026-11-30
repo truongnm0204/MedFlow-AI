@@ -116,6 +116,7 @@ public sealed class EkycSessionService : IEkycSessionService
             .FirstOrDefaultAsync(p => p.UserId == actorUserId, ct);
 
         var expiresAt = nowUtc.AddMinutes(_options.SessionTtlMinutes);
+        var proxyToken = EkycProxyToken.Generate();
 
         var session = new EkycVerificationSession
         {
@@ -134,6 +135,7 @@ public sealed class EkycSessionService : IEkycSessionService
             ExpiresAt = expiresAt,
             AttemptCount = 0,
             BindingState = EkycBindingStates.Pending,
+            ProxyTokenHash = EkycProxyToken.ComputeHash(proxyToken),
             CreatedAt = nowUtc,
             UpdatedAt = nowUtc,
         };
@@ -163,7 +165,8 @@ public sealed class EkycSessionService : IEkycSessionService
 
         return new CreateEkycSessionResponse(
             SessionId: session.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ProxyBasePath: $"/api/v1/ekyc/proxy/{session.Id}",
+            // Plaintext capability token appears in this response ONLY (ADR 0067); storage is hash-only.
+            ProxyBasePath: $"/api/v1/ekyc/proxy/{session.Id}/{proxyToken}",
             Status: session.Status,
             ExpiresAt: session.ExpiresAt);
     }
@@ -248,6 +251,7 @@ public sealed class EkycSessionService : IEkycSessionService
         var nowUtc = HospitalClock.GetUtcNowUnspecified(_timeProvider);
         var auditOccurredAt = _timeProvider.GetUtcNow().UtcDateTime;
         var expiresAt = nowUtc.AddMinutes(_options.SessionTtlMinutes);
+        var proxyToken = EkycProxyToken.Generate();
 
         var session = new EkycVerificationSession
         {
@@ -267,6 +271,7 @@ public sealed class EkycSessionService : IEkycSessionService
             ExpiresAt = expiresAt,
             AttemptCount = 0,
             BindingState = EkycBindingStates.Pending,
+            ProxyTokenHash = EkycProxyToken.ComputeHash(proxyToken),
             CreatedAt = nowUtc,
             UpdatedAt = nowUtc,
         };
@@ -314,7 +319,8 @@ public sealed class EkycSessionService : IEkycSessionService
 
         return new CreateEkycSessionResponse(
             SessionId: session.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ProxyBasePath: $"/api/v1/ekyc/proxy/{session.Id}",
+            // Plaintext capability token appears in this response ONLY (ADR 0067); storage is hash-only.
+            ProxyBasePath: $"/api/v1/ekyc/proxy/{session.Id}/{proxyToken}",
             Status: session.Status,
             ExpiresAt: session.ExpiresAt);
     }

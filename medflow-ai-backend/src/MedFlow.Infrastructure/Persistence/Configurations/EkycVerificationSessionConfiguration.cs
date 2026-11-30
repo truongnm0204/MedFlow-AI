@@ -80,6 +80,7 @@ public class EkycVerificationSessionConfiguration : IEntityTypeConfiguration<Eky
 
         builder.Property(x => x.BindingState).HasColumnName("binding_state").HasMaxLength(32).IsRequired();
         builder.Property(x => x.CompareReferenceHash).HasColumnName("compare_reference_hash").HasMaxLength(256);
+        builder.Property(x => x.ProxyTokenHash).HasColumnName("proxy_token_hash").HasMaxLength(64);
 
         builder.Property(x => x.CreatedAt)
             .HasColumnName("created_at")
