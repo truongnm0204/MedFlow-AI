@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { getNow } from '@/shared/lib/server-clock';
+
 export function parseDateInput(str: string): { date: Date | null; error?: string } {
   if (!str || !str.trim()) {
     return { date: null, error: 'Vui lòng nhập ngày sinh' };
@@ -40,7 +42,7 @@ export function parseDateInput(str: string): { date: Date | null; error?: string
     };
   }
 
-  const now = new Date();
+  const now = getNow();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
   if (d > today) {
     return { date: null, error: 'Ngày sinh không được lớn hơn ngày hiện tại' };

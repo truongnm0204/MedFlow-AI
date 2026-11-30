@@ -172,7 +172,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                 ct: ct)
             : null;
         var activeTicketDto = activeQueue is not null
-            ? VisitQueueEnrollmentService.MapTicketDto(activeQueue, servicePointsById, roomsById, isIdempotentReplay: false)
+            ? VisitQueueEnrollmentService.MapTicketDto(activeQueue, servicePointsById, roomsById, isIdempotentReplay: false, timeProvider: _timeProvider)
             : null;
 
         var candidates = await BuildDoctorCandidatesAsync(
@@ -590,7 +590,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                             ExaminationRoomName: replayRoom?.Name,
                             CoordinationPurpose: purpose,
                             Ticket: VisitQueueEnrollmentService.MapTicketDto(
-                                existingByKey, servicePointsById, roomsById, isIdempotentReplay: true));
+                                existingByKey, servicePointsById, roomsById, isIdempotentReplay: true, timeProvider: _timeProvider));
                     }
                 }
 
@@ -900,7 +900,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                     ExaminationRoomCode: room?.RoomCode,
                     ExaminationRoomName: room?.Name,
                     CoordinationPurpose: purpose,
-                    Ticket: VisitQueueEnrollmentService.MapTicketDto(ticket, servicePointsById, roomsById, isIdempotentReplay: isReplay));
+                    Ticket: VisitQueueEnrollmentService.MapTicketDto(ticket, servicePointsById, roomsById, isIdempotentReplay: isReplay, timeProvider: _timeProvider));
             }
             catch (DbUpdateException ex) when (PostgresConcurrencyException.IsUniqueViolation(ex))
             {
@@ -967,7 +967,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                             ExaminationRoomName: racedRoom?.Name,
                             CoordinationPurpose: purpose,
                             Ticket: VisitQueueEnrollmentService.MapTicketDto(
-                                racedByKey, replaySps, replayRooms, isIdempotentReplay: true));
+                                racedByKey, replaySps, replayRooms, isIdempotentReplay: true, timeProvider: _timeProvider));
                     }
                 }
 
@@ -1697,10 +1697,10 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
         return hospitalIds.First();
     }
 
-    private static string FormatVisitCode(Visit visit, DateOnly? fallbackDate = null)
+    private string FormatVisitCode(Visit visit, DateOnly? fallbackDate = null)
         => !string.IsNullOrWhiteSpace(visit.VisitCode)
             ? visit.VisitCode.Trim()
-            : $"VIS-{(fallbackDate ?? DateOnly.FromDateTime(DateTime.UtcNow)):yyyyMM}-{visit.Id:D4}";
+            : $"VIS-{(fallbackDate ?? HospitalClock.GetToday(_timeProvider)):yyyyMM}-{visit.Id:D4}";
 
     private static string FormatDoctorDisplayName(Doctor doctor)
     {

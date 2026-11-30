@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { registerAdminDraftCleanup } from '@/shared/lib/admin-draft-storage';
+import { getNow } from '@/shared/lib/server-clock';
 
 import {
   batchCloseAdminExaminationSlotsApi,
@@ -138,7 +139,7 @@ export const useExaminationSlotStore = create<ExaminationSlotStore>((set) => ({
     })),
   closeSlot: async (id, payload) => {
     const res = await closeAdminExaminationSlotApi(id, payload);
-    const now = new Date().toISOString();
+    const now = getNow().toISOString();
     set((state) => ({
       slots: state.slots.map((item) => {
         if (item.id === id || item.code === id) {
@@ -181,7 +182,7 @@ export const useExaminationSlotStore = create<ExaminationSlotStore>((set) => ({
 
   batchCloseSlots: async (ids, payload) => {
     const res = await batchCloseAdminExaminationSlotsApi(ids, payload);
-    const now = new Date().toISOString();
+    const now = getNow().toISOString();
     set((state) => ({
       slots: state.slots.map((item) => {
         if (ids.includes(item.id) || ids.includes(item.code)) {

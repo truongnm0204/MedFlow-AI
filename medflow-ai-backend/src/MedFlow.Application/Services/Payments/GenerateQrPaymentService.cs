@@ -377,7 +377,7 @@ public sealed class GenerateQrPaymentService : IGenerateQrPaymentService
                         }
 
                         var reusedEnrollmentDto = existingPendingIntent is not null
-                            ? await PaymentEnrollmentIntentProcessor.BuildIntentDtoAsync(_db, existingPendingIntent, ct)
+                            ? await PaymentEnrollmentIntentProcessor.BuildIntentDtoAsync(_db, existingPendingIntent, _timeProvider, ct)
                             : null;
 
                         if (string.IsNullOrWhiteSpace(exactSamePending.PaymentCode))
@@ -507,7 +507,7 @@ public sealed class GenerateQrPaymentService : IGenerateQrPaymentService
                     };
                     PaymentAllocationLookup.TryAddIntent(_db, createdIntent);
                     await _db.SaveChangesAsync(ct);
-                    createdEnrollmentDto = await PaymentEnrollmentIntentProcessor.BuildIntentDtoAsync(_db, createdIntent, ct);
+                    createdEnrollmentDto = await PaymentEnrollmentIntentProcessor.BuildIntentDtoAsync(_db, createdIntent, _timeProvider, ct);
                 }
 
                 AddAudit(
@@ -811,7 +811,7 @@ public sealed class GenerateQrPaymentService : IGenerateQrPaymentService
             : QrPaymentIssueKind.Reused;
 
         var replayEnrollmentDto = existingIntent is not null
-            ? await PaymentEnrollmentIntentProcessor.BuildIntentDtoAsync(_db, existingIntent, ct)
+            ? await PaymentEnrollmentIntentProcessor.BuildIntentDtoAsync(_db, existingIntent, _timeProvider, ct)
             : null;
 
         return ToDto(

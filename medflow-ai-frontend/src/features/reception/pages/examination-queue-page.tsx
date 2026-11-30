@@ -17,6 +17,7 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { hasPermission } from '@/features/auth/utils/rbac';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
+import { getNow } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -986,7 +987,7 @@ export function ExaminationQueuePage() {
             target={updatingQueueTarget}
             onClose={() => setUpdatingQueueTarget(null)}
             onUpdated={(result) => {
-              const nowTime = new Date().toLocaleTimeString('vi-VN', {
+              const nowTime = getNow().toLocaleTimeString('vi-VN', {
                 hour: '2-digit',
                 minute: '2-digit',
                 hour12: false,

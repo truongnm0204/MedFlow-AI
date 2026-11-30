@@ -1,11 +1,13 @@
 import { z } from 'zod';
 
+import { getNow } from '@/shared/lib/server-clock';
+
 const PHONE_REGEX = /^0[35789]\d{8}$/;
 
 const optionalText = z.string().trim();
 
 function todayIso(): string {
-  const d = new Date();
+  const d = getNow();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

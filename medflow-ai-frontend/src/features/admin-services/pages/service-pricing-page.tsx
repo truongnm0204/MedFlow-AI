@@ -15,6 +15,7 @@ import { Link } from 'react-router-dom';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { hasAnyRole } from '@/features/auth/utils/rbac';
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
+import { getNow } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
@@ -154,7 +155,7 @@ export function ServicePricingPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `medflow_bang_gia_dich_vu_${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `medflow_bang_gia_dich_vu_${getNow().toISOString().split('T')[0]}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

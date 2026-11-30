@@ -8,6 +8,7 @@ import { useCheckInMutation } from '@/features/reception/hooks/use-reception-api
 import type { ScheduledCheckInAppointment } from '@/features/reception/types/checkin.types';
 import { useArriveReturnSchedule } from '@/features/return-schedule/hooks/use-return-schedules';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getNowMs } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -89,7 +90,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
   );
   const [detailLoading, setDetailLoading] = useState(false);
   const [checkedIn, setCheckedIn] = useState(false);
-  const [now] = useState(() => Date.now());
+  const [now] = useState(() => getNowMs());
 
   const target = result.target;
   const state = result.state;

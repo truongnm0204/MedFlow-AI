@@ -1,8 +1,10 @@
 using System.Net;
 using System.Text.Json;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Entities;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MedFlow.Application.Services.Auth;
 
@@ -15,7 +17,7 @@ public class AuditLogger : IAuditLogger
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
 
-    public AuditLogger(IApplicationDbContext db, TimeProvider? timeProvider = null)
+    public AuditLogger(IApplicationDbContext db, [FromKeyedServices(TimeProviderKeys.System)] TimeProvider? timeProvider = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;

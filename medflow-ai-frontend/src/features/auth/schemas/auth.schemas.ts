@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { getNow } from '@/shared/lib/server-clock';
+
 export const loginSchema = z.object({
   email: z.string().min(1, 'Vui lòng nhập email').email('Email không hợp lệ'),
   password: z.string().min(1, 'Vui lòng nhập mật khẩu'),
@@ -20,7 +22,7 @@ export const registerSchema = z
     dateOfBirth: z
       .string()
       .min(1, 'Vui lòng chọn ngày sinh')
-      .refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v) < new Date(), {
+      .refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v) < getNow(), {
         message: 'Ngày sinh không hợp lệ',
       }),
     gender: z.enum(['MALE', 'FEMALE', 'OTHER']),

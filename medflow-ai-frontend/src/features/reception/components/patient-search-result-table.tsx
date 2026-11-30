@@ -1,5 +1,6 @@
 import { Calendar, Clock, Eye, Phone, UserCheck } from 'lucide-react';
 
+import { getNow } from '@/shared/lib/server-clock';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
@@ -24,13 +25,13 @@ const APPOINTMENT_STATUS_CONFIG = {
   IN_CONSULTATION: { label: 'Đang khám', tone: 'amber' as const },
 };
 
-const CURRENT_YEAR = new Date().getFullYear();
-
 export function PatientSearchResultTable({
   patients,
   onSelectPatient,
   onCheckInPatient,
 }: PatientSearchResultTableProps) {
+  const currentYear = getNow().getFullYear();
+
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
       <div className="overflow-x-auto">
@@ -60,7 +61,7 @@ export function PatientSearchResultTable({
           <tbody className="divide-y divide-slate-100">
             {patients.map((patient) => {
               const birthYear = new Date(patient.dateOfBirth).getFullYear();
-              const age = CURRENT_YEAR - birthYear;
+              const age = currentYear - birthYear;
               const hasAppt = !!patient.todayAppointment;
               const apptStatus = hasAppt ? patient.todayAppointment!.status : null;
               const statusCfg = apptStatus ? APPOINTMENT_STATUS_CONFIG[apptStatus] : null;

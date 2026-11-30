@@ -5,6 +5,7 @@ import { useForm, useWatch } from 'react-hook-form';
 
 import { FormField, formControlClass } from '@/shared/components/form/form-primitives';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getNow } from '@/shared/lib/server-clock';
 import { Button } from '@/shared/ui/button';
 
 import { useUpdateMedicinePriceMutation } from '../hooks/use-medicine-prices';
@@ -14,7 +15,7 @@ import {
 } from '../schemas/medicine-price.schema';
 import { useMedicinePriceStore } from '../store/medicine-price.store';
 
-export function getHospitalLocalDateIso(now: Date = new Date()): string {
+export function getHospitalLocalDateIso(now: Date = getNow()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh',
     year: 'numeric',

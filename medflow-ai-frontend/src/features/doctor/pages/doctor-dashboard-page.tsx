@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getNow } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -55,7 +56,7 @@ export function DoctorDashboardPage() {
   const queryClient = useQueryClient();
   const callNextMutation = useCallNextDoctorPatient();
 
-  const [todayLabel] = useState(() => new Date().toLocaleDateString('vi-VN'));
+  const [todayLabel] = useState(() => getNow().toLocaleDateString('vi-VN'));
   const [activeNav, setActiveNav] = useState('dashboard');
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('ALL');
   const [searchTerm, setSearchTerm] = useState('');

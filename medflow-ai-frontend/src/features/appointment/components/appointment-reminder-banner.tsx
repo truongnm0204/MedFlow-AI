@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight, Clock, MapPin, Stethoscope } from 'lucide-react';
 import { useState } from 'react';
 
+import { getNow } from '@/shared/lib/server-clock';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
@@ -20,7 +21,7 @@ function formatScheduledDatePhrase(scheduledDate: string): string {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(new Date());
+  }).format(getNow());
 
   if (trimmed === nowVnIso) {
     return 'hôm nay';

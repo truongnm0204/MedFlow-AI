@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { getNowMs } from '@/shared/lib/server-clock';
+
 export interface ReservationCountdown {
   /** True khi đơn có mốc giữ thuốc hợp lệ. */
   hasReservation: boolean;
@@ -33,11 +35,11 @@ export function useReservationCountdown(
   expiresAtIso: string | null | undefined,
 ): ReservationCountdown {
   const expiresAtMs = useMemo(() => parseExpiresAt(expiresAtIso), [expiresAtIso]);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => getNowMs());
 
   useEffect(() => {
     if (expiresAtMs === null) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => setNow(getNowMs()), 1000);
     return () => window.clearInterval(timer);
   }, [expiresAtMs]);
 

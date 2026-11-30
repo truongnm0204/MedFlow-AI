@@ -710,7 +710,7 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
         }
     }
 
-    private static CollectCashPaymentResponseDto BuildResponseDto(
+    private CollectCashPaymentResponseDto BuildResponseDto(
         Visit visit,
         Payment payment,
         Staff collectorStaff,
@@ -776,7 +776,7 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
             payment.CollectedByStaffId ?? collectorStaff.Id,
             collectorStaff.FullName,
             payment.IdempotencyKey ?? "",
-            payment.PaidAt ?? payment.CreatedAt ?? DateTime.UtcNow,
+            payment.PaidAt ?? payment.CreatedAt ?? _timeProvider.GetUtcNow().UtcDateTime,
             isIdempotentReplay,
             dtoAllocations);
     }

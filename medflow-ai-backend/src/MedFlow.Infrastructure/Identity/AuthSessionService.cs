@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -7,6 +8,7 @@ using MedFlow.Domain.Enums;
 using MedFlow.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace MedFlow.Infrastructure.Identity;
 
@@ -19,7 +21,7 @@ public class AuthSessionService : IAuthSessionService
     public AuthSessionService(
         MedFlowDbContext db,
         IConfiguration configuration,
-        TimeProvider? timeProvider = null)
+        [FromKeyedServices(TimeProviderKeys.System)] TimeProvider? timeProvider = null)
     {
         _db = db;
         _configuration = configuration;

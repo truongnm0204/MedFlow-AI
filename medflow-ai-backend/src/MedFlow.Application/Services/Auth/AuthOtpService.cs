@@ -10,6 +10,7 @@ using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -40,7 +41,7 @@ public class AuthOtpService
         ILogger<AuthOtpService> logger,
         IAuditLogger audit,
         IOptions<AuthSecurityOptions>? authOptions = null,
-        TimeProvider? timeProvider = null,
+        [FromKeyedServices(TimeProviderKeys.System)] TimeProvider? timeProvider = null,
         IJwtTokenService? jwtTokenService = null,
         IOptions<EkycOptions>? ekycOptions = null)
     {
