@@ -5,22 +5,69 @@ using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Entities;
+using MedFlow.Infrastructure.Persistence;
 using MedFlow.IntegrationTests.Auth;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace MedFlow.IntegrationTests.Visits;
 
-public sealed class ReturnToDoctorQueueEndpointTests : AuthTestBase
+public sealed class ReturnToDoctorQueueEndpointTests : IClassFixture<TestWebAppFactory>, IDisposable
 {
+    // Fixed working-hours clock so the suite never depends on the wall-clock time of the run.
+    // Doctor 1's last seeded slot of the day ends 16:30 VN; against the real clock the explicit
+    // doctor pick is rejected after that with 409 [DOCTOR_CAPACITY_CHANGED] (shift exhausted),
+    // which made this test fail only when CI ran late in the day.
+    private static readonly DateTime FixedVietnamNow = new(2026, 11, 17, 9, 0, 0, DateTimeKind.Unspecified);
+
+    private readonly FixedVietnamClock _clock = new(FixedVietnamNow);
+    private readonly WebApplicationFactory<Program> _app;
+    private readonly HttpClient Client;
+    private readonly IServiceScope _scope;
+
     public ReturnToDoctorQueueEndpointTests(TestWebAppFactory factory)
-        : base(factory)
     {
+        _app = factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(_clock);
+                // Tokens are minted against the virtual clock, so validate lifetimes against it
+                // instead of the real system clock (same pattern as StageE1...PostgresTests).
+                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+                {
+                    options.TokenValidationParameters.LifetimeValidator = (notBefore, expires, _, _) =>
+                    {
+                        var nowUtc = _clock.GetUtcNow().UtcDateTime;
+                        var afterStart = !notBefore.HasValue || nowUtc >= notBefore.Value;
+                        var beforeExpiry = !expires.HasValue || nowUtc < expires.Value;
+                        return afterStart && beforeExpiry;
+                    };
+                });
+            });
+        });
+        Client = _app.CreateClient();
+        _scope = _app.Services.CreateScope();
+    }
+
+    private MedFlowDbContext Db => _scope.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+
+    public void Dispose()
+    {
+        Client.Dispose();
+        _scope.Dispose();
+        _app.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     private string GenerateToken(long userId, string email, params string[] roles)
     {
-        using var scope = Factory.Services.CreateScope();
+        using var scope = _app.Services.CreateScope();
         var jwtService = scope.ServiceProvider.GetRequiredService<IJwtTokenService>();
         var user = new User { Id = userId, Email = email };
         return jwtService.GenerateAccessToken(user, roles).AccessToken;
@@ -93,16 +140,8 @@ public sealed class ReturnToDoctorQueueEndpointTests : AuthTestBase
             return;
         }
 
-        var nowLocal = DateTime.UtcNow.AddHours(7);
-        var todayLocal = DateOnly.FromDateTime(nowLocal);
-        var baseTime = new DateTime(
-            nowLocal.Year,
-            nowLocal.Month,
-            nowLocal.Day,
-            nowLocal.Hour,
-            nowLocal.Minute,
-            nowLocal.Second,
-            DateTimeKind.Unspecified);
+        var baseTime = FixedVietnamNow;
+        var todayLocal = DateOnly.FromDateTime(baseTime);
 
         var roomCode = $"RTD-{Guid.NewGuid():N}"[..10].ToUpperInvariant();
         var visitCodeReturn = $"VIS-RTD1-{Guid.NewGuid():N}"[..20].ToUpperInvariant();
@@ -388,5 +427,18 @@ public sealed class ReturnToDoctorQueueEndpointTests : AuthTestBase
                 await Db.HospitalRooms.Where(r => r.Id == roomIdToDelete).ExecuteDeleteAsync();
             }
         }
+    }
+
+    private sealed class FixedVietnamClock : TimeProvider
+    {
+        private readonly DateTimeOffset _utcNow;
+
+        public FixedVietnamClock(DateTime vietnamLocalTime)
+        {
+            var unspecified = DateTime.SpecifyKind(vietnamLocalTime, DateTimeKind.Unspecified);
+            _utcNow = new DateTimeOffset(unspecified, TimeSpan.FromHours(7)).ToUniversalTime();
+        }
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
     }
 }
