@@ -103,7 +103,9 @@ export function DependentMemberCard({
               Ngày sinh & Giới tính:
             </span>
             <span className="font-medium text-slate-900">
-              {member.birthDate} ({member.age} tuổi) • {member.gender}
+              {member.birthDate != null
+                ? `${member.birthDate} (${member.age} tuổi) • ${member.gender}`
+                : 'Chờ xác minh'}
             </span>
           </div>
 

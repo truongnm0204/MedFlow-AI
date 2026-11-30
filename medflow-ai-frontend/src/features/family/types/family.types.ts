@@ -32,9 +32,10 @@ export interface FamilyMember {
   subStatus: string;
   isPrimaryAccount: boolean;
   avatarUrl?: string | null;
-  birthDate: string;
-  age: number;
-  gender: 'Nam' | 'Nữ';
+  /** Null khi hồ sơ bị redact anti-enumeration (link PENDING khớp patient có sẵn). */
+  birthDate: string | null;
+  age: number | null;
+  gender: 'Nam' | 'Nữ' | 'Khác' | null;
   nationality?: string;
   identificationNo?: string;
   identityIssueDate?: string;
