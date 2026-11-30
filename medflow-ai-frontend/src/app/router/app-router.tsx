@@ -548,6 +548,13 @@ const ReceptionDashboardPage = withRouteSuspense(
     })),
   ),
 );
+const ScanEntryPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/scan/pages/scan-entry-page').then((m) => ({
+      default: m.ScanEntryPage,
+    })),
+  ),
+);
 const PatientIdentityClaimPage = withRouteSuspense(
   lazy(() =>
     import('@/features/identity-claim/pages/patient-identity-claim-page').then((m) => ({
@@ -769,6 +776,15 @@ function AppRoutes() {
       {/* Tài khoản đăng ký đang PENDING chỉ có registration-scope token, chưa có phiên đầy đủ
           → route này KHÔNG đặt sau RequireAuth/GuestOnly. API vẫn được bảo vệ phía server. */}
       <Route path="/register/verify-identity" element={<EkycVerificationPage />} />
+      {/* QR-1: mã in trên phiếu (https://<domain>/s/<CODE>). Chưa login → /login?returnUrl=/s/<CODE>. */}
+      <Route
+        path="/s/:code"
+        element={
+          <RequireAuth>
+            <ScanEntryPage />
+          </RequireAuth>
+        }
+      />
       <Route
         path="/reception"
         element={
