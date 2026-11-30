@@ -1,21 +1,15 @@
 import { apiClient } from '@/shared/lib/axios';
 
-import type {
-  ScanResolveResponse,
-  ScanResolveState,
-  ScanResolveTarget,
-  ScanTargetType,
-} from '../types/scan.types';
+import type { ScanResolveResponse, ScanResolveTarget } from '../types/scan.types';
+import {
+  normalizeState,
+  normalizeTargetType,
+  toActions,
+  toNullableText,
+  toText,
+} from './scan-normalizers';
 
 // Tầng API quét mã phiếu (QR). Base canonical: `/scan` (apiClient đã gắn sẵn /api/v1).
-
-function toText(value: unknown, fallback = ''): string {
-  return typeof value === 'string' ? value : fallback;
-}
-
-function toNullableText(value: unknown): string | null {
-  return typeof value === 'string' && value.length > 0 ? value : null;
-}
 
 /** DTO số (long?) có thể serialize thành number hoặc chuỗi số tuỳ pipeline. */
 function toNullableNumber(value: unknown): number | null {
@@ -25,35 +19,6 @@ function toNullableNumber(value: unknown): number | null {
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
-}
-
-function normalizeState(value: unknown): ScanResolveState {
-  const raw = toText(value).trim().toUpperCase();
-  if (raw === 'ACTIVE' || raw === 'PROCESSED' || raw === 'EXPIRED' || raw === 'REVOKED') {
-    return raw;
-  }
-  return 'UNKNOWN';
-}
-
-function normalizeTargetType(value: unknown): ScanTargetType {
-  const raw = toText(value).trim().toUpperCase();
-  if (
-    raw === 'RETURN_SCHEDULE' ||
-    raw === 'APPOINTMENT' ||
-    raw === 'VISIT' ||
-    raw === 'DIAGNOSTIC_ORDER'
-  ) {
-    return raw;
-  }
-  return 'UNKNOWN';
-}
-
-function toActions(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((item): item is string => typeof item === 'string')
-    .map((item) => item.trim().toUpperCase())
-    .filter((item) => item.length > 0);
 }
 
 function mapTarget(raw: unknown): ScanResolveTarget | null {
