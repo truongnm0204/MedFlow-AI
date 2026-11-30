@@ -43,7 +43,7 @@ describe('CreatePatientModal', () => {
     const { onSubmit } = setup();
     const user = userEvent.setup();
     await user.type(screen.getByLabelText('Họ và tên'), 'Nguyễn Văn A');
-    await user.type(screen.getByLabelText('Ngày sinh'), '1990-05-20');
+    await user.type(screen.getByLabelText('Ngày sinh'), '20/05/1990');
     await user.type(screen.getByLabelText('Số điện thoại'), '0912345678');
     await user.type(screen.getByLabelText('Địa chỉ thường trú'), '1 Lê Lợi, Hà Nội');
     await user.click(screen.getByRole('button', { name: 'Tạo hồ sơ bệnh nhân' }));

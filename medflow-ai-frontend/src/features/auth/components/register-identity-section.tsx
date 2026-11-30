@@ -1,8 +1,8 @@
-import { Calendar, IdCard, Info, Phone, User } from 'lucide-react';
+import { IdCard, Info, Phone, User } from 'lucide-react';
 import type { Control, FieldErrors, UseFormRegister } from 'react-hook-form';
 import { Controller } from 'react-hook-form';
 
-import { Input } from '@/shared/ui';
+import { DateOfBirthInput, Input } from '@/shared/ui';
 
 import { FormField } from './form-field';
 import type { RegisterFormValues } from '../schemas/auth.schemas';
@@ -46,14 +46,20 @@ export function RegisterIdentitySection({ register, control, errors }: Props) {
 
       <div className="grid grid-cols-12 gap-4">
         <div className="col-span-12 sm:col-span-7">
-          <Input
-            label="Ngày tháng năm sinh"
-            type="date"
-            required
-            autoComplete="bday"
-            leftIcon={<Calendar className="h-4 w-4" />}
-            error={errors.dateOfBirth?.message}
-            {...register('dateOfBirth')}
+          <Controller
+            name="dateOfBirth"
+            control={control}
+            render={({ field }) => (
+              <DateOfBirthInput
+                label="Ngày tháng năm sinh"
+                required
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                name={field.name}
+                error={errors.dateOfBirth?.message}
+              />
+            )}
           />
         </div>
 

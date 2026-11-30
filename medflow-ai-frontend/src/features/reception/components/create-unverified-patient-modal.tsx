@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Plus } from 'lucide-react';
 
-import { Badge, Button, Input } from '@/shared/ui';
+import { Badge, Button, DateOfBirthInput, Input } from '@/shared/ui';
 import { Modal } from '@/shared/ui/modal';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 
@@ -178,13 +178,12 @@ export function CreateUnverifiedPatientModal({
                     error={errors.fullName}
                     onChange={(event) => setField('fullName', event.target.value)}
                   />
-                  <Input
+                  <DateOfBirthInput
                     id="unverified-dateOfBirth"
                     label="Ngày sinh"
-                    type="date"
                     value={form.dateOfBirth}
                     error={errors.dateOfBirth}
-                    onChange={(event) => setField('dateOfBirth', event.target.value)}
+                    onChange={(iso) => setField('dateOfBirth', iso)}
                   />
                   <div className="flex flex-col gap-2">
                     <label
