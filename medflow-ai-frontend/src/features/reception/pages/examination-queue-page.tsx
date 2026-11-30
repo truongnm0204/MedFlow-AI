@@ -25,6 +25,7 @@ import { Spinner } from '@/shared/ui/spinner';
 import { Modal } from '@/shared/ui/modal';
 import { ClinicalRecoveryModal } from '@/features/clinical-recovery/components/clinical-recovery-modal';
 import { JourneySlipViewer } from '@/features/patient/components/journey-slip';
+import { ScanPanel } from '@/features/scan/components/scan-panel';
 
 import { ApplyClinicalPriorityModal } from '../components/apply-clinical-priority-modal';
 import { AdministrativeCheckoutModal } from '../components/administrative-checkout-modal';
@@ -639,6 +640,8 @@ export function ExaminationQueuePage() {
               </div>
             </div>
           </div>
+
+          <ScanPanel compact />
 
           <div className="flex items-center gap-3">
             {(canManageQueue || canCheckIn) && (

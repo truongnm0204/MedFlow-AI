@@ -38,4 +38,7 @@ export interface DiagnosticOrderAssignmentSlipDto {
   assignedDoctorDisplay: string;
   generatedAtUtc: string;
   orders: DiagnosticOrderAssignmentItemDto[];
+  /** QR thật (mã VS- của lượt khám); null với dữ liệu cũ. */
+  scanCode?: string | null;
+  scanUrl?: string | null;
 }

@@ -39,6 +39,8 @@ export function ConfirmationQueueCard({ appointment }: ConfirmationQueueCardProp
           appointmentCode={appointment.appointmentCode}
           size="lg"
           caption={`CHECK-IN: #${appointment.appointmentCode}`}
+          scanUrl={appointment.scanUrl}
+          scanCode={appointment.scanCode}
         />
       </div>
 

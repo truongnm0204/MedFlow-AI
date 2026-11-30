@@ -3,19 +3,43 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AppointmentListItem } from '@/features/appointment/types/appointment-list.types';
 import { apiClient } from '@/shared/lib/axios';
 
 import { ScanResultModal } from '../components/scan-result-modal';
-import type { ScanResolveResponse, ScanResolveState } from '../types/scan.types';
+import type { ScanResolveResponse, ScanResolveState, ScanResolveTarget } from '../types/scan.types';
 
 const CODE = 'RS-7K2MPQ9XTB';
 const SCHEDULE_CODE = 'VRS-202611-0001';
+
+const EMPTY_TARGET: ScanResolveTarget = {
+  patientCode: null,
+  patientName: null,
+  status: null,
+  statusLabel: null,
+  scheduleCode: null,
+  visitCode: null,
+  scheduledReturnAt: null,
+  expectedResultAt: null,
+  appointmentId: null,
+  appointmentCode: null,
+  scheduledAt: null,
+  scheduledTimeRange: null,
+  serviceName: null,
+  roomName: null,
+  presenceState: null,
+  assignedDoctorDisplay: null,
+  diagnosticOrderId: null,
+  orderCode: null,
+  servicePointName: null,
+  queueTicketNo: null,
+};
 
 function hoursFromNow(hours: number): string {
   return new Date(Date.now() + hours * 3_600_000).toISOString();
 }
 
-function buildResult(overrides?: Partial<ScanResolveResponse>): ScanResolveResponse {
+function buildReturnScheduleResult(overrides?: Partial<ScanResolveResponse>): ScanResolveResponse {
   return {
     type: 'RETURN_SCHEDULE',
     code: CODE,
@@ -23,6 +47,7 @@ function buildResult(overrides?: Partial<ScanResolveResponse>): ScanResolveRespo
     stateMessage: null,
     allowedActions: ['ARRIVE', 'VIEW'],
     target: {
+      ...EMPTY_TARGET,
       scheduleCode: SCHEDULE_CODE,
       visitCode: 'VIS-202611-1024',
       patientCode: 'BN-000077',
@@ -33,6 +58,116 @@ function buildResult(overrides?: Partial<ScanResolveResponse>): ScanResolveRespo
       expectedResultAt: hoursFromNow(26),
     },
     ...overrides,
+  };
+}
+
+function buildAppointmentResult(overrides?: Partial<ScanResolveResponse>): ScanResolveResponse {
+  return {
+    type: 'APPOINTMENT',
+    code: 'AP-QK4MNP8XZ2',
+    state: 'ACTIVE',
+    stateMessage: null,
+    allowedActions: ['CHECKIN', 'VIEW'],
+    target: {
+      ...EMPTY_TARGET,
+      patientCode: 'BN-000091',
+      patientName: 'Trần Quốc Bảo',
+      status: 'CONFIRMED',
+      statusLabel: 'Đã xác nhận',
+      appointmentId: 77,
+      appointmentCode: 'APT-2026-0077',
+      scheduledAt: hoursFromNow(2),
+      scheduledTimeRange: '09:00 - 09:30',
+      serviceName: 'Khám Nội tổng quát',
+      roomName: 'Phòng 205',
+    },
+    ...overrides,
+  };
+}
+
+function buildVisitResult(): ScanResolveResponse {
+  return {
+    type: 'VISIT',
+    code: 'VS-7K2MPQ9XTB',
+    state: 'ACTIVE',
+    stateMessage: null,
+    allowedActions: ['VIEW'],
+    target: {
+      ...EMPTY_TARGET,
+      patientCode: 'BN-000102',
+      patientName: 'Lê Thị Hà',
+      status: 'IN_PROGRESS',
+      statusLabel: 'Đang khám',
+      visitCode: 'VIS-202612-0102',
+      presenceState: 'PRESENT',
+      assignedDoctorDisplay: 'BS.CKII Nguyễn Văn Hùng',
+      roomName: 'Phòng 206',
+    },
+  };
+}
+
+function buildDiagnosticOrderResult(): ScanResolveResponse {
+  return {
+    type: 'DIAGNOSTIC_ORDER',
+    code: 'DO-7K2MPQ9XTB',
+    state: 'ACTIVE',
+    stateMessage: null,
+    allowedActions: ['VIEW'],
+    target: {
+      ...EMPTY_TARGET,
+      patientCode: 'BN-000103',
+      patientName: 'Phạm Minh Khoa',
+      status: 'IN_PROGRESS',
+      statusLabel: 'Đang thực hiện',
+      visitCode: 'VIS-202612-0103',
+      diagnosticOrderId: 501,
+      orderCode: 'CLS-202612-0501',
+      serviceName: 'Xét nghiệm công thức máu',
+      servicePointName: 'Điểm lấy mẫu 01',
+      roomName: 'Phòng lấy mẫu 201',
+      queueTicketNo: 'A005',
+    },
+  };
+}
+
+function buildAppointmentDetail(): AppointmentListItem {
+  return {
+    id: '77',
+    appointmentCode: 'APT-2026-0077',
+    patientId: 'p-9',
+    patientCode: 'BN-000091',
+    patientName: 'Trần Quốc Bảo',
+    patientRelationshipLabel: 'Bản thân',
+    patientAgeLabel: '40 tuổi',
+    patientBirthYearLabel: '1986 (40 tuổi)',
+    patientBirthDateLabel: '15/08/1986 (40 tuổi) • Nam',
+    patientPhone: '0912 345 678',
+    serviceId: 's-1',
+    serviceCode: 'DV-NOI-01',
+    serviceName: 'Khám Nội tổng quát',
+    specialtyId: 'sp-1',
+    specialtyName: 'Nội tổng quát',
+    departmentName: 'Khoa Nội',
+    doctorId: 'd-1',
+    doctorCode: 'BS-01',
+    doctorName: 'BS.CKII Nguyễn Văn Hùng',
+    doctorTitle: 'BS.CKII',
+    doctorRoleLabel: 'Bác sĩ điều trị',
+    roomCode: 'P.205',
+    roomName: 'Phòng 205',
+    roomZoneLabel: 'Tầng 2 - Nhà A',
+    scheduledDate: '2026-12-01',
+    scheduledDateBadge: 'Hôm nay, 01/12/2026',
+    scheduledDateFullLabel: 'Thứ Ba, 01/12/2026 (Ca Sáng)',
+    scheduledTimeRange: '09:00 - 09:30',
+    bookingChannel: 'COUNTER',
+    status: 'CONFIRMED',
+    statusBannerLabel: 'ĐÃ XÁC NHẬN',
+    listedFee: 250000,
+    feePolicyNote: 'Khám tự nguyện',
+    paymentStatus: 'UNPAID_AT_COUNTER',
+    paymentStatusLabel: 'Chờ thanh toán tại quầy',
+    bookedAt: '2026-11-20T08:00:00Z',
   };
 }
 
@@ -48,7 +183,7 @@ function makeAxiosError(status: number, detail: string): AxiosError {
   return new AxiosError(detail, `ERR_BAD_REQUEST_${status}`, config, {}, response);
 }
 
-function renderModal(result: ScanResolveResponse | null = buildResult()) {
+function renderModal(result: ScanResolveResponse | null = buildReturnScheduleResult()) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -68,8 +203,8 @@ describe('ScanResultModal', () => {
     vi.restoreAllMocks();
   });
 
-  it('ACTIVE: hiện thông tin bệnh nhân, cảnh báo đến sớm và nút "Bệnh nhân đã đến"', () => {
-    renderModal();
+  it('RETURN_SCHEDULE: hiện thông tin bệnh nhân, cảnh báo đến sớm và nút "Bệnh nhân đã đến"', () => {
+    renderModal(buildReturnScheduleResult());
 
     expect(screen.getByText('Kết quả quét mã')).toBeInTheDocument();
     expect(screen.getByText('Nguyễn Thị Mai')).toBeInTheDocument();
@@ -78,6 +213,7 @@ describe('ScanResultModal', () => {
     expect(screen.getByText('Phiếu hẹn trả kết quả cận lâm sàng')).toBeInTheDocument();
     expect(screen.getByText('Bệnh nhân đến sớm hơn lịch hẹn')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Bệnh nhân đã đến/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
   });
 
   it('bấm "Bệnh nhân đã đến" gọi đúng endpoint arrive và mở nút điều phối', async () => {
@@ -85,7 +221,7 @@ describe('ScanResultModal', () => {
       data: { id: 1, scheduleCode: SCHEDULE_CODE, status: 'ARRIVED' },
     });
 
-    renderModal();
+    renderModal(buildReturnScheduleResult());
     fireEvent.click(screen.getByRole('button', { name: /Bệnh nhân đã đến/i }));
 
     await waitFor(() => {
@@ -101,11 +237,88 @@ describe('ScanResultModal', () => {
       makeAxiosError(409, 'Phiếu hẹn đã được ghi nhận trước đó.'),
     );
 
-    renderModal();
+    renderModal(buildReturnScheduleResult());
     fireEvent.click(screen.getByRole('button', { name: /Bệnh nhân đã đến/i }));
 
     expect(await screen.findByText('Phiếu hẹn đã được ghi nhận trước đó.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Bệnh nhân đã đến/i })).toBeInTheDocument();
+  });
+
+  it('APPOINTMENT ACTIVE: hiện lịch hẹn, cảnh báo đến sớm và nút check-in', () => {
+    renderModal(buildAppointmentResult());
+
+    expect(screen.getByText('Phiếu hẹn khám')).toBeInTheDocument();
+    expect(screen.getByText('APT-2026-0077')).toBeInTheDocument();
+    expect(screen.getAllByText('Khám Nội tổng quát').length).toBeGreaterThan(0);
+    expect(screen.getByText('Phòng 205')).toBeInTheDocument();
+    expect(screen.getByText('Bệnh nhân đến sớm hơn lịch hẹn')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Bệnh nhân đã đến/i })).not.toBeInTheDocument();
+  });
+
+  it('APPOINTMENT PROCESSED: không còn nút check-in', () => {
+    renderModal(
+      buildAppointmentResult({
+        state: 'PROCESSED',
+        stateMessage: 'Lịch hẹn đã được xử lý (đã check-in, đã hoàn tất hoặc đã hủy).',
+        allowedActions: ['VIEW'],
+      }),
+    );
+
+    expect(
+      screen.getByText('Lịch hẹn đã được xử lý (đã check-in, đã hoàn tất hoặc đã hủy).'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
+  });
+
+  it('APPOINTMENT: check-in tải chi tiết lịch hẹn rồi mở CheckInModal', async () => {
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildAppointmentDetail() });
+
+    renderModal(buildAppointmentResult());
+    fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
+
+    expect(await screen.findByText('Xác Nhận Check-in Lịch Hẹn Khám')).toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith('/appointments/77');
+    // Modal check-in nhận ScheduledCheckInAppointment build từ detail (giới tính/năm sinh).
+    expect(screen.getAllByText('APT-2026-0077').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Nam \(40 tuổi\)/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('APPOINTMENT: lỗi tải chi tiết → alert lỗi, không mở CheckInModal', async () => {
+    vi.spyOn(apiClient, 'get').mockRejectedValue(makeAxiosError(404, 'Không tìm thấy lịch hẹn.'));
+
+    renderModal(buildAppointmentResult());
+    fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
+
+    expect(await screen.findByText('Không tìm thấy lịch hẹn.')).toBeInTheDocument();
+    expect(screen.queryByText('Xác Nhận Check-in Lịch Hẹn Khám')).not.toBeInTheDocument();
+  });
+
+  it('VISIT: hiện lượt khám, hiện diện, bác sĩ và phòng — chỉ xem', () => {
+    renderModal(buildVisitResult());
+
+    expect(screen.getByText('Phiếu lượt khám')).toBeInTheDocument();
+    expect(screen.getByText('VIS-202612-0102')).toBeInTheDocument();
+    expect(screen.getByText('Đang có mặt tại cơ sở')).toBeInTheDocument();
+    expect(screen.getByText('BS.CKII Nguyễn Văn Hùng')).toBeInTheDocument();
+    expect(screen.getByText('Phòng 206')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Bệnh nhân đã đến/i })).not.toBeInTheDocument();
+  });
+
+  it('DIAGNOSTIC_ORDER: hiện mã chỉ định, dịch vụ, điểm thực hiện, STT — chỉ xem', () => {
+    renderModal(buildDiagnosticOrderResult());
+
+    expect(screen.getByText('Phiếu chỉ định cận lâm sàng')).toBeInTheDocument();
+    expect(screen.getByText('CLS-202612-0501')).toBeInTheDocument();
+    expect(screen.getByText('Xét nghiệm công thức máu')).toBeInTheDocument();
+    expect(screen.getByText('Điểm lấy mẫu 01')).toBeInTheDocument();
+    expect(screen.getByText('Phòng lấy mẫu 201')).toBeInTheDocument();
+    expect(screen.getByText('A005')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
   });
 
   it.each<[ScanResolveState, string]>([
@@ -114,11 +327,11 @@ describe('ScanResultModal', () => {
     ['REVOKED', 'Mã quét đã bị thu hồi.'],
   ])('%s: hiện lý do và không có nút hành động', (state, message) => {
     renderModal(
-      buildResult({
+      buildReturnScheduleResult({
         state,
         stateMessage: message,
         allowedActions: state === 'PROCESSED' ? ['VIEW'] : [],
-        target: state === 'REVOKED' ? null : buildResult().target,
+        target: state === 'REVOKED' ? null : buildReturnScheduleResult().target,
       }),
     );
 
@@ -130,7 +343,7 @@ describe('ScanResultModal', () => {
   });
 
   it('không có stateMessage → dùng thông điệp dự phòng tiếng Việt', () => {
-    renderModal(buildResult({ state: 'REVOKED', stateMessage: null, target: null }));
+    renderModal(buildReturnScheduleResult({ state: 'REVOKED', stateMessage: null, target: null }));
     expect(
       screen.getByText('Mã quét đã bị thu hồi. Vui lòng in lại phiếu hẹn mới.'),
     ).toBeInTheDocument();

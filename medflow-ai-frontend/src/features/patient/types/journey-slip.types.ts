@@ -17,8 +17,11 @@ export interface JourneySlipDto {
   tickets: JourneySlipTicketDto[];
   servingDate: string;
   generatedAtUtc: string;
-  /** Opaque lookup token `MEDFLOW-VISIT:{visitCode}` — scanning resolves the visit, not a bearer credential. */
+  /** Opaque lookup token `MEDFLOW-VISIT:{visitCode}` — fallback khi dữ liệu cũ chưa có `scanUrl`. */
   internalLookupQr: string;
+  /** QR thật trỏ `/s/{scanCode}`; null với dữ liệu cũ. */
+  scanCode?: string | null;
+  scanUrl?: string | null;
 }
 
 export interface JourneySlipPrintResultDto {

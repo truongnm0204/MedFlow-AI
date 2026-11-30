@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { QrCode } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 
 import type {
   ExaminationTicketData,
@@ -89,7 +90,31 @@ export function ExaminationTicketCard({ ticket }: ExaminationTicketCardProps) {
             />
           ))}
         </div>
-        <QrCode className="h-14 w-14 shrink-0 text-ink" aria-hidden="true" />
+        {ticket.scanUrl ? (
+          <div
+            role="img"
+            aria-label={`QR phiếu khám ${ticket.scanCode ?? ticket.visitCode}`}
+            className="flex shrink-0 flex-col items-center"
+            data-testid="examination-ticket-qr"
+          >
+            <QRCodeSVG
+              value={ticket.scanUrl}
+              level="M"
+              marginSize={2}
+              bgColor="#ffffff"
+              fgColor="#000000"
+              size={56}
+              title="QR phiếu khám"
+            />
+            {ticket.scanCode && (
+              <span className="mt-0.5 font-mono text-[9px] font-semibold tracking-wide text-ink">
+                {ticket.scanCode}
+              </span>
+            )}
+          </div>
+        ) : (
+          <QrCode className="h-14 w-14 shrink-0 text-ink" aria-hidden="true" />
+        )}
       </div>
 
       <footer className="mt-4 text-center text-[11px] italic text-sub">{ticket.footerNote}</footer>

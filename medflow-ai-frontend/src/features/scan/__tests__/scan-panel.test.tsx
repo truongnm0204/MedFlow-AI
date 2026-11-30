@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { apiClient } from '@/shared/lib/axios';
 
-import { ReceptionScanPanel } from '../components/reception-scan-panel';
+import { ScanPanel } from '../components/scan-panel';
 import type { ScanResolveResponse } from '../types/scan.types';
 
 const CODE = 'RS-7K2MPQ9XTB';
@@ -51,6 +51,18 @@ function buildResult(): ScanResolveResponse {
       statusLabel: 'Đã lập phiếu hẹn',
       scheduledReturnAt: new Date(Date.now() + 50 * 3_600_000).toISOString(),
       expectedResultAt: new Date(Date.now() + 26 * 3_600_000).toISOString(),
+      appointmentId: null,
+      appointmentCode: null,
+      scheduledAt: null,
+      scheduledTimeRange: null,
+      serviceName: null,
+      roomName: null,
+      presenceState: null,
+      assignedDoctorDisplay: null,
+      diagnosticOrderId: null,
+      orderCode: null,
+      servicePointName: null,
+      queueTicketNo: null,
     },
   };
 }
@@ -68,7 +80,7 @@ function renderPanel(path: string) {
             element={
               <>
                 <LocationProbe />
-                <ReceptionScanPanel />
+                <ScanPanel />
               </>
             }
           />
@@ -78,7 +90,7 @@ function renderPanel(path: string) {
   );
 }
 
-describe('ReceptionScanPanel', () => {
+describe('ScanPanel', () => {
   beforeEach(() => {
     localStorage.clear();
     useAuthStore.setState({

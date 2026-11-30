@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { CalendarClock, CheckCircle2, ShieldCheck, Stethoscope, UserCheck } from 'lucide-react';
 
+import { fetchAppointmentDetailByIdApi } from '@/features/appointment/api/appointment-detail.api';
+import { CheckInModal } from '@/features/reception/components/checkin-modal';
 import { ReturnCoordinationModal } from '@/features/reception/components/return-coordination-modal';
+import { useCheckInMutation } from '@/features/reception/hooks/use-reception-api';
+import type { ScheduledCheckInAppointment } from '@/features/reception/types/checkin.types';
 import { useArriveReturnSchedule } from '@/features/return-schedule/hooks/use-return-schedules';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
@@ -10,12 +14,14 @@ import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
 import {
+  SCAN_PRESENCE_STATE_LABELS,
   SCAN_STATE_FALLBACK_MESSAGES,
   SCAN_STATE_LABELS,
   SCAN_TARGET_TYPE_LABELS,
   type ScanResolveResponse,
   type ScanResolveState,
 } from '../types/scan.types';
+import { buildScheduledCheckInAppointment } from '../utils/build-scheduled-checkin';
 
 type BadgeTone = 'sky' | 'emerald' | 'amber' | 'rose' | 'slate';
 
@@ -55,6 +61,10 @@ function toTimeMs(iso?: string | null): number | null {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
+const DT_CLASS = 'text-[10px] font-semibold uppercase tracking-wide text-sub';
+const DD_CLASS = 'mt-0.5 font-semibold text-ink';
+const DD_MONO_CLASS = 'mt-0.5 font-mono text-xs font-semibold text-ink';
+
 export interface ScanResultModalProps {
   open: boolean;
   result: ScanResolveResponse | null;
@@ -62,12 +72,14 @@ export interface ScanResultModalProps {
 }
 
 /**
- * Modal kết quả quét mã (QR-1). Mã hết hạn/đã xử lý vẫn trả 200: hiển thị lý do, không có hành động.
- * Hành động "Bệnh nhân đã đến" dùng lại endpoint arrive sẵn có theo `scheduleCode`.
+ * Modal kết quả quét mã. Mã hết hạn/đã xử lý vẫn trả 200: hiển thị lý do, không có hành động.
+ * - RETURN_SCHEDULE: "Bệnh nhân đã đến" + điều phối khám kết luận.
+ * - APPOINTMENT ACTIVE: "Check-in bệnh nhân" — tải chi tiết lịch hẹn rồi mở `CheckInModal`.
+ * - VISIT / DIAGNOSTIC_ORDER: chỉ xem.
  */
 export function ScanResultModal({ open, result, onClose }: ScanResultModalProps) {
   if (!result) return null;
-  // key theo mã: mỗi lần quét reset trạng thái arrived/coordination của lần trước.
+  // key theo mã: mỗi lần quét reset trạng thái arrived/coordination/check-in của lần trước.
   return <ScanResultModalContent key={result.code} open={open} result={result} onClose={onClose} />;
 }
 
@@ -79,25 +91,49 @@ interface ScanResultModalContentProps {
 
 function ScanResultModalContent({ open, result, onClose }: ScanResultModalContentProps) {
   const arriveMutation = useArriveReturnSchedule();
+  const checkInMutation = useCheckInMutation();
   const [arrived, setArrived] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [coordinationOpen, setCoordinationOpen] = useState(false);
+  const [checkInAppointment, setCheckInAppointment] = useState<ScheduledCheckInAppointment | null>(
+    null,
+  );
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [checkedIn, setCheckedIn] = useState(false);
   const [now] = useState(() => Date.now());
 
   const target = result.target;
   const state = result.state;
+  const isReturnSchedule = result.type === 'RETURN_SCHEDULE';
+  const isAppointment = result.type === 'APPOINTMENT';
+  const isVisit = result.type === 'VISIT';
+  const isDiagnosticOrder = result.type === 'DIAGNOSTIC_ORDER';
+
   const canArrive =
-    state === 'ACTIVE' && result.allowedActions.includes('ARRIVE') && !arrived && Boolean(target);
+    isReturnSchedule &&
+    state === 'ACTIVE' &&
+    result.allowedActions.includes('ARRIVE') &&
+    !arrived &&
+    Boolean(target?.scheduleCode);
+
+  const canCheckIn =
+    isAppointment &&
+    state === 'ACTIVE' &&
+    result.allowedActions.includes('CHECKIN') &&
+    !checkedIn &&
+    Boolean(target);
 
   const scheduledReturnMs = toTimeMs(target?.scheduledReturnAt);
   const expectedResultMs = toTimeMs(target?.expectedResultAt);
+  const scheduledAtMs = toTimeMs(target?.scheduledAt);
   const beforeExpected = state === 'ACTIVE' && expectedResultMs !== null && now < expectedResultMs;
   const beforeScheduled =
     state === 'ACTIVE' && scheduledReturnMs !== null && now < scheduledReturnMs;
+  const beforeAppointment = state === 'ACTIVE' && scheduledAtMs !== null && now < scheduledAtMs;
 
   const handleArrive = () => {
-    if (!target) return;
+    if (!target?.scheduleCode) return;
     setActionError(null);
     setSuccessMessage(null);
     arriveMutation.mutate(
@@ -114,6 +150,27 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
         },
       },
     );
+  };
+
+  const handleStartCheckIn = async () => {
+    if (!target) return;
+    const idOrCode = String(target.appointmentId ?? target.appointmentCode ?? '');
+    if (!idOrCode) {
+      setActionError('Mã lịch hẹn không hợp lệ. Vui lòng in lại phiếu hẹn.');
+      return;
+    }
+    setActionError(null);
+    setDetailLoading(true);
+    try {
+      const detail = await fetchAppointmentDetailByIdApi(idOrCode);
+      setCheckInAppointment(buildScheduledCheckInAppointment(detail, target));
+    } catch (error) {
+      setActionError(
+        getErrorMessage(error, 'Không thể tải thông tin lịch hẹn để check-in. Vui lòng thử lại.'),
+      );
+    } finally {
+      setDetailLoading(false);
+    }
   };
 
   return (
@@ -144,59 +201,128 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                 <span className="font-semibold text-ink">
                   {SCAN_TARGET_TYPE_LABELS[result.type]}
                 </span>
-                <Badge tone={STATUS_TONES[target.status?.trim().toUpperCase()] ?? 'slate'}>
+                <Badge tone={STATUS_TONES[target.status?.trim().toUpperCase() ?? ''] ?? 'slate'}>
                   {target.statusLabel || target.status || '—'}
                 </Badge>
               </div>
 
               <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-3 rounded-xl border border-border bg-canvas p-4 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-sub">
-                    Mã bệnh nhân
-                  </dt>
-                  <dd className="mt-0.5 font-mono text-xs font-semibold text-ink">
-                    {target.patientCode ?? '—'}
-                  </dd>
+                  <dt className={DT_CLASS}>Mã bệnh nhân</dt>
+                  <dd className={DD_MONO_CLASS}>{target.patientCode ?? '—'}</dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-sub">
-                    Họ tên
-                  </dt>
-                  <dd className="mt-0.5 font-semibold text-ink">{target.patientName ?? '—'}</dd>
+                  <dt className={DT_CLASS}>Họ tên</dt>
+                  <dd className={DD_CLASS}>{target.patientName ?? '—'}</dd>
                 </div>
-                <div>
-                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-sub">
-                    Mã lượt khám
-                  </dt>
-                  <dd className="mt-0.5 font-mono text-xs font-semibold text-ink">
-                    {target.visitCode ?? '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-sub">
-                    Mã phiếu hẹn
-                  </dt>
-                  <dd className="mt-0.5 font-mono text-xs font-semibold text-ink">
-                    {target.scheduleCode || '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-sub">
-                    Giờ hẹn quay lại
-                  </dt>
-                  <dd className="mt-0.5 flex items-center gap-1.5 font-semibold text-ink">
-                    <CalendarClock className="h-3.5 w-3.5 text-sub" aria-hidden="true" />
-                    {formatDateTimeLabel(target.scheduledReturnAt)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[10px] font-semibold uppercase tracking-wide text-sub">
-                    Dự kiến có kết quả
-                  </dt>
-                  <dd className="mt-0.5 font-semibold text-ink">
-                    {formatDateTimeLabel(target.expectedResultAt)}
-                  </dd>
-                </div>
+
+                {isReturnSchedule && (
+                  <>
+                    <div>
+                      <dt className={DT_CLASS}>Mã lượt khám</dt>
+                      <dd className={DD_MONO_CLASS}>{target.visitCode ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Mã phiếu hẹn</dt>
+                      <dd className={DD_MONO_CLASS}>{target.scheduleCode || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Giờ hẹn quay lại</dt>
+                      <dd className={`${DD_CLASS} flex items-center gap-1.5`}>
+                        <CalendarClock className="h-3.5 w-3.5 text-sub" aria-hidden="true" />
+                        {formatDateTimeLabel(target.scheduledReturnAt)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Dự kiến có kết quả</dt>
+                      <dd className={DD_CLASS}>{formatDateTimeLabel(target.expectedResultAt)}</dd>
+                    </div>
+                  </>
+                )}
+
+                {isAppointment && (
+                  <>
+                    <div>
+                      <dt className={DT_CLASS}>Mã lịch hẹn</dt>
+                      <dd className={DD_MONO_CLASS}>{target.appointmentCode ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Dịch vụ</dt>
+                      <dd className={DD_CLASS}>{target.serviceName ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Phòng khám</dt>
+                      <dd className={DD_CLASS}>{target.roomName ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Giờ hẹn khám</dt>
+                      <dd className={`${DD_CLASS} flex items-center gap-1.5`}>
+                        <CalendarClock className="h-3.5 w-3.5 text-sub" aria-hidden="true" />
+                        <span>{formatDateTimeLabel(target.scheduledAt)}</span>
+                        {target.scheduledTimeRange && (
+                          <span className="font-mono text-xs text-sub">
+                            ({target.scheduledTimeRange})
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                  </>
+                )}
+
+                {isVisit && (
+                  <>
+                    <div>
+                      <dt className={DT_CLASS}>Mã lượt khám</dt>
+                      <dd className={DD_MONO_CLASS}>{target.visitCode ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Hiện diện</dt>
+                      <dd className={DD_CLASS}>
+                        {(target.presenceState &&
+                          SCAN_PRESENCE_STATE_LABELS[target.presenceState]) ||
+                          target.presenceState ||
+                          '—'}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Bác sĩ phụ trách</dt>
+                      <dd className={DD_CLASS}>{target.assignedDoctorDisplay ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Phòng khám</dt>
+                      <dd className={DD_CLASS}>{target.roomName ?? '—'}</dd>
+                    </div>
+                  </>
+                )}
+
+                {isDiagnosticOrder && (
+                  <>
+                    <div>
+                      <dt className={DT_CLASS}>Mã chỉ định</dt>
+                      <dd className={DD_MONO_CLASS}>{target.orderCode ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Dịch vụ cận lâm sàng</dt>
+                      <dd className={DD_CLASS}>{target.serviceName ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Điểm thực hiện</dt>
+                      <dd className={DD_CLASS}>{target.servicePointName ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Phòng</dt>
+                      <dd className={DD_CLASS}>{target.roomName ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Số thứ tự</dt>
+                      <dd className={DD_MONO_CLASS}>{target.queueTicketNo ?? '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className={DT_CLASS}>Mã lượt khám</dt>
+                      <dd className={DD_MONO_CLASS}>{target.visitCode ?? '—'}</dd>
+                    </div>
+                  </>
+                )}
               </dl>
 
               <div className="mt-3">
@@ -231,12 +357,29 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                   </Alert>
                 </div>
               )}
+
+              {beforeAppointment && (
+                <div className="mt-3">
+                  <Alert tone="warning">
+                    <p className="font-semibold">Bệnh nhân đến sớm hơn lịch hẹn</p>
+                    <p className="mt-1">
+                      Giờ hẹn khám là {formatDateTimeLabel(target.scheduledAt)}
+                      {target.scheduledTimeRange ? ` (${target.scheduledTimeRange})` : ''} — vẫn có
+                      thể check-in nếu bệnh nhân đã có mặt.
+                    </p>
+                  </Alert>
+                </div>
+              )}
             </>
           )}
 
-          {actionError && (
+          {(actionError || (detailLoading && !checkInAppointment)) && (
             <div className="mt-3" role="alert">
-              <Alert tone="error">{actionError}</Alert>
+              {actionError ? (
+                <Alert tone="error">{actionError}</Alert>
+              ) : (
+                <Alert tone="info">Đang tải thông tin lịch hẹn để check-in…</Alert>
+              )}
             </div>
           )}
 
@@ -266,6 +409,17 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                 Bệnh nhân đã đến
               </Button>
             )}
+            {canCheckIn && (
+              <Button
+                type="button"
+                size="sm"
+                loading={detailLoading}
+                onClick={() => void handleStartCheckIn()}
+              >
+                <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                Check-in bệnh nhân
+              </Button>
+            )}
             {arrived && target?.visitCode && (
               <Button type="button" size="sm" onClick={() => setCoordinationOpen(true)}>
                 <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
@@ -281,6 +435,28 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
           open={coordinationOpen}
           initialVisitCode={target.visitCode}
           onClose={() => setCoordinationOpen(false)}
+        />
+      )}
+
+      {checkInAppointment && (
+        <CheckInModal
+          isOpen
+          onClose={() => setCheckInAppointment(null)}
+          appointment={checkInAppointment}
+          onSubmit={(form) =>
+            checkInMutation.mutateAsync({
+              appointmentIdOrCode: String(
+                checkInAppointment.appointmentId ?? checkInAppointment.id,
+              ),
+              form,
+            })
+          }
+          onSuccess={(checkInResult) => {
+            setCheckedIn(true);
+            setSuccessMessage(
+              `Đã check-in bệnh nhân ${checkInAppointment.patientName} (${checkInAppointment.patientCode}) — STT ${checkInResult.ticketNo}.`,
+            );
+          }}
         />
       )}
     </>

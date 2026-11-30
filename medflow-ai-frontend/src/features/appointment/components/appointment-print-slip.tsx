@@ -104,6 +104,8 @@ export function AppointmentPrintSlip({ appointment, printedAtLabel }: Appointmen
           <AppointmentCheckinQr
             appointmentCode={appointment.appointmentCode}
             caption="Quét check-in tại Quầy"
+            scanUrl={appointment.scanUrl}
+            scanCode={appointment.scanCode}
           />
         </div>
       </div>

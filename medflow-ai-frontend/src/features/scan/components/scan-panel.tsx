@@ -33,10 +33,15 @@ function resolveScanErrorMessage(error: unknown): string {
 }
 
 /**
- * Ô quét mã + modal kết quả cho dashboard lễ tân (QR-1).
+ * Ô quét mã + modal kết quả dùng chung cho các bảng điều khiển (lễ tân, hàng đợi khám, CLS).
  * Nhận `?scan=<CODE>` từ route `/s/:code`, xử lý xong thì xoá query param.
  */
-export function ReceptionScanPanel() {
+export interface ScanPanelProps {
+  /** Thu gọn cho header đã nhiều nút (hàng đợi khám, CLS). */
+  compact?: boolean;
+}
+
+export function ScanPanel({ compact = false }: ScanPanelProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [result, setResult] = useState<ScanResolveResponse | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -97,7 +102,7 @@ export function ReceptionScanPanel() {
 
   return (
     <div className="relative flex items-center gap-3">
-      <ScanCodeInput ref={inputRef} onScan={handleScan} />
+      <ScanCodeInput ref={inputRef} onScan={handleScan} compact={compact} />
       {visibleScanError && (
         <div className="absolute right-0 top-full z-20 mt-1 w-80 max-w-[90vw]" role="alert">
           <Alert tone="error">{visibleScanError}</Alert>

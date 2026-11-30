@@ -1,4 +1,5 @@
 import { ListOrdered, Printer, QrCode } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
@@ -146,13 +147,41 @@ export function JourneySlip({ visitIdOrCode }: JourneySlipProps) {
       </div>
 
       <div className="flex items-center gap-3 rounded-lg border border-dashed border-border p-3">
-        <QrCode className="size-8 text-ink" aria-hidden="true" />
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-sub">Mã tra cứu nội bộ</p>
-          <p className="font-mono text-sm text-ink" data-testid="journey-slip-qr">
-            {slip.internalLookupQr}
-          </p>
-        </div>
+        {slip.scanUrl ? (
+          <div
+            className="flex items-center gap-3"
+            data-testid="journey-slip-qr"
+            aria-label="QR phiếu hành trình"
+          >
+            <QRCodeSVG
+              value={slip.scanUrl}
+              level="M"
+              marginSize={2}
+              bgColor="#ffffff"
+              fgColor="#000000"
+              size={72}
+              title="QR phiếu hành trình"
+            />
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-sub">
+                Mã tra cứu phiếu
+              </p>
+              <p className="font-mono text-sm text-ink">{slip.scanCode ?? slip.internalLookupQr}</p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <QrCode className="size-8 text-ink" aria-hidden="true" />
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-sub">
+                Mã tra cứu nội bộ
+              </p>
+              <p className="font-mono text-sm text-ink" data-testid="journey-slip-qr">
+                {slip.internalLookupQr}
+              </p>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

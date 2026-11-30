@@ -11,7 +11,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
-import { ReceptionScanPanel } from '@/features/scan/components/reception-scan-panel';
+import { ScanPanel } from '@/features/scan/components/scan-panel';
 
 import { CheckInModal } from '../components/checkin-modal';
 import { DiagnosticDeclineRecordModal } from '../components/diagnostic-decline-record-modal';
@@ -212,7 +212,7 @@ export function ReceptionDashboardPage() {
             <div className="text-sm font-bold text-slate-900">Tổng quan quầy tiếp đón</div>
             <div className="text-[11px] text-slate-500">Ca sáng • Hôm nay, {todayLabel}</div>
           </div>
-          <ReceptionScanPanel />
+          <ScanPanel />
           <div className="flex items-center gap-3">
             {canCheckInOrQueue && (
               <Button variant="primary" size="sm" onClick={() => setIsCrossDayResumeOpen(true)}>

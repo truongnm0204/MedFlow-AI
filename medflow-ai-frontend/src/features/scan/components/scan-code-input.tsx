@@ -14,6 +14,8 @@ export interface ScanCodeInputProps {
   readOnly?: boolean;
   className?: string;
   inputId?: string;
+  /** Thu gọn cho header nhiều nút (bảng điều khiển hàng đợi / CLS). */
+  compact?: boolean;
 }
 
 const DUPLICATE_WINDOW_MS = 2_000;
@@ -36,7 +38,14 @@ function isEditableElement(element: Element | null): boolean {
  */
 export const ScanCodeInput = forwardRef<HTMLInputElement, ScanCodeInputProps>(
   function ScanCodeInput(
-    { onScan, autoFocus = true, readOnly = false, className = '', inputId = 'scan-code-input' },
+    {
+      onScan,
+      autoFocus = true,
+      readOnly = false,
+      className = '',
+      inputId = 'scan-code-input',
+      compact = false,
+    },
     forwardedRef,
   ) {
     const inputRef = useRef<HTMLInputElement>(null);
@@ -110,7 +119,7 @@ export const ScanCodeInput = forwardRef<HTMLInputElement, ScanCodeInputProps>(
     const locked = busy || readOnly;
 
     return (
-      <div className={`relative w-[21rem] max-w-full ${className}`}>
+      <div className={`relative ${compact ? 'w-72' : 'w-[21rem]'} max-w-full ${className}`}>
         <form className="flex items-end gap-2" onSubmit={(event) => void handleSubmit(event)}>
           <div className="min-w-0 flex-1">
             <label

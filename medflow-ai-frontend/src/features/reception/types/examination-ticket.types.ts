@@ -17,4 +17,7 @@ export interface ExaminationTicketData {
   expectedTimeRange: string;
   barcodeValue: string;
   footerNote: string;
+  /** QR thật từ `ExaminationTicketDto`; null với dữ liệu cũ. */
+  scanCode?: string | null;
+  scanUrl?: string | null;
 }
