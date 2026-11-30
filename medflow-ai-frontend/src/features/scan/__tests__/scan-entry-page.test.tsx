@@ -132,12 +132,13 @@ describe('ScanEntryPage /s/:code', () => {
     });
   });
 
-  it('chưa đăng nhập → /login?returnUrl giữ nguyên /s/<CODE>', () => {
+  it('chưa đăng nhập → /login?returnUrl giữ nguyên /s/<CODE>, không thấy trang đưa phiếu cho quầy', () => {
     renderAt(`/s/${CODE}`);
 
     expect(screen.getByTestId('location-probe')).toHaveTextContent(
       `/login?returnUrl=%2Fs%2F${CODE}`,
     );
+    expect(screen.queryByText(/Vui lòng đưa phiếu này cho quầy tiếp đón/i)).not.toBeInTheDocument();
   });
 
   it('lễ tân đã login → chuyển sang /reception?scan=<CODE>, không gọi API bệnh nhân', () => {
@@ -301,7 +302,10 @@ describe('ScanEntryPage /s/:code', () => {
     });
   });
 
-  it('returnUrl /s/<CODE> được giữ sau đăng nhập cho lễ tân', () => {
-    expect(resolvePostLoginRedirect(`/s/${CODE}`, ['RECEPTION'])).toBe(`/s/${CODE}`);
-  });
+  it.each(['RECEPTION', 'PATIENT', 'DOCTOR'])(
+    'returnUrl /s/<CODE> được giữ sau đăng nhập cho role %s',
+    (role) => {
+      expect(resolvePostLoginRedirect(`/s/${CODE}`, [role])).toBe(`/s/${CODE}`);
+    },
+  );
 });

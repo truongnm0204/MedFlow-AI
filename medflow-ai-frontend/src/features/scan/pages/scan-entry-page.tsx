@@ -141,8 +141,10 @@ function ReceptionNotice() {
  * - RECEPTION: chuyển `/reception?scan=CODE` — giữ nguyên luồng staff. Ưu tiên trước PATIENT để
  *   tài khoản vừa lễ tân vừa bệnh nhân không rơi vào trang bệnh nhân (endpoint patient trả 403 cho staff).
  * - PATIENT: tra cứu `GET /patient/scan/{code}` và hiển thị thẻ mobile-first, chỉ xem.
- * - Chưa login: `RequireAuth` chuyển `/login?returnUrl=/s/CODE`.
- * - Role khác: thông báo đưa phiếu cho quầy tiếp đón, KHÔNG gọi API.
+ * - Chưa login: `RequireAuth` (bọc route `/s/:code` trong app-router) chuyển `/login?returnUrl=/s/CODE`;
+ *   sau khi login quay lại đúng `/s/CODE` rồi mới phân nhánh theo role.
+ * - Role khác ngoài RECEPTION/PATIENT (DOCTOR, PHARMACY...): thông báo đưa phiếu cho quầy tiếp đón,
+ *   KHÔNG gọi API. Trang thông báo này KHÔNG dành cho người chưa login.
  */
 export function ScanEntryPage() {
   const user = useAuthStore((state) => state.user);
