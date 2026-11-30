@@ -95,6 +95,21 @@ builder.Services.AddOptions<MedFlow.Application.Options.QrPaymentOptions>()
         o => o.PendingExpiryMinutes > 0,
         "QrPayment:PendingExpiryMinutes must be greater than zero.")
     .ValidateOnStart();
+var scanRequiresConfiguredPublicBaseUrl =
+    !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Test");
+builder.Services.AddOptions<MedFlow.Application.Options.ScanOptions>()
+    .Bind(builder.Configuration.GetSection(MedFlow.Application.Options.ScanOptions.SectionName))
+    .Validate(
+        o => Uri.TryCreate(o.PublicBaseUrl, UriKind.Absolute, out var uri) &&
+             (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
+        "Scan:PublicBaseUrl must be an absolute http(s) URL.")
+    .Validate(
+        o => !scanRequiresConfiguredPublicBaseUrl ||
+             (!string.IsNullOrWhiteSpace(o.PublicBaseUrl) &&
+              !o.PublicBaseUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase) &&
+              !o.PublicBaseUrl.Contains("127.0.0.1", StringComparison.Ordinal)),
+        "Scan:PublicBaseUrl must be configured to the public frontend URL outside development.")
+    .ValidateOnStart();
 builder.Services.AddOptions<MedFlow.Application.Options.RealtimeOptions>()
     .Bind(builder.Configuration.GetSection(MedFlow.Application.Options.RealtimeOptions.SectionName))
     .Validate(
@@ -322,6 +337,11 @@ builder.Services.AddRateLimiter(options =>
         RateLimitPartition.GetFixedWindowLimiter(
             ResolveUserOrClientIpPartitionKey(httpContext, "ekyc-proxy"),
             _ => BuildFixedWindowOptions(httpContext, "EkycProxyPermitLimit", 30)));
+
+    options.AddPolicy("scan-resolve", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ResolveUserOrClientIpPartitionKey(httpContext, "scan-resolve"),
+            _ => BuildFixedWindowOptions(httpContext, "ScanResolvePermitLimit", 60)));
 
 });
 
