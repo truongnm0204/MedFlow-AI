@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { Pool } from 'pg';
 
 import { setDemoClock } from '../fixtures/clock';
-import { closeE2EPool, createE2EPool, markFeePaid } from '../fixtures/db';
+import { closeE2EPool, createE2EPool } from '../fixtures/db';
 
 /**
  * DEMO-01 — patient books an outpatient appointment online (doctor mode).
@@ -48,7 +48,7 @@ test.describe('DEMO-01 — online booking', () => {
   test.beforeAll(async () => {
     pool = createE2EPool();
 
-    // Demo clock is PENDING merge. When the operator provides E2E_DEMO_CLOCK_ISO the suite fixes
+    // Demo clock (PR #911 merged). When the operator provides E2E_DEMO_CLOCK_ISO the suite fixes
     // hospital time before touching any date-sensitive screen; otherwise real time is used.
     const clockIso = process.env.E2E_DEMO_CLOCK_ISO;
     if (clockIso) {
@@ -146,11 +146,10 @@ test.describe('DEMO-01 — online booking', () => {
    * EDGE — duplicate same-day booking.
    *
    * Backend rule: `AppointmentBookingRules.BookingActiveAppointmentExistsMessage` (409) and the FE
-   * pre-check via `activeBookedDates`. Not automated yet because it needs deterministic leftover
-   * slot capacity after the happy path and a fixed clock. Selectors for the error banner exist
-   * (`#booking-conflict-alert`, `role="alert"`), but the second-booking setup is not stable.
+   * pre-check via `activeBookedDates`. Runs after the happy path in serial mode: that test books
+   * the patient's first active appointment, so the duplicate is deterministic on a fresh DB.
    */
-  test.fixme('edge: a second active appointment on the same day is blocked', async ({ page }) => {
+  test('edge: a second active appointment on the same day is blocked', async ({ page }) => {
     await loginAsPatient(page);
     await page.goto('/booking');
     await page.getByRole('radio').first().click();
@@ -166,32 +165,6 @@ test.describe('DEMO-01 — online booking', () => {
     );
   });
 
-  /**
-   * SCAFFOLD — how later scenarios skip the payment UI.
-   *
-   * DEMO-02+ need a visit whose examination/CLS fees are settled. Payments in this suite are DB
-   * writes (`markFeePaid`), never SePay/VietQR. This test is intentionally skipped: it documents
-   * the helper contract on a real visit row without pretending to test a screen.
-   */
-  test.skip('scaffold: settle an existing visit via markFeePaid()', async () => {
-    const latestVisit = await pool.query<{ visit_code: string }>(
-      `SELECT v.visit_code
-         FROM visits v
-         JOIN patients p ON p.id = v.patient_id
-        WHERE p.patient_code = 'PAT-0001'
-        ORDER BY v.id DESC
-        LIMIT 1`,
-    );
-
-    if (latestVisit.rowCount === 0) {
-      test.skip(true, 'No visit for PAT-0001 in medflow_e2e.');
-    }
-
-    const result = await markFeePaid(pool, { visitCode: latestVisit.rows[0].visit_code });
-    expect(result.visitId).toBeGreaterThan(0);
-    expect(result.amount).toBeGreaterThanOrEqual(0);
-    expect(Array.isArray(result.chargeIds)).toBe(true);
-  });
 });
 
 /**
