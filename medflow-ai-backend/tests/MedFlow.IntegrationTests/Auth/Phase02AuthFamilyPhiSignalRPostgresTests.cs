@@ -297,7 +297,7 @@ public sealed class Phase02AuthFamilyPhiSignalRPostgresTests(TestWebAppFactory f
     // ── BUG-P2-01: Family Link CCCD Anti-Enumeration & Strict Clinical/ValidUntil Gating ──
 
     [Fact]
-    public async Task FamilyLink_CccdAntiEnumeration_RedactsExistingProfilesOnly_AndValidUntilPhiGating()
+    public async Task FamilyLink_CccdAntiEnumeration_UniformRedactedResponse_AndValidUntilPhiGating()
     {
         var suffix = Guid.NewGuid().ToString("N")[..6];
         var victimCccd = $"079{Random.Shared.Next(100_000_000, 999_999_999)}";
@@ -390,9 +390,10 @@ public sealed class Phase02AuthFamilyPhiSignalRPostgresTests(TestWebAppFactory f
         Assert.Equal(HttpStatusCode.Created, statusMismatch);
         Assert.Equal(HttpStatusCode.Created, statusAbsent);
 
-        // Links to a patient that already exists in the hospital stay uniformly redacted,
-        // whether the submitted demographics matched or not (anti-enumeration).
-        foreach (var redacted in new[] { bodyMatch, bodyMismatch })
+        // Create responses are uniform: existing patient (matched or mismatched demographics) and
+        // brand-new owner-created profile all echo the input with no patient code, so the POST
+        // cannot reveal whether the CCCD already exists in-hospital.
+        foreach (var redacted in new[] { bodyMatch, bodyMismatch, bodyAbsent })
         {
             Assert.Null(redacted.PatientCode);
             Assert.Null(redacted.Phone);
@@ -406,25 +407,7 @@ public sealed class Phase02AuthFamilyPhiSignalRPostgresTests(TestWebAppFactory f
             Assert.Equal("PENDING", redacted.Permissions.RelationshipStatus);
         }
 
-        // Non-existent CCCD creates a brand-new profile owned by the requester (case a):
-        // the entered identity is shown again, but identification and every permission stay locked.
-        Assert.Equal("Người Chưa Có Hồ Sơ", bodyAbsent.FullName);
-        Assert.StartsWith("PAT-", bodyAbsent.PatientCode);
-        Assert.Equal("03/03/1978", bodyAbsent.BirthDate);
-        Assert.Equal("Nam", bodyAbsent.Gender);
-        Assert.Equal("Chờ xác minh", bodyAbsent.SubStatus);
-        Assert.Equal("Chưa cập nhật CCCD", bodyAbsent.IdentificationNo);
-        Assert.False(bodyAbsent.IsIdentityVerified);
-        Assert.Null(bodyAbsent.Phone);
-        Assert.Null(bodyAbsent.Email);
-        Assert.Null(bodyAbsent.Vitals?.BloodType);
-        Assert.Equal(0, bodyAbsent.OutpatientVisitsCount);
-        Assert.False(bodyAbsent.HasActiveAppointment);
-        Assert.Null(bodyAbsent.ActiveAppointmentDetails);
-        Assert.False(bodyAbsent.Permissions!.CanBookAppointments);
-        Assert.False(bodyAbsent.Permissions.CanViewMedicalRecords);
-        Assert.Equal("PENDING", bodyAbsent.Permissions.RelationshipStatus);
-
+        // The new profile is still flagged owner-created in DB so later GETs expose its identity.
         var absentLink = await Db.PatientFamilyLinks.AsNoTracking()
             .FirstAsync(l => l.MemberPatientId == bodyAbsent.MemberPatientId);
         Assert.True(absentLink.MemberCreatedByOwner);

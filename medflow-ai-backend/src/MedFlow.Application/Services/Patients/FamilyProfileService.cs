@@ -442,7 +442,16 @@ public sealed class FamilyProfileService : IFamilyProfileService
                 request.FullName.Trim());
             await _db.SaveChangesAsync(ct);
 
-            return BuildMemberResponse(self, newPatient, pendingLink, nowLocal, canViewPhi: false, 0, false, null);
+            // Create response must stay byte-for-byte equivalent to the existing-patient path:
+            // echo the supplied input, hide the patient code, so the POST cannot reveal whether
+            // the CCCD already existed. The owner-created flag on the link unlocks full identity
+            // only on subsequent GET list/detail.
+            return BuildRedactedPendingCreateResponse(
+                newPatient.Id,
+                request.FullName.Trim(),
+                canonicalRel,
+                canonicalGender,
+                dob);
         }
 
         // Brand-new unlinked dependent without CCCD (minor < 18 or declared dependent without an account)

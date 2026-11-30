@@ -837,12 +837,12 @@ public sealed class FamilyProfileServiceTests : IDisposable
         Assert.Equal("amber", result.RelationshipBadgeColor);
         Assert.False(result.IsIdentityVerified);
         Assert.Equal("Chưa cập nhật CCCD", result.IdentificationNo);
-        Assert.Equal("Chờ xác minh", result.SubStatus);
+        Assert.Equal("Chỉ đọc", result.SubStatus);
         Assert.False(result.Permissions!.CanManage);
         Assert.False(result.Permissions.CanBookAppointments);
         Assert.False(result.Permissions.CanViewMedicalRecords);
         Assert.Equal("PENDING", result.Permissions.RelationshipStatus);
-        Assert.StartsWith("PAT-", result.PatientCode);
+        Assert.Null(result.PatientCode);
         Assert.Equal("20/03/1960", result.BirthDate);
         Assert.Equal("Nữ", result.Gender);
         Assert.Null(result.Vitals?.BloodType);

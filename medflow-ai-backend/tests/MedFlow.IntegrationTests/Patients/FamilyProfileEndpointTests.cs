@@ -473,11 +473,13 @@ public sealed class FamilyProfileEndpointTests : AuthTestBase
         Assert.Equal(HttpStatusCode.Created, postRes.StatusCode);
         var created = await postRes.Content.ReadFromJsonAsync<FamilyMemberResponse>();
         Assert.NotNull(created);
+        // Create response echoes the supplied input identically to the existing-patient path:
+        // no patient code, no pending label — the POST must not reveal whether the CCCD existed.
         Assert.Equal("Lê Bé Do Chủ Tạo", created.FullName);
         Assert.Equal("05/04/2020", created.BirthDate);
         Assert.Equal("Nữ", created.Gender);
-        Assert.StartsWith("PAT-", created.PatientCode);
-        Assert.Equal("Chờ xác minh", created.SubStatus);
+        Assert.Null(created.PatientCode);
+        Assert.Equal("Chỉ đọc", created.SubStatus);
         Assert.Equal("Chưa cập nhật CCCD", created.IdentificationNo);
         Assert.False(created.IsIdentityVerified);
         Assert.False(created.Permissions!.CanManage);
@@ -507,8 +509,9 @@ public sealed class FamilyProfileEndpointTests : AuthTestBase
         Assert.False(listedMember.Permissions!.CanBookAppointments);
         Assert.False(listedMember.Permissions.CanViewMedicalRecords);
 
-        // Detail endpoint by the patient code exposed for case (a) resolves the same member.
-        using var detailReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/patients/me/family-members/{created.PatientCode}");
+        // Detail endpoint by the patient code exposed on the later list resolves the same member.
+        Assert.NotNull(listedMember.PatientCode);
+        using var detailReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/patients/me/family-members/{listedMember.PatientCode}");
         detailReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
         var detailRes = await Client.SendAsync(detailReq);
         Assert.Equal(HttpStatusCode.OK, detailRes.StatusCode);
