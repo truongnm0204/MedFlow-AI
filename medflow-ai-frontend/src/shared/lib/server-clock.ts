@@ -7,6 +7,9 @@ import { apiClient } from './axios';
  * khung giờ, deadline hoặc so sánh với mốc tuyệt đối phải dùng `getNow()` /
  * `getNowMs()` thay vì `new Date()` / `Date.now()`.
  *
+ * Countdown/expiry so với mốc tuyệt đối do server trả (giữ chỗ thuốc, hạn QR,
+ * deadline đến sớm) phải tính `targetServerMs - getNowMs()`, không dùng `Date.now()`.
+ *
  * Timing kỹ thuật (đo RTT, debounce, idempotency key, lease lock, hết hạn token)
  * vẫn dùng `Date.now()` gốc vì không phụ thuộc giờ tuyệt đối.
  */
