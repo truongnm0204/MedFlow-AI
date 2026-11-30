@@ -71,8 +71,6 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    private const int MaxScanCodeAttempts = 3;
-
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
     private readonly string _publicBaseUrl;
@@ -1458,8 +1456,11 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
             schedule.ScheduledReturnAt,
             windowDays);
 
-        var scanCode = await GetOrCreateScanCodeAsync(
-            schedule,
+        var scanCode = await ScanCodeIssuer.GetOrCreateAsync(
+            _db,
+            _scanCodeGenerator,
+            ScanCodeTargetTypes.ReturnSchedule,
+            schedule.Id,
             access.HospitalId,
             actorUserId,
             nowLocal,
@@ -1502,76 +1503,6 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
             Copies: copies,
             ScanCode: scanCode.Code,
             ScanUrl: $"{_publicBaseUrl}/s/{scanCode.Code}");
-    }
-
-    /// <summary>
-    /// Get-or-create mã quét của phiếu (idempotent). Hai request song song: bên thua unique index đọc lại
-    /// dòng đã có; vướng trùng code thì sinh lại tối đa <see cref="MaxScanCodeAttempts"/> lần.
-    /// </summary>
-    private async Task<ScanCode> GetOrCreateScanCodeAsync(
-        VisitReturnSchedule schedule,
-        long hospitalId,
-        long actorUserId,
-        DateTime nowLocal,
-        CancellationToken ct)
-    {
-        for (var attempt = 1; attempt <= MaxScanCodeAttempts; attempt++)
-        {
-            var existing = await _db.ScanCodes
-                .AsNoTracking()
-                .FirstOrDefaultAsync(s =>
-                    s.TargetType == ScanCodeTargetTypes.ReturnSchedule &&
-                    s.TargetId == schedule.Id &&
-                    s.RevokedAt == null, ct);
-
-            if (existing is not null)
-            {
-                return existing;
-            }
-
-            var entity = new ScanCode
-            {
-                Code = _scanCodeGenerator.Generate(ScanCodePrefixes.ReturnSchedule),
-                TargetType = ScanCodeTargetTypes.ReturnSchedule,
-                TargetId = schedule.Id,
-                HospitalId = hospitalId,
-                CreatedAt = nowLocal,
-                CreatedByUserId = actorUserId,
-            };
-
-            var entry = _db.ScanCodes.Add(entity);
-            try
-            {
-                await _db.SaveChangesAsync(ct);
-                return entity;
-            }
-            catch (DbUpdateException)
-            {
-                // Bỏ entity hỏng khỏi change tracker trước khi đọc lại/sinh mã mới.
-                entry.State = EntityState.Detached;
-
-                var concurrent = await _db.ScanCodes
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(s =>
-                        s.TargetType == ScanCodeTargetTypes.ReturnSchedule &&
-                        s.TargetId == schedule.Id &&
-                        s.RevokedAt == null, ct);
-
-                if (concurrent is not null)
-                {
-                    return concurrent;
-                }
-
-                if (attempt == MaxScanCodeAttempts)
-                {
-                    throw new ConflictException(
-                        "Không thể cấp mã quét cho phiếu hẹn do xung đột dữ liệu. Vui lòng thử lại.");
-                }
-            }
-        }
-
-        throw new ConflictException(
-            "Không thể cấp mã quét cho phiếu hẹn do xung đột dữ liệu. Vui lòng thử lại.");
     }
 
     private void AddAudit(

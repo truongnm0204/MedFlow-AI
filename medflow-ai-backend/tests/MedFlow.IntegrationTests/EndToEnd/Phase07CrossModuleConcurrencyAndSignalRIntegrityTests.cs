@@ -2266,6 +2266,7 @@ public sealed class Phase07CrossModuleConcurrencyAndSignalRIntegrityTests
         await db.Services.Where(s => s.HospitalId == fx.HospitalId).ExecuteDeleteAsync();
         await db.Departments.Where(d => d.HospitalId == fx.HospitalId).ExecuteDeleteAsync();
         await db.HospitalPolicies.Where(p => p.HospitalId == fx.HospitalId).ExecuteDeleteAsync();
+        await db.ScanCodes.Where(s => s.HospitalId == fx.HospitalId).ExecuteDeleteAsync();
         await db.Hospitals.Where(h => h.Id == fx.HospitalId).ExecuteDeleteAsync();
         await db.Specialties.Where(sp => sp.Id == fx.SpecialtyId).ExecuteDeleteAsync();
 

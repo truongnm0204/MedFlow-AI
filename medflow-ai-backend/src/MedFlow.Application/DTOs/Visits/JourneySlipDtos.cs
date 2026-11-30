@@ -21,7 +21,9 @@ public sealed record JourneySlipDto(
     IReadOnlyList<JourneySlipTicketDto> Tickets,
     string ServingDate,
     DateTime GeneratedAtUtc,
-    string InternalLookupQr);
+    string InternalLookupQr,
+    string? ScanCode = null,
+    string? ScanUrl = null);
 
 public sealed record JourneySlipPrintResultDto(
     long VisitId,

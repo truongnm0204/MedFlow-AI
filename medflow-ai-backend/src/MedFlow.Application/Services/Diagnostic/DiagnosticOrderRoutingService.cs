@@ -6,13 +6,16 @@ using MedFlow.Application.DTOs.Diagnostic;
 using MedFlow.Application.DTOs.Realtime;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Options;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Realtime;
+using MedFlow.Application.Services.Scan;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace MedFlow.Application.Services.Diagnostic;
 
@@ -47,15 +50,23 @@ public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingServi
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
+    private readonly string _publicBaseUrl;
+    private readonly IScanCodeValueGenerator _scanCodeGenerator;
 
     public DiagnosticOrderRoutingService(
         IApplicationDbContext db,
         TimeProvider? timeProvider = null,
-        IRealtimeNotificationPublisher? realtimePublisher = null)
+        IRealtimeNotificationPublisher? realtimePublisher = null,
+        IOptions<ScanOptions>? scanOptions = null,
+        IScanCodeValueGenerator? scanCodeGenerator = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _realtimePublisher = realtimePublisher ?? NullRealtimeNotificationPublisher.Instance;
+        _publicBaseUrl = (scanOptions?.Value.PublicBaseUrl ?? ScanOptions.DefaultPublicBaseUrl)
+            .Trim()
+            .TrimEnd('/');
+        _scanCodeGenerator = scanCodeGenerator ?? new ScanCodeValueGenerator();
     }
 
     public async Task<ReassignDiagnosticOrderResponseDto> ReassignAsync(
@@ -449,6 +460,18 @@ public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingServi
                 DeclinedAt: decline?.CreatedAt);
         }).ToList();
 
+        // Phiếu #871 gộp nhiều chỉ định theo lượt khám: đầu phiếu in một QR VS- (một mã cho cả lượt khám,
+        // idempotent và dùng chung với journey slip). DO- chỉ cấp khi in tách từng chỉ định (chưa mở endpoint).
+        var scanCode = await ScanCodeIssuer.GetOrCreateAsync(
+            _db,
+            _scanCodeGenerator,
+            ScanCodeTargetTypes.Visit,
+            visit.Id,
+            hospitalId,
+            actorUserId,
+            HospitalClock.GetNow(_timeProvider),
+            ct);
+
         return new DiagnosticOrderAssignmentSlipDto(
             VisitId: visit.Id,
             VisitCode: string.IsNullOrWhiteSpace(visit.VisitCode) ? $"#{visit.Id}" : visit.VisitCode!.Trim(),
@@ -457,7 +480,9 @@ public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingServi
             PatientName: patient?.FullName,
             AssignedDoctorDisplay: doctorDisplay,
             GeneratedAtUtc: _timeProvider.GetUtcNow().UtcDateTime,
-            Orders: items);
+            Orders: items,
+            ScanCode: scanCode.Code,
+            ScanUrl: $"{_publicBaseUrl}/s/{scanCode.Code}");
     }
 
     private async Task<long> ResolveOrderIdAsync(string orderIdOrCode, long hospitalId, CancellationToken ct)
@@ -600,7 +625,7 @@ public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingServi
         _ => null,
     };
 
-    private static string OrderStatusLabel(string status) => status switch
+    internal static string OrderStatusLabel(string status) => status switch
     {
         "ORDERED" => "Chờ xác nhận",
         "CONFIRMED" => "Đã xác nhận",

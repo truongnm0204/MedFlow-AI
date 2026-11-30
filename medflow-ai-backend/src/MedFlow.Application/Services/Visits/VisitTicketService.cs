@@ -4,13 +4,16 @@ using System.Text.Json;
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Options;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Reception;
+using MedFlow.Application.Services.Scan;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace MedFlow.Application.Services.Visits;
 
@@ -49,11 +52,21 @@ public sealed class VisitTicketService : IVisitTicketService
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly string _publicBaseUrl;
+    private readonly IScanCodeValueGenerator _scanCodeGenerator;
 
-    public VisitTicketService(IApplicationDbContext db, TimeProvider? timeProvider = null)
+    public VisitTicketService(
+        IApplicationDbContext db,
+        TimeProvider? timeProvider = null,
+        IOptions<ScanOptions>? scanOptions = null,
+        IScanCodeValueGenerator? scanCodeGenerator = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _publicBaseUrl = (scanOptions?.Value.PublicBaseUrl ?? ScanOptions.DefaultPublicBaseUrl)
+            .Trim()
+            .TrimEnd('/');
+        _scanCodeGenerator = scanCodeGenerator ?? new ScanCodeValueGenerator();
     }
 
     public Task<ExaminationTicketDto> GetExaminationTicketAsync(
@@ -550,6 +563,16 @@ public sealed class VisitTicketService : IVisitTicketService
         var guidanceNote =
             $"Vui lòng di chuyển đến {room.Name} - {room.RoomCode}{locationSuffix} và theo dõi màn hình gọi số thứ tự {ticketNo}.";
 
+        var scanCode = await ScanCodeIssuer.GetOrCreateAsync(
+            _db,
+            _scanCodeGenerator,
+            ScanCodeTargetTypes.Visit,
+            visit.Id,
+            hospital.Id,
+            actorUserId,
+            nowLocal,
+            ct);
+
         return new ExaminationTicketDto(
             VisitId: visit.Id,
             VisitCode: resolvedVisitCode,
@@ -616,7 +639,9 @@ public sealed class VisitTicketService : IVisitTicketService
             Copies: copies,
             PrintCount: printCount,
             IsReprint: isReprint,
-            GuidanceNote: guidanceNote);
+            GuidanceNote: guidanceNote,
+            ScanCode: scanCode.Code,
+            ScanUrl: $"{_publicBaseUrl}/s/{scanCode.Code}");
     }
 
     private sealed record TicketActorContext(
@@ -805,7 +830,7 @@ public sealed class VisitTicketService : IVisitTicketService
         return ("NORMAL", "Thông thường");
     }
 
-    private static string FormatVisitStatusLabel(string visitStatus) =>
+    internal static string FormatVisitStatusLabel(string visitStatus) =>
         visitStatus switch
         {
             "CHECKED_IN" => "Đã tiếp nhận",
@@ -824,7 +849,7 @@ public sealed class VisitTicketService : IVisitTicketService
             _ => "Chưa cập nhật",
         };
 
-    private static string? FormatScheduledTimeRange(ExaminationSlot? slot)
+    internal static string? FormatScheduledTimeRange(ExaminationSlot? slot)
     {
         if (slot?.StartsAt is null)
         {

@@ -4,12 +4,15 @@ using System.Text.Json;
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Options;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Payments;
+using MedFlow.Application.Services.Scan;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace MedFlow.Application.Services.Visits;
 
@@ -50,11 +53,21 @@ public sealed class JourneySlipService : IJourneySlipService
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly string _publicBaseUrl;
+    private readonly IScanCodeValueGenerator _scanCodeGenerator;
 
-    public JourneySlipService(IApplicationDbContext db, TimeProvider? timeProvider = null)
+    public JourneySlipService(
+        IApplicationDbContext db,
+        TimeProvider? timeProvider = null,
+        IOptions<ScanOptions>? scanOptions = null,
+        IScanCodeValueGenerator? scanCodeGenerator = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _publicBaseUrl = (scanOptions?.Value.PublicBaseUrl ?? ScanOptions.DefaultPublicBaseUrl)
+            .Trim()
+            .TrimEnd('/');
+        _scanCodeGenerator = scanCodeGenerator ?? new ScanCodeValueGenerator();
     }
 
     public async Task<JourneySlipDto> GetJourneySlipAsync(
@@ -296,6 +309,15 @@ public sealed class JourneySlipService : IJourneySlipService
             : $"VIS-{servingDate:yyyyMM}-{visit.Id:D4}";
 
         var presenceState = VisitPresenceEvaluator.NormalizePresenceState(visit.PresenceState);
+        var scanCode = await ScanCodeIssuer.GetOrCreateAsync(
+            _db,
+            _scanCodeGenerator,
+            ScanCodeTargetTypes.Visit,
+            visit.Id,
+            context.VisitHospitalId,
+            context.ActorUserId,
+            nowLocal,
+            ct);
 
         return new JourneySlipDto(
             VisitId: visit.Id,
@@ -306,7 +328,9 @@ public sealed class JourneySlipService : IJourneySlipService
             Tickets: tickets,
             ServingDate: servingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             GeneratedAtUtc: context.NowUtc,
-            InternalLookupQr: $"MEDFLOW-VISIT:{visitCode}");
+            InternalLookupQr: $"MEDFLOW-VISIT:{visitCode}",
+            ScanCode: scanCode.Code,
+            ScanUrl: $"{_publicBaseUrl}/s/{scanCode.Code}");
     }
 
     private sealed record AuthorizedSlipContext(

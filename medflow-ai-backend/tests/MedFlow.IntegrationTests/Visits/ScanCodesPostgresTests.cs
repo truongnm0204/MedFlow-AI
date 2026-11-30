@@ -5,6 +5,7 @@ using MedFlow.Application.DTOs.Scan;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Options;
 using MedFlow.Application.Services.Scan;
+using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -214,10 +215,11 @@ public sealed class ScanCodesPostgresTests : IClassFixture<ScanCodesFreshDatabas
 
         await Assert.ThrowsAsync<ValidationException>(() => service.ResolveAsync(seed.ReceptionUserId, null));
         await Assert.ThrowsAsync<ValidationException>(() => service.ResolveAsync(seed.ReceptionUserId, "RS-ABC"));
-        await Assert.ThrowsAsync<ValidationException>(() => service.ResolveAsync(seed.ReceptionUserId, "AP-23456789BC"));
+        await Assert.ThrowsAsync<ValidationException>(() => service.ResolveAsync(seed.ReceptionUserId, "ZZ-23456789BC"));
         await Assert.ThrowsAsync<ValidationException>(
             () => service.ResolveAsync(seed.ReceptionUserId, "https://medflow.test/s/RS-7K2MPQ9XTB"));
         await Assert.ThrowsAsync<ValidationException>(() => service.ResolveAsync(seed.ReceptionUserId, "RS-7K2MPQ9XT0"));
+        await Assert.ThrowsAsync<ValidationException>(() => service.ResolveAsync(seed.ReceptionUserId, "AP-23456789"));
 
         Assert.Equal(auditsBefore, await CountScanAuditsAsync(db));
     }
@@ -290,6 +292,382 @@ public sealed class ScanCodesPostgresTests : IClassFixture<ScanCodesFreshDatabas
         Assert.Equal(ScanResolveService.RevokedMessage, revoked.StateMessage);
         Assert.Null(revoked.Target);
         Assert.Empty(revoked.AllowedActions);
+    }
+
+    // =========================================================================
+    // Resolve — APPOINTMENT
+    // =========================================================================
+
+    [Fact]
+    public async Task Resolve_Appointment_ReceptionWithCheckinPermission_ReturnsActiveTargetAndAuditsOnce()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var appointmentId = await AddAppointmentAsync(db, seed, "BOOKED");
+        var scanCode = await AddScanCodeAsync(
+            db,
+            seed,
+            targetType: ScanCodeTargetTypes.Appointment,
+            targetId: appointmentId,
+            code: "AP-23456789BC");
+        var service = new ScanResolveService(db, new MutableTimeProvider(BaseLocalTime));
+        var auditsBefore = await CountScanAuditsAsync(db);
+
+        var response = await service.ResolveAsync(seed.ReceptionUserId, scanCode.Code, "127.0.0.1");
+
+        Assert.Equal(ScanCodeTargetTypes.Appointment, response.Type);
+        Assert.Equal("AP-23456789BC", response.Code);
+        Assert.Equal(ScanResolveStates.Active, response.State);
+        Assert.Null(response.StateMessage);
+        Assert.Equal(
+            new[] { ScanResolveActions.Checkin, ScanResolveActions.View },
+            response.AllowedActions);
+
+        Assert.NotNull(response.Target);
+        Assert.Equal(appointmentId, response.Target!.AppointmentId);
+        Assert.StartsWith("APT-", response.Target.AppointmentCode, StringComparison.Ordinal);
+        Assert.Equal(seed.PatientCode, response.Target.PatientCode);
+        Assert.Equal(seed.PatientName, response.Target.PatientName);
+        Assert.Equal("BOOKED", response.Target.Status);
+        Assert.Equal("ĐÃ ĐẶT LỊCH - CHỜ ĐẾN GIỜ KHÁM", response.Target.StatusLabel);
+        Assert.NotNull(response.Target.ScheduledAt);
+        Assert.NotNull(response.Target.ScheduledTimeRange);
+        Assert.NotNull(response.Target.ServiceName);
+        Assert.NotNull(response.Target.RoomName);
+        Assert.Null(response.Target.ScheduleCode);
+        Assert.Equal(auditsBefore + 1, await CountScanAuditsAsync(db));
+
+        // DOCTOR không thuộc danh sách role của AP — lớp 2 chặn dù lớp 1 cho qua để quét VS.
+        await Assert.ThrowsAsync<ForbiddenException>(
+            () => service.ResolveAsync(seed.DoctorUserId, scanCode.Code));
+        Assert.Equal(auditsBefore + 2, await CountScanAuditsAsync(db));
+    }
+
+    [Fact]
+    public async Task Resolve_Appointment_MissingPatientCheckinPermission_IsForbiddenAndAudited()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var appointmentId = await AddAppointmentAsync(db, seed, "BOOKED");
+        var scanCode = await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.Appointment, targetId: appointmentId);
+        var service = new ScanResolveService(db, new MutableTimeProvider(BaseLocalTime));
+        var auditsBefore = await CountScanAuditsAsync(db);
+
+        var receptionRoleId = await db.Roles.AsNoTracking()
+            .Where(r => r.Code == RoleNames.Reception)
+            .Select(r => r.Id)
+            .SingleAsync();
+        var permissionId = await db.Permissions.AsNoTracking()
+            .Where(p => p.Code == PermissionCodes.PatientCheckin)
+            .Select(p => p.Id)
+            .SingleAsync();
+
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"DELETE FROM \"role_permissions\" WHERE \"role_id\" = {receptionRoleId} AND \"permission_id\" = {permissionId}");
+        try
+        {
+            var missingPermission = await Assert.ThrowsAsync<ForbiddenException>(
+                () => service.ResolveAsync(seed.ReceptionUserId, scanCode.Code));
+            Assert.Contains("PATIENT_CHECKIN_REQUIRED", missingPermission.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO \"role_permissions\" (\"role_id\", \"permission_id\") VALUES ({receptionRoleId}, {permissionId}) ON CONFLICT DO NOTHING");
+        }
+
+        Assert.Equal(auditsBefore + 1, await CountScanAuditsAsync(db));
+    }
+
+    [Fact]
+    public async Task Resolve_Appointment_CheckedInOrOtherHospital_FollowsStateAndHospitalScope()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var appointmentId = await AddAppointmentAsync(db, seed, "BOOKED");
+        var (_, visitCode) = await AddVisitWithHospitalAsync(
+            db, seed, "CHECKED_IN", appointmentId: appointmentId);
+        var scanCode = await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.Appointment, targetId: appointmentId);
+        var service = new ScanResolveService(db, new MutableTimeProvider(BaseLocalTime));
+
+        var checkedIn = await service.ResolveAsync(seed.ReceptionUserId, scanCode.Code);
+
+        Assert.Equal(ScanResolveStates.Processed, checkedIn.State);
+        Assert.Equal(ScanResolveService.AppointmentProcessedMessage, checkedIn.StateMessage);
+        Assert.Equal(new[] { ScanResolveActions.View }, checkedIn.AllowedActions);
+        Assert.Equal(visitCode, checkedIn.Target!.VisitCode);
+
+        var otherHospitalUserId = await AddStaffUserAsync(db, RoleNames.Reception, $"AP{Guid.NewGuid():N}"[..10]);
+        var otherHospital = await Assert.ThrowsAsync<NotFoundException>(
+            () => service.ResolveAsync(otherHospitalUserId, scanCode.Code));
+        Assert.Equal(ScanResolveService.NotFoundMessage, otherHospital.Message);
+    }
+
+    // =========================================================================
+    // Resolve — VISIT
+    // =========================================================================
+
+    [Fact]
+    public async Task Resolve_Visit_ReceptionDoctorDiagnosticAllowed_AdminAndOtherHospitalDenied()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var (visitId, visitCode) = await AddVisitWithHospitalAsync(db, seed, "AWAITING_RESULTS");
+        var scanCode = await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.Visit, targetId: visitId, code: "VS-ZXCVBNMQRS");
+        var service = new ScanResolveService(db, new MutableTimeProvider(BaseLocalTime));
+        var auditsBefore = await CountScanAuditsAsync(db);
+
+        var reception = await service.ResolveAsync(seed.ReceptionUserId, scanCode.Code);
+
+        Assert.Equal(ScanCodeTargetTypes.Visit, reception.Type);
+        Assert.Equal(ScanResolveStates.Active, reception.State);
+        Assert.Equal(new[] { ScanResolveActions.View }, reception.AllowedActions);
+        Assert.NotNull(reception.Target);
+        Assert.Equal(visitCode, reception.Target!.VisitCode);
+        Assert.Equal(seed.PatientCode, reception.Target.PatientCode);
+        Assert.Equal(seed.PatientName, reception.Target.PatientName);
+        Assert.Equal("AWAITING_RESULTS", reception.Target.Status);
+        Assert.Equal(VisitPresenceStates.Present, reception.Target.PresenceState);
+        Assert.Null(reception.Target.ScheduleCode);
+
+        var doctorUserId = await AddStaffUserToHospitalAsync(
+            db, seed.HospitalId, RoleNames.Doctor, $"VD{Guid.NewGuid():N}"[..10]);
+        var doctor = await service.ResolveAsync(doctorUserId, scanCode.Code);
+        Assert.Equal(ScanResolveStates.Active, doctor.State);
+
+        var diagnostic = await service.ResolveAsync(seed.DiagnosticStaffUserId, scanCode.Code);
+        Assert.Equal(ScanResolveStates.Active, diagnostic.State);
+
+        var adminUserId = await AddStaffUserToHospitalAsync(
+            db, seed.HospitalId, RoleNames.HospitalAdmin, $"VA{Guid.NewGuid():N}"[..10]);
+        await Assert.ThrowsAsync<ForbiddenException>(
+            () => service.ResolveAsync(adminUserId, scanCode.Code));
+
+        var otherHospitalUserId = await AddStaffUserAsync(db, RoleNames.Reception, $"VH{Guid.NewGuid():N}"[..10]);
+        var otherHospital = await Assert.ThrowsAsync<NotFoundException>(
+            () => service.ResolveAsync(otherHospitalUserId, scanCode.Code));
+        Assert.Equal(ScanResolveService.NotFoundMessage, otherHospital.Message);
+
+        // 3 lần OK + 1 forbidden + 1 not found.
+        Assert.Equal(auditsBefore + 5, await CountScanAuditsAsync(db));
+    }
+
+    [Fact]
+    public async Task Resolve_Visit_CompletedCancelledOrPatientLeft_ReturnsProcessedWithViewOnly()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var service = new ScanResolveService(db, new MutableTimeProvider(BaseLocalTime));
+
+        var completed = await AddVisitWithHospitalAsync(db, seed, "COMPLETED");
+        var completedCode = await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.Visit, targetId: completed.VisitId);
+        var completedResponse = await service.ResolveAsync(seed.ReceptionUserId, completedCode.Code);
+        Assert.Equal(ScanResolveStates.Processed, completedResponse.State);
+        Assert.Equal(ScanResolveService.VisitProcessedMessage, completedResponse.StateMessage);
+        Assert.Equal(new[] { ScanResolveActions.View }, completedResponse.AllowedActions);
+
+        var cancelled = await AddVisitWithHospitalAsync(db, seed, "CANCELLED");
+        var cancelledCode = await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.Visit, targetId: cancelled.VisitId);
+        Assert.Equal(
+            ScanResolveStates.Processed,
+            (await service.ResolveAsync(seed.ReceptionUserId, cancelledCode.Code)).State);
+
+        var left = await AddVisitWithHospitalAsync(
+            db, seed, "CHECKED_IN", presenceState: VisitPresenceStates.Left);
+        var leftCode = await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.Visit, targetId: left.VisitId);
+        Assert.Equal(
+            ScanResolveStates.Processed,
+            (await service.ResolveAsync(seed.ReceptionUserId, leftCode.Code)).State);
+
+        var revokedCode = await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.Visit, targetId: completed.VisitId, revokedAt: BaseLocalTime);
+        var revoked = await service.ResolveAsync(seed.ReceptionUserId, revokedCode.Code);
+        Assert.Equal(ScanResolveStates.Revoked, revoked.State);
+        Assert.Null(revoked.Target);
+        Assert.Empty(revoked.AllowedActions);
+    }
+
+    // =========================================================================
+    // Resolve — DIAGNOSTIC_ORDER
+    // =========================================================================
+
+    [Fact]
+    public async Task Resolve_DiagnosticOrder_ReceptionAndDiagnosticAllowed_DoctorAndOtherHospitalDenied()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var (visitId, visitCode) = await AddVisitWithHospitalAsync(db, seed, "AWAITING_RESULTS");
+        var orderId = await AddDiagnosticOrderAsync(db, visitId, "ORDERED", $"CLS{Guid.NewGuid():N}"[..10]);
+        var scanCode = await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.DiagnosticOrder, targetId: orderId, code: "DO-9999999999");
+        var service = new ScanResolveService(db, new MutableTimeProvider(BaseLocalTime));
+        var auditsBefore = await CountScanAuditsAsync(db);
+
+        var reception = await service.ResolveAsync(seed.ReceptionUserId, scanCode.Code);
+
+        Assert.Equal(ScanCodeTargetTypes.DiagnosticOrder, reception.Type);
+        Assert.Equal(ScanResolveStates.Active, reception.State);
+        Assert.Equal(new[] { ScanResolveActions.View }, reception.AllowedActions);
+        Assert.NotNull(reception.Target);
+        Assert.Equal(orderId, reception.Target!.DiagnosticOrderId);
+        Assert.StartsWith("CLS", reception.Target.OrderCode, StringComparison.Ordinal);
+        Assert.Equal(visitCode, reception.Target.VisitCode);
+        Assert.Equal(seed.PatientCode, reception.Target.PatientCode);
+        Assert.Equal("ORDERED", reception.Target.Status);
+        Assert.Equal("Chờ xác nhận", reception.Target.StatusLabel);
+
+        var diagnostic = await service.ResolveAsync(seed.DiagnosticStaffUserId, scanCode.Code);
+        Assert.Equal(ScanResolveStates.Active, diagnostic.State);
+
+        await Assert.ThrowsAsync<ForbiddenException>(
+            () => service.ResolveAsync(seed.DoctorUserId, scanCode.Code));
+
+        var otherHospitalUserId = await AddStaffUserAsync(db, RoleNames.Reception, $"DH{Guid.NewGuid():N}"[..10]);
+        var otherHospital = await Assert.ThrowsAsync<NotFoundException>(
+            () => service.ResolveAsync(otherHospitalUserId, scanCode.Code));
+        Assert.Equal(ScanResolveService.NotFoundMessage, otherHospital.Message);
+
+        Assert.Equal(auditsBefore + 4, await CountScanAuditsAsync(db));
+
+        var completedOrderId = await AddDiagnosticOrderAsync(db, visitId, "COMPLETED", $"CLS{Guid.NewGuid():N}"[..10]);
+        var completedCode = await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.DiagnosticOrder, targetId: completedOrderId);
+        var completed = await service.ResolveAsync(seed.ReceptionUserId, completedCode.Code);
+        Assert.Equal(ScanResolveStates.Processed, completed.State);
+        Assert.Equal(ScanResolveService.DiagnosticOrderProcessedMessage, completed.StateMessage);
+        Assert.Equal(new[] { ScanResolveActions.View }, completed.AllowedActions);
+
+        var terminalVisit = await AddVisitWithHospitalAsync(db, seed, "COMPLETED");
+        var orderOnTerminalVisitId = await AddDiagnosticOrderAsync(
+            db, terminalVisit.VisitId, "ORDERED", $"CLS{Guid.NewGuid():N}"[..10]);
+        var orderOnTerminalVisit = await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.DiagnosticOrder, targetId: orderOnTerminalVisitId);
+        Assert.Equal(
+            ScanResolveStates.Processed,
+            (await service.ResolveAsync(seed.ReceptionUserId, orderOnTerminalVisit.Code)).State);
+    }
+
+    [Fact]
+    public async Task Resolve_CodePrefixDoesNotMatchStoredTargetType_IsNotFoundAndAudited()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var (visitId, _) = await AddVisitWithHospitalAsync(db, seed, "AWAITING_RESULTS");
+        await AddScanCodeAsync(
+            db, seed, targetType: ScanCodeTargetTypes.Visit, targetId: visitId, code: "AP-ZXCVBNMQRS");
+        var service = new ScanResolveService(db, new MutableTimeProvider(BaseLocalTime));
+        var auditsBefore = await CountScanAuditsAsync(db);
+
+        var exception = await Assert.ThrowsAsync<NotFoundException>(
+            () => service.ResolveAsync(seed.ReceptionUserId, "AP-ZXCVBNMQRS"));
+
+        Assert.Equal(ScanResolveService.NotFoundMessage, exception.Message);
+        Assert.Equal(auditsBefore + 1, await CountScanAuditsAsync(db));
+    }
+
+    // =========================================================================
+    // Get-or-create — mọi loại phiếu
+    // =========================================================================
+
+    [Fact]
+    public async Task ScanCodeIssuer_ConcurrentGetOrCreate_StoresOneCodePerTargetType()
+    {
+        using var seedDb = CreateDbContext();
+        var seed = await SeedAsync(seedDb, BaseLocalTime);
+        var targets = new[]
+        {
+            (ScanCodeTargetTypes.ReturnSchedule, 930_000_001L),
+            (ScanCodeTargetTypes.Appointment, 930_000_002L),
+            (ScanCodeTargetTypes.Visit, 930_000_003L),
+            (ScanCodeTargetTypes.DiagnosticOrder, 930_000_004L),
+        };
+
+        foreach (var (targetType, targetId) in targets)
+        {
+            await using var db1 = CreateDbContext();
+            await using var db2 = CreateDbContext();
+
+            var results = await Task.WhenAll(
+                ScanCodeIssuer.GetOrCreateAsync(
+                    db1,
+                    new ScanCodeValueGenerator(),
+                    targetType,
+                    targetId,
+                    seed.HospitalId,
+                    seed.ReceptionUserId,
+                    BaseLocalTime),
+                ScanCodeIssuer.GetOrCreateAsync(
+                    db2,
+                    new ScanCodeValueGenerator(),
+                    targetType,
+                    targetId,
+                    seed.HospitalId,
+                    seed.ReceptionUserId,
+                    BaseLocalTime));
+
+            Assert.Equal(results[0].Code, results[1].Code);
+            Assert.True(ScanCodeFormat.TryParse(results[0].Code, out var prefix, out _));
+            Assert.Equal(ScanCodeTargetTypes.PrefixOf(targetType), prefix);
+
+            await using var verifyDb = CreateDbContext();
+            Assert.Equal(1, await verifyDb.ScanCodes.AsNoTracking().CountAsync(s =>
+                s.TargetType == targetType && s.TargetId == targetId && s.RevokedAt == null));
+        }
+    }
+
+    [Fact]
+    public async Task JourneySlip_IssuesVisitScanCode_Idempotently()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var (_, visitCode) = await AddVisitWithHospitalAsync(db, seed, "AWAITING_RESULTS");
+        var options = Options.Create(new ScanOptions { PublicBaseUrl = "https://scan.medflow.test/" });
+        var service = new JourneySlipService(db, new MutableTimeProvider(BaseLocalTime), options);
+
+        var first = await service.GetJourneySlipAsync(seed.ReceptionUserId, visitCode);
+        var second = await service.GetJourneySlipAsync(seed.ReceptionUserId, visitCode);
+
+        Assert.Equal(first.ScanCode, second.ScanCode);
+        Assert.True(ScanCodeFormat.TryParse(first.ScanCode, out var prefix, out _));
+        Assert.Equal(ScanCodePrefixes.Visit, prefix);
+        Assert.Equal($"https://scan.medflow.test/s/{first.ScanCode}", first.ScanUrl);
+        Assert.Equal($"MEDFLOW-VISIT:{visitCode}", first.InternalLookupQr);
+
+        await using var verifyDb = CreateDbContext();
+        Assert.Equal(1, await verifyDb.ScanCodes.AsNoTracking().CountAsync(s =>
+            s.TargetType == ScanCodeTargetTypes.Visit && s.TargetId == first.VisitId));
+    }
+
+    [Fact]
+    public async Task DiagnosticAssignmentSlip_IssuesOneVisitScanCode_ForAllOrders()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var (visitId, visitCode) = await AddVisitWithHospitalAsync(db, seed, "AWAITING_RESULTS");
+        await AddDiagnosticOrderAsync(db, visitId, "ORDERED", $"CLS{Guid.NewGuid():N}"[..10]);
+        await AddDiagnosticOrderAsync(db, visitId, "CONFIRMED", $"CLS{Guid.NewGuid():N}"[..10]);
+        var options = Options.Create(new ScanOptions { PublicBaseUrl = "https://scan.medflow.test" });
+        var service = new DiagnosticOrderRoutingService(
+            db, new MutableTimeProvider(BaseLocalTime), scanOptions: options);
+
+        var first = await service.GetVisitAssignmentsAsync(seed.ReceptionUserId, visitCode);
+        var second = await service.GetVisitAssignmentsAsync(seed.ReceptionUserId, visitCode);
+
+        Assert.Equal(2, first.Orders.Count);
+        Assert.Equal(first.ScanCode, second.ScanCode);
+        Assert.True(ScanCodeFormat.TryParse(first.ScanCode, out var prefix, out _));
+        Assert.Equal(ScanCodePrefixes.Visit, prefix);
+        Assert.Equal($"https://scan.medflow.test/s/{first.ScanCode}", first.ScanUrl);
+
+        await using var verifyDb = CreateDbContext();
+        Assert.Equal(1, await verifyDb.ScanCodes.AsNoTracking().CountAsync(s =>
+            s.TargetType == ScanCodeTargetTypes.Visit && s.TargetId == visitId));
     }
 
     // =========================================================================
@@ -403,13 +781,16 @@ public sealed class ScanCodesPostgresTests : IClassFixture<ScanCodesFreshDatabas
         SeedData seed,
         long? scheduleId = null,
         DateTime? revokedAt = null,
-        string? code = null)
+        string? code = null,
+        string? targetType = null,
+        long? targetId = null)
     {
         var entity = new ScanCode
         {
-            Code = code ?? ScanCodeFormat.Generate(ScanCodePrefixes.ReturnSchedule),
-            TargetType = ScanCodeTargetTypes.ReturnSchedule,
-            TargetId = scheduleId ?? seed.ScheduleId,
+            Code = code ?? ScanCodeFormat.Generate(ScanCodeTargetTypes.PrefixOf(
+                targetType ?? ScanCodeTargetTypes.ReturnSchedule)),
+            TargetType = targetType ?? ScanCodeTargetTypes.ReturnSchedule,
+            TargetId = targetId ?? scheduleId ?? seed.ScheduleId,
             HospitalId = seed.HospitalId,
             CreatedAt = BaseLocalTime,
             CreatedByUserId = seed.ReceptionUserId,
@@ -443,6 +824,105 @@ public sealed class ScanCodesPostgresTests : IClassFixture<ScanCodesFreshDatabas
         db.VisitReturnSchedules.Add(schedule);
         await db.SaveChangesAsync();
         return schedule;
+    }
+
+    private static async Task<long> AddAppointmentAsync(
+        MedFlowDbContext db,
+        SeedData seed,
+        string status)
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var service = new Service
+        {
+            HospitalId = seed.HospitalId,
+            ServiceCode = $"SVC{suffix}",
+            Name = $"Khám nội tổng quát {suffix}",
+            ServiceType = "EXAMINATION",
+            IsActive = true,
+        };
+        var room = new HospitalRoom
+        {
+            HospitalId = seed.HospitalId,
+            RoomCode = $"RM{suffix}",
+            Name = $"Phòng khám {suffix}",
+            RoomType = "EXAMINATION",
+            Status = "ACTIVE",
+        };
+        db.Services.Add(service);
+        db.HospitalRooms.Add(room);
+        await db.SaveChangesAsync();
+
+        var startsAt = BaseLocalTime.AddDays(1);
+        var slot = new ExaminationSlot
+        {
+            ServiceId = service.Id,
+            RoomId = room.Id,
+            StartsAt = startsAt,
+            EndsAt = startsAt.AddMinutes(30),
+            Capacity = 10,
+            Status = "OPEN",
+        };
+        db.ExaminationSlots.Add(slot);
+        await db.SaveChangesAsync();
+
+        var appointment = new Appointment
+        {
+            AppointmentCode = $"APT-{suffix}",
+            PatientId = seed.PatientId,
+            SlotId = slot.Id,
+            Status = status,
+            BookedAt = BaseLocalTime,
+        };
+        db.Appointments.Add(appointment);
+        await db.SaveChangesAsync();
+        return appointment.Id;
+    }
+
+    private static async Task<(long VisitId, string VisitCode)> AddVisitWithHospitalAsync(
+        MedFlowDbContext db,
+        SeedData seed,
+        string status,
+        string presenceState = VisitPresenceStates.Present,
+        long? appointmentId = null)
+    {
+        var receptionStaffId = await db.Staff.AsNoTracking()
+            .Where(s => s.UserId == seed.ReceptionUserId)
+            .Select(s => s.Id)
+            .SingleAsync();
+
+        var visit = new Visit
+        {
+            VisitCode = $"SCV{Guid.NewGuid():N}"[..12].ToUpperInvariant(),
+            PatientId = seed.PatientId,
+            AppointmentId = appointmentId,
+            CheckedInAt = BaseLocalTime.AddHours(-1),
+            CheckedInByStaffId = receptionStaffId,
+            Status = status,
+            PresenceState = presenceState,
+            LastPresentDate = DateOnly.FromDateTime(BaseLocalTime),
+            PresenceSessionNo = 1,
+        };
+        db.Visits.Add(visit);
+        await db.SaveChangesAsync();
+        return (visit.Id, visit.VisitCode!);
+    }
+
+    private static async Task<long> AddDiagnosticOrderAsync(
+        MedFlowDbContext db,
+        long visitId,
+        string status,
+        string orderCode)
+    {
+        var order = new DiagnosticOrder
+        {
+            OrderCode = orderCode,
+            VisitId = visitId,
+            Status = status,
+            OrderedAt = BaseLocalTime,
+        };
+        db.DiagnosticOrders.Add(order);
+        await db.SaveChangesAsync();
+        return order.Id;
     }
 
     private static async Task<long> AddVisitAsync(MedFlowDbContext db, SeedData seed, string status)
@@ -787,7 +1267,6 @@ public sealed class ScanResolveEndpointAuthTests : IClassFixture<TestWebAppFacto
 
     [Theory]
     [InlineData(RoleNames.Patient)]
-    [InlineData(RoleNames.Doctor)]
     [InlineData(RoleNames.HospitalAdmin)]
     [InlineData(RoleNames.SystemAdmin)]
     [InlineData(RoleNames.PharmacyStaff)]
@@ -802,11 +1281,25 @@ public sealed class ScanResolveEndpointAuthTests : IClassFixture<TestWebAppFacto
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    /// <summary>DOCTOR qua lớp 1 (cần cho mã VS) nhưng lớp 2 vẫn chặn mã RS của người khác loại phiếu.</summary>
+    [Fact]
+    public async Task Resolve_DoctorRole_OnReturnScheduleCode_Returns403FromLayer2()
+    {
+        using var client = _factory.CreateClient();
+        var token = MintToken(_factory.Services, 3, RoleNames.Doctor);
+
+        using var request = AuthedGet($"{Url}?code=RS-7K2MPQ9XTB", token);
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("?code=")]
     [InlineData("?code=RS-ABC")]
-    [InlineData("?code=AP-23456789BC")]
+    [InlineData("?code=AP-23456789")]
+    [InlineData("?code=ZZ-23456789BC")]
 
     public async Task Resolve_MalformedCode_Returns400(string query)
     {

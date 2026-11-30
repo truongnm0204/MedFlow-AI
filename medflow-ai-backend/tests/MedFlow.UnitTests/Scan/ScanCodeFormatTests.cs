@@ -76,6 +76,22 @@ public sealed class ScanCodeFormatTests
         Assert.Equal("RS-******9XTB", ScanCodeFormat.Mask("RS-7K2MPQ9XTB"));
         Assert.Equal("****", ScanCodeFormat.Mask("AB"));
     }
+
+    [Theory]
+    [InlineData(ScanCodeTargetTypes.ReturnSchedule, ScanCodePrefixes.ReturnSchedule)]
+    [InlineData(ScanCodeTargetTypes.Appointment, ScanCodePrefixes.Appointment)]
+    [InlineData(ScanCodeTargetTypes.Visit, ScanCodePrefixes.Visit)]
+    [InlineData(ScanCodeTargetTypes.DiagnosticOrder, ScanCodePrefixes.DiagnosticOrder)]
+    public void PrefixOf_MapsEveryTargetType(string targetType, string expectedPrefix)
+    {
+        Assert.Equal(expectedPrefix, ScanCodeTargetTypes.PrefixOf(targetType));
+    }
+
+    [Fact]
+    public void PrefixOf_RejectsUnknownTargetType()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => ScanCodeTargetTypes.PrefixOf("BOGUS"));
+    }
 }
 
 public sealed class ScanResolveStateMapperTests
@@ -147,5 +163,163 @@ public sealed class ScanResolveStateMapperTests
     public void Revoked_HasNoActions()
     {
         Assert.Empty(ScanResolveStateMapper.AllowedActions(ScanResolveStates.Revoked));
+    }
+
+    // =========================================================================
+    // APPOINTMENT
+    // =========================================================================
+
+    private static Appointment Appointment(string? status) => new() { Status = status };
+
+    [Theory]
+    [InlineData("BOOKED")]
+    [InlineData("CONFIRMED")]
+    [InlineData(null)]
+    public void MapAppointment_NotCheckedIn_ReturnsActiveWithCheckinAction(string? status)
+    {
+        var state = ScanResolveStateMapper.MapAppointment(Appointment(status), visit: null);
+
+        Assert.Equal(ScanResolveStates.Active, state);
+        Assert.Equal(
+            new[] { ScanResolveActions.Checkin, ScanResolveActions.View },
+            ScanResolveStateMapper.AllowedActions(ScanCodeTargetTypes.Appointment, state));
+    }
+
+    [Theory]
+    [InlineData("CHECKED_IN")]
+    [InlineData("COMPLETED")]
+    [InlineData("CANCELLED")]
+    [InlineData("NO_SHOW")]
+    public void MapAppointment_ProcessedStatus_ReturnsProcessedWithViewOnly(string status)
+    {
+        var state = ScanResolveStateMapper.MapAppointment(Appointment(status), visit: null);
+
+        Assert.Equal(ScanResolveStates.Processed, state);
+        Assert.Equal(
+            new[] { ScanResolveActions.View },
+            ScanResolveStateMapper.AllowedActions(ScanCodeTargetTypes.Appointment, state));
+    }
+
+    [Fact]
+    public void MapAppointment_BookedButVisitInJourney_ReturnsProcessed()
+    {
+        var state = ScanResolveStateMapper.MapAppointment(
+            Appointment("BOOKED"),
+            Visit("AWAITING_RESULTS"));
+
+        Assert.Equal(ScanResolveStates.Processed, state);
+    }
+
+    // =========================================================================
+    // VISIT
+    // =========================================================================
+
+    [Theory]
+    [InlineData("CHECKED_IN")]
+    [InlineData("WAITING")]
+    [InlineData("CALLED")]
+    [InlineData("IN_PROGRESS")]
+    [InlineData("IN_CONSULTATION")]
+    [InlineData("AWAITING_RESULTS")]
+    [InlineData("RETURN_CONSULTATION")]
+    public void MapVisit_OpenStatus_ReturnsActiveWithViewOnly(string status)
+    {
+        var visit = new Visit { Status = status, PresenceState = VisitPresenceStates.Present };
+
+        var state = ScanResolveStateMapper.MapVisit(visit);
+
+        Assert.Equal(ScanResolveStates.Active, state);
+        Assert.Equal(
+            new[] { ScanResolveActions.View },
+            ScanResolveStateMapper.AllowedActions(ScanCodeTargetTypes.Visit, state));
+    }
+
+    [Theory]
+    [InlineData("COMPLETED")]
+    [InlineData("DONE")]
+    [InlineData("CANCELLED")]
+    [InlineData("NO_SHOW")]
+    [InlineData("BOGUS")]
+    [InlineData(null)]
+    public void MapVisit_TerminalOrUnknownStatus_ReturnsProcessed(string? status)
+    {
+        var visit = new Visit { Status = status, PresenceState = VisitPresenceStates.Present };
+
+        var state = ScanResolveStateMapper.MapVisit(visit);
+
+        Assert.Equal(ScanResolveStates.Processed, state);
+        Assert.Equal(
+            new[] { ScanResolveActions.View },
+            ScanResolveStateMapper.AllowedActions(ScanCodeTargetTypes.Visit, state));
+    }
+
+    [Fact]
+    public void MapVisit_PatientLeft_ReturnsProcessed()
+    {
+        var visit = new Visit { Status = "CHECKED_IN", PresenceState = VisitPresenceStates.Left };
+
+        Assert.Equal(ScanResolveStates.Processed, ScanResolveStateMapper.MapVisit(visit));
+    }
+
+    // =========================================================================
+    // DIAGNOSTIC_ORDER
+    // =========================================================================
+
+    private static DiagnosticOrder Order(string? status) => new() { Status = status };
+
+    [Theory]
+    [InlineData("ORDERED")]
+    [InlineData("CONFIRMED")]
+    [InlineData("IN_PROGRESS")]
+    [InlineData("PERFORMED_AWAITING_RESULT")]
+    public void MapDiagnosticOrder_OpenStatus_ReturnsActiveWithViewOnly(string status)
+    {
+        var state = ScanResolveStateMapper.MapDiagnosticOrder(
+            Order(status),
+            Visit("AWAITING_RESULTS"));
+
+        Assert.Equal(ScanResolveStates.Active, state);
+        Assert.Equal(
+            new[] { ScanResolveActions.View },
+            ScanResolveStateMapper.AllowedActions(ScanCodeTargetTypes.DiagnosticOrder, state));
+    }
+
+    [Theory]
+    [InlineData("COMPLETED")]
+    [InlineData("CANCELLED")]
+    [InlineData("SKIPPED")]
+    [InlineData("DEFERRED")]
+    [InlineData("BOGUS")]
+    [InlineData(null)]
+    public void MapDiagnosticOrder_ClosedOrUnknownStatus_ReturnsProcessed(string? status)
+    {
+        var state = ScanResolveStateMapper.MapDiagnosticOrder(
+            Order(status),
+            Visit("AWAITING_RESULTS"));
+
+        Assert.Equal(ScanResolveStates.Processed, state);
+        Assert.Equal(
+            new[] { ScanResolveActions.View },
+            ScanResolveStateMapper.AllowedActions(ScanCodeTargetTypes.DiagnosticOrder, state));
+    }
+
+    [Fact]
+    public void MapDiagnosticOrder_TerminalVisit_ReturnsProcessed()
+    {
+        var state = ScanResolveStateMapper.MapDiagnosticOrder(
+            Order("ORDERED"),
+            Visit("COMPLETED"));
+
+        Assert.Equal(ScanResolveStates.Processed, state);
+    }
+
+    [Theory]
+    [InlineData(ScanCodeTargetTypes.ReturnSchedule)]
+    [InlineData(ScanCodeTargetTypes.Appointment)]
+    [InlineData(ScanCodeTargetTypes.Visit)]
+    [InlineData(ScanCodeTargetTypes.DiagnosticOrder)]
+    public void Revoked_HasNoActions_ForEveryTargetType(string targetType)
+    {
+        Assert.Empty(ScanResolveStateMapper.AllowedActions(targetType, ScanResolveStates.Revoked));
     }
 }

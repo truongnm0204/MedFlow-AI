@@ -9,11 +9,12 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace MedFlow.API.Controllers;
 
 /// <summary>
-/// Quét mã phiếu (PR-1: chỉ RS — phiếu hẹn trả kết quả CLS). Lớp 1 authz là role; lớp 2
-/// (permission + cùng bệnh viện) nằm trong <see cref="IScanResolveService"/>.
+/// Quét mã phiếu (RS/AP/VS/DO). Lớp 1 authz là role; lớp 2 (role theo từng loại phiếu,
+/// permission khi có + cùng bệnh viện) nằm trong <see cref="IScanResolveService"/>.
+/// DOCTOR chỉ hợp lệ cho mã VS — service chặn các loại còn lại nên vẫn giữ least privilege.
 /// </summary>
 [ApiController]
-[Authorize(Roles = $"{RoleNames.Reception},{RoleNames.DiagnosticStaff}")]
+[Authorize(Roles = $"{RoleNames.Reception},{RoleNames.DiagnosticStaff},{RoleNames.Doctor}")]
 public sealed class ScanController : ControllerBase
 {
     private readonly IScanResolveService _service;

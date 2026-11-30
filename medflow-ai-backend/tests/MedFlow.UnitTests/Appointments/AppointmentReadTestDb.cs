@@ -33,6 +33,7 @@ internal static class AppointmentReadTestDb
         public DbSet<QueueEntry> QueueEntries => Set<QueueEntry>();
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<Prescription> Prescriptions => Set<Prescription>();
+        public DbSet<ScanCode> ScanCodes => Set<ScanCode>();
 
         public DbSet<DoctorServiceAuthorization> DoctorServiceAuthorizations => throw NotUsed();
         public DbSet<Role> Roles => throw NotUsed();
@@ -129,6 +130,7 @@ internal static class AppointmentReadTestDb
             modelBuilder.Entity<QueueEntry>().HasKey(q => q.Id);
             modelBuilder.Entity<Payment>().HasKey(p => p.Id);
             modelBuilder.Entity<Prescription>().HasKey(p => p.Id);
+            modelBuilder.Entity<ScanCode>().HasKey(s => s.Id);
         }
 
         private static NotSupportedException NotUsed()

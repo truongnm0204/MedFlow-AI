@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Scan;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.IntegrationTests.Auth;
 using MedFlow.Domain.Exceptions;
@@ -213,6 +215,15 @@ public sealed class ReceptionVisitTicketEndpointTests : AuthTestBase
         Assert.Equal("HOS-DEMO-01", dto.HospitalCode);
         Assert.Equal("Khoa Tiêu hóa", dto.DepartmentName);
         Assert.Equal("Tiêu hóa", dto.SpecialtyName);
+        Assert.True(ScanCodeFormat.TryParse(dto.ScanCode, out var scanPrefix, out _));
+        Assert.Equal(ScanCodePrefixes.Visit, scanPrefix);
+        Assert.EndsWith($"/s/{dto.ScanCode}", dto.ScanUrl, StringComparison.Ordinal);
+
+        using var repeatRequest = AuthedGet(route);
+        var repeatResponse = await Client.SendAsync(repeatRequest);
+        Assert.Equal(HttpStatusCode.OK, repeatResponse.StatusCode);
+        var repeatDto = await repeatResponse.Content.ReadFromJsonAsync<ExaminationTicketDto>();
+        Assert.Equal(dto.ScanCode, repeatDto!.ScanCode);
     }
 
     [Fact]

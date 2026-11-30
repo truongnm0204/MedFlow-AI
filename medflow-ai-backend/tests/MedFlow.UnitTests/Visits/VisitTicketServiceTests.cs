@@ -58,6 +58,7 @@ public sealed class VisitTicketServiceTests : IDisposable
         public DbSet<Visit> Visits => Set<Visit>();
         public DbSet<QueueEntry> QueueEntries => Set<QueueEntry>();
         public DbSet<Payment> Payments => throw NotUsed();
+        public DbSet<ScanCode> ScanCodes => Set<ScanCode>();
 
         public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct = default)
             => Database.BeginTransactionAsync(ct);
@@ -83,6 +84,7 @@ public sealed class VisitTicketServiceTests : IDisposable
             modelBuilder.Entity<Patient>().HasKey(p => p.Id);
             modelBuilder.Entity<Visit>().HasKey(v => v.Id);
             modelBuilder.Entity<QueueEntry>().HasKey(q => q.Id);
+            modelBuilder.Entity<ScanCode>().HasKey(s => s.Id);
             modelBuilder.Entity<AuditLog>().HasKey(a => a.Id);
             modelBuilder.Entity<AuditLog>().Ignore(a => a.IpAddress);
 
