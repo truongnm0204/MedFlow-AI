@@ -807,7 +807,7 @@ public sealed class ScanResolveEndpointAuthTests : IClassFixture<TestWebAppFacto
     [InlineData("?code=")]
     [InlineData("?code=RS-ABC")]
     [InlineData("?code=AP-23456789BC")]
-    
+
     public async Task Resolve_MalformedCode_Returns400(string query)
     {
         using var client = _factory.CreateClient();
