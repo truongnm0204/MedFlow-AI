@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -67,6 +67,31 @@ function buildResult(): ScanResolveResponse {
   };
 }
 
+function installWebcamMocks() {
+  const stream = {
+    getTracks: () => [{ stop: vi.fn() }],
+    getVideoTracks: () => [{ getSettings: () => ({ deviceId: 'cam-back' }) }],
+  } as unknown as MediaStream;
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      getUserMedia: vi.fn(async () => stream),
+      enumerateDevices: vi.fn(async () => []),
+    },
+  });
+}
+
+function installBarcodeDetector(rawValue: string) {
+  class FakeBarcodeDetector {
+    detect = vi.fn(async () => [{ rawValue }]);
+    constructor(_options?: unknown) {}
+  }
+  Object.defineProperty(window, 'BarcodeDetector', {
+    configurable: true,
+    value: FakeBarcodeDetector,
+  });
+}
+
 function renderPanel(path: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -109,6 +134,8 @@ describe('ScanPanel', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    Reflect.deleteProperty(window, 'BarcodeDetector');
+    Reflect.deleteProperty(navigator, 'mediaDevices');
   });
 
   it('nhận ?scan=<CODE>, resolve và xoá query param', async () => {
@@ -149,6 +176,32 @@ describe('ScanPanel', () => {
     expect(getSpy).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(screen.getByTestId('location-probe')).toHaveTextContent('/reception');
+    });
+  });
+
+  it('có mediaDevices → hiện nút camera và mở modal quét webcam', async () => {
+    installWebcamMocks();
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+
+    renderPanel('/reception');
+    fireEvent.click(screen.getByRole('button', { name: 'Quét QR bằng camera' }));
+
+    expect(await screen.findByRole('heading', { name: 'Quét QR bằng camera' })).toBeInTheDocument();
+  });
+
+  it('webcam decode hợp lệ → handleScan resolve và mở modal kết quả', async () => {
+    installWebcamMocks();
+    installBarcodeDetector(`https://medflow.vn/s/${CODE}`);
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildResult() });
+
+    renderPanel('/reception');
+    fireEvent.click(screen.getByRole('button', { name: 'Quét QR bằng camera' }));
+
+    expect(await screen.findByText('Kết quả quét mã')).toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith('/scan/resolve', {
+      params: { code: CODE },
+      signal: undefined,
     });
   });
 });
