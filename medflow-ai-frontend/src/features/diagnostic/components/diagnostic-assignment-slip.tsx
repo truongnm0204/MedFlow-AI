@@ -1,4 +1,5 @@
-import { ClipboardList, MapPin, Stethoscope, UserRound } from 'lucide-react';
+import { ClipboardList, MapPin, QrCode, Stethoscope, UserRound } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 
 import { Badge } from '@/shared/ui/badge';
 
@@ -57,7 +58,34 @@ export function DiagnosticAssignmentSlip({ slip }: DiagnosticAssignmentSlipProps
             </p>
           </div>
         </div>
-        <Badge tone="sky">{slip.orders.length} chỉ định</Badge>
+        <div className="flex flex-wrap items-center gap-3">
+          <Badge tone="sky">{slip.orders.length} chỉ định</Badge>
+          {slip.scanUrl ? (
+            <div
+              role="img"
+              aria-label={`QR phiếu chỉ định ${slip.scanCode ?? slip.visitCode}`}
+              className="flex flex-col items-center rounded-lg border border-border bg-white p-1.5"
+              data-testid="diagnostic-assignment-qr"
+            >
+              <QRCodeSVG
+                value={slip.scanUrl}
+                level="M"
+                marginSize={2}
+                bgColor="#ffffff"
+                fgColor="#000000"
+                size={64}
+                title="QR phiếu chỉ định"
+              />
+              {slip.scanCode && (
+                <span className="mt-0.5 font-mono text-[9px] font-semibold tracking-wide text-ink">
+                  {slip.scanCode}
+                </span>
+              )}
+            </div>
+          ) : (
+            <QrCode className="h-12 w-12 text-ink" aria-hidden="true" />
+          )}
+        </div>
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-3 rounded-xl border border-border bg-canvas p-3.5 text-[11px] sm:grid-cols-2">

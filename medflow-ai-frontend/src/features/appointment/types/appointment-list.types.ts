@@ -80,6 +80,8 @@ export interface AppointmentListItem {
   cancellationReason?: string | null;
   slotReleaseNote?: string | null;
   rebookSpecialtyLabel?: string | null;
+  scanCode?: string | null;
+  scanUrl?: string | null;
   bookedAt: string;
   availableActions?: AppointmentAvailableAction[];
 }

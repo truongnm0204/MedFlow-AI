@@ -1615,4 +1615,11 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
     expect(within(phuongReadyRow!).getByText('Sẵn sàng')).toBeInTheDocument();
     expect(within(phuongReadyRow!).getByText('Đủ KQ CLS')).toBeInTheDocument();
   });
+
+  it('header hiển thị ô quét mã dùng chung', async () => {
+    renderQueuePage();
+
+    expect(await screen.findByLabelText('Quét mã')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tra cứu mã' })).toBeInTheDocument();
+  });
 });

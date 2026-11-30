@@ -1,4 +1,5 @@
 import { Building2, Clock, MapPin, Stethoscope, UserRound } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 
 import { Badge } from '@/shared/ui/badge';
 
@@ -44,6 +45,29 @@ export function ExaminationTicketSlip({ ticket }: ExaminationTicketSlipProps) {
                 ? 'Đã in bản gốc'
                 : 'Chưa in'}
           </Badge>
+          {ticket.scanUrl && (
+            <div
+              role="img"
+              aria-label={`QR phiếu khám ${ticket.scanCode ?? ticket.visitCode}`}
+              className="flex flex-col items-center rounded-lg border border-border bg-white p-1.5"
+              data-testid="examination-ticket-slip-qr"
+            >
+              <QRCodeSVG
+                value={ticket.scanUrl}
+                level="M"
+                marginSize={2}
+                bgColor="#ffffff"
+                fgColor="#000000"
+                size={64}
+                title="QR phiếu khám"
+              />
+              {ticket.scanCode && (
+                <span className="mt-0.5 font-mono text-[9px] font-semibold tracking-wide text-ink">
+                  {ticket.scanCode}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

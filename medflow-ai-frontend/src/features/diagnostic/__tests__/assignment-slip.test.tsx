@@ -105,6 +105,22 @@ describe('DiagnosticAssignmentSlip (#871)', () => {
     expect(second).toHaveTextContent('#2');
     expect(second).toHaveTextContent('B012');
   });
+
+  it('có scanUrl → QR thật ở đầu phiếu; null → placeholder', () => {
+    const { rerender } = render(
+      <DiagnosticAssignmentSlip
+        slip={{ ...SLIP, scanCode: 'VS-7K2MPQ9XTB', scanUrl: 'https://medflow.vn/s/VS-7K2MPQ9XTB' }}
+      />,
+    );
+
+    const qr = screen.getByRole('img', { name: 'QR phiếu chỉ định VS-7K2MPQ9XTB' });
+    expect(qr).toBeInTheDocument();
+    expect(qr.querySelector('svg')).not.toBeNull();
+    expect(screen.getByText('VS-7K2MPQ9XTB')).toBeInTheDocument();
+
+    rerender(<DiagnosticAssignmentSlip slip={SLIP} />);
+    expect(screen.queryByRole('img', { name: /QR phiếu chỉ định/ })).not.toBeInTheDocument();
+  });
 });
 
 describe('DiagnosticAssignmentPatientView (#871)', () => {

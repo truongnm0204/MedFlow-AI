@@ -42,6 +42,28 @@ describe('ExaminationTicketCard', () => {
     expect(screen.getByRole('img', { name: /Mã vạch/ })).toBeInTheDocument();
     expect(screen.getByText(/theo dõi màn hình hiển thị số thứ tự/)).toBeInTheDocument();
   });
+
+  it('co scanUrl → QR that; thieu scanUrl → placeholder', () => {
+    const { rerender } = render(
+      <ExaminationTicketCard
+        ticket={{
+          ...EXAMINATION_TICKET_MOCK,
+          scanCode: 'VS-7K2MPQ9XTB',
+          scanUrl: 'https://medflow.vn/s/VS-7K2MPQ9XTB',
+        }}
+      />,
+    );
+
+    const qr = screen.getByRole('img', { name: 'QR phiếu khám VS-7K2MPQ9XTB' });
+    expect(qr).toBeInTheDocument();
+    expect(qr.querySelector('svg')).not.toBeNull();
+    expect(screen.getByText('VS-7K2MPQ9XTB')).toBeInTheDocument();
+
+    rerender(<ExaminationTicketCard ticket={EXAMINATION_TICKET_MOCK} />);
+    expect(screen.queryByRole('img', { name: /QR phiếu khám/ })).not.toBeInTheDocument();
+    // Mã vạch 1D ngoài phạm vi PR — giữ nguyên.
+    expect(screen.getByRole('img', { name: /Mã vạch/ })).toBeInTheDocument();
+  });
 });
 
 describe('ExaminationTicketModal', () => {

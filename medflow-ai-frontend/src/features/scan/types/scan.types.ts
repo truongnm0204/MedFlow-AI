@@ -1,20 +1,41 @@
-// Kiểu dữ liệu quét mã phiếu (QR-1 — contract `GET /scan/resolve` đã chốt trong plan mục 3).
-// Bước 1 chỉ trả `RETURN_SCHEDULE`; các loại AP/VS/DO được khai báo sẵn cho bước 2.
+// Kiểu dữ liệu quét mã phiếu (QR contract `GET /scan/resolve` — plan mục 3, backend PR-3 #906).
+// Bước 2: backend resolve cả 4 loại RETURN_SCHEDULE / APPOINTMENT / VISIT / DIAGNOSTIC_ORDER.
 
 export type ScanTargetType =
   'RETURN_SCHEDULE' | 'APPOINTMENT' | 'VISIT' | 'DIAGNOSTIC_ORDER' | 'UNKNOWN';
 
 export type ScanResolveState = 'ACTIVE' | 'PROCESSED' | 'EXPIRED' | 'REVOKED' | 'UNKNOWN';
 
-export interface ScanReturnScheduleTarget {
-  scheduleCode: string;
-  visitCode: string | null;
+/**
+ * Target là MỘT shape phẳng chung cho cả 4 loại phiếu; chỉ field tương ứng được populate,
+ * còn lại null (backend `ScanResolveTargetDto`). FE không cần union type.
+ */
+export interface ScanResolveTarget {
+  /** Mọi loại phiếu. */
   patientCode: string | null;
   patientName: string | null;
-  status: string;
-  statusLabel: string;
-  scheduledReturnAt: string;
-  expectedResultAt: string;
+  status: string | null;
+  statusLabel: string | null;
+  /** RETURN_SCHEDULE. */
+  scheduleCode: string | null;
+  visitCode: string | null;
+  scheduledReturnAt: string | null;
+  expectedResultAt: string | null;
+  /** APPOINTMENT. */
+  appointmentId: number | null;
+  appointmentCode: string | null;
+  scheduledAt: string | null;
+  scheduledTimeRange: string | null;
+  serviceName: string | null;
+  roomName: string | null;
+  /** VISIT. */
+  presenceState: string | null;
+  assignedDoctorDisplay: string | null;
+  /** DIAGNOSTIC_ORDER. */
+  diagnosticOrderId: number | null;
+  orderCode: string | null;
+  servicePointName: string | null;
+  queueTicketNo: string | null;
 }
 
 export interface ScanResolveResponse {
@@ -23,7 +44,7 @@ export interface ScanResolveResponse {
   state: ScanResolveState;
   stateMessage: string | null;
   /** `null` với mã đã thu hồi (REVOKED) — backend không trả dữ liệu đích. */
-  target: ScanReturnScheduleTarget | null;
+  target: ScanResolveTarget | null;
   allowedActions: string[];
 }
 
@@ -41,6 +62,13 @@ export const SCAN_STATE_LABELS: Readonly<Record<ScanResolveState, string>> = {
   EXPIRED: 'Hết hiệu lực',
   REVOKED: 'Đã thu hồi',
   UNKNOWN: 'Không xác định',
+};
+
+/** Trạng thái hiện diện lượt khám (backend `VisitPresenceStates`). */
+export const SCAN_PRESENCE_STATE_LABELS: Readonly<Record<string, string>> = {
+  PRESENT: 'Đang có mặt tại cơ sở',
+  LEFT: 'Đã rời cơ sở',
+  DEFERRED: 'Tạm hoãn lượt khám',
 };
 
 /** Thông điệp dự phòng khi backend không trả `stateMessage` (mã hết hạn/đã xử lý vẫn là 200). */

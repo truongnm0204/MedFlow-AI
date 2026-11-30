@@ -56,6 +56,9 @@ describe('DiagnosticDashboardPage', () => {
     expect(screen.getByText('Đang thực hiện CLS')).toBeInTheDocument();
     expect(screen.getByText('Đã trả kết quả hôm nay')).toBeInTheDocument();
 
+    // Ô quét mã dùng chung trên header CLS.
+    expect(screen.getByLabelText('Quét mã')).toBeInTheDocument();
+
     // Lối vào chức năng được phép của Diagnostic Services Staff:
     expect(screen.getByText('Chỉ định chờ xác nhận')).toBeInTheDocument();
     expect(screen.getByText('Hàng đợi thực hiện CLS')).toBeInTheDocument();

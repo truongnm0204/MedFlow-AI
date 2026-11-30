@@ -63,6 +63,9 @@ export interface ExaminationTicketDto {
   printCount: number;
   isReprint: boolean;
   guidanceNote: string;
+  /** QR thật trỏ `/s/{scanCode}`; null với dữ liệu cũ. */
+  scanCode?: string | null;
+  scanUrl?: string | null;
 }
 
 export interface PrintExaminationTicketRequest {

@@ -19,6 +19,7 @@ import {
 } from '../data/diagnostic-mock-data';
 import { useDiagnosticDashboard } from '../hooks/use-diagnostic-dashboard';
 import type { DiagnosticCategory, PendingResultEntry } from '../types/diagnostic.types';
+import { ScanPanel } from '@/features/scan/components/scan-panel';
 
 const RESULT_STATUS_LABEL: Record<
   PendingResultEntry['status'],
@@ -111,6 +112,7 @@ export function DiagnosticDashboardPage() {
               {facilityName ? `${facilityName} • ` : ''}Ca sáng • Hôm nay, {todayLabel}
             </div>
           </div>
+          <ScanPanel compact />
           <div className="flex items-center gap-3">
             <button
               type="button"
