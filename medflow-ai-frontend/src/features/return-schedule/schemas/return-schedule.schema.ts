@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { getNowMs } from '@/shared/lib/server-clock';
+
 import type { GetVisitReturnSchedulesParams } from '../types/return-schedule.types';
 
 // Schema nghiệp vụ phiếu hẹn trả kết quả CLS (G5 — #873).
@@ -49,7 +51,7 @@ function validateScheduleTiming(
   const expected = new Date(expectedResultAt);
   const scheduled = new Date(scheduledReturnAt);
 
-  if (scheduled.getTime() <= Date.now()) {
+  if (scheduled.getTime() <= getNowMs()) {
     ctx.addIssue({
       code: 'custom',
       path: ['scheduledReturnAt'],
@@ -141,7 +143,7 @@ export const rescheduleReturnScheduleSchema = z
     if (!isValidDateTimeLocal(values.scheduledReturnAt)) return;
 
     const scheduled = new Date(values.scheduledReturnAt);
-    if (scheduled.getTime() <= Date.now()) {
+    if (scheduled.getTime() <= getNowMs()) {
       ctx.addIssue({
         code: 'custom',
         path: ['scheduledReturnAt'],

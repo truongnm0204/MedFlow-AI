@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { getNow } from '@/shared/lib/server-clock';
+
 import {
   PATIENT_UNVERIFIED_REASONS,
   PATIENT_UNVERIFIED_REASONS_REQUIRING_IDENTIFICATION,
@@ -19,7 +21,7 @@ const REASON_VALUES = PATIENT_UNVERIFIED_REASONS as [
 const REASON_REQUIRING_ID_MESSAGE = 'Lý do này bắt buộc nhập số CCCD/VNeID';
 
 function todayIso(): string {
-  const d = new Date();
+  const d = getNow();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

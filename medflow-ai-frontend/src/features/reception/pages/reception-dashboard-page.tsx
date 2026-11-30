@@ -6,6 +6,7 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { hasPermission } from '@/features/auth/utils/rbac';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getNow } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -116,7 +117,7 @@ export function ReceptionDashboardPage() {
   const canCollectCash = hasPermission(user?.roles, 'PAYMENT_COLLECT');
   const [cashTarget, setCashTarget] = useState<ReceptionCashCollectionTarget | null>(null);
   const [isCrossDayResumeOpen, setIsCrossDayResumeOpen] = useState(false);
-  const [todayLabel] = useState(() => new Date().toLocaleDateString('vi-VN'));
+  const [todayLabel] = useState(() => getNow().toLocaleDateString('vi-VN'));
   const summaryQuery = useReceptionDashboardSummary();
   const searchQuery = useReceptionPatientSearch('', 'ALL');
   const checkInMutation = useCheckInMutation();

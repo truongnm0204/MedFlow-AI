@@ -1,5 +1,6 @@
 import { Download, Plus, Search } from 'lucide-react';
 
+import { getNow } from '@/shared/lib/server-clock';
 import { Button } from '@/shared/ui/button';
 
 import type { RoomFilters as RoomFiltersType, RoomItem } from '../types/room.types';
@@ -41,7 +42,7 @@ export function RoomFilters({
     link.setAttribute('href', encodedUri);
     link.setAttribute(
       'download',
-      `danh-sach-buong-kham-${new Date().toISOString().slice(0, 10)}.csv`,
+      `danh-sach-buong-kham-${getNow().toISOString().slice(0, 10)}.csv`,
     );
     document.body.appendChild(link);
     link.click();

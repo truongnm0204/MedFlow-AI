@@ -1,3 +1,5 @@
+import { getNow } from '@/shared/lib/server-clock';
+
 import type { AppointmentListItem } from '@/features/appointment/types/appointment-list.types';
 
 import type { ScheduledCheckInAppointment } from '@/features/reception/types/checkin.types';
@@ -18,7 +20,7 @@ function parseBirthYear(detail: AppointmentListItem): number | null {
   if (dateYear) return Number(dateYear[0]);
 
   const age = detail.patientBirthDateLabel?.match(/(\d{1,3})\s*tuổi/i);
-  if (age) return new Date().getFullYear() - Number(age[1]);
+  if (age) return getNow().getFullYear() - Number(age[1]);
 
   return null;
 }

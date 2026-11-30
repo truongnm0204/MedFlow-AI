@@ -1,5 +1,6 @@
 import { ArrowRightLeft, ShieldCheck } from 'lucide-react';
 
+import { getNow } from '@/shared/lib/server-clock';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
@@ -10,10 +11,8 @@ interface WalkInPatientBannerProps {
   onChangePatient?: () => void;
 }
 
-const CURRENT_YEAR = new Date().getFullYear();
-
 export function WalkInPatientBanner({ patient, onChangePatient }: WalkInPatientBannerProps) {
-  const age = CURRENT_YEAR - patient.birthYear;
+  const age = getNow().getFullYear() - patient.birthYear;
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">

@@ -1,5 +1,6 @@
 import { Calendar, Clock, MapPin, Phone, ShieldCheck, Stethoscope, User } from 'lucide-react';
 
+import { getNow } from '@/shared/lib/server-clock';
 import { Badge } from '@/shared/ui/badge';
 
 import type { ScheduledCheckInAppointment } from '../types/checkin.types';
@@ -14,10 +15,8 @@ const GENDER_LABEL: Record<string, string> = {
   OTHER: 'Khác',
 };
 
-const CURRENT_YEAR = new Date().getFullYear();
-
 export function CheckInAppointmentSummary({ appointment }: CheckInAppointmentSummaryProps) {
-  const age = CURRENT_YEAR - appointment.birthYear;
+  const age = getNow().getFullYear() - appointment.birthYear;
 
   return (
     <div className="p-4.5 rounded-2xl bg-canvas border border-border space-y-4">

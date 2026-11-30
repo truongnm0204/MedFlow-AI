@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { getNow } from '@/shared/lib/server-clock';
+
 const PHONE_REGEX = /^0[35789]\d{8}$/;
 
 export const updatePatientSchema = z.object({
@@ -7,7 +9,7 @@ export const updatePatientSchema = z.object({
   dateOfBirth: z
     .string()
     .min(1, 'Vui lòng chọn ngày sinh')
-    .refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v) <= new Date(), {
+    .refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v) <= getNow(), {
       message: 'Ngày sinh không hợp lệ',
     }),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER'], { message: 'Vui lòng chọn giới tính' }),

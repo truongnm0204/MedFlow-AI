@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getNow } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Spinner } from '@/shared/ui/spinner';
 
@@ -19,7 +20,7 @@ export function AppointmentPrintPreviewPage() {
   const [orientation, setOrientation] = useState<PrintOrientation>('portrait');
   const [zoom, setZoom] = useState<number>(100);
   const [printedAtLabel] = useState(() =>
-    new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date()),
+    new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(getNow()),
   );
 
   const { data: appointment, isLoading, isError, error } = useAppointmentDetailQuery(appointmentId);

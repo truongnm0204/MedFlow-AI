@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { getNow } from '@/shared/lib/server-clock';
+
 export const consultationIdentifierSchema = z
   .string()
   .trim()
@@ -391,7 +393,7 @@ export function buildFollowUpClinicalNoteFromOrder(source: FollowUpOrderContextS
 }
 
 export function getTodayLocalIso(): string {
-  const now = new Date();
+  const now = getNow();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const day = String(now.getDate()).padStart(2, '0');

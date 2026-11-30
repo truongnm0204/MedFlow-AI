@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getNow } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -56,7 +57,7 @@ export function PharmacyDashboardPage() {
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
   const { data, isPending, isError, error, refetch } = usePharmacyDashboard(true);
-  const [todayLabel] = useState(() => new Date().toLocaleDateString('vi-VN'));
+  const [todayLabel] = useState(() => getNow().toLocaleDateString('vi-VN'));
   const [activeNav, setActiveNav] = useState('dashboard');
   const [selectedActionLabel, setSelectedActionLabel] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');

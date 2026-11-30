@@ -1,3 +1,5 @@
+import { getNow } from './server-clock';
+
 export const HOSPITAL_TIME_ZONE = 'Asia/Ho_Chi_Minh';
 
 interface HospitalDateParts {
@@ -6,7 +8,7 @@ interface HospitalDateParts {
   day: string;
 }
 
-function extractHospitalDateParts(now: Date = new Date()): HospitalDateParts {
+function extractHospitalDateParts(now: Date = getNow()): HospitalDateParts {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: HOSPITAL_TIME_ZONE,
     year: 'numeric',
@@ -22,13 +24,13 @@ function extractHospitalDateParts(now: Date = new Date()): HospitalDateParts {
 }
 
 /** Trả về ngày hiện tại theo định dạng ISO `YYYY-MM-DD` tại múi giờ bệnh viện (`Asia/Ho_Chi_Minh`). */
-export function getHospitalTodayIso(now: Date = new Date()): string {
+export function getHospitalTodayIso(now: Date = getNow()): string {
   const { year, month, day } = extractHospitalDateParts(now);
   return `${year}-${month}-${day}`;
 }
 
 /** Trả về ngày hiện tại theo định dạng `DD/MM/YYYY` tại múi giờ bệnh viện (`Asia/Ho_Chi_Minh`). */
-export function formatHospitalTodayVn(now: Date = new Date()): string {
+export function formatHospitalTodayVn(now: Date = getNow()): string {
   const { year, month, day } = extractHospitalDateParts(now);
   return `${day}/${month}/${year}`;
 }

@@ -16,6 +16,7 @@ import {
 } from '@/features/payment/utils/payment-format';
 import { apiClient } from '@/shared/lib/axios';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getNowMs } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -78,7 +79,7 @@ export function ConsultationVietQrModal({
       generateDoctorQrApi(visitIdOrCode, chargeIds, createDoctorQrIdempotencyKey()),
     onSuccess: (created) => {
       setQr(created);
-      setExpiresAt(Date.now() + PAYMENT_QR_TTL_MS);
+      setExpiresAt(getNowMs() + PAYMENT_QR_TTL_MS);
       void queryClient.invalidateQueries({ queryKey: ['doctor-visit-charges', visitIdOrCode] });
     },
   });

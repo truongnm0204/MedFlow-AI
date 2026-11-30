@@ -15,6 +15,7 @@ import { DiagnosticAssignmentPatientView } from '@/features/diagnostic/component
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getNowMs } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -225,7 +226,7 @@ export function VisitPaymentPage() {
         return;
       }
       setQr(created);
-      setExpiresAt(Date.now() + PAYMENT_QR_TTL_MS);
+      setExpiresAt(getNowMs() + PAYMENT_QR_TTL_MS);
     } catch {
       /* Lỗi được hiển thị qua createMutation.error. */
     }

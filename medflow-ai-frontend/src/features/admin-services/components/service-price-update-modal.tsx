@@ -13,6 +13,7 @@ import { useForm, useWatch } from 'react-hook-form';
 
 import { FormField, formControlClass } from '@/shared/components/form/form-primitives';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getNow } from '@/shared/lib/server-clock';
 import { Button } from '@/shared/ui/button';
 
 import { updateServicePriceApi } from '../api/examination-service.api';
@@ -22,7 +23,7 @@ import {
 } from '../schemas/service-price.schema';
 import { useExaminationServiceStore } from '../store/examination-service.store';
 
-export function getHospitalLocalDateIso(now: Date = new Date()): string {
+export function getHospitalLocalDateIso(now: Date = getNow()): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh',
     year: 'numeric',

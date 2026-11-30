@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 import { apiClient } from '@/shared/lib/axios';
+import { getNow } from '@/shared/lib/server-clock';
 
 import type {
   ConfirmDispensePayload,
@@ -129,7 +130,7 @@ function computeAgeFromDob(dateOfBirth: string | null): number {
   if (!dateOfBirth) return 0;
   const parsed = new Date(dateOfBirth);
   if (Number.isNaN(parsed.getTime())) return 0;
-  return Math.max(0, new Date().getUTCFullYear() - parsed.getUTCFullYear());
+  return Math.max(0, getNow().getUTCFullYear() - parsed.getUTCFullYear());
 }
 
 function formatIssuedTime(issuedAt: string | null): string {

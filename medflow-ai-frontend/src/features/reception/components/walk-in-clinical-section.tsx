@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Activity, AlertTriangle, Building2, FileText, Stethoscope } from 'lucide-react';
 
+import { getNow } from '@/shared/lib/server-clock';
 import { Badge } from '@/shared/ui/badge';
 
 import type { VisitPurpose } from '../constants/visit-purpose';
@@ -53,7 +54,7 @@ export function WalkInClinicalSection({
   errors,
 }: WalkInClinicalSectionProps) {
   const [receptionTimeLabel] = useState(() => {
-    const now = new Date();
+    const now = getNow();
     return `${now.toLocaleDateString('vi-VN')} - ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
   });
 
