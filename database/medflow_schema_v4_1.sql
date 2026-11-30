@@ -87,6 +87,7 @@ CREATE TABLE "patient_family_links" (
     "verified_at" timestamp without time zone,
     "valid_until" timestamp without time zone,
     "revoked_at" timestamp without time zone,
+    "member_created_by_owner" boolean NOT NULL DEFAULT false,
     PRIMARY KEY ("owner_patient_id", "member_patient_id")
 );
 

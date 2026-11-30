@@ -21,6 +21,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
     private const string MaskedVerifiedText = "****** (Đã xác thực CCCD)";
     private const string UnverifiedIdentityText = "Chưa cập nhật CCCD";
     private const string PendingRedactedFullName = "Hồ sơ chờ xác minh";
+    private const string PendingVerificationLabel = "Chờ xác minh";
 
     private readonly IApplicationDbContext _db;
     private readonly IOptions<IdentityHashOptions>? _hashOptions;
@@ -125,7 +126,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             var trimmed = identifier.Trim();
             link = await linksQuery.FirstOrDefaultAsync(l =>
                 l.MemberPatient != null &&
-                (l.VerificationStatus == null || l.VerificationStatus.ToUpper() != "PENDING") &&
+                (l.VerificationStatus == null || l.VerificationStatus.ToUpper() != "PENDING" || l.MemberCreatedByOwner) &&
                 (l.MemberPatient.PatientCode == parsedCode || l.MemberPatient.PatientCode == trimmed), ct);
         }
 
@@ -328,6 +329,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
                     existingLink.RevokedAt = null;
                     existingLink.ValidUntil = null;
                     existingLink.Relationship = canonicalRel;
+                    existingLink.MemberCreatedByOwner = false;
                     existingLink.VerificationStatus = "PENDING";
                     existingLink.VerificationMethod = null;
                     existingLink.VerifiedByStaffId = null;
@@ -358,6 +360,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
                     OwnerPatientId = self.Id,
                     MemberPatientId = existingPatient.Id,
                     Relationship = canonicalRel,
+                    MemberCreatedByOwner = false,
                     VerificationStatus = "PENDING",
                     VerificationMethod = null,
                     VerifiedByStaffId = null,
@@ -420,6 +423,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
                 OwnerPatientId = self.Id,
                 MemberPatientId = newPatient.Id,
                 Relationship = canonicalRel,
+                MemberCreatedByOwner = true,
                 VerificationStatus = "PENDING",
                 VerificationMethod = null,
                 VerifiedAt = null,
@@ -438,6 +442,10 @@ public sealed class FamilyProfileService : IFamilyProfileService
                 request.FullName.Trim());
             await _db.SaveChangesAsync(ct);
 
+            // Create response must stay byte-for-byte equivalent to the existing-patient path:
+            // echo the supplied input, hide the patient code, so the POST cannot reveal whether
+            // the CCCD already existed. The owner-created flag on the link unlocks full identity
+            // only on subsequent GET list/detail.
             return BuildRedactedPendingCreateResponse(
                 newPatient.Id,
                 request.FullName.Trim(),
@@ -452,6 +460,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             OwnerPatientId = self.Id,
             MemberPatientId = newPatient.Id,
             Relationship = canonicalRel,
+            MemberCreatedByOwner = true,
             VerificationStatus = "VERIFIED",
             VerificationMethod = "GUARDIAN_CREATED",
             VerifiedAt = nowLocal,
@@ -974,6 +983,55 @@ public sealed class FamilyProfileService : IFamilyProfileService
         var isVerified = effectivePhi;
         var canManage = canBook;
         var subStatus = canManage ? GetSubStatus(relationship) : "Chỉ đọc";
+
+        if (status == "PENDING" && link.MemberCreatedByOwner)
+        {
+            // Case (a): hồ sơ member do chính chủ tạo → hiển thị lại thông tin chủ đã nhập.
+            // Identification vẫn che, mọi quyền vẫn khoá cho tới khi staff xác minh.
+            var ownerCreatedRelationship = MapRelationship(link.Relationship, member.Gender);
+            return new FamilyMemberResponse(
+                Id: $"FAM-{member.Id:D3}",
+                MemberPatientId: member.Id,
+                FullName: member.FullName,
+                Relationship: ownerCreatedRelationship,
+                RelationshipBadgeColor: GetBadgeColor(ownerCreatedRelationship),
+                PatientCode: member.PatientCode,
+                SubStatus: PendingVerificationLabel,
+                IsPrimaryAccount: false,
+                AvatarUrl: null,
+                BirthDate: FormatDate(member.DateOfBirth),
+                Age: CalculateAge(member.DateOfBirth),
+                Gender: MapGender(member.Gender),
+                Nationality: "Việt Nam",
+                IdentificationNo: UnverifiedIdentityText,
+                IdentityIssueDate: null,
+                IdentityIssuePlace: null,
+                IsIdentityVerified: false,
+                Phone: null,
+                Email: null,
+                Address: null,
+                Guardian: ownerCreatedRelationship.StartsWith("Con", StringComparison.OrdinalIgnoreCase) ? self.FullName : null,
+                EmergencyContactName: null,
+                EmergencyContactRelation: null,
+                EmergencyPhone: null,
+                LatestVisit: null,
+                FollowUpSchedule: null,
+                ServicePackage: null,
+                ClinicalNotes: null,
+                HasActiveAppointment: false,
+                ActiveAppointmentDetails: null,
+                OutpatientVisitsCount: 0,
+                ActivePrescriptionsCount: 0,
+                Vitals: new FamilyMemberVitalsDto(null, null, null),
+                Permissions: new FamilyMemberPermissionsDto(
+                    CanManage: false,
+                    CanBookAppointments: false,
+                    CanViewMedicalRecords: false,
+                    RelationshipStatus: "PENDING",
+                    ConsentVerifiedAt: null
+                )
+            );
+        }
 
         if (status == "PENDING")
         {

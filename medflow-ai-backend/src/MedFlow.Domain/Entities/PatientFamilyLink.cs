@@ -13,6 +13,12 @@ public class PatientFamilyLink
     public DateTime? LegacyAccessUntil { get; set; }
     public DateTime? ValidUntil { get; set; }
     public DateTime? RevokedAt { get; set; }
+    /// <summary>
+    /// True khi hồ sơ member do chính chủ tài khoản tạo trong luồng thêm người thân (case a);
+    /// false khi đây là liên kết tới hồ sơ đã có sẵn trong viện (case b).
+    /// Chỉ ảnh hưởng hiển thị thông tin PENDING, không cấp thêm quyền.
+    /// </summary>
+    public bool MemberCreatedByOwner { get; set; }
 
     public Patient? OwnerPatient { get; set; }
     public Patient? MemberPatient { get; set; }

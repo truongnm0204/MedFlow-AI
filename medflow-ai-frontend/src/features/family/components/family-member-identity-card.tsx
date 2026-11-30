@@ -76,12 +76,16 @@ export function FamilyMemberIdentityCard({ member }: FamilyMemberIdentityCardPro
             </span>
             <Calendar className="h-3.5 w-3.5 text-sub" aria-hidden="true" />
           </div>
-          <div className="mt-1.5 flex items-center gap-2">
-            <span className="text-base font-semibold text-ink">{member.birthDate}</span>
-            <span className="rounded-md bg-slate-200/80 px-2 py-0.5 text-xs font-semibold text-ink">
-              Tuổi: {member.age}
-            </span>
-          </div>
+          {member.birthDate != null ? (
+            <div className="mt-1.5 flex items-center gap-2">
+              <span className="text-base font-semibold text-ink">{member.birthDate}</span>
+              <span className="rounded-md bg-slate-200/80 px-2 py-0.5 text-xs font-semibold text-ink">
+                Tuổi: {member.age}
+              </span>
+            </div>
+          ) : (
+            <p className="mt-1.5 text-base font-semibold text-sub">Chờ xác minh</p>
+          )}
         </div>
 
         {/* Field 3: Giới tính & Quan hệ */}
@@ -93,7 +97,8 @@ export function FamilyMemberIdentityCard({ member }: FamilyMemberIdentityCardPro
             <User className="h-3.5 w-3.5 text-sub" aria-hidden="true" />
           </div>
           <p className="mt-1.5 text-base font-semibold text-ink">
-            {member.gender} • <span className="font-bold">{member.relationship}</span>
+            {member.gender ?? 'Chờ xác minh'} •{' '}
+            <span className="font-bold">{member.relationship}</span>
           </p>
         </div>
 

@@ -390,6 +390,9 @@ public sealed class Phase02AuthFamilyPhiSignalRPostgresTests(TestWebAppFactory f
         Assert.Equal(HttpStatusCode.Created, statusMismatch);
         Assert.Equal(HttpStatusCode.Created, statusAbsent);
 
+        // Create responses are uniform: existing patient (matched or mismatched demographics) and
+        // brand-new owner-created profile all echo the input with no patient code, so the POST
+        // cannot reveal whether the CCCD already exists in-hospital.
         foreach (var redacted in new[] { bodyMatch, bodyMismatch, bodyAbsent })
         {
             Assert.Null(redacted.PatientCode);
@@ -403,6 +406,11 @@ public sealed class Phase02AuthFamilyPhiSignalRPostgresTests(TestWebAppFactory f
             Assert.False(redacted.Permissions.CanViewMedicalRecords);
             Assert.Equal("PENDING", redacted.Permissions.RelationshipStatus);
         }
+
+        // The new profile is still flagged owner-created in DB so later GETs expose its identity.
+        var absentLink = await Db.PatientFamilyLinks.AsNoTracking()
+            .FirstAsync(l => l.MemberPatientId == bodyAbsent.MemberPatientId);
+        Assert.True(absentLink.MemberCreatedByOwner);
 
         // Internal audit records demographic mismatch for staff review
         Db.ChangeTracker.Clear();

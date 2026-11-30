@@ -450,6 +450,138 @@ public sealed class FamilyProfileEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task CreateFamilyMember_NewProfileWithCccd_ShowsEnteredIdentityPendingUntilVerified()
+    {
+        var (_, tokens) = await RegisterVerifyLoginAsync();
+        var cccd = "001" + Random.Shared.Next(100000000, 999999999);
+
+        var createRequest = new CreateFamilyMemberRequest
+        {
+            FullName = "Lê Bé Do Chủ Tạo",
+            Relationship = "Con gái",
+            Gender = "Nữ",
+            BirthDate = "2020-04-05",
+            Address = "Số 12 Lý Thường Kiệt, Hà Nội",
+            IdentificationNo = cccd
+        };
+
+        using var post = new HttpRequestMessage(HttpMethod.Post, "/api/v1/patients/me/family-members");
+        post.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        post.Content = JsonContent.Create(createRequest);
+        var postRes = await Client.SendAsync(post);
+
+        Assert.Equal(HttpStatusCode.Created, postRes.StatusCode);
+        var created = await postRes.Content.ReadFromJsonAsync<FamilyMemberResponse>();
+        Assert.NotNull(created);
+        // Create response echoes the supplied input identically to the existing-patient path:
+        // no patient code, no pending label — the POST must not reveal whether the CCCD existed.
+        Assert.Equal("Lê Bé Do Chủ Tạo", created.FullName);
+        Assert.Equal("05/04/2020", created.BirthDate);
+        Assert.Equal("Nữ", created.Gender);
+        Assert.Null(created.PatientCode);
+        Assert.Equal("Chỉ đọc", created.SubStatus);
+        Assert.Equal("Chưa cập nhật CCCD", created.IdentificationNo);
+        Assert.False(created.IsIdentityVerified);
+        Assert.False(created.Permissions!.CanManage);
+        Assert.False(created.Permissions.CanBookAppointments);
+        Assert.False(created.Permissions.CanViewMedicalRecords);
+        Assert.Equal("PENDING", created.Permissions.RelationshipStatus);
+
+        var createdLink = await Db.PatientFamilyLinks.AsNoTracking()
+            .FirstAsync(l => l.MemberPatientId == created.MemberPatientId);
+        Assert.True(createdLink.MemberCreatedByOwner);
+        Assert.Equal("PENDING", createdLink.VerificationStatus);
+
+        // List endpoint shows the identity the owner entered, permissions still locked.
+        using var listReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/patients/me/family-members?includeSelf=false");
+        listReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        var listRes = await Client.SendAsync(listReq);
+        Assert.Equal(HttpStatusCode.OK, listRes.StatusCode);
+        var listed = await listRes.Content.ReadFromJsonAsync<List<FamilyMemberResponse>>();
+        Assert.NotNull(listed);
+        var listedMember = Assert.Single(listed);
+        Assert.Equal(created.MemberPatientId, listedMember.MemberPatientId);
+        Assert.Equal("Lê Bé Do Chủ Tạo", listedMember.FullName);
+        Assert.Equal("05/04/2020", listedMember.BirthDate);
+        Assert.Equal("Nữ", listedMember.Gender);
+        Assert.NotNull(listedMember.PatientCode);
+        Assert.Equal("Chờ xác minh", listedMember.SubStatus);
+        Assert.False(listedMember.Permissions!.CanBookAppointments);
+        Assert.False(listedMember.Permissions.CanViewMedicalRecords);
+
+        // Detail endpoint by the patient code exposed on the later list resolves the same member.
+        Assert.NotNull(listedMember.PatientCode);
+        using var detailReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/patients/me/family-members/{listedMember.PatientCode}");
+        detailReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        var detailRes = await Client.SendAsync(detailReq);
+        Assert.Equal(HttpStatusCode.OK, detailRes.StatusCode);
+        var detailed = await detailRes.Content.ReadFromJsonAsync<FamilyMemberResponse>();
+        Assert.NotNull(detailed);
+        Assert.Equal("Lê Bé Do Chủ Tạo", detailed.FullName);
+        Assert.Equal("Chờ xác minh", detailed.SubStatus);
+        Assert.Equal("PENDING", detailed.Permissions?.RelationshipStatus);
+
+        // Case (b): another account links the same hospital patient by CCCD — still fully redacted.
+        var (_, secondTokens) = await RegisterVerifyLoginAsync();
+        using var secondPost = new HttpRequestMessage(HttpMethod.Post, "/api/v1/patients/me/family-members");
+        secondPost.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secondTokens.AccessToken);
+        secondPost.Content = JsonContent.Create(new CreateFamilyMemberRequest
+        {
+            FullName = "Lê Bé Do Chủ Tạo",
+            Relationship = "Chị gái",
+            Gender = "Nữ",
+            BirthDate = "2020-04-05",
+            Address = "Số 13 Lý Thường Kiệt, Hà Nội",
+            IdentificationNo = cccd
+        });
+        var secondPostRes = await Client.SendAsync(secondPost);
+        Assert.Equal(HttpStatusCode.Created, secondPostRes.StatusCode);
+        var secondCreated = await secondPostRes.Content.ReadFromJsonAsync<FamilyMemberResponse>();
+        Assert.NotNull(secondCreated);
+        Assert.Equal(created.MemberPatientId, secondCreated.MemberPatientId);
+
+        using var secondListReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/patients/me/family-members?includeSelf=false");
+        secondListReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", secondTokens.AccessToken);
+        var secondListRes = await Client.SendAsync(secondListReq);
+        Assert.Equal(HttpStatusCode.OK, secondListRes.StatusCode);
+        var secondList = await secondListRes.Content.ReadFromJsonAsync<List<FamilyMemberResponse>>();
+        Assert.NotNull(secondList);
+        var secondListed = Assert.Single(secondList);
+        Assert.Equal("Hồ sơ chờ xác minh", secondListed.FullName);
+        Assert.Null(secondListed.PatientCode);
+        Assert.Null(secondListed.BirthDate);
+        Assert.Null(secondListed.Gender);
+        Assert.Equal("Chỉ đọc", secondListed.SubStatus);
+        Assert.False(secondListed.Permissions!.CanBookAppointments);
+        Assert.False(secondListed.Permissions.CanViewMedicalRecords);
+
+        var secondLink = await Db.PatientFamilyLinks.AsNoTracking()
+            .FirstAsync(l => l.OwnerPatientId != createdLink.OwnerPatientId && l.MemberPatientId == created.MemberPatientId);
+        Assert.False(secondLink.MemberCreatedByOwner);
+
+        // Staff verification opens booking/PHI exactly as before; identity mask returns.
+        var verifiedLink = await Db.PatientFamilyLinks.FirstAsync(l => l.OwnerPatientId == createdLink.OwnerPatientId && l.MemberPatientId == created.MemberPatientId);
+        verifiedLink.VerificationStatus = "VERIFIED";
+        verifiedLink.VerificationMethod = "STAFF";
+        verifiedLink.VerifiedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified);
+        await Db.SaveChangesAsync();
+
+        using var verifiedReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/patients/me/family-members/{created.MemberPatientId}");
+        verifiedReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        var verifiedRes = await Client.SendAsync(verifiedReq);
+        Assert.Equal(HttpStatusCode.OK, verifiedRes.StatusCode);
+        var verified = await verifiedRes.Content.ReadFromJsonAsync<FamilyMemberResponse>();
+        Assert.NotNull(verified);
+        Assert.Equal("Lê Bé Do Chủ Tạo", verified.FullName);
+        Assert.True(verified.IsIdentityVerified);
+        Assert.Equal("****** (Đã xác thực CCCD)", verified.IdentificationNo);
+        Assert.Equal("Hồ sơ nhi khoa ngoại trú", verified.SubStatus);
+        Assert.True(verified.Permissions!.CanBookAppointments);
+        Assert.True(verified.Permissions.CanViewMedicalRecords);
+        Assert.Equal("VERIFIED", verified.Permissions.RelationshipStatus);
+    }
+
+    [Fact]
     public async Task CreateFamilyMember_AliasRoute_Returns201Created()
     {
         var (_, tokens) = await RegisterVerifyLoginAsync();

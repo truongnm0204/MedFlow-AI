@@ -58,7 +58,9 @@ export function PrimaryMemberCard({ member, onBookAppointment }: PrimaryMemberCa
               Ngày sinh & Tuổi:
             </span>
             <span className="font-medium text-slate-900">
-              {member.birthDate} ({member.age} tuổi) • {member.gender}
+              {member.birthDate != null
+                ? `${member.birthDate} (${member.age} tuổi) • ${member.gender}`
+                : 'Chờ xác minh'}
             </span>
           </div>
 
