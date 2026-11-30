@@ -18,7 +18,8 @@ namespace MedFlow.Application.Services.Ekyc;
 ///
 /// Guarantees:
 /// <list type="bullet">
-///   <item>Session validation BEFORE forwarding: exists, owned by actor, non-terminal, within TTL.</item>
+///   <item>Session validation BEFORE forwarding: exists, valid path capability token, active
+///         status (not FINALIZED/terminal), within TTL — all failures collapse to one 404 (ADR 0067).</item>
 ///   <item>Origin header never forwarded (VNPT domain check rejects any Origin — probe Q4);
 ///         credentials injected server-side from env config — never exposed to clients.</item>
 ///   <item>Verbatim body forward, verbatim response return — inference payloads are never modified.</item>
@@ -40,10 +41,6 @@ namespace MedFlow.Application.Services.Ekyc;
 public sealed class EkycProxyService : IEkycProxyService
 {
     public const string SessionNotFoundMessage = "Không tìm thấy phiên xác minh danh tính.";
-    public const string SessionNotForwardableMessage =
-        "Phiên xác minh danh tính không còn ở trạng thái cho phép thực hiện bước xác minh.";
-    public const string SessionExpiredMessage =
-        "Phiên xác minh danh tính đã hết hạn. Vui lòng tạo phiên mới.";
     public const string UpstreamFailureMessage =
         "Không kết nối được tới máy chủ xác minh danh tính. Vui lòng thử lại sau.";
     public const string InvalidEndpointMessage = "Đường dẫn endpoint xác minh không hợp lệ.";
@@ -86,46 +83,35 @@ public sealed class EkycProxyService : IEkycProxyService
     }
 
     public async Task<EkycVerificationSession> ValidateSessionForForwardAsync(
-        long actorUserId,
         long sessionId,
+        string proxyToken,
         CancellationToken ct = default)
     {
-        if (actorUserId <= 0)
-        {
-            throw new UnauthorizedAccessException("Thông tin định danh người dùng không hợp lệ.");
-        }
-
         var session = await _db.EkycVerificationSessions
-            .FirstOrDefaultAsync(s => s.Id == sessionId, ct)
-            ?? throw new NotFoundException("EkycVerificationSession", sessionId);
+            .FirstOrDefaultAsync(s => s.Id == sessionId, ct);
 
-        // Layer-2 ownership: a self-service session belongs to exactly one account; a
-        // reception-assisted session belongs to the staff member who created it (performed_by).
-        // Never leak existence cross-account.
-        var isReceptionOperator = string.Equals(session.VerificationMode, EkycVerificationModes.ReceptionAssisted, StringComparison.Ordinal)
-            && session.PerformedBy == actorUserId;
-        if (session.UserId != actorUserId && !isReceptionOperator)
+        // ADR 0067: capability-token + state validation is fail-closed and reported as a single
+        // 404. Unknown session, missing/legacy hash, wrong token, terminal/finalized status and
+        // TTL expiry are indistinguishable to the caller — no existence or reason oracle.
+        if (session is null
+            || !EkycProxyToken.Matches(proxyToken, session.ProxyTokenHash)
+            || !IsForwardableStatus(session.Status))
         {
-            throw new NotFoundException("EkycVerificationSession", sessionId);
-        }
-
-        if (EkycVerificationStatuses.Terminal.Contains(session.Status))
-        {
-            throw new ConflictException(SessionNotForwardableMessage);
+            throw new NotFoundException(SessionNotFoundMessage);
         }
 
         var nowUtc = HospitalClock.GetUtcNowUnspecified(_timeProvider);
         if (session.ExpiresAt <= nowUtc)
         {
-            throw new ConflictException(SessionExpiredMessage);
+            throw new NotFoundException(SessionNotFoundMessage);
         }
 
         return session;
     }
 
     public async Task<EkycProxyForwardResult> ForwardAsync(
-        long actorUserId,
         long sessionId,
+        string proxyToken,
         string endpointPath,
         string httpMethod,
         string? contentType,
@@ -134,7 +120,7 @@ public sealed class EkycProxyService : IEkycProxyService
     {
         ArgumentNullException.ThrowIfNull(requestBody);
 
-        var session = await ValidateSessionForForwardAsync(actorUserId, sessionId, ct);
+        var session = await ValidateSessionForForwardAsync(sessionId, proxyToken, ct);
         var config = VnptEkycConfigReader.Read(OptionsWrapper());
 
         var normalizedPath = NormalizeEndpointPath(endpointPath);
@@ -363,6 +349,16 @@ public sealed class EkycProxyService : IEkycProxyService
     // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
+
+    /// <summary>
+    /// Only active pre-finalize states may reach upstream. An explicit allowlist (instead of a
+    /// terminal denylist) keeps FINALIZED and any future state fail-closed.
+    /// </summary>
+    internal static bool IsForwardableStatus(string status)
+        => status is EkycVerificationStatuses.Initiated
+            or EkycVerificationStatuses.DocumentFrontDone
+            or EkycVerificationStatuses.DocumentBackDone
+            or EkycVerificationStatuses.FaceDone;
 
     private IOptions<EkycOptions> OptionsWrapper()
         => Microsoft.Extensions.Options.Options.Create(_options);

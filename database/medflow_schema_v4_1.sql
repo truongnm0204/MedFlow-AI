@@ -1944,3 +1944,13 @@ CREATE INDEX IF NOT EXISTS "ix_notifications_recipient_user_id"
   ON "notifications" ("recipient_user_id", "created_at" DESC)
   WHERE "recipient_user_id" IS NOT NULL;
 
+
+-- ============================================================================
+-- Migration 044: eKYC proxy capability token (path-scoped credential, hash-at-rest).
+-- Root cause: the VNPT SDK owns the Authorization header (placeholder Bearer), so the proxy
+-- endpoint cannot receive the MedFlow JWT. A 256-bit capability token in the path
+-- authenticates the session; only its SHA-256 hex digest is stored (ADR 0067).
+-- Pre-044 sessions keep NULL and cannot use the proxy path (they expire by TTL).
+-- ============================================================================
+ALTER TABLE "ekyc_verification_sessions"
+  ADD COLUMN IF NOT EXISTS "proxy_token_hash" varchar(64) NULL;

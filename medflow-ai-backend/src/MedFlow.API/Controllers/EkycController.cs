@@ -78,16 +78,20 @@ public sealed class EkycController : ControllerBase
         => Ok(await _verificationService.FinalizeAsync(GetUserId(), id, GetIp(), ct));
 
     /// <summary>
-    /// ANY /api/v1/ekyc/proxy/{sessionId}/{**path} — transparent forward to VNPT.
+    /// ANY /api/v1/ekyc/proxy/{sessionId}/{proxyToken}/{**path} — transparent forward to VNPT.
+    /// Anonymous by design (ADR 0067): the VNPT SDK owns the <c>Authorization</c> header and injects
+    /// its own placeholder, so the MedFlow JWT can never travel through it. The path-scoped
+    /// capability token is the credential; ownership is resolved from the session, not a JWT.
     /// The body is read into bounded memory (never persisted, never logged) and forwarded verbatim;
     /// the response is returned verbatim with its original status code and content type.
     /// </summary>
     [AcceptVerbs("GET", "POST", "HEAD")]
-    [Route("proxy/{sessionId:long}/{**path}")]
-    [Authorize]
+    [Route("proxy/{sessionId:long}/{proxyToken}/{**path}")]
+    [AllowAnonymous]
     [EnableRateLimiting("ekyc-proxy")]
     public async Task<IActionResult> Proxy(
         long sessionId,
+        string proxyToken,
         string path,
         CancellationToken ct)
     {
@@ -95,8 +99,8 @@ public sealed class EkycController : ControllerBase
         var contentType = Request.ContentType;
 
         var result = await _proxyService.ForwardAsync(
-            GetUserId(),
             sessionId,
+            proxyToken,
             path ?? string.Empty,
             Request.Method,
             contentType,

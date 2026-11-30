@@ -99,6 +99,14 @@ public class EkycVerificationSession
     /// <summary>Document object-hash the first face-compare call referenced (evidence for binding audit).</summary>
     public string? CompareReferenceHash { get; set; }
 
+    /// <summary>
+    /// SHA-256 hex digest (lowercase) of the proxy capability token (migration 044, ADR 0067).
+    /// The plaintext token exists only in the session-create response; the proxy validates it
+    /// constant-time against this digest. NULL for sessions created before migration 044 — those
+    /// can never use the proxy path and expire by TTL.
+    /// </summary>
+    public string? ProxyTokenHash { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
