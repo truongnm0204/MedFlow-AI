@@ -22,6 +22,7 @@ import {
   type ScanResolveState,
 } from '../types/scan.types';
 import { buildScheduledCheckInAppointment } from '../utils/build-scheduled-checkin';
+import { formatScanDateTime } from '../utils/format-scan-datetime';
 
 type BadgeTone = 'sky' | 'emerald' | 'amber' | 'rose' | 'slate';
 
@@ -41,19 +42,6 @@ const STATUS_TONES: Record<string, BadgeTone> = {
   INCOMPLETE: 'rose',
   CANCELLED: 'slate',
 };
-
-function formatDateTimeLabel(iso?: string | null): string {
-  if (!iso) return '—';
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString('vi-VN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-}
 
 function toTimeMs(iso?: string | null): number | null {
   if (!iso) return null;
@@ -230,12 +218,12 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                       <dt className={DT_CLASS}>Giờ hẹn quay lại</dt>
                       <dd className={`${DD_CLASS} flex items-center gap-1.5`}>
                         <CalendarClock className="h-3.5 w-3.5 text-sub" aria-hidden="true" />
-                        {formatDateTimeLabel(target.scheduledReturnAt)}
+                        {formatScanDateTime(target.scheduledReturnAt)}
                       </dd>
                     </div>
                     <div>
                       <dt className={DT_CLASS}>Dự kiến có kết quả</dt>
-                      <dd className={DD_CLASS}>{formatDateTimeLabel(target.expectedResultAt)}</dd>
+                      <dd className={DD_CLASS}>{formatScanDateTime(target.expectedResultAt)}</dd>
                     </div>
                   </>
                 )}
@@ -258,7 +246,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                       <dt className={DT_CLASS}>Giờ hẹn khám</dt>
                       <dd className={`${DD_CLASS} flex items-center gap-1.5`}>
                         <CalendarClock className="h-3.5 w-3.5 text-sub" aria-hidden="true" />
-                        <span>{formatDateTimeLabel(target.scheduledAt)}</span>
+                        <span>{formatScanDateTime(target.scheduledAt)}</span>
                         {target.scheduledTimeRange && (
                           <span className="font-mono text-xs text-sub">
                             ({target.scheduledTimeRange})
@@ -344,13 +332,13 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                     {beforeExpected && (
                       <p className="mt-1">
                         Chưa đến thời gian dự kiến có kết quả (
-                        {formatDateTimeLabel(target.expectedResultAt)}
+                        {formatScanDateTime(target.expectedResultAt)}
                         ). Vui lòng kiểm tra kết quả trước khi tiếp nhận.
                       </p>
                     )}
                     {beforeScheduled && (
                       <p className="mt-1">
-                        Giờ hẹn quay lại là {formatDateTimeLabel(target.scheduledReturnAt)} — vẫn có
+                        Giờ hẹn quay lại là {formatScanDateTime(target.scheduledReturnAt)} — vẫn có
                         thể xác nhận nếu bệnh nhân đã có mặt.
                       </p>
                     )}
@@ -363,7 +351,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                   <Alert tone="warning">
                     <p className="font-semibold">Bệnh nhân đến sớm hơn lịch hẹn</p>
                     <p className="mt-1">
-                      Giờ hẹn khám là {formatDateTimeLabel(target.scheduledAt)}
+                      Giờ hẹn khám là {formatScanDateTime(target.scheduledAt)}
                       {target.scheduledTimeRange ? ` (${target.scheduledTimeRange})` : ''} — vẫn có
                       thể check-in nếu bệnh nhân đã có mặt.
                     </p>
