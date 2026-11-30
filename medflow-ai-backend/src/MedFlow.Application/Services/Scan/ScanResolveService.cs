@@ -468,7 +468,7 @@ public sealed class ScanResolveService : IScanResolveService
     // Authz + helpers
     // =========================================================================
 
-    private static string TargetTypeOf(string prefix) => prefix switch
+    internal static string TargetTypeOf(string prefix) => prefix switch
     {
         ScanCodePrefixes.ReturnSchedule => ScanCodeTargetTypes.ReturnSchedule,
         ScanCodePrefixes.Appointment => ScanCodeTargetTypes.Appointment,
@@ -478,7 +478,7 @@ public sealed class ScanResolveService : IScanResolveService
             "Mã quét không hợp lệ. Vui lòng quét mã trên phiếu (dạng RS/AP/VS/DO-XXXXXXXXXX)."),
     };
 
-    private static string? ResolveStateMessage(string targetType, string state) => (targetType, state) switch
+    internal static string? ResolveStateMessage(string targetType, string state) => (targetType, state) switch
     {
         (_, ScanResolveStates.Revoked) => RevokedMessage,
         (ScanCodeTargetTypes.ReturnSchedule, ScanResolveStates.Processed) => ProcessedMessage,

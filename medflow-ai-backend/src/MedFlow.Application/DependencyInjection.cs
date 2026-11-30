@@ -113,6 +113,7 @@ public static class DependencyInjection
         services.AddScoped<IVisitReturnScheduleService, VisitReturnScheduleService>();
         services.AddSingleton<IScanCodeValueGenerator, ScanCodeValueGenerator>();
         services.AddScoped<IScanResolveService, ScanResolveService>();
+        services.AddScoped<IPatientScanResolveService, PatientScanResolveService>();
         services.AddScoped<IQueueDayCloseService, QueueDayCloseService>();
         services.AddScoped<IVisitQueueEnrollmentService, VisitQueueEnrollmentService>();
         services.AddScoped<IPaymentEnrollmentIntentProcessor, PaymentEnrollmentIntentProcessor>();
