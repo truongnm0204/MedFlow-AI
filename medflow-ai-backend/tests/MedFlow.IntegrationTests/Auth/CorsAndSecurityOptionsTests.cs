@@ -199,6 +199,8 @@ public sealed class CorsAndSecurityOptionsTests
                             ["Smtp:Host"] = "localhost",
                             ["Identity:HashKey"] = "IntegrationTest_IdentityHash_Key_2026",
                             ["Identity:Mode"] = "dual",
+                            // Production bắt buộc cấu hình domain QR công khai (ADR-0068).
+                            ["Scan:PublicBaseUrl"] = "https://medflow.test",
                         };
 
                         if (extraConfig is not null)

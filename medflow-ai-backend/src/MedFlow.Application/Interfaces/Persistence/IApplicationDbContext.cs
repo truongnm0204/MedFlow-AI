@@ -30,6 +30,7 @@ public interface IApplicationDbContext
     DbSet<PatientFamilyLink> PatientFamilyLinks { get; }
     DbSet<Visit> Visits { get; }
     DbSet<VisitReturnSchedule> VisitReturnSchedules => throw new NotSupportedException("VisitReturnSchedules DbSet is not configured in this test context.");
+    DbSet<ScanCode> ScanCodes => throw new NotSupportedException("ScanCodes DbSet is not configured in this test context.");
     DbSet<QueueEntry> QueueEntries { get; }
     DbSet<Payment> Payments { get; }
     DbSet<PaymentAllocation> PaymentAllocations => throw new NotSupportedException("PaymentAllocations DbSet is not configured in this test context.");

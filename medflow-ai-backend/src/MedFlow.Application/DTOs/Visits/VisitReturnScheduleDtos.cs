@@ -94,7 +94,9 @@ public sealed record VisitReturnScheduleTicketDto(
     string? CreatedByStaffName,
     DateTime CreatedAt,
     DateTime PrintedAt,
-    int Copies);
+    int Copies,
+    string ScanCode,
+    string ScanUrl);
 
 public sealed record VisitReturnScheduleSweepSummary(
     int IncompleteMarkedCount,

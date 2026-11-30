@@ -17,6 +17,7 @@ using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Realtime;
 using MedFlow.Application.Services.Reception;
 using MedFlow.Application.Services.Reports;
+using MedFlow.Application.Services.Scan;
 using MedFlow.Application.Services.Services;
 using MedFlow.Application.Services.SystemAdmin;
 using MedFlow.Application.Services.Payments;
@@ -110,6 +111,8 @@ public static class DependencyInjection
         services.AddScoped<IClinicalSessionRecoveryService, ClinicalSessionRecoveryService>();
         services.AddScoped<IReturnCoordinationService, ReturnCoordinationService>();
         services.AddScoped<IVisitReturnScheduleService, VisitReturnScheduleService>();
+        services.AddSingleton<IScanCodeValueGenerator, ScanCodeValueGenerator>();
+        services.AddScoped<IScanResolveService, ScanResolveService>();
         services.AddScoped<IQueueDayCloseService, QueueDayCloseService>();
         services.AddScoped<IVisitQueueEnrollmentService, VisitQueueEnrollmentService>();
         services.AddScoped<IPaymentEnrollmentIntentProcessor, PaymentEnrollmentIntentProcessor>();
