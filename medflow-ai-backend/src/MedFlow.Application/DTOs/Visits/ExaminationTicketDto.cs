@@ -64,5 +64,6 @@ public sealed record ExaminationTicketDto(
     int Copies,
     int PrintCount,
     bool IsReprint,
-    string GuidanceNote
-);
+    string GuidanceNote,
+    string? ScanCode = null,
+    string? ScanUrl = null);

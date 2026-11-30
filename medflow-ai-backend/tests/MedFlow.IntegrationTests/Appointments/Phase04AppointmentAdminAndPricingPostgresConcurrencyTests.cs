@@ -572,6 +572,7 @@ public sealed class Phase04AppointmentAdminAndPricingPostgresConcurrencyTests
         await db.Staff.Where(st => st.HospitalId == fx.HospitalId).ExecuteDeleteAsync();
         await db.Departments.Where(d => d.HospitalId == fx.HospitalId).ExecuteDeleteAsync();
         await db.Specialties.Where(sp => sp.Id == fx.SpecialtyId).ExecuteDeleteAsync();
+        await db.ScanCodes.Where(s => s.HospitalId == fx.HospitalId).ExecuteDeleteAsync();
 
         if (fx.CreatedPatientIds.Count > 0)
         {

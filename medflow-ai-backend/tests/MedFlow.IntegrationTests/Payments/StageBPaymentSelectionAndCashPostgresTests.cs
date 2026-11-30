@@ -2805,6 +2805,8 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
         await Db.Services.Where(s => fx.AllServiceIds.Contains(s.Id)).ExecuteDeleteAsync();
         await Db.Departments.Where(d => d.Id == fx.DeptId || d.Id == fx.OtherDeptId).ExecuteDeleteAsync();
         await Db.HospitalPolicies.Where(p => p.Id == fx.PolicyId).ExecuteDeleteAsync();
+        await Db.ScanCodes.Where(s =>
+            s.HospitalId == fx.HospitalId || s.HospitalId == fx.OtherHospitalId).ExecuteDeleteAsync();
         await Db.Hospitals.Where(h => h.Id == fx.HospitalId || h.Id == fx.OtherHospitalId).ExecuteDeleteAsync();
 
         if (fx.CreatedIcd10Id.HasValue)

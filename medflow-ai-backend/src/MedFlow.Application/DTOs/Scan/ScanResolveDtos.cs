@@ -1,7 +1,8 @@
 namespace MedFlow.Application.DTOs.Scan;
 
 /// <summary>
-/// Kết quả quét mã (contract chốt cho FE bước 1 — plan mục 3).
+/// Kết quả quét mã (contract chốt cho FE — plan mục 3).
+/// <c>type</c> là union: RETURN_SCHEDULE / APPOINTMENT / VISIT / DIAGNOSTIC_ORDER.
 /// Không trả SĐT, ngày sinh, địa chỉ, kết quả CLS hay chẩn đoán.
 /// </summary>
 public sealed record ScanResolveResponseDto(
@@ -12,12 +13,37 @@ public sealed record ScanResolveResponseDto(
     ScanResolveTargetDto? Target,
     IReadOnlyList<string> AllowedActions);
 
+/// <summary>
+/// Target dùng chung một shape phẳng cho cả 4 loại phiếu; chỉ các field tương ứng được populate,
+/// còn lại null. Nhờ vậy FE không cần union type cho <c>target</c>.
+/// <list type="bullet">
+/// <item>Mọi loại: <c>patientCode</c>, <c>patientName</c>, <c>status</c>, <c>statusLabel</c>.</item>
+/// <item>RETURN_SCHEDULE: <c>scheduleCode</c>, <c>visitCode</c>, <c>scheduledReturnAt</c>, <c>expectedResultAt</c>.</item>
+/// <item>APPOINTMENT: <c>appointmentId</c>, <c>appointmentCode</c>, <c>visitCode</c>, <c>scheduledAt</c>,
+/// <c>scheduledTimeRange</c>, <c>serviceName</c>, <c>roomName</c>.</item>
+/// <item>VISIT: <c>visitCode</c>, <c>presenceState</c>, <c>assignedDoctorDisplay</c>, <c>roomName</c>.</item>
+/// <item>DIAGNOSTIC_ORDER: <c>diagnosticOrderId</c>, <c>orderCode</c>, <c>visitCode</c>, <c>serviceName</c>,
+/// <c>servicePointName</c>, <c>roomName</c>, <c>queueTicketNo</c>.</item>
+/// </list>
+/// </summary>
 public sealed record ScanResolveTargetDto(
-    string ScheduleCode,
-    string? VisitCode,
-    string? PatientCode,
-    string? PatientName,
-    string Status,
-    string StatusLabel,
-    DateTime ScheduledReturnAt,
-    DateTime ExpectedResultAt);
+    string? ScheduleCode = null,
+    string? VisitCode = null,
+    string? PatientCode = null,
+    string? PatientName = null,
+    string? Status = null,
+    string? StatusLabel = null,
+    DateTime? ScheduledReturnAt = null,
+    DateTime? ExpectedResultAt = null,
+    long? AppointmentId = null,
+    string? AppointmentCode = null,
+    DateTime? ScheduledAt = null,
+    string? ScheduledTimeRange = null,
+    string? ServiceName = null,
+    string? RoomName = null,
+    string? PresenceState = null,
+    string? AssignedDoctorDisplay = null,
+    long? DiagnosticOrderId = null,
+    string? OrderCode = null,
+    string? ServicePointName = null,
+    string? QueueTicketNo = null);

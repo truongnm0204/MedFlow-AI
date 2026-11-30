@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using MedFlow.Application.DTOs.Appointments;
+using MedFlow.Application.Services.Scan;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.IntegrationTests.Auth;
 using Microsoft.EntityFrameworkCore;
@@ -64,6 +66,7 @@ public sealed class AppointmentDetailEndpointTests : AuthTestBase
         Assert.StartsWith("02/02/1980 (", dto.PatientBirthDateLabel);
         Assert.EndsWith("• Nam", dto.PatientBirthDateLabel);
         Assert.Equal(["PRINT_SLIP", "REBOOK"], dto.AvailableActions);
+        AssertAppointmentScanCode(dto);
     }
 
     [Fact]
@@ -82,6 +85,7 @@ public sealed class AppointmentDetailEndpointTests : AuthTestBase
 
         Assert.Equal("PAT-0003", dto.PatientCode);
         Assert.Equal("Con", dto.PatientRelationshipLabel);
+        AssertAppointmentScanCode(dto);
     }
 
     [Fact]
@@ -108,6 +112,28 @@ public sealed class AppointmentDetailEndpointTests : AuthTestBase
         badReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
         var badRes = await Client.SendAsync(badReq);
         Assert.Equal(HttpStatusCode.BadRequest, badRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetDetail_OtherPatient_Returns403WithoutScanCode()
+    {
+        var tokens = await LoginAsync("patient02@medflow.test", "Demo@12345");
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{BasePath}/1");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        var response = await Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.DoesNotContain("scanUrl", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void AssertAppointmentScanCode(AppointmentDetailDto dto)
+    {
+        Assert.NotNull(dto.ScanCode);
+        Assert.True(ScanCodeFormat.TryParse(dto.ScanCode, out var prefix, out _));
+        Assert.Equal(ScanCodePrefixes.Appointment, prefix);
+        Assert.NotNull(dto.ScanUrl);
+        Assert.EndsWith($"/s/{dto.ScanCode}", dto.ScanUrl, StringComparison.Ordinal);
     }
 
     [Fact]

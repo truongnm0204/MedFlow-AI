@@ -1,9 +1,13 @@
 using System.Globalization;
 using MedFlow.Application.DTOs.Appointments;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Options;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Scan;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
+using Microsoft.Extensions.Options;
 
 namespace MedFlow.Application.Services.Appointments;
 
@@ -19,15 +23,23 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
     private readonly IApplicationDbContext _db;
     private readonly IAppointmentPolicyService _policyService;
     private readonly TimeProvider _timeProvider;
+    private readonly string _publicBaseUrl;
+    private readonly IScanCodeValueGenerator _scanCodeGenerator;
 
     public AppointmentDetailService(
         IApplicationDbContext db,
         IAppointmentPolicyService policyService,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IOptions<ScanOptions>? scanOptions = null,
+        IScanCodeValueGenerator? scanCodeGenerator = null)
     {
         _db = db;
         _policyService = policyService;
         _timeProvider = timeProvider;
+        _publicBaseUrl = (scanOptions?.Value.PublicBaseUrl ?? ScanOptions.DefaultPublicBaseUrl)
+            .Trim()
+            .TrimEnd('/');
+        _scanCodeGenerator = scanCodeGenerator ?? new ScanCodeValueGenerator();
     }
 
     public async Task<AppointmentDetailDto> GetMyAppointmentDetailAsync(
@@ -73,6 +85,8 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
             ct);
 
         var (birthYearLabel, birthDateLabel, phone, address) = BuildPatientPhiFields(view.ScopeMember.Patient, today);
+        var (scanCode, scanUrl) = await TryIssueScanCodeAsync(
+            view.Appointment, item.Status, userId, nowLocal, ct);
 
         return ToDetail(
             item,
@@ -81,7 +95,9 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
             birthDateLabel,
             phone,
             address,
-            availableActions);
+            availableActions,
+            scanCode,
+            scanUrl);
     }
 
     public async Task<AppointmentDetailDto> UpdateReasonAsync(
@@ -207,6 +223,41 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
         return (birthYearLabel, birthDateLabel, phone, address);
     }
 
+    /// <summary>
+    /// Cấp mã quét AP cho phiếu lịch hẹn phía bệnh nhân (get-or-create, idempotent). Lịch hẹn đã hủy/vắng
+    /// không phát hành mã; lịch hẹn không xác định được cơ sở y tế cũng bỏ qua (null).
+    /// </summary>
+    private async Task<(string? ScanCode, string? ScanUrl)> TryIssueScanCodeAsync(
+        Appointment appointment,
+        string status,
+        long userId,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        if (AppointmentReadModel.IsCancelledStatus(status))
+        {
+            return (null, null);
+        }
+
+        var hospitalId = AppointmentBookingRules.ResolveAppointmentHospitalId(appointment);
+        if (hospitalId <= 0)
+        {
+            return (null, null);
+        }
+
+        var scanCode = await ScanCodeIssuer.GetOrCreateAsync(
+            _db,
+            _scanCodeGenerator,
+            ScanCodeTargetTypes.Appointment,
+            appointment.Id,
+            hospitalId,
+            userId,
+            nowLocal,
+            ct);
+
+        return (scanCode.Code, $"{_publicBaseUrl}/s/{scanCode.Code}");
+    }
+
     private static AppointmentDetailDto ToDetail(
         AppointmentListItemDto item,
         string? queueNumber,
@@ -214,7 +265,9 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
         string? patientBirthDateLabel,
         string? patientPhone,
         string? patientAddress,
-        IReadOnlyList<string> availableActions)
+        IReadOnlyList<string> availableActions,
+        string? scanCode,
+        string? scanUrl)
         => new(
             Id: item.Id,
             AppointmentCode: item.AppointmentCode,
@@ -265,5 +318,7 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
             PatientAddress: patientAddress,
             AvailableActions: availableActions,
             VisitId: item.VisitId,
-            VisitCode: item.VisitCode);
+            VisitCode: item.VisitCode,
+            ScanCode: scanCode,
+            ScanUrl: scanUrl);
 }

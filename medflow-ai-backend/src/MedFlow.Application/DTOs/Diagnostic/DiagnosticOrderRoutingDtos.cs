@@ -68,4 +68,6 @@ public sealed record DiagnosticOrderAssignmentSlipDto(
     string? PatientName,
     string? AssignedDoctorDisplay,
     DateTime GeneratedAtUtc,
-    IReadOnlyList<DiagnosticOrderAssignmentItemDto> Orders);
+    IReadOnlyList<DiagnosticOrderAssignmentItemDto> Orders,
+    string? ScanCode = null,
+    string? ScanUrl = null);

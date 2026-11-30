@@ -15,10 +15,23 @@ public static class ScanCodeTargetTypes
         Visit,
         DiagnosticOrder,
     };
+
+    /// <summary>Tiền tố in trên phiếu tương ứng với loại đích.</summary>
+    public static string PrefixOf(string targetType) => targetType switch
+    {
+        ReturnSchedule => ScanCodePrefixes.ReturnSchedule,
+        Appointment => ScanCodePrefixes.Appointment,
+        Visit => ScanCodePrefixes.Visit,
+        DiagnosticOrder => ScanCodePrefixes.DiagnosticOrder,
+        _ => throw new ArgumentOutOfRangeException(
+            nameof(targetType),
+            targetType,
+            "Loại đích của mã quét không hợp lệ."),
+    };
 }
 
 /// <summary>
-/// Tiền tố mã quét. PR-1 chỉ phát hành <see cref="ReturnSchedule"/>.
+/// Tiền tố mã quét. PR-1 phát hành <see cref="ReturnSchedule"/>; PR-3 thêm AP/VS/DO.
 /// Bảng ký tự 25 loại <c>0 O 1 I L D W</c> để máy quét USB/bộ gõ tiếng Việt (Telex/VNI)
 /// không làm méo chuỗi.
 /// </summary>
@@ -54,5 +67,6 @@ public static class ScanResolveStates
 public static class ScanResolveActions
 {
     public const string Arrive = "ARRIVE";
+    public const string Checkin = "CHECKIN";
     public const string View = "VIEW";
 }

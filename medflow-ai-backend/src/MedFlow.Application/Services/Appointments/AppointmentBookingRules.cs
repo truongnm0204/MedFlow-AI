@@ -294,6 +294,17 @@ public static class AppointmentBookingRules
         return hospitalId ?? 0L;
     }
 
+    /// <summary>
+    /// Cơ sở y tế của lịch hẹn, suy từ slot (cùng thứ tự với CheckInScheduledPatientService):
+    /// service → room → room.department → doctor. Trả 0 khi không xác định được.
+    /// </summary>
+    public static long ResolveAppointmentHospitalId(Appointment appointment)
+        => appointment.Slot?.Service?.HospitalId
+            ?? appointment.Slot?.Room?.HospitalId
+            ?? appointment.Slot?.Room?.Department?.HospitalId
+            ?? appointment.Slot?.Doctor?.HospitalId
+            ?? 0L;
+
     public static Task<OwnedPatients> LoadOwnedPatientsAsync(
         IApplicationDbContext db,
         long userId,

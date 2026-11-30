@@ -50,4 +50,6 @@ public sealed record AppointmentDetailDto(
     string? PatientAddress,
     IReadOnlyList<string> AvailableActions,
     long? VisitId,
-    string? VisitCode);
+    string? VisitCode,
+    string? ScanCode = null,
+    string? ScanUrl = null);
