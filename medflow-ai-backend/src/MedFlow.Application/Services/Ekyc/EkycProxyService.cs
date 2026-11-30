@@ -44,6 +44,7 @@ public sealed class EkycProxyService : IEkycProxyService
     public const string UpstreamFailureMessage =
         "Không kết nối được tới máy chủ xác minh danh tính. Vui lòng thử lại sau.";
     public const string InvalidEndpointMessage = "Đường dẫn endpoint xác minh không hợp lệ.";
+    public const string EmptyAddFileMessage = "Ảnh tải lên rỗng";
 
     /// <summary>Endpoint suffixes whose requests carry document/face inference payloads.</summary>
     internal const string AddFileEndpointSuffix = "file-service/v1/addFile";
@@ -116,6 +117,9 @@ public sealed class EkycProxyService : IEkycProxyService
         string httpMethod,
         string? contentType,
         byte[] requestBody,
+        string? queryString,
+        long? declaredContentLength = null,
+        string? transferEncoding = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(requestBody);
@@ -135,6 +139,25 @@ public sealed class EkycProxyService : IEkycProxyService
         var isAddFile = normalizedPath.EndsWith(AddFileEndpointSuffix, StringComparison.OrdinalIgnoreCase);
         var isCompare = normalizedPath.EndsWith(CompareEndpointSuffix, StringComparison.OrdinalIgnoreCase);
 
+        // Root cause of the reported upstream 415: a bodyless POST (chunked body mis-read as empty)
+        // reached VNPT without a payload. Log the request SHAPE only — never body, never credentials.
+        if (method == HttpMethod.Post && requestBody.Length == 0)
+        {
+            if (isAddFile)
+            {
+                throw new ValidationException(EmptyAddFileMessage);
+            }
+
+            _logger?.LogWarning(
+                "eKYC proxy forwards empty POST body for session {SessionId} endpoint {EndpointPath} " +
+                "(contentType={ContentType}, declaredContentLength={DeclaredContentLength}, transferEncoding={TransferEncoding})",
+                session.Id,
+                normalizedPath,
+                contentType ?? "none",
+                declaredContentLength?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none",
+                transferEncoding ?? "none");
+        }
+
         string? requestParseWarning = null;
         IReadOnlyList<string> requestHashes = [];
         string? compareDocumentHash = null;
@@ -153,7 +176,7 @@ public sealed class EkycProxyService : IEkycProxyService
         }
 
         // --- Forward ----------------------------------------------------------------------------
-        var upstreamUri = BuildUpstreamUri(config.BackendUrl, normalizedPath);
+        var upstreamUri = BuildUpstreamUri(config.BackendUrl, normalizedPath, queryString);
         var startedAt = _timeProvider.GetTimestamp();
 
         int httpStatus;
@@ -171,8 +194,10 @@ public sealed class EkycProxyService : IEkycProxyService
             upstreamRequest.Headers.TryAddWithoutValidation("Token-key", config.TokenKey);
             upstreamRequest.Headers.TryAddWithoutValidation("mac-address", "WEB-001");
 
-            if (requestBody.Length > 0)
+            if (requestBody.Length > 0 || !string.IsNullOrWhiteSpace(contentType))
             {
+                // Content-Type is request metadata independent of body length: VNPT rejects a
+                // bodyless multipart POST that carries no Content-Type (415 regression).
                 upstreamRequest.Content = new ByteArrayContent(requestBody);
                 if (!string.IsNullOrWhiteSpace(contentType))
                 {
@@ -402,10 +427,26 @@ public sealed class EkycProxyService : IEkycProxyService
         };
     }
 
-    internal static Uri BuildUpstreamUri(string backendUrl, string normalizedPath)
+    internal static Uri BuildUpstreamUri(string backendUrl, string normalizedPath, string? queryString = null)
     {
         var baseUri = new Uri(backendUrl.TrimEnd('/') + "/", UriKind.Absolute);
-        return new Uri(baseUri, normalizedPath.TrimStart('/'));
+        var relativePath = normalizedPath.TrimStart('/');
+
+        if (string.IsNullOrWhiteSpace(queryString))
+        {
+            return new Uri(baseUri, relativePath);
+        }
+
+        var query = queryString.Trim();
+        if (!query.StartsWith('?'))
+        {
+            query = "?" + query;
+        }
+
+        // Relative join rooted at the configured host: relativePath carries no leading slash and the
+        // query is appended after '?', so the client query can never override host or path.
+        // Query values are passed through verbatim (no re-encoding).
+        return new Uri(baseUri, relativePath + query);
     }
 
     private static string? DecodeUtf8(byte[] bytes)

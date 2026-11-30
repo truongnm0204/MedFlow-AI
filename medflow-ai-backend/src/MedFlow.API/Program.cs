@@ -21,7 +21,25 @@ using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options =>
+{
+    // The eKYC proxy forwards raw request bodies (multipart addFile uploads included) verbatim to
+    // VNPT. MVC's form value providers eagerly parse every multipart/form-data request for EVERY
+    // action — that consumed the proxy body before the controller could read it, so the proxy
+    // forwarded an empty body without Content-Type (VNPT 415). This API has no [FromForm]/IFormFile
+    // endpoints, so the form providers are deliberately not registered here; re-add one if a form
+    // endpoint is ever introduced.
+    for (var i = options.ValueProviderFactories.Count - 1; i >= 0; i--)
+    {
+        if (options.ValueProviderFactories[i]
+            is Microsoft.AspNetCore.Mvc.ModelBinding.FormValueProviderFactory
+            or Microsoft.AspNetCore.Mvc.ModelBinding.FormFileValueProviderFactory
+            or Microsoft.AspNetCore.Mvc.ModelBinding.JQueryFormValueProviderFactory)
+        {
+            options.ValueProviderFactories.RemoveAt(i);
+        }
+    }
+});
 builder.Services.AddOpenApi();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>

@@ -15,6 +15,10 @@ namespace MedFlow.IntegrationTests.Ekyc;
 public sealed class StubVnptUpstreamHandler : HttpMessageHandler
 {
     public readonly List<(string Path, string? Authorization, string? TokenId, string? TokenKey, string? Origin)> Seen = [];
+    /// <summary>Full upstream request URI per forward — query-string propagation assertions.</summary>
+    public readonly List<Uri> SeenUris = [];
+    /// <summary>Verbatim upstream request content per forward: path, Content-Type, body bytes.</summary>
+    public readonly List<(string Path, string? ContentType, byte[] Body)> SeenContent = [];
     private readonly object _lock = new();
 
     /// <summary>
@@ -47,17 +51,27 @@ public sealed class StubVnptUpstreamHandler : HttpMessageHandler
     /// <summary>Configurable payload overrides per endpoint substring (test-controlled failure injection).</summary>
     public readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> PayloadOverrides = new();
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var path = request.RequestUri?.AbsolutePath ?? string.Empty;
         var auth = request.Headers.Authorization?.ToString();
         var tokenId = request.Headers.TryGetValues("Token-id", out var tid) ? string.Join(",", tid) : null;
         var tokenKey = request.Headers.TryGetValues("Token-key", out var tk) ? string.Join(",", tk) : null;
         var origin = request.Headers.TryGetValues("Origin", out var og) ? string.Join(",", og) : null;
+        var upstreamContentType = request.Content?.Headers.ContentType?.ToString();
+        var upstreamBody = request.Content is null
+            ? Array.Empty<byte>()
+            : await request.Content.ReadAsByteArrayAsync(cancellationToken);
 
         lock (_lock)
         {
             Seen.Add((path, auth, tokenId, tokenKey, origin));
+            if (request.RequestUri is not null)
+            {
+                SeenUris.Add(request.RequestUri);
+            }
+
+            SeenContent.Add((path, upstreamContentType, upstreamBody));
         }
 
         string body;
@@ -72,10 +86,10 @@ public sealed class StubVnptUpstreamHandler : HttpMessageHandler
             body = SignPayload(payloadJson);
         }
 
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        return new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json"),
-        });
+        };
     }
 
     private string ResolvePayload(string path)

@@ -105,7 +105,10 @@ public sealed class EkycController : ControllerBase
             Request.Method,
             contentType,
             requestBody,
-            ct);
+            queryString: Request.QueryString.Value,
+            declaredContentLength: Request.ContentLength,
+            transferEncoding: Request.Headers.TransferEncoding.ToString() is { Length: > 0 } te ? te : null,
+            ct: ct);
 
         foreach (var header in result.Headers)
         {
@@ -121,21 +124,30 @@ public sealed class EkycController : ControllerBase
         return new EmptyResult();
     }
 
-    /// <summary>Bounded read of the incoming request body — in-memory only, disposed after forward.</summary>
+    /// <summary>
+    /// Bounded read of the incoming request body — in-memory only, disposed after forward.
+    /// A missing Content-Length means the body is chunked (Transfer-Encoding: chunked) and MUST be
+    /// read to EOF; only an explicit Content-Length: 0 is a genuinely empty body. The read is
+    /// async and cancellable via the request token, so a stalled client cannot pin a worker
+    /// thread — Kestrel's request abort/timeout cancels it.
+    /// </summary>
     private async Task<byte[]> ReadBoundedBodyAsync(CancellationToken ct)
     {
-        if (Request.ContentLength is null or 0)
+        var declaredLength = Request.ContentLength;
+
+        // ContentLength == 0 → truly empty. null → chunked: fall through and read to EOF.
+        if (declaredLength == 0)
         {
             return [];
         }
 
-        if (Request.ContentLength > EkycProxyService.MaxRequestBodyBytes)
+        if (declaredLength > EkycProxyService.MaxRequestBodyBytes)
         {
             throw new MedFlow.Domain.Exceptions.ValidationException("Payload vượt quá kích thước cho phép.");
         }
 
         using var buffer = new MemoryStream(
-            capacity: (int)Math.Min(Request.ContentLength ?? 0, EkycProxyService.MaxRequestBodyBytes));
+            capacity: (int)Math.Min(declaredLength ?? 0, EkycProxyService.MaxRequestBodyBytes));
 
         var chunk = new byte[64 * 1024];
         var total = 0;

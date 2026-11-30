@@ -189,7 +189,7 @@ public sealed class EkycBindingValidationTests : IDisposable
         var (sessionId, token) = await SeedSessionAsync();
 
         await _proxy.ForwardAsync(sessionId, token, "ai/v1/web/card/liveness", "POST", "application/json",
-            Encoding.UTF8.GetBytes("""{"img":"x"}"""), CancellationToken.None);
+            Encoding.UTF8.GetBytes("""{"img":"x"}"""), queryString: null, ct: CancellationToken.None);
 
         var seen = Assert.Single(_handler.Seen);
         Assert.Equal("Bearer test-access-token", seen.Authorization);
@@ -204,7 +204,7 @@ public sealed class EkycBindingValidationTests : IDisposable
         var (sessionId, token) = await SeedSessionAsync();
 
         await _proxy.ForwardAsync(sessionId, token, "ai/v1/web/card/liveness", "POST", "application/json",
-            Encoding.UTF8.GetBytes("""{"img":"idg20261127/IDG01_ref1"}"""), CancellationToken.None);
+            Encoding.UTF8.GetBytes("""{"img":"idg20261127/IDG01_ref1"}"""), queryString: null, ct: CancellationToken.None);
 
         var log = await _db.EkycProxyCallLogs.FirstAsync(l => l.SessionId == sessionId);
         Assert.Equal("/ai/v1/web/card/liveness", log.EndpointPath);
@@ -227,7 +227,7 @@ public sealed class EkycBindingValidationTests : IDisposable
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
 
         await _proxy.ForwardAsync(sessionId, token, "file-service/v1/addFile", "POST", "multipart/form-data",
-            Encoding.UTF8.GetBytes("fake-multipart"), CancellationToken.None);
+            Encoding.UTF8.GetBytes("fake-multipart"), queryString: null, ct: CancellationToken.None);
 
         var log = await _db.EkycProxyCallLogs.FirstAsync(l => l.SessionId == sessionId);
         Assert.Equal("idg20261127/IDG01_uploaded1", log.ResponseObjectHash);
@@ -244,7 +244,7 @@ public sealed class EkycBindingValidationTests : IDisposable
         await SeedUploadedHashAsync(sessionId, "idg20261127/IDG01_docfront");
 
         await _proxy.ForwardAsync(sessionId, token, "ai/v1/web/face/compare", "POST", "application/json",
-            CompareBody("idg20261127/IDG01_docfront"), CancellationToken.None);
+            CompareBody("idg20261127/IDG01_docfront"), queryString: null, ct: CancellationToken.None);
 
         var session = await _db.EkycVerificationSessions.FirstAsync(s => s.Id == sessionId);
         Assert.Equal(EkycBindingStates.Valid, session.BindingState);
@@ -259,7 +259,7 @@ public sealed class EkycBindingValidationTests : IDisposable
 
         // Composite attack: compare references a document hash NEVER uploaded in this session.
         await _proxy.ForwardAsync(sessionId, token, "ai/v1/web/face/compare", "POST", "application/json",
-            CompareBody("idg20261127/IDG01_FOREIGN"), CancellationToken.None);
+            CompareBody("idg20261127/IDG01_FOREIGN"), queryString: null, ct: CancellationToken.None);
 
         var session = await _db.EkycVerificationSessions.FirstAsync(s => s.Id == sessionId);
         Assert.Equal(EkycBindingStates.Invalid, session.BindingState);
@@ -273,7 +273,7 @@ public sealed class EkycBindingValidationTests : IDisposable
 
         // Compare body without any document reference field — cannot prove binding.
         await _proxy.ForwardAsync(sessionId, token, "ai/v1/web/face/compare", "POST", "application/json",
-            Encoding.UTF8.GetBytes("""{"client_session":"x"}"""), CancellationToken.None);
+            Encoding.UTF8.GetBytes("""{"client_session":"x"}"""), queryString: null, ct: CancellationToken.None);
 
         var session = await _db.EkycVerificationSessions.FirstAsync(s => s.Id == sessionId);
         Assert.Equal(EkycBindingStates.Unverifiable, session.BindingState);
@@ -287,11 +287,11 @@ public sealed class EkycBindingValidationTests : IDisposable
 
         // First compare: foreign hash → INVALID
         await _proxy.ForwardAsync(sessionId, token, "ai/v1/web/face/compare", "POST", "application/json",
-            CompareBody("idg20261127/IDG01_FOREIGN"), CancellationToken.None);
+            CompareBody("idg20261127/IDG01_FOREIGN"), queryString: null, ct: CancellationToken.None);
 
         // Second compare: correct hash — must NOT heal the state (sticky fail-closed)
         await _proxy.ForwardAsync(sessionId, token, "ai/v1/web/face/compare", "POST", "application/json",
-            CompareBody("idg20261127/IDG01_docfront"), CancellationToken.None);
+            CompareBody("idg20261127/IDG01_docfront"), queryString: null, ct: CancellationToken.None);
 
         var session = await _db.EkycVerificationSessions.FirstAsync(s => s.Id == sessionId);
         Assert.Equal(EkycBindingStates.Invalid, session.BindingState);
@@ -305,7 +305,7 @@ public sealed class EkycBindingValidationTests : IDisposable
         // (the hash parsed fine, but matches nothing).
 
         await _proxy.ForwardAsync(sessionId, token, "ai/v1/web/face/compare", "POST", "application/json",
-            CompareBody("idg20261127/IDG01_anything"), CancellationToken.None);
+            CompareBody("idg20261127/IDG01_anything"), queryString: null, ct: CancellationToken.None);
 
         var session = await _db.EkycVerificationSessions.FirstAsync(s => s.Id == sessionId);
         Assert.Equal(EkycBindingStates.Invalid, session.BindingState);
@@ -317,7 +317,7 @@ public sealed class EkycBindingValidationTests : IDisposable
         var (sessionId, token) = await SeedSessionAsync();
 
         await Assert.ThrowsAsync<MedFlow.Domain.Exceptions.ValidationException>(
-            () => _proxy.ForwardAsync(sessionId, token, "../etc/passwd", "POST", null, [], CancellationToken.None));
+            () => _proxy.ForwardAsync(sessionId, token, "../etc/passwd", "POST", null, [], queryString: null, ct: CancellationToken.None));
 
         Assert.Empty(_handler.Seen); // nothing forwarded
     }

@@ -16,6 +16,9 @@ public interface IEkycProxyService
     /// (strip Origin, inject credentials, never persist payloads). Logs per-call metadata
     /// and maintains step-binding validation state (fail-closed).
     /// </summary>
+    /// <param name="queryString">Raw incoming query string (<c>?key=value</c> or null) — forwarded verbatim.</param>
+    /// <param name="declaredContentLength">Incoming Content-Length; null when chunked (diagnostics only).</param>
+    /// <param name="transferEncoding">Incoming Transfer-Encoding header, if any (diagnostics only).</param>
     Task<EkycProxyForwardResult> ForwardAsync(
         long sessionId,
         string proxyToken,
@@ -23,6 +26,9 @@ public interface IEkycProxyService
         string httpMethod,
         string? contentType,
         byte[] requestBody,
+        string? queryString,
+        long? declaredContentLength = null,
+        string? transferEncoding = null,
         CancellationToken ct = default);
 
     /// <summary>
