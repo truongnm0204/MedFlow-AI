@@ -158,6 +158,10 @@ npx playwright test tests/DEMO-04.spec.ts # single scenario on the current DB
 
 A single spec assumes a freshly reset DB (§2) and a backend with lifted rate limits (§3).
 
+DEMO-02 books its own appointments through the API one day ahead of the current demo day, advances
+the demo clock to that day, and pays the exam fee with `markFeePaid()`. It cancels only its own
+previous `E2E DEMO-02` rows, so it is rerunnable on the same demo day without a DB reset.
+
 ---
 
 ## 8. Report
