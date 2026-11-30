@@ -46,6 +46,19 @@ public sealed class VnptEkycConfigReaderTests
     }
 
     [Theory]
+    [InlineData("bearer eyJhbGciOi", "eyJhbGciOi")]   // portal-copied lowercase "bearer "
+    [InlineData("Bearer eyJhbGciOi", "eyJhbGciOi")]   // capitalised scheme
+    [InlineData("BEARER eyJhbGciOi", "eyJhbGciOi")]   // upper case scheme
+    [InlineData("bearer   eyJhbGciOi", "eyJhbGciOi")] // extra whitespace after scheme
+    [InlineData("eyJhbGciOi", "eyJhbGciOi")]          // raw JWT without scheme — unchanged
+    public void Read_StripsBearerPrefix_FromAccessToken(string configured, string expected)
+    {
+        var config = VnptEkycConfigReader.Read(BuildOptions(accessToken: configured));
+
+        Assert.Equal(expected, config.AccessToken);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]

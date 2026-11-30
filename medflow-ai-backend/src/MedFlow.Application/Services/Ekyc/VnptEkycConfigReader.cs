@@ -59,7 +59,7 @@ internal static class VnptEkycConfigReader
 
         var tokenId = value?.TokenId?.Trim();
         var tokenKey = value?.TokenKey?.Trim();
-        var accessToken = value?.AccessToken?.Trim();
+        var accessToken = StripBearerPrefix(value?.AccessToken?.Trim());
         var publicKeyCa = value?.PublicKeyCa?.Trim();
 
         if (string.IsNullOrWhiteSpace(tokenId)
@@ -79,6 +79,24 @@ internal static class VnptEkycConfigReader
             TokenKey: tokenKey,
             AccessToken: accessToken,
             PublicKeyCa: publicKeyCa);
+    }
+
+    /// <summary>
+    /// The VNPT portal copies the access token with a leading "bearer " scheme prefix
+    /// (e.g. "bearer eyJ..."). The proxy prepends "Bearer " itself when injecting the
+    /// Authorization header, so a stored prefix would produce "Bearer bearer eyJ..." and
+    /// every upstream call would fail with 401. Strip one case-insensitive prefix here so
+    /// both portal-copied and raw-token configuration forms resolve to the bare JWT.
+    /// </summary>
+    private static string? StripBearerPrefix(string? accessToken)
+    {
+        const string prefix = "bearer ";
+        if (accessToken is not null && accessToken.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return accessToken[prefix.Length..].TrimStart();
+        }
+
+        return accessToken;
     }
 
     /// <summary>
