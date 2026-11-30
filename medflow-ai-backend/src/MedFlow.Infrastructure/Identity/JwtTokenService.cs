@@ -2,9 +2,11 @@ using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Entities;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 namespace MedFlow.Infrastructure.Identity;
@@ -16,7 +18,7 @@ public class JwtTokenService : IJwtTokenService
     private readonly IConfiguration _configuration;
     private readonly TimeProvider _timeProvider;
 
-    public JwtTokenService(IConfiguration configuration, TimeProvider? timeProvider = null)
+    public JwtTokenService(IConfiguration configuration, [FromKeyedServices(TimeProviderKeys.System)] TimeProvider? timeProvider = null)
     {
         _configuration = configuration;
         _timeProvider = timeProvider ?? TimeProvider.System;

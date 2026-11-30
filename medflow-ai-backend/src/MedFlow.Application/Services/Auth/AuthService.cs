@@ -10,6 +10,7 @@ using MedFlow.Domain.Exceptions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace MedFlow.Application.Services.Auth;
@@ -36,7 +37,7 @@ public class AuthService : IAuthService
         AuthOtpService otpService,
         IAuditLogger audit,
         IOptions<AuthSecurityOptions>? authOptions = null,
-        TimeProvider? timeProvider = null,
+        [FromKeyedServices(TimeProviderKeys.System)] TimeProvider? timeProvider = null,
         IRealtimeAccessRevoker? accessRevoker = null,
         IOptions<EkycOptions>? ekycOptions = null)
     {

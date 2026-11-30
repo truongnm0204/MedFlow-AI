@@ -1,3 +1,4 @@
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Auth;
@@ -43,7 +44,12 @@ public static class DependencyInjection
         services.AddScoped<IFefoBatchSelectionService, FefoBatchSelectionService>();
         services.AddScoped<IStockReservationService, StockReservationService>();
         services.AddScoped<IDoctorAdminService, DoctorAdminService>();
+        // Business clock (unkeyed): replaced by DemoTimeProvider in Development when DemoClock is enabled.
         services.AddSingleton(TimeProvider.System);
+        // Security-sensitive services (JWT, sessions, OTP, technical audit) always take real time.
+        services.AddKeyedSingleton<TimeProvider>(
+            TimeProviderKeys.System,
+            static (_, _) => TimeProvider.System);
         services.AddScoped<IDoctorCatalogService, DoctorCatalogService>();
         services.AddScoped<IHospitalCatalogService, HospitalCatalogService>();
         services.AddScoped<IPatientProfileService, PatientProfileService>();

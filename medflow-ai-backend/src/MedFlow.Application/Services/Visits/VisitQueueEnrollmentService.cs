@@ -139,7 +139,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 ct: ct)
             : null;
         var activeTicketDto = activeQueue is not null
-            ? MapTicketDto(activeQueue, servicePointsById, roomsById, isIdempotentReplay: false)
+            ? MapTicketDto(activeQueue, servicePointsById, roomsById, isIdempotentReplay: false, timeProvider: _timeProvider)
             : null;
 
         var orders = await _db.DiagnosticOrders.AsNoTracking()
@@ -250,7 +250,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 ? "Đã có đủ kết quả cận lâm sàng. Vui lòng đến Quầy Tiếp Đón (Reception) để được điều phối bác sĩ và cấp số khám kết luận."
                 : "Khám kết luận và đánh giá lại chỉ định quá hạn được điều phối tập trung tại Quầy Tiếp Đón (Reception).",
             CurrentReturnTicket: currentReturnEntry is not null
-                ? MapTicketDto(currentReturnEntry, servicePointsById, roomsById, isIdempotentReplay: false)
+                ? MapTicketDto(currentReturnEntry, servicePointsById, roomsById, isIdempotentReplay: false, timeProvider: _timeProvider)
                 : null);
 
         var prescriptions = await _db.Prescriptions.AsNoTracking()
@@ -521,7 +521,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                         }
 
                         await tx.CommitAsync(ct);
-                        return MapTicketDto(existingByKey, servicePointsById, roomsById, isIdempotentReplay: true);
+                        return MapTicketDto(existingByKey, servicePointsById, roomsById, isIdempotentReplay: true, timeProvider: _timeProvider);
                     }
                 }
 
@@ -679,7 +679,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 await tx.CommitAsync(ct);
 
                 notifySpId = targetSpId;
-                ticketDto = MapTicketDto(newEntry, servicePointsById, roomsById, isIdempotentReplay: false);
+                ticketDto = MapTicketDto(newEntry, servicePointsById, roomsById, isIdempotentReplay: false, timeProvider: _timeProvider);
             }
             catch (DbUpdateException ex) when (PostgresConcurrencyException.IsUniqueViolation(ex))
             {
@@ -708,7 +708,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                         var replayRooms = await _db.HospitalRooms.AsNoTracking()
                             .Where(r => r.HospitalId == hospitalId)
                             .ToDictionaryAsync(r => r.Id, ct);
-                        return MapTicketDto(racedByKey, replaySps, replayRooms, isIdempotentReplay: true);
+                        return MapTicketDto(racedByKey, replaySps, replayRooms, isIdempotentReplay: true, timeProvider: _timeProvider);
                     }
                 }
 
@@ -863,7 +863,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                         }
 
                         await tx.CommitAsync(ct);
-                        return MapTicketDto(existingByKey, servicePointsById, roomsById, isIdempotentReplay: true);
+                        return MapTicketDto(existingByKey, servicePointsById, roomsById, isIdempotentReplay: true, timeProvider: _timeProvider);
                     }
                 }
 
@@ -989,7 +989,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 await tx.CommitAsync(ct);
 
                 notifySpId = pharmacySp.Id;
-                ticketDto = MapTicketDto(newEntry, servicePointsById, roomsById, isIdempotentReplay: false);
+                ticketDto = MapTicketDto(newEntry, servicePointsById, roomsById, isIdempotentReplay: false, timeProvider: _timeProvider);
             }
             catch (DbUpdateException ex) when (PostgresConcurrencyException.IsUniqueViolation(ex))
             {
@@ -1017,7 +1017,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                         var replayRooms = await _db.HospitalRooms.AsNoTracking()
                             .Where(r => r.HospitalId == hospitalId)
                             .ToDictionaryAsync(r => r.Id, ct);
-                        return MapTicketDto(racedByKey, replaySps, replayRooms, isIdempotentReplay: true);
+                        return MapTicketDto(racedByKey, replaySps, replayRooms, isIdempotentReplay: true, timeProvider: _timeProvider);
                     }
                 }
 
@@ -1467,7 +1467,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 await tx.CommitAsync(ct);
 
                 notifySpId = effSpId;
-                updatedDto = MapTicketDto(lockedEntry, servicePointsById, roomsById, isIdempotentReplay: false);
+                updatedDto = MapTicketDto(lockedEntry, servicePointsById, roomsById, isIdempotentReplay: false, timeProvider: _timeProvider);
             }
             catch
             {
@@ -1487,7 +1487,8 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
         QueueEntry entry,
         IReadOnlyDictionary<long, QueueServicePoint> servicePointsById,
         IReadOnlyDictionary<long, HospitalRoom> roomsById,
-        bool isIdempotentReplay)
+        bool isIdempotentReplay,
+        TimeProvider timeProvider)
     {
         var spId = entry.CurrentServicePointId ?? entry.ServicePointId;
         var sp = spId.HasValue && servicePointsById.TryGetValue(spId.Value, out var foundSp) ? foundSp : null;
@@ -1502,7 +1503,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
             FormattedQueueEntryId: $"q-{entry.Id:D3}",
             TicketNo: FormatTicketNo(queueType, entry.QueueNumber),
             QueueNumber: queueNumber,
-            QueueDate: (entry.QueueDate ?? DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)))
+            QueueDate: (entry.QueueDate ?? HospitalClock.GetToday(timeProvider))
                 .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             QueueType: queueType,
             Status: AppointmentBookingRules.NormalizeStatusKey(entry.Status),

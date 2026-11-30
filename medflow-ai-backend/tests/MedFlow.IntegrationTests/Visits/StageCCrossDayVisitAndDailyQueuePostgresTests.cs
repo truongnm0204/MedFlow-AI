@@ -53,16 +53,6 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
             {
                 services.RemoveAll<TimeProvider>();
                 services.AddSingleton<TimeProvider>(_clock);
-                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
-                {
-                    options.TokenValidationParameters.LifetimeValidator = (notBefore, expires, _, _) =>
-                    {
-                        var nowUtc = _clock.GetUtcNow().UtcDateTime;
-                        var afterStart = !notBefore.HasValue || nowUtc >= notBefore.Value;
-                        var beforeExpiry = !expires.HasValue || nowUtc < expires.Value;
-                        return afterStart && beforeExpiry;
-                    };
-                });
             });
         });
 

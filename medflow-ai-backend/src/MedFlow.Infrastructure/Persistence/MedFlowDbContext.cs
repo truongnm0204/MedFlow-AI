@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -43,7 +44,15 @@ public class MedFlowDbContext : DbContext, IApplicationDbContext
         Medicines = 21,
     }
 
-    public MedFlowDbContext(DbContextOptions<MedFlowDbContext> options) : base(options) { }
+    private readonly TimeProvider _timeProvider;
+
+    public MedFlowDbContext(DbContextOptions<MedFlowDbContext> options, TimeProvider? timeProvider = null)
+        : base(options)
+    {
+        // Business clock (demo-shiftable in Development). Technical audit timestamps are written by
+        // AuditLogger, which resolves the keyed real-system provider instead.
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
 
     public DbSet<User> Users => Set<User>();
     public DbSet<Role> Roles => Set<Role>();
@@ -122,7 +131,7 @@ public class MedFlowDbContext : DbContext, IApplicationDbContext
 
     private void NormalizeBillingEntities()
     {
-        var nowVietnam = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
+        var nowVietnam = HospitalClock.GetNow(_timeProvider);
 
         foreach (var entry in ChangeTracker.Entries<VisitCharge>())
         {

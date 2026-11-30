@@ -8,6 +8,7 @@ using MedFlow.API.Hubs;
 using MedFlow.API.Middleware;
 using MedFlow.API.Realtime;
 using MedFlow.Application;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Infrastructure;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -16,6 +17,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 
@@ -67,6 +69,39 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 builder.Services.AddApplication();
+
+// Demo clock: Development + DemoClock:Enabled=true only. The factory runs at first resolution so
+// integration-test configuration (added after Program's builder) is honoured; keyed System provider
+// used by auth/audit keeps real time (users stay logged in while demo time moves).
+builder.Services.Replace(ServiceDescriptor.Singleton<TimeProvider>(static sp =>
+{
+    var environment = sp.GetRequiredService<IHostEnvironment>();
+    var configuration = sp.GetRequiredService<IConfiguration>();
+    if (!environment.IsDevelopment() || !configuration.GetValue<bool>("DemoClock:Enabled"))
+    {
+        return TimeProvider.System;
+    }
+
+    var demoClock = new DemoTimeProvider();
+    var startAtRaw = configuration["DemoClock:StartAt"];
+    if (!string.IsNullOrWhiteSpace(startAtRaw))
+    {
+        if (!DateTime.TryParseExact(
+                startAtRaw.Trim(),
+                DemoTimeProvider.VietnamLocalDateTimeFormat,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var startAt))
+        {
+            throw new InvalidOperationException(
+                "DemoClock:StartAt must be a Vietnam wall-clock time formatted yyyy-MM-ddTHH:mm.");
+        }
+
+        demoClock.SetVietnamLocalTime(startAt);
+    }
+
+    return demoClock;
+}));
 builder.Services.Configure<MedFlow.Application.Options.IdentityHashOptions>(
     builder.Configuration.GetSection("Identity"));
 builder.Services.AddOptions<MedFlow.Application.Options.EkycOptions>()
@@ -413,11 +448,10 @@ if (!app.Environment.IsEnvironment("Test") ||
 app.MapControllers();
 
 // Realtime:CloseOnAuthenticationExpiration — operational knob, default true (production security
-// feature: server closes the WebSocket when the client JWT expires). Must stay enabled in
-// production. Integration tests that inject a virtual TimeProvider set it to false because
-// their JWTs are minted against the virtual clock while this ASP.NET Core feature checks the
-// `exp` claim against the REAL system clock — a pre-expired test token would abort the
-// connection nondeterministically (E2E01 root cause, see plans/reports/pr859-e2e01-round2.md).
+// feature: server closes the WebSocket when the client JWT expires). Auth still runs on the real
+// system clock (JwtTokenService resolves the keyed system TimeProvider, never the demo clock), so
+// demo date shifts cannot log a user out; integration tests disable this feature to keep SignalR
+// assertions independent of real wall-clock time.
 var closeOnAuthenticationExpiration =
     app.Configuration.GetValue<bool>("Realtime:CloseOnAuthenticationExpiration", true);
 app.MapHub<ClinicalRealtimeHub>(

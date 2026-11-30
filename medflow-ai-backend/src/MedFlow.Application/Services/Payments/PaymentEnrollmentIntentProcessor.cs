@@ -576,7 +576,7 @@ public sealed class PaymentEnrollmentIntentProcessor : IPaymentEnrollmentIntentP
                 await tx.CommitAsync(ct);
 
                 notifySpId = targetSpId;
-                var ticketDto = VisitQueueEnrollmentService.MapTicketDto(newEntry, servicePointsById, roomsById, isIdempotentReplay: false);
+                var ticketDto = VisitQueueEnrollmentService.MapTicketDto(newEntry, servicePointsById, roomsById, isIdempotentReplay: false, timeProvider: _timeProvider);
                 finalDto = new PaymentEnrollmentResultDto(
                     IntentId: intent.Id,
                     DiagnosticOrderId: intent.DiagnosticOrderId,
@@ -735,6 +735,7 @@ public sealed class PaymentEnrollmentIntentProcessor : IPaymentEnrollmentIntentP
     internal static async Task<PaymentEnrollmentResultDto> BuildIntentDtoAsync(
         IApplicationDbContext db,
         PaymentEnrollmentIntent intent,
+        TimeProvider timeProvider,
         CancellationToken ct)
     {
         VisitQueueEnrollmentTicketDto? ticket = null;
@@ -752,7 +753,7 @@ public sealed class PaymentEnrollmentIntentProcessor : IPaymentEnrollmentIntentP
                 var rooms = roomIds.Count > 0
                     ? await db.HospitalRooms.AsNoTracking().Where(r => roomIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct)
                     : new Dictionary<long, HospitalRoom>();
-                ticket = VisitQueueEnrollmentService.MapTicketDto(entry, sps, rooms, isIdempotentReplay: false);
+                ticket = VisitQueueEnrollmentService.MapTicketDto(entry, sps, rooms, isIdempotentReplay: false, timeProvider: timeProvider);
             }
         }
 
@@ -766,7 +767,7 @@ public sealed class PaymentEnrollmentIntentProcessor : IPaymentEnrollmentIntentP
     }
 
     private Task<PaymentEnrollmentResultDto> BuildIntentDtoAsync(PaymentEnrollmentIntent intent, CancellationToken ct)
-        => BuildIntentDtoAsync(_db, intent, ct);
+        => BuildIntentDtoAsync(_db, intent, _timeProvider, ct);
 
     internal static bool IsTerminalIntentStatus(string? status)
     {
