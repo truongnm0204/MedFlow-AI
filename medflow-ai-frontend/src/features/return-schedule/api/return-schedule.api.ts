@@ -99,6 +99,8 @@ export function mapVisitReturnScheduleTicketDto(raw: unknown): VisitReturnSchedu
   return {
     ticketTitle: toText(source.ticketTitle, 'PHIẾU HẸN TRẢ KẾT QUẢ CẬN LÂM SÀNG'),
     scheduleCode: toText(source.scheduleCode),
+    scanCode: toNullableText(source.scanCode),
+    scanUrl: toNullableText(source.scanUrl),
     visitCode: toNullableText(source.visitCode),
     hospitalName: toText(source.hospitalName),
     hospitalAddress: toNullableText(source.hospitalAddress),

@@ -114,6 +114,8 @@ export function buildReturnScheduleTicket(
   return {
     ticketTitle: 'PHIẾU HẸN TRẢ KẾT QUẢ CẬN LÂM SÀNG',
     scheduleCode: 'VRS-202611-0001',
+    scanCode: 'RS-7K2MPQ9XTB',
+    scanUrl: 'http://localhost:5173/s/RS-7K2MPQ9XTB',
     visitCode: 'VIS-202611-1024',
     hospitalName: 'Bệnh viện MedFlow',
     hospitalAddress: '123 Đường Y tế, Quận 1, TP.HCM',

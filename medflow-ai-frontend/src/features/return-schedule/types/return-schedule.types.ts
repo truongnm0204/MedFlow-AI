@@ -39,6 +39,10 @@ export interface VisitReturnScheduleListResponseDto {
 export interface VisitReturnScheduleTicketDto {
   ticketTitle: string;
   scheduleCode: string;
+  /** Mã QR thật trên phiếu (`RS-XXXXXXXXXX`) — QR-1; phiếu cũ có thể chưa có. */
+  scanCode?: string | null;
+  /** URL đầy đủ mã hoá trong QR (`https://<domain>/s/<CODE>`) — QR-1. */
+  scanUrl?: string | null;
   visitCode?: string | null;
   hospitalName: string;
   hospitalAddress?: string | null;

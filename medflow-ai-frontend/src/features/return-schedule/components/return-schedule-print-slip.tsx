@@ -1,3 +1,4 @@
+import { QRCodeSVG } from 'qrcode.react';
 import { Building2, MapPin, QrCode, Stethoscope } from 'lucide-react';
 
 import { Badge } from '@/shared/ui/badge';
@@ -250,16 +251,39 @@ export function ReturnSchedulePrintSlip({ ticket }: ReturnSchedulePrintSlipProps
           )}
         </section>
 
-        <div
-          className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border p-3.5 text-center"
-          aria-label="QR tra cứu minh họa"
-        >
-          <QrCode className="h-16 w-16 text-ink" aria-hidden="true" />
-          <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-sub">
-            QR tra cứu minh họa
-          </p>
-          <p className="font-mono text-[9px] text-sub">{ticket.scheduleCode}</p>
-        </div>
+        {ticket.scanUrl ? (
+          <div
+            className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-white p-3.5 text-center"
+            aria-label="QR phiếu hẹn"
+            data-testid="return-schedule-qr"
+          >
+            <QRCodeSVG
+              value={ticket.scanUrl}
+              level="M"
+              marginSize={4}
+              bgColor="#ffffff"
+              fgColor="#000000"
+              title="QR phiếu hẹn trả kết quả"
+              style={{ width: '30mm', height: '30mm' }}
+            />
+            {ticket.scanCode && (
+              <p className="mt-1 font-mono text-[10px] font-semibold tracking-wide text-ink">
+                {ticket.scanCode}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div
+            className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border p-3.5 text-center"
+            aria-label="QR tra cứu minh họa"
+          >
+            <QrCode className="h-16 w-16 text-ink" aria-hidden="true" />
+            <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-sub">
+              QR tra cứu minh họa
+            </p>
+            <p className="font-mono text-[9px] text-sub">{ticket.scheduleCode}</p>
+          </div>
+        )}
       </div>
 
       {/* Signature area */}

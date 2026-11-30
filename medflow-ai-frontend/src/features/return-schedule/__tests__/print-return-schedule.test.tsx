@@ -10,6 +10,26 @@ import { ReturnSchedulePrintModal } from '../components/return-schedule-print-mo
 import { ReturnSchedulePrintSlip } from '../components/return-schedule-print-slip';
 import { buildReturnScheduleTicket } from '../data/return-schedule-mock';
 
+// QR thật được kiểm qua props truyền vào (không cần decode SVG trong jsdom).
+vi.mock('qrcode.react', () => ({
+  QRCodeSVG: ({
+    value,
+    level,
+    marginSize,
+  }: {
+    value: string;
+    level?: string;
+    marginSize?: number;
+  }) => (
+    <svg
+      data-testid="return-schedule-qr-svg"
+      data-value={value}
+      data-level={level}
+      data-margin={marginSize}
+    />
+  ),
+}));
+
 function renderPrintModal(scheduleIdOrCode = 'VRS-202611-0001') {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -65,15 +85,29 @@ describe('ReturnSchedulePrintSlip + PrintModal (G5 #873 — in phiếu mẫu Bas
     expect(screen.getByText('Siêu âm ổ bụng tổng quát')).toBeInTheDocument();
     expect(screen.getByTestId('print-slip-return-location')).toHaveTextContent('Quầy Tiếp Đón');
 
-    // Thông tin định danh + chữ ký + QR + disclaimer.
+    // Thông tin định danh + chữ ký + QR thật + disclaimer.
     expect(screen.getAllByText('VRS-202611-0001').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Nguyễn Thị Mai').length).toBeGreaterThan(0);
-    expect(screen.getByText('QR tra cứu minh họa')).toBeInTheDocument();
+    expect(screen.getByTestId('return-schedule-qr')).toBeInTheDocument();
+    const qrSvg = screen.getByTestId('return-schedule-qr-svg');
+    expect(qrSvg.getAttribute('data-value')).toBe(ticket.scanUrl);
+    expect(qrSvg).toHaveAttribute('data-level', 'M');
+    expect(qrSvg).toHaveAttribute('data-margin', '4');
+    expect(screen.getByText('RS-7K2MPQ9XTB')).toBeInTheDocument();
+    expect(screen.queryByText('QR tra cứu minh họa')).not.toBeInTheDocument();
     expect(screen.getByText('Nhân viên lập phiếu')).toBeInTheDocument();
     expect(screen.getByTestId('print-slip-disclaimer')).toHaveTextContent(
       'Mẫu nội bộ đề xuất của MedFlow – không phải biểu mẫu chính thức của Bộ Y tế.',
     );
     expect(container.querySelector('article')).toBeInTheDocument();
+  });
+
+  it('phiếu cũ chưa có scanUrl → giữ placeholder, không vẽ QR thật', () => {
+    const ticket = buildReturnScheduleTicket({ scanCode: null, scanUrl: null });
+    render(<ReturnSchedulePrintSlip ticket={ticket} />);
+
+    expect(screen.queryByTestId('return-schedule-qr')).not.toBeInTheDocument();
+    expect(screen.getByText('QR tra cứu minh họa')).toBeInTheDocument();
   });
 
   it('in phiếu: gọi POST print audit trước rồi mới window.print', async () => {
