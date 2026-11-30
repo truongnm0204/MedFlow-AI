@@ -5,13 +5,16 @@ using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Options;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Payments;
+using MedFlow.Application.Services.Scan;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace MedFlow.Application.Services.Visits;
 
@@ -68,26 +71,25 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    private static readonly IReadOnlyDictionary<string, string> StatusLabels =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            [VisitReturnScheduleStatuses.Scheduled] = "Đã lập phiếu hẹn",
-            [VisitReturnScheduleStatuses.Rescheduled] = "Đã đổi lịch hẹn",
-            [VisitReturnScheduleStatuses.Arrived] = "Đã quay lại",
-            [VisitReturnScheduleStatuses.NoShow] = "Không quay lại (No-show)",
-            [VisitReturnScheduleStatuses.Incomplete] = "Lượt khám chưa hoàn tất",
-            [VisitReturnScheduleStatuses.Cancelled] = "Đã hủy",
-        };
+    private const int MaxScanCodeAttempts = 3;
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly string _publicBaseUrl;
+    private readonly IScanCodeValueGenerator _scanCodeGenerator;
 
     public VisitReturnScheduleService(
         IApplicationDbContext db,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IOptions<ScanOptions>? scanOptions = null,
+        IScanCodeValueGenerator? scanCodeGenerator = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _publicBaseUrl = (scanOptions?.Value.PublicBaseUrl ?? ScanOptions.DefaultPublicBaseUrl)
+            .Trim()
+            .TrimEnd('/');
+        _scanCodeGenerator = scanCodeGenerator ?? new ScanCodeValueGenerator();
     }
 
     public async Task<VisitReturnScheduleDto> CreateAsync(
@@ -573,7 +575,7 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
             ?? throw new NotFoundException("VisitReturnSchedule", idOrCode);
         EnsureScheduleInActorHospital(schedule, access.HospitalId);
 
-        return await BuildTicketAsync(schedule, nowLocal, copies: 1, access, ct);
+        return await BuildTicketAsync(schedule, nowLocal, copies: 1, access, actorUserId, ct);
     }
 
     public async Task<VisitReturnScheduleTicketDto> PrintTicketAsync(
@@ -600,7 +602,7 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
             ?? throw new NotFoundException("VisitReturnSchedule", idOrCode);
         EnsureScheduleInActorHospital(schedule, access.HospitalId);
 
-        var ticket = await BuildTicketAsync(schedule, nowLocal, copies, access, ct);
+        var ticket = await BuildTicketAsync(schedule, nowLocal, copies, access, actorUserId, ct);
 
         AddAudit(
             actorUserId,
@@ -1380,6 +1382,7 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         DateTime nowLocal,
         int copies,
         ActorAccess access,
+        long actorUserId,
         CancellationToken ct)
     {
         var visit = await _db.Visits.AsNoTracking()
@@ -1455,6 +1458,13 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
             schedule.ScheduledReturnAt,
             windowDays);
 
+        var scanCode = await GetOrCreateScanCodeAsync(
+            schedule,
+            access.HospitalId,
+            actorUserId,
+            nowLocal,
+            ct);
+
         return new VisitReturnScheduleTicketDto(
             TicketTitle: "PHIẾU HẸN TRẢ KẾT QUẢ CẬN LÂM SÀNG",
             ScheduleCode: schedule.ScheduleCode,
@@ -1489,7 +1499,79 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
             CreatedByStaffName: creator?.FullName,
             CreatedAt: schedule.CreatedAt,
             PrintedAt: nowLocal,
-            Copies: copies);
+            Copies: copies,
+            ScanCode: scanCode.Code,
+            ScanUrl: $"{_publicBaseUrl}/s/{scanCode.Code}");
+    }
+
+    /// <summary>
+    /// Get-or-create mã quét của phiếu (idempotent). Hai request song song: bên thua unique index đọc lại
+    /// dòng đã có; vướng trùng code thì sinh lại tối đa <see cref="MaxScanCodeAttempts"/> lần.
+    /// </summary>
+    private async Task<ScanCode> GetOrCreateScanCodeAsync(
+        VisitReturnSchedule schedule,
+        long hospitalId,
+        long actorUserId,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        for (var attempt = 1; attempt <= MaxScanCodeAttempts; attempt++)
+        {
+            var existing = await _db.ScanCodes
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s =>
+                    s.TargetType == ScanCodeTargetTypes.ReturnSchedule &&
+                    s.TargetId == schedule.Id &&
+                    s.RevokedAt == null, ct);
+
+            if (existing is not null)
+            {
+                return existing;
+            }
+
+            var entity = new ScanCode
+            {
+                Code = _scanCodeGenerator.Generate(ScanCodePrefixes.ReturnSchedule),
+                TargetType = ScanCodeTargetTypes.ReturnSchedule,
+                TargetId = schedule.Id,
+                HospitalId = hospitalId,
+                CreatedAt = nowLocal,
+                CreatedByUserId = actorUserId,
+            };
+
+            var entry = _db.ScanCodes.Add(entity);
+            try
+            {
+                await _db.SaveChangesAsync(ct);
+                return entity;
+            }
+            catch (DbUpdateException)
+            {
+                // Bỏ entity hỏng khỏi change tracker trước khi đọc lại/sinh mã mới.
+                entry.State = EntityState.Detached;
+
+                var concurrent = await _db.ScanCodes
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s =>
+                        s.TargetType == ScanCodeTargetTypes.ReturnSchedule &&
+                        s.TargetId == schedule.Id &&
+                        s.RevokedAt == null, ct);
+
+                if (concurrent is not null)
+                {
+                    return concurrent;
+                }
+
+                if (attempt == MaxScanCodeAttempts)
+                {
+                    throw new ConflictException(
+                        "Không thể cấp mã quét cho phiếu hẹn do xung đột dữ liệu. Vui lòng thử lại.");
+                }
+            }
+        }
+
+        throw new ConflictException(
+            "Không thể cấp mã quét cho phiếu hẹn do xung đột dữ liệu. Vui lòng thử lại.");
     }
 
     private void AddAudit(
@@ -1519,10 +1601,7 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         => ($"RTS-{nowLocal:yyyyMMddHHmmss}-{Guid.NewGuid():N}")[..27].ToUpperInvariant();
 
     private static string ResolveStatusLabel(string? status)
-    {
-        var normalized = VisitReturnScheduleStatuses.Normalize(status);
-        return StatusLabels.TryGetValue(normalized, out var label) ? label : normalized;
-    }
+        => VisitReturnScheduleStatuses.GetLabel(status);
 
     private static DateTime NormalizeHospitalLocal(DateTime value)
         => value.Kind == DateTimeKind.Utc

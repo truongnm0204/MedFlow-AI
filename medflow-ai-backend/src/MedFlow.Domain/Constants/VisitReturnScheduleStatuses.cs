@@ -34,6 +34,17 @@ public static class VisitReturnScheduleStatuses
         Cancelled,
     };
 
+    private static readonly IReadOnlyDictionary<string, string> Labels =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [Scheduled] = "Đã lập phiếu hẹn",
+            [Rescheduled] = "Đã đổi lịch hẹn",
+            [Arrived] = "Đã quay lại",
+            [NoShow] = "Không quay lại (No-show)",
+            [Incomplete] = "Lượt khám chưa hoàn tất",
+            [Cancelled] = "Đã hủy",
+        };
+
     public static bool IsActive(string? status) =>
         !string.IsNullOrWhiteSpace(status) && Active.Contains(status.Trim());
 
@@ -41,6 +52,12 @@ public static class VisitReturnScheduleStatuses
         string.IsNullOrWhiteSpace(status)
             ? string.Empty
             : status.Trim().ToUpperInvariant().Replace('-', '_').Replace(' ', '_');
+
+    public static string GetLabel(string? status)
+    {
+        var normalized = Normalize(status);
+        return Labels.TryGetValue(normalized, out var label) ? label : normalized;
+    }
 }
 
 public static class VisitReturnScheduleRules
