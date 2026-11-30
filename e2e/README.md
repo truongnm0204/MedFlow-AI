@@ -59,6 +59,21 @@ Verified bring-up: `GET http://localhost:5168/api/v1/system/clock` returns `isDe
 login `patient01@medflow.test` / `Demo@12345` returns a JWT. `DemoClock__Enabled=true` is required
 for `PUT /api/v1/dev/clock` to work (else it 404s); Development + loopback implied.
 
+The full suite issues many logins/booking writes from one IP and would hit the `auth-login`
+limiter (default 10/min) with HTTP 429. For E2E runs, lift it on the backend (env overrides,
+no code change):
+
+```powershell
+$env:RateLimiting__LoginPermitLimit = "100000"
+$env:RateLimiting__RefreshPermitLimit = "100000"
+$env:RateLimiting__AppointmentWritePermitLimit = "100000"
+$env:RateLimiting__PaymentQrGeneratePermitLimit = "100000"
+$env:RateLimiting__OtpVerifyPermitLimit = "100000"
+$env:RateLimiting__OtpResendPermitLimit = "100000"
+```
+
+`run-all.ps1` (§7) sets these and restarts the backend per scenario for you.
+
 > Do not reuse a backend pointed at `medflow_dev`; tests reason about seeded IDs and can create visits.
 
 ---
@@ -119,11 +134,29 @@ backend is Development + `DemoClock:Enabled=true` + loopback — `clock.ts` repo
 cd e2e
 npm install
 npx playwright install chromium
-
-npm test                 # headless, one worker
-npm run test:headed      # headed
-npx playwright test tests/DEMO-01.spec.ts
 ```
+
+### All scenarios (recommended): `run-all.ps1`
+
+```powershell
+pwsh e2e/run-all.ps1          # or: .\run-all.ps1 from e2e/
+```
+
+The specs share the **single seeded demo dataset** (`PAT-0001`, `doctor01`, room `RM-001`) and the
+demo clock is forward-only, so running them in one Playwright process collides (patient already has
+a same-day appointment; `RM-001` full 3/2). `run-all.ps1` therefore runs each `DEMO-0X.spec.ts`
+**one at a time**, resetting `medflow_e2e` and restarting the backend (clock back to
+`DemoClock__StartAt`, rate limits lifted) between scenarios. It prints a per-scenario exit code and
+a summary, and exits non-zero if any scenario fails. Requires the Vite dev server on `:5173`.
+
+### One scenario / ad-hoc
+
+```powershell
+npm test                                  # headless, one worker (whole folder, one shared DB)
+npx playwright test tests/DEMO-04.spec.ts # single scenario on the current DB
+```
+
+A single spec assumes a freshly reset DB (§2) and a backend with lifted rate limits (§3).
 
 ---
 
@@ -141,7 +174,10 @@ Both are gitignored.
 ## 9. Rules of this suite
 
 - **No CI integration.** Local runs only.
-- **One worker.** Shared `medflow_e2e` DB and a 10-login/min/IP rate limit (`auth-login`).
+- **One worker, one scenario at a time.** Full runs use `run-all.ps1`: each spec gets a freshly
+  reset `medflow_e2e` and a restarted backend because they share the seeded dataset (`PAT-0001`,
+  `doctor01`, `RM-001`) and the demo clock is forward-only. E2E backends lift the `auth-login`
+  (10/min) and write limiters via `RateLimiting__*` env (§3).
 - **`medflow_e2e` only.** `fixtures/db.ts` rejects any DB name not ending in `_e2e`.
 - **No fake UI state.** Payment = DB write + reload; never mutate the page with scripts.
 - **No invented selectors.** Missing `data-testid`s are listed in `SURVEY.md` §6 as action items.
