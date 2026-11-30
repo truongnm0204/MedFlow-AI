@@ -837,17 +837,157 @@ public sealed class FamilyProfileServiceTests : IDisposable
         Assert.Equal("amber", result.RelationshipBadgeColor);
         Assert.False(result.IsIdentityVerified);
         Assert.Equal("Chưa cập nhật CCCD", result.IdentificationNo);
-        Assert.Equal("Chỉ đọc", result.SubStatus);
+        Assert.Equal("Chờ xác minh", result.SubStatus);
         Assert.False(result.Permissions!.CanManage);
         Assert.False(result.Permissions.CanBookAppointments);
         Assert.False(result.Permissions.CanViewMedicalRecords);
-        Assert.Null(result.PatientCode);
+        Assert.Equal("PENDING", result.Permissions.RelationshipStatus);
+        Assert.StartsWith("PAT-", result.PatientCode);
+        Assert.Equal("20/03/1960", result.BirthDate);
+        Assert.Equal("Nữ", result.Gender);
         Assert.Null(result.Vitals?.BloodType);
 
         var link = await _db.PatientFamilyLinks.FirstAsync(l => l.OwnerPatientId == owner.Id && l.MemberPatientId == result.MemberPatientId);
         Assert.Equal("PENDING", link.VerificationStatus);
         Assert.Null(link.VerifiedAt);
         Assert.Equal("PARENT", link.Relationship);
+        Assert.True(link.MemberCreatedByOwner);
+    }
+
+    [Fact]
+    public async Task GetFamilyMembers_OwnerCreatedPendingLink_ShowsEnteredIdentityButKeepsPermissionsLocked()
+    {
+        var user = new User { Id = 901, Email = "owner_created_list@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 951, UserId = user.Id, User = user, FullName = "Mẹ Chủ Hộ", Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 961,
+            PatientCode = "PAT-2026-961",
+            FullName = "Bé Do Mẹ Tạo",
+            DateOfBirth = new DateOnly(2019, 8, 15),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            MemberPatient = member,
+            Relationship = "CHILD",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = true,
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        var result = await _sut.GetFamilyMembersAsync(user.Id, includeSelf: false);
+
+        var item = Assert.Single(result);
+        Assert.Equal("Bé Do Mẹ Tạo", item.FullName);
+        Assert.Equal("Con gái", item.Relationship);
+        Assert.Equal("blue", item.RelationshipBadgeColor);
+        Assert.Equal("PAT-2026-961", item.PatientCode);
+        Assert.Equal("15/08/2019", item.BirthDate);
+        Assert.NotNull(item.Age);
+        Assert.Equal("Nữ", item.Gender);
+        Assert.Equal("Chờ xác minh", item.SubStatus);
+        Assert.Equal("Chưa cập nhật CCCD", item.IdentificationNo);
+        Assert.False(item.IsIdentityVerified);
+        Assert.Null(item.Phone);
+        Assert.Null(item.Address);
+        Assert.NotNull(item.Permissions);
+        Assert.False(item.Permissions.CanManage);
+        Assert.False(item.Permissions.CanBookAppointments);
+        Assert.False(item.Permissions.CanViewMedicalRecords);
+        Assert.Equal("PENDING", item.Permissions.RelationshipStatus);
+    }
+
+    [Fact]
+    public async Task GetFamilyMemberDetail_OwnerCreatedPendingLinkByPatientCode_ReturnsFullIdentity()
+    {
+        var user = new User { Id = 902, Email = "owner_created_detail@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 952, UserId = user.Id, User = user, FullName = "Bố Chủ Hộ", Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 962,
+            PatientCode = "PAT-2026-962",
+            FullName = "Bé Trai Do Bố Tạo",
+            DateOfBirth = new DateOnly(2020, 2, 2),
+            Gender = "MALE",
+            Status = "ACTIVE",
+        };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            MemberPatient = member,
+            Relationship = "CHILD",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = true,
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        var result = await _sut.GetFamilyMemberDetailAsync(user.Id, "PAT-2026-962");
+
+        Assert.Equal("Bé Trai Do Bố Tạo", result.FullName);
+        Assert.Equal("Con trai", result.Relationship);
+        Assert.Equal("PAT-2026-962", result.PatientCode);
+        Assert.Equal("02/02/2020", result.BirthDate);
+        Assert.Equal("Nam", result.Gender);
+        Assert.Equal("Chờ xác minh", result.SubStatus);
+        Assert.False(result.IsIdentityVerified);
+        Assert.False(result.Permissions!.CanBookAppointments);
+        Assert.False(result.Permissions.CanViewMedicalRecords);
+    }
+
+    [Fact]
+    public async Task GetFamilyMemberDetail_ExistingPatientPendingLink_RemainsRedacted()
+    {
+        var user = new User { Id = 903, Email = "existing_pending_detail@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 953, UserId = user.Id, User = user, Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 963,
+            PatientCode = "PAT-2026-963",
+            FullName = "Hồ Sơ Đã Có Trong Viện",
+            DateOfBirth = new DateOnly(1985, 3, 3),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            MemberPatient = member,
+            Relationship = "PARENT",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = false,
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        var result = await _sut.GetFamilyMemberDetailAsync(user.Id, member.Id.ToString());
+
+        Assert.Equal("Hồ sơ chờ xác minh", result.FullName);
+        Assert.Null(result.PatientCode);
+        Assert.Null(result.BirthDate);
+        Assert.Null(result.Age);
+        Assert.Null(result.Gender);
+        Assert.Equal("Chỉ đọc", result.SubStatus);
+        Assert.False(result.IsIdentityVerified);
+        Assert.False(result.Permissions!.CanBookAppointments);
+        Assert.False(result.Permissions.CanViewMedicalRecords);
+        Assert.Equal("PENDING", result.Permissions.RelationshipStatus);
     }
 
     [Fact]

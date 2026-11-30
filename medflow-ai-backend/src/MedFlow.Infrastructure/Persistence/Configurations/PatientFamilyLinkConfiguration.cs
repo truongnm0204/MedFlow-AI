@@ -54,6 +54,10 @@ public class PatientFamilyLinkConfiguration : IEntityTypeConfiguration<PatientFa
             .HasColumnName("revoked_at")
             .HasColumnType("timestamp without time zone");
 
+        builder.Property(l => l.MemberCreatedByOwner)
+            .HasColumnName("member_created_by_owner")
+            .HasDefaultValue(false);
+
         builder.HasOne(l => l.OwnerPatient)
             .WithMany()
             .HasForeignKey(l => l.OwnerPatientId)
