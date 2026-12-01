@@ -4,8 +4,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
-import { getNow } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
@@ -31,7 +31,7 @@ export function PatientSearchPage() {
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<SearchFilterTab>('ALL');
   const [checkInTarget, setCheckInTarget] = useState<PatientSearchResultItem | null>(null);
-  const [todayLabel] = useState(() => getNow().toLocaleDateString('vi-VN'));
+  const { todayLabel } = useServerToday();
 
   const searchQuery = useReceptionPatientSearch(query, activeTab);
   const checkIn = useCheckInMutation();

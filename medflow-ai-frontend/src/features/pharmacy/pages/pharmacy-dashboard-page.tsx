@@ -4,8 +4,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
-import { getNow } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -59,7 +59,7 @@ export function PharmacyDashboardPage() {
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
   const { data, isPending, isError, error, refetch } = usePharmacyDashboard(true);
-  const [todayLabel] = useState(() => getNow().toLocaleDateString('vi-VN'));
+  const { todayLabel, shift } = useServerToday();
   const [selectedActionLabel, setSelectedActionLabel] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<QueueFilter>('ALL');
@@ -117,7 +117,7 @@ export function PharmacyDashboardPage() {
           <div>
             <h1 className="text-sm font-bold text-ink">Tổng quan nhà thuốc ngoại trú</h1>
             <p className="text-[11px] text-sub">
-              Ca sáng • Hôm nay, {todayLabel} • Quầy cấp phát số 01
+              {shift.label} • Hôm nay, {todayLabel} • Quầy cấp phát số 01
             </p>
           </div>
 

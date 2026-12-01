@@ -23,8 +23,28 @@ export interface SystemClockResponse {
 /** Lệch giữa đồng hồ server và đồng hồ máy (ms). 0 khi chưa đồng bộ hoặc lỗi. */
 let skewMs = 0;
 let inFlightSync: Promise<void> | null = null;
+let clockVersion = 0;
+const clockListeners = new Set<() => void>();
 
 export const SERVER_CLOCK_SYNC_INTERVAL_MS = 5 * 60 * 1000;
+
+/** Phiên bản đồng hồ; tăng sau mỗi lần sync (kể cả lỗi) để hook `useSyncExternalStore` re-render. */
+export function getServerClockVersion(): number {
+  return clockVersion;
+}
+
+/** Đăng ký nhận thông báo khi skew giờ server thay đổi. Trả hàm unsubscribe. */
+export function subscribeServerClock(listener: () => void): () => void {
+  clockListeners.add(listener);
+  return () => {
+    clockListeners.delete(listener);
+  };
+}
+
+function notifyServerClockChanged(): void {
+  clockVersion += 1;
+  for (const listener of clockListeners) listener();
+}
 
 /** Thời điểm hiện tại theo đồng hồ server (epoch ms). */
 export function getNowMs(): number {
@@ -55,6 +75,7 @@ export function syncServerClock(): Promise<void> {
       skewMs = 0;
     } finally {
       inFlightSync = null;
+      notifyServerClockChanged();
     }
   })();
 

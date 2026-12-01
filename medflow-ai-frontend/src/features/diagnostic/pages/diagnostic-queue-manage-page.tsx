@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { queueStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
@@ -198,7 +199,10 @@ export function DiagnosticQueueManagePage() {
     boardQuery.data?.departmentName ||
     boardQuery.data?.staffProfile?.departmentName ||
     'Khoa Xét nghiệm & Chẩn đoán hình ảnh';
-  const shiftLabel = boardQuery.data?.shiftLabel || 'Ca sáng (07:00 - 11:30)';
+  const { shift } = useServerToday();
+  const shiftLabel =
+    boardQuery.data?.shiftLabel ||
+    (shift.rangeLabel ? `${shift.label} (${shift.rangeLabel})` : shift.label);
 
   const hasManagePermission = useMemo(() => {
     const userPerms = user?.permissions;
