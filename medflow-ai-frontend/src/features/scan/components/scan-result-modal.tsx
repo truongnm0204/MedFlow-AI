@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CalendarClock, CheckCircle2, ShieldCheck, Stethoscope, UserCheck } from 'lucide-react';
 
-import { fetchAppointmentDetailByIdApi } from '@/features/appointment/api/appointment-detail.api';
+import { fetchReceptionAppointmentDetailApi } from '@/features/reception/api/reception.api';
 import { CheckInModal } from '@/features/reception/components/checkin-modal';
 import { ReturnCoordinationModal } from '@/features/reception/components/return-coordination-modal';
 import { useCheckInMutation } from '@/features/reception/hooks/use-reception-api';
@@ -151,7 +151,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
     setActionError(null);
     setDetailLoading(true);
     try {
-      const detail = await fetchAppointmentDetailByIdApi(idOrCode);
+      const detail = await fetchReceptionAppointmentDetailApi(idOrCode);
       setCheckInAppointment(buildScheduledCheckInAppointment(detail, target));
     } catch (error) {
       setActionError(
