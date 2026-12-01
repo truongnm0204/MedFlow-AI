@@ -24,8 +24,9 @@ import { closeE2EPool, createE2EPool } from '../fixtures/db';
  *         APPOINTMENT_SLOT_CLOSED; bulk reschedule → booking cũ CANCELLED, booking mới ở slot đích,
  *         notification APPOINTMENT_RESCHEDULED.
  *      b) bulk cancel → CANCELLED, giải phóng sức chứa, notification APPOINTMENT_CANCELLED.
- *  S3. Bệnh nhân vẫn tới khi lịch hẹn RESCHEDULE_REQUIRED / khung giờ đã đóng → check-in phải bị chặn
- *      bằng lỗi rõ ràng. Nếu check-in lọt vào khung giờ đã đóng → BUG (test.fail).
+ *  S3. Bệnh nhân vẫn tới khi lịch hẹn RESCHEDULE_REQUIRED / khung giờ đã đóng → check-in bị chặn
+ *      bằng 409 `[APPOINTMENT_REQUIRES_RESCHEDULE]`, reception detail báo `rescheduleRequired=true`,
+ *      và không có visit nào được tạo.
  *  S4. Bác sĩ bị ngưng hoạt động trước check-in → 409
  *      "Bác sĩ phụ trách lịch hẹn hiện đang tạm ngưng hoạt động."; ghi nhận đường khắc phục.
  *
@@ -465,12 +466,8 @@ test.describe('OVERLOAD-clinic — overload + doctor change', () => {
   // S3 — patient still arrives after RESCHEDULE_REQUIRED / closed slot
   // -------------------------------------------------------------------------
   test('S3 patient arrives after reschedule-required: check-in into the closed slot must be blocked', async () => {
-    test.fail(
-      true,
-      'BUG: CheckInScheduledPatientService never checks examination_slots.status nor the ' +
-        '[RESCHEDULE_REQUIRED] flag, so a patient can check in to a closed, doctor-less slot.',
-    );
-
+    // Fixed by the reception check-in guard: check-in is rejected when the appointment carries the
+    // [RESCHEDULE_REQUIRED] marker, since that appointment must be moved to another slot first.
     expect(s2ReplacementAppointmentIds.length, 'S2a must have produced replacement bookings').toBe(2);
 
     const response = await closeSlot(slot1400Id, {
@@ -487,14 +484,18 @@ test.describe('OVERLOAD-clinic — overload + doctor change', () => {
     expect(flagged[0].status, 'appointment has no terminal state after the close').toBe('BOOKED');
     expect(flagged[0].reception_note ?? '').toContain('[RESCHEDULE_REQUIRED]');
 
-    // What reception actually sees: the appointment still reads BOOKED.
+    // Appointment stays BOOKED, but reception is told it must be rescheduled before acceptance.
     const detail = await api.get(
       `/api/v1/reception/appointments/${s2ReplacementAppointmentIds[0]}`,
       { headers: authHeader(reception) },
     );
     expect(detail.status(), await detail.text()).toBe(200);
-    const detailBody = (await detail.json()) as { status: string };
-    console.log(`[S3] reception appointment detail status = ${detailBody.status}`);
+    const detailBody = (await detail.json()) as { status: string; rescheduleRequired: boolean };
+    expect(detailBody.status).toBe('BOOKED');
+    expect(detailBody.rescheduleRequired, 'reception detail must flag the appointment').toBe(true);
+    console.log(
+      `[S3] reception appointment detail status = ${detailBody.status}, rescheduleRequired = ${detailBody.rescheduleRequired}`,
+    );
 
     const checkIn = await api.post(
       `/api/v1/reception/appointments/${s2ReplacementAppointmentIds[0]}/check-in`,
@@ -503,10 +504,19 @@ test.describe('OVERLOAD-clinic — overload + doctor change', () => {
     const checkInBody = await checkIn.text();
     console.log(`[S3] check-in closed slot → HTTP ${checkIn.status()} ${checkInBody}`);
 
-    // Correct behaviour: a clear 409 telling reception the slot is closed and the visit must be
-    // rescheduled. The product currently lets the check-in through (observed 200 + new visit).
-    expect(checkIn.status(), `closed slot must reject check-in. Actual: ${checkIn.status()} ${checkInBody}`).toBe(409);
-    expect(await problemDetail(checkIn)).toMatch(/(dời lịch|đổi lịch|đóng|RESCHEDULE_REQUIRED)/i);
+    // Contract: 409 with the reschedule marker in the problem detail, and no visit created.
+    expect(checkIn.status(), `reschedule-required appointment must reject check-in. Actual: ${checkIn.status()} ${checkInBody}`).toBe(409);
+    expect(await problemDetail(checkIn)).toBe(
+      '[APPOINTMENT_REQUIRES_RESCHEDULE] Lịch hẹn cần được dời sang ca khác trước khi tiếp nhận.',
+    );
+
+    const appointment = (await getAppointments([s2ReplacementAppointmentIds[0]]))[0];
+    expect(appointment.status, 'appointment must remain BOOKED').toBe('BOOKED');
+    const visits = await pool.query<{ id: string }>(
+      `SELECT id FROM visits WHERE appointment_id = $1`,
+      [s2ReplacementAppointmentIds[0]],
+    );
+    expect(visits.rowCount, 'no visit may be created for a reschedule-required appointment').toBe(0);
   });
 
   // -------------------------------------------------------------------------
