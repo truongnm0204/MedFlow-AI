@@ -203,7 +203,7 @@ test.describe('DEMO-07 — walk-in registration + queue', () => {
         `/reception/walk-in?patientCode=${encodeURIComponent(createdPatient.patientCode)}`,
       );
       await expect(
-        page.getByText('Đăng ký Khám Vãng lai tại Quầy (SCR-REC-06)'),
+        page.getByText('Đăng ký Khám Vãng lai tại Quầy'),
       ).toBeVisible();
       await expect(page.getByText(NEW_PATIENT.fullName).first()).toBeVisible();
       await expect(page.getByText(/Không có lịch hẹn trước/)).toBeVisible();
@@ -414,7 +414,7 @@ test.describe('DEMO-07 — walk-in registration + queue', () => {
       const patientCode = await patientCodeFor(pool, NEW_PATIENT.phone);
       await page.goto(`/reception/walk-in?patientCode=${encodeURIComponent(patientCode)}`);
       await expect(
-        page.getByText('Đăng ký Khám Vãng lai tại Quầy (SCR-REC-06)'),
+        page.getByText('Đăng ký Khám Vãng lai tại Quầy'),
       ).toBeVisible();
 
       await page.locator('#departmentSelect').selectOption('2'); // seeded department 2 = Khoa Tiêu hóa
@@ -498,7 +498,7 @@ test.describe('DEMO-07 — walk-in registration + queue', () => {
 
       await page.goto(`/reception/walk-in?patientCode=${encodeURIComponent(patientCode)}`);
       await expect(
-        page.getByText('Đăng ký Khám Vãng lai tại Quầy (SCR-REC-06)'),
+        page.getByText('Đăng ký Khám Vãng lai tại Quầy'),
       ).toBeVisible();
 
       await page.locator('#departmentSelect').selectOption('2'); // seeded department 2 = Khoa Tiêu hóa

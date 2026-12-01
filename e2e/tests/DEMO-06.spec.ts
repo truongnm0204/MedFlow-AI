@@ -249,7 +249,7 @@ test.describe('DEMO-06 — prescribe → pay → dispense', () => {
     await page.goto(`/doctor/consultation/${visitCode}/prescription`);
 
     await expect(
-      page.getByRole('heading', { name: /Kê đơn thuốc ngoại trú \(SCR-RX-01\)/ }),
+      page.getByRole('heading', { name: /Kê đơn thuốc ngoại trú/ }),
     ).toBeVisible();
     await expect(page.getByText(`${visitCode}`).first()).toBeVisible();
     await expect(page.getByText('K29.5 — Viêm dạ dày mạn tính')).toBeVisible();
@@ -343,7 +343,7 @@ test.describe('DEMO-06 — prescribe → pay → dispense', () => {
     await page.goto(`/pharmacy/prescriptions/${prescriptionCode}/dispense`);
 
     await expect(
-      page.getByRole('heading', { name: /SCR-PHA-03: Xác nhận Bàn giao Thuốc/ }),
+      page.getByRole('heading', { name: /Xác nhận Bàn giao Thuốc/ }),
     ).toBeVisible();
     await expect(page.getByText('Chưa thanh toán tiền thuốc')).toBeVisible();
     await expect(

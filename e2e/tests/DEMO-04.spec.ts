@@ -203,7 +203,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
 
     // 3. Record the clinical examination (UC33).
     await page
-      .getByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng \(UC33\)/ })
+      .getByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng/ })
       .click();
     await page
       .getByLabel('Lý do đến khám / Triệu chứng chính')
@@ -224,14 +224,14 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
         res.request().method() === 'POST' &&
         res.ok(),
     );
-    await page.getByRole('button', { name: /Lưu khám lâm sàng \(UC33\)/ }).click();
+    await page.getByRole('button', { name: /Lưu khám lâm sàng/ }).click();
     await recordResponse;
     await expect(
       page.getByText('Đã ghi nhận sinh hiệu và khám lâm sàng', { exact: false }).first(),
     ).toBeVisible();
 
     // 4. Order one laboratory and one imaging service (UC34) and hand the visit off to CLS.
-    await page.getByRole('button', { name: /Chỉ định cận lâm sàng \(UC34\)/ }).click();
+    await page.getByRole('button', { name: /Chỉ định cận lâm sàng/ }).click();
     const orderForm = page.getByRole('form', { name: 'Biểu mẫu chỉ định cận lâm sàng' });
     await expect(orderForm).toBeVisible();
     await orderForm.getByRole('button', { name: `Chọn dịch vụ ${LAB_SERVICE.name}` }).click();
@@ -246,7 +246,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
         res.request().method() === 'POST' &&
         res.ok(),
     );
-    await orderForm.getByRole('button', { name: /Tạo phiếu chỉ định CLS \(UC34\)/ }).click();
+    await orderForm.getByRole('button', { name: /Tạo phiếu chỉ định CLS/ }).click();
     const created = (await (await createOrderResponse).json()) as {
       clinicalContext: { diagnosticOrders: Array<{ orderCode: string; serviceCode: string }> };
     };
@@ -538,7 +538,9 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
         new RegExp(`/doctor/consultation/${state.visitCode}$`),
       );
       await expect(doctorPage.getByText(state.visitCode).first()).toBeVisible();
-      await expect(doctorPage.getByText(DOCTOR_NAME).first()).toBeVisible();
+      // The workspace header renders the doctor's composed display name (e.g. "BS.CKI Nguyễn Minh
+      // Đức"); match the core name so the honorific/degree prefix does not matter.
+      await expect(doctorPage.getByText(/Nguyễn Minh Đức/).first()).toBeVisible();
       await doctorPage.getByRole('button', { name: 'Bắt đầu khám lâm sàng' }).click();
       await expect(doctorPage.getByText('Đang khám lâm sàng').first()).toBeVisible();
 
@@ -596,7 +598,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
           res.ok(),
       );
       await completeForm
-        .getByRole('button', { name: 'Xác nhận hoàn tất & Khóa bệnh án (UC38)' })
+        .getByRole('button', { name: 'Xác nhận hoàn tất & Khóa bệnh án' })
         .click();
       await completeResponse;
       await expect(
