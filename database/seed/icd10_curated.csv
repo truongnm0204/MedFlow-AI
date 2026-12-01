@@ -1,0 +1,281 @@
+code,name_vi,nhom_benh
+Z00.0,Khám sức khỏe tổng quát,Những người đến cơ sở y tế để khám và kiểm tra sức khỏe
+I10,Bệnh lý tăng huyết áp,Bệnh lý tăng huyết áp
+E11.9,Bệnh đái tháo đường không phụ thuộc insuline (Chưa có biến chứng),Đái tháo đường
+E78.5,"Tăng lipid máu, không đặc hiệu",Rối loạn chuyển hóa
+R50.9,"Sốt, không đặc hiệu",Triệu chứng và dấu hiệu tổng quát
+R51,Đau đầu,Triệu chứng và dấu hiệu tổng quát
+R05,Ho,Triệu chứng và dấu hiệu liên quan tới hệ tuần hoàn và hô hấp
+R53,Khó ở và mệt mỏi,Triệu chứng và dấu hiệu tổng quát
+R42,Hoa mắt và chóng mặt,"Triệu chứng và dấu hiệu liên quan tới nhận thức, tri giác và trạng thái cảm"
+R55,Ngắt và ngã quỵ,Triệu chứng và dấu hiệu tổng quát
+D50.9,Thiếu máu thiếu sắt không đặc hiệu,Bệnh thiếu máu dinh dưỡng
+M79.7,Đau mô sợi- cơ,Những bệnh khác của mô mềm
+R07.4,Đau ngực không đặc hiệu,Triệu chứng và dấu hiệu liên quan tới hệ tuần hoàn và hô hấp
+R10.1,Đau bụng khu trú bụng trên,Triệu chứng và dấu hiệu liên quan tới hệ tiêu hoá và bụng
+K29.5,"Viêm dạ dày mạn, không đặc hiệu","Bệnh của thực quản, dạ dày và tá tràng"
+J06.9,"Nhiễm trùng đường hô hấp trên cấp, không phân loại",Nhiễm trùng hô hấp trên cấp
+J00,Viêm mũi họng cấp [cảm thường],Nhiễm trùng hô hấp trên cấp
+K59.0,Táo bón,Bệnh đường ruột khác
+K21.9,Bệnh trào ngược dạ dày - thực quản không có viêm thực quản,"Bệnh của thực quản, dạ dày và tá tràng"
+K29.7,"Viêm dạ dày, không đặc hiệu","Bệnh của thực quản, dạ dày và tá tràng"
+K30,Khó tiêu chức năng,"Bệnh của thực quản, dạ dày và tá tràng"
+K25.9,"Loét dạ dày (Không xác định là cấp hay mạn, không xuất huyết hay thủng)","Bệnh của thực quản, dạ dày và tá tràng"
+K57.9,"Bệnh túi thừa của ruột, vị trí không xác định, không thủng hay áp xe",Bệnh đường ruột khác
+K58.0,"Hội chứng ruột kích thích, có tiêu chảy",Bệnh đường ruột khác
+K59.9,"Rối loạn ruột chức năng, không đặc hiệu",Bệnh đường ruột khác
+K76.0,"Gan (biến đổi) nhiễm mỡ, không phân loại nơi khác",Bệnh của gan
+K80.2,Sỏi túi mật không có viêm túi mật,"Bệnh túi mật, ống mật và tụy"
+K82.8,Bệnh đặc hiệu khác của túi mật,"Bệnh túi mật, ống mật và tụy"
+K35.8,"Viêm ruột thừa cấp tính, khác và không đặc hiệu",Bệnh ruột thừa
+A09,Viêm dạ dày - ruột và đại tràng do nguyên nhân nhiễm trùng và chưa xác định được nguồn gốc nhiễm trùng,Bệnh nhiễm trùng đường ruột
+K31.7,Polyp dạ dày và tá tràng,"Bệnh của thực quản, dạ dày và tá tràng"
+K63.9,"Bệnh ruột, không đặc hiệu",Bệnh đường ruột khác
+K51.9,"Viêm loét đại tràng chảy máu, không đặc hiệu",Viêm ruột non và đại tràng không do nhiễm trùng
+K21.0,Bệnh trào ngược dạ dày - thực quản với viêm thực quản,"Bệnh của thực quản, dạ dày và tá tràng"
+K29.1,Viêm dạ dày cấp khác,"Bệnh của thực quản, dạ dày và tá tràng"
+I20.9,"Cơn đau thắt ngực, không đặc hiệu",Bệnh tim thiếu máu cục bộ
+I25.9,"Bệnh tim thiếu máu cục bộ mạn, không đặc hiệu",Bệnh tim thiếu máu cục bộ
+I48.9,"Rung nhĩ và cuồng nhĩ, không đặc hiệu",Thể bệnh tim khác
+I50.9,"Suy tim, không đặc hiệu",Thể bệnh tim khác
+I49.9,"Rối loạn nhịp tim, không đặc hiệu",Thể bệnh tim khác
+I47.9,"Nhịp nhanh kịch phát, không đặc hiệu",Thể bệnh tim khác
+I95.9,"Hạ huyết áp, không đặc hiệu",Rối loạn khác và không xác định của hệ tuần hoàn
+R00.2,Đánh trống ngực,Triệu chứng và dấu hiệu liên quan tới hệ tuần hoàn và hô hấp
+I11.9,"Bệnh tim do tăng huyết áp, không suy tim (sung huyết)",Bệnh lý tăng huyết áp
+I13.9,"Bệnh tim và thận do tăng huyết áp, không đặc hiệu",Bệnh lý tăng huyết áp
+I27.9,"Bệnh tim do phổi, không đặc hiệu",Bệnh tim do phổi và bệnh tuần hoàn phổi
+I31.9,"Bệnh ngoại tâm mạc, không đặc hiệu",Thể bệnh tim khác
+I34.9,Hẹp van hai lá không do thấp,Thể bệnh tim khác
+I44.7,Blốc nhánh trái không đặc hiệu,Thể bệnh tim khác
+I26.9,Thuyên tắc phổi không có tâm phế cấp,Bệnh tim do phổi và bệnh tuần hoàn phổi
+I51.9,"Bệnh tim, không đặc hiệu",Thể bệnh tim khác
+J18.9,"Viêm phổi, không đặc hiệu",Cúm và viêm phổi
+J20.9,"Viêm phế quản cấp, không phân loại",Nhiễm trùng đường hô hấp dưới cấp khác
+J44.9,"Bệnh phổi tắc nghẽn mãn tính, không phân loại",Các bệnh hô hấp dưới mãn tính
+J45.9,"Hen, không phân loại",Các bệnh hô hấp dưới mãn tính
+J30.4,"Viêm mũi dị ứng, không phân loại",Các bệnh khác của đường hô hấp trên
+J31.0,Viêm mũi mãn tính,Các bệnh khác của đường hô hấp trên
+J40,Viêm phế quản không xác định được là cấp hay mãn tính,Các bệnh hô hấp dưới mãn tính
+J96.9,"Suy hô hấp, không phân loại",Các bệnh lý khác của hệ hô hấp
+J93.9,"Tràn khí màng phổi, không phân loại",Bệnh khác của màng phổi
+J81,Phù phổi,Các bệnh hô hấp khác ảnh hưởng chủ yếu đến mô kẽ
+J84.9,"Bệnh phổi mô kẽ, không phân loại",Các bệnh hô hấp khác ảnh hưởng chủ yếu đến mô kẽ
+A15.9,"Lao hô hấp không xác định, xác nhận về vi trùng học và mô học",Bệnh lao
+A16.2,"Lao phổi, không đề cập đến việc xác nhận về vi khuẩn và mô học",Bệnh lao
+J34.2,Lệch vách mũi,Các bệnh khác của đường hô hấp trên
+J35.0,Viêm amydan mãn tính,Các bệnh khác của đường hô hấp trên
+J01.9,"Viêm xoang cấp, không phân loại",Nhiễm trùng hô hấp trên cấp
+J04.0,Viêm thanh quản cấp,Nhiễm trùng hô hấp trên cấp
+G43.9,"Migraine, không đặc hiệu",Bệnh chu kỳ và kịch phát
+G40.9,Động kinh không đặc hiệu,Bệnh chu kỳ và kịch phát
+G20,Bệnh Parkinson,Hội chứng ngoại tháp và rối loạn vận động
+G30.9,Bệnh Alzheimer không đặc hiệu,Bệnh thoái hóa khác của hệ thần kinh
+G45.9,Cơn thiếu máu não thoáng qua không đặc hiệu,Bệnh chu kỳ và kịch phát
+G47.0,Rối loạn vào giấc và duy trì giấc ngủ [mất ngủ],Bệnh chu kỳ và kịch phát
+G51.0,Liệt Bell,"Bệnh dây, rễ và đám rối thần kinh"
+G54.3,"Bệnh rễ thần kinh ngực, không phân loại nơi khác","Bệnh dây, rễ và đám rối thần kinh"
+G56.0,Hội chứng ống cổ tay,"Bệnh dây, rễ và đám rối thần kinh"
+G61.9,"Bệnh viêm đa dây thần kinh, không đặc hiệu",Viêm nhiều dây thần kinh và bệnh hệ thần kinh ngoại biên khác
+G62.9,"Bệnh đa dây thần kinh, không đặc hiệu",Viêm nhiều dây thần kinh và bệnh hệ thần kinh ngoại biên khác
+G90.4,Loạn phản xạ tự quản,Các bệnh khác của hệ thần kinh
+G93.4,"Bệnh não, không đặc hiệu",Các bệnh khác của hệ thần kinh
+I63.9,"Nhồi máu não, không đặc hiệu",Bệnh mạch máu não
+I61.9,"Xuất huyết nội sọ, không đặc hiệu",Bệnh mạch máu não
+G44.2,Đau đầu do căng thẳng,Bệnh chu kỳ và kịch phát
+G50.0,Đau dây thần kinh tam thoa,"Bệnh dây, rễ và đám rối thần kinh"
+M54.5,Đau cột sống thắt lưng,Các bệnh khác của cột sống
+M54.4,Đau lưng kèm đau dây thần kinh tọa,Các bệnh khác của cột sống
+M54.2,Đau vùng cổ gáy,Các bệnh khác của cột sống
+M17.9,Thoái hóa khớp gối không đặc hiệu,Bệnh khớp
+M16.9,Thoái hóa khớp háng không đặc hiệu,Bệnh khớp
+M15.9,Các thoái hóa đa khớp không đặc hiệu,Bệnh khớp
+M06.9,Viêm khớp dạng thấp không đặc hiệu,Viêm đa khớp
+M05.9,Viêm khớp dạng thấp huyết thanh dương tính không đặc hiệu,Viêm đa khớp
+M75.9,Tổn thương vai không đặc hiệu,Những bệnh khác của mô mềm
+M77.9,Bệnh điểm bám gân - dây chằng không đặc hiệu,Những bệnh khác của mô mềm
+M65.9,"Viêm màng hoạt dịch và viêm bao gân, không đặc hiệu",Bệnh của màng hoạt dịch và gân
+M70.9,"Các bệnh mô mềm không đặc hiệu liên quan đến vận động, vận động quá mức và bị chèn ép",Những bệnh khác của mô mềm
+M25.5,Đau khớp,Bệnh khớp
+M13.9,Viêm khớp không đặc hiệu,Bệnh khớp
+M08.9,Các viêm khớp trẻ em không đặc hiệu,Viêm đa khớp
+M51.2,Thóat vị đĩa đệm đốt sống đặc hiệu khác,Các bệnh khác của cột sống
+M79.1,Đau cơ,Những bệnh khác của mô mềm
+E10.9,Bệnh đái tháo đường phụ thuộc insuline (Chưa có biến chứng),Đái tháo đường
+E03.9,"Suy giáp, KXĐK",Bệnh tuyến giáp
+E05.9,"Nhiễm độc giáp, KXĐK",Bệnh tuyến giáp
+E66.9,"Béo phì, không đặc hiệu",Béo phì và tình trạng thừa dinh dưỡng khác
+E04.9,"Bưới giáp không độc, KXĐK",Bệnh tuyến giáp
+E06.9,Viêm giáp KXĐK,Bệnh tuyến giáp
+E27.9,"Rối loạn tuyến thượng thận, không đặc hiệu",Rối loạn các tuyến nội tiết khác
+E28.9,"Các thể rối loạn chức năng buồng trứng, không đặc hiệu",Rối loạn các tuyến nội tiết khác
+E22.9,"Cường năng tuyến yên, không đặc hiệu",Rối loạn các tuyến nội tiết khác
+E21.0,Cường cận giáp nguyên phát,Rối loạn các tuyến nội tiết khác
+E55.9,"Thiếu vitamin D, không xác định",Những bệnh thiếu dinh dưỡng khác
+E02,Suy giáp do thiếu iod dưới lâm sàng,Bệnh tuyến giáp
+E07.9,"Rối loạn tuyến giáp, KXĐK",Bệnh tuyến giáp
+N18.9,"Suy thận mạn, không đặc hiệu",Suy thận
+N39.0,"Nhiễm khuẩn hệ tiết niệu, vị trí không đặc hiệu",Các bệnh khác của hệ tiết niệu
+N20.0,Sỏi thận,Sỏi tiết niệu
+N23,Cơn đau quặn thận không đặc hiệu,Sỏi tiết niệu
+N25.9,"Rối loạn do suy giảm chức năng ống thận, không đặc hiệu",Các rối loạn khác của thận và niệu quản
+N28.9,"Biến đổi của thận và niệu quản, không đặc hiệu",Các rối loạn khác của thận và niệu quản
+N30.0,Viêm bàng quang cấp,Các bệnh khác của hệ tiết niệu
+N40,Tăng sản xuất tuyến tiền liệt,Bệnh cơ quan sinh dục nam
+N43.3,"Tràn dịch màng tinh hoàn, không đặc hiệu",Bệnh cơ quan sinh dục nam
+N45.9,"Viêm tinh hoàn, mào tinh hoàn và viêm tinh hoàn- mào tinh hoàn không có áp xe",Bệnh cơ quan sinh dục nam
+N46,Vô sinh nam,Bệnh cơ quan sinh dục nam
+N11.9,"Viêm mô kẽ ống thận mạn, không đặc hiệu",Bệnh kẽ ống thận
+N13.9,"Bệnh tiết niệu trào ngược và tắc nghẽn, không đặc hiệu",Bệnh kẽ ống thận
+N17.9,Suy thận cấp không đặc hiệu,Suy thận
+N19,Suy thận không đặc hiệu,Suy thận
+N10,Viêm mô kẽ ống thận cấp,Bệnh kẽ ống thận
+N41.9,"Bệnh viêm tuyến tiền liệt, không đặc hiệu",Bệnh cơ quan sinh dục nam
+N00.9,"Hội chứng viêm cầu thận cấp, Không đặc hiệu",Bệnh cầu thận
+N04.9,Hội chứng thận hư không xác định,Bệnh cầu thận
+L20.9,"Viêm da cơ địa, không đặc hiệu",Viêm da và chàm
+L30.9,"Viêm da, không đặc hiệu",Viêm da và chàm
+L23.9,"Viêm da dị ứng tiếp xúc , nguyên nhân không đặc hiệu",Viêm da và chàm
+L24.9,"Viêm da tiếp xúc kích ứng, nguyên nhân không đặc hiệu",Viêm da và chàm
+L25.9,Viêm da tiếp xúc không đặc hiệu,Viêm da và chàm
+L27.9,Viêm da do các chất không đặc hiệu đưa vào trong cơ thể,Viêm da và chàm
+L40.9,"Vảy nến, không điển hình",Bệnh sẩn có vảy
+L50.9,"Mày đay, không đặc hiệu",Mày đay và hồng ban
+L60.0,Móng chọc thịt,Các bệnh phần phụ của da
+L70.9,Trứng cá không điển hình,Các bệnh phần phụ của da
+L72.0,Kén thượng bì,Các bệnh phần phụ của da
+L73.0,Sẹo lồi do trứng cá,Các bệnh phần phụ của da
+B35.0,Bệnh nấm ở cằm và nấm da đầu,Bệnh nhiễm nấm
+B36.9,"Bệnh nấm nông, không xác định",Bệnh nhiễm nấm
+L02.3,"Áp xe da, nhọt, cụm nhọt ở mông",Nhiễm khuẩn da và mô dưới da
+L08.9,Các nhiễm trùng khu trú ở da và tổ chức dưới da không đặc hiệu,Nhiễm khuẩn da và mô dưới da
+L01.0,Chốc [bất kỳ sinh vật nào] [cơ quan nào] [bất kỳ vị trí nào],Nhiễm khuẩn da và mô dưới da
+L03.9,Viêm mô bào không đặc hiệu,Nhiễm khuẩn da và mô dưới da
+H66.9,Viêm tai giữa không đặc hiệu,Bệnh của tai giữa và xương chũm
+H65.9,"Viêm tai giữa không nung mủ, không đặc hiệu",Bệnh của tai giữa và xương chũm
+H61.9,"Bệnh tai ngoài, không đặc hiệu",Bệnh của tai ngoài
+H81.1,Chóng mặt kịch phát lành tính,Bệnh của tai trong
+H83.3,Ảnh hưởng tiếng ồn lên tai trong,Bệnh của tai trong
+H90.3,Điếc thần kinh hai bên điếc tiếp nhận hai bên,Bệnh khác của tai
+H91.1,Điếc tuổi già hay lão thính,Bệnh khác của tai
+H92.0,Đau tai,Bệnh khác của tai
+J32.9,"Viêm xoang mãn tính, không phân loại",Các bệnh khác của đường hô hấp trên
+J33.9,"Políp mũi, không phân loại",Các bệnh khác của đường hô hấp trên
+J38.0,Liệt dây thanh âm và thanh quản,Các bệnh khác của đường hô hấp trên
+J39.9,"Bệnh của đường hô hấp trên, không đặc hiệu",Các bệnh khác của đường hô hấp trên
+H60.9,"Viêm tai ngoài, không đặc hiệu",Bệnh của tai ngoài
+J36,Áp xe quanh Amydan,Các bệnh khác của đường hô hấp trên
+H10.9,"Viêm kết mạc, không đặc hiệu",Bệnh của kết mạc
+H25.9,"Đục thể thủy tinh người già, không đặc hiệu",Bệnh thủy tinh thể
+H40.9,"Glôcôm, không đặc hiệu",Bệnh glôcôm
+H53.9,"Rối loạn thị giác, không đặc hiệu",Rối loạn thị giác và mù lòa
+H54.3,"Giảm thị lực mức độ nhẹ hoặc không giảm, hai mắt",Rối loạn thị giác và mù lòa
+H57.9,"Các bệnh của mắt và phần phụ, không đặc hiệu",Bệnh mắt và phần phụ
+H35.9,"Bệnh võng mạc, không đặc hiệu",Bệnh hắc mạc và võng mạc
+H20.9,"Viêm mống mắt thể mi, không đặc hiệu","Bệnh củng mạc, giác mạc, mống mắt và thể mi"
+H30.9,"Viêm hắc võng mạc, không đặc hiệu",Bệnh hắc mạc và võng mạc
+H49.9,"Các loại liệt, không đặc hiệu","Bệnh cơ vận nhãn, vận nhãn hai mắt điều tiết và khúc xạ"
+H50.9,"Lác, không đặc hiệu","Bệnh cơ vận nhãn, vận nhãn hai mắt điều tiết và khúc xạ"
+H04.1,Bệnh khác của tuyến lệ (bao gồm Hội chứng khô mắt),"Bệnh của mí mắt, lệ bộ và hốc mắt"
+H52.0,Viễn thị,"Bệnh cơ vận nhãn, vận nhãn hai mắt điều tiết và khúc xạ"
+H33.0,Bong võng mạc có vết rách,Bệnh hắc mạc và võng mạc
+H47.0,"Bệnh thần kinh thị, không phân loại nơi khác",Bệnh thần kinh thị và đường dẫn thị giác
+H01.0,Viêm bờ mi,"Bệnh của mí mắt, lệ bộ và hốc mắt"
+H11.9,"Bệnh của kết mạc, không đặc hiệu",Bệnh của kết mạc
+K02.9,"Sâu răng, không đặc hiệu","Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K04.0,Viêm tủy,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K05.3,Viêm nha chu mãn,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K08.8,Bệnh đặc hiệu khác của răng và cấu trúc nâng đỡ,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K10.2,Tình trạng viêm của xương hàm,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K11.7,Rối loạn tiết nước bọt,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K12.0,Loét miệng tái diễn,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K13.0,Bệnh của môi,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K14.0,Viêm lưỡi,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K00.9,"Rối loạn phát triển răng, không đặc hiệu","Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K01.0,Răng ngầm,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K03.9,"Bệnh mô cứng của răng, không đặc hiệu","Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K06.9,"Rối loạn ở nướu và sóng hàm, không đặc hiệu","Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K07.9,Bất thường hàm mặt không xác định,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K09.9,Nang vùng miệng không đặc hiệu,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K03.0,Mòn răng quá mức,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+K05.1,Viêm nướu mãn,"Bệnh của khoang miệng, tuyến nước bọt và xương hàm"
+N80.9,"Bệnh lạc nội mạc tử cung, không đặc hiệu",Biến đổi không do viêm của đường sinh dục nữ
+O80,Đẻ thường một thai,Cuộc đẻ
+N91.2,"Vô kinh, không đặc hiệu",Biến đổi không do viêm của đường sinh dục nữ
+N92.0,Kinh nguyệt nhiều và hay xuất hiện với chu kỳ đều,Biến đổi không do viêm của đường sinh dục nữ
+N94.6,"Đau kinh, không đặc hiệu",Biến đổi không do viêm của đường sinh dục nữ
+N95.1,Tình trạng mãn kinh nữ,Biến đổi không do viêm của đường sinh dục nữ
+N97.0,Vô sinh nữ liên quan đến không rụng trứng,Biến đổi không do viêm của đường sinh dục nữ
+N83.9,"Biến đổi không do viêm của buồng trứng, vòi trứng và dây chằng rộng, không đặc hiệu",Biến đổi không do viêm của đường sinh dục nữ
+N84.9,"Polyp đường sinh dục nữ, không đặc hiệu",Biến đổi không do viêm của đường sinh dục nữ
+N85.9,"Biến đổi của tử cung không do viêm, không đặc hiệu",Biến đổi không do viêm của đường sinh dục nữ
+N87.9,"Loạn sản cổ tử cung, không đặc hiệu",Biến đổi không do viêm của đường sinh dục nữ
+N89.9,"Biến đổi không do viêm của âm đạo, không đặc hiệu",Biến đổi không do viêm của đường sinh dục nữ
+N90.9,"Biến đổi không do viêm của âm hộ và tầng sinh môn, không đặc hiệu",Biến đổi không do viêm của đường sinh dục nữ
+O23.9,Nhiễm khuẩn đường tiết niệu sinh dục khác và chưa xác định rõ trong lúc có thai,Các bệnh lý khác của bà mẹ chủ yếu liên quan đến thai nghén
+O24.9,"Đái tháo đường trong khi có thai, chưa xác định rõ",Các bệnh lý khác của bà mẹ chủ yếu liên quan đến thai nghén
+N86,Xướcvà lộn niêm mạc cổ tử cung,Biến đổi không do viêm của đường sinh dục nữ
+N76.0,Viêm âm đạo cấp,Viêm cơ quan sinh dục vùng chậu nữ
+N88.9,"Biến đổi không do viêm của cổ tử cung, không đặc hiệu",Biến đổi không do viêm của đường sinh dục nữ
+E86,Giảm thể tích,Rối loạn chuyển hóa
+A08.0,Viêm ruột do rotavirus,Bệnh nhiễm trùng đường ruột
+B05.9,Sởi không biến chứng,Nhiễm virus có đặc điểm tổn thương tại da và niêm mạc
+B34.9,"Nhiễm virus, không xác định",Các bệnh nhiễm virus khác
+J03.9,"Viêm amydan cấp, không phân loại",Nhiễm trùng hô hấp trên cấp
+L22,Viêm da tã lót,Viêm da và chàm
+K40.9,"Thoát vị bẹn một bên hay không đặc hiệu, không tắc hay hoại tử",Thoát vị
+K42.9,"Thoát vị rốn, không tắc hay hoại tử",Thoát vị
+K43.9,Thoát vị bụng không tắc hay hoại thư,Thoát vị
+K44.9,"Thoát vị hoành, không tắc hay hoại tử",Thoát vị
+K56.6,Tắc ruột khác và không xác định,Bệnh đường ruột khác
+K60.2,"Nứt ống hậu môn, không đặc hiệu",Bệnh đường ruột khác
+K61.0,áp xe hậu môn,Bệnh đường ruột khác
+K64.9,"Trĩ, không đặc hiệu",Bệnh đường ruột khác
+K65.9,"Viêm phúc mạc, không đặc hiệu",Bệnh của phúc mạc
+K83.9,"Bệnh đường mật, không đặc hiệu","Bệnh túi mật, ống mật và tụy"
+K86.9,"Bệnh tụy, không đặc hiệu","Bệnh túi mật, ống mật và tụy"
+K35.0,Viêm ruột thừa với viêm phúc mạc toàn bộ,Bệnh ruột thừa
+K46.0,"Thoát vị bụng không đặc hiệu có tắc, không hoại tử",Thoát vị
+S52.5,Gãy xương ở đầu thấp và xương quay,Tổn thương tại khuỷu tay và cẳng tay
+S72.1,Gãy mấu chuyển,Tổn thương tại háng và đùi
+S82.4,Gãy xương đơn thuần xương mác,Tổn thương tại đầu gối và cẳng chân
+S42.2,Gãy phần trên xương cánh tay,Vết thương vai và cánh tay
+S22.9,"Gẫy xương ngực, phần không đặc hiệu",Tổn thương lồng ngực
+S32.0,Gẫy sống thắt lưng,"Tổn thương bụng, lưng dưới, cột sống thắt lưng và chân hông"
+S62.4,Gãy nhiều xương đốt bàn tay,Tổn thương ở cổ tay và bàn tay
+M66.0,Vỡ u nang khoeo chân,Bệnh của màng hoạt dịch và gân
+M67.9,Bệnh của màng hoạt dịch và gân không đặc hiệu,Bệnh của màng hoạt dịch và gân
+M84.0,Can lệch,Rối loạn về tỉ trọng (mật độ) và cấu trúc xương
+M84.2,gẫy xương chậm liền,Rối loạn về tỉ trọng (mật độ) và cấu trúc xương
+S30.9,"Tổn thương nông của bụng, lưng dưới và chậu hông, phần không xác định","Tổn thương bụng, lưng dưới, cột sống thắt lưng và chân hông"
+S60.9,Tổn thương nông ở cổ tay và bàn tay không đặc hiệu,Tổn thương ở cổ tay và bàn tay
+A91,Sốt xuất huyết Dengue,Sốt virus và sốt xuất huyết virus do tiết túc truyền
+B01.9,Thủy đậu không biến chứng,Nhiễm virus có đặc điểm tổn thương tại da và niêm mạc
+B02.9,Bệnh Zoster không biến chứng,Nhiễm virus có đặc điểm tổn thương tại da và niêm mạc
+B15.9,Viêm gan A không có hôn mê gan,Viêm gan virus
+B16.9,"Viêm gan B cấp, không có đồng nhiễm virus viêm gan D, và không có hôn mê gan",Viêm gan virus
+B18.9,"Viêm gan virus mạn, không xác định",Viêm gan virus
+B19.9,"Viêm gan virus không xác định, không có hôn mê gan",Viêm gan virus
+B37.9,Nhiễm candida không xác định,Bệnh nhiễm nấm
+B49,Nhiễm nấm không xác định,Bệnh nhiễm nấm
+B54,Sốt rét không xác định,Bệnh do ký sinh trùng đơn bào
+A01.0,Thương hàn,Bệnh nhiễm trùng đường ruột
+A46,Viêm quầng (nhiễm streptococcus ở da),Bệnh nhiễm khuẩn khác
+C18.9,U ác của đại tràng không xác định,U ác của các cơ quan tiêu hoá
+C34.9,"U ác của khí quản hoặc phổi, không xác định",U ác của cơ quan hô hấp và trong lồng ngực
+C50.9,U ác của vú không xác định,U ác của vú
+C53.9,U ác của cổ tử cung không xác định,U ác của cơ quan sinh dục nữ
+C61,U ác của tuyến tiền liệt,U ác của cơ quan sinh dục nam
+C73,U ác của tuyến giáp,U ác tính
+C80.9,"U ác, không xác định","U ác có vị trí không rõ ràng, thứ phát và không xác định"
+C16.9,U ác của dạ dày không xác định,U ác của các cơ quan tiêu hoá
+C22.9,"U ác của gan, không xác định",U ác của các cơ quan tiêu hoá
+C25.9,"U ác của tụỵ, không xác định",U ác của các cơ quan tiêu hoá
+C32.9,"U ác của thanh quản, không xác định",U ác của cơ quan hô hấp và trong lồng ngực
+C45.9,U trung biểu mô không xác định,U ác của trung biểu mô và mô mềm
+C56,U ác buồng trứng,U ác tính
+C67.9,U ác của bàng quang không xác định,U ác của đường niệu
+C92.0,Bệnh bạch cầu dạng tủy cấp,"U ác của hệ lympho, hệ tạo máu và các mô liên quan"
+D05.9,"Ung thư biểu mô tại chỗ của vú, không xác định",U tân sinh tại chỗ
+C20,U ác trực tràng,U ác của các cơ quan tiêu hoá
+D24,U lành vú,U lành
