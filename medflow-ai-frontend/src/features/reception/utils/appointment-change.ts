@@ -90,10 +90,11 @@ export function applyReassignResultToCheckIn(
     id: Number.isFinite(parsedId) ? String(parsedId) : appointment.id,
     appointmentId: Number.isFinite(parsedId) ? parsedId : appointment.appointmentId,
     appointmentCode: result.appointmentCode ?? appointment.appointmentCode,
-    doctorName: result.slot.doctorName,
-    department: result.slot.specialtyName ?? appointment.department,
-    roomName: result.slot.roomName ?? appointment.roomName,
-    time: result.slot.timeRangeLabel,
+    doctorName: result.doctorName ?? result.slot.doctorName,
+    department: appointment.department,
+    roomName: result.slot.roomName ?? result.slot.roomCode ?? appointment.roomName,
+    time: result.timeRange ?? result.slot.timeRange,
     status: 'BOOKED',
+    rescheduleRequired: false,
   };
 }

@@ -1,29 +1,33 @@
 /**
- * Contract FE tạm thời cho luồng lễ tân đổi bác sĩ/ca và huỷ lịch tại quầy.
+ * Contract FE cho luồng lễ tân đổi bác sĩ/ca và huỷ lịch tại quầy.
  *
- * Backend chưa build (branch `feat/reception-reassign-cancel` chưa có endpoint). Shape dưới đây
- * bám theo plan `261202-0022-doi-bac-si-cho-lich-hen-truoc-check-in.md`:
+ * Shape bám contract PROVISIONAL từ Back-end Dev (branch `feat/reception-reassign-cancel`):
  * - GET  /reception/appointments/{idOrCode}/alternative-slots
+ *   { slots: [{ slotId, doctorId, doctorName, roomCode, roomName, startsAt, timeRange, shift,
+ *              remainingSlots }] }
  * - POST /reception/appointments/{idOrCode}/reassign-slot  { targetSlotId, reason }
  * - POST /reception/appointments/{idOrCode}/cancel         { reason }
  *
- * Khi BE chốt DTO thật, chỉ chỉnh normalizer trong `api/reassign-slot.api.ts` — không đổi UI.
+ * Khi BE chốt DTO/errorCode cuối cùng, chỉ chỉnh normalizer trong `api/reassign-slot.api.ts`.
  */
 
-/** Một khung giờ thay thế (cùng dịch vụ, cùng ngày, bác sĩ khác). */
+/** Một khung giờ thay thế (cùng dịch vụ, cùng ngày, bác sĩ khác bác sĩ hiện tại). */
 export interface AlternativeSlot {
   slotId: number | string;
+  doctorId: number | string | null;
   doctorName: string;
-  specialtyName: string | null;
-  /** Giờ bắt đầu đã chuẩn hoá về HH:mm để hiển thị/sắp xếp. */
-  startTime: string;
-  startTimeLabel: string;
-  endTime: string | null;
-  /** "10:00 - 10:30" hoặc giờ lẻ nếu BE không trả khoảng. */
-  timeRangeLabel: string;
+  roomCode: string | null;
   roomName: string | null;
-  remainingCapacity: number;
-  isSameDoctor: boolean;
+  /** ISO như BE trả (`startsAt`) — giữ raw để đối chiếu/debug. */
+  startsAt: string | null;
+  /** Giờ bắt đầu đã chuẩn hoá về HH:mm để sắp xếp. */
+  startTimeLabel: string;
+  /** "10:00 - 10:30" (field `timeRange` của BE, fallback từ `startsAt`). */
+  timeRange: string;
+  /** Ca trực BE trả kèm, ví dụ "MORNING"/"AFTERNOON". */
+  shift: string | null;
+  /** BE dùng `remainingSlots`; vẫn chấp nhận `remainingCapacity` cũ để defensive. */
+  remainingSlots: number;
 }
 
 /** Ngữ cảnh lịch hẹn đang thao tác (đổi ca hoặc huỷ). */
@@ -44,6 +48,9 @@ export interface AppointmentActionContext {
 export interface ReassignSlotResult {
   appointmentId?: number | string;
   appointmentCode?: string;
+  newSlotId?: number | string;
+  doctorName?: string;
+  timeRange?: string;
   message?: string;
   /** Slot vừa chọn (FE giữ lại để cập nhật UI ngay, không cần chờ refetch). */
   slot: AlternativeSlot;

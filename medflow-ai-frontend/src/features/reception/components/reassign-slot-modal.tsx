@@ -74,7 +74,7 @@ export function ReassignSlotModal({
   };
 
   const renderSlot = (slot: AlternativeSlot) => {
-    const soldOut = slot.remainingCapacity <= 0;
+    const soldOut = slot.remainingSlots <= 0;
     return (
       <label
         key={String(slot.slotId)}
@@ -96,21 +96,18 @@ export function ReassignSlotModal({
         <span className="min-w-0 flex-1 space-y-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-ink">{slot.doctorName}</span>
-            {slot.specialtyName ? (
-              <span className="text-xs text-sub">{slot.specialtyName}</span>
-            ) : null}
-            {slot.isSameDoctor ? <Badge tone="amber">Cùng bác sĩ hiện tại</Badge> : null}
+            {slot.shift ? <Badge tone="slate">{slot.shift}</Badge> : null}
           </span>
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
             <span className="inline-flex items-center gap-1 font-mono font-semibold text-ink">
               <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
-              {slot.timeRangeLabel || '—'}
+              {slot.timeRange || '—'}
             </span>
-            {slot.roomName ? <span>{slot.roomName}</span> : null}
+            <span>{slot.roomName ?? slot.roomCode ?? 'Chưa xếp phòng'}</span>
             <span
               className={soldOut ? 'font-semibold text-danger' : 'font-semibold text-emerald-700'}
             >
-              {soldOut ? 'Hết chỗ' : `Còn ${slot.remainingCapacity} chỗ`}
+              {soldOut ? 'Hết chỗ' : `Còn ${slot.remainingSlots} chỗ`}
             </span>
           </span>
         </span>

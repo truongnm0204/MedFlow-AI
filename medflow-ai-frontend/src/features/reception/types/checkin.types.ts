@@ -20,6 +20,8 @@ export interface ScheduledCheckInAppointment {
   time: string;
   date: string;
   status: 'BOOKED' | 'CHECKED_IN';
+  /** BE báo lịch hẹn cần dời/đổi ca (bác sĩ nghỉ, ca đóng…). */
+  rescheduleRequired?: boolean;
 }
 
 /**
@@ -41,6 +43,8 @@ export interface ReceptionAppointmentDetail {
   scheduledAt: string | null;
   timeRange: string;
   status: string;
+  /** BE thêm ở nhánh fix/checkin-block-closed-slot — true thì phải đổi ca/huỷ trước check-in. */
+  rescheduleRequired?: boolean;
 }
 
 export interface CheckInFormData {

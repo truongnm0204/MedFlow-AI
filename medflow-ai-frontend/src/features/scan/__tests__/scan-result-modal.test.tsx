@@ -265,13 +265,14 @@ describe('ScanResultModal', () => {
         slots: [
           {
             slotId: 5,
+            doctorId: 9,
             doctorName: 'BS. Lê Văn Mới',
-            specialtyName: 'Nội tổng quát',
-            startTime: '10:00',
-            endTime: '10:30',
-            timeRangeLabel: '10:00 - 10:30',
+            roomCode: 'P208',
             roomName: 'Phòng 208',
-            remainingCapacity: 3,
+            startsAt: '2026-12-02T10:00:00',
+            timeRange: '10:00 - 10:30',
+            shift: 'MORNING',
+            remainingSlots: 3,
           },
         ],
       },
@@ -330,6 +331,19 @@ describe('ScanResultModal', () => {
     expect(
       screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }),
     ).toBeInTheDocument();
+  });
+
+  it('APPOINTMENT: detail rescheduleRequired → check-in cảnh báo cần đổi ca/huỷ', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: { ...buildAppointmentDetail(), rescheduleRequired: true },
+    });
+
+    renderModal(buildAppointmentResult());
+    fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
+
+    expect(await screen.findByText(/Bác sĩ\/ca hiện tại không khả dụng/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đổi bác sĩ \/ ca khác/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Huỷ lịch hẹn/i })).toBeInTheDocument();
   });
 
   it('APPOINTMENT: lỗi tải chi tiết → alert lỗi, không mở CheckInModal', async () => {

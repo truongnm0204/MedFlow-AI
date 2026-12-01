@@ -8,7 +8,10 @@ import { ReassignSlotModal } from '@/features/reception/components/reassign-slot
 import { ReturnCoordinationModal } from '@/features/reception/components/return-coordination-modal';
 import { useCheckInMutation } from '@/features/reception/hooks/use-reception-api';
 import type { ScheduledCheckInAppointment } from '@/features/reception/types/checkin.types';
-import type { AppointmentActionContext } from '@/features/reception/types/reassign-slot.types';
+import type {
+  AppointmentActionContext,
+  ReassignSlotResult,
+} from '@/features/reception/types/reassign-slot.types';
 import { useArriveReturnSchedule } from '@/features/return-schedule/hooks/use-return-schedules';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { getNowMs } from '@/shared/lib/server-clock';
@@ -188,11 +191,13 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
     }
   };
 
-  const handleReassigned = (result: { slot: { doctorName: string; timeRangeLabel: string } }) => {
+  const handleReassigned = (result: ReassignSlotResult) => {
     setSlotChanged(true);
     setActionError(null);
     setSuccessMessage(
-      `Đã đổi lịch hẹn sang ${result.slot.doctorName} lúc ${result.slot.timeRangeLabel}. Vui lòng quét mã QR mới của lịch hẹn để check-in.`,
+      `Đã đổi lịch hẹn sang ${result.doctorName ?? result.slot.doctorName} lúc ${
+        result.timeRange ?? result.slot.timeRange
+      }. Vui lòng quét mã QR mới của lịch hẹn để check-in.`,
     );
   };
 

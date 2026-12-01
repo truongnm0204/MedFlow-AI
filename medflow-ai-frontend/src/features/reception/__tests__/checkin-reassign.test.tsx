@@ -30,13 +30,14 @@ const slotsPayload = {
   slots: [
     {
       slotId: 12,
+      doctorId: 5,
       doctorName: 'BS. CKII Nguyễn Văn A',
-      specialtyName: 'Nội tổng quát',
-      startTime: '10:00',
-      endTime: '10:30',
-      timeRangeLabel: '10:00 - 10:30',
+      roomCode: 'P201',
       roomName: 'Phòng 201',
-      remainingCapacity: 2,
+      startsAt: '2026-12-02T10:00:00',
+      timeRange: '10:00 - 10:30',
+      shift: 'MORNING',
+      remainingSlots: 2,
     },
   ],
 };
@@ -53,7 +54,11 @@ function makeAxiosError(status: number, detail: string): AxiosError {
   return new AxiosError(detail, `ERR_BAD_REQUEST_${status}`, config, {}, response);
 }
 
-function renderModal(onSubmit: () => Promise<never>, onReassigned = vi.fn()) {
+function renderModal(
+  onSubmit: () => Promise<never>,
+  onReassigned = vi.fn(),
+  appointmentOverride: ScheduledCheckInAppointment = appointment,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -62,7 +67,7 @@ function renderModal(onSubmit: () => Promise<never>, onReassigned = vi.fn()) {
       <CheckInModal
         isOpen
         onClose={() => {}}
-        appointment={appointment}
+        appointment={appointmentOverride}
         onSubmit={onSubmit}
         onReassigned={onReassigned}
       />
@@ -127,6 +132,20 @@ describe('CheckInModal — xử lý 409 cần đổi ca/huỷ', () => {
     expect(onReassigned).toHaveBeenCalledWith(
       expect.objectContaining({ appointmentId: 88, appointmentCode: 'APT-2026-0088' }),
     );
+  });
+
+  it('rescheduleRequired từ detail → hiện cảnh báo + nút đổi/huỷ ngay khi mở', () => {
+    renderModal(
+      async () => {
+        throw new Error('không submit trong test này');
+      },
+      vi.fn(),
+      { ...appointment, rescheduleRequired: true },
+    );
+
+    expect(screen.getByText(/Bác sĩ\/ca hiện tại không khả dụng/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đổi bác sĩ \/ ca khác/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Huỷ lịch hẹn/i })).toBeInTheDocument();
   });
 
   it('409 không thuộc lý do vận hành (đã check-in) → không hiện nút đổi ca', async () => {

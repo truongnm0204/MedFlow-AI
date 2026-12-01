@@ -117,7 +117,7 @@ export function PatientDetailModal({
   const handleReassigned = (result: ReassignSlotResult) => {
     setAppointmentChanged(true);
     setAppointmentNotice(
-      `Đã đổi sang ${result.slot.doctorName} lúc ${result.slot.timeRangeLabel}.`,
+      `Đã đổi sang ${result.slot.doctorName} lúc ${result.timeRange ?? result.slot.timeRange}.`,
     );
   };
 

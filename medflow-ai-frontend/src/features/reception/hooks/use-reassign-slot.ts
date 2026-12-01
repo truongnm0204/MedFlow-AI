@@ -44,13 +44,21 @@ export function useReassignSlotMutation() {
         targetSlotId: input.targetSlotId,
         reason: input.reason,
       });
-      return { ...result, slot: input.slot };
+      return {
+        ...result,
+        slot: {
+          ...input.slot,
+          doctorName: result.doctorName ?? input.slot.doctorName,
+          timeRange: result.timeRange ?? input.slot.timeRange,
+          slotId: result.newSlotId ?? input.slot.slotId,
+        },
+      };
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ['reception'] });
       void queryClient.invalidateQueries({ queryKey: ['patient-scan-resolve'] });
       toast.success(
-        `Đã đổi lịch hẹn sang ${result.slot.doctorName} lúc ${result.slot.timeRangeLabel}.`,
+        `Đã đổi lịch hẹn sang ${result.slot.doctorName} lúc ${result.timeRange ?? result.slot.timeRange}.`,
         'Đổi bác sĩ / ca khác thành công',
       );
     },

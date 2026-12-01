@@ -48,14 +48,16 @@ function pickCapacity(raw: unknown): number {
 
 interface AlternativeSlotDto {
   slotId?: unknown;
+  doctorId?: unknown;
   doctorName?: unknown;
-  specialtyName?: unknown;
-  startTime?: unknown;
-  endTime?: unknown;
-  timeRangeLabel?: unknown;
+  roomCode?: unknown;
   roomName?: unknown;
+  startsAt?: unknown;
+  timeRange?: unknown;
+  shift?: unknown;
+  remainingSlots?: unknown;
+  /** Field cũ trước contract provisional — chỉ dùng fallback. */
   remainingCapacity?: unknown;
-  isSameDoctor?: unknown;
 }
 
 function normalizeAlternativeSlot(raw: unknown): AlternativeSlot | null {
@@ -67,23 +69,22 @@ function normalizeAlternativeSlot(raw: unknown): AlternativeSlot | null {
   const doctorName = pickString(dto, 'doctorName');
   if (!doctorName) return null;
 
-  const startTimeLabel = formatAlternativeSlotTime(dto.startTime) ?? '';
-  const endTimeLabel = formatAlternativeSlotTime(dto.endTime);
-  const providedRange = pickString(dto, 'timeRangeLabel');
-  const timeRangeLabel =
-    providedRange ?? [startTimeLabel, endTimeLabel].filter((part) => Boolean(part)).join(' - ');
+  const startsAtLabel = formatAlternativeSlotTime(dto.startsAt);
+  const startTimeLabel = startsAtLabel ?? formatAlternativeSlotTime(dto.timeRange) ?? '';
+  const timeRange = pickString(dto, 'timeRange') ?? startTimeLabel;
 
   return {
     slotId: dto.slotId,
+    doctorId:
+      typeof dto.doctorId === 'number' || typeof dto.doctorId === 'string' ? dto.doctorId : null,
     doctorName,
-    specialtyName: pickString(dto, 'specialtyName'),
-    startTime: startTimeLabel,
-    startTimeLabel,
-    endTime: endTimeLabel,
-    timeRangeLabel: timeRangeLabel || startTimeLabel,
+    roomCode: pickString(dto, 'roomCode'),
     roomName: pickString(dto, 'roomName'),
-    remainingCapacity: pickCapacity(dto.remainingCapacity),
-    isSameDoctor: dto.isSameDoctor === true,
+    startsAt: pickString(dto, 'startsAt'),
+    startTimeLabel,
+    timeRange,
+    shift: pickString(dto, 'shift'),
+    remainingSlots: pickCapacity(dto.remainingSlots ?? dto.remainingCapacity),
   };
 }
 
@@ -113,12 +114,15 @@ export async function fetchAlternativeSlots(idOrCode: string | number): Promise<
 interface ReassignSlotResponseDto {
   appointmentId?: unknown;
   appointmentCode?: unknown;
+  newSlotId?: unknown;
+  doctorName?: unknown;
+  timeRange?: unknown;
   message?: unknown;
 }
 
 /**
  * POST /reception/appointments/{idOrCode}/reassign-slot
- * 409 slot đầy, 400 khác dịch vụ, 404 khác bệnh viện/không tìm thấy.
+ * Slot đầy 409, khác dịch vụ 400, khác ngày 400, giá khác 409.
  */
 export async function reassignAppointmentSlot(
   idOrCode: string | number,
@@ -143,6 +147,18 @@ export async function reassignAppointmentSlot(
     appointmentCode:
       typeof payload.appointmentCode === 'string' && payload.appointmentCode.trim()
         ? payload.appointmentCode.trim()
+        : undefined,
+    newSlotId:
+      typeof payload.newSlotId === 'number' || typeof payload.newSlotId === 'string'
+        ? payload.newSlotId
+        : undefined,
+    doctorName:
+      typeof payload.doctorName === 'string' && payload.doctorName.trim()
+        ? payload.doctorName.trim()
+        : undefined,
+    timeRange:
+      typeof payload.timeRange === 'string' && payload.timeRange.trim()
+        ? payload.timeRange.trim()
         : undefined,
     message: typeof payload.message === 'string' ? payload.message : undefined,
   };

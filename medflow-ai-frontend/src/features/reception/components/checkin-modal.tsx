@@ -74,6 +74,7 @@ export function CheckInModal({
 
   if (!isOpen || !effectiveAppointment) return null;
   const activeAppointment = effectiveAppointment;
+  const needsSlotAction = conflictMessage !== null || activeAppointment.rescheduleRequired === true;
 
   const handleFieldChange = (partial: Partial<CheckInFormData>) => {
     setFormData((prev) => ({ ...prev, ...partial }));
@@ -125,7 +126,7 @@ export function CheckInModal({
     setConflictMessage(null);
     setErrors({});
     setReassignNotice(
-      `Đã đổi sang ${result.slot.doctorName} lúc ${result.slot.timeRangeLabel}. Vui lòng kiểm tra lại thông tin và xác nhận check-in.`,
+      `Đã đổi sang ${result.slot.doctorName} lúc ${result.timeRange ?? result.slot.timeRange}. Vui lòng kiểm tra lại thông tin và xác nhận check-in.`,
     );
     onReassigned?.(updated);
   };
@@ -212,10 +213,12 @@ export function CheckInModal({
             /* Form screen */
             <>
               {errors.form ? <Alert tone="error">{errors.form}</Alert> : null}
-              {conflictMessage ? (
+              {needsSlotAction ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
                   <p className="mr-auto text-xs font-semibold text-amber-800">
-                    Lịch hẹn cần đổi bác sĩ/ca hoặc huỷ trước khi tiếp tục.
+                    {conflictMessage
+                      ? 'Lịch hẹn cần đổi bác sĩ/ca hoặc huỷ trước khi tiếp tục.'
+                      : 'Bác sĩ/ca hiện tại không khả dụng. Vui lòng đổi bác sĩ/ca khác hoặc huỷ lịch hẹn.'}
                   </p>
                   <Button
                     type="button"
