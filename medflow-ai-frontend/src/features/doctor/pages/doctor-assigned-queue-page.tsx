@@ -26,6 +26,11 @@ import type {
   DoctorCallNextResponseDto,
   DoctorQueueGroupFilter,
 } from '../types/doctor-assigned-queue.types';
+import {
+  isEntryCheckedIn,
+  PATIENT_NOT_CHECKED_IN_MESSAGE,
+  resolveQueueActionErrorMessage,
+} from '../utils/doctor-assigned-queue-entry';
 import { QUEUE_GROUP_FILTER_OPTIONS } from '../utils/doctor-assigned-queue-meta';
 
 const SERVING_ORDER_RULES = [
@@ -48,6 +53,7 @@ export function DoctorAssignedQueuePage() {
   const [callingServicePointId, setCallingServicePointId] = useState<string | null>(null);
   const [callNextResult, setCallNextResult] = useState<DoctorCallNextResponseDto | null>(null);
   const [callNextError, setCallNextError] = useState<string | null>(null);
+  const [entryActionMessage, setEntryActionMessage] = useState<string | null>(null);
   const [isClinicalRecoveryOpen, setIsClinicalRecoveryOpen] = useState(false);
   const [entryOverridesByServicePoint, setEntryOverridesByServicePoint] = useState<
     Record<string, DoctorAssignedQueueEntryDto[]>
@@ -177,10 +183,24 @@ export function DoctorAssignedQueuePage() {
       }));
       setCallNextResult(result);
     } catch (err) {
-      setCallNextError(getErrorMessage(err, 'Không thể gọi bệnh nhân tiếp theo.'));
+      setCallNextError(resolveQueueActionErrorMessage(err, 'Không thể gọi bệnh nhân tiếp theo.'));
     } finally {
       setCallingServicePointId(null);
     }
+  };
+
+  /**
+   * Contract DỰ KIẾN A4/A5: action mở bàn khám sẽ gọi API (chưa chốt endpoint).
+   * Khi đã biết entry chưa check-in thì chặn trước, không gọi API và báo rõ lý do.
+   * Khi API trả 409 PATIENT_NOT_CHECKED_IN, resolveQueueActionErrorMessage map cùng message.
+   */
+  const handleOpenConsultation = (entry: DoctorAssignedQueueEntryDto) => {
+    setEntryActionMessage(null);
+    if (!isEntryCheckedIn(entry)) {
+      setEntryActionMessage(PATIENT_NOT_CHECKED_IN_MESSAGE);
+      return;
+    }
+    navigate(`/doctor/consultation/${encodeURIComponent(entry.visitCode)}`);
   };
 
   const visibleServicePoints = useMemo(() => {
@@ -305,6 +325,23 @@ export function DoctorAssignedQueuePage() {
           ) : (
             data && (
               <>
+                {entryActionMessage && (
+                  <div role="alert">
+                    <Alert tone="warning">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold">{entryActionMessage}</span>
+                        <button
+                          type="button"
+                          onClick={() => setEntryActionMessage(null)}
+                          className="text-[11px] font-bold text-amber-800 hover:underline"
+                        >
+                          Đóng
+                        </button>
+                      </div>
+                    </Alert>
+                  </div>
+                )}
+
                 <DoctorCallNextBanner
                   result={callNextResult}
                   error={callNextError}
@@ -370,11 +407,10 @@ export function DoctorAssignedQueuePage() {
                         <DoctorAssignedServicePointCard
                           key={sp.servicePointId}
                           servicePoint={sp}
+                          fallbackQueueDate={displayQueueDate}
                           onCallNext={(servicePoint) => void handleCallNext(servicePoint)}
                           isCallingNext={callingServicePointId === sp.servicePointId}
-                          onOpenConsultation={(entry) =>
-                            navigate(`/doctor/consultation/${encodeURIComponent(entry.visitCode)}`)
-                          }
+                          onOpenConsultation={handleOpenConsultation}
                           onViewMedicalHistory={(entry) =>
                             navigate(
                               `/doctor/visits/${encodeURIComponent(entry.visitCode)}/medical-history`,

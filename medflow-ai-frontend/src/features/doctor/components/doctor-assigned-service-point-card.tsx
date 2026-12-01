@@ -11,6 +11,11 @@ import type {
   DoctorAssignedServicePointDto,
 } from '../types/doctor-assigned-queue.types';
 import {
+  entryStatusMeta,
+  formatQueueDateLabel,
+  resolveEntryQueueDate,
+} from '../utils/doctor-assigned-queue-entry';
+import {
   ARRIVAL_CLASS_META,
   INELIGIBLE_REASON_META,
   PRESENCE_META,
@@ -20,6 +25,8 @@ import {
 
 interface DoctorAssignedServicePointCardProps {
   servicePoint: DoctorAssignedServicePointDto;
+  /** Ngày chung của trang, dùng làm fallback cho dòng chưa có ngày riêng (contract A4/A5). */
+  fallbackQueueDate?: string | null;
   onCallNext?: (servicePoint: DoctorAssignedServicePointDto) => void;
   isCallingNext?: boolean;
   onOpenConsultation?: (entry: DoctorAssignedQueueEntryDto) => void;
@@ -28,6 +35,7 @@ interface DoctorAssignedServicePointCardProps {
 
 export function DoctorAssignedServicePointCard({
   servicePoint,
+  fallbackQueueDate,
   onCallNext,
   isCallingNext,
   onOpenConsultation,
@@ -99,8 +107,10 @@ export function DoctorAssignedServicePointCard({
                 <th className="py-2.5 font-semibold">Bệnh nhân</th>
                 <th className="py-2.5 font-semibold">Loại & Hiện diện</th>
                 <th className="py-2.5 font-semibold">Thời gian</th>
+                <th className="py-2.5 font-semibold">Ngày</th>
                 <th className="py-2.5 font-semibold">Ưu tiên</th>
                 <th className="py-2.5 font-semibold">Nhóm hàng đợi</th>
+                <th className="py-2.5 font-semibold">Trạng thái</th>
                 {(onOpenConsultation || onViewMedicalHistory) && (
                   <th className="py-2.5 font-semibold text-right">Thao tác</th>
                 )}
@@ -115,6 +125,8 @@ export function DoctorAssignedServicePointCard({
                 const priorityMeta = PRIORITY_META[entry.priority];
                 const presenceMeta = PRESENCE_META[entry.presenceStatus];
                 const arrivalMeta = ARRIVAL_CLASS_META[entry.arrivalClass];
+                const entryStatus = entryStatusMeta(entry);
+                const entryQueueDate = resolveEntryQueueDate(entry, fallbackQueueDate);
                 const isServingOrCalled =
                   entry.queueGroup === 'IN_PROGRESS' || entry.queueGroup === 'CALLED';
                 const isMuted = entry.queueGroup === 'SKIPPED' || entry.queueGroup === 'COMPLETED';
@@ -126,7 +138,17 @@ export function DoctorAssignedServicePointCard({
                     : 'hover:bg-canvas/60';
 
                 return (
-                  <tr key={entry.id} className={rowClass}>
+                  <tr
+                    key={entry.id}
+                    className={`${rowClass} ${onOpenConsultation ? 'cursor-pointer' : ''}`}
+                    tabIndex={onOpenConsultation ? 0 : undefined}
+                    onClick={() => onOpenConsultation?.(entry)}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return;
+                      event.preventDefault();
+                      onOpenConsultation?.(entry);
+                    }}
+                  >
                     <td className="py-3">
                       <span
                         className={`inline-flex items-center justify-center rounded-lg px-2 py-1 font-mono text-xs font-extrabold ${
@@ -166,6 +188,9 @@ export function DoctorAssignedServicePointCard({
                         <div className="text-[10px]">Hẹn: {entry.scheduledAt}</div>
                       ) : null}
                     </td>
+                    <td className="py-3 font-mono tabular-nums text-navy">
+                      {formatQueueDateLabel(entryQueueDate)}
+                    </td>
                     <td className="py-3">
                       <Badge tone={priorityMeta.tone}>{priorityMeta.label}</Badge>
                     </td>
@@ -180,13 +205,19 @@ export function DoctorAssignedServicePointCard({
                         )}
                       </div>
                     </td>
+                    <td className="py-3">
+                      <Badge tone={entryStatus.tone}>{entryStatus.label}</Badge>
+                    </td>
                     {(onOpenConsultation || onViewMedicalHistory) && (
                       <td className="py-3 text-right">
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
                           {onOpenConsultation && (
                             <button
                               type="button"
-                              onClick={() => onOpenConsultation(entry)}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onOpenConsultation(entry);
+                              }}
                               aria-label={`Mở bàn khám ${entry.ticketNo}`}
                               className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                                 entry.status === 'CALLED'
@@ -213,7 +244,10 @@ export function DoctorAssignedServicePointCard({
                             >
                               <button
                                 type="button"
-                                onClick={() => onViewMedicalHistory(entry)}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  onViewMedicalHistory(entry);
+                                }}
                                 aria-label={`Xem lịch sử khám của ${entry.patientName} (${entry.visitCode})`}
                                 className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
                               >
