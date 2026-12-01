@@ -428,7 +428,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
     await expect(page.getByText('Đang khám lâm sàng').first()).toBeVisible();
 
     await page
-      .getByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng \(UC33\)/ })
+      .getByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng/ })
       .click();
     await page
       .getByLabel('Lý do đến khám / Triệu chứng chính')
@@ -449,11 +449,11 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
         res.request().method() === 'POST' &&
         res.ok(),
     );
-    await page.getByRole('button', { name: /Lưu khám lâm sàng \(UC33\)/ }).click();
+    await page.getByRole('button', { name: /Lưu khám lâm sàng/ }).click();
     await recordResponse;
 
     // UC34 — one laboratory + one imaging order; hand the visit off to CLS.
-    await page.getByRole('button', { name: /Chỉ định cận lâm sàng \(UC34\)/ }).click();
+    await page.getByRole('button', { name: /Chỉ định cận lâm sàng/ }).click();
     const orderForm = page.getByRole('form', { name: 'Biểu mẫu chỉ định cận lâm sàng' });
     await expect(orderForm).toBeVisible();
     await orderForm.getByRole('button', { name: `Chọn dịch vụ ${LAB_SERVICE.name}` }).click();
@@ -468,7 +468,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
         res.request().method() === 'POST' &&
         res.ok(),
     );
-    await orderForm.getByRole('button', { name: /Tạo phiếu chỉ định CLS \(UC34\)/ }).click();
+    await orderForm.getByRole('button', { name: /Tạo phiếu chỉ định CLS/ }).click();
     const created = (await (await createOrderResponse).json()) as {
       clinicalContext: { diagnosticOrders: Array<{ orderCode: string; serviceCode: string }> };
     };
@@ -710,7 +710,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
     // Prescription (DEMO-06 flow) — one medicine line, saved as DRAFT; UC38 issues it.
     await page.goto(`/doctor/consultation/${state.visitCode}/prescription`);
     await expect(
-      page.getByRole('heading', { name: /Kê đơn thuốc ngoại trú \(SCR-RX-01\)/ }),
+      page.getByRole('heading', { name: /Kê đơn thuốc ngoại trú/ }),
     ).toBeVisible();
     await page.getByLabel('Mã thuốc dòng 1').fill(MEDICINE_CODE);
     await page.getByLabel('Số lượng dòng 1').fill(String(PRESCRIBED_QUANTITY));
@@ -769,7 +769,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
     );
     // NO "confirmNoPrescription": the DRAFT prescription is issued by completion.
     await completeForm
-      .getByRole('button', { name: 'Xác nhận hoàn tất & Khóa bệnh án (UC38)' })
+      .getByRole('button', { name: 'Xác nhận hoàn tất & Khóa bệnh án' })
       .click();
     await completeResponse;
     await expect(
@@ -855,7 +855,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
     await useSession(page, state.pharmacy, `/pharmacy/prescriptions/${state.prescriptionCode}/dispense`);
 
     await expect(
-      page.getByRole('heading', { name: /SCR-PHA-03: Xác nhận Bàn giao Thuốc/ }),
+      page.getByRole('heading', { name: /Xác nhận Bàn giao Thuốc/ }),
     ).toBeVisible();
     await expect(page.getByText('Chưa thanh toán tiền thuốc')).toHaveCount(0);
     const confirmButton = page.getByRole('button', { name: /Xác nhận Hoàn tất Bàn giao/ });
