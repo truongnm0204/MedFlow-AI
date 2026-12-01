@@ -215,15 +215,7 @@ export function DoctorCreatePrescriptionPage({
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DoctorSidebar
-        activeItem="prescriptions"
-        doctorName={doctorName}
-        roomLabel={roomLabel}
-        onItemSelect={(id) => {
-          if (id === 'dashboard') navigateWithGuard('/doctor');
-          else if (id === 'consultation') navigateWithGuard('/doctor/consultation');
-        }}
-      />
+      <DoctorSidebar doctorName={doctorName} roomLabel={roomLabel} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between gap-4 border-b border-border bg-white px-6">

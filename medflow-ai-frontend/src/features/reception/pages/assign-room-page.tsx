@@ -30,14 +30,7 @@ export function AssignRoomPage() {
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <ReceptionSidebar
-        activeItem="dashboard"
-        onItemSelect={(item) => {
-          if (item === 'dashboard') navigate('/reception');
-          if (item === 'patients') navigate('/reception/patients');
-          if (item === 'identity-claims') navigate('/reception/identity-claims');
-        }}
-      />
+      <ReceptionSidebar />
       <div className="flex-1 flex flex-col min-w-0">
         <header className="h-16 bg-white border-b border-border px-6 flex items-center gap-3">
           <button

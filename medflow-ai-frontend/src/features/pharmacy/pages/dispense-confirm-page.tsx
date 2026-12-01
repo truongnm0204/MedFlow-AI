@@ -352,13 +352,8 @@ export function DispenseConfirmPage() {
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
       <PharmacySidebar
-        activeItem="dispense"
         pharmacistName={user?.fullName ?? PHARMACY_WORKBENCH_META.defaultPharmacistName}
         counterLabel={PHARMACY_WORKBENCH_META.counterLabel}
-        onItemSelect={(id) => {
-          if (id === 'dashboard') navigate('/pharmacy');
-          if (id === 'search') navigate('/pharmacy/prescriptions');
-        }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

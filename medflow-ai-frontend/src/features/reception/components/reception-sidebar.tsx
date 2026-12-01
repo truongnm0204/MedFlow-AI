@@ -10,19 +10,21 @@ import {
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { hasPermission } from '@/features/auth/utils/rbac';
 import { MedflowLogo } from '@/shared/components/layout/medflow-logo';
+import { resolveActiveSidebarNavId } from '@/shared/lib/sidebar-nav';
 
 interface ReceptionSidebarProps {
   activeItem?: string;
-  onItemSelect?: (item: string) => void;
 }
 
 interface ReceptionNavItem {
   id: string;
   label: string;
+  href: string;
   badge?: string;
   icon: LucideIcon;
 }
@@ -31,40 +33,45 @@ const NAV_ITEMS: ReceptionNavItem[] = [
   {
     id: 'dashboard',
     label: 'Tổng quan quầy tiếp đón',
+    href: '/reception',
     icon: LayoutDashboard,
   },
   {
     id: 'check-in',
     label: 'Check-in & Tiếp nhận',
+    href: '/reception/patients',
     icon: ClipboardCheck,
   },
   {
     id: 'queue',
     label: 'Hàng đợi khám',
+    href: '/reception/queue',
     icon: Layers,
   },
   {
     id: 'patients',
     label: 'Hồ sơ bệnh nhân',
+    href: '/reception/patients',
     icon: Users,
   },
   {
     id: 'identity-claims',
     label: 'Xác minh hồ sơ',
+    href: '/reception/identity-claims',
     icon: ShieldCheck,
   },
   {
     id: 'appointments',
     label: 'Lịch hẹn hôm nay',
+    href: '/reception/patients',
     icon: Calendar,
   },
 ];
 
-export function ReceptionSidebar({
-  activeItem = 'dashboard',
-  onItemSelect,
-}: ReceptionSidebarProps) {
+export function ReceptionSidebar({ activeItem }: ReceptionSidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const canVerifyIdentity = hasPermission(
     user?.roles,
@@ -74,6 +81,10 @@ export function ReceptionSidebar({
   const visibleNavItems = NAV_ITEMS.filter(
     (item) => item.id !== 'identity-claims' || canVerifyIdentity,
   );
+  const activeNavId = resolveActiveSidebarNavId(visibleNavItems, location.pathname, {
+    override: activeItem,
+    preferredId: (location.state as { navId?: string } | null)?.navId,
+  });
   const staffDisplayName = user?.fullName?.trim() || 'Nhân viên tiếp đón';
   const subLabel = user?.staffCode?.trim()
     ? `Mã NV: ${user.staffCode.trim()}`
@@ -142,13 +153,13 @@ export function ReceptionSidebar({
           </div>
         )}
         {visibleNavItems.map((item) => {
-          const isActive = activeItem === item.id;
+          const isActive = activeNavId === item.id;
           const Icon = item.icon;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => onItemSelect?.(item.id)}
+              onClick={() => navigate(item.href, { state: { navId: item.id } })}
               aria-current={isActive ? 'page' : undefined}
               className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:outline-none ${
                 isActive

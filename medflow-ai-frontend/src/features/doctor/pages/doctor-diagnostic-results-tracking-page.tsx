@@ -1,6 +1,5 @@
 import { RefreshCw, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -35,7 +34,6 @@ const FILTERS: { value: DiagnosticTrackingStatusFilter; label: string }[] = [
 
 export function DoctorDiagnosticResultsTrackingPage() {
   const user = useAuthStore((s) => s.user);
-  const navigate = useNavigate();
   const logout = useLogout();
 
   const [formFilters, setFormFilters] = useState<DoctorDiagnosticTrackingFilterValues>(
@@ -85,24 +83,7 @@ export function DoctorDiagnosticResultsTrackingPage() {
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DoctorSidebar
-        activeItem="diagnostics"
-        doctorName={doctorName}
-        roomLabel={roomLabel}
-        onItemSelect={(item) => {
-          if (item === 'dashboard') {
-            navigate('/doctor');
-            return;
-          }
-          if (item === 'assigned-queue') {
-            navigate('/doctor/assigned-queue');
-            return;
-          }
-          if (item === 'consultation') {
-            navigate('/doctor/consultation');
-          }
-        }}
-      />
+      <DoctorSidebar doctorName={doctorName} roomLabel={roomLabel} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between border-b border-border bg-white px-6">
