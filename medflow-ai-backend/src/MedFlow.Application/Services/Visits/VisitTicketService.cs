@@ -821,8 +821,11 @@ public sealed class VisitTicketService : IVisitTicketService
     private static (string Priority, string PriorityLabel) ResolvePriority(string? manualPriority, int? patientAge)
     {
         var normalized = AppointmentBookingRules.NormalizeStatusKey(manualPriority);
-        if (normalized is "PRIORITY" or "ELDERLY" or "PREGNANT" ||
-            (patientAge.HasValue && (patientAge.Value >= ClinicalQueueRules.ElderlyMinimumAge || patientAge.Value < 6)))
+        if (normalized == "PRIORITY" ||
+            ClinicalQueueRules.IsElevated(normalized) ||
+            (patientAge.HasValue &&
+             (patientAge.Value >= ClinicalQueueRules.ElderlyMinimumAge ||
+              patientAge.Value < ClinicalQueueRules.ChildUnderSixAgeLimit)))
         {
             return ("PRIORITY", "Ưu tiên");
         }

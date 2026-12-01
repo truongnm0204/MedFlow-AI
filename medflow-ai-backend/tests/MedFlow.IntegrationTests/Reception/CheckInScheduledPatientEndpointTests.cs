@@ -649,6 +649,102 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task CheckInScheduledPatient_ChildUnderSixWithoutChosenPriority_DerivesChildPriority_WhenDatabaseAvailable()
+    {
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        long? patientId = null;
+        long? slotId = null;
+        long? appointmentId = null;
+        long? visitId = null;
+        var appointmentCode = $"APT-CHILD-{Guid.NewGuid().ToString("N")[..10].ToUpperInvariant()}";
+
+        try
+        {
+            var nowLocal = AppointmentBookingRules.GetVietnamNow(TimeProvider.System);
+            var today = DateOnly.FromDateTime(nowLocal);
+            // Off-hours start with randomized seconds keeps the shared-DB unique index
+            // (room, starts_at) clear of seeded and concurrent same-day slots.
+            var slotStart = today.ToDateTime(new TimeOnly(3, 0))
+                .AddSeconds(Random.Shared.Next(1, 3599));
+
+            using (var setupScope = Factory.Services.CreateScope())
+            {
+                var db = setupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+                var patient = new Patient
+                {
+                    PatientCode = $"PAT-CHILD{Guid.NewGuid().ToString("N")[..5].ToUpperInvariant()}",
+                    FullName = "Bé Check-in Dưới Sáu",
+                    DateOfBirth = today.AddYears(-5),
+                    Gender = "FEMALE",
+                    Phone = "0909888001",
+                    Status = "ACTIVE",
+                };
+                db.Patients.Add(patient);
+                await db.SaveChangesAsync();
+                patientId = patient.Id;
+
+                var slot = new ExaminationSlot
+                {
+                    ServiceId = 1,
+                    DoctorId = 1,
+                    RoomId = 1,
+                    StartsAt = slotStart,
+                    EndsAt = slotStart.AddMinutes(30),
+                    Capacity = 5,
+                    Status = "OPEN",
+                };
+                db.ExaminationSlots.Add(slot);
+                await db.SaveChangesAsync();
+                slotId = slot.Id;
+
+                var appointment = new Appointment
+                {
+                    AppointmentCode = appointmentCode,
+                    PatientId = patient.Id,
+                    SlotId = slot.Id,
+                    BookingChannel = "ONLINE",
+                    ReasonForVisit = "Khám nhi tiêu hóa",
+                    Status = "BOOKED",
+                    BookedByUserId = 5,
+                    BookedAt = nowLocal.AddDays(-1),
+                };
+                db.Appointments.Add(appointment);
+                await db.SaveChangesAsync();
+                appointmentId = appointment.Id;
+            }
+
+            using var req = AuthedPost(
+                $"/api/v1/reception/appointments/{appointmentCode}/check-in",
+                new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+            var res = await Client.SendAsync(req);
+
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            var dto = await res.Content.ReadFromJsonAsync<CheckInScheduledPatientResponseDto>();
+            Assert.NotNull(dto);
+            visitId = dto.VisitId;
+
+            Assert.Equal("CHILD_UNDER_6", dto.Priority);
+            Assert.Equal("NORMAL", dto.ManualPriority);
+
+            using var verifyScope = Factory.Services.CreateScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+            var queue = await verifyDb.QueueEntries
+                .AsNoTracking()
+                .SingleAsync(q => q.VisitId == dto.VisitId);
+            Assert.Equal("NORMAL", queue.ManualPriority);
+        }
+        finally
+        {
+            await CleanupCheckInArtifactsAsync(visitId, appointmentId, slotId, patientId);
+        }
+    }
+
+    [Fact]
     public async Task CheckInScheduledPatient_ClosedSlot_BlocksOnlyWhenRescheduleMarkerPresent()
     {
         using (var probeScope = Factory.Services.CreateScope())
@@ -859,6 +955,100 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                     db.Patients.Remove(patient);
                     await db.SaveChangesAsync();
                 }
+            }
+        }
+    }
+
+    private async Task<bool> DatabaseAvailableAsync()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider
+            .GetRequiredService<MedFlow.Infrastructure.Persistence.MedFlowDbContext>();
+        return await db.Database.CanConnectAsync();
+    }
+
+    private async Task CleanupCheckInArtifactsAsync(
+        long? visitId,
+        long? appointmentId,
+        long? slotId,
+        long? patientId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+        if (visitId.HasValue)
+        {
+            var visitIdText = visitId.Value.ToString();
+            var audits = await db.AuditLogs
+                .Where(a => a.EntityType == "VISIT" && a.EntityId == visitIdText)
+                .ToListAsync();
+            if (audits.Count > 0)
+            {
+                db.AuditLogs.RemoveRange(audits);
+            }
+
+            var queues = await db.QueueEntries
+                .Where(q => q.VisitId == visitId.Value)
+                .ToListAsync();
+            if (queues.Count > 0)
+            {
+                var queueIds = queues.Select(q => q.Id).ToList();
+                await db.PaymentEnrollmentIntents
+                    .Where(i => i.QueueEntryId.HasValue && queueIds.Contains(i.QueueEntryId.Value))
+                    .ExecuteDeleteAsync();
+                await db.ClinicalSessionRecoveryRequests
+                    .Where(r => queueIds.Contains(r.QueueEntryId))
+                    .ExecuteDeleteAsync();
+                db.QueueEntries.RemoveRange(queues);
+            }
+
+            var charges = await db.VisitCharges
+                .Where(c => c.VisitId == visitId.Value)
+                .ToListAsync();
+            if (charges.Count > 0)
+            {
+                db.VisitCharges.RemoveRange(charges);
+            }
+
+            var visit = await db.Visits.FirstOrDefaultAsync(v => v.Id == visitId.Value);
+            if (visit is not null)
+            {
+                db.Visits.Remove(visit);
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        if (appointmentId.HasValue)
+        {
+            var appointment = await db.Appointments
+                .FirstOrDefaultAsync(a => a.Id == appointmentId.Value);
+            if (appointment is not null)
+            {
+                db.Appointments.Remove(appointment);
+                await db.SaveChangesAsync();
+            }
+        }
+
+        if (slotId.HasValue)
+        {
+            var slot = await db.ExaminationSlots
+                .FirstOrDefaultAsync(s => s.Id == slotId.Value);
+            if (slot is not null)
+            {
+                db.ExaminationSlots.Remove(slot);
+                await db.SaveChangesAsync();
+            }
+        }
+
+        if (patientId.HasValue)
+        {
+            var patient = await db.Patients
+                .FirstOrDefaultAsync(p => p.Id == patientId.Value);
+            if (patient is not null)
+            {
+                db.Patients.Remove(patient);
+                await db.SaveChangesAsync();
             }
         }
     }

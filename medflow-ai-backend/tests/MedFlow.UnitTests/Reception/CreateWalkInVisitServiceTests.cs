@@ -485,6 +485,26 @@ public sealed class CreateWalkInVisitServiceTests : IDisposable
                 Gender = "FEMALE",
                 Phone = "0912345678",
                 Status = "ACTIVE",
+            },
+            new Patient
+            {
+                Id = 3,
+                PatientCode = "BN-2024-0023",
+                FullName = "Bé Nguyễn Gia Bảo",
+                DateOfBirth = new DateOnly(2021, 6, 1), // Age 5 (< 6 CHILD_UNDER_6)
+                Gender = "MALE",
+                Phone = "0912345679",
+                Status = "ACTIVE",
+            },
+            new Patient
+            {
+                Id = 4,
+                PatientCode = "BN-2024-0024",
+                FullName = "Trần Gia Hân",
+                DateOfBirth = new DateOnly(2019, 6, 1), // Age 7 (no longer under 6)
+                Gender = "FEMALE",
+                Phone = "0912345680",
+                Status = "ACTIVE",
             });
 
         _db.SaveChanges();
@@ -797,6 +817,89 @@ public sealed class CreateWalkInVisitServiceTests : IDisposable
                     Priority: "PREGNANT",
                     IsIdentityVerified: true,
                     ReasonForVisit: "Khám tiêu hóa.")));
+    }
+
+    [Fact]
+    public async Task CreateWalkInVisitAsync_PatientUnderSixWithoutChosenPriority_DerivesChildPriority()
+    {
+        var result = await _service.CreateWalkInVisitAsync(
+            actorUserId: 5,
+            request: new CreateWalkInVisitRequest(
+                PatientId: "3",
+                DepartmentId: "2",
+                ServiceId: "1",
+                IsIdentityVerified: true,
+                ReasonForVisit: "Trẻ sốt cao và ho nhiều ngày."));
+
+        Assert.Equal("CHILD_UNDER_6", result.Priority);
+        Assert.Equal("NORMAL", result.ManualPriority);
+        Assert.Equal("PRIORITY", result.ClinicalPriority);
+
+        var savedQueue = await _db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == result.QueueEntryId);
+        Assert.Equal("NORMAL", savedQueue.ManualPriority);
+    }
+
+    [Fact]
+    public async Task CreateWalkInVisitAsync_ChildPriorityForPatientSixOrOlder_ThrowsValidationException()
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.CreateWalkInVisitAsync(
+                actorUserId: 5,
+                request: new CreateWalkInVisitRequest(
+                    PatientId: "4",
+                    DepartmentId: "2",
+                    ServiceId: "1",
+                    Priority: "CHILD_UNDER_6",
+                    PriorityVerificationConfirmed: true,
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Trẻ khám tiêu hóa định kỳ.")));
+    }
+
+    [Theory]
+    [InlineData("DISABLED_SEVERE")]
+    [InlineData("DISABLED_VERY_SEVERE")]
+    [InlineData("MERITORIOUS")]
+    public async Task CreateWalkInVisitAsync_DocumentVerifiedPriorityWithoutConfirmation_ThrowsValidationException(
+        string priority)
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.CreateWalkInVisitAsync(
+                actorUserId: 5,
+                request: new CreateWalkInVisitRequest(
+                    PatientId: "1",
+                    DepartmentId: "2",
+                    ServiceId: "1",
+                    Priority: priority,
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Khám tiêu hóa theo diện ưu tiên.")));
+    }
+
+    [Theory]
+    [InlineData("CHILD_UNDER_6", "3")]
+    [InlineData("DISABLED_SEVERE", "1")]
+    [InlineData("DISABLED_VERY_SEVERE", "1")]
+    [InlineData("MERITORIOUS", "1")]
+    public async Task CreateWalkInVisitAsync_DocumentVerifiedPriorityWithConfirmation_AppliesElevatedPriority(
+        string priority,
+        string patientId)
+    {
+        var result = await _service.CreateWalkInVisitAsync(
+            actorUserId: 5,
+            request: new CreateWalkInVisitRequest(
+                PatientId: patientId,
+                DepartmentId: "2",
+                ServiceId: "1",
+                Priority: priority,
+                PriorityVerificationConfirmed: true,
+                IsIdentityVerified: true,
+                ReasonForVisit: "Khám tiêu hóa theo diện ưu tiên đã xác minh giấy tờ."));
+
+        Assert.Equal(priority, result.ManualPriority);
+        Assert.Equal(priority, result.Priority);
+        Assert.Equal("PRIORITY", result.ClinicalPriority);
+
+        var savedQueue = await _db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == result.QueueEntryId);
+        Assert.Equal(priority, savedQueue.ManualPriority);
     }
 
     [Fact]

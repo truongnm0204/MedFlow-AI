@@ -752,7 +752,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
         {
             if (trimmedReason is null)
             {
-                throw new ValidationException("Vui lòng nhập lý do khi áp dụng mức ưu tiên ELDERLY/PREGNANT.");
+                throw new ValidationException("Vui lòng nhập lý do khi áp dụng mức ưu tiên đặc biệt.");
             }
 
             ClinicalQueueRules.EnsurePatientEligible(normalizedPriority, patient, today);
@@ -767,7 +767,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             if (verificationRequired && request.PriorityVerificationConfirmed != true)
             {
                 throw new ValidationException(
-                    "Chính sách bệnh viện yêu cầu xác minh giấy tờ trước khi áp dụng ưu tiên ELDERLY/PREGNANT (priorityVerificationConfirmed = true).");
+                    "Chính sách bệnh viện yêu cầu xác minh giấy tờ trước khi áp dụng ưu tiên đặc biệt (priorityVerificationConfirmed = true).");
             }
         }
 
