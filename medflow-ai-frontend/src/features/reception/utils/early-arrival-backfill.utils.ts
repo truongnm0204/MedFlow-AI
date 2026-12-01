@@ -1,6 +1,6 @@
+import { PRIORITY_SORT_RANK } from '../types/priority';
 import type {
   ExaminationQueueEntryDto,
-  ExaminationQueuePriority,
   ProtectedAppointmentSummaryDto,
   SafeBackfillEvaluation,
   ServicePointQueueDto,
@@ -206,11 +206,7 @@ const STATUS_BUCKET_RANK: Record<ExaminationQueueEntryDto['status'], number> = {
   SKIPPED: 4,
 };
 
-const PRIORITY_RANK: Record<ExaminationQueuePriority, number> = {
-  ELDERLY: 0,
-  PREGNANT: 0,
-  NORMAL: 1,
-};
+const PRIORITY_RANK = PRIORITY_SORT_RANK;
 
 function getBackfillFairnessTier(entry: ExaminationQueueEntryDto): number {
   if (entry.arrivalClass === 'ON_TIME_OR_GRACE' && entry.presenceStatus === 'PRESENT') {

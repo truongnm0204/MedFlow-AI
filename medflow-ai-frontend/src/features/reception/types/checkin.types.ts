@@ -1,6 +1,7 @@
 import type { VisitPurpose } from '../constants/visit-purpose';
+import type { PriorityCode } from './priority';
 
-export type CheckInPriority = 'NORMAL' | 'ELDERLY' | 'PREGNANT';
+export type CheckInPriority = PriorityCode;
 
 export interface ScheduledCheckInAppointment {
   id: string;

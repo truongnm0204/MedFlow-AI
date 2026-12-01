@@ -58,7 +58,7 @@ describe('View Check-in Result Components (Issue #73)', () => {
 
     it('renders priority badge correctly', () => {
       render(<CheckInResultContent result={mockResult} onClose={vi.fn()} />);
-      expect(screen.getByText('Ưu tiên người cao tuổi')).toBeInTheDocument();
+      expect(screen.getByText('Người cao tuổi')).toBeInTheDocument();
     });
 
     it('renders queue wait status and patient next step instructions', () => {

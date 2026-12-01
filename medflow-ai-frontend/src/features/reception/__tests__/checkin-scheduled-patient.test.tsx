@@ -58,7 +58,17 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
       );
 
       expect(screen.getByLabelText(/Lý do đến khám hôm nay/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Người cao tuổi/i })).toBeInTheDocument();
+      for (const label of [
+        'Bình thường',
+        'Người cao tuổi',
+        'Phụ nữ có thai',
+        'Trẻ em dưới 6 tuổi',
+        'Người khuyết tật nặng',
+        'Người khuyết tật đặc biệt nặng',
+        'Người có công với cách mạng',
+      ]) {
+        expect(screen.getByRole('button', { name: new RegExp(label, 'i') })).toBeInTheDocument();
+      }
       expect(
         screen.getByRole('checkbox', {
           name: /Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/i,
@@ -109,6 +119,88 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
           screen.getByText(/Bắt buộc xác nhận đã đối chiếu giấy tờ tùy thân của bệnh nhân/i),
         ).toBeInTheDocument();
       });
+    });
+
+    it('requires verification for DISABLED_SEVERE and submits the 7-value priority code', async () => {
+      const handleSubmit = vi.fn(async () => ({
+        visitId: '12',
+        visitCode: 'VIS-TEST-0012',
+        ticketNo: 'A018',
+        patientName: mockAppointment.patientName,
+        patientCode: mockAppointment.patientCode,
+        roomName: mockAppointment.roomName,
+        departmentName: mockAppointment.department,
+        doctorName: mockAppointment.doctorName,
+        checkedInAt: '09:20',
+        priority: 'DISABLED_SEVERE' as const,
+        queueNumber: 18,
+        waitingCountBefore: 3,
+        estimatedWaitMinutes: 15,
+        nextStepInstructions: [],
+      }));
+
+      render(
+        <CheckInModal
+          isOpen={true}
+          onClose={vi.fn()}
+          appointment={mockAppointment}
+          onSubmit={handleSubmit}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Người khuyết tật nặng/i }));
+      fireEvent.change(screen.getByLabelText(/Lý do đến khám hôm nay/i), {
+        target: { value: 'Tái khám định kỳ cho người khuyết tật nặng' },
+      });
+      fireEvent.click(
+        screen.getByRole('checkbox', {
+          name: /Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
+
+      expect(
+        await screen.findByText('Bắt buộc xác nhận giấy tờ đối tượng ưu tiên'),
+      ).toBeInTheDocument();
+      expect(handleSubmit).not.toHaveBeenCalled();
+
+      fireEvent.click(
+        screen.getByRole('checkbox', {
+          name: /Đã đối chiếu giấy tờ xác nhận đối tượng ưu tiên/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
+
+      await waitFor(() => expect(handleSubmit).toHaveBeenCalledTimes(1));
+      expect(handleSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          priority: 'DISABLED_SEVERE',
+          priorityVerificationConfirmed: true,
+        }),
+      );
+    });
+
+    it('prefills CHILD_UNDER_6 for a patient under 6 and still allows choosing NORMAL', async () => {
+      const childAppointment: ScheduledCheckInAppointment = {
+        ...mockAppointment,
+        birthYear: new Date().getFullYear() - 3,
+      };
+
+      render(
+        <CheckInModal
+          isOpen={true}
+          onClose={vi.fn()}
+          appointment={childAppointment}
+          onSubmit={vi.fn()}
+        />,
+      );
+
+      const childBtn = screen.getByRole('button', { name: /Trẻ em dưới 6 tuổi/i });
+      await waitFor(() => expect(childBtn).toHaveClass('border-primary'));
+
+      const normalBtn = screen.getByRole('button', { name: /Bình thường/i });
+      fireEvent.click(normalBtn);
+      expect(normalBtn).toHaveClass('border-primary');
     });
 
     it('submits successfully when form is valid and displays ticket result', async () => {

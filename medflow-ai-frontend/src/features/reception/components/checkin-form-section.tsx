@@ -1,6 +1,7 @@
 import { AlertTriangle, FileText } from 'lucide-react';
 
-import type { CheckInFormData, CheckInPriority } from '../types/checkin.types';
+import type { CheckInFormData } from '../types/checkin.types';
+import { isElevatedPriority, PRIORITY_LABELS, PRIORITY_VALUES } from '../types/priority';
 import { VisitPurposeField } from './visit-purpose-field';
 
 interface CheckInFormSectionProps {
@@ -10,13 +11,9 @@ interface CheckInFormSectionProps {
 }
 
 export function CheckInFormSection({ formData, onChange, errors = {} }: CheckInFormSectionProps) {
-  const priorities: Array<{ id: CheckInPriority; label: string }> = [
-    { id: 'NORMAL', label: 'Bình thường' },
-    { id: 'ELDERLY', label: 'Người cao tuổi (≥75 tuổi)' },
-    { id: 'PREGNANT', label: 'Phụ nữ có thai' },
-  ];
+  const priorities = PRIORITY_VALUES.map((id) => ({ id, label: PRIORITY_LABELS[id] }));
 
-  const isElevatedPriority = formData.priority === 'ELDERLY' || formData.priority === 'PREGNANT';
+  const requiresVerification = isElevatedPriority(formData.priority);
 
   return (
     <div className="space-y-4 text-xs">
@@ -56,7 +53,7 @@ export function CheckInFormSection({ formData, onChange, errors = {} }: CheckInF
       {/* Priority Selection */}
       <div className="space-y-1.5">
         <label className="font-bold text-ink">Mức độ ưu tiên tiếp nhận</label>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
           {priorities.map((item) => (
             <button
               key={item.id}
@@ -79,7 +76,7 @@ export function CheckInFormSection({ formData, onChange, errors = {} }: CheckInF
           ))}
         </div>
 
-        {isElevatedPriority && (
+        {requiresVerification && (
           <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
@@ -90,11 +87,12 @@ export function CheckInFormSection({ formData, onChange, errors = {} }: CheckInF
               />
               <div className="text-xs">
                 <span className="font-bold text-navy">
-                  Đã đối chiếu giấy tờ xác nhận đối tượng ưu tiên (ELDERLY / PREGNANT){' '}
+                  Đã đối chiếu giấy tờ xác nhận đối tượng ưu tiên{' '}
                   <span className="text-rose-500">*</span>
                 </span>
                 <p className="text-[11px] text-sub">
-                  Bắt buộc xác minh ngày sinh trên CCCD hoặc sổ khám thai trước khi áp dụng ưu tiên.
+                  Bắt buộc với mọi mức ưu tiên khác Bình thường (người cao tuổi, phụ nữ có thai, trẻ
+                  em dưới 6 tuổi, người khuyết tật, người có công với cách mạng).
                 </p>
               </div>
             </label>

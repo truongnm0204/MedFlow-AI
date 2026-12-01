@@ -1,6 +1,7 @@
 import type { VisitPurpose } from '../constants/visit-purpose';
+import type { PriorityCode } from './priority';
 
-export type ClinicalPriority = 'NORMAL' | 'ELDERLY' | 'PREGNANT';
+export type ClinicalPriority = PriorityCode;
 
 export type PaymentMethod = 'VIETQR' | 'CASHIER';
 

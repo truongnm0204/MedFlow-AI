@@ -7,6 +7,7 @@ import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { Pagination } from '@/shared/ui/pagination';
 
+import { PRIORITY_LABELS } from '../types/priority';
 import type {
   CallNextSelectionReason,
   ExaminationQueueEntryDto,
@@ -73,11 +74,15 @@ export const EXAMINATION_QUEUE_STATUS_META: Record<
 // oxlint-disable-next-line react/only-export-components
 export const EXAMINATION_QUEUE_PRIORITY_META: Record<
   ExaminationQueuePriority,
-  { label: string; tone: 'slate' | 'amber' | 'sky' }
+  { label: string; tone: 'slate' | 'amber' | 'sky' | 'emerald' | 'rose' }
 > = {
-  NORMAL: { label: 'Bình thường', tone: 'slate' },
-  ELDERLY: { label: 'Người cao tuổi', tone: 'amber' },
-  PREGNANT: { label: 'Thai phụ', tone: 'sky' },
+  NORMAL: { label: PRIORITY_LABELS.NORMAL, tone: 'slate' },
+  ELDERLY: { label: PRIORITY_LABELS.ELDERLY, tone: 'amber' },
+  PREGNANT: { label: PRIORITY_LABELS.PREGNANT, tone: 'sky' },
+  CHILD_UNDER_6: { label: PRIORITY_LABELS.CHILD_UNDER_6, tone: 'sky' },
+  DISABLED_SEVERE: { label: PRIORITY_LABELS.DISABLED_SEVERE, tone: 'rose' },
+  DISABLED_VERY_SEVERE: { label: PRIORITY_LABELS.DISABLED_VERY_SEVERE, tone: 'rose' },
+  MERITORIOUS: { label: PRIORITY_LABELS.MERITORIOUS, tone: 'emerald' },
 };
 
 // oxlint-disable-next-line react/only-export-components

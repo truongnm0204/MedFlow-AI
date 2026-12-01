@@ -1,6 +1,8 @@
 // Types cho man Reception Dashboard (M1 — mock data, chua co backend API).
 // Khi M2 co endpoint that, cac shape nay se duoc map sang DTO response.
 
+import type { PriorityCode } from './priority';
+
 export type QueueStatus = 'WAITING' | 'CALLED' | 'IN_PROGRESS' | 'DONE' | 'SKIPPED';
 
 export type VisitType = 'SCHEDULED' | 'WALK_IN';
@@ -23,7 +25,7 @@ export interface QueueEntry {
   scheduledAt?: string | null;
   isLate?: boolean;
   lateMinutes?: number | null;
-  priority: 'NORMAL' | 'ELDERLY' | 'PREGNANT';
+  priority: PriorityCode;
 }
 
 export interface ReceptionStats {

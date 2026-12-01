@@ -5,6 +5,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
 import type { ExaminationQueueFilterFormValues } from '../schemas/examination-queue-filter.schema';
+import { PRIORITY_FILTER_VALUES, PRIORITY_LABELS } from '../types/priority';
 import type {
   ExaminationQueuePriorityFilter,
   ExaminationQueueStatusFilter,
@@ -89,10 +90,11 @@ export function ExaminationQueueFilterBar({
             }
             className="rounded-xl border border-border bg-white px-3 py-2 text-xs font-medium text-ink focus:border-primary focus:outline-none"
           >
-            <option value="ALL">Mọi mức ưu tiên</option>
-            <option value="ELDERLY">Người cao tuổi</option>
-            <option value="PREGNANT">Thai phụ</option>
-            <option value="NORMAL">Bình thường</option>
+            {PRIORITY_FILTER_VALUES.map((value) => (
+              <option key={value} value={value}>
+                {value === 'ALL' ? 'Mọi mức ưu tiên' : PRIORITY_LABELS[value]}
+              </option>
+            ))}
           </select>
 
           <select

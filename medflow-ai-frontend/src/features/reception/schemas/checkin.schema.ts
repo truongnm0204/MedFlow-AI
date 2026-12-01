@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isElevatedPriority, PRIORITY_VALUES } from '../types/priority';
+
 export const checkInSchema = z
   .object({
     reasonForVisit: z
@@ -9,7 +11,7 @@ export const checkInSchema = z
     isIdentityVerified: z.literal(true, {
       error: 'Bắt buộc xác nhận đã đối chiếu giấy tờ tùy thân của bệnh nhân',
     }),
-    priority: z.enum(['NORMAL', 'ELDERLY', 'PREGNANT']).default('NORMAL'),
+    priority: z.enum(PRIORITY_VALUES).default('NORMAL'),
     priorityVerificationConfirmed: z.boolean().optional(),
     visitPurpose: z
       .enum(['FIRST_VISIT', 'FOLLOW_UP', 'HEALTH_CHECKUP', 'CONSULTATION'], {
@@ -18,10 +20,7 @@ export const checkInSchema = z
       .optional(),
   })
   .superRefine((data, ctx) => {
-    if (
-      (data.priority === 'ELDERLY' || data.priority === 'PREGNANT') &&
-      data.priorityVerificationConfirmed !== true
-    ) {
+    if (isElevatedPriority(data.priority) && data.priorityVerificationConfirmed !== true) {
       ctx.addIssue({
         code: 'custom',
         path: ['priorityVerificationConfirmed'],

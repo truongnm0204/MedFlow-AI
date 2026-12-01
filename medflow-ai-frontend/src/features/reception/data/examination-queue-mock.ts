@@ -1,8 +1,8 @@
+import { PRIORITY_SORT_RANK } from '../types/priority';
 import type {
   EarlyArrivalBackfillRequestPayload,
   EarlyArrivalBackfillResponseDto,
   ExaminationQueueEntryDto,
-  ExaminationQueuePriority,
   ExaminationQueueQueryParams,
   ExaminationQueueResponseDto,
   ExaminationQueueStatsDto,
@@ -411,12 +411,6 @@ const STATUS_SORT_RANK: Readonly<Record<ExaminationQueueStatus, number>> = {
   WAITING: 3,
   SKIPPED: 4,
   COMPLETED: 5,
-};
-
-const PRIORITY_SORT_RANK: Readonly<Record<ExaminationQueuePriority, number>> = {
-  ELDERLY: 0,
-  PREGNANT: 0,
-  NORMAL: 1,
 };
 
 const ARRIVAL_CLASS_SORT_RANK: Readonly<Record<QueueArrivalClass, number>> = {

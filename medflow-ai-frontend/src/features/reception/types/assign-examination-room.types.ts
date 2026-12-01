@@ -1,4 +1,6 @@
-export type VisitPriority = 'NORMAL' | 'ELDERLY' | 'PREGNANT';
+import type { PriorityCode } from './priority';
+
+export type VisitPriority = PriorityCode;
 
 export interface CompatibleExaminationRoomItemDto {
   id: number;

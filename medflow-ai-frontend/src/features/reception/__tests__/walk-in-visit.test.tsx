@@ -67,7 +67,7 @@ const searchDto = {
   counts: { all: 1, hasAppointment: 0, checkedIn: 0, noAppointment: 1 },
 };
 
-function renderPage() {
+function renderPage(patientSearch: typeof searchDto = searchDto) {
   useAuthStore.setState({
     user: {
       id: 2,
@@ -83,7 +83,7 @@ function renderPage() {
 
   vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
     if (url === '/reception/walk-in/catalog') return { data: catalogDto } as never;
-    if (url === '/reception/patients/search') return { data: searchDto } as never;
+    if (url === '/reception/patients/search') return { data: patientSearch } as never;
     return { data: {} } as never;
   });
   vi.spyOn(apiClient, 'post').mockResolvedValue({
@@ -120,12 +120,23 @@ describe('WalkInVisitPage (Issue #75)', () => {
     expect(screen.getByText(/CCCD đã xác thực/i)).toBeInTheDocument();
   });
 
-  it('renders outpatient priority options without EMERGENCY/URGENT and requires verification for ELDERLY/PREGNANT', async () => {
+  it('renders all 7 priority options without EMERGENCY/URGENT and requires verification for elevated groups', async () => {
     renderPage();
 
     const elderlyBtn = await screen.findByRole('button', {
       name: /Người cao tuổi/i,
     });
+    for (const label of [
+      'Bình thường',
+      'Người cao tuổi',
+      'Phụ nữ có thai',
+      'Trẻ em dưới 6 tuổi',
+      'Người khuyết tật nặng',
+      'Người khuyết tật đặc biệt nặng',
+      'Người có công với cách mạng',
+    ]) {
+      expect(screen.getByRole('button', { name: new RegExp(label, 'i') })).toBeInTheDocument();
+    }
     expect(screen.queryByRole('button', { name: /Cấp cứu|Khẩn cấp/i })).not.toBeInTheDocument();
 
     fireEvent.click(elderlyBtn);
@@ -149,6 +160,101 @@ describe('WalkInVisitPage (Issue #75)', () => {
     });
     fireEvent.click(confirmCheckbox);
     expect(confirmCheckbox).toBeChecked();
+  });
+
+  it('blocks DISABLED_SEVERE submit until verification is confirmed and sends the machine-readable value', async () => {
+    renderPage();
+
+    await screen.findByText('Trần Minh Đức');
+    fireEvent.click(screen.getByRole('button', { name: /Người khuyết tật nặng/i }));
+
+    fireEvent.change(await screen.findByLabelText(/Lý do đến khám/i), {
+      target: { value: 'Khám sức khỏe cho người khuyết tật nặng.' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Tạo lượt khám & Chuyển sang phân buồng/i }),
+    );
+
+    expect(
+      await screen.findByText(/Bắt buộc xác nhận giấy tờ đối tượng ưu tiên/i),
+    ).toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: /Đã đối chiếu giấy tờ xác nhận đối tượng ưu tiên/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Tạo lượt khám & Chuyển sang phân buồng/i }),
+    );
+
+    await waitFor(
+      () => {
+        expect(apiClient.post).toHaveBeenCalledWith(
+          '/reception/visits/walk-in',
+          expect.objectContaining({ priority: 'DISABLED_SEVERE' }),
+        );
+      },
+      { timeout: 2000 },
+    );
+
+    const body = vi.mocked(apiClient.post).mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(body).toMatchObject({
+      priority: 'DISABLED_SEVERE',
+      clinicalPriority: 'DISABLED_SEVERE',
+      priorityVerificationConfirmed: true,
+    });
+  });
+
+  it('prefills CHILD_UNDER_6 for a patient under 6 and requires verification before submit', async () => {
+    const currentYear = new Date().getFullYear();
+    const childSearchDto = {
+      ...searchDto,
+      items: [{ ...searchDto.items[0], dateOfBirth: `${currentYear - 3}-05-01` }],
+    };
+    renderPage(childSearchDto);
+
+    const childBtn = await screen.findByRole('button', { name: /Trẻ em dưới 6 tuổi/i });
+    await waitFor(() => expect(childBtn).toHaveClass('ring-2'));
+
+    fireEvent.change(await screen.findByLabelText(/Lý do đến khám/i), {
+      target: { value: 'Trẻ ho sốt cao 2 ngày nay.' },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Tạo lượt khám & Chuyển sang phân buồng/i }),
+    );
+
+    expect(
+      await screen.findByText(/Bắt buộc xác nhận giấy tờ đối tượng ưu tiên/i),
+    ).toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole('checkbox', {
+        name: /Đã đối chiếu giấy tờ xác nhận đối tượng ưu tiên/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /Tạo lượt khám & Chuyển sang phân buồng/i }),
+    );
+
+    await waitFor(
+      () => {
+        expect(apiClient.post).toHaveBeenCalledWith(
+          '/reception/visits/walk-in',
+          expect.objectContaining({ priority: 'CHILD_UNDER_6' }),
+        );
+      },
+      { timeout: 2000 },
+    );
+
+    const body = vi.mocked(apiClient.post).mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(body).toMatchObject({
+      priority: 'CHILD_UNDER_6',
+      clinicalPriority: 'CHILD_UNDER_6',
+      priorityVerificationConfirmed: true,
+    });
   });
 
   it('updates available services when changing department', async () => {
