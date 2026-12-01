@@ -50,6 +50,11 @@ import type { AssignRoomVisitTarget } from '../types/assign-examination-room.typ
 import type { QueueEntry, ReceptionStats, QueueStatus } from '../types/reception.types';
 import type { UpdatePatientFormData } from '../types/update-patient.types';
 import type { TransferVisitRoomTarget } from '../types/visit-room-transfer.types';
+import {
+  isAppointmentLate,
+  resolveAppointmentDateLabel,
+  resolveAppointmentLateMinutes,
+} from '../utils/queue-datetime';
 
 const APPOINTMENT_STATUS_LABEL: Record<
   string,
@@ -89,6 +94,11 @@ function toQueueEntry(entry: {
   status: string;
   priority: string;
   checkedInAt: string;
+  appointmentDate?: string | null;
+  queueDate?: string | null;
+  scheduledAt?: string | null;
+  isLate?: boolean;
+  lateMinutes?: number | null;
 }): QueueEntry {
   return {
     id: entry.id,
@@ -102,6 +112,11 @@ function toQueueEntry(entry: {
     departmentName: entry.departmentName,
     status: QUEUE_STATUS_MAP[entry.status?.toUpperCase() ?? ''] ?? 'WAITING',
     checkedInAt: entry.checkedInAt,
+    appointmentDate: entry.appointmentDate ?? null,
+    queueDate: entry.queueDate ?? null,
+    scheduledAt: entry.scheduledAt ?? null,
+    isLate: entry.isLate ?? false,
+    lateMinutes: typeof entry.lateMinutes === 'number' ? entry.lateMinutes : null,
     priority:
       entry.priority === 'ELDERLY' || entry.priority === 'PREGNANT' ? entry.priority : 'NORMAL',
   };
@@ -160,6 +175,10 @@ export function ReceptionDashboardPage() {
     .map((row) => ({
       id: row.todayAppointment!.id,
       time: row.todayAppointment!.time,
+      appointmentDate: row.todayAppointment!.appointmentDate ?? null,
+      scheduledAt: row.todayAppointment!.scheduledAt ?? null,
+      isLate: row.todayAppointment!.isLate ?? false,
+      lateMinutes: row.todayAppointment!.lateMinutes ?? null,
       patientName: row.fullName,
       patientCode: row.patientCode,
       doctorName: row.todayAppointment!.doctorName,
@@ -315,6 +334,7 @@ export function ReceptionDashboardPage() {
               <CardContent className="p-0 px-6 pb-4">
                 <QueuePreviewTable
                   entries={queueEntries}
+                  queueDate={queueQuery.data?.queueDate}
                   onSelectPatient={setSelectedPatientCode}
                   onAssignRoom={
                     canAssignVisit
@@ -449,8 +469,13 @@ export function ReceptionDashboardPage() {
                   <ul className="divide-y divide-slate-100">
                     {visibleAppointments.map((ap) => (
                       <li key={ap.id} className="px-6 py-3 flex items-center gap-3">
-                        <div className="w-12 text-center font-mono text-xs font-bold text-slate-700">
-                          {ap.time}
+                        <div className="w-14 text-center shrink-0">
+                          <div className="font-mono text-xs font-bold text-slate-700">
+                            {ap.time}
+                          </div>
+                          <div className="text-[9px] font-mono text-slate-500">
+                            {resolveAppointmentDateLabel(ap, todayLabel)}
+                          </div>
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="text-xs font-semibold text-slate-800 truncate">
@@ -464,6 +489,12 @@ export function ReceptionDashboardPage() {
                           {APPOINTMENT_STATUS_LABEL[ap.status]?.label ??
                             visitStatusLabel(ap.status)}
                         </Badge>
+                        {isAppointmentLate(ap) && <Badge tone="amber">Đến muộn</Badge>}
+                        {isAppointmentLate(ap) && (resolveAppointmentLateMinutes(ap) ?? 0) > 0 && (
+                          <span className="text-[10px] font-semibold text-amber-700 shrink-0">
+                            {resolveAppointmentLateMinutes(ap)} phút
+                          </span>
+                        )}
                         {ap.status === 'BOOKED' && (
                           <button
                             type="button"

@@ -1,10 +1,17 @@
 import { Calendar, Clock, Eye, Phone, UserCheck } from 'lucide-react';
 
+import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { getNow } from '@/shared/lib/server-clock';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
 import type { PatientSearchResultItem } from '../types/patient-search.types';
+import {
+  formatQueueDate,
+  isAppointmentLate,
+  resolveAppointmentDateLabel,
+  resolveAppointmentLateMinutes,
+} from '../utils/queue-datetime';
 
 interface PatientSearchResultTableProps {
   patients: PatientSearchResultItem[];
@@ -31,6 +38,7 @@ export function PatientSearchResultTable({
   onCheckInPatient,
 }: PatientSearchResultTableProps) {
   const currentYear = getNow().getFullYear();
+  const fallbackDateLabel = formatQueueDate(getHospitalTodayIso()) ?? getHospitalTodayIso();
 
   return (
     <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
@@ -65,6 +73,15 @@ export function PatientSearchResultTable({
               const hasAppt = !!patient.todayAppointment;
               const apptStatus = hasAppt ? patient.todayAppointment!.status : null;
               const statusCfg = apptStatus ? APPOINTMENT_STATUS_CONFIG[apptStatus] : null;
+              const appointmentDateLabel = patient.todayAppointment
+                ? resolveAppointmentDateLabel(patient.todayAppointment, fallbackDateLabel)
+                : null;
+              const appointmentLate = patient.todayAppointment
+                ? isAppointmentLate(patient.todayAppointment)
+                : false;
+              const appointmentLateMinutes = patient.todayAppointment
+                ? resolveAppointmentLateMinutes(patient.todayAppointment)
+                : null;
 
               return (
                 <tr key={patient.id} className="hover:bg-slate-50/70 transition-colors group">
@@ -113,6 +130,18 @@ export function PatientSearchResultTable({
                             {patient.todayAppointment.time}
                           </span>
                           {statusCfg && <Badge tone={statusCfg.tone}>{statusCfg.label}</Badge>}
+                          {appointmentLate && <Badge tone="amber">Đến muộn</Badge>}
+                          {appointmentLate &&
+                            appointmentLateMinutes !== null &&
+                            appointmentLateMinutes > 0 && (
+                              <span className="text-[10px] font-semibold text-amber-700">
+                                {appointmentLateMinutes} phút
+                              </span>
+                            )}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
+                          <Calendar className="w-3 h-3 text-slate-300" aria-hidden="true" />
+                          {appointmentDateLabel}
                         </div>
                         <div className="text-[11px] text-slate-500">
                           {patient.todayAppointment.department} •{' '}

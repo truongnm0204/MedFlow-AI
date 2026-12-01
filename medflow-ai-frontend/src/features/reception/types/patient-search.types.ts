@@ -5,6 +5,14 @@ export type TodayAppointmentStatus = 'BOOKED' | 'CHECKED_IN' | 'CANCELLED' | 'IN
 export interface TodayAppointmentSummary {
   id: string;
   time: string;
+  /** Ngày hẹn (contract A4 dự kiến; API hiện tại chưa trả). */
+  appointmentDate?: string | null;
+  /** Ngày giờ hẹn ISO nếu BE trả (contract A4 dự kiến). */
+  scheduledAt?: string | null;
+  /** Cờ đến muộn từ BE (contract A4 dự kiến). */
+  isLate?: boolean;
+  /** Số phút đến muộn từ BE (contract A4 dự kiến). */
+  lateMinutes?: number | null;
   doctorName: string;
   department: string;
   roomName: string;

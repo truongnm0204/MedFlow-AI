@@ -27,6 +27,11 @@ import type {
 interface TodayAppointmentDto {
   id: number;
   time: string;
+  /** Contract A4 dự kiến; API hiện tại có thể chưa trả. */
+  appointmentDate?: string | null;
+  scheduledAt?: string | null;
+  isLate?: boolean;
+  lateMinutes?: number | null;
   doctorName: string;
   department: string;
   roomName: string;
@@ -128,6 +133,10 @@ export function mapSearchItem(dto: PatientSearchItemDto): PatientSearchResultIte
       ? {
           id: String(appointment.id),
           time: appointment.time,
+          appointmentDate: appointment.appointmentDate ?? null,
+          scheduledAt: appointment.scheduledAt ?? null,
+          isLate: appointment.isLate ?? false,
+          lateMinutes: typeof appointment.lateMinutes === 'number' ? appointment.lateMinutes : null,
           doctorName: appointment.doctorName,
           department: appointment.department,
           roomName: appointment.roomName,
