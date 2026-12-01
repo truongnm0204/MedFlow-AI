@@ -648,21 +648,13 @@ test.describe('BF-04 — payment (criteria 23-30)', () => {
 
   // -------------------------------------------------------------------------
   // Criterion 27 (second half) — an UNDERPAID ("wrong", lower) transfer.
-  //   // BUG: a partial bank transfer marks the payment MISMATCH and its allocation RECONCILE
-  //   (the charge stays unpaid), but SePayWebhookService only drafts a payment_exceptions row for
-  //   OVERPAID (the `exceptionDraft` assignment in the `amount != expected` branch is guarded by
-  //   `if (outcome == Overpaid)`). Expected: a wrong-amount transfer leaves a durable OPEN
-  //   exception for Hospital Admin (COVERAGE BF-04 #27: "webhook sai số tiền -> payment exception
-  //   OPEN"; the gateway event outcome is PARTIAL). Actual: payment_exceptions has 0 rows, and a
-  //   later top-up transfer hits the MISMATCH -> AlreadyClosed branch, so the charge is stranded
-  //   with no admin-visible exception and no way to complete it through the payment API.
+  //   A partial bank transfer marks the payment MISMATCH and its allocation RECONCILE (the charge
+  //   stays unpaid) and records a PARTIAL gateway event, while opening a durable OPEN
+  //   payment_exceptions row for Hospital Admin: category GATEWAY_UNDERPAID and amount equal to
+  //   the shortfall (expected - received). A later top-up still arrives at the MISMATCH ->
+  //   AlreadyClosed branch (the exception is resolved by an admin, not by another transfer).
   // -------------------------------------------------------------------------
-  test('wrong-amount-late — an underpaid transfer strands the charge without an OPEN exception', async () => {
-    test.fail(
-      true,
-      'BUG: underpaid SePay transfer yields MISMATCH/RECONCILE + audit only; no OPEN payment_exceptions row is created for Hospital Admin.',
-    );
-
+  test('wrong-amount — an underpaid transfer opens a GATEWAY_UNDERPAID exception for the shortfall', async () => {
     const visit = await createWalkInVisit('PAT-0010');
     const exam = await getExaminationCharge(visit.visitCode);
 
@@ -690,7 +682,8 @@ test.describe('BF-04 — payment (criteria 23-30)', () => {
     expect(events).toHaveLength(1);
     expect(events[0].outcome).toBe('PARTIAL');
 
-    // A later transfer cannot rescue it either: the payment is MISMATCH -> AlreadyClosed.
+    // A later transfer does not resolve it: the payment is MISMATCH -> AlreadyClosed and the
+    // exception stays OPEN for Hospital Admin to resolve.
     const topUp = await postWebhook({
       externalId: nextExternalId(),
       amount: qr.amount,
@@ -705,10 +698,15 @@ test.describe('BF-04 — payment (criteria 23-30)', () => {
     expect(eventsAfterTopUp).toHaveLength(2);
     expect(eventsAfterTopUp[1].outcome).toBe('ALREADY_CLOSED');
 
-    // Expected per the acceptance criterion: a durable OPEN exception for the wrong amount.
+    // A durable OPEN exception for the shortfall, for Hospital Admin to resolve.
     const exceptions = await getExceptions(visit.visitId);
     expect(exceptions).toHaveLength(1);
+    expect(exceptions[0].category).toBe('GATEWAY_UNDERPAID');
     expect(exceptions[0].status).toBe('OPEN');
+    expect(Number(exceptions[0].amount)).toBe(1_000);
+    expect(Number(exceptions[0].payment_id)).toBe(qr.paymentId);
+    expect(exceptions[0].visit_charge_id).toBe(String(exam.id));
+    expect(Number(exceptions[0].hospital_id)).toBe(1);
   });
 
   // -------------------------------------------------------------------------
