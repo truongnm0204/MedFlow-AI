@@ -111,6 +111,10 @@ test.describe('DEMO-05 — cross-day CLS', () => {
   let examServicePointId = 0;
   let dayOneContext: ResumeContextResponse | null = null;
   let returnEnrollment: ReturnEnrollmentResponse | null = null;
+  /** Day-1 printed result-slip (RS-, ADR-0068) scanned at the reception counter on day 2. */
+  let returnScheduleCode = '';
+  let returnScanCode = '';
+  let returnScanUrl = '';
 
   test.beforeAll(async () => {
     pool = createE2EPool();
@@ -199,6 +203,40 @@ test.describe('DEMO-05 — cross-day CLS', () => {
 
     // Pay the CLS fee so day 2 staff can confirm/receive the carry-over order.
     await markFeePaid(pool, { visitCode });
+
+    // ── Day 1: diagnostic staff prints the result-slip (RS-) return schedule ──────────────────
+    // ADR-0068: the RS- scan code is issued by the ticket endpoint (idempotent) and printed on the
+    // return slip; the day-2 reception scan below resolves exactly that code.
+    const diagnosticOne = await login(DIAGNOSTIC_ONE_EMAIL);
+    const scheduleResponse = await api.post('/api/v1/visit-return-schedules', {
+      headers: bearer(diagnosticOne),
+      data: {
+        VisitId: String(visitId),
+        DiagnosticOrderId: String(orderId),
+        ExpectedResultAt: `${DAY_TWO_DATE}T08:00:00`,
+        ScheduledReturnAt: `${DAY_TWO_DATE}T08:30:00`,
+        Instructions: 'Nhịn ăn 6 giờ trước khi lấy máu, mang theo phiếu hẹn khi quay lại.',
+        Note: 'E2E DEMO-05: phiếu hẹn trả kết quả CLS in ngày 1',
+      },
+    });
+    expect(scheduleResponse.status(), await scheduleResponse.text()).toBe(201);
+    const schedule = (await scheduleResponse.json()) as { scheduleCode: string };
+    returnScheduleCode = schedule.scheduleCode;
+
+    const ticketResponse = await api.get(
+      `/api/v1/visit-return-schedules/${encodeURIComponent(returnScheduleCode)}/ticket`,
+      { headers: bearer(diagnosticOne) },
+    );
+    expect(ticketResponse.status(), await ticketResponse.text()).toBe(200);
+    const ticket = (await ticketResponse.json()) as {
+      scheduleCode: string;
+      scanCode: string;
+      scanUrl: string;
+    };
+    returnScanCode = ticket.scanCode;
+    returnScanUrl = ticket.scanUrl;
+    expect(returnScanCode).toMatch(/^RS-[23456789BCFGHJKMNPQRSTVXZ]{10}$/);
+    expect(returnScanUrl).toContain(`/s/${returnScanCode}`);
 
     // Day 1 evidence: order is pending, the visit is awaiting results, no return is ready yet.
     const contextResponse = await api.get(`/api/v1/reception/visits/${visitCode}/resume-context`, {
@@ -364,9 +402,48 @@ test.describe('DEMO-05 — cross-day CLS', () => {
     expect(finalizedAt.finalized_day).toBe(DAY_TWO_DATE);
     expect(finalizedAt.verified_day).toBe(DAY_TWO_DATE);
 
-    // ── Reception coordinates the day-2 return consultation (result-conclusion ticket) ────────
+    // ── Reception counter, day 2: scan the printed RS- result slip (USB scanner types the link) ─
     await applySession(page, RECEPTION_EMAIL);
     await page.goto('/reception/queue');
+
+    const scanInput = page.getByLabel('Quét mã');
+    await expect(scanInput).toBeVisible({ timeout: 30_000 });
+    await scanInput.fill(returnScanUrl);
+    await scanInput.press('Enter');
+
+    const scanDialog = page.locator('[role="dialog"]').filter({ hasText: 'Kết quả quét mã' });
+    await expect(scanDialog).toBeVisible({ timeout: 30_000 });
+    await expect(scanDialog.getByText('Phiếu hẹn trả kết quả cận lâm sàng')).toBeVisible();
+    await expect(scanDialog.getByText(returnScanCode, { exact: true })).toBeVisible();
+
+    const arriveResponse = page.waitForResponse(
+      (res) =>
+        res.url().includes(`/visit-return-schedules/${returnScheduleCode}/arrive`) &&
+        res.request().method() === 'POST',
+    );
+    const arriveButton = scanDialog.getByRole('button', { name: 'Bệnh nhân đã đến' });
+    await expect(arriveButton).toBeVisible();
+    await arriveButton.click();
+    expect((await arriveResponse).status()).toBe(200);
+    // The scan resolved the day-1 slip and the arrival was recorded on the visit.
+    await expect(scanDialog.getByRole('status')).toContainText(
+      `Đã ghi nhận bệnh nhân quay lại theo hẹn (${returnScheduleCode})`,
+    );
+
+    const arrived = await row<{ status: string; arrived_day: string | null }>(
+      `SELECT status, to_char(arrived_at, 'YYYY-MM-DD') AS arrived_day
+         FROM visit_return_schedules
+        WHERE schedule_code = $1`,
+      [returnScheduleCode],
+    );
+    expect(arrived.status).toBe('ARRIVED');
+    expect(arrived.arrived_day).toBe(DAY_TWO_DATE);
+
+    // Two "Đóng" buttons: the icon-only X (aria-label) and the footer button — close via the footer.
+    await scanDialog.getByRole('button', { name: 'Đóng', exact: true }).last().click();
+    await expect(scanDialog).toBeHidden();
+
+    // ── Reception coordinates the day-2 return consultation (result-conclusion ticket) ────────
     await page.getByRole('button', { name: 'Điều phối khám kết luận' }).click();
     const modalHeading = page.getByRole('heading', { name: 'Điều phối khám kết luận' });
     await expect(modalHeading).toBeVisible();
@@ -688,6 +765,8 @@ test.describe('DEMO-05 — cross-day CLS', () => {
       await client.query(`DELETE FROM payment_allocations WHERE visit_id = $1`, [targetVisitId]);
       await client.query(`DELETE FROM payments WHERE visit_id = $1`, [targetVisitId]);
       await client.query(`DELETE FROM visit_charges WHERE visit_id = $1`, [targetVisitId]);
+      // Return schedules reference diagnostic_order_id — remove them before the orders.
+      await client.query(`DELETE FROM visit_return_schedules WHERE visit_id = $1`, [targetVisitId]);
       await client.query(`DELETE FROM diagnostic_orders WHERE visit_id = $1`, [targetVisitId]);
       await client.query(
         `DELETE FROM medical_record_revisions
@@ -696,7 +775,6 @@ test.describe('DEMO-05 — cross-day CLS', () => {
       );
       await client.query(`DELETE FROM medical_records WHERE visit_id = $1`, [targetVisitId]);
       await client.query(`DELETE FROM visit_diagnoses WHERE visit_id = $1`, [targetVisitId]);
-      await client.query(`DELETE FROM visit_return_schedules WHERE visit_id = $1`, [targetVisitId]);
       await client.query(`DELETE FROM notifications WHERE visit_id = $1`, [targetVisitId]);
       await client.query(`DELETE FROM prescriptions WHERE visit_id = $1`, [targetVisitId]);
       await client.query(`DELETE FROM visits WHERE id = $1`, [targetVisitId]);

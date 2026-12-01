@@ -1,6 +1,6 @@
 # MedFlowAI E2E (Playwright, TypeScript)
 
-Local-only E2E suite for the outpatient care journey (DEMO-01..10). Static survey and first spec
+Local-only E2E suite for the outpatient care journey (DEMO-01..10, DEMO-12). Static survey and first spec
 draft were prepared pre-merge; **nothing here is wired into CI**.
 
 - Survey: [`SURVEY.md`](./SURVEY.md)
