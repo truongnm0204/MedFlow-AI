@@ -103,7 +103,7 @@ describe('ApplyClinicalPriorityModal & updateQueueEntryPriority (UC28 - Issue #1
     expect(result).toEqual(mockResponse);
   });
 
-  it('renders only 3 outpatient priority options and excludes URGENT / RETURN_RESULT', async () => {
+  it('renders all 7 outpatient priority options with Vietnamese labels', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
       data: {
         queueEntryId: 5,
@@ -117,11 +117,72 @@ describe('ApplyClinicalPriorityModal & updateQueueEntryPriority (UC28 - Issue #1
     renderModal();
 
     expect(screen.getByText('Áp dụng ưu tiên khám ngoại trú')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bình thường' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Người cao tuổi' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Thai phụ' })).toBeInTheDocument();
+    for (const label of [
+      'Bình thường',
+      'Người cao tuổi',
+      'Phụ nữ có thai',
+      'Trẻ em dưới 6 tuổi',
+      'Người khuyết tật nặng',
+      'Người khuyết tật đặc biệt nặng',
+      'Người có công với cách mạng',
+    ]) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
 
     expect(screen.queryByText(/URGENT|Khẩn cấp|Cấp cứu|RETURN_RESULT/)).toBeNull();
+  });
+
+  it('requires verification for DISABLED_SEVERE and PATCHes the machine-readable value', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        queueEntryId: 5,
+        currentStatus: 'WAITING',
+        stateVersion: 4,
+        allowedTargetStatuses: ['READY', 'CALLED', 'SKIPPED'],
+        statusHistory: [],
+      },
+    });
+    const patchSpy = vi.spyOn(apiClient, 'patch').mockResolvedValueOnce({
+      data: {
+        queueEntryId: 5,
+        previousPriority: 'NORMAL',
+        priority: 'DISABLED_SEVERE',
+        verificationRequired: true,
+        verificationConfirmed: true,
+        previousStateVersion: 4,
+        stateVersion: 5,
+      },
+    });
+
+    renderModal();
+
+    const submitBtn = screen.getByRole('button', { name: 'Xác nhận áp dụng ưu tiên' });
+    await waitFor(() => expect(submitBtn).not.toBeDisabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Người khuyết tật nặng' }));
+    fireEvent.change(screen.getByLabelText('Lý do xác minh đối tượng ưu tiên (bắt buộc)'), {
+      target: { value: 'Đã kiểm tra giấy xác nhận khuyết tật nặng' },
+    });
+    fireEvent.click(submitBtn);
+
+    expect(
+      await screen.findByText(
+        'Vui lòng xác nhận đã kiểm tra giấy tờ chứng minh đối tượng ưu tiên.',
+      ),
+    ).toBeInTheDocument();
+    expect(patchSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText(/Tôi đã kiểm tra giấy tờ chứng minh đối tượng ưu tiên/i));
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(patchSpy).toHaveBeenCalledWith('/reception/examination-queue/entries/q-005/priority', {
+        priority: 'DISABLED_SEVERE',
+        reason: 'Đã kiểm tra giấy xác nhận khuyết tật nặng',
+        verificationConfirmed: true,
+        expectedStateVersion: 4,
+      });
+    });
   });
 
   it('validates mandatory reason and verification checkbox before submitting PATCH with expectedStateVersion', async () => {

@@ -5,12 +5,29 @@ import { getNow } from '@/shared/lib/server-clock';
 import { Badge } from '@/shared/ui/badge';
 
 import type { VisitPurpose } from '../constants/visit-purpose';
+import {
+  isElevatedPriority,
+  PRIORITY_DESCRIPTIONS,
+  PRIORITY_LABELS,
+  PRIORITY_VALUES,
+  type PriorityCode,
+} from '../types/priority';
 import type {
   ClinicalPriority,
   WalkInDepartment,
   WalkInService,
 } from '../types/walk-in-visit.types';
 import { VisitPurposeField } from './visit-purpose-field';
+
+const PRIORITY_TONES: Record<PriorityCode, string> = {
+  NORMAL: 'border-sky-300 bg-sky-50/60 text-sky-900',
+  ELDERLY: 'border-amber-300 bg-amber-50/60 text-amber-900',
+  PREGNANT: 'border-emerald-300 bg-emerald-50/60 text-emerald-900',
+  CHILD_UNDER_6: 'border-sky-300 bg-sky-50/60 text-sky-900',
+  DISABLED_SEVERE: 'border-amber-300 bg-amber-50/60 text-amber-900',
+  DISABLED_VERY_SEVERE: 'border-amber-300 bg-amber-50/60 text-amber-900',
+  MERITORIOUS: 'border-emerald-300 bg-emerald-50/60 text-emerald-900',
+};
 
 interface WalkInClinicalSectionProps {
   priority: ClinicalPriority;
@@ -58,33 +75,14 @@ export function WalkInClinicalSection({
     return `${now.toLocaleDateString('vi-VN')} - ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
   });
 
-  const priorities: Array<{
-    id: ClinicalPriority;
-    label: string;
-    desc: string;
-    tone: string;
-  }> = [
-    {
-      id: 'NORMAL',
-      label: 'Khám thông thường (Standard Outpatient)',
-      desc: 'Xếp slot tiêu chuẩn theo hàng đợi',
-      tone: 'border-sky-300 bg-sky-50/60 text-sky-900',
-    },
-    {
-      id: 'ELDERLY',
-      label: 'Ưu tiên người cao tuổi (≥ 75 tuổi)',
-      desc: 'Cấp số ưu tiên xen kẽ hàng đợi khi đủ 75 tuổi',
-      tone: 'border-amber-300 bg-amber-50/60 text-amber-900',
-    },
-    {
-      id: 'PREGNANT',
-      label: 'Ưu tiên phụ nữ mang thai',
-      desc: 'Cấp số ưu tiên xen kẽ hàng đợi cho thai phụ',
-      tone: 'border-emerald-300 bg-emerald-50/60 text-emerald-900',
-    },
-  ];
+  const priorities = PRIORITY_VALUES.map((id) => ({
+    id,
+    label: PRIORITY_LABELS[id],
+    desc: PRIORITY_DESCRIPTIONS[id],
+    tone: PRIORITY_TONES[id],
+  }));
 
-  const isElevatedPriority = priority === 'ELDERLY' || priority === 'PREGNANT';
+  const requiresVerification = isElevatedPriority(priority);
 
   const selectedDepartment = departments.find((d) => d.id === selectedDepartmentId);
   const availableServices = selectedDepartment ? selectedDepartment.services : [];
@@ -120,7 +118,7 @@ export function WalkInClinicalSection({
         <label className="text-xs font-bold text-slate-800 block">
           Mức độ ưu tiên lâm sàng (Clinical Priority) <span className="text-rose-500">*</span>
         </label>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
           {priorities.map((item) => {
             const isSelected = priority === item.id;
             return (
@@ -146,7 +144,7 @@ export function WalkInClinicalSection({
           })}
         </div>
 
-        {isElevatedPriority && (
+        {requiresVerification && (
           <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
             <label className="flex items-start gap-2.5 cursor-pointer">
               <input
@@ -157,11 +155,12 @@ export function WalkInClinicalSection({
               />
               <div className="text-xs">
                 <span className="font-bold text-navy">
-                  Đã đối chiếu giấy tờ xác nhận đối tượng ưu tiên (ELDERLY / PREGNANT){' '}
+                  Đã đối chiếu giấy tờ xác nhận đối tượng ưu tiên{' '}
                   <span className="text-rose-500">*</span>
                 </span>
                 <p className="text-[11px] text-sub">
-                  Bắt buộc xác minh CCCD (đủ 75 tuổi) hoặc sổ khám thai trước khi cấp số ưu tiên.
+                  Bắt buộc với mọi mức ưu tiên khác Bình thường (CCCD, sổ khám thai, giấy xác nhận
+                  khuyết tật hoặc giấy tờ người có công).
                 </p>
               </div>
             </label>

@@ -21,6 +21,7 @@ import {
   useWalkInCatalog,
 } from '../hooks/use-reception-api';
 import { walkInVisitSchema } from '../schemas/walk-in-visit.schema';
+import { isChildUnderSix } from '../types/priority';
 import type {
   ClinicalPriority,
   CreatedWalkInVisitResult,
@@ -39,7 +40,7 @@ export function WalkInVisitPage() {
   const patientsQuery = useReceptionPatientSearch(patientCode, 'ALL');
   const createWalkIn = useCreateWalkInMutation();
 
-  const [priority, setPriority] = useState<ClinicalPriority>('NORMAL');
+  const [priorityOverride, setPriorityOverride] = useState<ClinicalPriority | null>(null);
   const [priorityVerificationConfirmed, setPriorityVerificationConfirmed] = useState(false);
   const [departmentId, setDepartmentId] = useState('');
   const [serviceId, setServiceId] = useState('');
@@ -71,6 +72,11 @@ export function WalkInVisitPage() {
       insuranceType: '',
     };
   }, [patientCode, patientsQuery.data]);
+
+  // Contract A2: gợi ý CHILD_UNDER_6 theo ngày sinh khi bệnh nhân dưới 6 tuổi (lễ tân vẫn sửa được).
+  const suggestedPriority: ClinicalPriority =
+    patient && isChildUnderSix(patient.birthYear) ? 'CHILD_UNDER_6' : 'NORMAL';
+  const priority = priorityOverride ?? suggestedPriority;
 
   const handleDepartmentChange = (newDeptId: string) => {
     setDepartmentId(newDeptId);
@@ -227,7 +233,7 @@ export function WalkInVisitPage() {
               <WalkInClinicalSection
                 priority={priority}
                 onPriorityChange={(next) => {
-                  setPriority(next);
+                  setPriorityOverride(next);
                   setErrors((prev) => {
                     const rest = { ...prev };
                     delete rest.clinicalPriority;

@@ -16,6 +16,7 @@ import {
   assignExaminationRoomSchema,
   type AssignExaminationRoomFormValues,
 } from '../schemas/assign-examination-room.schema';
+import { PRIORITY_LABELS, PRIORITY_VALUES } from '../types/priority';
 import type {
   AssignExaminationRoomPayload,
   AssignExaminationRoomResponseDto,
@@ -45,11 +46,9 @@ export interface AssignExaminationRoomModalProps {
 
 type FieldErrors = Partial<Record<keyof AssignExaminationRoomFormValues, string>>;
 
-const PRIORITY_OPTIONS: { value: VisitPriority; label: string }[] = [
-  { value: 'NORMAL', label: 'Bình thường' },
-  { value: 'ELDERLY', label: 'Người cao tuổi' },
-  { value: 'PREGNANT', label: 'Phụ nữ mang thai' },
-];
+const PRIORITY_OPTIONS: { value: VisitPriority; label: string }[] = PRIORITY_VALUES.map(
+  (value) => ({ value, label: PRIORITY_LABELS[value] }),
+);
 
 export function AssignExaminationRoomModal({
   open,
@@ -267,8 +266,8 @@ export function AssignExaminationRoomModal({
                     htmlFor="assign-room-priority-verification"
                     className="text-xs font-medium text-ink leading-relaxed"
                   >
-                    Tôi đã kiểm tra giấy tờ chứng minh đối tượng ưu tiên (CCCD/giấy tờ tùy thân hoặc
-                    sổ khám thai)
+                    Tôi đã kiểm tra giấy tờ chứng minh đối tượng ưu tiên (CCCD/giấy tờ tùy thân, sổ
+                    khám thai, giấy xác nhận khuyết tật hoặc giấy tờ người có công)
                   </label>
                 </div>
                 {errors.priorityVerificationConfirmed && (

@@ -20,6 +20,7 @@ import type {
   ExaminationQueueEntryDto,
   ExaminationQueuePriority,
 } from '../types/examination-queue.types';
+import { PRIORITY_LABELS, PRIORITY_VALUES } from '../types/priority';
 import type {
   UpdateQueuePriorityRequestPayload,
   UpdateQueuePriorityResponseDto,
@@ -36,11 +37,7 @@ export interface ApplyClinicalPriorityModalProps {
 const PRIORITY_OPTIONS: ReadonlyArray<{
   value: ExaminationQueuePriority;
   label: string;
-}> = [
-  { value: 'NORMAL', label: 'Bình thường' },
-  { value: 'ELDERLY', label: 'Người cao tuổi' },
-  { value: 'PREGNANT', label: 'Thai phụ' },
-];
+}> = PRIORITY_VALUES.map((value) => ({ value, label: PRIORITY_LABELS[value] }));
 
 type FieldErrors = Partial<Record<keyof ApplyClinicalPriorityFormValues, string>>;
 
@@ -148,9 +145,9 @@ export function ApplyClinicalPriorityModal({
               <span>Áp dụng ưu tiên khám ngoại trú</span>
             </h2>
             <p className="mt-0.5 text-xs text-sub">
-              Chỉ áp dụng cho đối tượng ưu tiên theo quy định (người cao tuổi từ 75 tuổi, phụ nữ
-              mang thai). Không áp dụng cấp cứu. Thứ tự phục vụ do hệ thống tính lại sau khi lưu; số
-              phiếu giữ nguyên.
+              Chỉ áp dụng cho 6 nhóm ưu tiên theo quy định (người cao tuổi, phụ nữ có thai, trẻ em
+              dưới 6 tuổi, người khuyết tật nặng/đặc biệt nặng, người có công với cách mạng). Không
+              áp dụng cấp cứu. Thứ tự phục vụ do hệ thống tính lại sau khi lưu; số phiếu giữ nguyên.
             </p>
           </div>
         </div>

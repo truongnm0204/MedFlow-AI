@@ -13,6 +13,7 @@ import type {
   ReceptionAppointmentDetail,
 } from '../types/checkin.types';
 import type { PatientSearchResultItem } from '../types/patient-search.types';
+import { isElevatedPriority, isPriorityCode } from '../types/priority';
 import type { ReceptionStats } from '../types/reception.types';
 import type {
   ClinicalPriority,
@@ -208,13 +209,8 @@ interface CheckInResponseDto {
   followUpOfVisitId?: number | null;
 }
 
-const PRIORITIES: Record<string, true> = {
-  NORMAL: true,
-  ELDERLY: true,
-  PREGNANT: true,
-};
-
 function mapCheckInResponse(data: CheckInResponseDto): CheckInSuccessResult {
+  const normalizedPriority = data.priority?.toUpperCase() ?? '';
   return {
     visitId: String(data.visitId),
     visitCode: data.visitCode,
@@ -225,10 +221,7 @@ function mapCheckInResponse(data: CheckInResponseDto): CheckInSuccessResult {
     departmentName: data.departmentName,
     doctorName: data.doctorName,
     checkedInAt: data.checkedInAt,
-    priority:
-      data.priority && PRIORITIES[data.priority.toUpperCase()] === true
-        ? (data.priority.toUpperCase() as CheckInSuccessResult['priority'])
-        : 'NORMAL',
+    priority: isPriorityCode(normalizedPriority) ? normalizedPriority : 'NORMAL',
     queueNumber: data.queueNumber,
     waitingCountBefore: data.waitingCountBefore,
     estimatedWaitMinutes: data.estimatedWaitMinutes,
@@ -248,10 +241,9 @@ export async function checkInScheduledPatient(
       reasonForVisit: form.reasonForVisit,
       isIdentityVerified: form.isIdentityVerified,
       priority: form.priority,
-      priorityVerificationConfirmed:
-        form.priority === 'ELDERLY' || form.priority === 'PREGNANT'
-          ? form.priorityVerificationConfirmed === true
-          : false,
+      priorityVerificationConfirmed: isElevatedPriority(form.priority)
+        ? form.priorityVerificationConfirmed === true
+        : false,
       ...(form.visitPurpose ? { visitPurpose: form.visitPurpose } : {}),
     },
   );
@@ -319,12 +311,6 @@ export async function fetchWalkInCatalog(): Promise<WalkInCatalog> {
   };
 }
 
-const CLINICAL_PRIORITY_MAP: Record<ClinicalPriority, string> = {
-  NORMAL: 'NORMAL',
-  ELDERLY: 'ELDERLY',
-  PREGNANT: 'PREGNANT',
-};
-
 interface CreateWalkInResponseDto {
   visitId: number;
   visitCode: string;
@@ -349,7 +335,7 @@ export async function createWalkInVisit(input: {
   priceFormatted: string;
   visitPurpose?: VisitPurpose;
 }): Promise<CreatedWalkInVisitResult> {
-  const mappedPriority = CLINICAL_PRIORITY_MAP[input.clinicalPriority];
+  const mappedPriority = input.clinicalPriority;
   const { data } = await apiClient.post<CreateWalkInResponseDto>('/reception/visits/walk-in', {
     patientId: input.patient.id,
     patientCode: input.patient.patientCode,
@@ -359,10 +345,9 @@ export async function createWalkInVisit(input: {
     symptoms: input.symptoms,
     priority: mappedPriority,
     clinicalPriority: mappedPriority,
-    priorityVerificationConfirmed:
-      mappedPriority === 'ELDERLY' || mappedPriority === 'PREGNANT'
-        ? input.priorityVerificationConfirmed === true
-        : false,
+    priorityVerificationConfirmed: isElevatedPriority(mappedPriority)
+      ? input.priorityVerificationConfirmed === true
+      : false,
     paymentMethod: input.paymentMethod,
     isIdentityVerified: true,
     ...(input.visitPurpose ? { visitPurpose: input.visitPurpose } : {}),

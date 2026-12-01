@@ -6,6 +6,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
 import { checkInSchema } from '../schemas/checkin.schema';
+import { isChildUnderSix } from '../types/priority';
 import type {
   CheckInFormData,
   CheckInSuccessResult,
@@ -36,6 +37,16 @@ interface CheckInModalProps {
   onCancelled?: (appointment: ScheduledCheckInAppointment) => void;
 }
 
+/** Contract A2: prefill CHILD_UNDER_6 theo năm sinh khi bệnh nhân dưới 6 tuổi (lễ tân vẫn sửa được). */
+function buildInitialFormState(appointment: ScheduledCheckInAppointment | null): CheckInFormData {
+  return {
+    reasonForVisit: '',
+    isIdentityVerified: false,
+    priority: appointment && isChildUnderSix(appointment.birthYear) ? 'CHILD_UNDER_6' : 'NORMAL',
+    priorityVerificationConfirmed: false,
+  };
+}
+
 export function CheckInModal({
   isOpen,
   onClose,
@@ -46,12 +57,9 @@ export function CheckInModal({
   onReassigned,
   onCancelled,
 }: CheckInModalProps) {
-  const [formData, setFormData] = useState<CheckInFormData>({
-    reasonForVisit: '',
-    isIdentityVerified: false,
-    priority: 'NORMAL',
-    priorityVerificationConfirmed: false,
-  });
+  const [formData, setFormData] = useState<CheckInFormData>(() =>
+    buildInitialFormState(appointment),
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successResult, setSuccessResult] = useState<CheckInSuccessResult | null>(null);
@@ -65,6 +73,8 @@ export function CheckInModal({
 
   useEffect(() => {
     setEffectiveAppointment(appointment);
+    setFormData(buildInitialFormState(appointment));
+    setErrors({});
     setConflictMessage(null);
     setReassignNotice(null);
     setReassignOpen(false);
@@ -136,12 +146,7 @@ export function CheckInModal({
   };
 
   const handleClose = () => {
-    setFormData({
-      reasonForVisit: '',
-      isIdentityVerified: false,
-      priority: 'NORMAL',
-      priorityVerificationConfirmed: false,
-    });
+    setFormData(buildInitialFormState(activeAppointment));
     setErrors({});
     setSuccessResult(null);
     setConflictMessage(null);

@@ -15,14 +15,19 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
 import type { CheckInPriority, CheckInSuccessResult } from '../types/checkin.types';
+import { PRIORITY_LABELS } from '../types/priority';
 
 const PRIORITY_BADGE_CONFIG: Record<
   CheckInPriority,
   { label: string; tone: 'emerald' | 'amber' | 'sky' }
 > = {
-  NORMAL: { label: 'Khám thường', tone: 'sky' },
-  ELDERLY: { label: 'Ưu tiên người cao tuổi', tone: 'amber' },
-  PREGNANT: { label: 'Ưu tiên thai phụ', tone: 'emerald' },
+  NORMAL: { label: PRIORITY_LABELS.NORMAL, tone: 'sky' },
+  ELDERLY: { label: PRIORITY_LABELS.ELDERLY, tone: 'amber' },
+  PREGNANT: { label: PRIORITY_LABELS.PREGNANT, tone: 'emerald' },
+  CHILD_UNDER_6: { label: PRIORITY_LABELS.CHILD_UNDER_6, tone: 'sky' },
+  DISABLED_SEVERE: { label: PRIORITY_LABELS.DISABLED_SEVERE, tone: 'amber' },
+  DISABLED_VERY_SEVERE: { label: PRIORITY_LABELS.DISABLED_VERY_SEVERE, tone: 'amber' },
+  MERITORIOUS: { label: PRIORITY_LABELS.MERITORIOUS, tone: 'emerald' },
 };
 
 interface CheckInResultContentProps {

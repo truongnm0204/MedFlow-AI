@@ -5,6 +5,7 @@ import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { Badge } from '@/shared/ui/badge';
 import { Pagination } from '@/shared/ui/pagination';
 
+import { PRIORITY_LABELS } from '../types/priority';
 import type { QueueEntry, QueueStatus } from '../types/reception.types';
 import {
   formatQueueDate,
@@ -38,9 +39,8 @@ const STATUS_META: Record<
 };
 
 const PRIORITY_LABEL: Record<QueueEntry['priority'], string> = {
+  ...PRIORITY_LABELS,
   NORMAL: '',
-  ELDERLY: 'Người cao tuổi',
-  PREGNANT: 'Phụ nữ mang thai',
 };
 
 export function QueuePreviewTable({
