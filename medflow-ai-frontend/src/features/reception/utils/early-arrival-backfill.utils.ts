@@ -150,6 +150,53 @@ export function evaluateSafeBackfillEligibility(
   };
 }
 
+const SERVER_BLOCKED_SAFE_BACKFILL_REASON =
+  'Máy chủ không cho phép Safe Backfill cho lượt khám này (không đủ khoảng trống an toàn theo cấu hình thời lượng khám hiện tại).';
+
+const SERVER_ALLOWED_SAFE_BACKFILL_REASON =
+  'Máy chủ xác nhận lượt khám đủ điều kiện Safe Backfill theo cấu hình thời lượng khám hiện tại.';
+
+/**
+ * Server là nguồn quyết định cuối cùng cho canSafeBackfill vì chỉ server biết cấu hình
+ * thời lượng khám / đệm an toàn mới nhất. Client chỉ fallback sang evaluateSafeBackfillEligibility
+ * khi server chưa trả field (undefined) — ví dụ snapshot cũ hoặc mock chưa cập nhật.
+ */
+export function resolveSafeBackfillEvaluation(
+  entry: ExaminationQueueEntryDto,
+  servicePoint: ServicePointQueueDto,
+): SafeBackfillEvaluation {
+  const computed = evaluateSafeBackfillEligibility(entry, servicePoint);
+  const serverDecision = entry.canSafeBackfill;
+
+  if (typeof serverDecision !== 'boolean') {
+    return computed;
+  }
+
+  const serverReason = entry.holdReason ?? entry.blockedReason ?? null;
+
+  if (!serverDecision) {
+    return {
+      ...computed,
+      canSafeBackfill: false,
+      recommendedAction: 'HOLD_FOR_SLOT',
+      statusReason:
+        serverReason ??
+        (computed.canSafeBackfill ? SERVER_BLOCKED_SAFE_BACKFILL_REASON : computed.statusReason),
+    };
+  }
+
+  // Server cho phép -> gỡ mọi chặn do client tự suy ra (client không có cấu hình thời lượng).
+  return {
+    ...computed,
+    canSafeBackfill: true,
+    appointmentProtectionBlocked: false,
+    recommendedAction: 'SAFE_BACKFILL',
+    statusReason: computed.canSafeBackfill
+      ? computed.statusReason
+      : SERVER_ALLOWED_SAFE_BACKFILL_REASON,
+  };
+}
+
 const STATUS_BUCKET_RANK: Record<ExaminationQueueEntryDto['status'], number> = {
   IN_PROGRESS: 0,
   CALLED: 1,

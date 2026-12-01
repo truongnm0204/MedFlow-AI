@@ -30,6 +30,37 @@ function cloneServicePoint(sp: ServicePointQueueDto): ServicePointQueueDto {
   };
 }
 
+function buildEarlyCandidateIn103(
+  overrides: Partial<ExaminationQueueEntryDto> = {},
+): ExaminationQueueEntryDto {
+  return {
+    id: 'q-early-103',
+    queueNumber: 9,
+    ticketNo: 'B009',
+    servingOrder: 4,
+    visitCode: 'VIS-2026-0199',
+    patientName: 'Trịnh Văn Sớm',
+    patientCode: 'BN-2024-0199',
+    visitType: 'SCHEDULED',
+    servicePointId: 'sp-room-103',
+    roomCode: 'P.103',
+    roomName: 'Phòng khám Tim mạch 1',
+    departmentName: 'Khoa Tim mạch',
+    doctorName: 'BS.CKI Lê Hoàng Nam',
+    status: 'WAITING',
+    priority: 'NORMAL',
+    queueType: 'EXAMINATION',
+    presenceStatus: 'PRESENT',
+    arrivalClass: 'EARLY',
+    scheduledAt: '09:30',
+    checkedInAt: '08:35',
+    calledAt: null,
+    startedAt: null,
+    blockedReason: null,
+    ...overrides,
+  };
+}
+
 function renderModal(props: {
   target: EarlyArrivalBackfillTarget;
   onClose?: () => void;
@@ -275,6 +306,105 @@ describe('EarlyArrivalBackfillModal & Safe Backfill Utilities (UC28 - Issue #95)
 
     expect(safeBackfillRadio).toBeDisabled();
     expect(holdForSlotRadio).toBeChecked();
+  });
+
+  it('disables SAFE_BACKFILL, defaults to HOLD_FOR_SLOT, and shows the server reason when canSafeBackfill=false', async () => {
+    const room102 = cloneServicePoint(EXAMINATION_QUEUE_SERVICE_POINTS_MOCK[0]);
+    const serverHoldReason =
+      'Phòng khám không đủ khoảng trống an toàn theo cấu hình thời lượng khám 20 phút hiện tại.';
+    const entryQ004 = {
+      ...room102.entries.find((e) => e.id === 'q-004')!,
+      canSafeBackfill: false,
+      holdReason: serverHoldReason,
+    };
+
+    // Client tự đánh giá vẫn ra true -> server phải thắng.
+    expect(evaluateSafeBackfillEligibility(entryQ004, room102).canSafeBackfill).toBe(true);
+
+    const onSubmitOverride = vi.fn().mockResolvedValue({} as never);
+
+    renderModal({
+      target: { entry: entryQ004, servicePoint: room102 },
+      onSubmitOverride,
+    });
+
+    const radios = screen.getAllByRole('radio') as HTMLInputElement[];
+    const safeBackfillRadio = radios.find((r) => r.value === 'SAFE_BACKFILL')!;
+    const holdForSlotRadio = radios.find((r) => r.value === 'HOLD_FOR_SLOT')!;
+
+    expect(safeBackfillRadio).toBeDisabled();
+    expect(safeBackfillRadio).not.toBeChecked();
+    expect(holdForSlotRadio).toBeChecked();
+    expect(screen.getByText(serverHoldReason)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Không khả dụng: máy chủ không cho phép Safe Backfill/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(safeBackfillRadio);
+    expect(holdForSlotRadio).toBeChecked();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Tận dụng khoảng trống giữa các ca hẹn để Safe Backfill',
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận điều phối' }));
+
+    await waitFor(() => {
+      expect(onSubmitOverride).toHaveBeenCalledWith(
+        'q-004',
+        expect.objectContaining({ actionMode: 'HOLD_FOR_SLOT' }),
+      );
+    });
+  });
+
+  it('enables and defaults to SAFE_BACKFILL when the server returns canSafeBackfill=true', () => {
+    const room103 = cloneServicePoint(EXAMINATION_QUEUE_SERVICE_POINTS_MOCK[1]);
+    const earlyCandidateIn103 = buildEarlyCandidateIn103({ canSafeBackfill: true });
+    const room103WithEarly: ServicePointQueueDto = {
+      ...room103,
+      entries: [...room103.entries, earlyCandidateIn103],
+    };
+
+    // Client thấy lịch hẹn đúng giờ đang chờ (B006) nên tự chặn, nhưng server cho phép.
+    expect(
+      evaluateSafeBackfillEligibility(earlyCandidateIn103, room103WithEarly).canSafeBackfill,
+    ).toBe(false);
+
+    renderModal({
+      target: { entry: earlyCandidateIn103, servicePoint: room103WithEarly },
+    });
+
+    const radios = screen.getAllByRole('radio') as HTMLInputElement[];
+    const safeBackfillRadio = radios.find((r) => r.value === 'SAFE_BACKFILL')!;
+    const holdForSlotRadio = radios.find((r) => r.value === 'HOLD_FOR_SLOT')!;
+
+    expect(safeBackfillRadio).toBeEnabled();
+    expect(safeBackfillRadio).toBeChecked();
+    expect(holdForSlotRadio).not.toBeChecked();
+    expect(screen.queryByText(/Đang bảo vệ khung giờ hẹn của bệnh nhân đúng giờ/i)).toBeNull();
+  });
+
+  it('falls back to the client evaluation when the server omits canSafeBackfill', () => {
+    const room103 = cloneServicePoint(EXAMINATION_QUEUE_SERVICE_POINTS_MOCK[1]);
+    const earlyCandidateIn103 = buildEarlyCandidateIn103();
+    const room103WithEarly: ServicePointQueueDto = {
+      ...room103,
+      entries: [...room103.entries, earlyCandidateIn103],
+    };
+
+    expect(earlyCandidateIn103.canSafeBackfill).toBeUndefined();
+
+    renderModal({
+      target: { entry: earlyCandidateIn103, servicePoint: room103WithEarly },
+    });
+
+    const radios = screen.getAllByRole('radio') as HTMLInputElement[];
+    expect(radios.find((r) => r.value === 'SAFE_BACKFILL')).toBeDisabled();
+    expect(radios.find((r) => r.value === 'HOLD_FOR_SLOT')).toBeChecked();
+    expect(
+      screen.getByText(/Đang bảo vệ khung giờ hẹn của bệnh nhân đúng giờ/i),
+    ).toBeInTheDocument();
   });
 
   it('submits POST /reception/examination-queue/entries/:id/early-arrival-backfill and surfaces HTTP 409 Conflict error in alert', async () => {
