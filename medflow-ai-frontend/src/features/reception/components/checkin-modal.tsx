@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { CheckCircle2, Sparkles, UserCheck, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarClock, CheckCircle2, Sparkles, UserCheck, X, XCircle } from 'lucide-react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
@@ -11,9 +11,17 @@ import type {
   CheckInSuccessResult,
   ScheduledCheckInAppointment,
 } from '../types/checkin.types';
+import type { ReassignSlotResult } from '../types/reassign-slot.types';
+import {
+  applyReassignResultToCheckIn,
+  buildCheckInActionContext,
+  isReassignableCheckInConflict,
+} from '../utils/appointment-change';
+import { CancelConfirmModal } from './cancel-confirm-modal';
 import { CheckInAppointmentSummary } from './checkin-appointment-summary';
 import { CheckInResultContent } from './checkin-result-modal';
 import { CheckInVitalsSection } from './checkin-vitals-section';
+import { ReassignSlotModal } from './reassign-slot-modal';
 
 interface CheckInModalProps {
   isOpen: boolean;
@@ -22,6 +30,10 @@ interface CheckInModalProps {
   onSubmit: (form: CheckInFormData) => Promise<CheckInSuccessResult>;
   onSuccess?: (result: CheckInSuccessResult) => void;
   onGoToRouting?: (result: CheckInSuccessResult) => void;
+  /** Lịch hẹn vừa được đổi ca — trang cha có thể đồng bộ lại target. */
+  onReassigned?: (appointment: ScheduledCheckInAppointment) => void;
+  /** Lịch hẹn vừa bị huỷ tại quầy. */
+  onCancelled?: (appointment: ScheduledCheckInAppointment) => void;
 }
 
 export function CheckInModal({
@@ -31,6 +43,8 @@ export function CheckInModal({
   onSubmit,
   onSuccess,
   onGoToRouting,
+  onReassigned,
+  onCancelled,
 }: CheckInModalProps) {
   const [formData, setFormData] = useState<CheckInFormData>({
     reasonForVisit: '',
@@ -42,8 +56,25 @@ export function CheckInModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successResult, setSuccessResult] = useState<CheckInSuccessResult | null>(null);
+  /** Lịch hẹn hiệu lực trong form — đổi ca xong thay thế tại chỗ để check-in lại ngay. */
+  const [effectiveAppointment, setEffectiveAppointment] =
+    useState<ScheduledCheckInAppointment | null>(appointment);
+  const [conflictMessage, setConflictMessage] = useState<string | null>(null);
+  const [reassignNotice, setReassignNotice] = useState<string | null>(null);
+  const [reassignOpen, setReassignOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
-  if (!isOpen || !appointment) return null;
+  useEffect(() => {
+    setEffectiveAppointment(appointment);
+    setConflictMessage(null);
+    setReassignNotice(null);
+    setReassignOpen(false);
+    setCancelOpen(false);
+  }, [appointment]);
+
+  if (!isOpen || !effectiveAppointment) return null;
+  const activeAppointment = effectiveAppointment;
+  const needsSlotAction = conflictMessage !== null || activeAppointment.rescheduleRequired === true;
 
   const handleFieldChange = (partial: Partial<CheckInFormData>) => {
     setFormData((prev) => ({ ...prev, ...partial }));
@@ -74,16 +105,35 @@ export function CheckInModal({
 
     setErrors({});
     setIsSubmitting(true);
+    setConflictMessage(null);
 
     try {
       const result = await onSubmit(formData);
       setSuccessResult(result);
       onSuccess?.(result);
     } catch (error) {
-      setErrors({ form: getErrorMessage(error) });
+      const message = getErrorMessage(error);
+      setErrors({ form: message });
+      setConflictMessage(isReassignableCheckInConflict(error) ? message : null);
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleReassigned = (result: ReassignSlotResult) => {
+    const updated = applyReassignResultToCheckIn(activeAppointment, result);
+    setEffectiveAppointment(updated);
+    setConflictMessage(null);
+    setErrors({});
+    setReassignNotice(
+      `Đã đổi sang ${result.slot.doctorName} lúc ${result.timeRange ?? result.slot.timeRange}. Vui lòng kiểm tra lại thông tin và xác nhận check-in.`,
+    );
+    onReassigned?.(updated);
+  };
+
+  const handleCancelled = () => {
+    onCancelled?.(activeAppointment);
+    handleClose();
   };
 
   const handleClose = () => {
@@ -96,6 +146,11 @@ export function CheckInModal({
     });
     setErrors({});
     setSuccessResult(null);
+    setConflictMessage(null);
+    setReassignNotice(null);
+    setReassignOpen(false);
+    setCancelOpen(false);
+    setEffectiveAppointment(appointment);
     onClose();
   };
 
@@ -158,8 +213,36 @@ export function CheckInModal({
             /* Form screen */
             <>
               {errors.form ? <Alert tone="error">{errors.form}</Alert> : null}
+              {needsSlotAction ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                  <p className="mr-auto text-xs font-semibold text-amber-800">
+                    {conflictMessage
+                      ? 'Lịch hẹn cần đổi bác sĩ/ca hoặc huỷ trước khi tiếp tục.'
+                      : 'Bác sĩ/ca hiện tại không khả dụng. Vui lòng đổi bác sĩ/ca khác hoặc huỷ lịch hẹn.'}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setReassignOpen(true)}
+                  >
+                    <CalendarClock className="w-3.5 h-3.5" aria-hidden="true" />
+                    Đổi bác sĩ / ca khác
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="danger"
+                    onClick={() => setCancelOpen(true)}
+                  >
+                    <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                    Huỷ lịch hẹn
+                  </Button>
+                </div>
+              ) : null}
+              {reassignNotice ? <Alert tone="success">{reassignNotice}</Alert> : null}
               {/* Summary of scheduled appointment */}
-              <CheckInAppointmentSummary appointment={appointment} />
+              <CheckInAppointmentSummary appointment={activeAppointment} />
 
               {/* Vitals and reason for visit */}
               <CheckInVitalsSection
@@ -196,6 +279,24 @@ export function CheckInModal({
           </div>
         )}
       </div>
+
+      {reassignOpen ? (
+        <ReassignSlotModal
+          open
+          onClose={() => setReassignOpen(false)}
+          appointment={buildCheckInActionContext(activeAppointment)}
+          onReassigned={handleReassigned}
+        />
+      ) : null}
+
+      {cancelOpen ? (
+        <CancelConfirmModal
+          open
+          onClose={() => setCancelOpen(false)}
+          appointment={buildCheckInActionContext(activeAppointment)}
+          onCancelled={handleCancelled}
+        />
+      ) : null}
     </div>
   );
 }

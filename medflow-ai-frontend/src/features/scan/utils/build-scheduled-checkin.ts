@@ -50,5 +50,6 @@ export function buildScheduledCheckInAppointment(
     time: detail.timeRange || target.scheduledTimeRange || '',
     date: formatScheduledDate(detail.scheduledAt) || formatScheduledDate(target.scheduledAt),
     status: detail.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'BOOKED',
+    rescheduleRequired: detail.rescheduleRequired === true,
   };
 }

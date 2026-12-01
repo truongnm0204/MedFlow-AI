@@ -254,7 +254,61 @@ describe('ScanResultModal', () => {
     expect(screen.getByText('Phòng 205')).toBeInTheDocument();
     expect(screen.getByText('Bệnh nhân đến sớm hơn lịch hẹn')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đổi bác sĩ \/ ca khác/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Huỷ lịch hẹn/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Bệnh nhân đã đến/i })).not.toBeInTheDocument();
+  });
+
+  it('APPOINTMENT ACTIVE: đổi ca gọi reassign-slot rồi hướng dẫn quét mã mới', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: {
+        slots: [
+          {
+            slotId: 5,
+            doctorId: 9,
+            doctorName: 'BS. Lê Văn Mới',
+            roomCode: 'P208',
+            roomName: 'Phòng 208',
+            startsAt: '2026-12-02T10:00:00',
+            timeRange: '10:00 - 10:30',
+            shift: 'MORNING',
+            remainingSlots: 3,
+          },
+        ],
+      },
+    });
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: {
+        appointmentId: 77,
+        appointmentCode: 'APT-2026-0077',
+        newAppointmentId: 91,
+        newAppointmentCode: 'APT-2026-0091',
+        targetSlotId: 5,
+        doctorId: 9,
+        doctorName: 'BS. Lê Văn Mới',
+        roomCode: 'P208',
+        roomName: 'Phòng 208',
+        startsAt: '2026-12-02T10:00:00',
+        timeRange: '10:00 - 10:30',
+        status: 'BOOKED',
+      },
+    });
+
+    renderModal(buildAppointmentResult());
+    fireEvent.click(screen.getByRole('button', { name: /Đổi bác sĩ \/ ca khác/i }));
+
+    fireEvent.click(await screen.findByRole('radio', { name: /BS\. Lê Văn Mới/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bác sĩ bận' }));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận đổi lịch hẹn/i }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith('/reception/appointments/77/reassign-slot', {
+        targetSlotId: 5,
+        reason: 'Bác sĩ bận',
+      });
+    });
+    expect(await screen.findByText(/Vui lòng quét mã QR mới của lịch hẹn/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
   });
 
   it('APPOINTMENT PROCESSED: không còn nút check-in', () => {
@@ -290,6 +344,19 @@ describe('ScanResultModal', () => {
     expect(
       screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }),
     ).toBeInTheDocument();
+  });
+
+  it('APPOINTMENT: detail rescheduleRequired → check-in cảnh báo cần đổi ca/huỷ', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: { ...buildAppointmentDetail(), rescheduleRequired: true },
+    });
+
+    renderModal(buildAppointmentResult());
+    fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
+
+    expect(await screen.findByText(/Bác sĩ\/ca hiện tại không khả dụng/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đổi bác sĩ \/ ca khác/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Huỷ lịch hẹn/i })).toBeInTheDocument();
   });
 
   it('APPOINTMENT: lỗi tải chi tiết → alert lỗi, không mở CheckInModal', async () => {

@@ -2,10 +2,16 @@ import { useState } from 'react';
 import { CalendarClock, CheckCircle2, ShieldCheck, Stethoscope, UserCheck } from 'lucide-react';
 
 import { fetchReceptionAppointmentDetailApi } from '@/features/reception/api/reception.api';
+import { CancelConfirmModal } from '@/features/reception/components/cancel-confirm-modal';
 import { CheckInModal } from '@/features/reception/components/checkin-modal';
+import { ReassignSlotModal } from '@/features/reception/components/reassign-slot-modal';
 import { ReturnCoordinationModal } from '@/features/reception/components/return-coordination-modal';
 import { useCheckInMutation } from '@/features/reception/hooks/use-reception-api';
 import type { ScheduledCheckInAppointment } from '@/features/reception/types/checkin.types';
+import type {
+  AppointmentActionContext,
+  ReassignSlotResult,
+} from '@/features/reception/types/reassign-slot.types';
 import { useArriveReturnSchedule } from '@/features/return-schedule/hooks/use-return-schedules';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { getNowMs } from '@/shared/lib/server-clock';
@@ -90,6 +96,10 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
   );
   const [detailLoading, setDetailLoading] = useState(false);
   const [checkedIn, setCheckedIn] = useState(false);
+  const [slotChanged, setSlotChanged] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const [reassignOpen, setReassignOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const [now] = useState(() => getNowMs());
 
   const target = result.target;
@@ -111,7 +121,26 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
     state === 'ACTIVE' &&
     result.allowedActions.includes('CHECKIN') &&
     !checkedIn &&
+    !slotChanged &&
+    !cancelled &&
     Boolean(target);
+
+  const appointmentActionContext: AppointmentActionContext | null =
+    target && isAppointment && (target.appointmentId || target.appointmentCode)
+      ? {
+          idOrCode: String(target.appointmentId ?? target.appointmentCode ?? ''),
+          appointmentCode: target.appointmentCode,
+          patientName: target.patientName,
+          patientCode: target.patientCode,
+          doctorName: null,
+          timeRange: target.scheduledTimeRange,
+          appointmentDate: target.scheduledAt,
+          serviceId: null,
+          serviceName: target.serviceName,
+        }
+      : null;
+
+  const canManageAppointment = canCheckIn && appointmentActionContext !== null;
 
   const scheduledReturnMs = toTimeMs(target?.scheduledReturnAt);
   const expectedResultMs = toTimeMs(target?.expectedResultAt);
@@ -160,6 +189,22 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
     } finally {
       setDetailLoading(false);
     }
+  };
+
+  const handleReassigned = (result: ReassignSlotResult) => {
+    setSlotChanged(true);
+    setActionError(null);
+    setSuccessMessage(
+      `Đã đổi lịch hẹn sang ${result.doctorName ?? result.slot.doctorName} lúc ${
+        result.timeRange ?? result.slot.timeRange
+      }. Vui lòng quét mã QR mới của lịch hẹn để check-in.`,
+    );
+  };
+
+  const handleCancelled = () => {
+    setCancelled(true);
+    setActionError(null);
+    setSuccessMessage('Đã huỷ lịch hẹn tại quầy.');
   };
 
   return (
@@ -410,6 +455,26 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                 Check-in bệnh nhân
               </Button>
             )}
+            {canManageAppointment && (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setReassignOpen(true)}
+                >
+                  Đổi bác sĩ / ca khác
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => setCancelOpen(true)}
+                >
+                  Huỷ lịch hẹn
+                </Button>
+              </>
+            )}
             {arrived && target?.visitCode && (
               <Button type="button" size="sm" onClick={() => setCoordinationOpen(true)}>
                 <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
@@ -453,6 +518,23 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
           }}
         />
       )}
+
+      {appointmentActionContext && reassignOpen ? (
+        <ReassignSlotModal
+          open
+          onClose={() => setReassignOpen(false)}
+          appointment={appointmentActionContext}
+          onReassigned={handleReassigned}
+        />
+      ) : null}
+      {appointmentActionContext && cancelOpen ? (
+        <CancelConfirmModal
+          open
+          onClose={() => setCancelOpen(false)}
+          appointment={appointmentActionContext}
+          onCancelled={handleCancelled}
+        />
+      ) : null}
     </>
   );
 }
