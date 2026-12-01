@@ -10,13 +10,14 @@ import {
   LayoutDashboard,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { MedflowLogo } from '@/shared/components/layout/medflow-logo';
+import { resolveActiveSidebarNavId } from '@/shared/lib/sidebar-nav';
 
 interface DiagnosticSidebarProps {
   activeItem?: string;
-  onItemSelect?: (item: string) => void;
   staffName?: string;
   departmentName?: string;
 }
@@ -24,6 +25,7 @@ interface DiagnosticSidebarProps {
 interface DiagnosticNavItem {
   id: string;
   label: string;
+  href: string;
   badge?: string;
   icon: LucideIcon;
 }
@@ -32,47 +34,58 @@ const NAV_ITEMS: DiagnosticNavItem[] = [
   {
     id: 'dashboard',
     label: 'Tổng quan cận lâm sàng',
+    href: '/diagnostic',
     icon: LayoutDashboard,
   },
   {
     id: 'orders',
     label: 'Chỉ định chờ xác nhận',
+    href: '/diagnostic/orders',
     icon: ClipboardCheck,
   },
   {
     id: 'queue',
     label: 'Hàng đợi thực hiện CLS',
+    href: '/diagnostic/queue',
     icon: Layers,
   },
   {
     id: 'execution',
     label: 'Thực hiện kỹ thuật',
+    href: '/diagnostic/execution',
     icon: FlaskConical,
   },
   {
     id: 'results',
     label: 'Nhập & trả kết quả',
+    href: '/diagnostic/results',
     icon: FileText,
   },
   {
     id: 'return-schedules',
     label: 'Phiếu hẹn trả kết quả',
+    href: '/diagnostic/return-schedules',
     icon: CalendarClock,
   },
 ];
 
 export function DiagnosticSidebar({
-  activeItem = 'dashboard',
-  onItemSelect,
+  activeItem,
   staffName,
   departmentName,
 }: DiagnosticSidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const resolvedStaffName = staffName?.trim() || user?.fullName?.trim() || 'KTV. Cận lâm sàng';
   const resolvedDepartmentName =
     departmentName?.trim() ||
     (user?.staffCode?.trim() ? `Mã NV: ${user.staffCode.trim()}` : 'Khối Cận lâm sàng');
+  const activeNavId = resolveActiveSidebarNavId(NAV_ITEMS, location.pathname, {
+    override: activeItem,
+    preferredId: (location.state as { navId?: string } | null)?.navId,
+  });
 
   return (
     <aside
@@ -137,13 +150,13 @@ export function DiagnosticSidebar({
           </div>
         )}
         {NAV_ITEMS.map((item) => {
-          const isActive = activeItem === item.id;
+          const isActive = activeNavId === item.id;
           const Icon = item.icon;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => onItemSelect?.(item.id)}
+              onClick={() => navigate(item.href, { state: { navId: item.id } })}
               aria-current={isActive ? 'page' : undefined}
               className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
                 isActive

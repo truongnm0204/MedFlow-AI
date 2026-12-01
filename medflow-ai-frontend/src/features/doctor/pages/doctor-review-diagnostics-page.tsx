@@ -149,17 +149,7 @@ export function DoctorReviewDiagnosticsPage({
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DoctorSidebar
-        activeItem="diagnostics"
-        doctorName={doctorName}
-        roomLabel={roomLabel}
-        onItemSelect={(item) => {
-          if (item === 'dashboard') navigate('/doctor');
-          else if (item === 'assigned-queue') navigate('/doctor/assigned-queue');
-          else if (item === 'consultation') navigate('/doctor/consultation');
-          else if (item === 'diagnostics') navigate('/doctor/diagnostic-results/tracking');
-        }}
-      />
+      <DoctorSidebar doctorName={doctorName} roomLabel={roomLabel} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between gap-4 border-b border-border bg-white px-6">

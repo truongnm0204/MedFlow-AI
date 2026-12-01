@@ -503,17 +503,7 @@ export function DoctorDiagnosisPage() {
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DoctorSidebar
-        activeItem="consultation"
-        doctorName={doctorName}
-        roomLabel={roomLabel}
-        onItemSelect={(item) => {
-          if (item === 'dashboard') navigateWithGuard('/doctor');
-          else if (item === 'assigned-queue') navigateWithGuard('/doctor/assigned-queue');
-          else if (item === 'consultation') navigateWithGuard('/doctor/consultation');
-          else if (item === 'medical-history') navigateWithGuard('/doctor/medical-history');
-        }}
-      />
+      <DoctorSidebar doctorName={doctorName} roomLabel={roomLabel} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between gap-4 border-b border-border bg-white px-6">

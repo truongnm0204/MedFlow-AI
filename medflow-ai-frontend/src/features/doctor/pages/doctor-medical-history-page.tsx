@@ -216,20 +216,7 @@ function DoctorMedicalHistoryWorkbench({
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DoctorSidebar
-        activeItem="consultation"
-        doctorName={doctorDisplayName}
-        roomLabel={roomLabel}
-        onItemSelect={(item) => {
-          if (item === 'dashboard') {
-            navigate('/doctor');
-          } else if (item === 'assigned-queue') {
-            navigate('/doctor/assigned-queue');
-          } else if (item === 'consultation') {
-            navigate('/doctor/consultation');
-          }
-        }}
-      />
+      <DoctorSidebar doctorName={doctorDisplayName} roomLabel={roomLabel} />
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="flex h-16 items-center justify-between border-b border-border bg-white px-6 gap-4">

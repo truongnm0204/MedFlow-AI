@@ -1,5 +1,6 @@
 import { AlertTriangle, Bell, FileCheck2, RefreshCw, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -46,19 +47,19 @@ const FEFO_ALERT_META: Record<
   EXPIRED_LOCKED: { label: 'Khóa quá hạn', tone: 'rose' },
 };
 
-const QUICK_ACTION_TO_NAV: Record<string, string> = {
-  'search-prescription': 'search',
-  'prepare-medicine': 'prepare',
-  'select-fefo-batch': 'prepare',
-  'confirm-dispensing': 'dispense',
+const QUICK_ACTION_TO_PATH: Record<string, string> = {
+  'search-prescription': '/pharmacy/prescriptions',
+  'prepare-medicine': '/pharmacy/prepare',
+  'select-fefo-batch': '/pharmacy/fefo-batches',
+  'confirm-dispensing': '/pharmacy/dispense',
 };
 
 export function PharmacyDashboardPage() {
+  const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
   const { data, isPending, isError, error, refetch } = usePharmacyDashboard(true);
   const [todayLabel] = useState(() => getNow().toLocaleDateString('vi-VN'));
-  const [activeNav, setActiveNav] = useState('dashboard');
   const [selectedActionLabel, setSelectedActionLabel] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<QueueFilter>('ALL');
@@ -86,9 +87,12 @@ export function PharmacyDashboardPage() {
   const fefoBatchAlerts = data?.fefoBatchAlerts ?? EMPTY_FEFO_ALERTS;
 
   const handleQuickAction = (actionId: string) => {
-    setActiveNav(QUICK_ACTION_TO_NAV[actionId] ?? 'dashboard');
     const matched = quickActions.find((item) => item.id === actionId);
     setSelectedActionLabel(matched?.label ?? null);
+    const path = QUICK_ACTION_TO_PATH[actionId];
+    if (path) {
+      navigate(path);
+    }
   };
 
   const filteredQueue = useMemo(() => {
@@ -106,12 +110,7 @@ export function PharmacyDashboardPage() {
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <PharmacySidebar
-        activeItem={activeNav}
-        pharmacistName={pharmacistDisplayName}
-        counterLabel={counterLabel}
-        onItemSelect={setActiveNav}
-      />
+      <PharmacySidebar pharmacistName={pharmacistDisplayName} counterLabel={counterLabel} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between border-b border-border bg-white px-6">

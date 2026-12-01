@@ -100,7 +100,6 @@ export function DiagnosticWorklistPage() {
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
 
-  const [activeNav, setActiveNav] = useState('orders');
   const [formFilters, setFormFilters] = useState<DiagnosticWorklistFilterFormValues>(
     DEFAULT_DIAGNOSTIC_WORKLIST_FILTERS,
   );
@@ -256,33 +255,13 @@ export function DiagnosticWorklistPage() {
     }
   };
 
-  const handleSidebarNav = (navId: string) => {
-    setActiveNav(navId);
-    if (navId === 'dashboard') {
-      navigate('/diagnostic');
-    } else if (navId === 'queue') {
-      navigate('/diagnostic/queue');
-    } else if (navId === 'execution') {
-      navigate('/diagnostic/execution');
-    } else if (navId === 'results') {
-      navigate('/diagnostic/results');
-    } else if (navId === 'return-schedules') {
-      navigate('/diagnostic/return-schedules');
-    }
-  };
-
   const totalPages = data?.totalPages ?? 1;
   const currentPage = data?.page ?? validatedFilters.page;
   const totalCount = data?.totalCount ?? items.length;
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DiagnosticSidebar
-        activeItem={activeNav}
-        onItemSelect={handleSidebarNav}
-        staffName={staffDisplayName}
-        departmentName={departmentName}
-      />
+      <DiagnosticSidebar staffName={staffDisplayName} departmentName={departmentName} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between gap-4 border-b border-border bg-white px-6">

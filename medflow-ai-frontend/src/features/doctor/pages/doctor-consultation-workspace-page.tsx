@@ -420,20 +420,7 @@ export function DoctorConsultationWorkspacePage({
     data?.clinicalContext.diagnosticOrders ?? catalogQuery.data?.existingOrders ?? [];
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DoctorSidebar
-        activeItem="consultation"
-        doctorName={doctorDisplayName}
-        roomLabel={roomLabel}
-        onItemSelect={(item) => {
-          if (item === 'dashboard') {
-            navigateWithGuard('/doctor');
-            return;
-          }
-          if (item === 'assigned-queue') {
-            navigateWithGuard('/doctor/assigned-queue');
-          }
-        }}
-      />
+      <DoctorSidebar doctorName={doctorDisplayName} roomLabel={roomLabel} />
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="h-16 bg-white border-b border-border px-6 flex items-center justify-between gap-4">

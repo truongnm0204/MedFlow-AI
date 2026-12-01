@@ -1,6 +1,6 @@
 import { CheckCircle2, CheckSquare, Filter, RefreshCw, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -44,7 +44,6 @@ const BATCH_TARGET_OPTIONS: Array<{ value: DiagnosticExecutionTargetStatus; labe
 
 export function DiagnosticExecutionPage() {
   const { orderIdOrCode } = useParams<{ orderIdOrCode?: string }>();
-  const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
 
@@ -263,30 +262,9 @@ export function DiagnosticExecutionPage() {
     }
   };
 
-  const handleSidebarNavigation = (navItem: string) => {
-    if (navItem === 'dashboard') {
-      navigate('/diagnostic');
-    } else if (navItem === 'orders') {
-      navigate('/diagnostic/orders');
-    } else if (navItem === 'queue') {
-      navigate('/diagnostic/queue');
-    } else if (navItem === 'execution') {
-      navigate('/diagnostic/execution');
-    } else if (navItem === 'results') {
-      navigate('/diagnostic/results');
-    } else if (navItem === 'return-schedules') {
-      navigate('/diagnostic/return-schedules');
-    }
-  };
-
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DiagnosticSidebar
-        activeItem="execution"
-        onItemSelect={handleSidebarNavigation}
-        staffName={staffDisplayName}
-        departmentName={departmentName}
-      />
+      <DiagnosticSidebar staffName={staffDisplayName} departmentName={departmentName} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
