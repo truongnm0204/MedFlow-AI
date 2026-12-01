@@ -18,4 +18,5 @@ public sealed record ReceptionAppointmentDetailDto(
     string RoomName,
     DateTime? ScheduledAt,
     string TimeRange,
-    string Status);
+    string Status,
+    bool RescheduleRequired);

@@ -959,6 +959,64 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CheckInScheduledPatientAsync_ClosedSlotWithRescheduleMarker_ThrowsConflictAndDoesNotCreateVisit()
+    {
+        var slot = await _db.ExaminationSlots.SingleAsync(s => s.Id == 10);
+        slot.Status = "CLOSED";
+        var appointment = await _db.Appointments.SingleAsync(a => a.Id == 102);
+        appointment.ReceptionNote =
+            "[RESCHEDULE_REQUIRED] Khung giờ SLT-010 đã đóng (Bác sĩ bận) — cần liên hệ bệnh nhân dời lịch.";
+        await _db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.CheckInScheduledPatientAsync(
+                actorUserId: 5,
+                appointmentIdOrCode: "APT-202610-0102",
+                request: new CheckInScheduledPatientRequest(IsIdentityVerified: true)));
+
+        Assert.StartsWith("[APPOINTMENT_REQUIRES_RESCHEDULE]", ex.Message);
+        Assert.Contains("dời sang ca khác", ex.Message, StringComparison.Ordinal);
+        Assert.False(await _db.Visits.AnyAsync(v => v.AppointmentId == 102));
+        Assert.False(await _db.QueueEntries.AnyAsync(q => q.AppointmentId == 102));
+        Assert.Equal(
+            "BOOKED",
+            (await _db.Appointments.AsNoTracking().SingleAsync(a => a.Id == 102)).Status);
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_ClosedSlotKeepExistingWithoutMarker_StillAllowsCheckIn()
+    {
+        var slot = await _db.ExaminationSlots.SingleAsync(s => s.Id == 10);
+        slot.Status = "CLOSED";
+        var appointment = await _db.Appointments.SingleAsync(a => a.Id == 102);
+        appointment.ReceptionNote = "Khung giờ SLT-010 đã đóng (Theo yêu cầu bác sĩ).";
+        await _db.SaveChangesAsync();
+
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: "APT-202610-0102",
+            request: new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+
+        Assert.True(result.VisitId > 0);
+        Assert.True(await _db.Visits.AnyAsync(v => v.AppointmentId == 102));
+        Assert.Equal(
+            "CHECKED_IN",
+            (await _db.Appointments.AsNoTracking().SingleAsync(a => a.Id == 102)).Status);
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_OpenSlotWithoutMarker_CreatesVisit()
+    {
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: "APT-202610-0102",
+            request: new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+
+        Assert.True(result.VisitId > 0);
+        Assert.True(await _db.Visits.AnyAsync(v => v.AppointmentId == 102));
+    }
+
+    [Fact]
     public async Task CheckInScheduledPatientAsync_TwoLayerAuthorization_EnforcesRolesPermissionsStatusAndHospitalScope()
     {
         var validRequest = new CheckInScheduledPatientRequest(IsIdentityVerified: true);
