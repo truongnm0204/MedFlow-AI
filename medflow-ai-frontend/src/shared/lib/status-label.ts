@@ -65,6 +65,39 @@ const RETURN_SCHEDULE_STATUS_LABELS: Record<string, string> = {
   CANCELLED: 'Đã hủy',
 };
 
+const BLOCKED_REASON_LABELS: Record<string, string> = {
+  UNPAID_DIAGNOSTIC_FEE: 'Chưa thanh toán phí CLS',
+  UNPAID_EXAMINATION_FEE: 'Chưa thanh toán phí khám',
+  UNPAID_AT_COUNTER: 'Chưa thanh toán tại quầy',
+  UNPAID_CHARGE: 'Chưa thanh toán phí dịch vụ',
+  RESCHEDULE_REQUIRED: 'Cần đổi lịch hẹn',
+  MEDICINE_PAYMENT_REQUIRED: 'Chưa thanh toán tiền thuốc',
+  REVIEW_REQUIRED: 'Chờ bác sĩ xem xét',
+  IDENTITY_CARD_REQUIRED: 'Cần xác thực căn cước',
+  CLINICAL_HANDOFF_REQUIRED: 'Cần bàn giao lâm sàng',
+  QUEUE_ENROLL_REQUIRED: 'Cần xếp lượt chờ',
+  RECOVERY_ATTESTATION_REQUIRED: 'Cần xác nhận khôi phục lượt',
+};
+
+const SELECTION_STATUS_LABELS: Record<string, string> = {
+  ACCEPTED: 'Đã đồng ý',
+  UNDECIDED: 'Chưa quyết định',
+  DECLINED: 'Đã từ chối',
+  REVIEW_REQUIRED: 'Chờ BS xem xét',
+  SKIPPED_AFTER_PAID: 'Bỏ qua sau thanh toán',
+};
+
+const RESULT_STATUS_LABELS: Record<string, string> = {
+  ...ORDER_STATUS_LABELS,
+  NONE: 'Chưa có kết quả',
+  PENDING: 'Chờ xử lý',
+  PENDING_ENTRY: 'Chờ nhập kết quả',
+  NOT_STARTED: 'Chưa bắt đầu',
+  SIGNED: 'Đã ký kết quả',
+};
+
+const STATUS_CODE_PATTERN = /^[A-Z0-9_]+$/;
+
 function labelFrom(map: Record<string, string>, value: string | null | undefined): string {
   if (!value) return 'Không xác định';
   const normalized = value.trim().toUpperCase().replace(/[- ]/g, '_');
@@ -93,4 +126,26 @@ export function queueTypeLabel(value: string | null | undefined): string {
 
 export function returnScheduleStatusLabel(value: string | null | undefined): string {
   return labelFrom(RETURN_SCHEDULE_STATUS_LABELS, value);
+}
+
+/**
+ * `blockedReason`/`holdReason` may be either a machine code (UNPAID_*_FEE, *_REQUIRED)
+ * or free-text entered by staff. Codes are mapped to Vietnamese labels; free text is
+ * returned verbatim so operator notes are never replaced with a generic label.
+ */
+export function blockedReasonLabel(value: string | null | undefined): string {
+  if (!value) return 'Không xác định';
+  const trimmed = value.trim();
+  if (!trimmed) return 'Không xác định';
+  const normalized = trimmed.toUpperCase();
+  if (!STATUS_CODE_PATTERN.test(normalized)) return trimmed;
+  return BLOCKED_REASON_LABELS[normalized] ?? 'Bị tạm chặn';
+}
+
+export function selectionStatusLabel(value: string | null | undefined): string {
+  return labelFrom(SELECTION_STATUS_LABELS, value);
+}
+
+export function resultStatusLabel(value: string | null | undefined): string {
+  return labelFrom(RESULT_STATUS_LABELS, value);
 }

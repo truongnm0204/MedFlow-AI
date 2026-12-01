@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from 'react';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { resultStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -1192,7 +1193,7 @@ export function DiagnosticResultEntryDetailPanel({
                     {entry.action}
                   </span>
                   <span className="text-sub">
-                    {entry.resultStatus}
+                    {resultStatusLabel(entry.resultStatus)}
                     {entry.versionNo != null ? ` • v${entry.versionNo}` : ''} •{' '}
                     {entry.actorStaffName ?? '—'} • {formatDateTime(entry.occurredAtUtc)}
                   </span>

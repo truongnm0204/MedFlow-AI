@@ -1,5 +1,6 @@
 import { Clock, ListOrdered } from 'lucide-react';
 
+import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
@@ -92,7 +93,7 @@ export function ConsultationQueueContextCard({ queue }: ConsultationQueueContext
 
         {(queue.blockedReason || queue.holdReason) && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
-            {queue.blockedReason ?? queue.holdReason}
+            {blockedReasonLabel(queue.blockedReason ?? queue.holdReason)}
           </div>
         )}
 

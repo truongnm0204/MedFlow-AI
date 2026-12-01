@@ -3,6 +3,7 @@ import axios from 'axios';
 import { AlertCircle, Clock, RotateCcw, Stethoscope, UserX, X } from 'lucide-react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -277,7 +278,7 @@ export function LateArrivalMissedTurnModal({
             {entry.blockedReason && (
               <div className="mt-1.5 flex items-center gap-1.5 font-mono text-[11px] text-rose-700">
                 <Clock aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                <span>Lý do qua lượt trước đó: {entry.blockedReason}</span>
+                <span>Lý do qua lượt trước đó: {blockedReasonLabel(entry.blockedReason)}</span>
               </div>
             )}
           </Alert>

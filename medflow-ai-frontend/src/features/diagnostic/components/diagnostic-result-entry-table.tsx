@@ -8,7 +8,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 
-import { orderStatusLabel, queueStatusLabel } from '@/shared/lib/status-label';
+import { orderStatusLabel, queueStatusLabel, resultStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type {
@@ -169,7 +169,7 @@ export function DiagnosticResultEntryTable({
             const resultStatusKey = (item.resultStatus?.toUpperCase() ||
               'NONE') as DiagnosticResultStatus;
             const resultStatusMeta = RESULT_STATUS_META[resultStatusKey] ?? {
-              label: item.resultStatus,
+              label: resultStatusLabel(item.resultStatus),
               tone: 'slate' as const,
             };
 

@@ -10,7 +10,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-import { queueStatusLabel } from '@/shared/lib/status-label';
+import { blockedReasonLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type { DiagnosticCategory, DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
@@ -218,7 +218,7 @@ export function DiagnosticQueueManageTable({
                   </div>
                   {entry.blockedReason && (
                     <div className="mt-1 text-[10px] font-medium text-rose-700 line-clamp-1">
-                      Lý do: {entry.blockedReason}
+                      Lý do: {blockedReasonLabel(entry.blockedReason)}
                     </div>
                   )}
                 </td>

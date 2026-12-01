@@ -1,5 +1,6 @@
 import { FileDown } from 'lucide-react';
 
+import { resultStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 
 import type { ConsultationDiagnosticResultItemDto } from '../types/review-diagnostic.types';
@@ -40,7 +41,8 @@ export function DiagnosticResultDetailPanel({ result }: DiagnosticResultDetailPa
         {!result.isResultReady ? (
           <div data-testid="diagnostic-result-not-ready">
             <Alert tone="warning">
-              Kết quả của dịch vụ này chưa sẵn sàng (trạng thái: {result.resultStatus}).
+              Kết quả của dịch vụ này chưa sẵn sàng (trạng thái:{' '}
+              {resultStatusLabel(result.resultStatus)}).
             </Alert>
           </div>
         ) : (
