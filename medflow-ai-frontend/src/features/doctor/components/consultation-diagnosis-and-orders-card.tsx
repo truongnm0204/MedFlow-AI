@@ -1,5 +1,6 @@
 import { FlaskConical, Pill, Stethoscope } from 'lucide-react';
 
+import { prescriptionStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
@@ -192,7 +193,10 @@ export function ConsultationDiagnosisAndOrdersCard({
                   </span>
                 </div>
                 <div className="text-[11px] text-sub">
-                  Trạng thái: <strong>{prescriptionSummary.latestPrescriptionStatus}</strong>
+                  Trạng thái:{' '}
+                  <strong>
+                    {prescriptionStatusLabel(prescriptionSummary.latestPrescriptionStatus)}
+                  </strong>
                 </div>
               </div>
             ) : (

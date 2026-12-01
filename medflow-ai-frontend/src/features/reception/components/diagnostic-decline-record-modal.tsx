@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useDiagnosticOrderAssignments } from '@/features/diagnostic/hooks/use-diagnostic-assignment';
 import type { DiagnosticOrderAssignmentItemDto } from '@/features/diagnostic/types/diagnostic-assignment.types';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
-import { selectionStatusLabel } from '@/shared/lib/status-label';
+import { orderStatusLabel, selectionStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -130,11 +130,9 @@ export function DiagnosticDeclineRecordModal({
                 )}
               </div>
               <div className="text-[11px] text-emerald-900">
-                Trạng thái chỉ định: {lastResult.orderStatus} • Lựa chọn:{' '}
+                Trạng thái chỉ định: {orderStatusLabel(lastResult.orderStatus)} • Lựa chọn:{' '}
                 {selectionStatusLabel(lastResult.selectionStatus)}
-                {lastResult.wasAlreadyPaid
-                  ? ` • Đã thanh toán trước đó (trạng thái phí: ${lastResult.chargeStatus ?? '--'})`
-                  : ''}
+                {lastResult.wasAlreadyPaid ? ' • Đã thanh toán trước đó' : ''}
               </div>
             </div>
           </Alert>

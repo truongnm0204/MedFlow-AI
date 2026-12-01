@@ -1447,8 +1447,8 @@ export function enterMockDiagnosticResult(
   return {
     actionOutcome: isFinalized ? 'RESULT_FINALIZED' : 'RESULT_SAVED',
     message: isFinalized
-      ? `Kết quả phiếu '${target.orderCode}' đã được duyệt & trả (${resultStatus}).`
-      : `Đã lưu kết quả phiên bản v${versionNo} (${resultStatus}) cho phiếu '${target.orderCode}'.`,
+      ? `Kết quả phiếu '${target.orderCode}' đã được duyệt & trả.`
+      : `Đã lưu kết quả phiên bản v${versionNo} cho phiếu '${target.orderCode}'.`,
     orderId: target.orderId,
     orderCode: target.orderCode,
     resultId,
