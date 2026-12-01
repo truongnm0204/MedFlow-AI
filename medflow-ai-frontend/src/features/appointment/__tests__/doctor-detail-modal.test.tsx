@@ -10,6 +10,12 @@ import { DoctorDetailModal } from '../components/doctor-detail-modal';
 import { getDoctorDetailById } from '../data/doctor-detail-mock';
 import { useBookingStore } from '../store/booking.store';
 
+const { mockGetNow } = vi.hoisted(() => ({ mockGetNow: vi.fn() }));
+
+vi.mock('@/shared/lib/server-clock', () => ({
+  getNow: () => mockGetNow(),
+}));
+
 function renderDoctorDetailModal({
   doctorId = 'doc-01',
   isOpen = true,
@@ -39,6 +45,8 @@ function renderDoctorDetailModal({
 describe('DoctorDetailModal (SCR-APT-01-DETAIL)', () => {
   beforeEach(() => {
     useBookingStore.getState().reset();
+    // 2026-12-07 là Thứ Hai -> cả Thứ Hai/Thứ Tư/Thứ Năm trong mock đều chưa qua.
+    mockGetNow.mockReturnValue(new Date('2026-12-07T09:00:00'));
     vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
       const id = decodeURIComponent(String(url).replace('/doctors/', ''));
       const found = getDoctorDetailById(id);
