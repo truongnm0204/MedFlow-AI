@@ -20,10 +20,10 @@ const appointment: AppointmentActionContext = {
   serviceName: 'Khám Nội tổng quát',
 };
 
-function makeAxiosError(status: number, detail: string): AxiosError {
+function makeAxiosError(status: number, detail: string, code?: string): AxiosError {
   const config = { headers: {} } as InternalAxiosRequestConfig;
   const response: AxiosResponse = {
-    data: { detail },
+    data: { detail, ...(code ? { code } : {}) },
     status,
     statusText: String(status),
     headers: {},
@@ -96,9 +96,9 @@ describe('CancelConfirmModal', () => {
     expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeDisabled();
   });
 
-  it('BE 400 lý do không hợp lệ → hiện message BE', async () => {
+  it('BE 400 code CANCEL_REASON_TOO_LONG → hiện message theo code', async () => {
     vi.spyOn(apiClient, 'post').mockRejectedValue(
-      makeAxiosError(400, 'Lý do huỷ tối đa 500 ký tự.'),
+      makeAxiosError(400, 'Reason too long.', 'CANCEL_REASON_TOO_LONG'),
     );
     renderModal();
 
@@ -107,6 +107,21 @@ describe('CancelConfirmModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận huỷ lịch hẹn/i }));
 
     expect(await screen.findByText('Lý do huỷ tối đa 500 ký tự.')).toBeInTheDocument();
+  });
+
+  it('BE 409 code CANCEL_QUEUE_ACTIVE → hiện message theo code', async () => {
+    vi.spyOn(apiClient, 'post').mockRejectedValue(
+      makeAxiosError(409, 'Queue active.', 'CANCEL_QUEUE_ACTIVE'),
+    );
+    renderModal();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bệnh nhân không thể đến khám' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận huỷ lịch hẹn/i }));
+
+    expect(
+      await screen.findByText('Bệnh nhân đang chờ hoặc hàng đợi đang hoạt động, không thể huỷ.'),
+    ).toBeInTheDocument();
   });
 
   it('xác nhận bước 2 gọi đúng endpoint cancel với lý do', async () => {

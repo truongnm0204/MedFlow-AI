@@ -283,7 +283,7 @@ describe('ScanResultModal', () => {
         appointmentCode: 'APT-2026-0077',
         newAppointmentId: 91,
         newAppointmentCode: 'APT-2026-0091',
-        targetSlotId: 5,
+        newSlotId: 5,
         doctorId: 9,
         doctorName: 'BS. Lê Văn Mới',
         roomCode: 'P208',

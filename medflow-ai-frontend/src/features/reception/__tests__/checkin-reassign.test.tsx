@@ -98,7 +98,7 @@ describe('CheckInModal — xử lý 409 cần đổi ca/huỷ', () => {
         appointmentCode: 'APT-2026-0077',
         newAppointmentId: 88,
         newAppointmentCode: 'APT-2026-0088',
-        targetSlotId: 12,
+        newSlotId: 12,
         doctorId: 5,
         doctorName: 'BS. CKII Nguyễn Văn A',
         roomCode: 'P201',

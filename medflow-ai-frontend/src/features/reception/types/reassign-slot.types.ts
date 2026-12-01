@@ -26,8 +26,8 @@ export interface AlternativeSlot {
   startTimeLabel: string;
   /** "10:00 - 10:30" (field `timeRange` của BE, fallback từ `startsAt`). */
   timeRange: string;
-  /** BE trả enum MORNING/AFTERNOON; giữ string để không vỡ nếu BE thêm ca mới. */
-  shift: SlotShift | string | null;
+  /** BE trả enum MORNING/AFTERNOON; giá trị lạ bị chuẩn hoá null. */
+  shift: SlotShift | null;
   /** BE dùng `remainingSlots` (nullable); vẫn chấp nhận `remainingCapacity` cũ. */
   remainingSlots: number | null;
 }
@@ -49,18 +49,20 @@ export interface AppointmentActionContext {
 
 /**
  * Response 200 reassign-slot (FINAL):
- * `{ appointmentId, appointmentCode, newAppointmentId, newAppointmentCode, targetSlotId,
- *    doctorId, doctorName, roomCode, roomName, startsAt, timeRange, status }`.
- * Booking mới có `newAppointmentId/newAppointmentCode`; nếu BE chỉ trả một cặp thì dùng cặp đó.
+ * `{ appointmentId, appointmentCode, newAppointmentId, newAppointmentCode, newSlotId,
+ *    doctorId, doctorName, roomCode, roomName, startsAt, timeRange, status:'BOOKED' }`.
+ * `appointmentId/appointmentCode` là lịch CŨ; booking mới là
+ * `newAppointmentId/newAppointmentCode`. Slot mới là `newSlotId`.
  */
 export interface ReassignSlotResult {
   appointmentId?: number | string;
   appointmentCode?: string;
   newAppointmentId?: number | string;
   newAppointmentCode?: string;
-  /** Slot mới (FINAL); `newSlotId` chỉ giữ fallback nếu BE cũ trả. */
-  targetSlotId?: number | string;
+  /** Slot mới (FINAL). */
   newSlotId?: number | string;
+  /** Fallback nếu BE cũ trả nhầm key request. */
+  targetSlotId?: number | string;
   doctorId?: number | string;
   doctorName?: string;
   roomCode?: string;

@@ -56,6 +56,11 @@ function formatRoomLabel(slot: AlternativeSlot): string {
   return name ?? code ?? 'Chưa xếp phòng';
 }
 
+const SHIFT_LABELS: Readonly<Record<NonNullable<AlternativeSlot['shift']>, string>> = {
+  MORNING: 'Ca sáng',
+  AFTERNOON: 'Ca chiều',
+};
+
 interface ReassignSlotModalProps {
   open: boolean;
   onClose: () => void;
@@ -131,7 +136,7 @@ export function ReassignSlotModal({
         <span className="min-w-0 flex-1 space-y-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-semibold text-ink">{slot.doctorName}</span>
-            {slot.shift ? <Badge tone="slate">{slot.shift}</Badge> : null}
+            {slot.shift ? <Badge tone="slate">{SHIFT_LABELS[slot.shift]}</Badge> : null}
           </span>
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
             <span className="inline-flex items-center gap-1 font-mono font-semibold text-ink">
@@ -145,7 +150,7 @@ export function ReassignSlotModal({
               {soldOut
                 ? 'Hết chỗ'
                 : slot.remainingSlots === null
-                  ? 'Còn chỗ'
+                  ? 'Không giới hạn'
                   : `Còn ${slot.remainingSlots} chỗ`}
             </span>
           </span>
