@@ -26,6 +26,7 @@ import {
 } from '../schemas/consultation-workspace.schema';
 import type {
   ConsultationClinicalContextDto,
+  ConsultationVitalSignsDto,
   RecordClinicalExaminationRequest,
 } from '../types/consultation-workspace.types';
 
@@ -71,6 +72,35 @@ function toInputString(val: number | null | undefined): string {
   return val !== null && val !== undefined ? String(val) : '';
 }
 
+const EMPTY_VITAL_SIGNS: ConsultationVitalSignsDto = {
+  bpSystolicMmhg: null,
+  bpDiastolicMmhg: null,
+  bloodPressureLabel: null,
+  pulseBpm: null,
+  temperatureC: null,
+  spo2Percent: null,
+  heightCm: null,
+  weightKg: null,
+  bmi: null,
+};
+
+/**
+ * Sinh hiệu trong workspace chỉ lấy từ `MedicalRecordRevision.VitalSigns`, và mọi revision đều do
+ * bác sĩ ghi ở luồng clinical-examination. Chưa có revision (medicalRecordId/currentRevisionNo
+ * rỗng) nghĩa là chưa có dữ liệu bác sĩ, nên màn khám phải để trống thay vì nạp `vitalSigns` —
+ * tránh phụ thuộc vào bất kỳ nguồn sinh hiệu ngoài luồng bác sĩ (ví dụ quầy tiếp đón).
+ */
+function resolveRecordedVitalSigns(ctx: ConsultationClinicalContextDto): ConsultationVitalSignsDto {
+  const hasDoctorRecordedRevision =
+    ctx.medicalRecordId !== null &&
+    ctx.medicalRecordId !== undefined &&
+    ctx.currentRevisionNo !== null &&
+    ctx.currentRevisionNo !== undefined &&
+    ctx.currentRevisionNo >= 1;
+
+  return hasDoctorRecordedRevision ? ctx.vitalSigns : EMPTY_VITAL_SIGNS;
+}
+
 interface ClinicalFormSnapshot {
   bpSystolic: string;
   bpDiastolic: string;
@@ -89,7 +119,7 @@ interface ClinicalFormSnapshot {
 }
 
 function buildSnapshotFromContext(ctx: ConsultationClinicalContextDto): ClinicalFormSnapshot {
-  const { vitalSigns } = ctx;
+  const vitalSigns = resolveRecordedVitalSigns(ctx);
   return {
     bpSystolic: toInputString(vitalSigns.bpSystolicMmhg),
     bpDiastolic: toInputString(vitalSigns.bpDiastolicMmhg),
@@ -141,7 +171,7 @@ export function ConsultationVitalsAndClinicalCard({
   onClearSubmitError,
   onDirtyChange,
 }: ConsultationVitalsAndClinicalCardProps) {
-  const { vitalSigns } = clinicalContext;
+  const vitalSigns = resolveRecordedVitalSigns(clinicalContext);
   const isEditable = canEditClinical && hasWritePermission;
 
   const [internalFormOpen, setInternalFormOpen] = useState(false);
@@ -434,7 +464,7 @@ export function ConsultationVitalsAndClinicalCard({
         <div>
           <div className="text-xs font-bold text-navy mb-2.5 flex items-center gap-1.5">
             <Activity className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span>Chỉ số sinh hiệu đầu vào</span>
+            <span>Sinh hiệu đã ghi nhận trong bệnh án (bác sĩ nhập)</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <div className="rounded-xl bg-canvas border border-border p-2.5">
@@ -585,7 +615,7 @@ export function ConsultationVitalsAndClinicalCard({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-navy">
-                  1. Chỉ số sinh hiệu (Vital Signs)
+                  1. Chỉ số sinh hiệu do bác sĩ nhập (Vital Signs)
                 </span>
                 <div className="flex flex-wrap items-center gap-2 text-[11px]">
                   <span className="rounded-lg border border-border bg-white px-2.5 py-1 text-sub">
@@ -602,6 +632,12 @@ export function ConsultationVitalsAndClinicalCard({
                   </span>
                 </div>
               </div>
+
+              <p className="text-[11px] text-sub">
+                Bác sĩ là người nhập sinh hiệu duy nhất cho lượt khám này. Sinh hiệu do quầy tiếp
+                đón ghi nhận không được nạp vào biểu mẫu; khi chưa có bản ghi của bác sĩ, các ô để
+                trống để bác sĩ nhập mới.
+              </p>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
                 <div className="space-y-1">
