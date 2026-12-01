@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ReceptionAppointmentDetail } from '@/features/reception/types/checkin.types';
@@ -76,7 +77,7 @@ function buildAppointmentResult(overrides?: Partial<ScanResolveResponse>): ScanR
       statusLabel: 'Đã xác nhận',
       appointmentId: 77,
       appointmentCode: 'APT-2026-0077',
-      scheduledAt: hoursFromNow(2),
+      scheduledAt: '2026-12-05T14:30:00',
       scheduledTimeRange: '09:00 - 09:30',
       serviceName: 'Khám Nội tổng quát',
       roomName: 'Phòng 205',
@@ -168,16 +169,21 @@ function buildCheckInResponse() {
   };
 }
 
-function makeAxiosError(status: number, detail: string): AxiosError {
+function makeAxiosError(status: number, detail: string, code?: string): AxiosError {
   const config = { headers: {} } as InternalAxiosRequestConfig;
   const response: AxiosResponse = {
-    data: { detail },
+    data: code ? { detail, code } : { detail },
     status,
     statusText: String(status),
     headers: {},
     config,
   };
   return new AxiosError(detail, `ERR_BAD_REQUEST_${status}`, config, {}, response);
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
 }
 
 function renderModal(
@@ -189,10 +195,30 @@ function renderModal(
   });
   const ui = (isOpen: boolean) => (
     <QueryClientProvider client={queryClient}>
-      <ScanResultModal open={isOpen} result={result} onClose={() => {}} />
+      <MemoryRouter initialEntries={['/reception']}>
+        <LocationProbe />
+        <Routes>
+          <Route
+            path="*"
+            element={<ScanResultModal open={isOpen} result={result} onClose={() => {}} />}
+          />
+        </Routes>
+      </MemoryRouter>
     </QueryClientProvider>
   );
   return { queryClient, ui, ...render(ui(open)) };
+}
+
+function noShowAppointmentResult(): ScanResolveResponse {
+  const base = buildAppointmentResult();
+  return {
+    ...base,
+    target: {
+      ...base.target!,
+      status: 'NO_SHOW',
+      statusLabel: 'Không đến',
+    },
+  };
 }
 
 describe('ScanResultModal', () => {
@@ -253,6 +279,9 @@ describe('ScanResultModal', () => {
     expect(screen.getAllByText('Khám Nội tổng quát').length).toBeGreaterThan(0);
     expect(screen.getByText('Phòng 205')).toBeInTheDocument();
     expect(screen.getByText('Bệnh nhân đến sớm hơn lịch hẹn')).toBeInTheDocument();
+    // Ngày + giờ hẹn cùng hiển thị, không chỉ giờ.
+    expect(screen.getAllByText(/05\/12\/2026/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/14:30/).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Đổi bác sĩ \/ ca khác/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Huỷ lịch hẹn/i })).toBeInTheDocument();
@@ -311,6 +340,63 @@ describe('ScanResultModal', () => {
     expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
   });
 
+  it('APPOINTMENT NO_SHOW: cảnh báo vắng mặt + nút walk-in/đặt lịch, không còn check-in', () => {
+    renderModal(noShowAppointmentResult());
+
+    expect(screen.getByText('Lịch hẹn đã được ghi nhận vắng mặt')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tạo lượt walk-in/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đặt lịch mới/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Đổi bác sĩ \/ ca khác/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Huỷ lịch hẹn/i })).not.toBeInTheDocument();
+  });
+
+  it('APPOINTMENT NO_SHOW: "Tạo lượt walk-in" điều hướng kèm patientCode', () => {
+    renderModal(noShowAppointmentResult());
+
+    fireEvent.click(screen.getByRole('button', { name: /Tạo lượt walk-in/i }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/reception/walk-in?patientCode=BN-000091',
+    );
+  });
+
+  it('APPOINTMENT NO_SHOW: "Đặt lịch mới" điều hướng sang luồng đặt lịch', () => {
+    renderModal(noShowAppointmentResult());
+
+    fireEvent.click(screen.getByRole('button', { name: /Đặt lịch mới/i }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/booking$/);
+  });
+
+  it('APPOINTMENT: check-in 409 APPOINTMENT_NO_SHOW → đóng form, hiện thông báo + lối tắt', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildAppointmentDetail() });
+    vi.spyOn(apiClient, 'post').mockRejectedValue(
+      makeAxiosError(
+        409,
+        '[APPOINTMENT_NO_SHOW] Lịch hẹn đã được ghi nhận vắng mặt. Vui lòng tạo lượt khám vãng lai hoặc đặt lịch mới.',
+        'APPOINTMENT_NO_SHOW',
+      ),
+    );
+
+    renderModal(buildAppointmentResult());
+    fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
+
+    fireEvent.change(await screen.findByLabelText(/Lý do đến khám hôm nay/i), {
+      target: { value: 'Tái khám cao huyết áp định kỳ' },
+    });
+    fireEvent.click(screen.getByLabelText(/Đã đối chiếu thông tin CCCD/i));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
+
+    expect(await screen.findByText('Lịch hẹn đã được ghi nhận vắng mặt')).toBeInTheDocument();
+    expect(screen.queryByText('Xác Nhận Check-in Lịch Hẹn Khám')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tạo lượt walk-in/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đặt lịch mới/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
+  });
+
   it('APPOINTMENT PROCESSED: không còn nút check-in', () => {
     renderModal(
       buildAppointmentResult({
@@ -341,6 +427,9 @@ describe('ScanResultModal', () => {
     expect(screen.getAllByText('APT-2026-0077').length).toBeGreaterThan(0);
     expect(screen.getByText('079******123')).toBeInTheDocument();
     expect(screen.getByText(/Nam \(40 tuổi\)/)).toBeInTheDocument();
+    // Form check-in hiện cả ngày + giờ hẹn lấy từ scheduledAt của lịch hẹn.
+    expect(screen.getByText(/Giờ hẹn/)).toBeInTheDocument();
+    expect(screen.getByText(/01\/12\/2026/)).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }),
     ).toBeInTheDocument();
@@ -391,6 +480,12 @@ describe('ScanResultModal', () => {
         }),
       );
     });
+
+    const body = postSpy.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(body).not.toHaveProperty('bloodPressure');
+    expect(body).not.toHaveProperty('heartRate');
+    expect(body).not.toHaveProperty('temperature');
+    expect(body).not.toHaveProperty('isInsuranceVerified');
 
     // Form đóng sau khi thành công; hộp kết quả hiện lại với thông báo STT.
     expect(screen.queryByText('Xác Nhận Check-in Lịch Hẹn Khám')).not.toBeInTheDocument();

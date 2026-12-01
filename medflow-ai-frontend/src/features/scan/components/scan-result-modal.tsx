@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { CalendarClock, CheckCircle2, ShieldCheck, Stethoscope, UserCheck } from 'lucide-react';
+import {
+  CalendarClock,
+  CalendarPlus,
+  CheckCircle2,
+  ShieldCheck,
+  Stethoscope,
+  UserCheck,
+  UserPlus,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
 import { fetchReceptionAppointmentDetailApi } from '@/features/reception/api/reception.api';
 import { CancelConfirmModal } from '@/features/reception/components/cancel-confirm-modal';
@@ -12,6 +21,7 @@ import type {
   AppointmentActionContext,
   ReassignSlotResult,
 } from '@/features/reception/types/reassign-slot.types';
+import { isAppointmentNoShowError } from '@/features/reception/utils/appointment-change';
 import { useArriveReturnSchedule } from '@/features/return-schedule/hooks/use-return-schedules';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { getNowMs } from '@/shared/lib/server-clock';
@@ -85,6 +95,7 @@ interface ScanResultModalContentProps {
 }
 
 function ScanResultModalContent({ open, result, onClose }: ScanResultModalContentProps) {
+  const navigate = useNavigate();
   const arriveMutation = useArriveReturnSchedule();
   const checkInMutation = useCheckInMutation();
   const [arrived, setArrived] = useState(false);
@@ -98,6 +109,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
   const [checkedIn, setCheckedIn] = useState(false);
   const [slotChanged, setSlotChanged] = useState(false);
   const [cancelled, setCancelled] = useState(false);
+  const [noShowDetected, setNoShowDetected] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [now] = useState(() => getNowMs());
@@ -108,6 +120,10 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
   const isAppointment = result.type === 'APPOINTMENT';
   const isVisit = result.type === 'VISIT';
   const isDiagnosticOrder = result.type === 'DIAGNOSTIC_ORDER';
+  // Lịch hẹn đã bị ghi nhận vắng mặt: target.status NO_SHOW hoặc check-in trả 409
+  // APPOINTMENT_NO_SHOW. Cả hai đều không check-in được, chỉ còn walk-in / đặt lịch mới.
+  const isAppointmentNoShow =
+    isAppointment && (noShowDetected || target?.status?.trim().toUpperCase() === 'NO_SHOW');
 
   const canArrive =
     isReturnSchedule &&
@@ -123,6 +139,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
     !checkedIn &&
     !slotChanged &&
     !cancelled &&
+    !isAppointmentNoShow &&
     Boolean(target);
 
   const appointmentActionContext: AppointmentActionContext | null =
@@ -205,6 +222,18 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
     setCancelled(true);
     setActionError(null);
     setSuccessMessage('Đã huỷ lịch hẹn tại quầy.');
+  };
+
+  const handleGoWalkIn = () => {
+    const patientCode = target?.patientCode?.trim();
+    const query = patientCode ? `?patientCode=${encodeURIComponent(patientCode)}` : '';
+    onClose();
+    navigate(`/reception/walk-in${query}`);
+  };
+
+  const handleGoBooking = () => {
+    onClose();
+    navigate('/booking');
   };
 
   return (
@@ -372,6 +401,28 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                 </Alert>
               </div>
 
+              {isAppointmentNoShow && (
+                <div className="mt-3" role="status">
+                  <Alert tone="warning">
+                    <p className="font-semibold">Lịch hẹn đã được ghi nhận vắng mặt</p>
+                    <p className="mt-1">
+                      Không thể check-in lịch hẹn này. Tạo lượt khám walk-in nếu bệnh nhân có mặt,
+                      hoặc đặt lịch mới cho bệnh nhân.
+                    </p>
+                  </Alert>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button type="button" size="sm" onClick={handleGoWalkIn}>
+                      <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Tạo lượt walk-in
+                    </Button>
+                    <Button type="button" variant="secondary" size="sm" onClick={handleGoBooking}>
+                      <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Đặt lịch mới
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {(beforeExpected || beforeScheduled) && (
                 <div className="mt-3">
                   <Alert tone="warning">
@@ -393,7 +444,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                 </div>
               )}
 
-              {beforeAppointment && (
+              {beforeAppointment && !isAppointmentNoShow && (
                 <div className="mt-3">
                   <Alert tone="warning">
                     <p className="font-semibold">Bệnh nhân đến sớm hơn lịch hẹn</p>
@@ -500,14 +551,24 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
           isOpen
           onClose={() => setCheckInAppointment(null)}
           appointment={checkInAppointment}
-          onSubmit={(form) =>
-            checkInMutation.mutateAsync({
-              appointmentIdOrCode: String(
-                checkInAppointment.appointmentId ?? checkInAppointment.id,
-              ),
-              form,
-            })
-          }
+          onSubmit={async (form) => {
+            try {
+              return await checkInMutation.mutateAsync({
+                appointmentIdOrCode: String(
+                  checkInAppointment.appointmentId ?? checkInAppointment.id,
+                ),
+                form,
+              });
+            } catch (error) {
+              // 409 APPOINTMENT_NO_SHOW: đóng form check-in, hộp kết quả chuyển sang
+              // thông báo vắng mặt + lối tắt walk-in / đặt lịch mới.
+              if (isAppointmentNoShowError(error)) {
+                setNoShowDetected(true);
+                setCheckInAppointment(null);
+              }
+              throw error;
+            }
+          }}
           onSuccess={(checkInResult) => {
             setCheckedIn(true);
             // Đóng form ngay khi thành công để hộp kết quả hiện thông báo + STT, không bị che.

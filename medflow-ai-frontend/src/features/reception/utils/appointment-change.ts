@@ -28,6 +28,11 @@ const REASSIGNABLE_CONFLICT_PATTERNS = [
 const REASSIGNABLE_CONFLICT_CODES =
   /DOCTOR_INACTIVE|SLOT_UNAVAILABLE|SHIFT_CLOSED|RESCHEDULE_REQUIRED|APPOINTMENT_REQUIRES_RESCHEDULE/i;
 
+export function isAppointmentNoShowError(error: unknown): boolean {
+  if (!(error instanceof AxiosError) || error.response?.status !== 409) return false;
+  return getApiErrorCode(error)?.toUpperCase() === 'APPOINTMENT_NO_SHOW';
+}
+
 /**
  * `code` trong ProblemDetails là nguồn chính (JSON camelCase). Chỉ fallback regex
  * detail rất nhẹ khi BE không trả `code` (một số proxy/legacy 409).
