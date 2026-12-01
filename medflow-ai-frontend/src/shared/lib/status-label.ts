@@ -96,6 +96,51 @@ const RESULT_STATUS_LABELS: Record<string, string> = {
   SIGNED: 'Đã ký kết quả',
 };
 
+const PRESCRIPTION_STATUS_LABELS: Record<string, string> = {
+  DRAFT: 'Đơn nháp',
+  PENDING: 'Chờ phát hành',
+  ISSUED: 'Đã phát hành',
+  SIGNED: 'Đã ký',
+  CONFIRMED: 'Đã xác nhận',
+  PREPARING: 'Đang chuẩn bị thuốc',
+  READY: 'Sẵn sàng cấp phát',
+  DISPENSED: 'Đã cấp phát',
+  PARTIALLY_DISPENSED: 'Cấp phát một phần',
+  PENDING_DISPENSE: 'Chờ cấp phát',
+  COMPLETED: 'Hoàn tất',
+  FINALIZED: 'Hoàn tất',
+  CANCELLED: 'Đã hủy',
+};
+
+const ACTION_OUTCOME_LABELS: Record<string, string> = {
+  OPENED: 'Đã mở hồ sơ',
+  VIEWED: 'Đã xem hồ sơ',
+  ALREADY_IN_PROGRESS: 'Đang khám',
+  CREATED: 'Đã tạo',
+  UPDATED: 'Đã cập nhật',
+  CALLED: 'Đã gọi vào phòng',
+  STATUS_UPDATED: 'Đã cập nhật trạng thái',
+  BATCH_STATUS_UPDATED: 'Đã cập nhật trạng thái hàng loạt',
+  CONFIRMED: 'Đã xác nhận',
+  BATCH_CONFIRMED: 'Đã xác nhận hàng loạt',
+  PATIENT_RECEIVED: 'Đã tiếp nhận bệnh nhân',
+  BATCH_PATIENTS_RECEIVED: 'Đã tiếp nhận bệnh nhân hàng loạt',
+  MISSED_TURN: 'Đã bỏ lượt',
+  RESTORED_TURN: 'Đã khôi phục lượt',
+  CANCELLED: 'Đã hủy',
+  CLINICAL_EXAMINATION_RECORDED: 'Đã lưu khám lâm sàng',
+  DIAGNOSIS_RECORDED: 'Đã lưu chẩn đoán',
+  DIAGNOSTIC_ORDER_CREATED: 'Đã tạo chỉ định CLS',
+  DIAGNOSTIC_RESULTS_REVIEWED: 'Đã duyệt kết quả CLS',
+  VISIT_COMPLETED: 'Đã hoàn tất lượt khám',
+  PRESCRIPTION_CREATED: 'Đã tạo đơn thuốc',
+  PRESCRIPTION_UPDATED: 'Đã cập nhật đơn thuốc',
+  DIAGNOSTIC_RESULT_ENTERED: 'Đã lưu kết quả',
+  RESULT_SAVED: 'Đã lưu kết quả',
+  RESULT_FINALIZED: 'Đã duyệt kết quả',
+  DIAGNOSTIC_RESULT_AMENDED: 'Đã điều chỉnh kết quả',
+};
+
 const STATUS_CODE_PATTERN = /^[A-Z0-9_]+$/;
 
 function labelFrom(map: Record<string, string>, value: string | null | undefined): string {
@@ -148,4 +193,27 @@ export function selectionStatusLabel(value: string | null | undefined): string {
 
 export function resultStatusLabel(value: string | null | undefined): string {
   return labelFrom(RESULT_STATUS_LABELS, value);
+}
+
+export function prescriptionStatusLabel(value: string | null | undefined): string {
+  return labelFrom(PRESCRIPTION_STATUS_LABELS, value);
+}
+
+/**
+ * `actionOutcome` is a machine code returned by mutation endpoints. Queue status transitions
+ * arrive as `STATUS_<TARGET>` (e.g. `STATUS_READY`); those are rendered as the translated target
+ * status. Unmapped codes fall back to a generic Vietnamese sentence, never the raw code.
+ */
+export function actionOutcomeLabel(value: string | null | undefined): string {
+  if (!value) return 'Đã xử lý';
+  const normalized = value.trim().toUpperCase().replace(/[- ]/g, '_');
+  const direct = ACTION_OUTCOME_LABELS[normalized];
+  if (direct) return direct;
+  if (normalized.startsWith('STATUS_')) {
+    const target = normalized.slice('STATUS_'.length);
+    const targetLabel =
+      QUEUE_STATUS_LABELS[target] ?? VISIT_STATUS_LABELS[target] ?? RESULT_STATUS_LABELS[target];
+    if (targetLabel) return `Đã chuyển sang: ${targetLabel}`;
+  }
+  return 'Đã xử lý';
 }

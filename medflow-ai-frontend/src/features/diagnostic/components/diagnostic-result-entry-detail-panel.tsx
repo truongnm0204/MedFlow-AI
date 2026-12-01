@@ -547,7 +547,7 @@ function DiagnosticResultEntryForm({
           onClick={() => void handleSubmit(false)}
         >
           <FileSignature className="h-4 w-4" aria-hidden="true" />
-          <span>Lưu kết quả ({draftStatus})</span>
+          <span>Lưu kết quả</span>
         </Button>
         <Button
           type="button"

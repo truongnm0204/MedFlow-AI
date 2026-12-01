@@ -300,7 +300,7 @@ export function ReceptionVisitResumeModal({
 
   const presenceMeta = ctx
     ? (PRESENCE_BADGE[ctx.presenceState?.toUpperCase()] ?? {
-        label: ctx.presenceState,
+        label: 'Không xác định',
         tone: 'slate' as const,
       })
     : null;
@@ -542,7 +542,10 @@ export function ReceptionVisitResumeModal({
                   <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>
                     Đã ghi nhận tạm hoãn / rời viện cho lượt khám {deferMutation.data.visitCode} (
-                    trạng thái hiện diện: {deferMutation.data.presenceState}).
+                    trạng thái hiện diện:{' '}
+                    {PRESENCE_BADGE[deferMutation.data.presenceState?.toUpperCase()]?.label ??
+                      'Không xác định'}
+                    ).
                   </span>
                 </div>
               </Alert>

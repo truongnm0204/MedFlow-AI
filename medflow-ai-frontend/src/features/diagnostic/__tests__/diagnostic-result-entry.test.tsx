@@ -224,7 +224,7 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
 
     const successBanner = await screen.findByTestId('result-entry-success');
     expect(successBanner).toHaveTextContent('DIA-202610-0048');
-    expect(successBanner).toHaveTextContent('DRAFT');
+    expect(successBanner).toHaveTextContent('Bản nháp');
 
     // 3. On requiresResultVerification=true order (DIA-202610-0044), saving PENDING_VERIFY by current staff blocks self-verification
     fireEvent.click(await screen.findByTestId('result-entry-order-row-DIA-202610-0044'));
@@ -264,8 +264,8 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
     const successBanner = await screen.findByTestId('result-entry-success');
     expect(successBanner).toHaveTextContent('DIA-202610-0044');
     expect(successBanner).toHaveTextContent('v1');
-    expect(successBanner).toHaveTextContent('DRAFT');
-    expect(successBanner).toHaveTextContent('RESULT_SAVED');
+    expect(successBanner).toHaveTextContent('Bản nháp');
+    expect(successBanner).toHaveTextContent('Đã lưu kết quả');
 
     // Version history appears in detail panel after invalidate + refetch
     expect(await screen.findByTestId('result-version-history')).toBeInTheDocument();
@@ -287,8 +287,8 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
 
     const successBanner = await screen.findByTestId('result-entry-success');
     expect(successBanner).toHaveTextContent('DIA-202610-0046');
-    expect(successBanner).toHaveTextContent('RESULT_FINALIZED');
-    expect(successBanner).toHaveTextContent('VERIFIED');
+    expect(successBanner).toHaveTextContent('Đã duyệt kết quả');
+    expect(successBanner).toHaveTextContent('Đã thẩm định');
 
     // After invalidation + refetch the order becomes finalized → lock banner + disabled buttons
     expect(await screen.findByTestId('result-finalized-lock-banner')).toBeInTheDocument();
@@ -375,7 +375,7 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
     });
 
     const successBanner = await screen.findByTestId('result-entry-success');
-    expect(successBanner).toHaveTextContent('RESULT_SAVED');
+    expect(successBanner).toHaveTextContent('Đã lưu kết quả');
     expect(successBanner).toHaveTextContent('v1');
   });
 
@@ -411,7 +411,7 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sửa kết quả đã khóa/i }));
 
     const successBanner = await screen.findByTestId('result-entry-success');
-    expect(successBanner).toHaveTextContent('DIAGNOSTIC_RESULT_AMENDED');
+    expect(successBanner).toHaveTextContent('Đã điều chỉnh kết quả');
     expect(successBanner).toHaveTextContent('v2');
     expect(successBanner).toHaveTextContent('v7');
 
