@@ -286,7 +286,7 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
 
         if (!string.Equals(preTargetRoom.RoomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ValidationException("Phòng đích phải là buồng khám lâm sàng (EXAMINATION).");
+            throw new ValidationException("Phòng đích phải là buồng khám lâm sàng.");
         }
 
         if (preContext.RequiredDepartmentId.HasValue && preTargetRoom.DepartmentId != preContext.RequiredDepartmentId.Value)
@@ -662,7 +662,7 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
 
         if (rolePermissionIds.Count == 0)
         {
-            throw new ForbiddenException("Vai trò hiện tại chưa được cấp quyền điều chuyển phòng khám (VISIT_ASSIGN).");
+            throw new ForbiddenException("Vai trò hiện tại chưa được cấp quyền điều chuyển phòng khám.");
         }
 
         var permissionCodes = await _db.Permissions
@@ -677,7 +677,7 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
 
         if (!hasPermission)
         {
-            throw new ForbiddenException("Vai trò hiện tại chưa được cấp quyền điều chuyển phòng khám (VISIT_ASSIGN).");
+            throw new ForbiddenException("Vai trò hiện tại chưa được cấp quyền điều chuyển phòng khám.");
         }
 
         var actorStaff = await _db.Staff

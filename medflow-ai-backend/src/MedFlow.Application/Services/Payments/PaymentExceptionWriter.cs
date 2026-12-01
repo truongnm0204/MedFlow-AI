@@ -50,8 +50,8 @@ internal static class PaymentExceptionWriter
                 return false;
 
             var detailReason = string.IsNullOrWhiteSpace(reason)
-                ? $"Huỷ dịch vụ đã thanh toán (trạng thái phí: {chargeStatus}). Cần xử lý hoàn tiền thủ công."
-                : $"Huỷ dịch vụ đã thanh toán (trạng thái phí: {chargeStatus}): {reason.Trim()}";
+                ? "Huỷ dịch vụ đã thanh toán. Cần xử lý hoàn tiền thủ công."
+                : $"Huỷ dịch vụ đã thanh toán: {reason.Trim()}";
 
             var exception = PaymentException.CreateForCancelledPaidCharge(
                 hospitalId,

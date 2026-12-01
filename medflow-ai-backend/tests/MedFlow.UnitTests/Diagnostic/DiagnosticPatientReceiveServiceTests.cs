@@ -1012,17 +1012,17 @@ public sealed class DiagnosticPatientReceiveServiceTests : IDisposable
         // Order 11 is ORDERED -> CanReceive = false
         var orderedDetail = await _service.GetOrderForReceiveByIdOrCodeAsync(7, "DIA-202610-0011");
         Assert.False(orderedDetail.Order.CanReceive);
-        Assert.Contains("ORDERED", orderedDetail.Order.DisabledReason);
+        Assert.Contains("chưa được xác nhận", orderedDetail.Order.DisabledReason);
 
         // Order 17 is already READY -> CanReceive = false
         var readyDetail = await _service.GetOrderForReceiveByIdOrCodeAsync(7, "DIA-202610-0017");
         Assert.False(readyDetail.Order.CanReceive);
-        Assert.Contains("READY", readyDetail.Order.DisabledReason);
+        Assert.Contains("sẵn sàng", readyDetail.Order.DisabledReason);
 
         // Order 14 is COMPLETED -> CanReceive = false
         var completedDetail = await _service.GetOrderForReceiveByIdOrCodeAsync(7, "DIA-202610-0014");
         Assert.False(completedDetail.Order.CanReceive);
-        Assert.Contains("COMPLETED", completedDetail.Order.DisabledReason);
+        Assert.Contains("đã hoàn tất", completedDetail.Order.DisabledReason);
     }
 
     [Fact]
@@ -1157,17 +1157,17 @@ public sealed class DiagnosticPatientReceiveServiceTests : IDisposable
         // Order 11 is ORDERED (not confirmed in UC39)
         var exOrdered = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.ReceiveDiagnosticPatientAsync(7, "DIA-202610-0011"));
-        Assert.Contains("ORDERED", exOrdered.Message);
+        Assert.Contains("chưa được xác nhận", exOrdered.Message);
 
         // Order 17 is CONFIRMED, but QueueEntry 17 is already READY
         var exReady = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.ReceiveDiagnosticPatientAsync(7, "DIA-202610-0017"));
-        Assert.Contains("READY", exReady.Message);
+        Assert.Contains("sẵn sàng", exReady.Message);
 
         // Order 14 is COMPLETED
         var exCompleted = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.ReceiveDiagnosticPatientAsync(7, "DIA-202610-0014"));
-        Assert.Contains("COMPLETED", exCompleted.Message);
+        Assert.Contains("đã hoàn tất", exCompleted.Message);
 
         // Order 15 is CANCELLED
         var exCancelled = await Assert.ThrowsAsync<ConflictException>(() =>
@@ -1346,7 +1346,7 @@ public sealed class DiagnosticPatientReceiveServiceTests : IDisposable
 
         var exMissingQueueManage = await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.ReceiveDiagnosticPatientAsync(7, "DIA-202610-0013"));
-        Assert.Contains("QUEUE_MANAGE", exMissingQueueManage.Message);
+        Assert.Contains("không có quyền tiếp nhận bệnh nhân", exMissingQueueManage.Message);
 
         // Completely empty RolePermissions table -> fail-closed 403 (never FallbackDiagnosticPermissions)
         _dbContext.RolePermissions.RemoveRange(_dbContext.RolePermissions.ToList());

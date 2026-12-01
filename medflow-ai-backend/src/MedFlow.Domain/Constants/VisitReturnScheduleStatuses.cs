@@ -40,7 +40,7 @@ public static class VisitReturnScheduleStatuses
             [Scheduled] = "Đã lập phiếu hẹn",
             [Rescheduled] = "Đã đổi lịch hẹn",
             [Arrived] = "Đã quay lại",
-            [NoShow] = "Không quay lại (No-show)",
+            [NoShow] = "Không quay lại",
             [Incomplete] = "Lượt khám chưa hoàn tất",
             [Cancelled] = "Đã hủy",
         };
@@ -104,9 +104,9 @@ public static class VisitReturnScheduleRules
     {
         if (!CanTransition(from, to))
         {
-            var fromLabel = VisitReturnScheduleStatuses.Normalize(from);
+            var fromLabel = VisitReturnScheduleStatuses.GetLabel(from);
             throw new ConflictException(
-                $"Phiếu hẹn trả kết quả đang ở trạng thái {fromLabel}, không thể chuyển sang {VisitReturnScheduleStatuses.Normalize(to)}.");
+                $"Phiếu hẹn trả kết quả đang ở trạng thái {fromLabel}, không thể chuyển sang {VisitReturnScheduleStatuses.GetLabel(to)}.");
         }
     }
 

@@ -191,7 +191,7 @@ public sealed class VisitChargeSettlementReader : IVisitChargeSettlementReader
                 StatusOrderReviewRequired,
                 null,
                 null,
-                "Chỉ định cận lâm sàng bắt buộc đang chờ bác sĩ xem xét lại [REVIEW_REQUIRED].");
+                "Chỉ định cận lâm sàng bắt buộc đang chờ bác sĩ xem xét lại.");
         }
 
         if (!order.VisitId.HasValue)
@@ -293,7 +293,7 @@ public sealed class VisitChargeSettlementReader : IVisitChargeSettlementReader
                 StatusOrderUndecided,
                 diagCharge.Id,
                 diagCharge.UnitPrice,
-                "Chỉ định cận lâm sàng tùy chọn chưa được xác nhận đồng ý thực hiện (UNDECIDED).");
+                "Chỉ định cận lâm sàng tùy chọn chưa được xác nhận đồng ý thực hiện.");
         }
 
         return gate;

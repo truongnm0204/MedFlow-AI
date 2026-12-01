@@ -34,10 +34,10 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
     public const string ClinicalReviewCoordinatedAuditAction = "VISIT_CLINICAL_REVIEW_COORDINATED";
 
     public const string ReturnReceptionRequiredMessage =
-        "[RETURN_ENROLLMENT_RECEPTION_REQUIRED] Chỉ Quầy Tiếp Đón (Reception) mới được phép điều phối bác sĩ và cấp số khám kết luận (RETURN_CONSULTATION).";
+        "[RETURN_ENROLLMENT_RECEPTION_REQUIRED] Chỉ Quầy Tiếp Đón (Reception) mới được phép điều phối bác sĩ và cấp số khám kết luận.";
 
     public const string QueueEnrollRequiredMessage =
-        "[QUEUE_ENROLL_REQUIRED] Tài khoản nhân sự chưa được cấp quyền đăng ký & điều phối lấy số hàng đợi (QUEUE_ENROLL).";
+        "[QUEUE_ENROLL_REQUIRED] Tài khoản nhân sự chưa được cấp quyền đăng ký & điều phối lấy số hàng đợi.";
 
     public const string PatientNotPresentMessage =
         "[PATIENT_NOT_PRESENT] Bệnh nhân chưa được xác nhận có mặt tại bệnh viện hôm nay. Vui lòng đến Quầy Tiếp Đón để xác nhận hiện diện trước khi lấy số.";
@@ -410,7 +410,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                 if (TerminalVisitStatuses.Contains(visitStatus))
                 {
                     throw new ConflictException(
-                        $"[VISIT_NOT_RESUMABLE] Lượt khám '{visitCode}' đã ở trạng thái kết thúc '{visitStatus}', không thể điều phối khám kết luận.");
+                        $"[VISIT_NOT_RESUMABLE] Lượt khám '{visitCode}' đã ở trạng thái kết thúc '{VisitTicketService.FormatVisitStatusLabel(visitStatus)}', không thể điều phối khám kết luận.");
                 }
 
                 var visitQueues = await _db.QueueEntries
@@ -500,7 +500,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                     if (!hasClinicalReviewItems)
                     {
                         throw new ConflictException(
-                            "[CLINICAL_REVIEW_NOT_REQUIRED] Lượt khám hiện không có phiếu chỉ định cận lâm sàng quá hạn hoặc cần bác sĩ xem xét lại (REVIEW_REQUIRED).");
+                            "[CLINICAL_REVIEW_NOT_REQUIRED] Lượt khám hiện không có phiếu chỉ định cận lâm sàng quá hạn hoặc cần bác sĩ xem xét lại.");
                     }
                 }
                 else
@@ -805,7 +805,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                     Action = ReturnEnrolledAuditAction,
                     EntityType = "QUEUE_ENTRY",
                     EntityId = ticket.Id.ToString(CultureInfo.InvariantCulture),
-                    Reason = notes ?? $"Điều phối khám kết luận (RETURN_CONSULTATION/{purpose}) cho lượt khám {visitCode}.",
+                    Reason = notes ?? $"Điều phối khám kết luận cho lượt khám {visitCode}.",
                     ChangeData = JsonSerializer.Serialize(new
                     {
                         queueEntryId = ticket.Id,
@@ -837,7 +837,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                         Action = ClinicalReviewCoordinatedAuditAction,
                         EntityType = "VISIT",
                         EntityId = visitCode,
-                        Reason = notes ?? "Điều phối bệnh nhân gặp bác sĩ đánh giá lại chỉ định cận lâm sàng (CLINICAL_REVIEW).",
+                        Reason = notes ?? "Điều phối bệnh nhân gặp bác sĩ đánh giá lại chỉ định cận lâm sàng.",
                         ChangeData = JsonSerializer.Serialize(new
                         {
                             visitId,
@@ -1489,7 +1489,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                 {
                     IsRecommended = true,
                     RecommendationReason = c.IsOriginalAssignedDoctor
-                        ? "Bác sĩ phụ trách ban đầu — giữ liên tục chăm sóc (RC-07)."
+                        ? "Bác sĩ phụ trách ban đầu — giữ liên tục chăm sóc."
                         : "Bác sĩ đủ điều kiện có tải lượng dự kiến thấp nhất.",
                 };
             }
@@ -1631,7 +1631,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
         if (!string.Equals(room.RoomType?.Trim(), "EXAMINATION", StringComparison.OrdinalIgnoreCase))
         {
             throw new ValidationException(
-                $"Phòng '{room.RoomCode}' (loại '{room.RoomType}') không phải là buồng khám lâm sàng (EXAMINATION).");
+                $"Phòng '{room.RoomCode}' (loại '{room.RoomType}') không phải là buồng khám lâm sàng.");
         }
 
         if (!string.Equals(room.Status?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase))

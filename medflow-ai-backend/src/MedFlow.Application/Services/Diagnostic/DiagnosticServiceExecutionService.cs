@@ -578,12 +578,12 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
 
                 if (validated.ExpectedStateVersion.HasValue && validated.ExpectedStateVersion.Value != prevStateVersion)
                 {
-                    throw new ConflictException("Dữ liệu hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại.");
+                    throw new ConflictException("Dữ liệu hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại.");
                 }
 
                 if (previousOrderStatus is "COMPLETED" or "CANCELLED")
                 {
-                    throw new ConflictException($"Phiếu chỉ định '{orderCode}' đã ở trạng thái kết thúc ({previousOrderStatus}), không thể cập nhật trạng thái thực hiện.");
+                    throw new ConflictException($"Phiếu chỉ định '{orderCode}' đã ở trạng thái kết thúc, không thể cập nhật trạng thái thực hiện.");
                 }
 
                 if (targetStatus is "IN_PROGRESS" or "COMPLETED")
@@ -594,7 +594,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
                     {
                         throw new ConflictException(
                             postLockPayment.Message
-                            ?? $"Phiếu chỉ định '{orderCode}' chưa hoàn tất thanh toán phí dịch vụ cận lâm sàng (UNPAID_DIAGNOSTIC_FEE).");
+                            ?? $"Phiếu chỉ định '{orderCode}' chưa hoàn tất thanh toán phí dịch vụ cận lâm sàng.");
                     }
                 }
 
@@ -626,7 +626,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
                         !VisitPresenceEvaluator.IsPresentToday(visit, postLockVisitQueues, referenceDate))
                     {
                         throw new ConflictException(
-                            $"[PATIENT_NOT_PRESENT] Bệnh nhân của phiếu chỉ định '{orderCode}' hiện không có mặt hoặc đã tạm hoãn/rời viện (DEFERRED/LEFT), không thể bắt đầu thực hiện kỹ thuật.");
+                            $"[PATIENT_NOT_PRESENT] Bệnh nhân của phiếu chỉ định '{orderCode}' hiện không có mặt hoặc đã tạm hoãn/rời viện, không thể bắt đầu thực hiện kỹ thuật.");
                     }
 
                     var targetEffSpId = plan.ServicePoint?.Id
@@ -667,7 +667,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
                     if (busyAtAnotherPoint)
                     {
                         throw new ConflictException(
-                            "[PATIENT_BUSY_AT_ANOTHER_POINT] Bệnh nhân đang trong quá trình khám hoặc thực hiện kỹ thuật cận lâm sàng tại một điểm phục vụ khác (IN_PROGRESS), không thể bắt đầu đồng thời tại hai nơi.");
+                            "[PATIENT_BUSY_AT_ANOTHER_POINT] Bệnh nhân đang trong quá trình khám hoặc thực hiện kỹ thuật cận lâm sàng tại một điểm phục vụ khác, không thể bắt đầu đồng thời tại hai nơi.");
                     }
                 }
 
@@ -1225,7 +1225,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         var visitStatus = AppointmentBookingRules.NormalizeStatusKey(visit.Status);
         if (visitStatus is "COMPLETED" or "DONE" or "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException($"Lượt khám đã kết thúc hoặc bị hủy ({visitStatus}), không thể cập nhật trạng thái thực hiện dịch vụ cận lâm sàng.");
+            throw new ConflictException("Lượt khám đã kết thúc hoặc bị hủy, không thể cập nhật trạng thái thực hiện dịch vụ cận lâm sàng.");
         }
 
         var patient = visit.PatientId.HasValue && lookupBundle.PatientsById.TryGetValue(visit.PatientId.Value, out var foundPatient)
@@ -1251,7 +1251,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
 
         if (!string.Equals(service.ServiceType?.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ConflictException($"Dịch vụ '{service.Name}' ({service.ServiceCode}) không phải là dịch vụ cận lâm sàng (DIAGNOSTIC).");
+            throw new ConflictException($"Dịch vụ '{service.Name}' ({service.ServiceCode}) không phải là dịch vụ cận lâm sàng.");
         }
 
         var requiresActiveRoutingGate = targetStatus is "IN_PROGRESS" or "READY" or "CONFIRMED";
@@ -1273,7 +1273,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
 
         if (resultState?.IsResultFinalized == true)
         {
-            throw new ConflictException($"Kết quả cận lâm sàng của phiếu chỉ định '{orderCode}' đã được khóa cuối (FINALIZED), không thể cập nhật trạng thái thực hiện.");
+            throw new ConflictException($"Kết quả cận lâm sàng của phiếu chỉ định '{orderCode}' đã được khóa cuối, không thể cập nhật trạng thái thực hiện.");
         }
 
         if (targetStatus == "IN_PROGRESS")
@@ -1299,55 +1299,55 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
             !string.IsNullOrWhiteSpace(linkedQueueEntry.QueueType) &&
             !string.Equals(linkedQueueEntry.QueueType.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ConflictException("Lượt xếp hàng liên kết với phiếu chỉ định không thuộc loại hàng đợi cận lâm sàng (DIAGNOSTIC).");
+            throw new ConflictException("Lượt xếp hàng liên kết với phiếu chỉ định không thuộc loại hàng đợi cận lâm sàng.");
         }
 
         var currentQueueStatus = linkedQueueEntry is not null ? NormalizeQueueStatus(linkedQueueEntry.Status) : null;
         var currentStateVersion = linkedQueueEntry?.StateVersion is > 0 ? linkedQueueEntry.StateVersion!.Value : 1;
         if (validated.ExpectedStateVersion.HasValue && validated.ExpectedStateVersion.Value != currentStateVersion)
         {
-            throw new ConflictException("Dữ liệu hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại.");
+            throw new ConflictException("Dữ liệu hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại.");
         }
 
         // State machine guards
         switch (currentOrderStatus)
         {
             case "ORDERED":
-                throw new ConflictException("Phiếu chỉ định chưa được xác nhận (ORDERED). Vui lòng xác nhận phiếu chỉ định trước khi cập nhật trạng thái thực hiện.");
+                throw new ConflictException("Phiếu chỉ định chưa được xác nhận. Vui lòng xác nhận phiếu chỉ định trước khi cập nhật trạng thái thực hiện.");
             case "CONFIRMED":
                 if (targetStatus == "COMPLETED")
                 {
-                    throw new ConflictException("Phiếu chỉ định chưa bắt đầu thực hiện (CONFIRMED). Vui lòng chuyển sang trạng thái Đang thực hiện (IN_PROGRESS) trước khi hoàn tất.");
+                    throw new ConflictException("Phiếu chỉ định chưa bắt đầu thực hiện. Vui lòng chuyển sang trạng thái Đang thực hiện trước khi hoàn tất.");
                 }
                 if (targetStatus == "CONFIRMED")
                 {
-                    throw new ConflictException($"Phiếu chỉ định '{orderCode}' đã ở trạng thái Đã xác nhận (CONFIRMED), không cần cập nhật.");
+                    throw new ConflictException($"Phiếu chỉ định '{orderCode}' đã ở trạng thái Đã xác nhận, không cần cập nhật.");
                 }
                 if (targetStatus == "IN_PROGRESS" && currentQueueStatus is "SKIPPED" or "COMPLETED" or "CANCELLED")
                 {
                     throw new ConflictException(currentQueueStatus == "SKIPPED"
-                        ? "Lượt xếp hàng cận lâm sàng đang ở trạng thái SKIPPED. Vui lòng khôi phục lượt trước khi bắt đầu thực hiện."
-                        : $"Lượt xếp hàng cận lâm sàng đang ở trạng thái '{currentQueueStatus}', không thể bắt đầu thực hiện.");
+                        ? "Lượt xếp hàng cận lâm sàng đang ở trạng thái Qua lượt. Vui lòng khôi phục lượt trước khi bắt đầu thực hiện."
+                        : $"Lượt xếp hàng cận lâm sàng đang ở trạng thái '{DiagnosticQueueService.FormatQueueStatusLabel(currentQueueStatus)}', không thể bắt đầu thực hiện.");
                 }
                 break;
             case "IN_PROGRESS":
                 if (targetStatus == "IN_PROGRESS")
                 {
-                    throw new ConflictException("Phiếu chỉ định đang ở trạng thái Đang thực hiện (IN_PROGRESS).");
+                    throw new ConflictException("Phiếu chỉ định đang ở trạng thái Đang thực hiện.");
                 }
                 if (targetStatus == "CANCELLED" &&
                     !(validated.TechnicalAbort ||
                       string.Equals(validated.CancelDisposition, QueueCancelDispositions.TechnicalError, StringComparison.OrdinalIgnoreCase)))
                 {
                     throw new ConflictException(
-                        $"Phiếu chỉ định '{orderCode}' đã bắt đầu thực hiện kỹ thuật (IN_PROGRESS). Chỉ được phép hủy khi xác nhận hủy sự cố kỹ thuật / mẫu lỗi (technicalAbort = true hoặc cancelDisposition = TECHNICAL_ERROR) kèm lý do.");
+                        $"Phiếu chỉ định '{orderCode}' đã bắt đầu thực hiện kỹ thuật. Chỉ được phép hủy khi xác nhận hủy sự cố kỹ thuật / mẫu lỗi kèm lý do.");
                 }
                 break;
             case "COMPLETED":
             case "CANCELLED":
-                throw new ConflictException($"Phiếu chỉ định '{orderCode}' đã ở trạng thái kết thúc ({currentOrderStatus}), không thể cập nhật trạng thái thực hiện.");
+                throw new ConflictException($"Phiếu chỉ định '{orderCode}' đã ở trạng thái kết thúc, không thể cập nhật trạng thái thực hiện.");
             default:
-                throw new ConflictException($"Phiếu chỉ định '{orderCode}' đang ở trạng thái '{currentOrderStatus}', không hợp lệ để cập nhật trạng thái thực hiện.");
+                throw new ConflictException($"Phiếu chỉ định '{orderCode}' đang ở trạng thái '{DiagnosticOrderRoutingService.OrderStatusLabel(currentOrderStatus)}', không hợp lệ để cập nhật trạng thái thực hiện.");
         }
 
         if (targetStatus is "IN_PROGRESS" or "COMPLETED")
@@ -1358,7 +1358,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
             {
                 throw new ConflictException(
                     paymentEligibility.Message
-                    ?? $"Phiếu chỉ định '{orderCode}' chưa hoàn tất thanh toán phí dịch vụ cận lâm sàng (UNPAID_DIAGNOSTIC_FEE).");
+                    ?? $"Phiếu chỉ định '{orderCode}' chưa hoàn tất thanh toán phí dịch vụ cận lâm sàng.");
             }
         }
 
@@ -1391,7 +1391,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
 
             if (!string.Equals(resolvedSp.PointType?.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase))
             {
-                throw new ValidationException("Điểm phục vụ được chọn không phải là điểm phục vụ cận lâm sàng (DIAGNOSTIC).");
+                throw new ValidationException("Điểm phục vụ được chọn không phải là điểm phục vụ cận lâm sàng.");
             }
 
             if (resolvedSp.ServiceId.HasValue && resolvedSp.ServiceId.Value != service.Id)
@@ -1419,7 +1419,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
 
             if (!string.Equals(resolvedRoom.RoomType?.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase))
             {
-                throw new ValidationException($"Phòng '{resolvedRoom.RoomCode}' không phải là phòng cận lâm sàng (DIAGNOSTIC).");
+                throw new ValidationException($"Phòng '{resolvedRoom.RoomCode}' không phải là phòng cận lâm sàng.");
             }
 
             if (!string.Equals(resolvedRoom.Status?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase))
@@ -1824,10 +1824,10 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         {
             disabledReason = effectiveOrderStatus switch
             {
-                "ORDERED" => $"Phiếu chỉ định '{orderCode}' chưa được xác nhận (ORDERED). Vui lòng xác nhận phiếu chỉ định trước.",
-                "COMPLETED" => $"Phiếu chỉ định '{orderCode}' đã hoàn tất thực hiện (COMPLETED).",
-                "CANCELLED" => $"Phiếu chỉ định '{orderCode}' đã bị hủy (CANCELLED).",
-                _ => $"Phiếu chỉ định '{orderCode}' đang ở trạng thái '{effectiveOrderStatus}'.",
+                "ORDERED" => $"Phiếu chỉ định '{orderCode}' chưa được xác nhận. Vui lòng xác nhận phiếu chỉ định trước.",
+                "COMPLETED" => $"Phiếu chỉ định '{orderCode}' đã hoàn tất thực hiện.",
+                "CANCELLED" => $"Phiếu chỉ định '{orderCode}' đã bị hủy.",
+                _ => $"Phiếu chỉ định '{orderCode}' đang ở trạng thái '{DiagnosticOrderRoutingService.OrderStatusLabel(effectiveOrderStatus)}'.",
             };
         }
         else if (!isVisitActive)
@@ -1842,11 +1842,11 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         {
             disabledReason = service is null
                 ? "Không tìm thấy dịch vụ cận lâm sàng."
-                : $"Dịch vụ '{service.Name}' hiện đang ngừng hoạt động hoặc không thuộc loại DIAGNOSTIC.";
+                : $"Dịch vụ '{service.Name}' hiện đang ngừng hoạt động hoặc không phải là dịch vụ cận lâm sàng.";
         }
         else if (!isResultNotFinalized)
         {
-            disabledReason = $"Kết quả cận lâm sàng của phiếu '{orderCode}' đã khóa cuối (FINALIZED).";
+            disabledReason = $"Kết quả cận lâm sàng của phiếu '{orderCode}' đã khóa cuối.";
         }
         else if (!isServicePointActive)
         {
@@ -1858,12 +1858,12 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         }
         else if (effectiveOrderStatus == "CONFIRMED" && currentQueueStatus == "SKIPPED")
         {
-            disabledReason = "Lượt xếp hàng đang SKIPPED. Vui lòng khôi phục lượt trước khi bắt đầu thực hiện.";
+            disabledReason = "Lượt xếp hàng đang qua lượt. Vui lòng khôi phục lượt trước khi bắt đầu thực hiện.";
         }
         else if (!isPaymentSettled && effectiveOrderStatus is "CONFIRMED" or "IN_PROGRESS")
         {
             disabledReason = paymentGate?.Message
-                ?? $"Phiếu chỉ định '{orderCode}' chưa hoàn tất thanh toán phí dịch vụ cận lâm sàng (UNPAID_DIAGNOSTIC_FEE).";
+                ?? $"Phiếu chỉ định '{orderCode}' chưa hoàn tất thanh toán phí dịch vụ cận lâm sàng.";
         }
 
         return new DiagnosticServiceExecutionEligibilityDto(
@@ -2097,7 +2097,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
 
         if (!actorRoleCodes.Any(c => string.Equals(c, DiagnosticStaffRoleCode, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new ForbiddenException("Tài khoản không có vai trò nhân viên cận lâm sàng (DIAGNOSTIC_STAFF).");
+            throw new ForbiddenException("Tài khoản không có vai trò nhân viên cận lâm sàng.");
         }
 
         var actorStaff = await _db.Staff.AsNoTracking().FirstOrDefaultAsync(s => s.UserId == actorUserId, ct);

@@ -541,7 +541,7 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
                     if (!canOverrideFefo)
                     {
                         throw new ForbiddenException(
-                            $"Lô {batch.BatchNumber} có hạn dùng xa hơn lô ưu tiên FEFO {fefoBatch.BatchNumber}. Cần quyền PHARMACY_FEFO_OVERRIDE để chọn lô lệch FEFO.");
+                            $"Lô {batch.BatchNumber} có hạn dùng xa hơn lô ưu tiên FEFO {fefoBatch.BatchNumber}. Cần quyền vượt FEFO để chọn lô lệch FEFO.");
                     }
 
                     var normalizedReason = (reqItem.OverrideReason ?? request.Notes)?.Trim();
@@ -882,7 +882,7 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
         var currentStatus = prescription.Status?.Trim().ToUpperInvariant();
         if (currentStatus == "DRAFT")
         {
-            throw new ConflictException("Đơn thuốc đang ở trạng thái nháp (DRAFT), chưa được bác sĩ phát hành.");
+            throw new ConflictException("Đơn thuốc đang ở trạng thái nháp, chưa được bác sĩ phát hành.");
         }
 
         if (currentStatus == "CANCELLED")
@@ -900,7 +900,7 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             var choice = prescription.FulfillmentChoice.Trim().ToUpperInvariant();
             if (choice is not ("HOSPITAL" or "HOSPITAL_PHARMACY"))
             {
-                throw new ConflictException("Đơn thuốc mua ngoài viện (EXTERNAL_PHARMACY), không thuộc phạm vi soạn thuốc tại bệnh viện.");
+                throw new ConflictException("Đơn thuốc mua ngoài viện, không thuộc phạm vi soạn thuốc tại bệnh viện.");
             }
         }
     }

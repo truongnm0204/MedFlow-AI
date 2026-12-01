@@ -518,7 +518,7 @@ public sealed class ScanResolveService : IScanResolveService
                 await RequirePermissionAsync(
                     roleIds,
                     PermissionCodes.VisitReturnSchedule,
-                    "[VISIT_RETURN_SCHEDULE_REQUIRED] Tài khoản chưa được cấp quyền điều phối phiếu hẹn trả kết quả (VISIT_RETURN_SCHEDULE).",
+                    "[VISIT_RETURN_SCHEDULE_REQUIRED] Tài khoản chưa được cấp quyền điều phối phiếu hẹn trả kết quả.",
                     ct);
                 break;
 
@@ -530,7 +530,7 @@ public sealed class ScanResolveService : IScanResolveService
                 await RequirePermissionAsync(
                     roleIds,
                     PermissionCodes.PatientCheckin,
-                    "[PATIENT_CHECKIN_REQUIRED] Tài khoản chưa được cấp quyền tiếp nhận bệnh nhân theo lịch hẹn (PATIENT_CHECKIN).",
+                    "[PATIENT_CHECKIN_REQUIRED] Tài khoản chưa được cấp quyền tiếp nhận bệnh nhân theo lịch hẹn.",
                     ct);
                 break;
 

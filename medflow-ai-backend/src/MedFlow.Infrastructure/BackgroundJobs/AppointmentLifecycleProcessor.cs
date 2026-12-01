@@ -562,7 +562,7 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                 var previousStatus = lockedAppt.Status ?? AppointmentBookingRules.BookedStatus;
                 lockedAppt.Status = AppointmentBookingRules.NoShowStatus;
 
-                var noShowReason = "Hệ thống tự động ghi nhận vắng mặt (NO_SHOW) do quá thời gian tiếp đón theo chính sách bệnh viện.";
+                var noShowReason = "Hệ thống tự động ghi nhận vắng mặt do quá thời gian tiếp đón theo chính sách bệnh viện.";
                 var cancelledQueues = await AppointmentNotificationComposer.CancelReservedQueueEntriesForAppointmentAsync(
                     itemDb,
                     lockedAppt.Id,
@@ -576,7 +576,7 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                 await AppointmentNotificationComposer.InvalidatePendingRemindersAsync(
                     itemDb,
                     lockedAppt.Id,
-                    "Hủy gửi nhắc lịch do lịch hẹn đã chuyển sang trạng thái vắng mặt (NO_SHOW).",
+                    "Hủy gửi nhắc lịch do lịch hẹn đã chuyển sang trạng thái vắng mặt.",
                     ct);
 
                 var apptCode = !string.IsNullOrWhiteSpace(lockedAppt.AppointmentCode)

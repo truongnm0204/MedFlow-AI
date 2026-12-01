@@ -39,8 +39,8 @@ public sealed class VisitReturnScheduleRulesTests
                 VisitReturnScheduleStatuses.Arrived,
                 VisitReturnScheduleStatuses.Rescheduled));
 
-        Assert.Contains("ARRIVED", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("RESCHEDULED", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Đã quay lại", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Đã đổi lịch hẹn", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -474,7 +474,7 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
         Assert.NotNull(result);
         Assert.False(result.CanDispense);
         Assert.Equal("DISPENSED", result.DispenseStatus);
-        Assert.Contains("DISPENSED", result.DisabledReason);
+        Assert.Contains("hoàn tất cấp phát", result.DisabledReason);
     }
 
     [Fact]
@@ -510,7 +510,7 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
         var result = await _service.ConfirmDispenseAsync(10, "RX-2026-0001", request);
 
         Assert.NotNull(result);
-        Assert.Equal("DISPENSED & CLOSED", result.StatusLabel);
+        Assert.Equal("Đã cấp phát", result.StatusLabel);
         Assert.Equal("RX-2026-0001", result.RxCode);
         Assert.Equal("Nguyễn Văn An", result.ReceiverName);
         Assert.Equal(2, result.Items.Count);
@@ -676,7 +676,7 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
 
         Assert.NotNull(result);
         Assert.Equal("RX-2026-0003", result.RxCode);
-        Assert.Equal("DISPENSED & CLOSED", result.StatusLabel);
+        Assert.Equal("Đã cấp phát", result.StatusLabel);
     }
 
     [Fact]
@@ -768,7 +768,7 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
 
         Assert.NotNull(result);
         Assert.Equal("RX-2026-0003", result.RxCode);
-        Assert.Equal("DISPENSED & CLOSED", result.StatusLabel);
+        Assert.Equal("Đã cấp phát", result.StatusLabel);
         Assert.Single(result.Items);
         Assert.Equal("LOT-PARA-2027", result.Items[0].BatchCode);
 

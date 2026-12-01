@@ -984,7 +984,7 @@ public sealed class MedicinePriceAdminService : IMedicinePriceAdminService
 
         if (!hasHospitalConfigPerm)
         {
-            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình danh mục bệnh viện (HOSPITAL_CONFIG).");
+            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình danh mục bệnh viện.");
         }
 
         var actorStaff = await _db.Staff

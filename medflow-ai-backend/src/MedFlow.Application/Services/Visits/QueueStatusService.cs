@@ -7,6 +7,7 @@ using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Realtime;
@@ -223,7 +224,7 @@ public sealed class QueueStatusService : IQueueStatusService
 
         if (targetStatus == "SKIPPED" && string.IsNullOrWhiteSpace(effectiveBlockedReason))
         {
-            throw new ValidationException("Vui lòng nhập lý do khi chuyển trạng thái sang Qua lượt (SKIPPED).");
+            throw new ValidationException("Vui lòng nhập lý do khi chuyển trạng thái sang Qua lượt.");
         }
 
         if (targetStatus == "IN_PROGRESS" && requestedPresence is "NOT_ARRIVED" or "LEFT")
@@ -308,18 +309,18 @@ public sealed class QueueStatusService : IQueueStatusService
         if (request.ExpectedStateVersion.HasValue &&
             request.ExpectedStateVersion.Value != previousStateVersion)
         {
-            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         if (string.Equals(currentStatus, targetStatus, StringComparison.OrdinalIgnoreCase))
         {
-            throw new ConflictException($"Lượt xếp hàng hiện đã ở trạng thái {targetStatus}.");
+            throw new ConflictException($"Lượt xếp hàng hiện đã ở trạng thái {DiagnosticQueueService.FormatQueueStatusLabel(targetStatus)}.");
         }
 
         var allowedTargets = GetAllowedTargetStatuses(currentStatus, visit);
         if (!allowedTargets.Contains(targetStatus, StringComparer.OrdinalIgnoreCase))
         {
-            throw new ConflictException($"Chuyển tiếp trạng thái hàng đợi từ {currentStatus} sang {targetStatus} không hợp lệ.");
+            throw new ConflictException($"Chuyển tiếp trạng thái hàng đợi từ {DiagnosticQueueService.FormatQueueStatusLabel(currentStatus)} sang {DiagnosticQueueService.FormatQueueStatusLabel(targetStatus)} không hợp lệ.");
         }
 
         var resolvedQueueTypeForUpdate = ClinicalQueueRules.ResolveQueueType(queueEntry.QueueType, visit?.Status);
@@ -564,7 +565,7 @@ public sealed class QueueStatusService : IQueueStatusService
         var previousStateVersion = queueEntry.StateVersion is > 0 ? queueEntry.StateVersion.Value : 1;
         if (request.ExpectedStateVersion.Value != previousStateVersion)
         {
-            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var previousPriority = ClinicalQueueRules.NormalizeStoredPriority(queueEntry.ManualPriority);
@@ -744,7 +745,7 @@ public sealed class QueueStatusService : IQueueStatusService
 
             if (!string.Equals(preReassignRoom.RoomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
             {
-                throw new ValidationException("Phòng đích điều phối lại phải là buồng khám lâm sàng (EXAMINATION).");
+                throw new ValidationException("Phòng đích điều phối lại phải là buồng khám lâm sàng.");
             }
 
             if (preContext.Department?.Id is long reqDeptId &&
@@ -901,13 +902,13 @@ public sealed class QueueStatusService : IQueueStatusService
         if (currentStatus is "IN_PROGRESS" or "COMPLETED" ||
             (visit is not null && IsTerminalVisitStatus(visit.Status)))
         {
-            throw new ConflictException("Không thể hủy lượt đang khám (IN_PROGRESS) hoặc đã hoàn tất.");
+            throw new ConflictException("Không thể hủy lượt đang khám hoặc đã hoàn tất.");
         }
 
         var previousStateVersion = queueEntry.StateVersion is > 0 ? queueEntry.StateVersion.Value : 1;
         if (request.ExpectedStateVersion.Value != previousStateVersion)
         {
-            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var previousVisitStatus = visit?.Status;
@@ -1248,13 +1249,13 @@ public sealed class QueueStatusService : IQueueStatusService
         if (resolved == "BLOCKED")
         {
             throw new ValidationException(
-                "BLOCKED không phải trạng thái lưu trữ của hàng đợi: hệ thống tính điều kiện phục vụ động (blockedReason) trong khi lượt vẫn ở WAITING/READY. Vui lòng cập nhật blockedReason thay vì chuyển trạng thái BLOCKED.");
+                "Không thể chuyển lượt sang trạng thái bị chặn: hệ thống tự tính điều kiện phục vụ động trong khi lượt vẫn đang chờ hoặc sẵn sàng. Vui lòng cập nhật lý do chặn thay vì đổi trạng thái.");
         }
 
         if (resolved == "EXPIRED")
         {
             throw new ValidationException(
-                "EXPIRED thuộc vòng đời thanh toán/giữ chỗ, không phải trạng thái hàng đợi. Vui lòng hủy lượt qua endpoint /cancel nếu bệnh nhân không còn đến.");
+                "Trạng thái hết hạn thuộc vòng đời thanh toán/giữ chỗ, không phải trạng thái hàng đợi. Vui lòng hủy lượt nếu bệnh nhân không còn đến.");
         }
 
         if (!ValidTargetStatuses.Contains(resolved))
@@ -1591,7 +1592,7 @@ public sealed class QueueStatusService : IQueueStatusService
             if (busyAtAnotherPoint)
             {
                 throw new ConflictException(
-                    "[PATIENT_BUSY_AT_ANOTHER_POINT] Bệnh nhân đang trong quá trình khám hoặc thực hiện kỹ thuật cận lâm sàng tại một điểm phục vụ khác (IN_PROGRESS), không thể bắt đầu đồng thời tại hai nơi.");
+                    "[PATIENT_BUSY_AT_ANOTHER_POINT] Bệnh nhân đang trong quá trình khám hoặc thực hiện kỹ thuật cận lâm sàng tại một điểm phục vụ khác, không thể bắt đầu đồng thời tại hai nơi.");
             }
         }
 
@@ -1625,7 +1626,7 @@ public sealed class QueueStatusService : IQueueStatusService
                 q.CurrentServicePointId == effectiveServicePointId.Value ||
                 q.ServicePointId == effectiveServicePointId.Value))
         {
-            throw new ConflictException("Điểm dịch vụ/phòng khám hiện đang có bệnh nhân khác trong trạng thái đang khám (IN_PROGRESS).");
+            throw new ConflictException("Điểm dịch vụ/phòng khám hiện đang có bệnh nhân khác trong trạng thái đang khám.");
         }
 
         if (effectiveRoomId.HasValue)
@@ -1649,7 +1650,7 @@ public sealed class QueueStatusService : IQueueStatusService
 
                 if (sameRoomActiveCount >= effectiveRoomCapacity)
                 {
-                    throw new ConflictException("Điểm dịch vụ/phòng khám hiện đang có bệnh nhân khác trong trạng thái đang khám (IN_PROGRESS).");
+                    throw new ConflictException("Điểm dịch vụ/phòng khám hiện đang có bệnh nhân khác trong trạng thái đang khám.");
                 }
             }
         }
@@ -2083,7 +2084,7 @@ public sealed class QueueStatusService : IQueueStatusService
 
         if (rolePermissionIds.Count == 0)
         {
-            throw new ForbiddenException("Vai trò hiện tại chưa được cấp quyền quản lý hàng đợi (QUEUE_MANAGE).");
+            throw new ForbiddenException("Vai trò hiện tại chưa được cấp quyền quản lý hàng đợi.");
         }
 
         var permissionCodes = await _db.Permissions
@@ -2098,7 +2099,7 @@ public sealed class QueueStatusService : IQueueStatusService
 
         if (!hasPermission)
         {
-            throw new ForbiddenException("Vai trò hiện tại chưa được cấp quyền quản lý hàng đợi (QUEUE_MANAGE).");
+            throw new ForbiddenException("Vai trò hiện tại chưa được cấp quyền quản lý hàng đợi.");
         }
 
         IReadOnlyList<string> resolvedPermissionCodes = permissionCodes;
@@ -2169,7 +2170,7 @@ public sealed class QueueStatusService : IQueueStatusService
 
         if (!hasRequiredPermission)
         {
-            throw new ForbiddenException("Vai trò hiện tại chưa được cấp quyền quản lý hàng đợi (QUEUE_MANAGE).");
+            throw new ForbiddenException("Vai trò hiện tại chưa được cấp quyền quản lý hàng đợi.");
         }
     }
 

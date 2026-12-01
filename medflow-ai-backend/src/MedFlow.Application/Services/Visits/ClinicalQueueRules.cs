@@ -119,7 +119,7 @@ internal static class ClinicalQueueRules
             var age = CalculateAge(patient.DateOfBirth, referenceDate);
             if (age.HasValue && age.Value < ElderlyMinimumAge)
             {
-                throw new ValidationException("Người bệnh chưa đủ 75 tuổi theo ngày sinh, không đủ điều kiện ưu tiên người cao tuổi (ELDERLY).");
+                throw new ValidationException("Người bệnh chưa đủ 75 tuổi theo ngày sinh, không đủ điều kiện ưu tiên người cao tuổi.");
             }
         }
         else if (normalizedTarget == PriorityPregnant)
@@ -127,7 +127,7 @@ internal static class ClinicalQueueRules
             var gender = AppointmentBookingRules.NormalizeStatusKey(patient.Gender);
             if (gender == "MALE")
             {
-                throw new ValidationException("Người bệnh có giới tính Nam, không đủ điều kiện ưu tiên phụ nữ mang thai (PREGNANT).");
+                throw new ValidationException("Người bệnh có giới tính Nam, không đủ điều kiện ưu tiên phụ nữ mang thai.");
             }
         }
     }

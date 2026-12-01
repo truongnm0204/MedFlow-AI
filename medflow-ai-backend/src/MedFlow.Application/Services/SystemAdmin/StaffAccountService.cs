@@ -195,7 +195,7 @@ public sealed partial class StaffAccountService : IStaffAccountService
 
         if (!hasUserManagePerm)
         {
-            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền quản lý người dùng (USER_MANAGE).");
+            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền quản lý người dùng.");
         }
 
         var actorStaff = await _db.Staff
@@ -257,7 +257,7 @@ public sealed partial class StaffAccountService : IStaffAccountService
 
         if (string.Equals(role.Code, PatientRoleCode, StringComparison.OrdinalIgnoreCase))
         {
-            throw new ValidationException("Không thể gán vai trò PATIENT cho tài khoản nhân sự.");
+            throw new ValidationException("Không thể gán vai trò bệnh nhân cho tài khoản nhân sự.");
         }
 
         if (await IsRoleInactiveAsync(role, ct))

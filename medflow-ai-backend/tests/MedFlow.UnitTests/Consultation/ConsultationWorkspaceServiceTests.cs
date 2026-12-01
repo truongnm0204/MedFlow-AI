@@ -2495,7 +2495,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
         Assert.Equal("VISIT_COMPLETED", completed.ActionOutcome);
         Assert.Equal("COMPLETED", completed.WorkspaceState);
         Assert.False(completed.CanEditClinical);
-        Assert.Equal("Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED).", completed.ReadOnlyReason);
+        Assert.Equal("Hồ sơ bệnh án đã được khóa hoàn tất.", completed.ReadOnlyReason);
 
         Assert.Equal("COMPLETED", completed.Visit.Status);
         Assert.Equal(new DateTime(2026, 10, 22, 9, 0, 0), completed.Visit.CompletedAt);

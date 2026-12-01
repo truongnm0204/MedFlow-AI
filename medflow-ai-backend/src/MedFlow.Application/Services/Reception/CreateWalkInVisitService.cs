@@ -704,7 +704,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
         if (visit.AppointmentId.HasValue)
         {
             throw new ConflictException(
-                "Lượt khám này được tạo từ lịch hẹn đặt trước (SCHEDULED), không phải lượt khám vãng lai (WALK_IN).");
+                "Lượt khám này được tạo từ lịch hẹn đặt trước, không phải lượt khám vãng lai.");
         }
 
         var normalizedVisitStatus = AppointmentBookingRules.NormalizeStatusKey(visit.Status);
@@ -1123,7 +1123,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
         if (rolePermissionIds.Count == 0)
         {
             throw new ForbiddenException(
-                "Vai trò hiện tại chưa được cấp quyền tiếp nhận bệnh nhân (PATIENT_CHECKIN).");
+                "Vai trò hiện tại chưa được cấp quyền tiếp nhận bệnh nhân.");
         }
 
         var permissionCodes = await _db.Permissions
@@ -1144,7 +1144,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
         if (!hasPermission)
         {
             throw new ForbiddenException(
-                "Vai trò hiện tại chưa được cấp quyền tiếp nhận bệnh nhân (PATIENT_CHECKIN).");
+                "Vai trò hiện tại chưa được cấp quyền tiếp nhận bệnh nhân.");
         }
 
         var actorStaff = await _db.Staff
@@ -1309,7 +1309,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
             if (!string.Equals(service.ServiceType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ValidationException(
-                    $"Dịch vụ '{service.ServiceCode}' (loại '{service.ServiceType}') không phải là dịch vụ khám lâm sàng ngoại trú (EXAMINATION).");
+                    $"Dịch vụ '{service.ServiceCode}' (loại '{service.ServiceType}') không phải là dịch vụ khám lâm sàng ngoại trú.");
             }
 
             if (service.IsActive == false)
@@ -1514,7 +1514,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
         if (!string.Equals(room.RoomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
         {
             throw new ValidationException(
-                $"Phòng '{room.RoomCode}' (loại '{room.RoomType}') không phải là buồng khám lâm sàng (EXAMINATION).");
+                $"Phòng '{room.RoomCode}' (loại '{room.RoomType}') không phải là buồng khám lâm sàng.");
         }
 
         if (!string.Equals(room.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
@@ -2642,7 +2642,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
                 ? collidingVisit.VisitCode.Trim()
                 : $"VIS-{collidingVisit.Id:D4}";
             throw new ConflictException(
-                $"[VISIT_RESUME_REQUIRED] Bệnh nhân đang có lượt khám '{openCode}' từ ngày trước chưa hoàn tất. Vui lòng sử dụng chức năng Tiếp tục lượt khám (Resume Visit) thay vì tạo lượt khám mới.");
+                $"[VISIT_RESUME_REQUIRED] Bệnh nhân đang có lượt khám '{openCode}' từ ngày trước chưa hoàn tất. Vui lòng sử dụng chức năng Tiếp tục lượt khám thay vì tạo lượt khám mới.");
         }
     }
 }

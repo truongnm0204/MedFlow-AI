@@ -403,7 +403,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             validated.ExpectedStateVersion.Value != previousStateVersion)
         {
             throw new ConflictException(
-                "Dữ liệu phiếu chỉ định hoặc hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại dữ liệu.");
+                "Dữ liệu phiếu chỉ định hoặc hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại dữ liệu.");
         }
 
         lookupBundle.ResultsByOrderId.TryGetValue(trackedOrder.Id, out var existingResultSnapshot);
@@ -439,13 +439,13 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         if (normalizedVisitStatus is "CANCELLED" or "NO_SHOW")
         {
             throw new ConflictException(
-                "Không thể nhập kết quả cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+                "Không thể nhập kết quả cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (normalizedVisitStatus is "COMPLETED" or "DONE")
         {
             throw new ConflictException(
-                "Lượt khám đã hoàn tất (COMPLETED), không thể nhập kết quả cận lâm sàng mới.");
+                "Lượt khám đã hoàn tất, không thể nhập kết quả cận lâm sàng mới.");
         }
 
         lookupBundle.MedicalRecordsByVisitId.TryGetValue(visit.Id, out var medicalRecord);
@@ -455,7 +455,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         if (medicalRecordStatus is "FINALIZED" or "LOCKED" or "CLOSED")
         {
             throw new ConflictException(
-                "Hồ sơ bệnh án của lượt khám đã được khóa (FINALIZED), không thể nhập kết quả cận lâm sàng.");
+                "Hồ sơ bệnh án của lượt khám đã được khóa, không thể nhập kết quả cận lâm sàng.");
         }
 
         var patient = visit.PatientId.HasValue &&
@@ -481,7 +481,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         if (!string.Equals(service.ServiceType?.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                $"Dịch vụ '{service.Name}' ({service.ServiceCode}) không phải là dịch vụ cận lâm sàng (DIAGNOSTIC).");
+                $"Dịch vụ '{service.Name}' ({service.ServiceCode}) không phải là dịch vụ cận lâm sàng.");
         }
 
         if (service.IsActive == false)
@@ -539,11 +539,11 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             if (rawOrderStatus == "ORDERED")
             {
                 throw new ConflictException(
-                    "Phiếu chỉ định cận lâm sàng chưa được xác nhận (ORDERED). Vui lòng xác nhận chỉ định và thực hiện kỹ thuật trước khi nhập kết quả.");
+                    "Phiếu chỉ định cận lâm sàng chưa được xác nhận. Vui lòng xác nhận chỉ định và thực hiện kỹ thuật trước khi nhập kết quả.");
             }
 
             throw new ConflictException(
-                "Dịch vụ cận lâm sàng chưa được bắt đầu hoặc hoàn tất thực hiện kỹ thuật. Vui lòng chuyển trạng thái thực hiện sang IN_PROGRESS hoặc COMPLETED trước khi nhập kết quả.");
+                "Dịch vụ cận lâm sàng chưa được bắt đầu hoặc hoàn tất thực hiện kỹ thuật. Vui lòng chuyển trạng thái thực hiện sang Đang thực hiện hoặc Hoàn tất trước khi nhập kết quả.");
         }
 
         var requiresResultVerification = service.RequiresResultVerification ?? true;
@@ -629,7 +629,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 validated.ExpectedStateVersion.Value != postLockStateVersion)
             {
                 throw new ConflictException(
-                    "Dữ liệu phiếu chỉ định hoặc hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại dữ liệu.");
+                    "Dữ liệu phiếu chỉ định hoặc hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại dữ liệu.");
             }
             previousStateVersion = postLockStateVersion;
 
@@ -767,10 +767,10 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 : (isFinalized ? DiagnosticResultFinalizedAction : DiagnosticResultEnteredAction);
             var effectiveReason = validated.CorrectionReason
                 ?? (isTwoPersonVerifyStep
-                    ? $"Thẩm định độc lập và xác nhận hoàn tất kết quả cận lâm sàng ({targetResultStatus}) cho phiếu {orderCode}."
+                    ? $"Thẩm định độc lập và xác nhận hoàn tất kết quả cận lâm sàng cho phiếu {orderCode}."
                     : (isFinalized
-                        ? $"Nhập và xác nhận hoàn tất kết quả cận lâm sàng ({targetResultStatus}) cho phiếu {orderCode}."
-                        : $"Lưu bản kết quả cận lâm sàng tạm thời ({targetResultStatus}) cho phiếu {orderCode}."));
+                        ? $"Nhập và xác nhận hoàn tất kết quả cận lâm sàng cho phiếu {orderCode}."
+                        : $"Lưu bản kết quả cận lâm sàng tạm thời cho phiếu {orderCode}."));
 
             var changePayload = new
             {
@@ -907,7 +907,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         var actionOutcome = actionCode;
         var message = isFinalized
             ? $"Đã nhập và xác nhận hoàn tất kết quả cận lâm sàng cho phiếu '{orderCode}' (phiên bản v{nextVersionNo})."
-            : $"Đã lưu kết quả cận lâm sàng ({targetResultStatus}) cho phiếu '{orderCode}' (phiên bản v{nextVersionNo}).";
+            : $"Đã lưu kết quả cận lâm sàng cho phiếu '{orderCode}' (phiên bản v{nextVersionNo}).";
 
         return new EnterDiagnosticResultResponseDto(
             ActionOutcome: actionOutcome,
@@ -996,7 +996,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
 
         if (preResult is null || preLatestVersion is null)
         {
-            throw new ConflictException($"Phiếu chỉ định cận lâm sàng '{orderCode}' chưa có bản kết quả chờ thẩm định (PENDING_VERIFY).");
+            throw new ConflictException($"Phiếu chỉ định cận lâm sàng '{orderCode}' chưa có bản kết quả chờ thẩm định.");
         }
 
         if (IsDiagnosticResultRowFinalized(preResult, preLatestVersion))
@@ -1227,7 +1227,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         if (!string.Equals(targetResultStatus, "VERIFIED", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "Dịch vụ cận lâm sàng này bắt buộc thẩm định độc lập 2 bước (RequiresResultVerification = true). Không thể khóa kết quả trực tiếp sang FINALIZED; vui lòng lưu ở trạng thái Chờ thẩm định (PENDING_VERIFY) để người thứ hai xác nhận duyệt (VERIFIED).");
+                "Dịch vụ cận lâm sàng này bắt buộc thẩm định độc lập 2 bước. Không thể khóa kết quả trực tiếp; vui lòng lưu ở trạng thái Chờ thẩm định để người thứ hai xác nhận duyệt.");
         }
 
         var existingStatus = existingResult is not null
@@ -1237,7 +1237,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         if (existingResult is null || latestExistingVersion is null || existingStatus != "PENDING_VERIFY")
         {
             throw new ConflictException(
-                "Dịch vụ cận lâm sàng này bắt buộc thẩm định độc lập 2 bước (RequiresResultVerification = true). Vui lòng lưu kết quả ở trạng thái Chờ thẩm định (PENDING_VERIFY) trước khi người thứ hai xác nhận duyệt (VERIFIED).");
+                "Dịch vụ cận lâm sàng này bắt buộc thẩm định độc lập 2 bước. Vui lòng lưu kết quả ở trạng thái Chờ thẩm định trước khi người thứ hai xác nhận duyệt.");
         }
 
         if (latestExistingVersion.EnteredByStaffId.HasValue &&
@@ -1382,7 +1382,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             validated.ExpectedStateVersion.Value != previousStateVersion)
         {
             throw new ConflictException(
-                "Dữ liệu phiếu chỉ định hoặc hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại dữ liệu.");
+                "Dữ liệu phiếu chỉ định hoặc hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại dữ liệu.");
         }
 
         lookupBundle.ResultsByOrderId.TryGetValue(trackedOrder.Id, out var existingResultSnapshot);
@@ -1534,7 +1534,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 validated.ExpectedStateVersion.Value != postLockStateVersion)
             {
                 throw new ConflictException(
-                    "Dữ liệu phiếu chỉ định hoặc hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại dữ liệu.");
+                    "Dữ liệu phiếu chỉ định hoặc hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại dữ liệu.");
             }
             previousStateVersion = postLockStateVersion;
 
@@ -2031,8 +2031,8 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         else if (!isExecutionStartedOrCompleted)
         {
             disabledReason = rawOrderStatus == "ORDERED"
-                ? $"Phiếu chỉ định cận lâm sàng '{orderCode}' chưa được xác nhận (ORDERED). Vui lòng xác nhận chỉ định và thực hiện kỹ thuật trước khi nhập kết quả."
-                : $"Dịch vụ cận lâm sàng '{orderCode}' chưa được bắt đầu hoặc hoàn tất thực hiện kỹ thuật. Vui lòng chuyển trạng thái thực hiện sang IN_PROGRESS hoặc COMPLETED trước khi nhập kết quả.";
+                ? $"Phiếu chỉ định cận lâm sàng '{orderCode}' chưa được xác nhận. Vui lòng xác nhận chỉ định và thực hiện kỹ thuật trước khi nhập kết quả."
+                : $"Dịch vụ cận lâm sàng '{orderCode}' chưa được bắt đầu hoặc hoàn tất thực hiện kỹ thuật. Vui lòng chuyển trạng thái thực hiện sang Đang thực hiện hoặc Hoàn tất trước khi nhập kết quả.";
         }
         else if (visit is null)
         {
@@ -2040,15 +2040,15 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         }
         else if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            disabledReason = "Không thể nhập kết quả cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).";
+            disabledReason = "Không thể nhập kết quả cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt.";
         }
         else if (visitStatus is "COMPLETED" or "DONE")
         {
-            disabledReason = "Lượt khám đã hoàn tất (COMPLETED), không thể nhập kết quả cận lâm sàng mới.";
+            disabledReason = "Lượt khám đã hoàn tất, không thể nhập kết quả cận lâm sàng mới.";
         }
         else if (!isMedicalRecordOpen)
         {
-            disabledReason = "Hồ sơ bệnh án của lượt khám đã được khóa (FINALIZED), không thể nhập kết quả cận lâm sàng.";
+            disabledReason = "Hồ sơ bệnh án của lượt khám đã được khóa, không thể nhập kết quả cận lâm sàng.";
         }
         else if (!isPatientActive)
         {
@@ -2060,7 +2060,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         }
         else if (!string.Equals(service.ServiceType?.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase))
         {
-            disabledReason = $"Dịch vụ '{service.Name}' ({service.ServiceCode}) không phải là dịch vụ cận lâm sàng (DIAGNOSTIC).";
+            disabledReason = $"Dịch vụ '{service.Name}' ({service.ServiceCode}) không phải là dịch vụ cận lâm sàng.";
         }
         else if (service.IsActive == false)
         {
@@ -2080,7 +2080,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         }
         else if (!hasResultWritePermission)
         {
-            disabledReason = "Nhân viên cận lâm sàng không có quyền nhập và trả kết quả cận lâm sàng (yêu cầu quyền DIAGNOSTIC_RESULT_WRITE).";
+            disabledReason = "Nhân viên cận lâm sàng không có quyền nhập và trả kết quả cận lâm sàng.";
         }
 
         var canEnter = disabledReason is null;
@@ -2153,7 +2153,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
 
         if (normalizedQueueStatus == "SKIPPED")
         {
-            return "Lượt xếp hàng cận lâm sàng đã bị qua lượt (SKIPPED). Vui lòng khôi phục lượt trước khi sửa kết quả.";
+            return "Lượt xếp hàng cận lâm sàng đã bị qua lượt. Vui lòng khôi phục lượt trước khi sửa kết quả.";
         }
 
         if (visit is null)
@@ -2163,17 +2163,17 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
 
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            return "Không thể sửa kết quả cận lâm sàng đã khóa cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).";
+            return "Không thể sửa kết quả cận lâm sàng đã khóa cho lượt khám đã hủy hoặc vắng mặt.";
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
-            return "Lượt khám đã hoàn tất (COMPLETED), không thể sửa kết quả cận lâm sàng đã khóa.";
+            return "Lượt khám đã hoàn tất, không thể sửa kết quả cận lâm sàng đã khóa.";
         }
 
         if (!isMedicalRecordOpen)
         {
-            return "Hồ sơ bệnh án của lượt khám đã được khóa (FINALIZED), không thể sửa kết quả cận lâm sàng đã khóa.";
+            return "Hồ sơ bệnh án của lượt khám đã được khóa, không thể sửa kết quả cận lâm sàng đã khóa.";
         }
 
         if (!isPatientActive)
@@ -2188,7 +2188,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
 
         if (!string.Equals(service.ServiceType?.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase))
         {
-            return $"Dịch vụ '{service.Name}' ({service.ServiceCode}) không phải là dịch vụ cận lâm sàng (DIAGNOSTIC).";
+            return $"Dịch vụ '{service.Name}' ({service.ServiceCode}) không phải là dịch vụ cận lâm sàng.";
         }
 
         if (service.IsActive == false)
@@ -2203,7 +2203,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
 
         if (!hasResultWritePermission)
         {
-            return "Nhân viên cận lâm sàng không có quyền nhập và trả kết quả cận lâm sàng (yêu cầu quyền DIAGNOSTIC_RESULT_WRITE).";
+            return "Nhân viên cận lâm sàng không có quyền nhập và trả kết quả cận lâm sàng.";
         }
 
         return null;
@@ -2702,7 +2702,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         if (requireResultWritePermission && !hasResultWritePermission)
         {
             throw new ForbiddenException(
-                "Nhân viên cận lâm sàng không có quyền nhập và trả kết quả cận lâm sàng (yêu cầu quyền DIAGNOSTIC_RESULT_WRITE).");
+                "Nhân viên cận lâm sàng không có quyền nhập và trả kết quả cận lâm sàng.");
         }
 
         var fullName = !string.IsNullOrWhiteSpace(actorStaff.FullName)

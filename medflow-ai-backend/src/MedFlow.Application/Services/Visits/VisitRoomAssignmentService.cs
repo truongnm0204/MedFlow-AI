@@ -202,7 +202,7 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
         if (!string.Equals(room.RoomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
         {
             throw new ValidationException(
-                $"Phòng '{room.RoomCode}' (loại '{room.RoomType}') không phải là buồng khám lâm sàng (EXAMINATION).");
+                $"Phòng '{room.RoomCode}' (loại '{room.RoomType}') không phải là buồng khám lâm sàng.");
         }
 
         if (!string.Equals(room.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
@@ -680,7 +680,7 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
             }
             else if (!string.Equals(room.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
             {
-                unavailableReason = $"Buồng khám đang ở trạng thái {room.Status}.";
+                unavailableReason = "Buồng khám đang ngừng hoạt động.";
             }
             else if (room.Department is not null && room.Department.IsActive == false)
             {
@@ -854,7 +854,7 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
         if (rolePermissionIds.Count == 0)
         {
             throw new ForbiddenException(
-                "Vai trò hiện tại chưa được cấp quyền phân công lượt khám (VISIT_ASSIGN).");
+                "Vai trò hiện tại chưa được cấp quyền phân công lượt khám.");
         }
 
         var permissionCodes = await _db.Permissions
@@ -872,7 +872,7 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
         if (!hasVisitAssignPermission)
         {
             throw new ForbiddenException(
-                "Vai trò hiện tại chưa được cấp quyền phân công lượt khám (VISIT_ASSIGN).");
+                "Vai trò hiện tại chưa được cấp quyền phân công lượt khám.");
         }
 
         var actorStaff = await _db.Staff

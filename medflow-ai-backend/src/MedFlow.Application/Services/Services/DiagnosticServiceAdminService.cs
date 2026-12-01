@@ -333,7 +333,7 @@ public sealed partial class DiagnosticServiceAdminService : IDiagnosticServiceAd
 
         if (!hasHospitalConfigPerm)
         {
-            throw new ForbiddenException("Tài khoản quản trị bệnh viện chưa được cấp quyền cấu hình danh mục bệnh viện (HOSPITAL_CONFIG).");
+            throw new ForbiddenException("Tài khoản quản trị bệnh viện chưa được cấp quyền cấu hình danh mục bệnh viện.");
         }
 
         var actorStaff = await _db.Staff

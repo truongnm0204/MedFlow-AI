@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using MedFlow.Application.DTOs.Diagnostic;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Entities;
@@ -293,7 +294,9 @@ public sealed class DiagnosticResultEntryEndpointTests : AuthTestBase
 
         Assert.Equal(HttpStatusCode.Conflict, amendResponse.StatusCode);
         var amendBody = await amendResponse.Content.ReadAsStringAsync();
-        Assert.Contains("COMPLETED", amendBody, StringComparison.Ordinal);
+        using var amendDoc = JsonDocument.Parse(amendBody);
+        var amendDetail = amendDoc.RootElement.GetProperty("detail").GetString();
+        Assert.Contains("đã hoàn tất", amendDetail!, StringComparison.Ordinal);
 
         var enterResponse = await PostWithTokenAsync(
             OrderResultRoute,

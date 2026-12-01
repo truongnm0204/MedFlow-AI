@@ -37,7 +37,7 @@ public sealed partial class ConsultationWorkspaceService
         if (!doctorAccess.Permissions.Contains(PermissionMedicalRecordWrite))
         {
             throw new ForbiddenException(
-                "Bác sĩ không có quyền mở hoặc cập nhật hồ sơ khám lâm sàng (MEDICAL_RECORD_WRITE).");
+                "Bác sĩ không có quyền mở hoặc cập nhật hồ sơ khám lâm sàng.");
         }
 
         await using var tx = await _db.BeginTransactionAsync(ct);
@@ -58,12 +58,12 @@ public sealed partial class ConsultationWorkspaceService
 
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException("Không thể kê đơn thuốc cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể kê đơn thuốc cho lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED), không thể kê đơn thuốc.");
+            throw new ConflictException("Lượt khám đã hoàn tất, không thể kê đơn thuốc.");
         }
 
         var currentQueueStatus = activeEntry is not null ? NormalizeQueueStatus(activeEntry.Status) : "WAITING";
@@ -73,12 +73,12 @@ public sealed partial class ConsultationWorkspaceService
             (currentQueueStatus != "IN_PROGRESS" && openDiagnosticCount > 0))
         {
             throw new ConflictException(
-                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám (IN_PROGRESS) trước khi kê đơn thuốc.");
+                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám trước khi kê đơn thuốc.");
         }
 
         if (activeEntry is not null && currentQueueStatus == "COMPLETED" && visitStatus != "RETURN_CONSULTATION")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED), không thể kê đơn thuốc.");
+            throw new ConflictException("Lượt khám đã hoàn tất, không thể kê đơn thuốc.");
         }
 
         if (activeEntry is null || currentQueueStatus == "CANCELLED")
@@ -100,7 +100,7 @@ public sealed partial class ConsultationWorkspaceService
         if (validated.IssueImmediately && ((policy.FinalResultRequired && openMandatoryOrUnlinkedCount > 0) || hasPendingMandatoryOrders))
         {
             throw new ConflictException(
-                "Chưa thể phát hành đơn thuốc chính thức (ISSUED) khi kết quả cận lâm sàng bắt buộc chưa hoàn tất. Bác sĩ có thể lưu đơn thuốc nháp (DRAFT).");
+                "Chưa thể phát hành đơn thuốc chính thức khi kết quả cận lâm sàng bắt buộc chưa hoàn tất. Bác sĩ có thể lưu đơn thuốc nháp.");
         }
 
         if (validated.IssueImmediately)
@@ -122,7 +122,7 @@ public sealed partial class ConsultationWorkspaceService
         {
             var effectiveStatus = currentQueueStatus != "IN_PROGRESS" ? currentQueueStatus : visitStatus;
             throw new ConflictException(
-                $"Lượt khám hiện đang ở trạng thái {effectiveStatus}. Vui lòng bắt đầu phiên khám lâm sàng (IN_PROGRESS) trước khi kê đơn thuốc.");
+                $"Lượt khám hiện đang ở trạng thái {FormatVisitStatusLabel(effectiveStatus)}. Vui lòng bắt đầu phiên khám lâm sàng trước khi kê đơn thuốc.");
         }
 
         if (context.Room is not null &&
@@ -141,7 +141,7 @@ public sealed partial class ConsultationWorkspaceService
             validated.ExpectedStateVersion.Value != currentStateVersion)
         {
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var medicalRecord = await _db.MedicalRecords
@@ -158,7 +158,7 @@ public sealed partial class ConsultationWorkspaceService
         if (string.Equals(medicalRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED), không thể kê đơn thuốc.");
+                "Hồ sơ bệnh án đã được khóa hoàn tất, không thể kê đơn thuốc.");
         }
 
         var latestRevision = await _db.MedicalRecordRevisions
@@ -204,7 +204,7 @@ public sealed partial class ConsultationWorkspaceService
         if (activeIssuedRx is not null)
         {
             throw new ConflictException(
-                "Lượt khám đã có đơn thuốc đã phát hành (ISSUED), không thể tạo thêm đơn thuốc mới chồng chéo.");
+                "Lượt khám đã có đơn thuốc đã phát hành, không thể tạo thêm đơn thuốc mới chồng chéo.");
         }
 
         var existingDraft = visitPrescriptions

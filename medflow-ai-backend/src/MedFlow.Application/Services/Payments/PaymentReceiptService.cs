@@ -28,7 +28,7 @@ public sealed class PaymentReceiptService : IPaymentReceiptService
     public const string InactiveStaffMessage = "Hồ sơ nhân sự của người dùng hiện không ở trạng thái hoạt động.";
     public const string InactiveHospitalMessage = "Cơ sở y tế của nhân sự hiện đang ngừng hoạt động.";
     public const string PaymentNotFoundMessage = "Không tìm thấy giao dịch thanh toán của lượt khám.";
-    public const string PaymentNotPaidMessage = "Chỉ có thể xem/in biên nhận cho giao dịch đã thanh toán (PAID).";
+    public const string PaymentNotPaidMessage = "Chỉ có thể xem/in biên nhận cho giao dịch đã thanh toán.";
     public const string InvalidPaymentIdentifierMessage = "Mã giao dịch thanh toán không hợp lệ.";
     public const string ReceiptKindCash = "CASH_RECEIPT";
     public const string ReceiptKindTransfer = "TRANSFER_RECEIPT";

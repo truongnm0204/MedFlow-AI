@@ -646,7 +646,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             if (!string.Equals(requestedRoom.RoomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ValidationException(
-                    $"Phòng '{requestedRoom.RoomCode}' (loại '{requestedRoom.RoomType}') không phải là buồng khám lâm sàng (EXAMINATION).");
+                    $"Phòng '{requestedRoom.RoomCode}' (loại '{requestedRoom.RoomType}') không phải là buồng khám lâm sàng.");
             }
 
             if (!string.Equals(requestedRoom.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
@@ -1335,7 +1335,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
         if (rolePermissionIds.Count == 0)
         {
             throw new ForbiddenException(
-                "Vai trò hiện tại chưa được cấp quyền phân công lượt khám (VISIT_ASSIGN).");
+                "Vai trò hiện tại chưa được cấp quyền phân công lượt khám.");
         }
 
         var permissionCodes = await _db.Permissions
@@ -1358,7 +1358,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
         if (!hasPermission)
         {
             throw new ForbiddenException(
-                "Vai trò hiện tại chưa được cấp quyền phân công lượt khám (VISIT_ASSIGN).");
+                "Vai trò hiện tại chưa được cấp quyền phân công lượt khám.");
         }
 
         var actorStaff = await _db.Staff
@@ -1534,7 +1534,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
                 !string.Equals(explicitService.ServiceType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ValidationException(
-                    $"Dịch vụ '{explicitService.ServiceCode}' không phải là dịch vụ khám lâm sàng (EXAMINATION).");
+                    $"Dịch vụ '{explicitService.ServiceCode}' không phải là dịch vụ khám lâm sàng.");
             }
 
             return explicitService;

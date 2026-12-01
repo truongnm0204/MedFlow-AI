@@ -1122,7 +1122,7 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         if (!permissionCodes.Contains(PermissionCodes.VisitReturnSchedule))
         {
             throw new ForbiddenException(
-                "[VISIT_RETURN_SCHEDULE_REQUIRED] Tài khoản chưa được cấp quyền lập/điều phối phiếu hẹn trả kết quả (VISIT_RETURN_SCHEDULE).");
+                "[VISIT_RETURN_SCHEDULE_REQUIRED] Tài khoản chưa được cấp quyền lập/điều phối phiếu hẹn trả kết quả.");
         }
 
         var staff = await _db.Staff

@@ -20,16 +20,16 @@ public sealed class PaymentExceptionService : IPaymentExceptionService
 {
     public const string ForbiddenMessage = "Bạn không có quyền xử lý ngoại lệ thanh toán.";
     public const string MissingPermissionMessage =
-        "[PAYMENT_EXCEPTION_RESOLVE_REQUIRED] Tài khoản chưa được cấp quyền xử lý ngoại lệ thanh toán (PAYMENT_EXCEPTION_RESOLVE).";
+        "[PAYMENT_EXCEPTION_RESOLVE_REQUIRED] Tài khoản chưa được cấp quyền xử lý ngoại lệ thanh toán.";
     public const string MissingCheckoutPermissionMessage =
-        "[VISIT_ADMIN_CHECKOUT_REQUIRED] Tài khoản chưa được cấp quyền check-out hành chính (VISIT_ADMIN_CHECKOUT) để chuyển khoản nợ sang ngoại lệ thanh toán.";
+        "[VISIT_ADMIN_CHECKOUT_REQUIRED] Tài khoản chưa được cấp quyền check-out hành chính để chuyển khoản nợ sang ngoại lệ thanh toán.";
     public const string StaffMissingHospitalMessage = "Tài khoản nhân sự chưa được gán cơ sở y tế.";
     public const string InactiveStaffMessage = "Hồ sơ nhân sự của người dùng hiện không ở trạng thái hoạt động.";
     public const string InactiveHospitalMessage = "Cơ sở y tế của nhân sự hiện đang ngừng hoạt động.";
     public const string NotFoundMessage = "Không tìm thấy ngoại lệ thanh toán.";
     public const string ReasonRequiredMessage = "Vui lòng nhập lý do (1–500 ký tự) khi mở ngoại lệ thanh toán.";
     public const string ChargeNotFoundMessage = "Không tìm thấy khoản phí của lượt khám.";
-    public const string ChargeNotPayableMessage = "[EXCEPTION_CHARGE_REQUIRES_UNPAID_ACTIVE] Chỉ chuyển khoản phí đang ACTIVE và chưa thanh toán sang quy trình ngoại lệ.";
+    public const string ChargeNotPayableMessage = "[EXCEPTION_CHARGE_REQUIRES_UNPAID_ACTIVE] Chỉ chuyển khoản phí đang hoạt động và chưa thanh toán sang quy trình ngoại lệ.";
     public const string ChargeAlreadyInExceptionMessage = "[EXCEPTION_ALREADY_OPEN] Khoản phí này đã nằm trong một ngoại lệ thanh toán đang mở.";
     public const string AlreadyResolvedMessage = "Ngoại lệ thanh toán đã được xử lý trước đó.";
     public const string InvalidMethodMessage = "Cách xử lý ngoại lệ không hợp lệ.";

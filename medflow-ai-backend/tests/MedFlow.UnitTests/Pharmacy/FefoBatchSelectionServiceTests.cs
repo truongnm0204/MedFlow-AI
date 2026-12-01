@@ -394,7 +394,7 @@ public sealed class FefoBatchSelectionServiceTests : IDisposable
                             OverrideReason: "Bao bì lô hạn gần đang chờ kiểm tra cảm quan tại quầy"),
                     ])));
 
-        Assert.Contains("PHARMACY_FEFO_OVERRIDE", ex.Message);
+        Assert.Contains("vượt FEFO", ex.Message);
     }
 
     [Fact]

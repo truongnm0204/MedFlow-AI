@@ -1050,7 +1050,7 @@ public sealed class DiagnosticOrderReviewServiceTests : IDisposable
         // Order 14 is COMPLETED
         var exCompleted = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.ConfirmDiagnosticOrderAsync(7, "DIA-202610-0014"));
-        Assert.Contains("COMPLETED", exCompleted.Message);
+        Assert.Contains("đã hoàn tất", exCompleted.Message);
 
         // Order 15 is CANCELLED
         var exCancelled = await Assert.ThrowsAsync<ConflictException>(() =>

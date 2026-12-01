@@ -708,7 +708,7 @@ public sealed class ReceptionPatientDetailService : IReceptionPatientDetailServi
         if (rolePermissionIds.Count == 0)
         {
             throw new ForbiddenException(
-                "Vai trò hiện tại chưa được cấp quyền xem hồ sơ bệnh nhân (PATIENT_PROFILE_READ).");
+                "Vai trò hiện tại chưa được cấp quyền xem hồ sơ bệnh nhân.");
         }
 
         var permissionCodes = await _db.Permissions
@@ -725,7 +725,7 @@ public sealed class ReceptionPatientDetailService : IReceptionPatientDetailServi
             if (!hasSystemAdminPermission)
             {
                 throw new ForbiddenException(
-                    "Vai trò hiện tại chưa được cấp quyền xem hồ sơ bệnh nhân (PATIENT_PROFILE_READ).");
+                    "Vai trò hiện tại chưa được cấp quyền xem hồ sơ bệnh nhân.");
             }
         }
         else if (isHospitalAdmin)
@@ -736,7 +736,7 @@ public sealed class ReceptionPatientDetailService : IReceptionPatientDetailServi
             if (!hasHospitalAdminPermission)
             {
                 throw new ForbiddenException(
-                    "Vai trò hiện tại chưa được cấp quyền xem hồ sơ bệnh nhân (PATIENT_PROFILE_READ).");
+                    "Vai trò hiện tại chưa được cấp quyền xem hồ sơ bệnh nhân.");
             }
         }
         else
@@ -747,7 +747,7 @@ public sealed class ReceptionPatientDetailService : IReceptionPatientDetailServi
             if (!hasReceptionPermission)
             {
                 throw new ForbiddenException(
-                    "Vai trò tiếp đón chưa được cấp quyền xem hồ sơ bệnh nhân (PATIENT_PROFILE_READ).");
+                    "Vai trò tiếp đón chưa được cấp quyền xem hồ sơ bệnh nhân.");
             }
         }
 

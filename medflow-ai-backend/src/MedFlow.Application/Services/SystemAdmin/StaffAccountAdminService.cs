@@ -233,7 +233,7 @@ public sealed class StaffAccountAdminService : IStaffAccountAdminService
 
         if (!hasUserManagePermission)
         {
-            throw new ForbiddenException("Người dùng không có quyền USER_MANAGE.");
+            throw new ForbiddenException("Người dùng không có quyền quản lý người dùng.");
         }
 
         var actorStaffStatus = await _db.Staff

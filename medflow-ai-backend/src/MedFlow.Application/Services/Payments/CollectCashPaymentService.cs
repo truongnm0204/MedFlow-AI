@@ -20,9 +20,9 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
 {
     public const string AuditAction = "CASH_PAYMENT_COLLECTED";
     public const string ForbiddenMessage = "Bạn không có quyền thu tiền mặt tại quầy cho lượt khám này.";
-    public const string MissingPaymentCollectPermissionMessage = "[PAYMENT_COLLECT_REQUIRED] Tài khoản chưa được cấp quyền thu tiền mặt (PAYMENT_COLLECT).";
+    public const string MissingPaymentCollectPermissionMessage = "[PAYMENT_COLLECT_REQUIRED] Tài khoản chưa được cấp quyền thu tiền mặt.";
     public const string PharmacyCounterOnlyMessage = "[PHARMACY_COUNTER_ONLY] Khoản phí thuốc chỉ được thu tại quầy thuốc bởi nhân viên nhà thuốc.";
-    public const string PharmacyMedicineOnlyMessage = "[PHARMACY_MEDICINE_ONLY] Nhân viên nhà thuốc chỉ được thu các khoản phí thuốc (MEDICINE).";
+    public const string PharmacyMedicineOnlyMessage = "[PHARMACY_MEDICINE_ONLY] Nhân viên nhà thuốc chỉ được thu các khoản phí thuốc.";
     public const string InvalidIdempotencyKeyMessage = "Tham số idempotencyKey là bắt buộc (1–100 ký tự) khi thu tiền mặt.";
     public const string MissingChargesMessage = "Vui lòng chọn ít nhất một khoản phí cần thu tiền mặt.";
     public const string ChargeAlreadyPaidMessage = "[CHARGE_ALREADY_PAID] Một hoặc nhiều khoản phí đã được thanh toán.";

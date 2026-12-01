@@ -26,10 +26,10 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
     public const string PharmacyQueueUpdatedAuditAction = "PHARMACY_QUEUE_UPDATED";
 
     public const string ReturnReceptionRequiredMessage =
-        "[RETURN_ENROLLMENT_RECEPTION_REQUIRED] Chỉ Quầy Tiếp Đón (Reception) mới được phép điều phối bác sĩ và cấp số khám kết luận (RETURN_CONSULTATION).";
+        "[RETURN_ENROLLMENT_RECEPTION_REQUIRED] Chỉ Quầy Tiếp Đón (Reception) mới được phép điều phối bác sĩ và cấp số khám kết luận.";
 
     public const string QueueEnrollRequiredMessage =
-        "[QUEUE_ENROLL_REQUIRED] Tài khoản nhân sự chưa được cấp quyền đăng ký & điều phối lấy số hàng đợi (QUEUE_ENROLL).";
+        "[QUEUE_ENROLL_REQUIRED] Tài khoản nhân sự chưa được cấp quyền đăng ký & điều phối lấy số hàng đợi.";
 
     public const string PatientNotPresentMessage =
         "[PATIENT_NOT_PRESENT] Bệnh nhân chưa được xác nhận có mặt tại bệnh viện hôm nay. Vui lòng đến Quầy Tiếp Đón để xác nhận hiện diện trước khi lấy số.";
@@ -41,13 +41,13 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
         "[IDEMPOTENCY_PAYLOAD_MISMATCH] Khóa idempotency đã được sử dụng cho một yêu cầu lấy số hàng đợi khác.";
 
     public const string CannotLeaveInProgressMessage =
-        "[CANNOT_LEAVE_IN_PROGRESS_QUEUE] Không thể rời hàng đợi khi lượt khám hoặc kỹ thuật đang được thực hiện (IN_PROGRESS).";
+        "[CANNOT_LEAVE_IN_PROGRESS_QUEUE] Không thể rời hàng đợi khi lượt khám hoặc kỹ thuật đang được thực hiện.";
 
     public const string PrescriptionNotEligibleMessage =
         "[PRESCRIPTION_NOT_ELIGIBLE_FOR_PHARMACY_QUEUE] Đơn thuốc không đủ điều kiện lấy số chờ nhận thuốc tại nhà thuốc bệnh viện.";
 
     public const string NoActivePharmacyPointMessage =
-        "[NO_ACTIVE_PHARMACY_SERVICE_POINT] Hiện không có quầy phát thuốc (PHARMACY) đang hoạt động tại bệnh viện.";
+        "[NO_ACTIVE_PHARMACY_SERVICE_POINT] Hiện không có quầy phát thuốc đang hoạt động tại bệnh viện.";
 
     /// <summary>D2 / BR-BF02-06: bệnh nhân chỉ được XEM ngữ cảnh CLS, không tự lấy số.</summary>
     public const string PatientDiagnosticEnrollmentDisabledCode = "PATIENT_DIAGNOSTIC_ENROLLMENT_DISABLED";
@@ -528,7 +528,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 var visitStatus = AppointmentBookingRules.NormalizeStatusKey(lockedVisit.Status);
                 if (visitStatus is "CANCELLED" or "NO_SHOW" or "COMPLETED" or "DONE")
                 {
-                    throw new ConflictException($"Lượt khám đang ở trạng thái '{visitStatus}', không thể lấy số cận lâm sàng.");
+                    throw new ConflictException($"Lượt khám đang ở trạng thái '{VisitTicketService.FormatVisitStatusLabel(visitStatus)}', không thể lấy số cận lâm sàng.");
                 }
 
                 var trackedVisitQueues = await _db.QueueEntries
@@ -569,7 +569,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 if (orderStatus is not ("ORDERED" or "CONFIRMED"))
                 {
                     throw new ConflictException(
-                        $"[DIAGNOSTIC_ORDER_NOT_ELIGIBLE] Phiếu chỉ định cận lâm sàng đang ở trạng thái '{orderStatus}', không hợp lệ để lấy số xếp hàng.");
+                        $"[DIAGNOSTIC_ORDER_NOT_ELIGIBLE] Phiếu chỉ định cận lâm sàng đang ở trạng thái '{DiagnosticOrderRoutingService.OrderStatusLabel(orderStatus)}', không hợp lệ để lấy số xếp hàng.");
                 }
 
                 var selectionStatus = string.IsNullOrWhiteSpace(lockedOrder.SelectionStatus)
@@ -578,7 +578,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 if (selectionStatus != DiagnosticSelectionStatuses.Accepted)
                 {
                     throw new ConflictException(
-                        $"[DIAGNOSTIC_ORDER_NOT_ELIGIBLE] Phiếu chỉ định cận lâm sàng đang ở trạng thái lựa chọn '{selectionStatus}', chưa đủ điều kiện lấy số.");
+                        $"[DIAGNOSTIC_ORDER_NOT_ELIGIBLE] Phiếu chỉ định cận lâm sàng chưa đủ điều kiện lấy số xếp hàng.");
                 }
 
                 if (CrossDayVisitPolicyReader.IsOrderExpiredForExecution(lockedOrder, policy.DiagnosticOrderValidityDays, nowLocal))
@@ -870,7 +870,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 var visitStatus = AppointmentBookingRules.NormalizeStatusKey(lockedVisit.Status);
                 if (visitStatus is "CANCELLED" or "NO_SHOW")
                 {
-                    throw new ConflictException($"Lượt khám đang ở trạng thái '{visitStatus}', không thể lấy số nhà thuốc.");
+                    throw new ConflictException($"Lượt khám đang ở trạng thái '{VisitTicketService.FormatVisitStatusLabel(visitStatus)}', không thể lấy số nhà thuốc.");
                 }
 
                 var trackedVisitQueues = await _db.QueueEntries
@@ -1140,13 +1140,13 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
 
                 if (prevStatus is "COMPLETED" or "DONE" or "CANCELLED" or "DEFERRED" or "NO_SHOW")
                 {
-                    throw new ConflictException($"Lượt xếp hàng đã đóng ({prevStatus}), không thể rời hàng đợi.");
+                    throw new ConflictException($"Lượt xếp hàng đã đóng ({DiagnosticQueueService.FormatQueueStatusLabel(prevStatus)}), không thể rời hàng đợi.");
                 }
 
                 if (prevStatus == "CALLED" && postActor.IsPatient)
                 {
                     throw new ConflictException(
-                        "[CANNOT_LEAVE_CALLED_QUEUE_SELF] Lượt xếp hàng của bạn đang được gọi vào phòng (CALLED). Vui lòng liên hệ nhân viên tại quầy/phòng nếu cần hủy lượt.");
+                        "[CANNOT_LEAVE_CALLED_QUEUE_SELF] Lượt xếp hàng của bạn đang được gọi vào phòng. Vui lòng liên hệ nhân viên tại quầy/phòng nếu cần hủy lượt.");
                 }
 
                 var prevVersion = lockedEntry.StateVersion is > 0 ? lockedEntry.StateVersion.Value : 1;
@@ -1302,7 +1302,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
 
         if (!string.Equals(preEntry.QueueType?.Trim(), QueueEnrollmentTargets.Pharmacy, StringComparison.OrdinalIgnoreCase))
         {
-            throw new ConflictException("Lượt xếp hàng này không thuộc hàng đợi nhà thuốc (PHARMACY).");
+            throw new ConflictException("Lượt xếp hàng này không thuộc hàng đợi nhà thuốc.");
         }
 
         var preVisit = preEntry.VisitId.HasValue
@@ -1375,7 +1375,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 var prevStatus = AppointmentBookingRules.NormalizeStatusKey(lockedEntry.Status);
                 if (prevStatus is "COMPLETED" or "DONE" or "CANCELLED" or "DEFERRED")
                 {
-                    throw new ConflictException($"Lượt xếp hàng nhà thuốc đã đóng ({prevStatus}).");
+                    throw new ConflictException($"Lượt xếp hàng nhà thuốc đã đóng ({DiagnosticQueueService.FormatQueueStatusLabel(prevStatus)}).");
                 }
 
                 var prevVersion = lockedEntry.StateVersion is > 0 ? lockedEntry.StateVersion.Value : 1;
@@ -1407,7 +1407,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                             (q.Status.ToUpper() == "CALLED" || q.Status.ToUpper() == "IN_PROGRESS"), ct);
                     if (busyOther)
                     {
-                        throw new ConflictException("Quầy phát thuốc đang phục vụ một bệnh nhân khác (CALLED/IN_PROGRESS).");
+                        throw new ConflictException("Quầy phát thuốc đang phục vụ một bệnh nhân khác.");
                     }
                 }
 
@@ -1449,7 +1449,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                     Action = PharmacyQueueUpdatedAuditAction,
                     EntityType = "QUEUE_ENTRY",
                     EntityId = lockedEntry.Id.ToString(CultureInfo.InvariantCulture),
-                    Reason = reason ?? $"Chuyển trạng thái hàng đợi nhà thuốc sang {targetStatus}",
+                    Reason = reason ?? $"Chuyển trạng thái hàng đợi nhà thuốc sang {DiagnosticQueueService.FormatQueueStatusLabel(targetStatus)}",
                     ChangeData = JsonSerializer.Serialize(new
                     {
                         queueEntryId = lockedEntry.Id,
@@ -1603,12 +1603,12 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
 
         if (orderStatus is not ("ORDERED" or "CONFIRMED"))
         {
-            return (false, "DIAGNOSTIC_ORDER_NOT_ELIGIBLE", $"Chỉ định cận lâm sàng đang ở trạng thái '{orderStatus}'.");
+            return (false, "DIAGNOSTIC_ORDER_NOT_ELIGIBLE", $"Chỉ định cận lâm sàng đang ở trạng thái '{DiagnosticOrderRoutingService.OrderStatusLabel(orderStatus)}'.");
         }
 
         if (selectionStatus != DiagnosticSelectionStatuses.Accepted)
         {
-            return (false, "DIAGNOSTIC_ORDER_NOT_ELIGIBLE", $"Chỉ định cận lâm sàng đang ở trạng thái lựa chọn '{selectionStatus}'.");
+            return (false, "DIAGNOSTIC_ORDER_NOT_ELIGIBLE", $"Chỉ định cận lâm sàng chưa đủ điều kiện lấy số.");
         }
 
         if (isExpired)
@@ -2086,7 +2086,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
         var (roleIds, roleCodes) = await VisitPaymentAccess.LoadActorRolesAsync(_db, actorUserId, ct);
         if (!roleCodes.Contains(RoleNames.PharmacyStaff))
         {
-            throw new ForbiddenException("Chỉ nhân viên nhà thuốc (PHARMACY_STAFF) mới được điều phối hàng đợi quầy thuốc.");
+            throw new ForbiddenException("Chỉ nhân viên nhà thuốc mới được điều phối hàng đợi quầy thuốc.");
         }
 
         var permSet = await VisitPaymentAccess.LoadRolePermissionCodesAsync(_db, roleIds, ct);

@@ -371,7 +371,7 @@ public sealed class ExaminationServiceAdminService : IExaminationServiceAdminSer
             }
             else
             {
-                throw new ArgumentException("Phân loại dịch vụ không hợp lệ. Cho phép: Khám Lâm sàng (EXAMINATION), Hội chẩn Lâm sàng (CONSULTATION), Cận lâm sàng kỹ thuật (DIAGNOSTIC).", nameof(request.Category));
+                throw new ArgumentException("Phân loại dịch vụ không hợp lệ. Cho phép: Khám Lâm sàng, Hội chẩn Lâm sàng, Cận lâm sàng kỹ thuật.", nameof(request.Category));
             }
         }
 
@@ -604,7 +604,7 @@ public sealed class ExaminationServiceAdminService : IExaminationServiceAdminSer
             }
             else
             {
-                throw new ArgumentException("Phân loại dịch vụ không hợp lệ. Cho phép: Khám Lâm sàng (EXAMINATION), Hội chẩn Lâm sàng (CONSULTATION), Cận lâm sàng kỹ thuật (DIAGNOSTIC).", nameof(request.Category));
+                throw new ArgumentException("Phân loại dịch vụ không hợp lệ. Cho phép: Khám Lâm sàng, Hội chẩn Lâm sàng, Cận lâm sàng kỹ thuật.", nameof(request.Category));
             }
         }
 
@@ -1329,7 +1329,7 @@ public sealed class ExaminationServiceAdminService : IExaminationServiceAdminSer
 
         if (!hasHospitalConfigPerm)
         {
-            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình danh mục bệnh viện (HOSPITAL_CONFIG).");
+            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình danh mục bệnh viện.");
         }
 
         var actorStaff = await _db.Staff

@@ -223,7 +223,9 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             {
                 Assert.Equal(HttpStatusCode.Conflict, unpaidCallNextResp.StatusCode);
                 var problem = await unpaidCallNextResp.Content.ReadAsStringAsync();
-                Assert.Contains("UNPAID_EXAMINATION_FEE", problem, StringComparison.OrdinalIgnoreCase);
+                using var problemDoc = JsonDocument.Parse(problem);
+                var detail = problemDoc.RootElement.GetProperty("detail").GetString();
+                Assert.Contains("chưa hoàn tất thanh toán phí khám", detail!, StringComparison.OrdinalIgnoreCase);
             }
 
             using (var unpaidOpenResp = await SendJsonAsync(

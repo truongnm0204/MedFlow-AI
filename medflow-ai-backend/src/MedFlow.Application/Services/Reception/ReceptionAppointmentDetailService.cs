@@ -192,7 +192,7 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
         if (!permissionCodes.Contains(PermissionCodes.PatientCheckin))
         {
             throw new ForbiddenException(
-                "Vai trò tiếp đón chưa được cấp quyền tiếp nhận bệnh nhân (PATIENT_CHECKIN).");
+                "Vai trò tiếp đón chưa được cấp quyền tiếp nhận bệnh nhân.");
         }
 
         var staff = await _db.Staff

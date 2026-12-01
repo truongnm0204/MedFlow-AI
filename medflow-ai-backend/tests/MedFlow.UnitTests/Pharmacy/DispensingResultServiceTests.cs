@@ -303,7 +303,7 @@ public sealed class DispensingResultServiceTests : IDisposable
         Assert.Equal("BS.CKII Trần Quốc Tuấn (Phòng 101)", result.PrescribingDoctor);
         Assert.Equal("DS. Đỗ Thị Lan Anh", result.DispensingPharmacist);
         Assert.Equal("14/11/2026 • 10:00:00", result.DispensedAt);
-        Assert.Equal("DISPENSED & CLOSED", result.StatusLabel);
+        Assert.Equal("Đã cấp phát", result.StatusLabel);
         Assert.Contains("VietQR", result.PaymentSummary);
         Assert.Equal("Chưa có dữ liệu", result.TotalAmountFormatted);
         Assert.Null(result.TotalAmount);

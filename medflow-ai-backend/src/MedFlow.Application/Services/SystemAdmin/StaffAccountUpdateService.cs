@@ -314,7 +314,7 @@ public sealed class StaffAccountUpdateService : IStaffAccountUpdateService
 
         if (!hasUserManagePerm)
         {
-            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền quản lý người dùng (USER_MANAGE).");
+            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền quản lý người dùng.");
         }
 
         var actorStaff = await _db.Staff

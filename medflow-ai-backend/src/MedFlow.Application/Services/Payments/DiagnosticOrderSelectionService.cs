@@ -167,7 +167,7 @@ public sealed class DiagnosticOrderSelectionService : IDiagnosticOrderSelectionS
                             throw new ConflictException(MandatoryReviewRequiredMessage);
 
                         if (isPaid)
-                            throw new ConflictException("Chỉ định tùy chọn đã được thanh toán, không thể chuyển về trạng thái chưa quyết định (UNDECIDED).");
+                            throw new ConflictException("Chỉ định tùy chọn đã được thanh toán, không thể chuyển về trạng thái chưa quyết định.");
 
                         order.SelectionStatus = DiagnosticSelectionStatuses.Undecided;
                         if (charge is not null)
@@ -176,7 +176,7 @@ public sealed class DiagnosticOrderSelectionService : IDiagnosticOrderSelectionS
                     else if (reviewIds.Contains(order.Id))
                     {
                         if (order.RequiredForConclusion == false)
-                            throw new ValidationException("Chỉ định tùy chọn không bắt buộc có thể bỏ chọn hoặc từ chối trực tiếp, không dùng REVIEW_REQUIRED.");
+                            throw new ValidationException("Chỉ định tùy chọn không bắt buộc có thể bỏ chọn hoặc từ chối trực tiếp, không cần chuyển sang trạng thái chờ bác sĩ xem xét.");
 
                         order.SelectionStatus = DiagnosticSelectionStatuses.ReviewRequired;
                         if (charge is not null)
@@ -899,7 +899,7 @@ public sealed class DiagnosticOrderSelectionService : IDiagnosticOrderSelectionS
     {
         var vs = AppointmentBookingRules.NormalizeStatusKey(visit.Status);
         if (vs is "CANCELLED" or "NO_SHOW" or "COMPLETED" or "DONE")
-            throw new ConflictException($"Lượt khám đang ở trạng thái {vs}, không thể thay đổi lựa chọn chỉ định.");
+            throw new ConflictException($"Lượt khám đang ở trạng thái {VisitTicketService.FormatVisitStatusLabel(vs)}, không thể thay đổi lựa chọn chỉ định.");
     }
 
     private static void EnsureOrderNotExecutedOrCancelled(DiagnosticOrder order)
@@ -908,7 +908,7 @@ public sealed class DiagnosticOrderSelectionService : IDiagnosticOrderSelectionS
         if (os == "CANCELLED")
             throw new ConflictException("Phiếu chỉ định cận lâm sàng đã bị hủy trước đó.");
         if (os is "IN_PROGRESS" or "COMPLETED" or "DONE" or "FINALIZED" or "VERIFIED")
-            throw new ConflictException($"Phiếu chỉ định cận lâm sàng đang ở trạng thái {os}, không thể từ chối hoặc bỏ chọn.");
+            throw new ConflictException($"Phiếu chỉ định cận lâm sàng đang ở trạng thái {DiagnosticOrderRoutingService.OrderStatusLabel(os)}, không thể từ chối hoặc bỏ chọn.");
     }
 
     private static HashSet<long> NormalizeIdSet(IReadOnlyList<long>? ids, string fieldName)

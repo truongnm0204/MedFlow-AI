@@ -36,7 +36,7 @@ public sealed class GenerateQrPaymentService : IGenerateQrPaymentService
     public const string InvalidVisitChargeIdMessage = "Mã khoản phí cần thanh toán không hợp lệ.";
     public const string ForbiddenMessage = "Bạn không có quyền tạo yêu cầu thanh toán QR cho lượt khám này.";
     public const string PharmacyCounterOnlyMessage = "[PHARMACY_COUNTER_ONLY] Khoản phí thuốc chỉ được thu tại quầy thuốc bởi nhân viên nhà thuốc.";
-    public const string PharmacyMedicineOnlyMessage = "[PHARMACY_MEDICINE_ONLY] Nhân viên nhà thuốc chỉ được thu các khoản phí thuốc (MEDICINE).";
+    public const string PharmacyMedicineOnlyMessage = "[PHARMACY_MEDICINE_ONLY] Nhân viên nhà thuốc chỉ được thu các khoản phí thuốc.";
 
     internal const decimal MaxVndAmount = 9_999_999_999_999m;
     private const int MaxIdempotencyKeyLength = 100;
@@ -681,7 +681,7 @@ public sealed class GenerateQrPaymentService : IGenerateQrPaymentService
         {
             await commitBeforeThrowAsync(ct);
             throw new ConflictException(
-                $"[QR_ATTEMPT_CLOSED] Yêu cầu mã QR này đã đóng ({normalizedStatus}) và không còn hiệu lực thanh toán. Vui lòng tạo mã QR mới.");
+                $"[QR_ATTEMPT_CLOSED] Yêu cầu mã QR này đã đóng và không còn hiệu lực thanh toán. Vui lòng tạo mã QR mới.");
         }
 
         if (normalizedStatus == PendingStatus)
@@ -721,7 +721,7 @@ public sealed class GenerateQrPaymentService : IGenerateQrPaymentService
         {
             await commitBeforeThrowAsync(ct);
             throw new ConflictException(
-                $"[QR_ATTEMPT_CLOSED] Yêu cầu mã QR này đã đóng ({normalizedStatus}) và không còn hiệu lực thanh toán. Vui lòng tạo mã QR mới.");
+                $"[QR_ATTEMPT_CLOSED] Yêu cầu mã QR này đã đóng và không còn hiệu lực thanh toán. Vui lòng tạo mã QR mới.");
         }
 
         var charges = await _db.VisitCharges.AsNoTracking()
@@ -792,7 +792,7 @@ public sealed class GenerateQrPaymentService : IGenerateQrPaymentService
                 await _db.SaveChangesAsync(ct);
                 await commitBeforeThrowAsync(ct);
                 throw new ConflictException(
-                    "[QR_ATTEMPT_CLOSED] Yêu cầu mã QR này đã đóng (CANCELLED) do khoản phí mục tiêu không còn hiệu lực hoặc đã được tất toán. Vui lòng tạo mã QR mới.");
+                    "[QR_ATTEMPT_CLOSED] Yêu cầu mã QR này đã đóng do khoản phí mục tiêu không còn hiệu lực hoặc đã được tất toán. Vui lòng tạo mã QR mới.");
             }
         }
 

@@ -206,7 +206,7 @@ public static class PatientSingleActiveQueueGuard
             q.PresenceStatus = "LEFT";
             q.CalledAt = null;
             q.CompletedAt = nowLocal;
-            q.BlockedReason ??= "Đóng lượt hàng đợi ngày cũ (DEFERRED) khi bước sang ngày phục vụ mới.";
+            q.BlockedReason ??= "Đóng lượt hàng đợi ngày cũ khi bước sang ngày phục vụ mới.";
             q.StateVersion = (q.StateVersion is > 0 ? q.StateVersion.Value : 1) + 1;
             closedCount++;
         }

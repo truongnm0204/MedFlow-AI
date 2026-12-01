@@ -98,19 +98,19 @@ public sealed partial class ExaminationQueueService
             : null;
         if (IsTerminalVisit(visit))
         {
-            throw new ConflictException("Không thể thao tác trên lượt khám đã hoàn tất, đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể thao tác trên lượt khám đã hoàn tất, đã hủy hoặc vắng mặt.");
         }
 
         var prevVersion = target.StateVersion is > 0 ? target.StateVersion.Value : 1;
         if (request.ExpectedStateVersion.HasValue && request.ExpectedStateVersion.Value != prevVersion)
         {
-            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var previousStatus = entry.Dto.Status;
         if (previousStatus != "CALLED")
         {
-            throw new ConflictException("Chỉ đánh dấu Qua lượt cho bệnh nhân đang ở trạng thái Đã gọi (CALLED).");
+            throw new ConflictException("Chỉ đánh dấu Qua lượt cho bệnh nhân đang ở trạng thái Đã gọi.");
         }
 
         var previousPresenceStatus = entry.Dto.PresenceStatus;
@@ -245,7 +245,7 @@ public sealed partial class ExaminationQueueService
 
         if (!request.ConfirmPresent)
         {
-            throw new ValidationException("Cần xác nhận bệnh nhân đã có mặt (PRESENT) trước khi khôi phục lượt khám.");
+            throw new ValidationException("Cần xác nhận bệnh nhân đã có mặt trước khi khôi phục lượt khám.");
         }
 
         await using var tx = await _db.BeginTransactionAsync(ct);
@@ -299,19 +299,19 @@ public sealed partial class ExaminationQueueService
             : null;
         if (IsTerminalVisit(visit))
         {
-            throw new ConflictException("Không thể thao tác trên lượt khám đã hoàn tất, đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể thao tác trên lượt khám đã hoàn tất, đã hủy hoặc vắng mặt.");
         }
 
         var prevVersion = target.StateVersion is > 0 ? target.StateVersion.Value : 1;
         if (request.ExpectedStateVersion.HasValue && request.ExpectedStateVersion.Value != prevVersion)
         {
-            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var previousStatus = entry.Dto.Status;
         if (previousStatus != "SKIPPED")
         {
-            throw new ConflictException("Chỉ khôi phục được lượt khám đang ở trạng thái Qua lượt (SKIPPED).");
+            throw new ConflictException("Chỉ khôi phục được lượt khám đang ở trạng thái Qua lượt.");
         }
 
         await PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(

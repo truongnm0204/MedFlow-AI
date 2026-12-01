@@ -559,7 +559,7 @@ public sealed class RoleCatalogServiceTests : IDisposable
                     RoleCode: bodyRoleCode,
                     PermissionCodes: ["HOSPITAL_CONFIG", "AUDIT_READ"])));
 
-        Assert.Contains("USER_MANAGE", ex.Message);
+        Assert.Contains("quản lý người dùng", ex.Message);
     }
 
     [Fact]
@@ -810,7 +810,7 @@ public sealed class RoleCatalogServiceTests : IDisposable
                 "ROL-01",
                 new UpdateRoleRequest(PermissionCodes: ["HOSPITAL_CONFIG", "AUDIT_READ"])));
 
-        Assert.Contains("USER_MANAGE", ex.Message);
+        Assert.Contains("quản lý người dùng", ex.Message);
     }
 
     [Fact]

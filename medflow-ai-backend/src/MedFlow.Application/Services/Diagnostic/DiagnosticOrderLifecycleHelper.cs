@@ -544,7 +544,7 @@ internal static class DiagnosticOrderLifecycleHelper
             if (visitStatus is "COMPLETED" or "DONE")
             {
                 throw new ConflictException(
-                    "Lượt khám đã hoàn tất (COMPLETED), không thể hủy phiếu chỉ định cận lâm sàng.");
+                    "Lượt khám đã hoàn tất, không thể hủy phiếu chỉ định cận lâm sàng.");
             }
         }
 
@@ -624,7 +624,7 @@ internal static class DiagnosticOrderLifecycleHelper
             queueStatus == "COMPLETED")
         {
             throw new ConflictException(
-                "Không thể hủy phiếu chỉ định cận lâm sàng đã hoàn tất thực hiện/lấy mẫu (PERFORMED_AWAITING_RESULT) hoặc đã có kết quả.");
+                "Không thể hủy phiếu chỉ định cận lâm sàng đã hoàn tất thực hiện/lấy mẫu hoặc đã có kết quả.");
         }
 
         var normalizedDisposition = string.IsNullOrWhiteSpace(cancelDisposition)
@@ -644,7 +644,7 @@ internal static class DiagnosticOrderLifecycleHelper
             if (!isTechnicalAbort || string.IsNullOrWhiteSpace(reason))
             {
                 throw new ConflictException(
-                    "Phiếu chỉ định đang trong quá trình thực hiện (IN_PROGRESS). Chỉ được phép hủy kỹ thuật (technicalAbort / TECHNICAL_ERROR) kèm lý do hủy rõ ràng.");
+                    "Phiếu chỉ định đang trong quá trình thực hiện. Chỉ được phép hủy kỹ thuật kèm lý do hủy rõ ràng.");
             }
         }
 
@@ -1208,7 +1208,7 @@ internal static class DiagnosticOrderLifecycleHelper
             staleClinical.PresenceStatus = "LEFT";
             staleClinical.CalledAt = null;
             staleClinical.CompletedAt = nowLocal;
-            staleClinical.BlockedReason ??= "Chuyển sang trạng thái hoãn qua ngày (DEFERRED).";
+            staleClinical.BlockedReason ??= "Chuyển sang trạng thái hoãn qua ngày.";
             staleClinical.StateVersion = (staleClinical.StateVersion is > 0 ? staleClinical.StateVersion.Value : 1) + 1;
         }
 

@@ -305,7 +305,7 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
             !actor.PermissionCodes.Contains(PermissionCodes.VisitAssign))
         {
             throw new ForbiddenException(
-                "Tài khoản chưa được cấp quyền VISIT_ASSIGN để đổi bác sĩ phụ trách lượt khám.");
+                "Tài khoản chưa được cấp quyền phân công lượt khám để đổi bác sĩ phụ trách.");
         }
 
         try
@@ -416,7 +416,7 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
             if (TerminalVisitStatuses.Contains(visitStatus))
             {
                 throw new ConflictException(
-                    $"[VISIT_NOT_DEFERRABLE] Lượt khám '{FormatVisitCode(visit, todayLocal)}' đã ở trạng thái kết thúc '{visitStatus}', không thể ghi nhận hoãn.");
+                    $"[VISIT_NOT_DEFERRABLE] Lượt khám '{FormatVisitCode(visit, todayLocal)}' đã ở trạng thái kết thúc '{VisitTicketService.FormatVisitStatusLabel(visitStatus)}', không thể ghi nhận hoãn.");
             }
 
             var visitQueues = await _db.QueueEntries
@@ -467,19 +467,19 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
                 if (anyTargetedInProgress)
                 {
                     throw new ConflictException(
-                        "Không thể ghi nhận hoãn/rời viện đối với dịch vụ đang trong quá trình thực hiện trực tiếp (IN_PROGRESS).");
+                        "Không thể ghi nhận hoãn/rời viện đối với dịch vụ đang trong quá trình thực hiện trực tiếp.");
                 }
 
                 if (request.PatientLeftHospital && HasAnyActiveInProgressQueueOrOrder(visitQueues, visitOrders))
                 {
                     throw new ConflictException(
-                        "Không thể ghi nhận hoãn/rời viện đối với dịch vụ đang trong quá trình thực hiện trực tiếp (IN_PROGRESS).");
+                        "Không thể ghi nhận hoãn/rời viện đối với dịch vụ đang trong quá trình thực hiện trực tiếp.");
                 }
             }
             else if (HasAnyActiveInProgressQueueOrOrder(visitQueues, visitOrders))
             {
                 throw new ConflictException(
-                    "Không thể ghi nhận hoãn/rời viện đối với dịch vụ đang trong quá trình thực hiện trực tiếp (IN_PROGRESS).");
+                    "Không thể ghi nhận hoãn/rời viện đối với dịch vụ đang trong quá trình thực hiện trực tiếp.");
             }
 
             var deferredQueueIds = new List<long>();
@@ -894,7 +894,7 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
             if (TerminalVisitStatuses.Contains(visitStatus))
             {
                 throw new ConflictException(
-                    $"[VISIT_NOT_RESUMABLE] Lượt khám '{visitCode}' đã ở trạng thái kết thúc '{visitStatus}', không thể tiếp tục (Resume).");
+                    $"[VISIT_NOT_RESUMABLE] Lượt khám '{visitCode}' đã ở trạng thái kết thúc '{VisitTicketService.FormatVisitStatusLabel(visitStatus)}', không thể tiếp tục.");
             }
 
             var effectiveHospitalId = visitHospitalId ?? actor.Doctor?.HospitalId ?? actor.Staff?.HospitalId ?? 0;
@@ -985,7 +985,7 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
                     }
 
                     throw new ConflictException(
-                        $"[CLINICAL_EXECUTION_IN_PROGRESS] Lượt {effectiveType} đang được thực hiện trực tiếp (IN_PROGRESS) từ ngày trước. Không tự động đóng phiên thực hiện; vui lòng hoàn tất thao tác chuyên môn hiện hành.");
+                        $"[CLINICAL_EXECUTION_IN_PROGRESS] Lượt {effectiveType} đang được thực hiện trực tiếp từ ngày trước. Không tự động đóng phiên thực hiện; vui lòng hoàn tất thao tác chuyên môn hiện hành.");
                 }
 
                 // CALLED is an intermediate state: never assumed interrupted, never auto-deferred.
@@ -998,7 +998,7 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
                 staleQueue.PresenceStatus = "LEFT";
                 staleQueue.CalledAt = null;
                 staleQueue.CompletedAt = nowLocal;
-                staleQueue.BlockedReason ??= "Đóng lượt hàng đợi ngày cũ (DEFERRED) khi tiếp tục lượt khám sang ngày mới.";
+                staleQueue.BlockedReason ??= "Đóng lượt hàng đợi ngày cũ khi tiếp tục lượt khám sang ngày mới.";
                 staleQueue.StateVersion = (staleQueue.StateVersion is > 0 ? staleQueue.StateVersion.Value : 1) + 1;
                 closedPriorDayCount++;
             }
@@ -1057,20 +1057,20 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
                     if (orderStatus is "CANCELLED" or "COMPLETED")
                     {
                         throw new ConflictException(
-                            $"Phiếu chỉ định cận lâm sàng '{orderCode}' đang ở trạng thái '{orderStatus}', không thể tiếp tục xếp hàng thực hiện.");
+                            $"Phiếu chỉ định cận lâm sàng '{orderCode}' đang ở trạng thái '{DiagnosticOrderRoutingService.OrderStatusLabel(orderStatus)}', không thể tiếp tục xếp hàng thực hiện.");
                     }
 
                     if (selectionStatus != DiagnosticSelectionStatuses.Accepted)
                     {
                         throw new ConflictException(
-                            $"Phiếu chỉ định cận lâm sàng '{orderCode}' có trạng thái lựa chọn '{selectionStatus}' (chưa được xác nhận thực hiện hoặc cần bác sĩ xem xét).");
+                            $"Phiếu chỉ định cận lâm sàng '{orderCode}' chưa được xác nhận thực hiện hoặc cần bác sĩ xem xét.");
                     }
 
                     var settlementGate = await _settlementReader.CheckDiagnosticOrderEligibilityAsync(order.Id, ct);
                     if (!settlementGate.IsUnlocked)
                     {
                         throw new ConflictException(
-                            $"[UNPAID_DIAGNOSTIC_FEE] Phiếu chỉ định cận lâm sàng '{orderCode}' chưa hoàn tất thanh toán ({settlementGate.StatusCode}), không thể tiếp tục thực hiện.");
+                            $"[UNPAID_DIAGNOSTIC_FEE] Phiếu chỉ định cận lâm sàng '{orderCode}' chưa hoàn tất thanh toán, không thể tiếp tục thực hiện.");
                     }
 
                     var isExpired = CrossDayVisitPolicyReader.IsOrderExpiredForExecution(
@@ -1080,7 +1080,7 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
                     if (isExpired)
                     {
                         throw new ConflictException(
-                            $"[DIAGNOSTIC_ORDER_EXPIRED_DOCTOR_APPROVAL_REQUIRED] Phiếu chỉ định cận lâm sàng '{orderCode}' đã quá thời hạn hiệu lực ({policy.DiagnosticOrderValidityDays} ngày). Lễ tân không được phép tự gia hạn chuyên môn; vui lòng điều phối bệnh nhân gặp bác sĩ đánh giá lại (CLINICAL_REVIEW).");
+                            $"[DIAGNOSTIC_ORDER_EXPIRED_DOCTOR_APPROVAL_REQUIRED] Phiếu chỉ định cận lâm sàng '{orderCode}' đã quá thời hạn hiệu lực ({policy.DiagnosticOrderValidityDays} ngày). Lễ tân không được phép tự gia hạn chuyên môn; vui lòng điều phối bệnh nhân gặp bác sĩ đánh giá lại.");
                     }
 
                     Service? orderService = null;
@@ -1253,7 +1253,7 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
                         Action = VisitClinicalReviewCoordinatedAuditAction,
                         EntityType = "VISIT",
                         EntityId = visitCode,
-                        Reason = normalizedNotes ?? "Điều phối bệnh nhân gặp bác sĩ đánh giá lại chỉ định cận lâm sàng (CLINICAL_REVIEW).",
+                        Reason = normalizedNotes ?? "Điều phối bệnh nhân gặp bác sĩ đánh giá lại chỉ định cận lâm sàng.",
                         ChangeData = auditPayload,
                         IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
                         OccurredAt = nowUtc,
@@ -1850,7 +1850,7 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
         // §8.1 canonical coordination permission (legacy PATIENT_CHECKIN/QUEUE_MANAGE removed).
         if (!actor.PermissionCodes.Contains(PermissionCodes.QueueEnroll))
         {
-            throw new ForbiddenException("Tài khoản chưa được cấp quyền QUEUE_ENROLL để tiếp tục lượt khám.");
+            throw new ForbiddenException("Tài khoản chưa được cấp quyền điều phối hàng đợi để tiếp tục lượt khám.");
         }
     }
 

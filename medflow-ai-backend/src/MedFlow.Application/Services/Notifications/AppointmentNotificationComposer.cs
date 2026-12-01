@@ -264,7 +264,7 @@ public static class AppointmentNotificationComposer
         var dateLabel = startsAt.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
         var timeLabel = startsAt.ToString("HH:mm", CultureInfo.InvariantCulture);
         var subject = $"Ghi nhận vắng mặt lịch khám #{appointmentCode}";
-        var body = $"Lịch khám {serviceName} mã {appointmentCode} lúc {timeLabel} ngày {dateLabel} đã quá thời gian tiếp đón mà chưa ghi nhận thủ tục check-in (NO_SHOW). Bạn có thể đặt lại lịch khám mới trên cổng bệnh nhân khi cần.";
+        var body = $"Lịch khám {serviceName} mã {appointmentCode} lúc {timeLabel} ngày {dateLabel} đã quá thời gian tiếp đón mà chưa ghi nhận thủ tục check-in. Bạn có thể đặt lại lịch khám mới trên cổng bệnh nhân khi cần.";
 
         return BuildEntity(
             patientId: patientId,

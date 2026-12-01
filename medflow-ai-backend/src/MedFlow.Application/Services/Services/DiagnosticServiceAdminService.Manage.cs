@@ -469,7 +469,7 @@ public sealed partial class DiagnosticServiceAdminService
 
         if (!codes.Any(c => string.Equals(c, PermissionCodes.HospitalConfig, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new ForbiddenException("Tài khoản không có quyền cấu hình danh mục bệnh viện (HOSPITAL_CONFIG).");
+            throw new ForbiddenException("Tài khoản không có quyền cấu hình danh mục bệnh viện.");
         }
 
         return access;

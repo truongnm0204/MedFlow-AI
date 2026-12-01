@@ -90,7 +90,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
             Assert.NotNull(problem);
             Assert.Equal(403, problem.Status);
-            Assert.Contains("PATIENT_CHECKIN", problem.Detail, StringComparison.Ordinal);
+            Assert.Contains("chưa được cấp quyền tiếp nhận bệnh nhân", problem.Detail, StringComparison.Ordinal);
         }
         finally
         {
