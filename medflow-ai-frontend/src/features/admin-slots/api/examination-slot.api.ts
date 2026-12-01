@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 import { apiClient } from '@/shared/lib/axios';
+import { fetchAllPages } from '@/shared/lib/fetch-all-pages';
 
 import type { ExaminationSlotFormValues } from '../schemas/examination-slot.schema';
 import type {
@@ -44,6 +45,9 @@ interface ExaminationSlotAdminListResponseDto {
   data?: ExaminationSlotApiItemDto[];
   items?: ExaminationSlotApiItemDto[];
   total?: number;
+  page?: number;
+  pageSize?: number;
+  totalPages?: number;
 }
 
 export interface BulkCancelAffectedBookingsRequest {
@@ -187,12 +191,16 @@ export function mapExaminationSlotDto(dto: ExaminationSlotApiItemDto): Examinati
 
 export async function fetchAdminExaminationSlotsApi(): Promise<ExaminationSlot[]> {
   try {
-    const { data } = await apiClient.get<
-      ExaminationSlotAdminListResponseDto | ExaminationSlotApiItemDto[]
-    >('/admin/examination-slots', {
-      params: { page: 1, pageSize: 200 },
+    const raw = await fetchAllPages(async (page, pageSize) => {
+      const { data } = await apiClient.get<
+        ExaminationSlotAdminListResponseDto | ExaminationSlotApiItemDto[]
+      >('/admin/examination-slots', { params: { page, pageSize } });
+
+      if (Array.isArray(data)) {
+        return { items: data, totalPages: 1 };
+      }
+      return { items: data.data ?? data.items ?? [], totalPages: data.totalPages };
     });
-    const raw = Array.isArray(data) ? data : (data.data ?? data.items ?? []);
     return raw.map(mapExaminationSlotDto);
   } catch (error) {
     throw extractSlotApiError(error, 'Không thể tải danh sách khung giờ khám.');

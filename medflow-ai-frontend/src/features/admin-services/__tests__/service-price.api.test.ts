@@ -56,7 +56,7 @@ describe('Examination Service Pricing API (UC52 / GH-818 real contract)', () => 
     const services = await fetchAdminServicePricesApi();
     expect(getSpy).toHaveBeenCalledWith(
       '/admin/service-prices',
-      expect.objectContaining({ params: { page: 1, pageSize: 200 } }),
+      expect.objectContaining({ params: { page: 1, pageSize: 100 } }),
     );
     expect(services).toHaveLength(1);
     expect(services[0].code).toBe('EX-1-01');

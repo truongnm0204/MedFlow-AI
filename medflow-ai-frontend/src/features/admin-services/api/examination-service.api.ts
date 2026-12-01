@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 import { apiClient } from '@/shared/lib/axios';
+import { fetchAllPages } from '@/shared/lib/fetch-all-pages';
 
 import type { ExaminationServiceFormValues } from '../schemas/examination-service.schema';
 import type {
@@ -60,6 +61,9 @@ export interface ExaminationServiceApiItemDto {
 interface ExaminationServiceAdminListResponseDto {
   data?: ExaminationServiceApiItemDto[];
   total?: number;
+  page?: number;
+  pageSize?: number;
+  totalPages?: number;
 }
 
 export interface ServicePriceDetailResponseDto {
@@ -174,12 +178,16 @@ export function mapExaminationServiceDto(dto: ExaminationServiceApiItemDto): Exa
  */
 export async function fetchExaminationServicesApi(): Promise<ExaminationService[]> {
   try {
-    const { data } = await apiClient.get<
-      ExaminationServiceAdminListResponseDto | ExaminationServiceApiItemDto[]
-    >('/admin/examination-services', {
-      params: { page: 1, pageSize: 100 },
+    const raw = await fetchAllPages(async (page, pageSize) => {
+      const { data } = await apiClient.get<
+        ExaminationServiceAdminListResponseDto | ExaminationServiceApiItemDto[]
+      >('/admin/examination-services', { params: { page, pageSize } });
+
+      if (Array.isArray(data)) {
+        return { items: data, totalPages: 1 };
+      }
+      return { items: data.data ?? [], totalPages: data.totalPages };
     });
-    const raw = Array.isArray(data) ? data : (data.data ?? []);
     return raw.map(mapExaminationServiceDto);
   } catch (error) {
     throw extractServiceApiError(error, 'Không thể tải danh mục dịch vụ khám.');
@@ -191,12 +199,16 @@ export async function fetchExaminationServicesApi(): Promise<ExaminationService[
  */
 export async function fetchAdminServicePricesApi(): Promise<ExaminationService[]> {
   try {
-    const { data } = await apiClient.get<
-      ExaminationServiceAdminListResponseDto | ExaminationServiceApiItemDto[]
-    >('/admin/service-prices', {
-      params: { page: 1, pageSize: 200 },
+    const raw = await fetchAllPages(async (page, pageSize) => {
+      const { data } = await apiClient.get<
+        ExaminationServiceAdminListResponseDto | ExaminationServiceApiItemDto[]
+      >('/admin/service-prices', { params: { page, pageSize } });
+
+      if (Array.isArray(data)) {
+        return { items: data, totalPages: 1 };
+      }
+      return { items: data.data ?? [], totalPages: data.totalPages };
     });
-    const raw = Array.isArray(data) ? data : (data.data ?? []);
     return raw.map(mapExaminationServiceDto);
   } catch (error) {
     throw extractServiceApiError(error, 'Không thể tải bảng giá dịch vụ của cơ sở y tế.');

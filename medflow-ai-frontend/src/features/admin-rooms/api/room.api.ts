@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 import { apiClient } from '@/shared/lib/axios';
+import { fetchAllPages } from '@/shared/lib/fetch-all-pages';
 
 import type { RoomCapacity, RoomRecord, RoomType } from '../types/room-update.types';
 import type { RoomItem, RoomMetrics, RoomStatus } from '../types/room.types';
@@ -120,17 +121,23 @@ function mapRoomRecord(dto: ExaminationRoomApiItemDto): RoomRecord {
 
 export async function fetchAdminRoomsApi(): Promise<AdminRoomsCatalogResult> {
   try {
-    const { data } = await apiClient.get<
-      ExaminationRoomListApiResponseDto | ExaminationRoomApiItemDto[]
-    >('/admin/rooms', {
-      params: { page: 1, pageSize: 200 },
+    let firstPageMetrics: ExaminationRoomMetricsApiDto | undefined;
+    const rawItems = await fetchAllPages(async (page, pageSize) => {
+      const { data } = await apiClient.get<
+        ExaminationRoomListApiResponseDto | ExaminationRoomApiItemDto[]
+      >('/admin/rooms', { params: { page, pageSize } });
+
+      if (Array.isArray(data)) {
+        return { items: data, totalPages: 1 };
+      }
+      if (!firstPageMetrics) firstPageMetrics = data.metrics;
+      return { items: data.data ?? [], totalPages: data.totalPages };
     });
 
-    const rawItems = Array.isArray(data) ? data : (data.data ?? []);
     const rooms = rawItems.map(mapRoomItem);
     const records = rawItems.map(mapRoomRecord);
 
-    const apiMetrics = !Array.isArray(data) ? data.metrics : undefined;
+    const apiMetrics = firstPageMetrics;
     const activeCount = rooms.filter((r) => r.status === 'ACTIVE').length;
     const maintenanceCount = rooms.filter((r) => r.status !== 'ACTIVE').length;
     const deptCount = new Set(
