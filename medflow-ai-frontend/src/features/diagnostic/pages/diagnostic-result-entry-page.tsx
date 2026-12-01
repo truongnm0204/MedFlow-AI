@@ -6,6 +6,7 @@ import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsaved-changes';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { resultStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
@@ -340,8 +341,10 @@ export function DiagnosticResultEntryPage() {
                     bản kết quả:{' '}
                     <span className="font-mono font-bold">v{lastEntryResult.versionNo}</span> •
                     Trạng thái KQ:{' '}
-                    <span className="font-mono font-bold">{lastEntryResult.resultStatus}</span> •
-                    Kết quả hành động:{' '}
+                    <span className="font-bold">
+                      {resultStatusLabel(lastEntryResult.resultStatus)}
+                    </span>{' '}
+                    • Kết quả hành động:{' '}
                     <span className="font-mono font-bold">{lastEntryResult.actionOutcome}</span> •
                     Phiên bản trạng thái:{' '}
                     <span className="font-mono">v{lastEntryResult.stateVersion}</span>

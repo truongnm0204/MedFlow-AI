@@ -1,6 +1,7 @@
 import { FileText, History, Megaphone, Stethoscope } from 'lucide-react';
 
 import { CanAccess } from '@/features/auth/hooks/use-role-access';
+import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -174,7 +175,7 @@ export function DoctorAssignedServicePointCard({
                         {reasonMeta && <Badge tone={reasonMeta.tone}>{reasonMeta.label}</Badge>}
                         {entry.blockedReason && (
                           <div className="text-[10px] text-rose-600 max-w-44">
-                            {entry.blockedReason}
+                            {blockedReasonLabel(entry.blockedReason)}
                           </div>
                         )}
                       </div>

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -347,9 +348,6 @@ export function DiagnosticQueueEntryDetailPanel({
             <div>
               <div className="flex flex-wrap items-center gap-1.5 font-bold">
                 <span>Chưa hoàn tất thanh toán phí cận lâm sàng</span>
-                <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-rose-700">
-                  UNPAID_DIAGNOSTIC_FEE
-                </span>
                 {entry.paymentStatus && (
                   <span className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] text-rose-800">
                     {entry.paymentStatus}
@@ -378,7 +376,11 @@ export function DiagnosticQueueEntryDetailPanel({
               />
               <div>
                 <span className="font-semibold">Ghi chú trạng thái hàng đợi: </span>
-                <span>{entry.blockedReason || entry.ineligibleReason}</span>
+                <span>
+                  {entry.blockedReason
+                    ? blockedReasonLabel(entry.blockedReason)
+                    : entry.ineligibleReason}
+                </span>
               </div>
             </div>
           )}
@@ -1059,7 +1061,8 @@ export function DiagnosticQueueEntryDetailPanel({
                   </div>
                   {(item.reason || item.blockedReason) && (
                     <div className="mt-0.5 text-[11px] text-ink">
-                      {item.reason || item.blockedReason}
+                      {item.reason ||
+                        (item.blockedReason ? blockedReasonLabel(item.blockedReason) : '')}
                     </div>
                   )}
                   <div className="mt-0.5 text-[10px] text-sub">

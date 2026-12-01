@@ -1,5 +1,6 @@
 import { Banknote, DoorOpen, FileCheck2, Megaphone, Stethoscope, XCircle } from 'lucide-react';
 
+import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -317,7 +318,7 @@ export function ExaminationQueueServicePointCard({
                         <div className="text-[10px] text-rose-600 mt-1 max-w-44">
                           {entry.blockedReason === 'UNPAID_EXAMINATION_FEE'
                             ? 'Chờ thanh toán phí khám trước khi gọi số'
-                            : entry.blockedReason}
+                            : blockedReasonLabel(entry.blockedReason)}
                         </div>
                       )}
                       {entry.isBackfilled && entry.backfillReason && (

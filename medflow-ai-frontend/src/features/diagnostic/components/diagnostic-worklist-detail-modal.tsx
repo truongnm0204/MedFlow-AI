@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
-import { queueStatusLabel, visitStatusLabel } from '@/shared/lib/status-label';
+import { queueStatusLabel, resultStatusLabel, visitStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -305,7 +305,7 @@ export function DiagnosticWorklistDetailModal({
                 </div>
                 <div>
                   <span className="text-sub">Trạng thái kết quả: </span>
-                  <strong className="font-mono text-primary">{item.resultStatus}</strong>
+                  <strong className="text-primary">{resultStatusLabel(item.resultStatus)}</strong>
                 </div>
               </div>
 

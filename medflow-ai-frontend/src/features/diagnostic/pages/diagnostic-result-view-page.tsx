@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { resultStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -265,8 +266,8 @@ export function DiagnosticResultViewPage() {
                         <Badge tone={item.isResultFinalized ? 'emerald' : 'amber'}>
                           <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden="true" />
                           {item.isResultFinalized
-                            ? 'Đã khóa kết quả (Finalized)'
-                            : item.resultStatus}
+                            ? 'Đã khóa kết quả'
+                            : resultStatusLabel(item.resultStatus)}
                         </Badge>
                       </div>
                       <p className="mt-0.5 font-mono text-xs text-sub">

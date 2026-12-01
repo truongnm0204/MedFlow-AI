@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Eye, Play, UserCheck, FileText } from 'lucide-react';
 
-import { queueStatusLabel } from '@/shared/lib/status-label';
+import { queueStatusLabel, resultStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type {
@@ -107,7 +107,7 @@ export function DiagnosticWorklistTable({
           {items.map((item) => {
             const isSelected = selectedOrderCode === item.orderCode;
             const resultBadge = RESULT_STATUS_BADGE[item.resultStatus] ?? {
-              label: item.resultStatus,
+              label: resultStatusLabel(item.resultStatus),
               tone: 'slate' as const,
             };
 
