@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 import { apiClient } from '@/shared/lib/axios';
+import { fetchAllPages } from '@/shared/lib/fetch-all-pages';
 
 import type { StaffCreateFormValues } from '../schemas/staff-create.schema';
 import type { DeactivateStaffPayload } from '../types/deactivate-staff.types';
@@ -40,6 +41,9 @@ interface StaffAccountListApiResponseDto {
   data?: StaffAccountApiItemDto[];
   items?: StaffAccountApiItemDto[];
   total?: number;
+  page?: number;
+  pageSize?: number;
+  totalPages?: number;
   metrics?: {
     total: number;
     active: number;
@@ -125,12 +129,18 @@ function normalizeAuthMethod(raw?: string | null): StaffAuthMethod {
 
 export async function fetchAdminStaffAccountsApi(): Promise<AdminStaffAccountsResult> {
   try {
-    const { data } = await apiClient.get<StaffAccountListApiResponseDto | StaffAccountApiItemDto[]>(
-      '/admin/staff',
-      { params: { page: 1, pageSize: 200 } },
-    );
+    let firstPageMetrics: StaffAccountListApiResponseDto['metrics'];
+    const rawItems = await fetchAllPages(async (page, pageSize) => {
+      const { data } = await apiClient.get<
+        StaffAccountListApiResponseDto | StaffAccountApiItemDto[]
+      >('/admin/staff', { params: { page, pageSize } });
 
-    const rawItems = Array.isArray(data) ? data : (data.data ?? data.items ?? []);
+      if (Array.isArray(data)) {
+        return { items: data, totalPages: 1 };
+      }
+      if (!firstPageMetrics) firstPageMetrics = data.metrics;
+      return { items: data.data ?? data.items ?? [], totalPages: data.totalPages };
+    });
 
     const items: StaffAccountListItemWithMeta[] = rawItems.map((dto) => {
       const roleCode = mapToRoleCode(dto.roleCode, dto.role);
@@ -160,7 +170,7 @@ export async function fetchAdminStaffAccountsApi(): Promise<AdminStaffAccountsRe
       department: dto.department || '',
     }));
 
-    const apiMetrics = !Array.isArray(data) ? data.metrics : undefined;
+    const apiMetrics = firstPageMetrics;
     const metrics: StaffAccountMetrics = {
       total: apiMetrics?.total ?? items.length,
       active: apiMetrics?.active ?? items.filter((i) => i.status === 'ACTIVE').length,

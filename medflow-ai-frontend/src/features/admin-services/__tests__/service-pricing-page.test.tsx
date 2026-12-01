@@ -84,7 +84,7 @@ describe('ServicePricingPage (UC52 / GH-818 GET /admin/service-prices)', () => {
     expect(await screen.findByText('EX-1-01')).toBeInTheDocument();
     expect(apiClient.get).toHaveBeenCalledWith(
       '/admin/service-prices',
-      expect.objectContaining({ params: { page: 1, pageSize: 200 } }),
+      expect.objectContaining({ params: { page: 1, pageSize: 100 } }),
     );
     expect(screen.getByText('TỔNG DỊCH VỤ ĐỊNH GIÁ')).toBeInTheDocument();
     expect(screen.getByText('300.000 đ')).toBeInTheDocument();
