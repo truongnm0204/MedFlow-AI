@@ -1,0 +1,120 @@
+department,ingredient,strength,dosage_form,route,unit
+Tieu hoa,Omeprazol,20mg,Viên nang,uống,Viên
+Tieu hoa,Esomeprazol,40mg,Viên nang,uống,Viên
+Tieu hoa,Pantoprazol,40mg,Viên nén,uống,Viên
+Tieu hoa,Famotidin,20mg,Viên nén,uống,Viên
+Tieu hoa,Domperidon,10mg,Viên nén,uống,Viên
+Tieu hoa,Simethicon,80mg,Viên nén,uống,Viên
+Tieu hoa,Sucralfat,1g,Viên nén,uống,Viên
+Tieu hoa,Loperamid,2mg,Viên nang,uống,Viên
+Tieu hoa,Diosmectit,3g,Gói,uống,Gói
+Tieu hoa,Lactulose,10g/15ml,Dung dịch,uống,Chai
+Tieu hoa,Ursodeoxycholic,300mg,Viên nang,uống,Viên
+Tieu hoa,Mesalazin,500mg,Viên nén,uống,Viên
+Truyen nhiem,Amoxicillin,500mg,Viên nang,uống,Viên
+Truyen nhiem,Amoxicillin/Clavulanic acid,875/125mg,Viên nén,uống,Viên
+Truyen nhiem,Azithromycin,500mg,Viên nén,uống,Viên
+Truyen nhiem,Clarithromycin,500mg,Viên nén,uống,Viên
+Truyen nhiem,Cefuroxim,500mg,Viên nén,uống,Viên
+Truyen nhiem,Cefixim,200mg,Viên nén,uống,Viên
+Truyen nhiem,Ceftriaxon,1g,Bột pha tiêm,tiêm,Ống
+Truyen nhiem,Ciprofloxacin,500mg,Viên nén,uống,Viên
+Truyen nhiem,Levofloxacin,500mg,Viên nén,uống,Viên
+Truyen nhiem,Metronidazol,250mg,Viên nén,uống,Viên
+Truyen nhiem,Doxycyclin,100mg,Viên nang,uống,Viên
+Truyen nhiem,Cotrimoxazol,480mg,Viên nén,uống,Viên
+Co xuong khop,Paracetamol,500mg,Viên nén,uống,Viên
+Co xuong khop,Ibuprofen,400mg,Viên nén,uống,Viên
+Co xuong khop,Diclofenac,50mg,Viên nén,uống,Viên
+Co xuong khop,Naproxen,500mg,Viên nén,uống,Viên
+Co xuong khop,Celecoxib,200mg,Viên nang,uống,Viên
+Co xuong khop,Meloxicam,7.5mg,Viên nén,uống,Viên
+Co xuong khop,Tramadol,50mg,Viên nang,uống,Viên
+Co xuong khop,Acid acetylsalicylic,81mg,Viên nén,uống,Viên
+Tim mach,Amlodipin,5mg,Viên nén,uống,Viên
+Tim mach,Losartan,50mg,Viên nén,uống,Viên
+Tim mach,Valsartan,80mg,Viên nén,uống,Viên
+Tim mach,Bisoprolol,2.5mg,Viên nén,uống,Viên
+Tim mach,Metoprolol,50mg,Viên nén,uống,Viên
+Tim mach,Atenolol,50mg,Viên nén,uống,Viên
+Tim mach,Hydrochlorothiazid,12.5mg,Viên nén,uống,Viên
+Tim mach,Furosemid,40mg,Viên nén,uống,Viên
+Tim mach,Spironolacton,25mg,Viên nén,uống,Viên
+Tim mach,Atorvastatin,10mg,Viên nén,uống,Viên
+Tim mach,Rosuvastatin,10mg,Viên nén,uống,Viên
+Tim mach,Clopidogrel,75mg,Viên nén,uống,Viên
+Tim mach,Warfarin,2mg,Viên nén,uống,Viên
+Tim mach,Rivaroxaban,10mg,Viên nén,uống,Viên
+Tim mach,Digoxin,0.25mg,Viên nén,uống,Viên
+Ho hap,Salbutamol,100mcg,Dung dịch xịt,hít,Bình
+Ho hap,Budesonid,200mcg,Dung dịch xịt,hít,Bình
+Ho hap,Budesonid/Formoterol,160/4.5mcg,Dung dịch xịt,hít,Bình
+Ho hap,Montelukast,10mg,Viên nén,uống,Viên
+Ho hap,Cetirizin,10mg,Viên nén,uống,Viên
+Ho hap,Loratadin,10mg,Viên nén,uống,Viên
+Ho hap,Fexofenadin,180mg,Viên nén,uống,Viên
+Ho hap,Prednisolon,5mg,Viên nén,uống,Viên
+Ho hap,Ambroxol,30mg,Viên nén,uống,Viên
+Ho hap,Acetylcystein,200mg,Gói,uống,Gói
+Ho hap,Theophyllin,100mg,Viên nén,uống,Viên
+Ho hap,Tiotropium,18mcg,Dung dịch xịt,hít,Bình
+Noi tiet,Metformin,500mg,Viên nén,uống,Viên
+Noi tiet,Gliclazid,30mg,Viên nén,uống,Viên
+Noi tiet,Glimepirid,2mg,Viên nén,uống,Viên
+Noi tiet,Sitagliptin,100mg,Viên nén,uống,Viên
+Noi tiet,Empagliflozin,10mg,Viên nén,uống,Viên
+Noi tiet,Insulin glargin,100IU/ml,Dung dịch tiêm,tiêm,Bút
+Noi tiet,Levothyroxin,50mcg,Viên nén,uống,Viên
+Noi tiet,Methimazol,5mg,Viên nén,uống,Viên
+Noi tiet,Allopurinol,100mg,Viên nén,uống,Viên
+Noi tiet,Febuxostat,40mg,Viên nén,uống,Viên
+Noi tiet,Calci carbonat,500mg,Viên nén,uống,Viên
+Noi tiet,Cholecalciferol,1000IU,Viên nén,uống,Viên
+Noi tiet,Sat sulfat,200mg,Viên nén,uống,Viên
+Noi tiet,Acid folic,5mg,Viên nén,uống,Viên
+Than tiet nieu,Tamsulosin,0.4mg,Viên nang,uống,Viên
+Than tiet nieu,Finasterid,5mg,Viên nén,uống,Viên
+Than tiet nieu,Solifenacin,5mg,Viên nén,uống,Viên
+Than tiet nieu,Kali citrat,1g,Gói,uống,Gói
+Than tiet nieu,Sevelamer,800mg,Viên nén,uống,Viên
+Da lieu,Betamethason,0.1%,Kem,bôi,Tuýp
+Da lieu,Hydrocortison,1%,Kem,bôi,Tuýp
+Da lieu,Mupirocin,2%,Thuốc mỡ,bôi,Tuýp
+Da lieu,Clotrimazol,1%,Kem,bôi,Tuýp
+Da lieu,Ketoconazol,2%,Kem,bôi,Tuýp
+Da lieu,Isotretinoin,10mg,Viên nang,uống,Viên
+Da lieu,Aciclovir,400mg,Viên nén,uống,Viên
+Tai mui hong,Xylometazolin,0.05%,Dung dịch nhỏ mũi,nhỏ mũi,Chai
+Tai mui hong,Budesonid,64mcg,Dung dịch xịt mũi,xịt mũi,Chai
+Tai mui hong,Betahistin,8mg,Viên nén,uống,Viên
+Tai mui hong,Dimenhydrinat,50mg,Viên nén,uống,Viên
+Tai mui hong,Ofloxacin,0.3%,Thuốc nhỏ tai,nhỏ tai,Chai
+Mat,Timolol,0.5%,Thuốc nhỏ mắt,nhỏ mắt,Chai
+Mat,Latanoprost,0.005%,Thuốc nhỏ mắt,nhỏ mắt,Chai
+Mat,Tobramycin,0.3%,Thuốc nhỏ mắt,nhỏ mắt,Chai
+Mat,Olopatadin,0.1%,Thuốc nhỏ mắt,nhỏ mắt,Chai
+Mat,Natri hyaluronat,0.1%,Thuốc nhỏ mắt,nhỏ mắt,Chai
+Rang ham mat,Clorhexidin,0.12%,Dung dịch súc miệng,súc miệng,Chai
+Rang ham mat,Benzocain,20%,Gel,bôi,Tuýp
+San phu khoa,Progesteron,200mg,Viên nang mềm,uống,Viên
+San phu khoa,Acid tranexamic,500mg,Viên nén,uống,Viên
+San phu khoa,Magnesi sulfat,15%,Dung dịch tiêm,tiêm,Ống
+Nhi,ORS,5.5g,Gói,uống,Gói
+Nhi,Kem,20mg,Viên nén,uống,Viên
+Nhi,Paracetamol,120mg/5ml,Dung dịch uống,uống,Chai
+Nhi,Amoxicillin,250mg/5ml,Bột pha hỗn dịch,uống,Chai
+Ngoai tong quat,Enoxaparin,40mg,Dung dịch tiêm,tiêm,Ống
+Ngoai tong quat,Ondansetron,4mg,Viên nén,uống,Viên
+Chan thuong chinh hinh,Alendronat,70mg,Viên nén,uống,Viên
+Chan thuong chinh hinh,Eperison,50mg,Viên nén,uống,Viên
+Chan thuong chinh hinh,Glucosamin,500mg,Viên nén,uống,Viên
+Truyen nhiem,Oseltamivir,75mg,Viên nang,uống,Viên
+Truyen nhiem,Artemether/Lumefantrin,20/120mg,Viên nén,uống,Viên
+Truyen nhiem,Benzathin penicillin,1.2MU,Bột pha tiêm,tiêm,Ống
+Ung buou,Tamoxifen,20mg,Viên nén,uống,Viên
+Ung buou,Letrozol,2.5mg,Viên nén,uống,Viên
+Ung buou,Anastrozol,1mg,Viên nén,uống,Viên
+Ung buou,Capecitabin,500mg,Viên nén,uống,Viên
+Ung buou,Dexamethason,4mg,Viên nén,uống,Viên
+Ung buou,Morphin,10mg,Viên nén,uống,Viên
+Ung buou,Acid zoledronic,4mg,Dung dịch tiêm,tiêm,Ống

@@ -57,3 +57,5 @@ docs/*
 !docs/frontend-code-standards.md
 !docs/decisions/
 medflow-ai-frontend/.agents
+database/seed/raw/
+.seedwork/
