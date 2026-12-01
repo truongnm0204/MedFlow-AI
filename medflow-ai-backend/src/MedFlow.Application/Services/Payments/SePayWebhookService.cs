@@ -520,6 +520,15 @@ public sealed class SePayWebhookService : ISePayWebhookService
                                 $"Giao dịch chuyển khoản vượt số tiền cần thu của lượt khám. Mã cổng: {externalId}.",
                                 payment.VisitChargeId);
                         }
+                        else if (outcome == PaymentGatewayOutcomes.Partial)
+                        {
+                            var shortfall = expected - amount;
+                            exceptionDraft = new PaymentExceptionDraft(
+                                PaymentExceptionCategories.GatewayUnderpaid,
+                                shortfall,
+                                $"Giao dịch chuyển khoản chưa đủ số tiền cần thu của lượt khám; còn thiếu {shortfall.ToString("0.##", CultureInfo.InvariantCulture)} đ. Mã cổng: {externalId}.",
+                                payment.VisitChargeId);
+                        }
                     }
                     else
                     {

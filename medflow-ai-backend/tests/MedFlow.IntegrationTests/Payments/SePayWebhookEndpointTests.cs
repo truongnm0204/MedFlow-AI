@@ -100,6 +100,37 @@ public sealed class SePayWebhookEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task Webhook_UnderpaidTransfer_OpensOpenUnderpaidExceptionWithShortfall()
+    {
+        var seed = await SeedAsync(amount: 200_000m);
+        var externalId = DateTime.UtcNow.Ticks;
+        try
+        {
+            var response = await PostWebhookAsync(Payload(externalId, 75_000m, seed.Code));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+            Db.ChangeTracker.Clear();
+            var gatewayEvent = await Db.PaymentGatewayEvents.AsNoTracking()
+                .FirstAsync(e => e.ExternalId == externalId.ToString() && e.PaymentId == seed.PaymentId);
+            Assert.Equal(PaymentGatewayOutcomes.Partial, gatewayEvent.Outcome);
+
+            var exception = await Db.PaymentExceptions.AsNoTracking()
+                .FirstAsync(e => e.PaymentGatewayEventId == gatewayEvent.Id);
+            Assert.Equal(PaymentExceptionStatuses.Open, exception.Status);
+            Assert.Equal(PaymentExceptionCategories.GatewayUnderpaid, exception.Category);
+            Assert.Equal(125_000m, exception.Amount);
+            Assert.Equal(seed.PaymentId, exception.PaymentId);
+
+            Assert.Equal(SePayWebhookService.MismatchPaymentStatus,
+                (await Db.Payments.AsNoTracking().FirstAsync(p => p.Id == seed.PaymentId)).Status);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
     public async Task Webhook_UnknownContent_RecordsEventAndKeepsPending()
     {
         var seed = await SeedAsync();
@@ -269,6 +300,11 @@ public sealed class SePayWebhookEndpointTests : AuthTestBase
     private async Task CleanupAsync(Seed seed)
     {
         Db.ChangeTracker.Clear();
+        var exceptions = await Db.PaymentExceptions
+            .Where(e => e.VisitId == seed.VisitId)
+            .ToListAsync();
+        Db.PaymentExceptions.RemoveRange(exceptions);
+
         var events = await Db.PaymentGatewayEvents
             .Where(e => e.PaymentId == seed.PaymentId || e.PaymentCode == seed.Code)
             .ToListAsync();
