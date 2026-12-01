@@ -92,7 +92,7 @@ describe('ReassignSlotModal', () => {
 
     expect(await screen.findByText('BS. CKII Nguyễn Văn A')).toBeInTheDocument();
     expect(screen.getByText('10:00 - 10:30')).toBeInTheDocument();
-    expect(screen.getByText('Phòng 201')).toBeInTheDocument();
+    expect(screen.getByText('Phòng 201 (P201)')).toBeInTheDocument();
     expect(screen.getByText('Còn 2 chỗ')).toBeInTheDocument();
     expect(screen.getByText('Hết chỗ')).toBeInTheDocument();
     expect(apiClient.get).toHaveBeenCalledWith('/reception/appointments/77/alternative-slots');
@@ -142,6 +142,26 @@ describe('ReassignSlotModal', () => {
 
     expect(await screen.findByText('BS. CKII Nguyễn Văn A')).toBeInTheDocument();
     expect(getSpy).toHaveBeenCalled();
+  });
+
+  it('sắp slot theo độ lệch giờ so với giờ hẹn hiện tại', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: slotsPayload });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ReassignSlotModal
+          open
+          onClose={() => {}}
+          appointment={{ ...appointment, timeRange: '11:20 - 11:50' }}
+        />
+      </QueryClientProvider>,
+    );
+
+    const radios = await screen.findAllByRole('radio');
+    expect(radios[0]).toHaveAccessibleName(/BS\. Lê Thị B/);
+    expect(radios[1]).toHaveAccessibleName(/BS\. CKII Nguyễn Văn A/);
   });
 
   it('lỗi 409 hiện message tiếng Việt và giữ modal để chọn lại', async () => {

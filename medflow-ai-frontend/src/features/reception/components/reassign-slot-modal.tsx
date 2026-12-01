@@ -21,6 +21,41 @@ import { AppointmentReasonField } from './appointment-reason-field';
 
 const EMPTY_REASON: AppointmentReasonValue = { preset: '', customText: '' };
 
+/** "09:00 - 09:30" / "09:00" → phút trong ngày. */
+function minutesFromTimeLabel(label: string | null | undefined): number | null {
+  const match = /^(\d{1,2}):(\d{2})/.exec((label ?? '').trim());
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours > 23 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+/** BE sắp sẵn; FE sắp lại theo độ lệch giờ với lịch hẹn cũ khi parse được giờ hẹn. */
+function sortSlotsByProximity(
+  slots: AlternativeSlot[],
+  currentTimeRange: string | null | undefined,
+): AlternativeSlot[] {
+  const currentMinutes = minutesFromTimeLabel(currentTimeRange);
+  if (currentMinutes === null) return slots;
+
+  const distance = (slot: AlternativeSlot) => {
+    const slotMinutes = minutesFromTimeLabel(slot.timeRange || slot.startTimeLabel);
+    return slotMinutes === null ? Number.MAX_SAFE_INTEGER : Math.abs(slotMinutes - currentMinutes);
+  };
+
+  return [...slots].sort(
+    (a, b) => distance(a) - distance(b) || a.startTimeLabel.localeCompare(b.startTimeLabel),
+  );
+}
+
+function formatRoomLabel(slot: AlternativeSlot): string {
+  const name = slot.roomName?.trim();
+  const code = slot.roomCode?.trim();
+  if (name && code && name !== code) return `${name} (${code})`;
+  return name ?? code ?? 'Chưa xếp phòng';
+}
+
 interface ReassignSlotModalProps {
   open: boolean;
   onClose: () => void;
@@ -47,7 +82,7 @@ export function ReassignSlotModal({
   const [reason, setReason] = useState<AppointmentReasonValue>(EMPTY_REASON);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const slots = slotsQuery.data ?? [];
+  const slots = sortSlotsByProximity(slotsQuery.data ?? [], appointment?.timeRange);
   const selectedSlot = slots.find((slot) => slot.slotId === selectedSlotId) ?? null;
   const resolvedReason = resolveAppointmentReason(reason);
   const canSubmit =
@@ -103,7 +138,7 @@ export function ReassignSlotModal({
               <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
               {slot.timeRange || '—'}
             </span>
-            <span>{slot.roomName ?? slot.roomCode ?? 'Chưa xếp phòng'}</span>
+            <span>{formatRoomLabel(slot)}</span>
             <span
               className={soldOut ? 'font-semibold text-danger' : 'font-semibold text-emerald-700'}
             >
