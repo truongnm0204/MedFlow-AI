@@ -14,10 +14,37 @@ namespace MedFlow.API.Controllers;
 public sealed class ReceptionCheckInController : ControllerBase
 {
     private readonly ICheckInScheduledPatientService _checkInService;
+    private readonly IReceptionAppointmentDetailService _appointmentDetailService;
 
-    public ReceptionCheckInController(ICheckInScheduledPatientService checkInService)
+    public ReceptionCheckInController(
+        ICheckInScheduledPatientService checkInService,
+        IReceptionAppointmentDetailService appointmentDetailService)
     {
         _checkInService = checkInService;
+        _appointmentDetailService = appointmentDetailService;
+    }
+
+    /// <summary>
+    /// GET /api/v1/reception/appointments/{idOrCode} — Xem chi tiết lịch hẹn tối thiểu để lễ tân check-in (UC24).
+    /// Role RECEPTION + permission PATIENT_CHECKIN + cùng hospital_id; khác cơ sở trả 404.
+    /// </summary>
+    [HttpGet("api/v1/reception/appointments/{idOrCode}")]
+    [Authorize(Roles = RoleNames.Reception)]
+    [ProducesResponseType<ReceptionAppointmentDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ReceptionAppointmentDetailDto>> GetAppointmentDetail(
+        [FromRoute] string idOrCode,
+        CancellationToken ct = default)
+    {
+        var result = await _appointmentDetailService.GetAppointmentDetailAsync(
+            GetUserId(),
+            idOrCode,
+            GetIp(),
+            ct);
+        return Ok(result);
     }
 
     /// <summary>
