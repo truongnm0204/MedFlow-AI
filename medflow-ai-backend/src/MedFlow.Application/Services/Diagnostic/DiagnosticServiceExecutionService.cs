@@ -1313,7 +1313,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         switch (currentOrderStatus)
         {
             case "ORDERED":
-                throw new ConflictException("Phiếu chỉ định chưa được xác nhận (ORDERED). Vui lòng xác nhận phiếu chỉ định (UC39) trước khi cập nhật trạng thái thực hiện.");
+                throw new ConflictException("Phiếu chỉ định chưa được xác nhận (ORDERED). Vui lòng xác nhận phiếu chỉ định trước khi cập nhật trạng thái thực hiện.");
             case "CONFIRMED":
                 if (targetStatus == "COMPLETED")
                 {
@@ -1326,7 +1326,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
                 if (targetStatus == "IN_PROGRESS" && currentQueueStatus is "SKIPPED" or "COMPLETED" or "CANCELLED")
                 {
                     throw new ConflictException(currentQueueStatus == "SKIPPED"
-                        ? "Lượt xếp hàng cận lâm sàng đang ở trạng thái SKIPPED. Vui lòng khôi phục lượt (UC41) trước khi bắt đầu thực hiện."
+                        ? "Lượt xếp hàng cận lâm sàng đang ở trạng thái SKIPPED. Vui lòng khôi phục lượt trước khi bắt đầu thực hiện."
                         : $"Lượt xếp hàng cận lâm sàng đang ở trạng thái '{currentQueueStatus}', không thể bắt đầu thực hiện.");
                 }
                 break;
@@ -1824,7 +1824,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         {
             disabledReason = effectiveOrderStatus switch
             {
-                "ORDERED" => $"Phiếu chỉ định '{orderCode}' chưa được xác nhận (ORDERED). Vui lòng xác nhận phiếu chỉ định (UC39) trước.",
+                "ORDERED" => $"Phiếu chỉ định '{orderCode}' chưa được xác nhận (ORDERED). Vui lòng xác nhận phiếu chỉ định trước.",
                 "COMPLETED" => $"Phiếu chỉ định '{orderCode}' đã hoàn tất thực hiện (COMPLETED).",
                 "CANCELLED" => $"Phiếu chỉ định '{orderCode}' đã bị hủy (CANCELLED).",
                 _ => $"Phiếu chỉ định '{orderCode}' đang ở trạng thái '{effectiveOrderStatus}'.",
@@ -1858,7 +1858,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         }
         else if (effectiveOrderStatus == "CONFIRMED" && currentQueueStatus == "SKIPPED")
         {
-            disabledReason = "Lượt xếp hàng đang SKIPPED. Vui lòng khôi phục lượt (UC41) trước khi bắt đầu thực hiện.";
+            disabledReason = "Lượt xếp hàng đang SKIPPED. Vui lòng khôi phục lượt trước khi bắt đầu thực hiện.";
         }
         else if (!isPaymentSettled && effectiveOrderStatus is "CONFIRMED" or "IN_PROGRESS")
         {

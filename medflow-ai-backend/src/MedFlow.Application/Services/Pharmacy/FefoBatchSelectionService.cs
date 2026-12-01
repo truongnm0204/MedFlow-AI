@@ -319,7 +319,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
             Action = FefoBatchViewedAction,
             EntityType = AuditEntityType,
             EntityId = prescription.Id.ToString(CultureInfo.InvariantCulture),
-            Reason = "Xem danh sách lô thuốc khả dụng theo chuẩn FEFO (UC45)",
+            Reason = "Xem danh sách lô thuốc khả dụng theo chuẩn FEFO",
             ChangeData = JsonSerializer.Serialize(new
             {
                 prescriptionId = prescription.Id,
@@ -711,8 +711,8 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
         prescription.Status = nextStatus;
 
         var auditReason = validatedSelections.Any(s => s.IsFefoOverride)
-            ? $"Xác nhận chọn lô thuốc có điều chỉnh ngoài ưu tiên FEFO (UC45)"
-            : "Xác nhận chọn lô thuốc theo đúng ưu tiên FEFO (UC45)";
+            ? $"Xác nhận chọn lô thuốc có điều chỉnh ngoài ưu tiên FEFO"
+            : "Xác nhận chọn lô thuốc theo đúng ưu tiên FEFO";
 
         _db.AuditLogs.Add(new AuditLog
         {

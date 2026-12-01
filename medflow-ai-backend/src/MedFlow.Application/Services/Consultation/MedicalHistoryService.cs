@@ -1114,7 +1114,7 @@ public sealed class MedicalHistoryService : IMedicalHistoryService
                 Action = AuditActionMedicalHistoryViewed,
                 EntityType = "PATIENT",
                 EntityId = patient.Id.ToString(CultureInfo.InvariantCulture),
-                Reason = "Bác sĩ tra cứu lịch sử khám bệnh lâm sàng của bệnh nhân (UC32).",
+                Reason = "Bác sĩ tra cứu lịch sử khám bệnh lâm sàng của bệnh nhân.",
                 ChangeData = changeData,
                 IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
                 OccurredAt = nowUtc,

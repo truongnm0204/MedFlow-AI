@@ -118,7 +118,7 @@ public sealed class OperationalReportService : IOperationalReportService
 
         if (!isSystemAdmin && !isHospitalAdmin)
         {
-            throw new ForbiddenException("Người dùng không có quyền xem báo cáo vận hành (UC56).");
+            throw new ForbiddenException("Người dùng không có quyền xem báo cáo vận hành.");
         }
 
         var rolePermIds = await _db.RolePermissions

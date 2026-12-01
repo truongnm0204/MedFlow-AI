@@ -302,7 +302,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
         if (hasActiveSameDayAppointmentInHospital)
         {
             throw new ConflictException(
-                "Bệnh nhân đã có lịch hẹn khám trong ngày hôm nay tại cơ sở y tế này. Vui lòng thực hiện check-in theo lịch hẹn (UC24).");
+                "Bệnh nhân đã có lịch hẹn khám trong ngày hôm nay tại cơ sở y tế này. Vui lòng thực hiện check-in theo lịch hẹn.");
         }
 
         var servicePoint = await ResolveQueueServicePointAsync(
@@ -457,7 +457,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
         if (hasLockedActiveSameDayAppt)
         {
             throw new ConflictException(
-                "Bệnh nhân đã có lịch hẹn khám trong ngày hôm nay tại cơ sở y tế này. Vui lòng thực hiện check-in theo lịch hẹn (UC24).");
+                "Bệnh nhân đã có lịch hẹn khám trong ngày hôm nay tại cơ sở y tế này. Vui lòng thực hiện check-in theo lịch hẹn.");
         }
 
         servicePrice = await ResolveValidatedEffectiveServicePriceAsync(
@@ -2158,7 +2158,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
         }
         else
         {
-            instructions.Add($"Thực hiện điều phối bác sĩ và phân buồng khám tại {departmentName} (UC26 / UC27).");
+            instructions.Add($"Thực hiện điều phối bác sĩ và phân buồng khám tại {departmentName}.");
         }
 
         instructions.Add("Hoàn tất thanh toán phí khám ban đầu tại quầy thu ngân hoặc qua mã VietQR.");

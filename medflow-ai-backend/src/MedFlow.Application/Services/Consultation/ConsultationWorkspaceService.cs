@@ -1065,7 +1065,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             if (!hasPriorOrders && !hasClinicalProgress && !hasRequestJustification)
             {
                 throw new ConflictException(
-                    "Chưa thể tạo chỉ định cận lâm sàng bổ sung khi lượt khám chưa có chỉ định cận lâm sàng trước đó hoặc chưa ghi nhận diễn biến khám lâm sàng (UC33).");
+                    "Chưa thể tạo chỉ định cận lâm sàng bổ sung khi lượt khám chưa có chỉ định cận lâm sàng trước đó hoặc chưa ghi nhận diễn biến khám lâm sàng.");
             }
         }
 
@@ -2138,7 +2138,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "[INVALID_SESSION_PURPOSE_FOR_REVIEW_COMPLETION] Thao tác này chỉ áp dụng cho phiên khám đánh giá lại chỉ định quá hạn (CLINICAL_REVIEW). Với phiên khám ban đầu hoặc khám kết luận, vui lòng hoàn tất lượt khám (UC38) hoặc chuyển chờ kết quả cận lâm sàng (UC34).");
+                "[INVALID_SESSION_PURPOSE_FOR_REVIEW_COMPLETION] Thao tác này chỉ áp dụng cho phiên khám đánh giá lại chỉ định quá hạn (CLINICAL_REVIEW). Với phiên khám ban đầu hoặc khám kết luận, vui lòng hoàn tất lượt khám hoặc chuyển chờ kết quả cận lâm sàng.");
         }
 
         var currentStateVersion = activeEntry.StateVersion is > 0 ? activeEntry.StateVersion.Value : 1;
@@ -8925,7 +8925,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         var additionalDiagnosticOrderDisabledReason = canCreateAdditionalDiagnosticOrder
             ? null
             : diagnosticOrderDisabledReason ??
-              "Chưa thể chỉ định bổ sung cận lâm sàng khi lượt khám chưa có chỉ định trước đó hoặc chưa ghi nhận diễn biến khám lâm sàng (UC33).";
+              "Chưa thể chỉ định bổ sung cận lâm sàng khi lượt khám chưa có chỉ định trước đó hoặc chưa ghi nhận diễn biến khám lâm sàng.";
 
         var canReviewDiagnosticResults = canEditClinical && hasReadyDiagnosticResults;
         var reviewDiagnosticResultsDisabledReason = canReviewDiagnosticResults

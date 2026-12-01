@@ -788,7 +788,7 @@ public sealed class VisitTicketServiceTests : IDisposable
 
         var missingDocEx = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.GetExaminationTicketAsync(5, "1"));
-        Assert.Contains("UC26", missingDocEx.Message);
+        Assert.Contains("chưa được phân công bác sĩ phụ trách", missingDocEx.Message);
 
         visit.AssignedDoctorId = 999;
         await _db.SaveChangesAsync();
@@ -814,7 +814,7 @@ public sealed class VisitTicketServiceTests : IDisposable
 
         var missingRoomEx = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.GetExaminationTicketAsync(5, "1"));
-        Assert.Contains("UC27", missingRoomEx.Message);
+        Assert.Contains("chưa được phân công buồng khám", missingRoomEx.Message);
 
         visit.ExaminationRoomId = 999;
         await _db.SaveChangesAsync();
