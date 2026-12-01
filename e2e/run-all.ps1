@@ -61,6 +61,9 @@ $env:RateLimiting__AppointmentWritePermitLimit = '100000'
 $env:RateLimiting__PaymentQrGeneratePermitLimit = '100000'
 $env:RateLimiting__OtpVerifyPermitLimit    = '100000'
 $env:RateLimiting__OtpResendPermitLimit    = '100000'
+# SePay webhook simulation for QR-payment specs (BF04): the tracked appsettings.Development.json
+# ships an empty SePay:WebhookApiKey, so without this every webhook is 401. Specs use this same key.
+$env:SePay__WebhookApiKey                  = 'IntegrationTest_SePay_Key'
 # Specs read these from the environment; keep them in sync with -Port / -UiUrl / -Database.
 $env:E2E_API_URL                           = $baseUrl
 $env:E2E_BASE_URL                          = $uiUrl

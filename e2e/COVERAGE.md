@@ -1,0 +1,109 @@
+# E2E Coverage Matrix — Business Baseline V1 (53 tiêu chí)
+
+Nguồn tiêu chí: `MedFlow_AI_V1_Final_Business_Baseline_2026-11-28.md` mục XIII.
+Mỗi tiêu chí map tới spec::test hiện có (DEMO-*) hoặc spec mới (BF01..BF05, MULTIDAY, EKYC).
+Trạng thái: pass / fail(bug) / skip(lý do). Chú thích "API" = kiểm chứng qua API+DB, không qua UI.
+
+## BF-01 – Appointment (5)
+
+| # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
+|---|----------|-----------|-----------|---------|
+| 1 | Đặt lịch không vượt sức chứa | BF01-appointments::capacity | MỚI | API: book N+1 vào slot capacity N → 409; slot count không vượt |
+| 2 | Đổi lịch thất bại giữ nguyên lịch cũ | BF01-appointments::reschedule-fail-keeps-old | MỚI | API: reschedule sang slot đầy/invalid → lỗi; appointment cũ còn nguyên slot |
+| 3 | Hủy lịch hợp lệ giải phóng sức chứa | BF01-appointments::cancel-frees-capacity | MỚI | API: cancel → slot availability tăng lại |
+| 4 | Không đặt cọc trong V1 | BF01-appointments::no-deposit | MỚI | API: tạo appointment không sinh khoản phí/payment nào |
+| 5 | Reminder và No-show Policy | BF01-appointments::reminder-noshow | MỚI | API+DB: reminder job tạo notification; no-show sweep đánh NO_SHOW (demo clock) |
+
+## BF-02 – Clinical & Diagnostic (9)
+
+| # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
+|---|----------|-----------|-----------|---------|
+| 6 | Thanh toán trước khám; không thanh toán → End | BF02-clinical::no-pay-no-exam | MỚI | API: gọi khám khi chưa trả phí → queue entry BLOCKED/không READY |
+| 7 | Thanh toán trước CLS; không thanh toán → End | BF02-clinical::no-pay-no-cls | MỚI | API: CLS không đủ điều kiện khi charge chưa trả |
+| 8 | Auto-routing và xử lý không có điểm khả dụng | BF02-clinical::auto-routing-no-point | MỚI | API: order khi không có service point → chờ xử lý, không crash |
+| 9 | Xác nhận chỉ định và Diagnostic Queue | DEMO-04::orders→queue | CÓ | đã phủ |
+| 10 | Thực hiện nhiều CLS tuần tự | DEMO-04/09::lab+imaging | CÓ | đã phủ |
+| 11 | Xử lý kết quả độc lập | DEMO-04::independent-results | CÓ | PENDING_VERIFY/VERIFIED độc lập |
+| 12 | Xử lý từ chối và hủy chỉ định | BF02-clinical::refuse-cancel-order | MỚI | API: record refusal; cancel order chưa thực hiện; charge xử lý đúng |
+| 13 | Hỗ trợ khám nhiều ngày | DEMO-05::cross-day | CÓ | đã phủ |
+| 14 | Clinical Finalize độc lập với thanh toán | BF02-clinical::finalize-independent | MỚI | API: finalize được khi còn công nợ (chỉ checkout bị chặn — DEMO-09 EDGE B) |
+
+## BF-03 – Pharmacy (8)
+
+| # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
+|---|----------|-----------|-----------|---------|
+| 15 | Kiểm tra đơn hợp lệ và chưa cấp phát | DEMO-06::double-dispense-blocked | CÓ | đã phủ |
+| 16 | Kiểm tra đầy đủ tồn kho | BF03-pharmacy::insufficient-stock | MỚI | API: prepare/dispense khi thiếu tồn → từ chối |
+| 17 | FEFO và Stock Reservation | BF03-pharmacy::fefo-reservation | MỚI | API+DB: lô hết hạn sớm nhất được chọn; quantity được reserve |
+| 18 | Giá thuốc và khoản phí | DEMO-06::medicine-billed | CÓ | price snapshot ổn định |
+| 19 | Thanh toán Cash/QR trước bàn giao | DEMO-06::cannot-dispense-before-paid | CÓ | đã phủ |
+| 20 | Kiểm tra lại điều kiện cấp phát | DEMO-06::revalidate | CÓ (một phần) | mở rộng BF03 nếu cần |
+| 21 | Không cấp phát một phần | BF03-pharmacy::no-partial | MỚI | API: đơn nhiều dòng thiếu 1 loại → không cấp phát dòng nào |
+| 22 | Trừ tồn kho và ghi Stock Transaction | DEMO-06::stock-deducted | CÓ | assert stock_transactions row |
+
+## BF-04 – Payment (9)
+
+| # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
+|---|----------|-----------|-----------|---------|
+| 23 | Cash Payment có nhân viên xác nhận | BF04-payment::cash-staff-recorded | MỚI | API: POST cash → payment ghi staff id + thời gian |
+| 24 | QR Payment qua SePay | BF04-payment::qr-webhook-paid | MỚI | API: tạo QR → POST webhook giả → PAID (SePay key test) |
+| 25 | Payment Allocation | BF04-payment::allocation-per-charge | MỚI | API+DB: 1 payment phân bổ đúng các charge; không cấp dịch vụ chưa trả |
+| 26 | Pending, Failed, Expired, Cancelled | BF04-payment::request-states | MỚI | API: webhook tạo PENDING; expire; cancelled không xác nhận |
+| 27 | Xử lý giao dịch sai hoặc đến muộn | BF04-payment::wrong-amount-late | MỚI | API: webhook sai số tiền → payment exception OPEN |
+| 28 | Chống thanh toán trùng Cash và QR | BF04-payment::no-double-cash-qr | MỚI | API: cash PAID rồi webhook QR sau → không phân bổ trùng, ghi exception |
+| 29 | Xử lý ngoại lệ tài chính | BF04-payment::exception-resolve | MỚI | API: admin list/resolve payment exception |
+| 30 | Biên nhận thanh toán | BF04-payment::receipt | MỚI | API: GET receipt sau khi PAID có đủ thông tin |
+| 31 | Administrative Check-out độc lập | DEMO-09::checkout-independent | CÓ | EDGE A/B đã phủ |
+
+## BF-05 – Reception & Queue (9)
+
+| # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
+|---|----------|-----------|-----------|---------|
+| 32 | Tạo hồ sơ bệnh nhân tại Reception | DEMO-07::create-patient | CÓ | đã phủ |
+| 33 | Hỗ trợ bệnh nhân không có tài khoản | BF05-reception::no-account | MỚI | API: walk-in patient không user account vẫn khám được |
+| 34 | Phân biệt khám mới và Return Consultation | DEMO-05/09::return-vs-new | CÓ (một phần) | MULTIDAY mở rộng |
+| 35 | Kiểm tra Financial Gate và Queue Eligibility | BF05-reception::financial-gate | MỚI | API: queue entry BLOCKED khi chưa trả; READY sau khi trả |
+| 36 | Early Arrival, Safe Backfill, Late Recovery | DEMO-02/03::backfill+late | CÓ | đã phủ |
+| 37 | Không phục vụ đồng thời nhiều điểm | BF05-reception::no-simultaneous-service | MỚI | API: gọi cùng 1 bệnh nhân ở 2 điểm → cái thứ 2 bị chặn |
+| 38 | Điều phối lại Service Point | BF05-reception::reassign-point | MỚI | API: reassign → điểm mới, audit log, không 2 lượt gọi |
+| 39 | Không giữ hàng đợi qua đêm | MULTIDAY::no-overnight-queue | MỚI | API+DB: queue ngày 1 không còn active ngày 2 |
+| 40 | Phân biệt No-show và Missed Turn | BF05-reception::noshow-vs-missed | MỚI | API: appointment no-show ≠ queue passed/missed turn |
+
+## Multi-day Visit (8)
+
+| # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
+|---|----------|-----------|-----------|---------|
+| 41 | In phiếu hẹn trả kết quả | MULTIDAY::print-return-ticket | MỚI | API: tạo VisitReturnSchedule; không tạo appointment mới, không đóng visit |
+| 42 | Giữ Visit mở khi chờ kết quả | DEMO-05::visit-stays-open | CÓ | đã phủ |
+| 43 | Xử lý kết quả chậm và hẹn lại | MULTIDAY::reschedule-return | MỚI | API: cập nhật expected_result_at + scheduled_return_at |
+| 44 | Confirm Return Arrival | DEMO-09::return-enrollment | CÓ | đã phủ |
+| 45 | Không tạo Visit mới khi đọc kết quả cũ | DEMO-05::same-visit | CÓ | đã phủ |
+| 46 | Không thu lại phí khám đã thanh toán | MULTIDAY::no-recharge-exam-fee | MỚI | API+DB: return không sinh examination charge mới |
+| 47 | Tạo Return Queue theo ngày hiện tại | DEMO-05::return-queue-day2 | CÓ | đã phủ |
+| 48 | Xử lý bác sĩ cũ không khả dụng | MULTIDAY::original-doctor-unavailable | MỚI | API: reassign bác sĩ khác khi bác sĩ cũ nghỉ |
+
+## eKYC – 5 tiêu chí đề xuất (VNPT = auto-done, không gọi thật)
+
+| # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
+|---|----------|-----------|-----------|---------|
+| 49 | Patient tự xác minh eKYC | EKYC::self-verify-skip | SKIP | cần VNPT thật; ghi lý do |
+| 50 | Reception hỗ trợ Patient không tự xác minh được | EKYC::assist-session | MỚI (API) | tạo reception ekyc session, không gọi VNPT |
+| 51 | Reception hỗ trợ eKYC Walk-in không User Account | EKYC::walkin-assist | MỚI (API) | session cho patient không account |
+| 52 | Kết quả xác minh lưu đúng Patient Profile | EKYC::verify-persists-profile | MỚI (API+DB) | markFamilyMemberVerified → đúng patient row |
+| 53 | Quyền patient.identity.verify + người xác minh khác người được xác minh | EKYC::permission-and-not-self | MỚI (API) | thiếu quyền → 403; self-verify tại quầy bị chặn |
+
+---
+
+**Tổng: 53 tiêu chí.**
+- Đã phủ (DEMO-*): #9,10,11,13,15,18,19,20,22,31,32,34(part),36,42,44,45,47 → ~18 tiêu chí
+- MỚI cần viết: ~33 tiêu chí (BF01×5, BF02×5, BF03×3, BF04×9, BF05×6, MULTIDAY×4, EKYC×4)
+- SKIP: #49 (VNPT thật)
+
+Nhóm spec mới:
+- `BF01-appointments.spec.ts` — tiêu chí 1-5
+- `BF02-clinical.spec.ts` — tiêu chí 6,7,8,12,14
+- `BF03-pharmacy.spec.ts` — tiêu chí 16,17,21
+- `BF04-payment.spec.ts` — tiêu chí 23-30 (QR/SePay/webhook giả, allocation, exception)
+- `BF05-reception.spec.ts` — tiêu chí 33,35,37,38,40
+- `MULTIDAY-visit.spec.ts` — tiêu chí 39,41,43,46,48
+- `EKYC-identity.spec.ts` — tiêu chí 50,51,52,53 (+49 skip)
