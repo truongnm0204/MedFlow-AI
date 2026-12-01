@@ -19,6 +19,13 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
+# PS5.1 pipes strings to a native process's stdin using $OutputEncoding, which defaults to
+# US-ASCII: every Vietnamese literal in the migration SQL then reaches psql as '?'. Setting
+# UTF-8 here keeps seeded names (bác sĩ, bệnh nhân, phòng khám) intact in both the template
+# and every clone, regardless of which caller (run-all.ps1, an isolated lane, or a human) runs it.
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
 function Invoke-Psql([string]$db, [string]$sql) {
     # PS5.1 turns any native stderr into NativeCommandError under `$ErrorActionPreference=Stop`;
     # psql writes benign NOTICEs to stderr, so relax it just around the native call.
