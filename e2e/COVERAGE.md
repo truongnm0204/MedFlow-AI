@@ -60,14 +60,14 @@ Trạng thái: pass / fail(bug) / skip(lý do). Chú thích "API" = kiểm chứ
 | # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
 |---|----------|-----------|-----------|---------|
 | 32 | Tạo hồ sơ bệnh nhân tại Reception | DEMO-07::create-patient | CÓ | đã phủ |
-| 33 | Hỗ trợ bệnh nhân không có tài khoản | BF05-reception::no-account | MỚI | API: walk-in patient không user account vẫn khám được |
+| 33 | Hỗ trợ bệnh nhân không có tài khoản | BF05-reception::33-no-account | CÓ | API+DB: patients.user_id NULL, không users row; walk-in → queue → khám → COMPLETED |
 | 34 | Phân biệt khám mới và Return Consultation | DEMO-05/09::return-vs-new | CÓ (một phần) | MULTIDAY mở rộng |
-| 35 | Kiểm tra Financial Gate và Queue Eligibility | BF05-reception::financial-gate | MỚI | API: queue entry BLOCKED khi chưa trả; READY sau khi trả |
+| 35 | Kiểm tra Financial Gate và Queue Eligibility | BF05-reception::35-financial-gate (+35e) | CÓ | API+DB: blockedReason UNPAID_EXAMINATION_FEE + call-next 409; trả đủ charge → eligible/called; trả thiếu (partial allocation) vẫn blocked |
 | 36 | Early Arrival, Safe Backfill, Late Recovery | DEMO-02/03::backfill+late | CÓ | đã phủ |
-| 37 | Không phục vụ đồng thời nhiều điểm | BF05-reception::no-simultaneous-service | MỚI | API: gọi cùng 1 bệnh nhân ở 2 điểm → cái thứ 2 bị chặn |
-| 38 | Điều phối lại Service Point | BF05-reception::reassign-point | MỚI | API: reassign → điểm mới, audit log, không 2 lượt gọi |
+| 37 | Không phục vụ đồng thời nhiều điểm | BF05-reception::37-no-simultaneous-service | CÓ | API+DB: 2 CLS order ở SP3/SP4; start order 2 khi order 1 IN_PROGRESS → 409 ACTIVE_QUEUE_ALREADY_EXISTS; chỉ start được sau khi order 1 COMPLETED |
+| 38 | Điều phối lại Service Point | BF05-reception::38-reassign-point | CÓ | API+DB: routing history MANUAL_REASSIGN + audit DIAGNOSTIC_ORDER_REASSIGNED, 1 queue entry ở điểm mới, 409 khi đã IN_PROGRESS |
 | 39 | Không giữ hàng đợi qua đêm | MULTIDAY::no-overnight-queue | MỚI | API+DB: queue ngày 1 không còn active ngày 2 |
-| 40 | Phân biệt No-show và Missed Turn | BF05-reception::noshow-vs-missed | MỚI | API: appointment no-show ≠ queue passed/missed turn |
+| 40 | Phân biệt No-show và Missed Turn | BF05-reception::40-noshow-vs-missed | CÓ | API+DB: missed turn = queue SKIPPED/LEFT + audit QUEUE_MISSED_TURN; no-show là appointments.status riêng (không queue NO_SHOW / appointment SKIPPED). Sweep auto no-show 10 phút không chờ trong spec |
 
 ## Multi-day Visit (8)
 
