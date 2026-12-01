@@ -15,6 +15,7 @@ import {
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { hasPermission } from '@/features/auth/utils/rbac';
+import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { getNow } from '@/shared/lib/server-clock';
@@ -108,6 +109,7 @@ export function ExaminationQueuePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
+  const { shift } = useServerToday();
 
   const canManageQueue = hasPermission(user?.roles, 'QUEUE_MANAGE');
   const canCheckIn = hasPermission(user?.roles, 'PATIENT_CHECKIN');
@@ -629,7 +631,7 @@ export function ExaminationQueuePage() {
               </div>
               <div className="text-[11px] text-sub">
                 {data?.facilityName ?? 'Bệnh viện Đa khoa Trung ương MedFlow'} •{' '}
-                {data?.shiftLabel ?? 'Ca sáng'} • Ngày {appliedFilters.queueDate}
+                {data?.shiftLabel ?? shift.label} • Ngày {appliedFilters.queueDate}
               </div>
             </div>
           </div>

@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
@@ -176,7 +177,8 @@ export function DiagnosticWorklistPage() {
     data?.departmentName ||
     data?.staffProfile?.departmentName ||
     'Khoa Xét nghiệm & Chẩn đoán hình ảnh';
-  const shiftLabel = data?.shiftLabel || 'Ca sáng • Đồng bộ trực tiếp với phòng khám';
+  const { shift } = useServerToday();
+  const shiftLabel = data?.shiftLabel || `${shift.label} • Đồng bộ trực tiếp với phòng khám`;
 
   const handleFilterChange = (patch: Partial<DiagnosticWorklistFilterFormValues>) => {
     const nextFilters = { ...formFilters, ...patch };

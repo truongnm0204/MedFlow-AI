@@ -5,8 +5,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { hasPermission } from '@/features/auth/utils/rbac';
+import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
-import { getNow } from '@/shared/lib/server-clock';
 import { visitStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
@@ -118,7 +118,7 @@ export function ReceptionDashboardPage() {
   const canCollectCash = hasPermission(user?.roles, 'PAYMENT_COLLECT');
   const [cashTarget, setCashTarget] = useState<ReceptionCashCollectionTarget | null>(null);
   const [isCrossDayResumeOpen, setIsCrossDayResumeOpen] = useState(false);
-  const [todayLabel] = useState(() => getNow().toLocaleDateString('vi-VN'));
+  const { todayLabel, shift } = useServerToday();
   const summaryQuery = useReceptionDashboardSummary();
   const searchQuery = useReceptionPatientSearch('', 'ALL');
   const checkInMutation = useCheckInMutation();
@@ -205,7 +205,9 @@ export function ReceptionDashboardPage() {
         <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4">
           <div>
             <div className="text-sm font-bold text-slate-900">Tổng quan quầy tiếp đón</div>
-            <div className="text-[11px] text-slate-500">Ca sáng • Hôm nay, {todayLabel}</div>
+            <div className="text-[11px] text-slate-500">
+              {shift.label} • Hôm nay, {todayLabel}
+            </div>
           </div>
           <ScanPanel />
           <div className="flex items-center gap-3">
