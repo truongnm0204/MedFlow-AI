@@ -30,7 +30,7 @@ import { closeE2EPool, createE2EPool, markFeePaid } from '../fixtures/db';
  *  - Arrival past the same-day recovery window is rejected: check-in only accepts the slot's own
  *    day (`Lịch hẹn đã quá ngày khám...`). The background no-show sweep
  *    (`AppointmentLifecycleProcessor`, every 10 min real time) may instead have recorded
- *    `NO_SHOW`; both are accepted in the edge assertion.
+ *    `NO_SHOW` ("Lịch hẹn đã được ghi nhận vắng mặt..."); both are accepted in the edge assertion.
  *
  * Selector note: the booking/reception flows have no data-testid for these screens. Every locator
  * below is a verified role/label/placeholder from `medflow-ai-frontend/src/features/reception` and
@@ -175,18 +175,25 @@ test.describe('DEMO-03 — late arrival → late recovery (Queue Policy)', () =>
       login(api, RECEPTION.email),
     ]);
 
-    const slots = await fetchSlots(patient1, today);
-    const slot = [...slots.morningSlots, ...slots.afternoonSlots].find(
-      (candidate) => candidate.status === 'AVAILABLE' && candidate.remainingSlots >= 2,
+    // `/available-slots` silently falls back to the next bookable date when the requested day is
+    // exhausted (today's slots are all past once the real clock is late in the day). Its slots
+    // then belong to that fallback date while `dateIso` still says today, and booking today 400s
+    // ("khung giờ không khớp"). The effective date is not exposed, so resolve the chosen slot's
+    // real date from the DB and book that.
+    const probe = await fetchSlots(patient1, today);
+    const candidate = [...probe.morningSlots, ...probe.afternoonSlots].find(
+      (item) => item.status === 'AVAILABLE' && item.remainingSlots >= 2,
     );
-    if (!slot) {
+    if (!candidate) {
       throw new Error(
-        `DEMO-03: no bookable slot with capacity >= 2 for doctor 1 / service 1 on ${today}. ` +
+        `DEMO-03: no bookable slot with capacity >= 2 for doctor 1 / service 1 on or after ${today}. ` +
           'The stack must be freshly seeded with future OPEN slots (see e2e/SURVEY.md §1.3).',
       );
     }
-    slotId = slot.id;
-    slotStart = slot.timeRange.split(' - ')[0].trim();
+    slotId = candidate.id;
+    slotStart = candidate.timeRange.split(' - ')[0].trim();
+    // All later clock moves and bookings use the date that slot really belongs to.
+    today = await getSlotDate(slotId);
 
     const created1 = await bookAppointment(patient1, '1', today, slotId);
     const created2 = await bookAppointment(patient2, '2', today, slotId);
@@ -324,7 +331,7 @@ test.describe('DEMO-03 — late arrival → late recovery (Queue Policy)', () =>
     await expect(
       page.getByRole('listitem').filter({
         hasText:
-          /Bệnh nhân đến muộn ngoài thời gian ân hạn \(LATE\) mất quyền bảo vệ khung giờ hẹn cũ/,
+          /Bệnh nhân đến muộn ngoài thời gian ân hạn mất quyền bảo vệ khung giờ hẹn cũ/,
       }),
     ).toBeVisible();
   });
@@ -372,7 +379,7 @@ test.describe('DEMO-03 — late arrival → late recovery (Queue Policy)', () =>
     const detail = await problemDetail(response);
     // Documented policy outcomes: the same-day guard, or the background lifecycle sweep having
     // already marked the appointment NO_SHOW (runs every 10 real minutes).
-    expect(detail).toMatch(/đã quá ngày khám|đã được ghi nhận vắng mặt \(NO_SHOW\)/);
+    expect(detail).toMatch(/đã quá ngày khám|đã được ghi nhận vắng mặt/);
   });
 
   // --- helpers -------------------------------------------------------------
@@ -446,6 +453,17 @@ test.describe('DEMO-03 — late arrival → late recovery (Queue Policy)', () =>
     );
     expect(response.status(), await response.text()).toBe(expectedStatus);
     return response;
+  }
+
+  async function getSlotDate(slotId: string): Promise<string> {
+    const result = await pool.query<{ date_iso: string }>(
+      `SELECT to_char(starts_at, 'YYYY-MM-DD') AS date_iso FROM examination_slots WHERE id = $1`,
+      [Number(slotId)],
+    );
+    if (result.rowCount !== 1) {
+      throw new Error(`DEMO-03: slot ${slotId} not found when resolving its date.`);
+    }
+    return result.rows[0].date_iso;
   }
 
   async function getAppointmentDate(appointmentId: number): Promise<string> {

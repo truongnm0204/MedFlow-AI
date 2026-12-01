@@ -323,7 +323,7 @@ test.describe('DEMO-05 — cross-day CLS', () => {
         res.url().includes(`/api/v1/diagnostic/orders/${orderCode}/receive`) &&
         res.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi \(READY\)/ }).click();
+    await page.getByRole('button', { name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/ }).click();
     expect((await receiveResponse).status()).toBe(200);
     await expect(page.getByTestId('receive-patient-success-banner')).toBeVisible();
 
@@ -348,7 +348,7 @@ test.describe('DEMO-05 — cross-day CLS', () => {
     );
     await completeButton.click();
     expect((await completeExecutionResponse).status()).toBe(200);
-    await expect(page.getByTestId('execution-action-summary')).toContainText('COMPLETED');
+    await expect(page.getByTestId('execution-action-summary')).toContainText(/Hoàn tất/);
 
     // Staff 1 enters the result as PENDING_VERIFY (two-person rule forbids self-verification).
     await page.goto(`/diagnostic/results/${encodeURIComponent(orderCode)}`);
@@ -360,22 +360,22 @@ test.describe('DEMO-05 — cross-day CLS', () => {
     await page
       .getByLabel('Kết luận chẩn đoán cận lâm sàng')
       .fill('Công thức máu trong giới hạn bình thường');
-    await page.getByRole('radio', { name: /PENDING_VERIFY/ }).check();
+    await page.getByRole('radio', { name: /Chờ duyệt kết quả/ }).check();
     const enterResultResponse = page.waitForResponse(
       (res) =>
         res.url().endsWith(`/api/v1/diagnostic/orders/${orderCode}/result`) &&
         res.request().method() === 'POST',
     );
-    await page.getByRole('button', { name: /Lưu kết quả \(PENDING_VERIFY\)/ }).click();
+    await page.getByRole('button', { name: /Lưu kết quả/ }).click();
     expect((await enterResultResponse).status()).toBe(200);
-    await expect(page.getByTestId('result-entry-success')).toContainText('PENDING_VERIFY');
+    await expect(page.getByTestId('result-entry-success')).toContainText('Chờ duyệt kết quả');
 
     // Staff 2 independently verifies the carry-over result on day 2.
     await applySession(page, DIAGNOSTIC_TWO_EMAIL);
     await page.goto(`/diagnostic/results/${encodeURIComponent(orderCode)}`);
     await expect(page.getByTestId('result-entry-form')).toBeVisible({ timeout: 30_000 });
     const resultPanel = page.getByTestId('diagnostic-result-entry-detail-panel');
-    await expect(resultPanel).toContainText('PENDING_VERIFY');
+    await expect(resultPanel).toContainText('Chờ duyệt kết quả');
     const verifyResponse = page.waitForResponse(
       (res) =>
         res.url().endsWith(`/api/v1/diagnostic/orders/${orderCode}/result`) &&
@@ -383,7 +383,7 @@ test.describe('DEMO-05 — cross-day CLS', () => {
     );
     await page.getByRole('button', { name: /Duyệt & trả kết quả/ }).click();
     expect((await verifyResponse).status()).toBe(200);
-    await expect(page.getByTestId('result-entry-success')).toContainText('VERIFIED');
+    await expect(page.getByTestId('result-entry-success')).toContainText('Đã thẩm định');
     await expect(page.getByTestId('result-finalized-lock-banner')).toBeVisible();
 
     // Result publish timestamp is on day 2 (the order itself was placed on day 1).
@@ -546,7 +546,7 @@ test.describe('DEMO-05 — cross-day CLS', () => {
     );
     await page.getByRole('button', { name: /Xác nhận hoàn tất & Khóa bệnh án/ }).click();
     expect((await completeVisitResponse).status()).toBe(200);
-    await expect(page.getByText('Hồ sơ bệnh án đã khóa hoàn tất (FINALIZED)')).toBeVisible();
+    await expect(page.getByText('Hồ sơ bệnh án đã khóa hoàn tất')).toBeVisible();
 
     // EDGE 3: day 2 completion does not rewrite day-1 records or the day-2 result timestamps.
     const visit = await row<{
