@@ -107,3 +107,18 @@ Nhóm spec mới:
 - `BF05-reception.spec.ts` — tiêu chí 33,35,37,38,40
 - `MULTIDAY-visit.spec.ts` — tiêu chí 39,41,43,46,48
 - `EKYC-identity.spec.ts` — tiêu chí 50,51,52,53 (+49 skip)
+
+---
+
+## Tình huống quá tải / đổi lịch (OVERLOAD-clinic)
+
+Bổ sung ngoài 53 tiêu chí baseline: vận hành khi buồng khám quá tải, bác sĩ nghỉ đột xuất và
+bệnh nhân vẫn tới sau khi lịch hẹn bị đóng. Spec: `OVERLOAD-clinic.spec.ts` (6 test, serial).
+Chạy cô lập: `run-e2e-isolated.ps1 -Scenario OVERLOAD-clinic` — exit 0 ngày 2026-12-01.
+
+| # | Tình huống | spec::test | Trạng thái | Bằng chứng |
+|---|-----------|-----------|-----------|------------|
+| O1 | Walk-in khi mọi buồng tương thích đã đầy | OVERLOAD-clinic::S1 | PASS | API+DB: RM-001/RM-002 capacity 2; chọn buồng đầy → 409 đúng "Buồng khám 'RM-00x' đã đầy (2/2 ca đang hoạt động). Vui lòng chọn buồng khám khác."; không chọn buồng → lượt khám CHECKED_IN, room/doctor NULL, queue entry WAITING ServicePointId NULL (không gán nhầm buồng); hoàn tất 1 ca → walk-in vào RM-001 lại được (occupancy 2). Lỗi 409 rõ ràng, có hướng dẫn chọn buồng khác; không có thông điệp riêng "chưa có buồng tương thích còn chỗ" nhưng trạng thái chờ điều phối là hợp lý. |
+| O2 | Bác sĩ nghỉ → admin đóng khung giờ đã có booking | OVERLOAD-clinic::S2 guard + S2a + S2b | PASS | API+DB: đóng thiếu confirm/action → 409 cảnh báo, slot vẫn OPEN, booking vẫn BOOKED; đóng RESCHEDULE_REQUIRED + confirm → slot CLOSED, booking giữ BOOKED + `[RESCHEDULE_REQUIRED]` trong reception_note, 2 notification APPOINTMENT_SLOT_CLOSED; bulk reschedule → 2 booking cũ CANCELLED, 2 booking mới BOOKED ở slot đích (rescheduled_from_appointment_id đúng), slot cũ 0 chỗ, slot mới 2 chỗ, 2 notification APPOINTMENT_RESCHEDULED; bulk cancel → CANCELLED + cancellation_reason, slot 0 chỗ, 2 notification APPOINTMENT_CANCELLED. |
+| O3 | Bệnh nhân vẫn tới khi lịch hẹn RESCHEDULE_REQUIRED / khung giờ đã đóng | OVERLOAD-clinic::S3 | BUG (test.fail) | Kỳ vọng: check-in bị 409 với hướng dẫn dời lịch. Thực tế: slot 14:00 CLOSED, appointment vẫn BOOKED + cờ `[RESCHEDULE_REQUIRED]`, reception detail chỉ hiện status BOOKED, nhưng `POST /api/v1/reception/appointments/{id}/check-in` trả **HTTP 200**, tạo visit WAITING (VIS-202612-0017) vào đúng khung giờ đã đóng/bác sĩ không còn làm việc. Nguyên nhân: `CheckInScheduledPatientService` không kiểm tra `examination_slots.status` lẫn cờ dời lịch. |
+| O4 | Bác sĩ bị ngưng hoạt động trước check-in | OVERLOAD-clinic::S4 | PASS (có khoảng trống khắc phục) | API+DB: `doctors.is_active=false` → check-in 409 đúng "Bác sĩ phụ trách lịch hẹn hiện đang tạm ngưng hoạt động.", không tạo visit, appointment vẫn BOOKED. Đường khắc phục: sản phẩm KHÔNG có API đổi bác sĩ ở cấp lịch hẹn (chỉ có `/visits/{id}/available-doctors` và assign-doctor sau khi đã có visit — trước check-in trả 404); seed chỉ có 1 bác sĩ Tiêu hóa đang hoạt động (0 bác sĩ thay thế cùng chuyên khoa), nên lễ tân chỉ có thể hủy và đặt lại lịch/ngày khác. Ghi nhận là khoảng trống sản phẩm, không phải lỗi chặn. |

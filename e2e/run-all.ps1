@@ -24,7 +24,7 @@ param(
   # Optional: built backend dir (defaults to this checkout). Useful when e2e/ lives in a
   # worktree without bin/ while a sibling checkout holds the build.
   [string]$BackendDir = '',
-  [string[]]$Scenarios = @('DEMO-01','DEMO-02','DEMO-03','DEMO-04','DEMO-05','DEMO-06','DEMO-07','DEMO-08','DEMO-09','DEMO-10','DEMO-12','ADMIN-pagesize','BF01-appointments','BF02-clinical','BF03-pharmacy','BF04-payment','BF05-reception','MULTIDAY-visit','EKYC-identity')
+  [string[]]$Scenarios = @('DEMO-01','DEMO-02','DEMO-03','DEMO-04','DEMO-05','DEMO-06','DEMO-07','DEMO-08','DEMO-09','DEMO-10','DEMO-12','ADMIN-pagesize','BF01-appointments','BF02-clinical','BF03-pharmacy','BF04-payment','BF05-reception','MULTIDAY-visit','EKYC-identity','OVERLOAD-clinic')
 )
 
 $ErrorActionPreference = 'Stop'
