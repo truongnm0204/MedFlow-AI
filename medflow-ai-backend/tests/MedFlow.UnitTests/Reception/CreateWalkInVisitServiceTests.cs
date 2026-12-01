@@ -610,6 +610,72 @@ public sealed class CreateWalkInVisitServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateWalkInVisitAsync_OutsideWorkingHoursWithoutRoom_Throws409WithCodeAndNoRows()
+    {
+        // 2026-10-27T15:00:00Z == 22:00 Vietnam time, outside morning/afternoon/evening windows.
+        _timeProvider.SetUtcNow(new DateTimeOffset(2026, 10, 27, 15, 0, 0, TimeSpan.Zero));
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.CreateWalkInVisitAsync(
+                actorUserId: 5,
+                request: new CreateWalkInVisitRequest(
+                    PatientId: "1",
+                    DepartmentId: "2",
+                    ServiceId: "1",
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Bệnh nhân đến quầy ngoài giờ tiếp nhận.")));
+
+        Assert.Equal(CreateWalkInVisitService.OutsideWorkingHoursMessage, ex.Message);
+        Assert.Contains(CreateWalkInVisitService.OutsideWorkingHoursCode, ex.Message);
+        Assert.Equal(0, await _db.Visits.CountAsync());
+        Assert.Equal(0, await _db.QueueEntries.CountAsync());
+    }
+
+    [Fact]
+    public async Task CreateWalkInVisitAsync_DiagnosticEveningOnCallWindow_IsStillClosedToWalkIn()
+    {
+        // 2026-10-27T11:00:00Z == 18:00 Vietnam time (EveningOnCall 17:00-21:00, diagnostic-only).
+        _timeProvider.SetUtcNow(new DateTimeOffset(2026, 10, 27, 11, 0, 0, TimeSpan.Zero));
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.CreateWalkInVisitAsync(
+                actorUserId: 5,
+                request: new CreateWalkInVisitRequest(
+                    PatientId: "1",
+                    DepartmentId: "2",
+                    ServiceId: "1",
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Bệnh nhân đến quầy trong ca trực tối.")));
+
+        Assert.Equal(CreateWalkInVisitService.OutsideWorkingHoursMessage, ex.Message);
+        Assert.Equal(0, await _db.Visits.CountAsync());
+    }
+
+    [Fact]
+    public async Task CreateWalkInVisitAsync_OutsideWorkingHoursWithDoctorAndRoom_Throws409WithCode()
+    {
+        // 2026-10-27T15:00:00Z == 22:00 Vietnam time. Selecting a doctor/room does not authorize
+        // after-hours reception; only appointment check-in remains available outside hours.
+        _timeProvider.SetUtcNow(new DateTimeOffset(2026, 10, 27, 15, 0, 0, TimeSpan.Zero));
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.CreateWalkInVisitAsync(
+                actorUserId: 5,
+                request: new CreateWalkInVisitRequest(
+                    PatientId: "1",
+                    DepartmentId: "2",
+                    ServiceId: "1",
+                    DoctorCode: "DOC-001",
+                    RoomCode: "RM-001",
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Bệnh nhân ngoài giờ đã chọn trước bác sĩ và buồng.")));
+
+        Assert.Equal(CreateWalkInVisitService.OutsideWorkingHoursMessage, ex.Message);
+        Assert.Equal(0, await _db.Visits.CountAsync());
+        Assert.Equal(0, await _db.QueueEntries.CountAsync());
+    }
+
+    [Fact]
     public async Task GetWalkInVisitByIdOrCodeAsync_AfterCreation_ReconstructsFullDetails()
     {
         var created = await _service.CreateWalkInVisitAsync(
