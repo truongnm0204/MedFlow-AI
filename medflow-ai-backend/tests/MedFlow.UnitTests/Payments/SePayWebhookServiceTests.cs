@@ -134,6 +134,22 @@ public sealed class SePayWebhookServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Underpayment_OpensGatewayUnderpaidExceptionForShortfall()
+    {
+        var payment = AddChargePayment("MF100", 120_000m, PaymentStatuses.Pending);
+
+        var result = await _service.HandleAsync(Request(content: payment.PaymentCode, amount: 50_000m));
+
+        Assert.Equal(PaymentGatewayOutcomes.Partial, result.Outcome);
+        var exception = Assert.Single(_db.PaymentExceptions);
+        Assert.Equal(PaymentExceptionCategories.GatewayUnderpaid, exception.Category);
+        Assert.Equal(PaymentExceptionStatuses.Open, exception.Status);
+        Assert.Equal(70_000m, exception.Amount);
+        Assert.Equal(payment.VisitChargeId, exception.VisitChargeId);
+        Assert.Equal(payment.Id, exception.PaymentId);
+    }
+
+    [Fact]
     public async Task Overpayment_TransitionsToMismatchAndFlagsOverpaidWithoutUnlocking()
     {
         var payment = AddChargePayment("MF100", 100_000m, PaymentStatuses.Pending);
@@ -442,7 +458,12 @@ public sealed class SePayWebhookServiceTests : IDisposable
                     && PaymentGatewayOutcomes.Counted.Contains(e.Outcome))
                 .Sum(e => e.TransferAmount ?? 0m));
 
-        public void Add(PaymentGatewayEvent gatewayEvent) => Events.Add(gatewayEvent);
+        public void Add(PaymentGatewayEvent gatewayEvent)
+        {
+            if (gatewayEvent.Id <= 0)
+                gatewayEvent.Id = Events.Count + 1;
+            Events.Add(gatewayEvent);
+        }
     }
 
     private sealed class SqlStateException(string sqlState) : Exception
@@ -494,6 +515,7 @@ public sealed class SePayWebhookServiceTests : IDisposable
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<VisitCharge> VisitCharges => Set<VisitCharge>();
         public DbSet<DiagnosticOrder> DiagnosticOrders => Set<DiagnosticOrder>();
+        public DbSet<PaymentException> PaymentExceptions => Set<PaymentException>();
 
         public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct = default)
             => Database.BeginTransactionAsync(ct);
@@ -553,6 +575,7 @@ public sealed class SePayWebhookServiceTests : IDisposable
             modelBuilder.Entity<VisitCharge>().HasKey(c => c.Id);
             modelBuilder.Entity<DiagnosticOrder>().HasKey(d => d.Id);
             modelBuilder.Entity<Payment>().HasKey(p => p.Id);
+            modelBuilder.Entity<PaymentException>().HasKey(e => e.Id);
             modelBuilder.Entity<AuditLog>(b =>
             {
                 b.HasKey(a => a.Id);

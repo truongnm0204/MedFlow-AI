@@ -20,6 +20,9 @@ public static class PaymentExceptionCategories
     /// <summary>Received amount exceeds the expected amount of the target charge(s).</summary>
     public const string GatewayOverpaid = "GATEWAY_OVERPAID";
 
+    /// <summary>Received amount is short of the expected amount of the target charge(s).</summary>
+    public const string GatewayUnderpaid = "GATEWAY_UNDERPAID";
+
     /// <summary>Transfer arrived after the service/order/charge was cancelled (refund required).</summary>
     public const string GatewayCancelledService = "GATEWAY_CANCELLED_SERVICE";
 
