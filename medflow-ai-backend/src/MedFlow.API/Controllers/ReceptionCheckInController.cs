@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Appointments;
 using MedFlow.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,13 +16,19 @@ public sealed class ReceptionCheckInController : ControllerBase
 {
     private readonly ICheckInScheduledPatientService _checkInService;
     private readonly IReceptionAppointmentDetailService _appointmentDetailService;
+    private readonly IReceptionAppointmentReassignService _appointmentReassignService;
+    private readonly IAppointmentCancelService _appointmentCancelService;
 
     public ReceptionCheckInController(
         ICheckInScheduledPatientService checkInService,
-        IReceptionAppointmentDetailService appointmentDetailService)
+        IReceptionAppointmentDetailService appointmentDetailService,
+        IReceptionAppointmentReassignService appointmentReassignService,
+        IAppointmentCancelService appointmentCancelService)
     {
         _checkInService = checkInService;
         _appointmentDetailService = appointmentDetailService;
+        _appointmentReassignService = appointmentReassignService;
+        _appointmentCancelService = appointmentCancelService;
     }
 
     /// <summary>
@@ -42,6 +49,81 @@ public sealed class ReceptionCheckInController : ControllerBase
         var result = await _appointmentDetailService.GetAppointmentDetailAsync(
             GetUserId(),
             idOrCode,
+            GetIp(),
+            ct);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// GET /api/v1/reception/appointments/{idOrCode}/alternative-slots — Gợi ý khung giờ/bác sĩ thay thế
+    /// cùng ngày, cùng dịch vụ, cùng cơ sở, khác bác sĩ hiện tại. 200 kể cả khi rỗng.
+    /// </summary>
+    [HttpGet("api/v1/reception/appointments/{idOrCode}/alternative-slots")]
+    [Authorize(Roles = RoleNames.Reception)]
+    [ProducesResponseType<IReadOnlyList<ReceptionAlternativeSlotDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<IReadOnlyList<ReceptionAlternativeSlotDto>>> GetAlternativeSlots(
+        [FromRoute] string idOrCode,
+        CancellationToken ct = default)
+    {
+        var result = await _appointmentReassignService.GetAlternativeSlotsAsync(
+            GetUserId(),
+            idOrCode,
+            ct);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// POST /api/v1/reception/appointments/{idOrCode}/reassign-slot — Lễ tân đổi bác sĩ/khung giờ
+    /// trong cùng ngày hẹn, cùng dịch vụ, trước khi check-in.
+    /// </summary>
+    [HttpPost("api/v1/reception/appointments/{idOrCode}/reassign-slot")]
+    [Authorize(Roles = RoleNames.Reception)]
+    [ProducesResponseType<ReceptionReassignSlotResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReceptionReassignSlotResponseDto>> ReassignSlot(
+        [FromRoute] string idOrCode,
+        [FromBody] ReceptionReassignSlotRequest request,
+        CancellationToken ct = default)
+    {
+        var result = await _appointmentReassignService.ReassignSlotAsync(
+            GetUserId(),
+            idOrCode,
+            request,
+            GetIp(),
+            ct);
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// POST /api/v1/reception/appointments/{idOrCode}/cancel — Lễ tân hủy lịch tại quầy khi bệnh nhân
+    /// không đồng ý khung giờ thay thế. Chỉ áp dụng cho lịch BOOKED/CONFIRMED chưa check-in.
+    /// </summary>
+    [HttpPost("api/v1/reception/appointments/{idOrCode}/cancel")]
+    [Authorize(Roles = RoleNames.Reception)]
+    [ProducesResponseType<ReceptionCancelAppointmentResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReceptionCancelAppointmentResponseDto>> CancelAtReception(
+        [FromRoute] string idOrCode,
+        [FromBody] ReceptionCancelAppointmentRequest request,
+        CancellationToken ct = default)
+    {
+        var result = await _appointmentCancelService.CancelAppointmentAtReceptionAsync(
+            GetUserId(),
+            idOrCode,
+            request,
             GetIp(),
             ct);
         return Ok(result);
