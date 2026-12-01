@@ -8,7 +8,7 @@ import { apiClient } from '@/shared/lib/axios';
 
 import { CheckInAppointmentSummary } from '../components/checkin-appointment-summary';
 import { CheckInModal } from '../components/checkin-modal';
-import { CheckInVitalsSection } from '../components/checkin-vitals-section';
+import { CheckInFormSection } from '../components/checkin-form-section';
 import { ReceptionDashboardPage } from '../pages/reception-dashboard-page';
 import type { ScheduledCheckInAppointment } from '../types/checkin.types';
 
@@ -43,15 +43,14 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
     });
   });
 
-  describe('CheckInVitalsSection', () => {
-    it('renders inputs and priority selection', () => {
+  describe('CheckInFormSection', () => {
+    it('keeps reason, priority and CCCD verification; drops vitals and BHYT gate', () => {
       const handleChange = vi.fn();
       render(
-        <CheckInVitalsSection
+        <CheckInFormSection
           formData={{
             reasonForVisit: '',
             isIdentityVerified: false,
-            isInsuranceVerified: false,
             priority: 'NORMAL',
           }}
           onChange={handleChange}
@@ -59,12 +58,34 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
       );
 
       expect(screen.getByLabelText(/Lý do đến khám hôm nay/i)).toBeInTheDocument();
-      expect(screen.getByLabelText(/Huyết áp/i)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Người cao tuổi/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole('checkbox', {
+          name: /Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/i,
+        }),
+      ).toBeInTheDocument();
+
+      // Sinh hiệu không nhập ở quầy check-in và không còn cổng giám định BHYT.
+      expect(screen.queryByLabelText(/Huyết áp/i)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Nhịp tim/i)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(/Thân nhiệt/i)).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('checkbox', {
+          name: /Đã kiểm tra tính hợp lệ của thẻ BHYT trên cổng giám định/i,
+        }),
+      ).not.toBeInTheDocument();
 
       const elderlyBtn = screen.getByRole('button', { name: /Người cao tuổi/i });
       fireEvent.click(elderlyBtn);
       expect(handleChange).toHaveBeenCalledWith({ priority: 'ELDERLY' });
+    });
+
+    it('shows appointment day and time in the check-in summary', () => {
+      render(<CheckInAppointmentSummary appointment={mockAppointment} />);
+
+      expect(screen.getByText(/Giờ hẹn/)).toBeInTheDocument();
+      expect(screen.getByText('09:00')).toBeInTheDocument();
+      expect(screen.getByText(/Ngày hẹn 2026-10-30/)).toBeInTheDocument();
     });
   });
 

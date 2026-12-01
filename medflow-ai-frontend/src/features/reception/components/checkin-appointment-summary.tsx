@@ -30,10 +30,12 @@ export function CheckInAppointmentSummary({ appointment }: CheckInAppointmentSum
         </div>
         <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
           <Clock className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-          <span>{appointment.time}</span>
+          <span>
+            Giờ hẹn <span className="font-semibold">{appointment.time}</span>
+          </span>
           <span className="text-slate-400 font-normal">•</span>
           <Calendar className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-          <span className="text-slate-600 font-normal">{appointment.date}</span>
+          <span className="text-slate-600 font-normal">Ngày hẹn {appointment.date}</span>
         </div>
       </div>
 

@@ -237,11 +237,7 @@ export async function checkInScheduledPatient(
     `/reception/appointments/${encodeURIComponent(appointmentIdOrCode)}/check-in`,
     {
       reasonForVisit: form.reasonForVisit,
-      bloodPressure: form.bloodPressure,
-      heartRate: form.heartRate,
-      temperature: form.temperature,
       isIdentityVerified: form.isIdentityVerified,
-      isInsuranceVerified: form.isInsuranceVerified,
       priority: form.priority,
       priorityVerificationConfirmed:
         form.priority === 'ELDERLY' || form.priority === 'PREGNANT'

@@ -1,23 +1,19 @@
-import { Activity, AlertTriangle, FileText } from 'lucide-react';
+import { AlertTriangle, FileText } from 'lucide-react';
 
 import type { CheckInFormData, CheckInPriority } from '../types/checkin.types';
 import { VisitPurposeField } from './visit-purpose-field';
 
-interface CheckInVitalsSectionProps {
+interface CheckInFormSectionProps {
   formData: CheckInFormData;
   onChange: (data: Partial<CheckInFormData>) => void;
   errors?: Record<string, string>;
 }
 
-export function CheckInVitalsSection({
-  formData,
-  onChange,
-  errors = {},
-}: CheckInVitalsSectionProps) {
-  const priorities: Array<{ id: CheckInPriority; label: string; tone: string }> = [
-    { id: 'NORMAL', label: 'Bình thường', tone: 'text-ink bg-canvas' },
-    { id: 'ELDERLY', label: 'Người cao tuổi (≥75 tuổi)', tone: 'text-amber-700 bg-amber-50' },
-    { id: 'PREGNANT', label: 'Phụ nữ có thai', tone: 'text-sky-700 bg-sky-50' },
+export function CheckInFormSection({ formData, onChange, errors = {} }: CheckInFormSectionProps) {
+  const priorities: Array<{ id: CheckInPriority; label: string }> = [
+    { id: 'NORMAL', label: 'Bình thường' },
+    { id: 'ELDERLY', label: 'Người cao tuổi (≥75 tuổi)' },
+    { id: 'PREGNANT', label: 'Phụ nữ có thai' },
   ];
 
   const isElevatedPriority = formData.priority === 'ELDERLY' || formData.priority === 'PREGNANT';
@@ -56,78 +52,6 @@ export function CheckInVitalsSection({
         onChange={(visitPurpose) => onChange({ visitPurpose: visitPurpose || undefined })}
         errors={errors}
       />
-
-      {/* Vitals inputs */}
-      <div className="space-y-2">
-        <div className="font-bold text-slate-800 flex items-center gap-1.5">
-          <Activity className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-          <span>Chỉ số sinh hiệu sàng lọc ban đầu (nếu đo tại quầy)</span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {/* Blood pressure */}
-          <div className="space-y-1">
-            <label htmlFor="bloodPressure" className="text-[11px] text-slate-500 font-medium">
-              Huyết áp (mmHg)
-            </label>
-            <input
-              id="bloodPressure"
-              type="text"
-              placeholder="120/80"
-              value={formData.bloodPressure || ''}
-              onChange={(e) => onChange({ bloodPressure: e.target.value })}
-              className={`w-full h-9 px-3 rounded-lg border bg-white font-mono text-xs ${
-                errors.bloodPressure ? 'border-rose-400' : 'border-slate-200'
-              }`}
-            />
-            {errors.bloodPressure && (
-              <p className="text-[10px] text-rose-600">{errors.bloodPressure}</p>
-            )}
-          </div>
-
-          {/* Heart rate */}
-          <div className="space-y-1">
-            <label htmlFor="heartRate" className="text-[11px] text-slate-500 font-medium">
-              Nhịp tim (bpm)
-            </label>
-            <input
-              id="heartRate"
-              type="number"
-              placeholder="75"
-              value={formData.heartRate || ''}
-              onChange={(e) =>
-                onChange({ heartRate: e.target.value ? Number(e.target.value) : undefined })
-              }
-              className={`w-full h-9 px-3 rounded-lg border bg-white font-mono text-xs ${
-                errors.heartRate ? 'border-rose-400' : 'border-slate-200'
-              }`}
-            />
-            {errors.heartRate && <p className="text-[10px] text-rose-600">{errors.heartRate}</p>}
-          </div>
-
-          {/* Temperature */}
-          <div className="space-y-1">
-            <label htmlFor="temperature" className="text-[11px] text-slate-500 font-medium">
-              Thân nhiệt (°C)
-            </label>
-            <input
-              id="temperature"
-              type="number"
-              step="0.1"
-              placeholder="36.5"
-              value={formData.temperature || ''}
-              onChange={(e) =>
-                onChange({ temperature: e.target.value ? Number(e.target.value) : undefined })
-              }
-              className={`w-full h-9 px-3 rounded-lg border bg-white font-mono text-xs ${
-                errors.temperature ? 'border-rose-400' : 'border-slate-200'
-              }`}
-            />
-            {errors.temperature && (
-              <p className="text-[10px] text-rose-600">{errors.temperature}</p>
-            )}
-          </div>
-        </div>
-      </div>
 
       {/* Priority Selection */}
       <div className="space-y-1.5">
@@ -209,23 +133,6 @@ export function CheckInVitalsSection({
             {errors.isIdentityVerified}
           </p>
         )}
-
-        <label className="flex items-start gap-2.5 cursor-pointer pt-1 border-t border-slate-200/60">
-          <input
-            type="checkbox"
-            checked={formData.isInsuranceVerified}
-            onChange={(e) => onChange({ isInsuranceVerified: e.target.checked })}
-            className="w-4 h-4 rounded text-primary border-slate-300 focus:ring-primary mt-0.5"
-          />
-          <div className="text-xs">
-            <span className="font-semibold text-slate-800">
-              Đã kiểm tra tính hợp lệ của thẻ BHYT trên cổng giám định
-            </span>
-            <p className="text-[11px] text-slate-500">
-              (Bỏ qua nếu bệnh nhân khám dịch vụ tự nguyện).
-            </p>
-          </div>
-        </label>
       </div>
     </div>
   );

@@ -49,11 +49,7 @@ export interface ReceptionAppointmentDetail {
 
 export interface CheckInFormData {
   reasonForVisit: string;
-  bloodPressure?: string;
-  heartRate?: number;
-  temperature?: number;
   isIdentityVerified: boolean;
-  isInsuranceVerified: boolean;
   priority: CheckInPriority;
   priorityVerificationConfirmed?: boolean;
   visitPurpose?: VisitPurpose;

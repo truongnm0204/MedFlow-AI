@@ -130,7 +130,6 @@ describe('Visit purpose on reception visit creation', () => {
     const result = await checkInScheduledPatient('APT-2026-0012', {
       reasonForVisit: 'Tái khám huyết áp định kỳ',
       isIdentityVerified: true,
-      isInsuranceVerified: false,
       priority: 'NORMAL',
       visitPurpose: 'FOLLOW_UP',
     });
@@ -166,13 +165,16 @@ describe('Visit purpose on reception visit creation', () => {
     await checkInScheduledPatient('APT-2026-0012', {
       reasonForVisit: 'Tái khám huyết áp định kỳ',
       isIdentityVerified: true,
-      isInsuranceVerified: false,
       priority: 'NORMAL',
     });
 
     const body = vi.mocked(apiClient.post).mock.calls[0]?.[1] as Record<string, unknown>;
     expect(body).not.toHaveProperty('visitPurpose');
     expect(body).not.toHaveProperty('followUpOfVisitId');
+    expect(body).not.toHaveProperty('isInsuranceVerified');
+    expect(body).not.toHaveProperty('bloodPressure');
+    expect(body).not.toHaveProperty('heartRate');
+    expect(body).not.toHaveProperty('temperature');
   });
 
   it('shows the auto-linked prior visit on the check-in result', () => {

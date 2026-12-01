@@ -20,7 +20,7 @@ import {
 import { CancelConfirmModal } from './cancel-confirm-modal';
 import { CheckInAppointmentSummary } from './checkin-appointment-summary';
 import { CheckInResultContent } from './checkin-result-modal';
-import { CheckInVitalsSection } from './checkin-vitals-section';
+import { CheckInFormSection } from './checkin-form-section';
 import { ReassignSlotModal } from './reassign-slot-modal';
 
 interface CheckInModalProps {
@@ -49,7 +49,6 @@ export function CheckInModal({
   const [formData, setFormData] = useState<CheckInFormData>({
     reasonForVisit: '',
     isIdentityVerified: false,
-    isInsuranceVerified: false,
     priority: 'NORMAL',
     priorityVerificationConfirmed: false,
   });
@@ -140,7 +139,6 @@ export function CheckInModal({
     setFormData({
       reasonForVisit: '',
       isIdentityVerified: false,
-      isInsuranceVerified: false,
       priority: 'NORMAL',
       priorityVerificationConfirmed: false,
     });
@@ -244,8 +242,8 @@ export function CheckInModal({
               {/* Summary of scheduled appointment */}
               <CheckInAppointmentSummary appointment={activeAppointment} />
 
-              {/* Vitals and reason for visit */}
-              <CheckInVitalsSection
+              {/* Reason for visit, priority and identity verification */}
+              <CheckInFormSection
                 formData={formData}
                 onChange={handleFieldChange}
                 errors={errors}
@@ -259,7 +257,7 @@ export function CheckInModal({
           <div className="p-5 border-t border-border bg-slate-50 flex items-center justify-between gap-3">
             <div className="text-xs text-sub hidden sm:flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
-              <span>Kiểm tra kỹ CCCD/BHYT trước khi kích hoạt STT</span>
+              <span>Kiểm tra kỹ CCCD trước khi kích hoạt STT</span>
             </div>
             <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
               <Button variant="secondary" size="sm" onClick={handleClose}>
