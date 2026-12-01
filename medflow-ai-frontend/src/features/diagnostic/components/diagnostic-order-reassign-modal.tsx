@@ -2,6 +2,7 @@ import { ArrowRightLeft, CheckCircle2, MoveRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { queueStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -145,7 +146,9 @@ export function DiagnosticOrderReassignModal({
                 Phòng: <span className="font-mono font-semibold">{result.roomCode ?? '--'}</span>{' '}
                 {result.roomName ? `(${result.roomName})` : ''} • Thứ tự mới:{' '}
                 <span className="font-mono font-bold">{result.sequenceNo ?? 'Đang cập nhật'}</span>
-                {result.queueStatus ? ` • Trạng thái hàng đợi: ${result.queueStatus}` : ''}
+                {result.queueStatus
+                  ? ` • Trạng thái hàng đợi: ${queueStatusLabel(result.queueStatus)}`
+                  : ''}
               </div>
             </div>
           </Alert>

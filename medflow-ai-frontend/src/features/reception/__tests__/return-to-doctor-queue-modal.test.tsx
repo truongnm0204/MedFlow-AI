@@ -269,14 +269,12 @@ describe('ReturnToDoctorQueueModal & API helpers (UC28 - Issue #99)', () => {
       ).not.toBeDisabled();
     });
 
-    expect(
-      screen.getByText('Tiếp nhận bệnh nhân quay lại đọc kết quả CLS (RETURN_CONSULTATION)'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Tiếp nhận bệnh nhân quay lại đọc kết quả CLS')).toBeInTheDocument();
     expect(screen.getByText('Ưu tiên: Bình thường')).toBeInTheDocument();
     // F-01: presence is never default-confirmed — the preview starts WAITING until the
     // receptionist explicitly attests the patient is present.
     expect(screen.getByTestId('return-to-doctor-outcome-preview')).toHaveTextContent(
-      'Trạng thái sau lưu: Đang chờ (WAITING) • Chưa đủ điều kiện gọi (Chờ KQ CLS / Chưa có mặt)',
+      'Trạng thái sau lưu: Đang chờ • Chưa đủ điều kiện gọi (Chờ KQ CLS / Chưa có mặt)',
     );
 
     // Explicit presence attestation flips the live preview to READY.
@@ -286,7 +284,7 @@ describe('ReturnToDoctorQueueModal & API helpers (UC28 - Issue #99)', () => {
       ),
     );
     expect(screen.getByTestId('return-to-doctor-outcome-preview')).toHaveTextContent(
-      'Trạng thái sau lưu: Sẵn sàng (READY) • Đủ điều kiện xếp thứ tự gọi khám',
+      'Trạng thái sau lưu: Sẵn sàng • Đủ điều kiện xếp thứ tự gọi khám',
     );
 
     // 1. Validate short reason (< 5 chars)
@@ -307,7 +305,7 @@ describe('ReturnToDoctorQueueModal & API helpers (UC28 - Issue #99)', () => {
       screen.getByLabelText('Đã có đầy đủ kết quả cận lâm sàng bắt buộc (final_result_required)'),
     );
     expect(screen.getByTestId('return-to-doctor-outcome-preview')).toHaveTextContent(
-      'Trạng thái sau lưu: Đang chờ (WAITING) • Chưa đủ điều kiện gọi (Chờ KQ CLS / Chưa có mặt)',
+      'Trạng thái sau lưu: Đang chờ • Chưa đủ điều kiện gọi (Chờ KQ CLS / Chưa có mặt)',
     );
 
     // 4. Select preset reason and notes, then submit
@@ -409,9 +407,7 @@ describe('ReturnToDoctorQueueModal & API helpers (UC28 - Issue #99)', () => {
       ).not.toBeDisabled();
     });
 
-    expect(
-      screen.getByText('Kích hoạt lượt khám lại đọc kết quả CLS (WAITING → READY)'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Kích hoạt lượt khám lại đọc kết quả CLS')).toBeInTheDocument();
     expect(screen.getByText('Giữ nguyên số phiếu #7')).toBeInTheDocument();
     expect(screen.getByText('Chờ kết quả CLS')).toBeInTheDocument();
 
@@ -425,12 +421,12 @@ describe('ReturnToDoctorQueueModal & API helpers (UC28 - Issue #99)', () => {
 
     expect(
       screen.getByText(
-        'Cần xác nhận đã có đầy đủ kết quả cận lâm sàng bắt buộc trước khi kích hoạt lượt khám lại sang Sẵn sàng (READY).',
+        'Cần xác nhận đã có đầy đủ kết quả cận lâm sàng bắt buộc trước khi kích hoạt lượt khám lại sang Sẵn sàng.',
       ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Cần xác nhận bệnh nhân đã có mặt trở lại (PRESENT) trước khi kích hoạt lượt khám lại sang Sẵn sàng (READY).',
+        'Cần xác nhận bệnh nhân đã có mặt trở lại trước khi kích hoạt lượt khám lại sang Sẵn sàng.',
       ),
     ).toBeInTheDocument();
     expect(postSpy).not.toHaveBeenCalled();

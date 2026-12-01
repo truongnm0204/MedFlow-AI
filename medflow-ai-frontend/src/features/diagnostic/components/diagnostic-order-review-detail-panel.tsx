@@ -49,7 +49,7 @@ const ELIGIBILITY_CRITERIA: Array<{
 }> = [
   {
     key: 'isOrderPendingConfirmation',
-    label: 'Phiếu chỉ định ở trạng thái chờ xác nhận (ORDERED)',
+    label: 'Phiếu chỉ định ở trạng thái chờ xác nhận',
   },
   {
     key: 'isVisitEligible',
@@ -57,7 +57,7 @@ const ELIGIBILITY_CRITERIA: Array<{
   },
   {
     key: 'isPatientActive',
-    label: 'Hồ sơ bệnh nhân đang hoạt động (ACTIVE)',
+    label: 'Hồ sơ bệnh nhân đang hoạt động',
   },
   {
     key: 'isServiceActive',
@@ -299,7 +299,7 @@ function DiagnosticOrderConfirmForm({
             onChange={(e) => setPatientPresent(e.target.checked)}
             className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
           />
-          <span>Bệnh nhân đã có mặt tại khu vực cận lâm sàng (PRESENT)</span>
+          <span>Bệnh nhân đã có mặt tại khu vực cận lâm sàng</span>
         </label>
 
         <label className="flex items-start gap-2 text-xs font-semibold text-navy">
@@ -431,11 +431,11 @@ export function DiagnosticOrderReviewDetailPanel({
               }
             >
               {order.status === 'ORDERED'
-                ? 'Chờ xác nhận (ORDERED)'
+                ? 'Chờ xác nhận'
                 : order.status === 'CONFIRMED'
-                  ? 'Đã xác nhận (CONFIRMED)'
+                  ? 'Đã xác nhận'
                   : order.status === 'IN_PROGRESS'
-                    ? 'Đang thực hiện (IN_PROGRESS)'
+                    ? 'Đang thực hiện'
                     : order.status}
             </Badge>
 

@@ -244,7 +244,7 @@ export const diagnosticOrderPrioritySchema = z
   .trim()
   .refine(
     (val) => val.length === 0 || Boolean(VALID_DIAGNOSTIC_PRIORITIES[val.toUpperCase()]),
-    'Mức độ ưu tiên chỉ định cận lâm sàng không hợp lệ. Chỉ chấp nhận NORMAL, URGENT hoặc STAT.',
+    'Mức độ ưu tiên chỉ định cận lâm sàng không hợp lệ.',
   )
   .transform((val): 'NORMAL' | 'URGENT' | 'STAT' => {
     const upper = val.trim().toUpperCase();

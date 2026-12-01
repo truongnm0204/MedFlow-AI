@@ -89,16 +89,16 @@ const CATEGORY_META: Record<
 };
 
 const PRIORITY_META: Record<string, { label: string; tone: 'slate' | 'amber' | 'rose' }> = {
-  NORMAL: { label: 'Thường quy (NORMAL)', tone: 'slate' },
-  URGENT: { label: 'Khẩn (URGENT)', tone: 'amber' },
-  STAT: { label: 'Cấp cứu (STAT)', tone: 'rose' },
+  NORMAL: { label: 'Thường quy', tone: 'slate' },
+  URGENT: { label: 'Khẩn', tone: 'amber' },
+  STAT: { label: 'Cấp cứu', tone: 'rose' },
 };
 
 const ORDER_STATUS_META: Record<
   string,
   { label: string; tone: 'sky' | 'amber' | 'emerald' | 'rose' | 'slate' }
 > = {
-  ORDERED: { label: 'Đã chỉ định (ORDERED)', tone: 'sky' },
+  ORDERED: { label: 'Đã chỉ định', tone: 'sky' },
   CONFIRMED: { label: 'Đã tiếp nhận CLS', tone: 'amber' },
   IN_PROGRESS: { label: 'Đang thực hiện CLS', tone: 'amber' },
   COMPLETED: { label: 'Đã có kết quả', tone: 'emerald' },
@@ -110,9 +110,9 @@ const SELECTION_META: Record<
   { label: string; tone: 'sky' | 'amber' | 'emerald' | 'rose' | 'slate' }
 > = {
   ACCEPTED: { label: 'Đã đồng ý', tone: 'emerald' },
-  UNDECIDED: { label: 'Chưa quyết định (UNDECIDED)', tone: 'amber' },
-  DECLINED: { label: 'Đã từ chối (DECLINED)', tone: 'slate' },
-  REVIEW_REQUIRED: { label: 'Chờ BS xem xét (REVIEW_REQUIRED)', tone: 'rose' },
+  UNDECIDED: { label: 'Chưa quyết định', tone: 'amber' },
+  DECLINED: { label: 'Đã từ chối', tone: 'slate' },
+  REVIEW_REQUIRED: { label: 'Chờ BS xem xét', tone: 'rose' },
   SKIPPED_AFTER_PAID: { label: 'Bỏ qua sau TT', tone: 'slate' },
 };
 

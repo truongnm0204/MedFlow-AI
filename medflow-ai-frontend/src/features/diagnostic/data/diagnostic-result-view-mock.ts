@@ -50,7 +50,7 @@ export const DIAGNOSTIC_RESULT_VIEW_MOCK: DiagnosticResultDetailView = {
   ],
   microbiologyTest: {
     name: 'Test nhanh vi khuẩn Helicobacter pylori (Clo-Test / Urease test)',
-    resultLabel: 'ÂM TÍNH (NEGATIVE)',
+    resultLabel: 'ÂM TÍNH',
     isPositive: false,
     notes:
       'Đọc kết quả ở phút thứ 15 tại buồng soi: Vùng gel chỉ thị màu vàng chanh đồng nhất, không chuyển màu hồng cánh sen.',

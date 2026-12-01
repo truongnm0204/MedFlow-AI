@@ -1,3 +1,4 @@
+import { returnScheduleStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import {
@@ -106,7 +107,9 @@ export function ReturnScheduleTable({
                     {formatDateTimeLabel(item.scheduledReturnAt)}
                   </td>
                   <td className="px-3 py-2.5">
-                    <Badge tone={tone}>{item.statusLabel || item.status}</Badge>
+                    <Badge tone={tone}>
+                      {item.statusLabel || returnScheduleStatusLabel(item.status)}
+                    </Badge>
                     {incomplete && (
                       <span data-testid="incomplete-badge" className="ml-1">
                         <Badge tone="rose">Incomplete Visit</Badge>

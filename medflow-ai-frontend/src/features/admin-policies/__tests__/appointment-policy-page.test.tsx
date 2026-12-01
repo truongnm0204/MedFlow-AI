@@ -114,7 +114,7 @@ describe('AppointmentPolicyPage (SCR-ADM-POL-01)', () => {
       'Mở đặt trước tối đa 30 ngày, cách giờ khám ít nhất 2 giờ (tối đa 3 lịch hoạt động/hồ sơ).',
     );
     expect(summaryCard).toHaveTextContent(
-      'Trễ quá 15 phút tính NO_SHOW; vắng ≥ 3 lần trong 90 ngày sẽ khóa đặt lịch 30 ngày.',
+      'Trễ quá 15 phút tính vắng mặt; vắng ≥ 3 lần trong 90 ngày sẽ khóa đặt lịch 30 ngày.',
     );
   });
 
@@ -126,7 +126,7 @@ describe('AppointmentPolicyPage (SCR-ADM-POL-01)', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('policy-summary-card')).toHaveTextContent(
-        'Trễ quá 15 phút tính NO_SHOW; hiện đang tắt khóa đặt lịch tự động (0 ngày).',
+        'Trễ quá 15 phút tính vắng mặt; hiện đang tắt khóa đặt lịch tự động (0 ngày).',
       );
     });
   });

@@ -809,7 +809,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
       ).not.toBeDisabled();
     });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Người cao tuổi (ELDERLY)' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Người cao tuổi' }));
     fireEvent.change(within(dialog).getByLabelText('Lý do xác minh đối tượng ưu tiên (bắt buộc)'), {
       target: { value: 'Đã kiểm tra CCCD, bệnh nhân sinh năm 1945' },
     });
@@ -1020,7 +1020,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
       expectedStateVersion: 2,
     });
     expect(screen.getByRole('status')).toHaveTextContent(
-      /Đã đánh dấu Qua lượt \(SKIPPED\) cho phiếu A013 \(Trần Thị Bích\) — Thứ tự hiển thị: #4, giữ nguyên số phiếu #13\./i,
+      /Đã đánh dấu Qua lượt cho phiếu A013 \(Trần Thị Bích\) — Thứ tự hiển thị: #4, giữ nguyên số phiếu #13\./i,
     );
 
     // 2. Restore SKIPPED entry (Ngô Minh Tuấn - B004) back to READY
@@ -1064,7 +1064,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
       },
     );
     expect(screen.getByRole('status')).toHaveTextContent(
-      /Đã khôi phục lượt khám sang Sẵn sàng \(READY\) cho phiếu B004 \(Ngô Minh Tuấn\) — Phân loại: Đến muộn \(mất bảo vệ giờ hẹn cũ\), thứ tự phục vụ mới: #2, giữ nguyên số phiếu #4\./i,
+      /Đã khôi phục lượt khám sang Sẵn sàng cho phiếu B004 \(Ngô Minh Tuấn\) — Phân loại: Đến muộn \(mất bảo vệ giờ hẹn cũ\), thứ tự phục vụ mới: #2, giữ nguyên số phiếu #4\./i,
     );
   });
 
@@ -1546,7 +1546,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
     // 2. Verify refetched board shows B007 in WAITING with Chờ kết quả CLS badge
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent(
-        /Đã tạo lượt chờ đọc kết quả CLS \(RETURN_CONSULTATION\) ở trạng thái Đang chờ \(WAITING\) cho phiếu B007 \(Vũ Thị Phương\) tại P\.103/i,
+        /Đã tạo lượt chờ đọc kết quả CLS ở trạng thái Đang chờ cho phiếu B007 \(Vũ Thị Phương\) tại P\.103/i,
       );
     });
 
@@ -1603,7 +1603,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
     // 4. Verify refetched board shows B007 in READY with Đủ KQ CLS badge and #2 servingOrder
     await waitFor(() => {
       expect(screen.getByRole('status')).toHaveTextContent(
-        /Đã kích hoạt lượt đọc kết quả CLS \(RETURN_CONSULTATION\) sang Sẵn sàng \(READY\) cho phiếu B007 \(Vũ Thị Phương\) tại P\.103 — Đủ KQ CLS, thứ tự phục vụ mới: #2, giữ nguyên số phiếu #7/i,
+        /Đã kích hoạt lượt đọc kết quả CLS sang Sẵn sàng cho phiếu B007 \(Vũ Thị Phương\) tại P\.103 — Đủ KQ CLS, thứ tự phục vụ mới: #2, giữ nguyên số phiếu #7/i,
       );
     });
 

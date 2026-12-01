@@ -68,7 +68,7 @@ describe('DepartmentEditPage (SCR-ADM-DEP-02 real API)', () => {
     expect((nameInput as HTMLInputElement).value).toBe('Khoa Nội Tiêu hóa');
 
     fireEvent.change(nameInput, { target: { value: 'Khoa Nội Mới' } });
-    fireEvent.click(screen.getByLabelText('INACTIVE - Tạm ngừng'));
+    fireEvent.click(screen.getByLabelText('Tạm ngừng'));
     fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
 
     await waitFor(() => {

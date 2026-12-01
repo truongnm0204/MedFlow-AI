@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { orderStatusLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -45,12 +46,11 @@ const RECEIVE_ELIGIBILITY_CRITERIA: Array<{
 }> = [
   {
     key: 'isOrderConfirmed',
-    label: 'Phiếu chỉ định đã được kiểm tra & xác nhận hợp lệ (CONFIRMED)',
+    label: 'Phiếu chỉ định đã được kiểm tra & xác nhận hợp lệ',
   },
   {
     key: 'isQueueWaitingForReception',
-    label:
-      'Hàng đợi cận lâm sàng đang chờ tiếp nhận tại điểm dịch vụ (WAITING / RESERVED / SKIPPED)',
+    label: 'Hàng đợi cận lâm sàng đang chờ tiếp nhận tại điểm dịch vụ',
   },
   {
     key: 'isVisitEligible',
@@ -58,7 +58,7 @@ const RECEIVE_ELIGIBILITY_CRITERIA: Array<{
   },
   {
     key: 'isPatientActive',
-    label: 'Hồ sơ bệnh nhân đang hoạt động (ACTIVE)',
+    label: 'Hồ sơ bệnh nhân đang hoạt động',
   },
   {
     key: 'isServiceActive',
@@ -338,7 +338,7 @@ function DiagnosticPatientReceiveForm({
             onChange={(e) => setIsPatientPresent(e.target.checked)}
             className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary"
           />
-          <span>Bệnh nhân đã có mặt tại điểm dịch vụ cận lâm sàng (PRESENT)</span>
+          <span>Bệnh nhân đã có mặt tại điểm dịch vụ cận lâm sàng</span>
         </label>
 
         <label className="flex items-start gap-2 text-xs font-semibold text-navy">
@@ -376,7 +376,7 @@ function DiagnosticPatientReceiveForm({
           disabled={!canSubmitReceive || isSubmitting}
         >
           <UserCheck className="h-4 w-4" aria-hidden="true" />
-          <span>Tiếp nhận bệnh nhân &amp; Chuyển vào hàng đợi (READY)</span>
+          <span>Tiếp nhận bệnh nhân &amp; Chuyển vào hàng đợi</span>
         </Button>
       </div>
     </form>
@@ -450,9 +450,9 @@ export function DiagnosticPatientReceiveDetailPanel({
               }
             >
               {order.status === 'ORDERED'
-                ? 'Chờ xác nhận (ORDERED)'
+                ? 'Chờ xác nhận'
                 : order.status === 'CONFIRMED'
-                  ? 'Đã xác nhận (CONFIRMED)'
+                  ? 'Đã xác nhận'
                   : order.status}
             </Badge>
             <Badge
@@ -703,8 +703,8 @@ export function DiagnosticPatientReceiveDetailPanel({
               <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
               <span>
                 {normalizedQueueStatus === 'READY'
-                  ? 'Bệnh nhân đã được tiếp nhận và sẵn sàng trong hàng đợi (READY)'
-                  : `Trạng thái chỉ định / hàng đợi hiện tại: ${order.status} (${normalizedQueueStatus})`}
+                  ? 'Bệnh nhân đã được tiếp nhận và sẵn sàng trong hàng đợi'
+                  : `Trạng thái chỉ định / hàng đợi hiện tại: ${orderStatusLabel(order.status)} (${queueStatusLabel(normalizedQueueStatus)})`}
               </span>
             </div>
             <div>

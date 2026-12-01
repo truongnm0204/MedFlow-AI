@@ -67,7 +67,7 @@ export function QueuePolicyForm({ register, errors, disabled = false }: QueuePol
             label="Thời gian ân hạn đúng giờ"
             required
             topNote="0 – 60 phút"
-            hint="Bệnh nhân có hẹn đến trễ trong khoảng này vẫn được bảo vệ khung giờ (ON_TIME_OR_GRACE); quá ngưỡng chuyển LATE."
+            hint="Bệnh nhân có hẹn đến trễ trong khoảng này vẫn được bảo vệ khung giờ; quá ngưỡng chuyển sang trạng thái đến muộn."
             error={errors.graceMinutes?.message}
           >
             <NumberInputWithUnit
@@ -186,7 +186,7 @@ export function QueuePolicyForm({ register, errors, disabled = false }: QueuePol
           <PolicySwitchField
             id="queue-policy-manual-priority-verification"
             label="Bắt buộc xác minh khi gán ưu tiên"
-            description="Gán ưu tiên ELDERLY/PREGNANT phải được nhân viên có thẩm quyền xác minh, ghi lý do và nhật ký kiểm toán."
+            description="Gán ưu tiên người cao tuổi / thai phụ phải được nhân viên có thẩm quyền xác minh, ghi lý do và nhật ký kiểm toán."
             disabled={disabled}
             registration={register('manualPriorityRequiresVerification')}
           />

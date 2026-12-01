@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
 import type { MedicalHistoryVisitEntryDto } from '../types/medical-history.types';
 import {
+  getDiagnosisStatusMeta,
   getDiagnosticOrderStatusMeta,
   getPrescriptionStatusMeta,
   getRecordStatusMeta,
@@ -357,7 +358,7 @@ export function MedicalHistoryVisitCard({
                       </div>
                     )}
                     <div className="flex flex-wrap items-center justify-between text-[11px] text-sub pt-1 border-t border-border">
-                      <span>Trạng thái: {diag.status}</span>
+                      <span>Trạng thái: {getDiagnosisStatusMeta(diag.status).label}</span>
                       {diag.recordedByDoctorName && <span>BS: {diag.recordedByDoctorName}</span>}
                     </div>
                   </div>

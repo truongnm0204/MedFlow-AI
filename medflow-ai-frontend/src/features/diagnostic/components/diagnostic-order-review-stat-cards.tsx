@@ -20,7 +20,7 @@ export function DiagnosticOrderReviewStatCards({ summary }: DiagnosticOrderRevie
     },
     {
       id: 'urgent-stat-pending',
-      label: 'Khẩn / Cấp cứu STAT',
+      label: 'Khẩn / Cấp cứu',
       value: summary.urgentOrStatPendingCount,
       hint: 'cần kiểm tra & phân luồng ưu tiên',
       tone: 'border-rose-200 bg-rose-50/80 text-rose-800',
@@ -28,7 +28,7 @@ export function DiagnosticOrderReviewStatCards({ summary }: DiagnosticOrderRevie
     },
     {
       id: 'confirmed-orders',
-      label: 'Đã xác nhận (CONFIRMED)',
+      label: 'Đã xác nhận',
       value: summary.confirmedCount,
       hint: 'đã xếp hàng đợi phòng thực hiện',
       tone: 'border-sky-200 bg-sky-50/80 text-sky-800',

@@ -216,7 +216,7 @@ export function ConsultationCompleteVisitPanel({
   const diagnosticsGateDetail = hasNoPendingDiagnostics
     ? `Không còn chỉ định chờ (${clinicalContext.diagnosticSummary.completedQueueEntries}/${clinicalContext.diagnosticSummary.totalQueueEntries} hoàn tất)`
     : performedAwaitingResultCount > 0
-      ? `Đã lấy mẫu / thực hiện ${performedAwaitingResultCount} chỉ định nhưng chưa ký trả kết quả (PERFORMED_AWAITING_RESULT)`
+      ? `Đã lấy mẫu / thực hiện ${performedAwaitingResultCount} chỉ định nhưng chưa ký trả kết quả`
       : pendingMandatoryOrdersCount > 0
         ? `Còn ${pendingMandatoryOrdersCount} chỉ định bắt buộc chờ kết quả CLS`
         : pendingOptionalOrdersCount > 0
@@ -230,7 +230,7 @@ export function ConsultationCompleteVisitPanel({
       detail: isFinalized
         ? `Đã khóa hoàn tất (Phiên bản #${clinicalContext.currentRevisionNo ?? 1})`
         : isSessionInProgress
-          ? `Đang khám (IN_PROGRESS) • Bản nháp #${clinicalContext.currentRevisionNo ?? 1}`
+          ? `Đang khám • Bản nháp #${clinicalContext.currentRevisionNo ?? 1}`
           : `Trạng thái hiện tại: ${workspaceState}`,
       ready: isSessionInProgress,
     },
@@ -240,7 +240,7 @@ export function ConsultationCompleteVisitPanel({
       detail: !primaryDiagnosis
         ? 'Chưa có chẩn đoán ICD-10 chính'
         : requiresDiagnosisReconfirmation
-          ? `Tạm thời (PROVISIONAL): ${primaryDiagnosis.code} — cần xác nhận lại sau khi có kết quả CLS`
+          ? `Tạm thời: ${primaryDiagnosis.code} — cần xác nhận lại sau khi có kết quả CLS`
           : `Đã ghi nhận: ${primaryDiagnosis.code} — ${primaryDiagnosis.name}`,
       ready: hasPrimaryDiagnosis,
     },
@@ -395,7 +395,6 @@ export function ConsultationCompleteVisitPanel({
             <h3 className="text-sm font-bold text-navy">Hoàn tất lượt khám & Khóa hồ sơ bệnh án</h3>
             <p className="text-[11px] text-sub">
               Kiểm tra điều kiện hoàn tất, ghi nhận dặn dò xuất viện / hẹn tái khám và khóa bệnh án
-              (FINALIZED)
             </p>
           </div>
         </div>
@@ -403,7 +402,7 @@ export function ConsultationCompleteVisitPanel({
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={isFinalized ? 'emerald' : allChecklistReady ? 'sky' : 'amber'}>
             {isFinalized
-              ? 'Đã hoàn tất (FINALIZED)'
+              ? 'Đã hoàn tất'
               : allChecklistReady
                 ? 'Đủ điều kiện hoàn tất'
                 : 'Chưa đủ điều kiện hoàn tất'}
@@ -445,7 +444,7 @@ export function ConsultationCompleteVisitPanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-bold text-emerald-900 flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                <span>Hồ sơ bệnh án đã khóa hoàn tất (FINALIZED)</span>
+                <span>Hồ sơ bệnh án đã khóa hoàn tất</span>
               </div>
               <span className="font-mono text-[11px] font-semibold text-emerald-800">
                 Hoàn tất lúc: {visit.completedAt ?? clinicalContext.finalizedAt ?? '—'}
@@ -819,7 +818,7 @@ export function ConsultationCompleteVisitPanel({
                 <label className="inline-flex items-center gap-2 text-xs text-amber-900 bg-amber-50/70 border border-amber-200 rounded-lg px-3 py-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    aria-label="Đóng các chỉ định tùy chọn chưa thực hiện (UNDECIDED)"
+                    aria-label="Đóng các chỉ định tùy chọn chưa thực hiện"
                     checked={closeUndecidedOptionalInput}
                     onChange={(e) => {
                       clearErrors();
@@ -829,7 +828,7 @@ export function ConsultationCompleteVisitPanel({
                   />
                   <span>
                     Xác nhận đóng {undecidedOptionalCount} chỉ định cận lâm sàng tùy chọn chưa thực
-                    hiện (UNDECIDED) khi hoàn tất lượt khám
+                    hiện khi hoàn tất lượt khám
                   </span>
                 </label>
               )}

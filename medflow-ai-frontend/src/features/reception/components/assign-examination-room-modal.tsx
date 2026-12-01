@@ -46,9 +46,9 @@ export interface AssignExaminationRoomModalProps {
 type FieldErrors = Partial<Record<keyof AssignExaminationRoomFormValues, string>>;
 
 const PRIORITY_OPTIONS: { value: VisitPriority; label: string }[] = [
-  { value: 'NORMAL', label: 'Bình thường (NORMAL)' },
-  { value: 'ELDERLY', label: 'Người cao tuổi (ELDERLY)' },
-  { value: 'PREGNANT', label: 'Phụ nữ mang thai (PREGNANT)' },
+  { value: 'NORMAL', label: 'Bình thường' },
+  { value: 'ELDERLY', label: 'Người cao tuổi' },
+  { value: 'PREGNANT', label: 'Phụ nữ mang thai' },
 ];
 
 export function AssignExaminationRoomModal({

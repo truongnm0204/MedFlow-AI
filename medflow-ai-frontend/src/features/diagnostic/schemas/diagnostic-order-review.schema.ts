@@ -19,7 +19,7 @@ export const diagnosticOrderConfirmPrioritySchema = z
   })
   .refine(
     (value) => value === 'NORMAL' || value === 'URGENT' || value === 'STAT',
-    'Mức độ ưu tiên chỉ định cận lâm sàng không hợp lệ. Chỉ chấp nhận NORMAL, URGENT hoặc STAT.',
+    'Mức độ ưu tiên chỉ định cận lâm sàng không hợp lệ.',
   );
 
 export const confirmDiagnosticOrderSchema = z.object({

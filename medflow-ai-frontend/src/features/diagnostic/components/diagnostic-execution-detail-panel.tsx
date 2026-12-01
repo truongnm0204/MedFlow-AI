@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { orderStatusLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -50,21 +51,21 @@ const EXECUTION_ELIGIBILITY_CRITERIA: Array<{
 }> = [
   {
     key: 'isOrderConfirmedOrInProgress',
-    label: 'Phiếu chỉ định đã xác nhận hoặc đang thực hiện (CONFIRMED / IN_PROGRESS)',
+    label: 'Phiếu chỉ định đã xác nhận hoặc đang thực hiện',
   },
   {
     key: 'isQueueEligible',
-    label: 'Lượt hàng đợi cận lâm sàng đang hoạt động hợp lệ (không SKIPPED / CANCELLED)',
+    label: 'Lượt hàng đợi cận lâm sàng đang hoạt động hợp lệ',
   },
   { key: 'isVisitActive', label: 'Lượt khám lâm sàng đang hoạt động hợp lệ' },
-  { key: 'isPatientActive', label: 'Hồ sơ bệnh nhân đang hoạt động (ACTIVE)' },
+  { key: 'isPatientActive', label: 'Hồ sơ bệnh nhân đang hoạt động' },
   { key: 'isServiceActive', label: 'Danh mục dịch vụ cận lâm sàng đang mở' },
   { key: 'isDepartmentActive', label: 'Khoa/Phòng phụ trách chuyên môn đang hoạt động' },
   { key: 'isServicePointActive', label: 'Điểm phục vụ kỹ thuật (Service Point) sẵn sàng' },
   { key: 'isRoomActive', label: 'Phòng thực hiện cận lâm sàng đang mở cửa hoạt động' },
   {
     key: 'isResultNotFinalized',
-    label: 'Kết quả cận lâm sàng chưa được kết thúc (chưa FINALIZED)',
+    label: 'Kết quả cận lâm sàng chưa được kết thúc',
   },
   {
     key: 'hasExecutionPermission',
@@ -74,9 +75,9 @@ const EXECUTION_ELIGIBILITY_CRITERIA: Array<{
 ];
 
 const PAUSE_TARGET_OPTIONS: Array<{ value: DiagnosticExecutionTargetStatus; label: string }> = [
-  { value: 'CONFIRMED', label: 'CONFIRMED — Về đã xác nhận' },
-  { value: 'READY', label: 'READY — Về sẵn sàng trong hàng đợi' },
-  { value: 'WAITING', label: 'WAITING — Về chờ tiếp nhận' },
+  { value: 'CONFIRMED', label: 'Về trạng thái đã xác nhận' },
+  { value: 'READY', label: 'Về trạng thái sẵn sàng trong hàng đợi' },
+  { value: 'WAITING', label: 'Về trạng thái chờ tiếp nhận' },
 ];
 
 function formatHistoryTime(iso?: string | null): string {
@@ -127,7 +128,7 @@ function PauseOrCancelForm({ order, mode, isBusy, onSubmit, onClose }: PauseOrCa
 
     if (mode === 'cancel' && isOrderInProgress && !technicalAbort) {
       setValidationError(
-        'Phiếu đang thực hiện kỹ thuật (IN_PROGRESS). Vui lòng tích xác nhận hủy do sự cố kỹ thuật / mẫu lỗi trước khi gửi.',
+        'Phiếu đang thực hiện kỹ thuật. Vui lòng tích xác nhận hủy do sự cố kỹ thuật / mẫu lỗi trước khi gửi.',
       );
       return;
     }
@@ -391,7 +392,7 @@ export function DiagnosticExecutionDetailPanel({
                         : 'slate'
               }
             >
-              {order.statusLabel ?? normalizedStatus}
+              {order.statusLabel ?? orderStatusLabel(normalizedStatus)}
             </Badge>
             <Badge
               tone={
@@ -404,7 +405,7 @@ export function DiagnosticExecutionDetailPanel({
                       : 'slate'
               }
             >
-              HĐ: {order.queueStatusLabel ?? normalizedQueueStatus}
+              HĐ: {order.queueStatusLabel ?? queueStatusLabel(normalizedQueueStatus)}
             </Badge>
           </div>
         </div>
@@ -677,7 +678,7 @@ export function DiagnosticExecutionDetailPanel({
               data-testid="execution-start-button"
             >
               <Play className="h-4 w-4" aria-hidden="true" />
-              <span>Bắt đầu thực hiện kỹ thuật (IN_PROGRESS)</span>
+              <span>Bắt đầu thực hiện kỹ thuật</span>
             </Button>
           )}
 
@@ -691,7 +692,7 @@ export function DiagnosticExecutionDetailPanel({
               data-testid="execution-complete-button"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>Hoàn tất thực hiện kỹ thuật (COMPLETED)</span>
+              <span>Hoàn tất thực hiện kỹ thuật</span>
             </Button>
           )}
 
@@ -773,14 +774,16 @@ export function DiagnosticExecutionDetailPanel({
                     </span>
                   </div>
                   <div className="mt-1 text-[11px] text-sub">
-                    <span className="font-mono">{entry.previousStatus}</span>
+                    <span>{orderStatusLabel(entry.previousStatus)}</span>
                     {' → '}
-                    <span className="font-mono font-semibold text-navy">{entry.currentStatus}</span>
+                    <span className="font-semibold text-navy">
+                      {orderStatusLabel(entry.currentStatus)}
+                    </span>
                     {entry.previousQueueStatus && entry.currentQueueStatus && (
                       <span>
                         {' '}
-                        • HĐ: <span className="font-mono">{entry.previousQueueStatus}</span> →{' '}
-                        <span className="font-mono">{entry.currentQueueStatus}</span>
+                        • HĐ: <span>{queueStatusLabel(entry.previousQueueStatus)}</span> →{' '}
+                        <span>{queueStatusLabel(entry.currentQueueStatus)}</span>
                       </span>
                     )}
                     {entry.performedByStaffName && (

@@ -60,13 +60,13 @@ interface DiagnosticQueueEntryDetailPanelProps {
 }
 
 const TARGET_STATUS_LABELS: Record<string, string> = {
-  WAITING: 'Chờ tiếp nhận (WAITING)',
-  READY: 'Sẵn sàng gọi (READY)',
-  CALLED: 'Đã gọi vào phòng (CALLED)',
-  IN_PROGRESS: 'Đang thực hiện kỹ thuật (IN_PROGRESS)',
-  COMPLETED: 'Hoàn tất kỹ thuật (COMPLETED)',
-  SKIPPED: 'Qua lượt / Vắng mặt (SKIPPED)',
-  CANCELLED: 'Đã hủy lượt (CANCELLED)',
+  WAITING: 'Chờ tiếp nhận',
+  READY: 'Sẵn sàng gọi',
+  CALLED: 'Đã gọi vào phòng',
+  IN_PROGRESS: 'Đang thực hiện kỹ thuật',
+  COMPLETED: 'Hoàn tất kỹ thuật',
+  SKIPPED: 'Qua lượt / Vắng mặt',
+  CANCELLED: 'Đã hủy lượt',
 };
 
 function formatTimeDisplay(iso?: string | null): string {
@@ -533,7 +533,7 @@ export function DiagnosticQueueEntryDetailPanel({
                     : 'bg-white text-sub hover:text-navy'
                 }`}
               >
-                Qua lượt (SKIPPED)
+                Qua lượt
               </button>
               <button
                 type="button"
@@ -735,9 +735,9 @@ export function DiagnosticQueueEntryDetailPanel({
                       }
                       className="mt-1 h-8 w-full rounded-lg border border-border bg-white px-2 text-xs text-navy"
                     >
-                      <option value="LEFT">Tạm rời khu CLS (LEFT)</option>
-                      <option value="NOT_ARRIVED">Chưa đến khu CLS (NOT_ARRIVED)</option>
-                      <option value="PRESENT">Có mặt nhưng hoãn kỹ thuật (PRESENT)</option>
+                      <option value="LEFT">Tạm rời khu CLS</option>
+                      <option value="NOT_ARRIVED">Chưa đến khu CLS</option>
+                      <option value="PRESENT">Có mặt nhưng hoãn kỹ thuật</option>
                     </select>
                   </div>
 
@@ -768,7 +768,7 @@ export function DiagnosticQueueEntryDetailPanel({
                   data-testid="submit-missed-turn-btn"
                 >
                   <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Xác nhận đánh dấu qua lượt (SKIPPED)</span>
+                  <span>Xác nhận đánh dấu qua lượt</span>
                 </Button>
               </div>
             )}
@@ -805,7 +805,7 @@ export function DiagnosticQueueEntryDetailPanel({
                     type="text"
                     value={restoreNotes}
                     onChange={(e) => setRestoreNotes(e.target.value)}
-                    placeholder="Ghi chú khi xếp lại vào hàng đợi READY..."
+                    placeholder="Ghi chú khi xếp lại vào hàng đợi..."
                     className="mt-1 h-8 w-full rounded-lg border border-border bg-white px-2.5 text-xs text-ink"
                   />
                 </div>
@@ -819,7 +819,7 @@ export function DiagnosticQueueEntryDetailPanel({
                   data-testid="submit-restore-turn-btn"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Khôi phục về Sẵn sàng (READY)</span>
+                  <span>Khôi phục về Sẵn sàng</span>
                 </Button>
               </div>
             )}
@@ -922,7 +922,7 @@ export function DiagnosticQueueEntryDetailPanel({
                         : ['READY', 'CALLED', 'IN_PROGRESS', 'COMPLETED', 'SKIPPED', 'CANCELLED']
                       ).map((st) => (
                         <option key={st} value={st}>
-                          {TARGET_STATUS_LABELS[st] ?? st}
+                          {TARGET_STATUS_LABELS[st] ?? 'Không xác định'}
                         </option>
                       ))}
                     </select>
@@ -943,9 +943,9 @@ export function DiagnosticQueueEntryDetailPanel({
                       }
                       className="mt-1 h-8 w-full rounded-lg border border-border bg-white px-2 text-xs text-navy"
                     >
-                      <option value="PRESENT">Có mặt tại khu CLS (PRESENT)</option>
-                      <option value="NOT_ARRIVED">Chưa đến khu CLS (NOT_ARRIVED)</option>
-                      <option value="LEFT">Tạm rời khu CLS (LEFT)</option>
+                      <option value="PRESENT">Có mặt tại khu CLS</option>
+                      <option value="NOT_ARRIVED">Chưa đến khu CLS</option>
+                      <option value="LEFT">Tạm rời khu CLS</option>
                     </select>
                   </div>
                 </div>
@@ -1047,7 +1047,10 @@ export function DiagnosticQueueEntryDetailPanel({
                 <li key={item.auditLogId} className="py-2 first:pt-0 last:pb-0">
                   <div className="flex items-center justify-between gap-2">
                     <div className="font-mono text-[11px] font-bold text-navy">
-                      {item.previousStatus || 'INIT'} → {item.targetStatus} (v
+                      {item.previousStatus
+                        ? (TARGET_STATUS_LABELS[item.previousStatus] ?? 'Không xác định')
+                        : 'Khởi tạo'}{' '}
+                      → {TARGET_STATUS_LABELS[item.targetStatus] ?? 'Không xác định'} (v
                       {item.updatedStateVersion})
                     </div>
                     <span className="font-mono text-[10px] text-sub">

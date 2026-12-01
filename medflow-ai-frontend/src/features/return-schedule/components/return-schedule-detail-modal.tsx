@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
+import { returnScheduleStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
@@ -233,7 +234,9 @@ export function ReturnScheduleDetailModal({
               </p>
             </div>
             <div className="flex items-center gap-1.5">
-              <Badge tone={tone}>{schedule.statusLabel || schedule.status}</Badge>
+              <Badge tone={tone}>
+                {schedule.statusLabel || returnScheduleStatusLabel(schedule.status)}
+              </Badge>
               {incomplete && (
                 <span data-testid="incomplete-badge">
                   <Badge tone="rose">Incomplete Visit</Badge>
@@ -381,7 +384,7 @@ export function ReturnScheduleDetailModal({
                 title={
                   isActive
                     ? 'Đổi thời gian hẹn quay lại'
-                    : 'Chỉ phiếu đang hiệu lực (SCHEDULED/RESCHEDULED) mới được đổi lịch'
+                    : 'Chỉ phiếu đang hiệu lực mới được đổi lịch'
                 }
                 onClick={openRescheduleForm}
               >

@@ -491,7 +491,7 @@ describe('Stage C Cross-Day Visit Lifecycle UI', () => {
 
     await user.click(
       screen.getByRole('button', {
-        name: /Điều phối gặp bác sĩ đánh giá lại \(CLINICAL_REVIEW\)/i,
+        name: /Điều phối gặp bác sĩ đánh giá lại/i,
       }),
     );
 

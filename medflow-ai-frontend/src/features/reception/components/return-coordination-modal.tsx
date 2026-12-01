@@ -6,6 +6,7 @@ import {
   extractProblemCode,
   getCoordinationErrorMessage,
 } from '@/features/clinical-recovery/lib/coordination-error-message';
+import { queueStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -246,7 +247,8 @@ export function ReturnCoordinationModal({
               )}
               {ctx.activeQueueEntry && (
                 <p className="mt-1 text-sm text-sub">
-                  Đã có số #{ctx.activeQueueEntry.queueNumber} ({ctx.activeQueueEntry.status})
+                  Đã có số #{ctx.activeQueueEntry.queueNumber} (
+                  {queueStatusLabel(ctx.activeQueueEntry.status)})
                 </p>
               )}
             </div>

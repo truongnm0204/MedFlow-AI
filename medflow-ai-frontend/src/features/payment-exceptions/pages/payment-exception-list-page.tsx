@@ -20,8 +20,8 @@ import {
 } from '../types/payment-exception.types';
 
 const STATUS_FILTERS: ReadonlyArray<{ value: PaymentExceptionStatusFilter; label: string }> = [
-  { value: 'OPEN', label: 'Đang mở (OPEN)' },
-  { value: 'RESOLVED', label: 'Đã xử lý (RESOLVED)' },
+  { value: 'OPEN', label: 'Đang mở' },
+  { value: 'RESOLVED', label: 'Đã xử lý' },
   { value: 'ALL', label: 'Tất cả' },
 ];
 

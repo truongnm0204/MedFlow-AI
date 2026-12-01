@@ -22,7 +22,7 @@ export function DiagnosticPatientReceiveStatCards({
     },
     {
       id: 'urgent-stat-waiting',
-      label: 'Khẩn / Cấp cứu STAT',
+      label: 'Khẩn / Cấp cứu',
       value: summary.urgentOrStatWaitingCount,
       hint: 'cần tiếp nhận & xếp hàng đợi ưu tiên',
       tone: 'border-rose-200 bg-rose-50/80 text-rose-800',
@@ -30,7 +30,7 @@ export function DiagnosticPatientReceiveStatCards({
     },
     {
       id: 'ready-in-queue',
-      label: 'Đã tiếp nhận / Sẵn sàng (READY)',
+      label: 'Đã tiếp nhận / Sẵn sàng',
       value: summary.readyInQueueCount,
       hint: 'đang chờ gọi vào phòng thực hiện',
       tone: 'border-sky-200 bg-sky-50/80 text-sky-800',

@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { queueStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -543,8 +544,9 @@ export function DiagnosticQueueManagePage() {
                     />
                     <span>
                       {lastActionResult.message} • Chuyển trạng thái:{' '}
-                      <span className="font-mono font-bold">
-                        {lastActionResult.previousStatus} → {lastActionResult.currentStatus}
+                      <span className="font-bold">
+                        {queueStatusLabel(lastActionResult.previousStatus)} →{' '}
+                        {queueStatusLabel(lastActionResult.currentStatus)}
                       </span>{' '}
                       • Phiên bản:{' '}
                       <span className="font-mono">v{lastActionResult.stateVersion}</span>
@@ -643,13 +645,13 @@ export function DiagnosticQueueManagePage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Mọi trạng thái hàng đợi</option>
-                      <option value="READY">Sẵn sàng gọi (READY)</option>
-                      <option value="WAITING">Chờ tiếp nhận (WAITING)</option>
-                      <option value="CALLED">Đã gọi vào phòng (CALLED)</option>
-                      <option value="IN_PROGRESS">Đang thực hiện (IN_PROGRESS)</option>
-                      <option value="SKIPPED">Qua lượt / Vắng mặt (SKIPPED)</option>
-                      <option value="COMPLETED">Đã hoàn tất (COMPLETED)</option>
-                      <option value="CANCELLED">Đã hủy lượt (CANCELLED)</option>
+                      <option value="READY">Sẵn sàng gọi</option>
+                      <option value="WAITING">Chờ tiếp nhận</option>
+                      <option value="CALLED">Đã gọi vào phòng</option>
+                      <option value="IN_PROGRESS">Đang thực hiện</option>
+                      <option value="SKIPPED">Qua lượt / Vắng mặt</option>
+                      <option value="COMPLETED">Đã hoàn tất</option>
+                      <option value="CANCELLED">Đã hủy lượt</option>
                     </select>
 
                     <select
@@ -663,11 +665,11 @@ export function DiagnosticQueueManagePage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Mọi mức ưu tiên</option>
-                      <option value="STAT">Cấp cứu (STAT)</option>
-                      <option value="URGENT">Khẩn (URGENT)</option>
-                      <option value="ELDERLY">Người cao tuổi (ELDERLY)</option>
-                      <option value="PREGNANT">Thai phụ (PREGNANT)</option>
-                      <option value="NORMAL">Bình thường (NORMAL)</option>
+                      <option value="STAT">Cấp cứu</option>
+                      <option value="URGENT">Khẩn</option>
+                      <option value="ELDERLY">Người cao tuổi</option>
+                      <option value="PREGNANT">Thai phụ</option>
+                      <option value="NORMAL">Bình thường</option>
                     </select>
 
                     <select
@@ -681,9 +683,9 @@ export function DiagnosticQueueManagePage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Mọi trạng thái hiện diện</option>
-                      <option value="PRESENT">Có mặt (PRESENT)</option>
-                      <option value="NOT_ARRIVED">Chưa đến (NOT_ARRIVED)</option>
-                      <option value="LEFT">Tạm rời khu CLS (LEFT)</option>
+                      <option value="PRESENT">Có mặt</option>
+                      <option value="NOT_ARRIVED">Chưa đến</option>
+                      <option value="LEFT">Tạm rời khu CLS</option>
                     </select>
 
                     <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 text-xs font-medium text-navy">

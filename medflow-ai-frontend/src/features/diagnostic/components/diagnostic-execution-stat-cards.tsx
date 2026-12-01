@@ -10,7 +10,7 @@ export function DiagnosticExecutionStatCards({ summary }: DiagnosticExecutionSta
   const cards = [
     {
       id: 'waiting-execution',
-      label: 'Chờ thực hiện (CONFIRMED)',
+      label: 'Chờ thực hiện',
       value: summary.waitingExecutionCount,
       hint: `trên tổng số ${summary.totalOrders} phiếu chỉ định`,
       tone: 'border-amber-200 bg-amber-50/80 text-amber-800',
@@ -42,7 +42,7 @@ export function DiagnosticExecutionStatCards({ summary }: DiagnosticExecutionSta
     },
     {
       id: 'urgent-stat',
-      label: 'Khẩn / Cấp tốc STAT',
+      label: 'Khẩn / Cấp tốc',
       value: summary.urgentOrStatCount,
       hint: 'phiếu ưu tiên cần theo dõi thực hiện',
       tone: 'border-rose-200 bg-rose-50/80 text-rose-800',

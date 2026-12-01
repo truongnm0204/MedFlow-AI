@@ -117,9 +117,9 @@ describe('ApplyClinicalPriorityModal & updateQueueEntryPriority (UC28 - Issue #1
     renderModal();
 
     expect(screen.getByText('Áp dụng ưu tiên khám ngoại trú')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bình thường (NORMAL)' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Người cao tuổi (ELDERLY)' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Thai phụ (PREGNANT)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Bình thường' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Người cao tuổi' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Thai phụ' })).toBeInTheDocument();
 
     expect(screen.queryByText(/URGENT|Khẩn cấp|Cấp cứu|RETURN_RESULT/)).toBeNull();
   });
@@ -164,7 +164,7 @@ describe('ApplyClinicalPriorityModal & updateQueueEntryPriority (UC28 - Issue #1
       expect(submitBtn).not.toBeDisabled();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Người cao tuổi (ELDERLY)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Người cao tuổi' }));
     fireEvent.click(submitBtn);
 
     expect(
@@ -236,7 +236,7 @@ describe('ApplyClinicalPriorityModal & updateQueueEntryPriority (UC28 - Issue #1
       expect(submitBtn).not.toBeDisabled();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Người cao tuổi (ELDERLY)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Người cao tuổi' }));
     fireEvent.change(screen.getByLabelText('Lý do xác minh đối tượng ưu tiên (bắt buộc)'), {
       target: { value: 'Đã kiểm tra CCCD, bệnh nhân sinh năm 1945' },
     });

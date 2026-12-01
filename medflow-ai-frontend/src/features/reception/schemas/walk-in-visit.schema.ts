@@ -27,7 +27,7 @@ export const walkInVisitSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['priorityVerificationConfirmed'],
-        message: 'Bắt buộc xác nhận giấy tờ đối tượng ưu tiên (ELDERLY/PREGNANT)',
+        message: 'Bắt buộc xác nhận giấy tờ đối tượng ưu tiên',
       });
     }
   });

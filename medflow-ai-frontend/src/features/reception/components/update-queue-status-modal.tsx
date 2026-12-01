@@ -67,32 +67,32 @@ const QUEUE_STATUS_META: Record<
   }
 > = {
   WAITING: {
-    label: 'Đang chờ (WAITING)',
+    label: 'Đang chờ',
     description: 'Đưa bệnh nhân vào danh sách chờ gọi số tại phòng khám',
     tone: 'amber',
   },
   READY: {
-    label: 'Sẵn sàng (READY)',
+    label: 'Sẵn sàng',
     description: 'Xác nhận bệnh nhân đã sẵn sàng trước cửa buồng khám',
     tone: 'sky',
   },
   CALLED: {
-    label: 'Đã gọi số (CALLED)',
+    label: 'Đã gọi số',
     description: 'Phát tín hiệu gọi bệnh nhân vào buồng khám lâm sàng',
     tone: 'sky',
   },
   IN_PROGRESS: {
-    label: 'Đang khám (IN_PROGRESS)',
+    label: 'Đang khám',
     description: 'Bác sĩ bắt đầu phiên khám lâm sàng cho bệnh nhân',
     tone: 'emerald',
   },
   COMPLETED: {
-    label: 'Hoàn tất (COMPLETED)',
+    label: 'Hoàn tất',
     description: 'Kết thúc lượt khám tại điểm dịch vụ hiện tại',
     tone: 'slate',
   },
   SKIPPED: {
-    label: 'Qua lượt (SKIPPED)',
+    label: 'Qua lượt',
     description: 'Tạm bỏ qua lượt do bệnh nhân vắng mặt khi gọi số (cần nhập lý do)',
     tone: 'rose',
   },
@@ -351,13 +351,15 @@ export function UpdateQueueStatusModal({
               Chọn trạng thái chuyển tiếp hợp lệ ({allowedTargets.length})
             </span>
             <span className="text-[11px] text-sub">
-              Chỉ hiển thị các bước chuyển tiếp được phép từ {activeTarget.currentStatus}
+              Chỉ hiển thị các bước chuyển tiếp được phép từ{' '}
+              {QUEUE_STATUS_META[activeTarget.currentStatus]?.label ?? 'Không xác định'}
             </span>
           </div>
 
           {allowedTargets.length === 0 ? (
             <div className="mt-2.5 rounded-xl border border-border bg-canvas p-4 text-xs text-sub">
-              Lượt xếp hàng này đã ở trạng thái kết thúc ({activeTarget.currentStatus}), không thể
+              Lượt xếp hàng này đã ở trạng thái kết thúc (
+              {QUEUE_STATUS_META[activeTarget.currentStatus]?.label ?? 'Không xác định'}), không thể
               chuyển tiếp thêm.
             </div>
           ) : (
@@ -386,7 +388,7 @@ export function UpdateQueueStatusModal({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-navy">{meta.label}</span>
-                      <Badge tone={meta.tone}>{shortLabel}</Badge>
+                      {shortLabel !== meta.label && <Badge tone={meta.tone}>{shortLabel}</Badge>}
                     </div>
                     <p className="mt-1.5 text-[11px] text-sub leading-relaxed">
                       {meta.description}
@@ -532,8 +534,14 @@ export function UpdateQueueStatusModal({
                   className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-white px-3 py-2"
                 >
                   <div>
-                    <span className="font-mono font-bold text-navy">
-                      {item.previousStatus} → {item.targetStatus}
+                    <span className="font-bold text-navy">
+                      {item.previousStatus
+                        ? (QUEUE_STATUS_META[item.previousStatus as ExaminationQueueStatus]
+                            ?.label ?? 'Không xác định')
+                        : 'Khởi tạo'}{' '}
+                      →{' '}
+                      {QUEUE_STATUS_META[item.targetStatus as ExaminationQueueStatus]?.label ??
+                        'Không xác định'}
                     </span>
                     {item.reason && <span className="ml-2 text-ink">({item.reason})</span>}
                   </div>

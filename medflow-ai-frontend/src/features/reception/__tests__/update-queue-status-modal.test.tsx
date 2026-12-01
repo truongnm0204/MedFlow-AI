@@ -102,10 +102,10 @@ describe('UpdateQueueStatusModal & queue-status.api (UC28 - Issue #90)', () => {
     expect(screen.getByText(/PAT-00189 • VIS-2026-1002/)).toBeInTheDocument();
 
     // Allowed targets from CALLED: IN_PROGRESS, WAITING, SKIPPED
-    expect(screen.getByText('Đang khám (IN_PROGRESS)')).toBeInTheDocument();
-    expect(screen.getByText('Đang chờ (WAITING)')).toBeInTheDocument();
-    expect(screen.getByText('Qua lượt (SKIPPED)')).toBeInTheDocument();
-    expect(screen.queryByText('Hoàn tất (COMPLETED)')).not.toBeInTheDocument();
+    expect(screen.getByText('Đang khám')).toBeInTheDocument();
+    expect(screen.getByText('Đang chờ')).toBeInTheDocument();
+    expect(screen.getByText('Qua lượt')).toBeInTheDocument();
+    expect(screen.queryByText('Hoàn tất')).not.toBeInTheDocument();
   });
 
   it('validates required reason when SKIPPED is selected and blocks IN_PROGRESS when patient is LEFT', async () => {
@@ -114,7 +114,7 @@ describe('UpdateQueueStatusModal & queue-status.api (UC28 - Issue #90)', () => {
     renderModal({ onSubmitOverride });
 
     // Select SKIPPED without entering a reason
-    fireEvent.click(screen.getByText('Qua lượt (SKIPPED)'));
+    fireEvent.click(screen.getByText('Qua lượt'));
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận cập nhật trạng thái' }));
 
     expect(
@@ -123,7 +123,7 @@ describe('UpdateQueueStatusModal & queue-status.api (UC28 - Issue #90)', () => {
     expect(onSubmitOverride).not.toHaveBeenCalled();
 
     // Select IN_PROGRESS, then set presenceStatus to LEFT
-    fireEvent.click(screen.getByText('Đang khám (IN_PROGRESS)'));
+    fireEvent.click(screen.getByText('Đang khám'));
     fireEvent.click(screen.getByRole('button', { name: /Vắng mặt \(LEFT\)/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận cập nhật trạng thái' }));
 

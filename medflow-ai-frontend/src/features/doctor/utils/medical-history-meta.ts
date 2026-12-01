@@ -61,6 +61,23 @@ export function getRecordStatusMeta(status: string): {
   }
 }
 
+export function getDiagnosisStatusMeta(status: string): {
+  label: string;
+  tone: DoctorQueueBadgeTone;
+} {
+  const normalized = status?.trim().toUpperCase() ?? '';
+  switch (normalized) {
+    case 'CONFIRMED':
+      return { label: 'Đã xác nhận', tone: 'emerald' };
+    case 'PROVISIONAL':
+      return { label: 'Chẩn đoán tạm thời', tone: 'amber' };
+    case 'DRAFT':
+      return { label: 'Bản nháp', tone: 'slate' };
+    default:
+      return { label: 'Chưa xác nhận', tone: 'slate' };
+  }
+}
+
 export function getDiagnosticOrderStatusMeta(
   status: string,
   isResultFinalized: boolean,

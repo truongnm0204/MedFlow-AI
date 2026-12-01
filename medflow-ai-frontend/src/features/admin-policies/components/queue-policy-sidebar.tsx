@@ -50,7 +50,7 @@ export function QueuePolicySidebar({ values, lastUpdatedAt, isDirty }: QueuePoli
               <span>Bảo vệ lịch hẹn</span>
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-sub">
-              {`Đến trễ tối đa ${grace} phút vẫn giữ quyền bảo vệ lịch hẹn; quá ngưỡng chuyển LATE.`}
+              {`Đến trễ tối đa ${grace} phút vẫn giữ quyền bảo vệ lịch hẹn; quá ngưỡng chuyển sang trạng thái đến muộn.`}
             </p>
           </div>
 

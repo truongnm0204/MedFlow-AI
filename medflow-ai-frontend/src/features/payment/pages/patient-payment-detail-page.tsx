@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { visitStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -195,7 +196,9 @@ export function PatientPaymentDetailPage() {
                 <span className="font-mono text-base">{charges?.visitCode ?? visitCode}</span>
               </h1>
               {charges?.visitStatus ? (
-                <p className="mt-1 text-xs text-sub">Trạng thái lượt khám: {charges.visitStatus}</p>
+                <p className="mt-1 text-xs text-sub">
+                  Trạng thái lượt khám: {visitStatusLabel(charges.visitStatus)}
+                </p>
               ) : null}
             </div>
 

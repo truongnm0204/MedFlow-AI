@@ -37,7 +37,7 @@ const PRIORITY_META: Record<
 > = {
   NORMAL: { label: 'Bình thường', tone: 'slate' },
   URGENT: { label: 'Khẩn', tone: 'amber' },
-  STAT: { label: 'Cấp cứu STAT', tone: 'rose' },
+  STAT: { label: 'Cấp cứu', tone: 'rose' },
 };
 
 export function DiagnosticQueueTable({ entries }: DiagnosticQueueTableProps) {

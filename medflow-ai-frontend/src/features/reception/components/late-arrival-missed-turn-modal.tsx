@@ -175,8 +175,8 @@ export function LateArrivalMissedTurnModal({
               )}
               <span>
                 {isRestoreMode
-                  ? 'Xử lý bệnh nhân đến muộn & Khôi phục lượt khám (SKIPPED → READY)'
-                  : 'Đánh dấu bệnh nhân qua lượt khi gọi khám (CALLED → SKIPPED)'}
+                  ? 'Xử lý bệnh nhân đến muộn & Khôi phục lượt khám'
+                  : 'Đánh dấu bệnh nhân qua lượt khi gọi khám'}
               </span>
             </h2>
             <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-sub">
@@ -264,13 +264,12 @@ export function LateArrivalMissedTurnModal({
           <Alert tone={isLateScheduled ? 'warning' : 'info'}>
             <div className="font-semibold">
               {isLateScheduled
-                ? 'Bệnh nhân hẹn trước đến muộn / quay lại ngoài thời gian ân hạn (LATE — mất quyền bảo vệ khung giờ hẹn cũ)'
-                : 'Quy tắc khôi phục lượt khám (SKIPPED → READY)'}
+                ? 'Bệnh nhân hẹn trước đến muộn / quay lại ngoài thời gian ân hạn (mất quyền bảo vệ khung giờ hẹn cũ)'
+                : 'Quy tắc khôi phục lượt khám'}
             </div>
             <p className="mt-1 text-xs">
-              Khi xác nhận bệnh nhân đã có mặt trực tiếp (<strong>PRESENT</strong>), hệ thống chuyển
-              trạng thái từ <strong>Qua lượt (SKIPPED)</strong> sang{' '}
-              <strong>Sẵn sàng (READY)</strong>, giữ nguyên số phiếu{' '}
+              Khi xác nhận bệnh nhân đã có mặt trực tiếp, hệ thống chuyển trạng thái từ{' '}
+              <strong>Qua lượt</strong> sang <strong>Sẵn sàng</strong>, giữ nguyên số phiếu{' '}
               <span className="font-mono font-bold">#{entry.queueNumber}</span> và tự động tính lại{' '}
               <span className="font-mono font-bold">servingOrder</span> từ thời điểm có mặt lại theo
               chính sách điều phối của Backend.
@@ -284,12 +283,10 @@ export function LateArrivalMissedTurnModal({
           </Alert>
         ) : (
           <Alert tone="warning">
-            <div className="font-semibold">
-              Quy tắc đánh dấu Qua lượt khi gọi khám vắng mặt (CALLED → SKIPPED)
-            </div>
+            <div className="font-semibold">Quy tắc đánh dấu Qua lượt khi gọi khám vắng mặt</div>
             <p className="mt-1 text-xs">
-              Lượt khám sẽ chuyển sang trạng thái <strong>Qua lượt (SKIPPED)</strong> và hiện diện{' '}
-              <strong>Vắng mặt (LEFT)</strong> để nhường quyền gọi bệnh nhân kế tiếp. Số phiếu{' '}
+              Lượt khám sẽ chuyển sang trạng thái <strong>Qua lượt</strong> và hiện diện{' '}
+              <strong>Vắng mặt</strong> để nhường quyền gọi bệnh nhân kế tiếp. Số phiếu{' '}
               <span className="font-mono font-bold">#{entry.queueNumber}</span> được giữ nguyên để
               khôi phục khi bệnh nhân quay lại quầy.
             </p>

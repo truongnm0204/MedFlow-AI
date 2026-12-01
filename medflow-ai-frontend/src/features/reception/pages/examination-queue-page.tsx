@@ -359,7 +359,7 @@ export function ExaminationQueuePage() {
 
     if (result.action === 'MISSED_TURN') {
       setUpdateNotice(
-        `Đã đánh dấu Qua lượt (SKIPPED) cho phiếu ${result.ticketNo} (${result.patientName}) — Thứ tự hiển thị: #${result.servingOrder}, giữ nguyên số phiếu #${result.queueNumber}.`,
+        `Đã đánh dấu Qua lượt cho phiếu ${result.ticketNo} (${result.patientName}) — Thứ tự hiển thị: #${result.servingOrder}, giữ nguyên số phiếu #${result.queueNumber}.`,
       );
     } else {
       const arrivalLabel = ARRIVAL_CLASS_META[result.arrivalClass].label;
@@ -368,7 +368,7 @@ export function ExaminationQueuePage() {
           ? ' (mất bảo vệ giờ hẹn cũ)'
           : '';
       setUpdateNotice(
-        `Đã khôi phục lượt khám sang Sẵn sàng (READY) cho phiếu ${result.ticketNo} (${result.patientName}) — Phân loại: ${arrivalLabel}${protectionNote}, thứ tự phục vụ mới: #${result.servingOrder}, giữ nguyên số phiếu #${result.queueNumber}.`,
+        `Đã khôi phục lượt khám sang Sẵn sàng cho phiếu ${result.ticketNo} (${result.patientName}) — Phân loại: ${arrivalLabel}${protectionNote}, thứ tự phục vụ mới: #${result.servingOrder}, giữ nguyên số phiếu #${result.queueNumber}.`,
       );
     }
 
@@ -435,16 +435,16 @@ export function ExaminationQueuePage() {
     if (result.actionOutcome === 'CREATED') {
       if (result.currentStatus === 'READY') {
         setUpdateNotice(
-          `Đã tạo và kích hoạt lượt đọc kết quả CLS (RETURN_CONSULTATION) sang Sẵn sàng (READY) cho phiếu ${result.ticketNo} (${result.patientName}) tại ${result.roomCode} — Đủ KQ CLS, thứ tự phục vụ: #${result.servingOrder}, số phiếu #${result.queueNumber}.`,
+          `Đã tạo và kích hoạt lượt đọc kết quả CLS sang Sẵn sàng cho phiếu ${result.ticketNo} (${result.patientName}) tại ${result.roomCode} — Đủ KQ CLS, thứ tự phục vụ: #${result.servingOrder}, số phiếu #${result.queueNumber}.`,
         );
       } else {
         setUpdateNotice(
-          `Đã tạo lượt chờ đọc kết quả CLS (RETURN_CONSULTATION) ở trạng thái Đang chờ (WAITING) cho phiếu ${result.ticketNo} (${result.patientName}) tại ${result.roomCode} — Chờ hoàn tất KQ CLS bắt buộc, thứ tự hiển thị: #${result.servingOrder}, số phiếu #${result.queueNumber}.`,
+          `Đã tạo lượt chờ đọc kết quả CLS ở trạng thái Đang chờ cho phiếu ${result.ticketNo} (${result.patientName}) tại ${result.roomCode} — Chờ hoàn tất KQ CLS bắt buộc, thứ tự hiển thị: #${result.servingOrder}, số phiếu #${result.queueNumber}.`,
         );
       }
     } else {
       setUpdateNotice(
-        `Đã kích hoạt lượt đọc kết quả CLS (RETURN_CONSULTATION) sang Sẵn sàng (READY) cho phiếu ${result.ticketNo} (${result.patientName}) tại ${result.roomCode} — Đủ KQ CLS, thứ tự phục vụ mới: #${result.servingOrder}, giữ nguyên số phiếu #${result.queueNumber}.`,
+        `Đã kích hoạt lượt đọc kết quả CLS sang Sẵn sàng cho phiếu ${result.ticketNo} (${result.patientName}) tại ${result.roomCode} — Đủ KQ CLS, thứ tự phục vụ mới: #${result.servingOrder}, giữ nguyên số phiếu #${result.queueNumber}.`,
       );
     }
 
@@ -926,32 +926,31 @@ export function ExaminationQueuePage() {
                           theo nguyên tắc:
                         </p>
                         <ol className="list-decimal list-inside space-y-1.5 text-ink font-medium">
-                          <li>Lượt đang khám (IN_PROGRESS) và đã gọi số (CALLED)</li>
+                          <li>Lượt đang khám và đã gọi số</li>
                           <li>
                             Ưu tiên theo quy định: Người cao tuổi (≥ 75 tuổi), Thai phụ — không áp
                             dụng cấp cứu
                           </li>
-                          <li>Bệnh nhân đặt lịch hẹn đúng giờ (ON_TIME_OR_GRACE)</li>
+                          <li>Bệnh nhân đặt lịch hẹn đúng giờ</li>
                           <li>Thời điểm check-in thực tế tại quầy tiếp đón</li>
                           <li>
-                            Bệnh nhân đến sớm (EARLY) chỉ được Safe Backfill khi phòng trống lịch
-                            hẹn đúng giờ (Appointment Protection) và giữ nguyên số phiếu đã cấp
+                            Bệnh nhân đến sớm chỉ được Safe Backfill khi phòng trống lịch hẹn đúng
+                            giờ (Appointment Protection) và giữ nguyên số phiếu đã cấp
                           </li>
                           <li>
-                            Bệnh nhân đến muộn ngoài thời gian ân hạn (LATE) mất quyền bảo vệ khung
-                            giờ hẹn cũ; lượt qua lượt (SKIPPED) được khôi phục sang Sẵn sàng (READY)
-                            khi xác nhận có mặt (PRESENT), giữ nguyên số phiếu và tính lại thứ tự
-                            phục vụ từ Backend
+                            Bệnh nhân đến muộn ngoài thời gian ân hạn mất quyền bảo vệ khung giờ hẹn
+                            cũ; lượt qua lượt được khôi phục sang Sẵn sàng khi xác nhận có mặt, giữ
+                            nguyên số phiếu và tính lại thứ tự phục vụ từ Backend
                           </li>
                           <li>
-                            Lượt bị hủy (CANCELLED) được loại khỏi hàng đợi; số phiếu đã cấp không
-                            được cấp lại và thứ tự phục vụ các lượt còn lại được tính lại từ Backend
+                            Lượt bị hủy được loại khỏi hàng đợi; số phiếu đã cấp không được cấp lại
+                            và thứ tự phục vụ các lượt còn lại được tính lại từ Backend
                           </li>
                           <li>
-                            Bệnh nhân quay lại đọc kết quả cận lâm sàng (RETURN_CONSULTATION) tách
-                            biệt khỏi ưu tiên lâm sàng; chỉ đủ điều kiện gọi khám (READY) khi hoàn
-                            tất kết quả CLS bắt buộc và có mặt (PRESENT), được luân phiên công bằng
-                            từ Backend mà không phá vỡ lịch hẹn được bảo vệ
+                            Bệnh nhân quay lại đọc kết quả cận lâm sàng tách biệt khỏi ưu tiên lâm
+                            sàng; chỉ đủ điều kiện gọi khám khi hoàn tất kết quả CLS bắt buộc và có
+                            mặt, được luân phiên công bằng từ Backend mà không phá vỡ lịch hẹn được
+                            bảo vệ
                           </li>
                         </ol>
                       </CardContent>

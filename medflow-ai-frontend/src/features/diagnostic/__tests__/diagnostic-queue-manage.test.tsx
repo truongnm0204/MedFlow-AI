@@ -118,7 +118,7 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
     );
     expect(await screen.findByTestId('queue-entry-clinical-context')).toHaveTextContent('E11.65');
     expect(await screen.findByTestId('queue-status-history-list')).toHaveTextContent(
-      'WAITING → READY (v2)',
+      'Chờ tiếp nhận → Sẵn sàng gọi (v2)',
     );
   });
 
@@ -267,7 +267,7 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
     fireEvent.click(screen.getByTestId('detail-btn-call-entry'));
 
     const successBanner = await screen.findByTestId('queue-action-success-banner');
-    expect(successBanner).toHaveTextContent('READY → CALLED');
+    expect(successBanner).toHaveTextContent('Sẵn sàng → Đã gọi vào phòng');
     expect(successBanner).toHaveTextContent('v3');
     expect(postSpy).toHaveBeenCalledWith(
       '/diagnostic/queue/QE-00009041/call',
@@ -282,7 +282,7 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('queue-action-success-banner')).toHaveTextContent(
-        'CALLED → IN_PROGRESS',
+        'Đã gọi vào phòng → Đang thực hiện',
       );
     });
 
@@ -294,7 +294,7 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('queue-action-success-banner')).toHaveTextContent(
-        'IN_PROGRESS → COMPLETED',
+        'Đang thực hiện → Hoàn tất',
       );
     });
   });
@@ -369,7 +369,7 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
     fireEvent.click(screen.getByTestId('submit-missed-turn-btn'));
 
     expect(await screen.findByTestId('queue-action-success-banner')).toHaveTextContent(
-      'READY → SKIPPED',
+      'Sẵn sàng → Qua lượt',
     );
 
     // Switch to Restore Turn tab -> restore SKIPPED -> READY
@@ -378,7 +378,7 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('queue-action-success-banner')).toHaveTextContent(
-        'SKIPPED → READY',
+        'Qua lượt → Sẵn sàng',
       );
     });
 
@@ -401,7 +401,7 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('queue-action-success-banner')).toHaveTextContent(
-        'READY → CANCELLED',
+        'Sẵn sàng → Đã hủy',
       );
     });
   });

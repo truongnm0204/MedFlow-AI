@@ -36,7 +36,7 @@ export function DiagnosticResultEntryStatCards({ summary }: DiagnosticResultEntr
       id: 'finalized',
       label: 'Đã duyệt & trả kết quả',
       value: summary.finalizedCount,
-      hint: 'kết quả FINALIZED / VERIFIED trong ca',
+      hint: 'kết quả đã duyệt / đã thẩm định trong ca',
       tone: 'border-emerald-200 bg-emerald-50/80 text-emerald-800',
       icon: CheckCircle2,
     },

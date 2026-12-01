@@ -14,6 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { formatVnd } from '@/features/payment/utils/payment-format';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { queueStatusLabel, queueTypeLabel, visitStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -236,7 +237,7 @@ export function ReceptionVisitResumeModal({
       if (selectedResumeOrderIds.length === 0) {
         setLocalValidationError(
           hasExpiredOrReviewRequiredOrders
-            ? 'Chỉ định cận lâm sàng đã quá hạn hiệu lực không thể tự gia hạn tại quầy Tiếp đón. Vui lòng điều phối bệnh nhân gặp bác sĩ đánh giá lại (CLINICAL_REVIEW).'
+            ? 'Chỉ định cận lâm sàng đã quá hạn hiệu lực không thể tự gia hạn tại quầy Tiếp đón. Vui lòng điều phối bệnh nhân gặp bác sĩ đánh giá lại.'
             : 'Vui lòng chọn ít nhất một chỉ định cận lâm sàng hợp lệ đã thanh toán để tiếp tục thực hiện.',
         );
         return;
@@ -380,7 +381,7 @@ export function ReceptionVisitResumeModal({
                     <span className="font-mono text-sm font-extrabold text-navy">
                       {ctx.visitCode}
                     </span>
-                    <Badge tone="sky">{ctx.visitStatus}</Badge>
+                    <Badge tone="sky">{visitStatusLabel(ctx.visitStatus)}</Badge>
                     {presenceMeta ? (
                       <Badge tone={presenceMeta.tone}>
                         {ctx.isPresentToday ? 'Đang có mặt hôm nay' : presenceMeta.label}
@@ -451,7 +452,7 @@ export function ReceptionVisitResumeModal({
                       key={q.queueEntryId}
                       className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-800"
                     >
-                      {q.ticketNo} ({q.queueType} • {q.status})
+                      {q.ticketNo} ({queueTypeLabel(q.queueType)} • {queueStatusLabel(q.status)})
                     </span>
                   ))}
                 </div>
@@ -666,7 +667,7 @@ export function ReceptionVisitResumeModal({
                         onClick={() => void handleCoordinateClinicalReview()}
                       >
                         <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Điều phối gặp bác sĩ đánh giá lại (CLINICAL_REVIEW)</span>
+                        <span>Điều phối gặp bác sĩ đánh giá lại</span>
                       </Button>
                     </div>
                   </div>

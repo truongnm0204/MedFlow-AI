@@ -140,7 +140,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     expect(screen.getByText('24.2 kg/m²')).toBeInTheDocument();
     expect(screen.getByText('I20.9')).toBeInTheDocument();
     expect(screen.getByText('Cơn đau thắt ngực, không đặc hiệu')).toBeInTheDocument();
-    expect(screen.getByText('Bệnh án nháp (DRAFT)')).toBeInTheDocument();
+    expect(screen.getByText('Bệnh án nháp')).toBeInTheDocument();
     expect(screen.getByText('Cho phép ghi nhận lâm sàng')).toBeInTheDocument();
     expect(screen.getByText('6/7 khả dụng')).toBeInTheDocument();
   });
@@ -191,7 +191,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     expect(
       await screen.findByText(/Đã mở phiên khám lâm sàng cho bệnh nhân Trần Thị Bích/),
     ).toBeInTheDocument();
-    expect(screen.getByText('Bệnh án nháp (DRAFT)')).toBeInTheDocument();
+    expect(screen.getByText('Bệnh án nháp')).toBeInTheDocument();
     expect(screen.getByText('v3')).toBeInTheDocument();
   });
 
@@ -234,7 +234,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
 
     renderWithRouter('/doctor/consultation/VIS-2026-0209');
     expect(await screen.findByRole('heading', { name: 'Ngô Thị Tuyết' })).toBeInTheDocument();
-    expect(screen.getByText('Đã khóa bệnh án (FINALIZED)')).toBeInTheDocument();
+    expect(screen.getByText('Đã khóa bệnh án')).toBeInTheDocument();
     expect(screen.getByText('RX-20261107-009')).toBeInTheDocument();
   });
 
@@ -1270,11 +1270,11 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
 
     expect(
       await screen.findByText(
-        /Đã hoàn tất lượt khám và khóa hồ sơ bệnh án \(FINALIZED\) cho bệnh nhân Nguyễn Văn An \(VIS-2026-0212\)/,
+        /Đã hoàn tất lượt khám và khóa hồ sơ bệnh án cho bệnh nhân Nguyễn Văn An \(VIS-2026-0212\)/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText('Hồ sơ bệnh án đã khóa hoàn tất (FINALIZED)')).toBeInTheDocument();
-    expect(screen.getByText('Đã khóa bệnh án (FINALIZED)')).toBeInTheDocument();
+    expect(screen.getByText('Hồ sơ bệnh án đã khóa hoàn tất')).toBeInTheDocument();
+    expect(screen.getByText('Đã khóa bệnh án')).toBeInTheDocument();
     expect(screen.getAllByText('Chẩn đoán xác định').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('1/7 khả dụng')).toBeInTheDocument();
   });
@@ -1459,6 +1459,6 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     renderWithRouter('/doctor/consultation/VIS-2026-0212/complete');
 
     expect(await screen.findByRole('heading', { name: 'Nguyễn Văn An' })).toBeInTheDocument();
-    expect(await screen.findByText(/PERFORMED_AWAITING_RESULT/i)).toBeInTheDocument();
+    expect(await screen.findByText(/chưa ký trả kết quả/i)).toBeInTheDocument();
   });
 });

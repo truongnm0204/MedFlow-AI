@@ -460,12 +460,12 @@ const INITIAL_DIAGNOSTIC_ORDER_REVIEW_ITEMS: DiagnosticOrderReviewItemDto[] = [
     additionalOrderReason: null,
     canConfirm: false,
     disabledReason:
-      "Phiếu chỉ định đang ở trạng thái 'CONFIRMED'. Chỉ phiếu ở trạng thái 'ORDERED' mới được phép xác nhận.",
+      "Phiếu chỉ định đang ở trạng thái 'Đã xác nhận'. Chỉ phiếu ở trạng thái 'Chờ xác nhận' mới được phép xác nhận.",
     eligibility: {
       isEligible: true,
       canConfirm: false,
       disabledReason:
-        "Phiếu chỉ định đang ở trạng thái 'CONFIRMED'. Chỉ phiếu ở trạng thái 'ORDERED' mới được phép xác nhận.",
+        "Phiếu chỉ định đang ở trạng thái 'Đã xác nhận'. Chỉ phiếu ở trạng thái 'Chờ xác nhận' mới được phép xác nhận.",
       isOrderPendingConfirmation: false,
       isVisitEligible: true,
       isPatientActive: true,
@@ -540,12 +540,12 @@ const INITIAL_DIAGNOSTIC_ORDER_REVIEW_ITEMS: DiagnosticOrderReviewItemDto[] = [
     additionalOrderReason: null,
     canConfirm: false,
     disabledReason:
-      "Phiếu chỉ định đang ở trạng thái 'IN_PROGRESS'. Chỉ phiếu ở trạng thái 'ORDERED' mới được phép xác nhận.",
+      "Phiếu chỉ định đang ở trạng thái 'Đang thực hiện'. Chỉ phiếu ở trạng thái 'Chờ xác nhận' mới được phép xác nhận.",
     eligibility: {
       isEligible: true,
       canConfirm: false,
       disabledReason:
-        "Phiếu chỉ định đang ở trạng thái 'IN_PROGRESS'. Chỉ phiếu ở trạng thái 'ORDERED' mới được phép xác nhận.",
+        "Phiếu chỉ định đang ở trạng thái 'Đang thực hiện'. Chỉ phiếu ở trạng thái 'Chờ xác nhận' mới được phép xác nhận.",
       isOrderPendingConfirmation: false,
       isVisitEligible: true,
       isPatientActive: true,
@@ -620,12 +620,12 @@ const INITIAL_DIAGNOSTIC_ORDER_REVIEW_ITEMS: DiagnosticOrderReviewItemDto[] = [
     additionalOrderReason: null,
     canConfirm: false,
     disabledReason:
-      "Phiếu chỉ định đang ở trạng thái 'COMPLETED'. Chỉ phiếu ở trạng thái 'ORDERED' mới được phép xác nhận.",
+      "Phiếu chỉ định đang ở trạng thái 'Đã hoàn tất'. Chỉ phiếu ở trạng thái 'Chờ xác nhận' mới được phép xác nhận.",
     eligibility: {
       isEligible: true,
       canConfirm: false,
       disabledReason:
-        "Phiếu chỉ định đang ở trạng thái 'COMPLETED'. Chỉ phiếu ở trạng thái 'ORDERED' mới được phép xác nhận.",
+        "Phiếu chỉ định đang ở trạng thái 'Đã hoàn tất'. Chỉ phiếu ở trạng thái 'Chờ xác nhận' mới được phép xác nhận.",
       isOrderPendingConfirmation: false,
       isVisitEligible: true,
       isPatientActive: true,

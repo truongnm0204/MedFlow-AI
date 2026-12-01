@@ -168,7 +168,7 @@ describe('DispenseConfirmPage (real API)', () => {
     expect((await screen.findAllByText('NGUYỄN VĂN AN')).length).toBeGreaterThan(0);
     expect(screen.getByText('ĐÃ BÀN GIAO & ĐÓNG CA')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /Đã hoàn tất bàn giao & Đóng lượt \(DISPENSED\)/i }),
+      screen.getByRole('button', { name: /Đã hoàn tất bàn giao & Đóng lượt/i }),
     ).toBeDisabled();
   });
 

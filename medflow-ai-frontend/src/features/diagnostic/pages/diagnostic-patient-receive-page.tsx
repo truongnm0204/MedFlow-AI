@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { queueStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -235,7 +236,7 @@ export function DiagnosticPatientReceivePage() {
         isPreparationVerified: true,
         receptionNote:
           batchNote.trim() ||
-          'Đã xác nhận bệnh nhân có mặt tại điểm dịch vụ, đối chiếu danh tính và tiếp nhận hàng loạt vào hàng đợi (READY).',
+          'Đã xác nhận bệnh nhân có mặt tại điểm dịch vụ, đối chiếu danh tính và tiếp nhận hàng loạt vào hàng đợi.',
       });
       setLastReceiveResult(response);
       setSelectedBatchIds([]);
@@ -363,8 +364,8 @@ export function DiagnosticPatientReceivePage() {
                       {lastReceiveResult.order.ticketNo ?? 'Đã cấp số'}
                     </span>{' '}
                     • Trạng thái:{' '}
-                    <span className="font-mono font-bold">
-                      {lastReceiveResult.order.queueStatus ?? 'READY'}
+                    <span className="font-bold">
+                      {queueStatusLabel(lastReceiveResult.order.queueStatus ?? 'READY')}
                     </span>{' '}
                     • Phiên bản trạng thái:{' '}
                     <span className="font-mono">v{lastReceiveResult.order.stateVersion}</span>
@@ -495,10 +496,10 @@ export function DiagnosticPatientReceivePage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Tất cả trạng thái CĐ</option>
-                      <option value="CONFIRMED">Đã xác nhận (CONFIRMED)</option>
-                      <option value="ORDERED">Chờ xác nhận (ORDERED)</option>
-                      <option value="IN_PROGRESS">Đang thực hiện (IN_PROGRESS)</option>
-                      <option value="COMPLETED">Đã hoàn tất (COMPLETED)</option>
+                      <option value="CONFIRMED">Đã xác nhận</option>
+                      <option value="ORDERED">Chờ xác nhận</option>
+                      <option value="IN_PROGRESS">Đang thực hiện</option>
+                      <option value="COMPLETED">Đã hoàn tất</option>
                     </select>
 
                     <select
@@ -512,10 +513,10 @@ export function DiagnosticPatientReceivePage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Tất cả hàng đợi</option>
-                      <option value="WAITING">Chờ tiếp nhận (WAITING)</option>
-                      <option value="READY">Sẵn sàng (READY)</option>
-                      <option value="SKIPPED">Qua lượt (SKIPPED)</option>
-                      <option value="COMPLETED">Hoàn tất (COMPLETED)</option>
+                      <option value="WAITING">Chờ tiếp nhận</option>
+                      <option value="READY">Sẵn sàng</option>
+                      <option value="SKIPPED">Qua lượt</option>
+                      <option value="COMPLETED">Hoàn tất</option>
                     </select>
 
                     <select
@@ -527,9 +528,9 @@ export function DiagnosticPatientReceivePage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Mọi mức ưu tiên</option>
-                      <option value="STAT">Cấp cứu (STAT)</option>
-                      <option value="URGENT">Khẩn (URGENT)</option>
-                      <option value="NORMAL">Bình thường (NORMAL)</option>
+                      <option value="STAT">Cấp cứu</option>
+                      <option value="URGENT">Khẩn</option>
+                      <option value="NORMAL">Bình thường</option>
                     </select>
 
                     <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 text-xs font-medium text-navy">

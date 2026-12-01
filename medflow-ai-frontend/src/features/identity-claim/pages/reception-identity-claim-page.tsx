@@ -133,7 +133,7 @@ export function ReceptionIdentityClaimPage() {
                     </p>
                   </div>
                   <Badge tone={claim.status === 'PENDING' ? 'amber' : 'sky'}>
-                    {TAB_LABELS[claim.status as QueueTab] ?? claim.status}
+                    {TAB_LABELS[claim.status as QueueTab] ?? 'Không xác định'}
                   </Badge>
                 </div>
 

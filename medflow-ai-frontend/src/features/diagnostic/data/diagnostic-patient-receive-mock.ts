@@ -361,12 +361,12 @@ const INITIAL_DIAGNOSTIC_PATIENT_RECEIVE_ITEMS: DiagnosticPatientReceiveItemDto[
     additionalOrderReason: null,
     canReceive: false,
     disabledReason:
-      "Bệnh nhân của phiếu chỉ định 'DIA-202610-0042' đã được tiếp nhận và đang sẵn sàng trong hàng đợi phòng kỹ thuật (READY).",
+      "Bệnh nhân của phiếu chỉ định 'DIA-202610-0042' đã được tiếp nhận và đang sẵn sàng trong hàng đợi phòng kỹ thuật.",
     eligibility: {
       isEligible: false,
       canReceive: false,
       disabledReason:
-        "Bệnh nhân của phiếu chỉ định 'DIA-202610-0042' đã được tiếp nhận và đang sẵn sàng trong hàng đợi phòng kỹ thuật (READY).",
+        "Bệnh nhân của phiếu chỉ định 'DIA-202610-0042' đã được tiếp nhận và đang sẵn sàng trong hàng đợi phòng kỹ thuật.",
       isOrderConfirmed: true,
       isQueueWaitingForReception: false,
       isVisitEligible: true,
@@ -450,12 +450,12 @@ const INITIAL_DIAGNOSTIC_PATIENT_RECEIVE_ITEMS: DiagnosticPatientReceiveItemDto[
     additionalOrderReason: null,
     canReceive: false,
     disabledReason:
-      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.",
+      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý. Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.",
     eligibility: {
       isEligible: false,
       canReceive: false,
       disabledReason:
-        "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.",
+        "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý. Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.",
       isOrderConfirmed: false,
       isQueueWaitingForReception: true,
       isVisitEligible: true,
@@ -539,12 +539,12 @@ const INITIAL_DIAGNOSTIC_PATIENT_RECEIVE_ITEMS: DiagnosticPatientReceiveItemDto[
     additionalOrderReason: null,
     canReceive: false,
     disabledReason:
-      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0041' đã hoàn tất kết quả (COMPLETED), không thể tiếp nhận lại.",
+      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0041' đã hoàn tất kết quả, không thể tiếp nhận lại.",
     eligibility: {
       isEligible: false,
       canReceive: false,
       disabledReason:
-        "Phiếu chỉ định cận lâm sàng 'DIA-202610-0041' đã hoàn tất kết quả (COMPLETED), không thể tiếp nhận lại.",
+        "Phiếu chỉ định cận lâm sàng 'DIA-202610-0041' đã hoàn tất kết quả, không thể tiếp nhận lại.",
       isOrderConfirmed: false,
       isQueueWaitingForReception: false,
       isVisitEligible: true,
@@ -1014,7 +1014,7 @@ function applyMockReceptionToOrder(
   }
 
   target.canReceive = false;
-  target.disabledReason = `Bệnh nhân của phiếu chỉ định '${target.orderCode}' đã được tiếp nhận và đang sẵn sàng trong hàng đợi phòng kỹ thuật (READY).`;
+  target.disabledReason = `Bệnh nhân của phiếu chỉ định '${target.orderCode}' đã được tiếp nhận và đang sẵn sàng trong hàng đợi phòng kỹ thuật.`;
   target.eligibility = {
     ...target.eligibility,
     isEligible: false,

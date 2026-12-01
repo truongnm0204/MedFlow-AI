@@ -28,7 +28,8 @@ export const updateRoleSchema = z
         'Nhóm phân hệ vai trò (scope) không hợp lệ. Chỉ chấp nhận SYSTEM, CLINICAL, OPERATIONAL hoặc PORTAL.',
     }),
     status: z.enum(['ACTIVE', 'INACTIVE'], {
-      message: 'Trạng thái vai trò (status) không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE.',
+      message:
+        'Trạng thái vai trò không hợp lệ. Chỉ chấp nhận trạng thái Đang hoạt động hoặc Tạm ngưng.',
     }),
     description: z
       .string()

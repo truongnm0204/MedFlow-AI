@@ -191,7 +191,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                   {SCAN_TARGET_TYPE_LABELS[result.type]}
                 </span>
                 <Badge tone={STATUS_TONES[target.status?.trim().toUpperCase() ?? ''] ?? 'slate'}>
-                  {target.statusLabel || target.status || '—'}
+                  {target.statusLabel || '—'}
                 </Badge>
               </div>
 
