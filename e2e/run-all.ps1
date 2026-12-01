@@ -24,7 +24,7 @@ param(
   # Optional: built backend dir (defaults to this checkout). Useful when e2e/ lives in a
   # worktree without bin/ while a sibling checkout holds the build.
   [string]$BackendDir = '',
-  [string[]]$Scenarios = @('DEMO-01','DEMO-02','DEMO-03','DEMO-04','DEMO-05','DEMO-06','DEMO-07','DEMO-08','DEMO-09','DEMO-10','DEMO-12','ADMIN-pagesize','BF01-appointments','BF02-clinical','BF03-pharmacy','BF04-payment','BF05-reception','MULTIDAY-visit','EKYC-identity','OVERLOAD-clinic')
+  [string[]]$Scenarios = @('DEMO-01','DEMO-02','DEMO-03','DEMO-04','DEMO-05','DEMO-06','DEMO-07','DEMO-08','DEMO-09','DEMO-10','DEMO-12','ADMIN-pagesize','BF01-appointments','BF02-clinical','BF03-pharmacy','BF04-payment','BF05-reception','MULTIDAY-visit','EKYC-identity','OVERLOAD-clinic','A1-noshow-late')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -107,6 +107,11 @@ try {
         "& '$resetPs1' -Database '$Database'; exit `$LASTEXITCODE"
     & powershell -NoProfile -ExecutionPolicy Bypass -Command $resetCommand
     if ($LASTEXITCODE -ne 0) { throw "reset-dev-db failed for $Database" }
+
+    # A1 drives the AppointmentLifecycleProcessor on a 1-minute tick; the other scenarios keep
+    # the tracked appsettings default (10 minutes) so their timing assumptions are unchanged.
+    if ($s -eq 'A1-noshow-late') { $env:ScheduleJobs__LifecycleIntervalMinutes = '1' }
+    else { Remove-Item Env:ScheduleJobs__LifecycleIntervalMinutes -ErrorAction SilentlyContinue }
 
     Write-Host "=== $s :: start backend on :$Port (clock $StartAt) ===" -ForegroundColor Cyan
     $apiLog = Join-Path $env:TEMP "medflow-e2e-api-$Port.log"
