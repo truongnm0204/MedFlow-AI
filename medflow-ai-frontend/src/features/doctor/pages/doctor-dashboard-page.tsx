@@ -42,9 +42,10 @@ const QUEUE_FILTER_OPTIONS: { id: QueueFilter; label: string }[] = [
 
 const DIAGNOSTIC_STATUS_META: Record<
   PendingDiagnosticItem['status'],
-  { label: string; tone: 'emerald' | 'amber' }
+  { label: string; tone: 'emerald' | 'amber' | 'sky' }
 > = {
-  RESULT_READY: { label: 'Đã có kết quả', tone: 'emerald' },
+  // BE chỉ suy ra RESULT_READY từ queue COMPLETED (kỹ thuật xong), chưa chắc kết quả đã VERIFIED.
+  RESULT_READY: { label: 'Đã hoàn tất CLS', tone: 'sky' },
   IN_PROGRESS: { label: 'Đang thực hiện', tone: 'amber' },
 };
 

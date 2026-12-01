@@ -76,7 +76,7 @@ const RESULT_STATUS_META: Record<
   PERFORMED_AWAITING_RESULT: { label: 'Đã lấy mẫu / Chờ KQ', tone: 'amber' },
   DRAFT: { label: 'Bản nháp', tone: 'sky' },
   PRELIMINARY: { label: 'Kết quả sơ bộ', tone: 'sky' },
-  PENDING_VERIFY: { label: 'Chờ thẩm định', tone: 'amber' },
+  PENDING_VERIFY: { label: 'Chờ duyệt kết quả', tone: 'amber' },
   FINALIZED: { label: 'Đã duyệt', tone: 'emerald' },
   VERIFIED: { label: 'Đã thẩm định', tone: 'emerald' },
 };

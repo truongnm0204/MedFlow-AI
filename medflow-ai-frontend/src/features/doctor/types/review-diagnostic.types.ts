@@ -8,7 +8,13 @@ import type {
 } from './consultation-workspace.types';
 
 export type DiagnosticResultStatus =
-  'PENDING' | 'PRELIMINARY' | 'FINALIZED' | 'VERIFIED' | 'CANCELLED';
+  | 'PENDING'
+  | 'PERFORMED_AWAITING_RESULT'
+  | 'PRELIMINARY'
+  | 'PENDING_VERIFY'
+  | 'FINALIZED'
+  | 'VERIFIED'
+  | 'CANCELLED';
 
 export interface ConsultationDiagnosticResultVersionDto {
   versionId: number;

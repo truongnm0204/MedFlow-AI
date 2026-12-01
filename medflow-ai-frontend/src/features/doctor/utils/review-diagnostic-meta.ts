@@ -19,6 +19,13 @@ export function getResultStatusBadge(item: ConsultationDiagnosticResultItemDto):
 } {
   if (item.resultStatus === 'CANCELLED') return { label: 'ĐÃ HỦY', tone: 'slate' };
   if (item.resultStatus === 'VERIFIED') return { label: 'ĐÃ KÝ SỐ DUYỆT', tone: 'emerald' };
+  // PENDING_VERIFY = đã nhập kết quả nhưng chưa được người thứ hai duyệt; chỉ VERIFIED mới là "đã có kết quả".
+  if (item.resultStatus === 'PENDING_VERIFY') {
+    return { label: 'Chờ duyệt kết quả', tone: 'amber' };
+  }
+  if (item.isResultReady && item.requiresResultVerification) {
+    return { label: 'Chờ duyệt kết quả', tone: 'amber' };
+  }
   if (item.isResultReady) return { label: 'ĐÃ CÓ KẾT QUẢ', tone: 'emerald' };
   return { label: 'CHỜ KẾT QUẢ', tone: 'amber' };
 }

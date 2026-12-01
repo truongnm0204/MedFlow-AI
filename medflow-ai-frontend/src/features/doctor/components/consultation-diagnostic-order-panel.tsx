@@ -428,10 +428,13 @@ export function ConsultationDiagnosticOrderPanel({
               label: order.priority,
               tone: 'slate' as const,
             };
-            const statusMeta = ORDER_STATUS_META[order.status] ?? {
-              label: order.status,
-              tone: 'slate' as const,
-            };
+            const statusMeta =
+              (order.resultStatus ?? '').toUpperCase() === 'PENDING_VERIFY'
+                ? { label: 'Chờ duyệt kết quả', tone: 'amber' as const }
+                : (ORDER_STATUS_META[order.status] ?? {
+                    label: order.status,
+                    tone: 'slate' as const,
+                  });
 
             return (
               <div

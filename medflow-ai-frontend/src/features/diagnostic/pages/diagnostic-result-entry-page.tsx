@@ -422,7 +422,7 @@ export function DiagnosticResultEntryPage() {
                       <option value="NONE">Chưa có KQ (NONE)</option>
                       <option value="DRAFT">Bản nháp (DRAFT)</option>
                       <option value="PRELIMINARY">Sơ bộ (PRELIMINARY)</option>
-                      <option value="PENDING_VERIFY">Chờ thẩm định (PENDING_VERIFY)</option>
+                      <option value="PENDING_VERIFY">Chờ duyệt kết quả (PENDING_VERIFY)</option>
                       <option value="FINALIZED">Đã duyệt (FINALIZED)</option>
                       <option value="VERIFIED">Đã thẩm định (VERIFIED)</option>
                     </select>

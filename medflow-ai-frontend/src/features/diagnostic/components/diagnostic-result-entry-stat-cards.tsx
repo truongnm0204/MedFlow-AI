@@ -26,7 +26,7 @@ export function DiagnosticResultEntryStatCards({ summary }: DiagnosticResultEntr
     },
     {
       id: 'pending-verification',
-      label: 'Chờ duyệt / thẩm định KQ',
+      label: 'Chờ duyệt kết quả',
       value: summary.pendingVerificationCount,
       hint: `${summary.draftOrPreliminaryCount} bản nháp / sơ bộ`,
       tone: 'border-rose-200 bg-rose-50/80 text-rose-800',

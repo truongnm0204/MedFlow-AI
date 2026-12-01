@@ -27,7 +27,7 @@ const RESULT_STATUS_LABEL: Record<
   { label: string; tone: 'amber' | 'sky' | 'emerald' }
 > = {
   DRAFT: { label: 'Bản nháp', tone: 'amber' },
-  PENDING_VERIFY: { label: 'Chờ duyệt KQ', tone: 'sky' },
+  PENDING_VERIFY: { label: 'Chờ duyệt kết quả', tone: 'amber' },
   FINALIZED: { label: 'Đã trả BS', tone: 'emerald' },
 };
 
