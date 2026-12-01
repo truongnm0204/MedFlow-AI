@@ -300,6 +300,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         string AppointmentCode,
         string PatientCode,
         long? CreatedServiceId,
+        long? CreatedHospitalId,
         string? ScanCode);
 
     private async Task<bool> DatabaseAvailableAsync()
@@ -356,6 +357,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         var patientCode = $"PAT-REC-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
 
         long? createdServiceId = null;
+        long? createdHospitalId = null;
         var slotStartsAt = forCheckIn
             ? nowLocal.AddMinutes(10).AddSeconds(Random.Shared.Next(0, 50))
             : today.ToDateTime(new TimeOnly(15, 0)).AddSeconds(Random.Shared.Next(0, 50));
@@ -367,9 +369,19 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         long serviceId = 1;
         if (otherHospital)
         {
+            var otherHospitalRow = new Hospital
+            {
+                HospitalCode = $"HOSP-REC-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
+                Name = "Cơ sở y tế khác (test)",
+                IsActive = true,
+            };
+            db.Hospitals.Add(otherHospitalRow);
+            await db.SaveChangesAsync();
+            createdHospitalId = otherHospitalRow.Id;
+
             var service = new Service
             {
-                HospitalId = 100,
+                HospitalId = otherHospitalRow.Id,
                 ServiceCode = $"EX-REC-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}",
                 Name = "Dịch vụ cơ sở khác",
                 ServiceType = "EXAMINATION",
@@ -465,6 +477,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             AppointmentCode: appointmentCode,
             PatientCode: patientCode,
             CreatedServiceId: createdServiceId,
+            CreatedHospitalId: createdHospitalId,
             ScanCode: scanCodeValue);
     }
 
@@ -561,6 +574,13 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         {
             await db.Services
                 .Where(s => s.Id == fixture.CreatedServiceId.Value)
+                .ExecuteDeleteAsync();
+        }
+
+        if (fixture.CreatedHospitalId.HasValue)
+        {
+            await db.Hospitals
+                .Where(h => h.Id == fixture.CreatedHospitalId.Value)
                 .ExecuteDeleteAsync();
         }
 
