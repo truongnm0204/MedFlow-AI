@@ -41,7 +41,7 @@ export function Modal({
       aria-modal="true"
     >
       <div
-        className={`relative w-full ${maxWidth} rounded-2xl bg-white shadow-2xl`}
+        className={`relative flex max-h-[calc(100dvh-2rem)] w-full ${maxWidth} flex-col overflow-hidden rounded-2xl bg-white shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         {!hideCloseButton && (
@@ -54,7 +54,8 @@ export function Modal({
             <X className="h-4 w-4" />
           </button>
         )}
-        {children}
+        {/* Vùng cuộn: giữ panel trong viewport, nội dung dài (kể cả nút submit) cuộn tới được. */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </div>,
     document.body,
