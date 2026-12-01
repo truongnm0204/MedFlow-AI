@@ -748,6 +748,10 @@ SCENARIO_SLOTS = [
     (4, 34, 1, "2026-12-03 13:30", "OPEN"),
     (5, 34, 1, "2026-12-03 14:00", "OPEN"),
     (6, 34, 1, "2026-12-03 15:00", "OPEN"),
+    # S36: DOC-003 alternatives AFTER the 14:00 desk action, same service as DOC-005.
+    (3, 2, 1, "2026-12-03 14:30", "OPEN"),
+    (3, 2, 1, "2026-12-03 15:00", "OPEN"),
+    (3, 2, 1, "2026-12-03 15:30", "OPEN"),
 ]
 for doctor, room, service, start, status in SCENARIO_SLOTS:
     sid = add_slot(doctor, room, service, start, status)
@@ -1384,16 +1388,23 @@ visit_return_schedules.append(dict(
     incomplete_at=None, reschedule_count=0, created_at="2026-12-03 10:35:00",
     created_by_user_id=5, updated_at="2026-12-03 10:35:00", updated_by_user_id=5,
     last_status_changed_at="2026-12-03 10:35:00", version=1))
-scan_codes.append(dict(id=SCAN_ID, code="RS2B7K9M4QX", target_type="RETURN_SCHEDULE",
+scan_codes.append(dict(id=SCAN_ID, code="RS-4F6H8K2NPQ", target_type="RETURN_SCHEDULE",
                        target_id=RETURN_ID, hospital_id=1, created_at="2026-12-03 15:21:00",
                        created_by_user_id=5, revoked_at=None, revoked_by_user_id=None))
-APPT_S01 = next(a for a in appointments if a["patient_id"] == 11)
+# Scan targets: BOOKED S01 live appointment (scan-and-check-in), active visit,
+# SCHEDULED return slip, ORDERED diagnostic order.
 SCAN_DOC = {
-    "APPOINTMENT": ("AP4K7N2Q9XZ", APPT_S01["id"]),
-    "VISIT": ("VS8M3R6T5YB", visit_by_patient[11]["id"]),
-    "DIAGNOSTIC_ORDER": ("DO6H2W9P4KC", O13["id"]),
-    "RETURN_SCHEDULE": ("RS2B7K9M4QX", RETURN_ID),
+    "APPOINTMENT": ("AP-2B4C6F8HJK", LIVE_ACTION_APPS["S01"]["id"]),
+    "VISIT": ("VS-3C5F7H9KMN", visit_by_patient[11]["id"]),
+    "DIAGNOSTIC_ORDER": ("DO-5H7K9N3PRS", O13["id"]),
+    "RETURN_SCHEDULE": ("RS-4F6H8K2NPQ", RETURN_ID),
 }
+SCAN_ALPHABET = set("23456789BCFGHJKMNPQRSTVXZ")
+SCAN_PREFIX = {"APPOINTMENT": "AP", "VISIT": "VS", "DIAGNOSTIC_ORDER": "DO", "RETURN_SCHEDULE": "RS"}
+for _target_type, (_code, _target) in SCAN_DOC.items():
+    _head, _random = _code.split("-", 1)
+    if _head != SCAN_PREFIX[_target_type] or len(_random) != 10 or set(_random) - SCAN_ALPHABET:
+        raise RuntimeError(f"invalid scan code {_code} for {_target_type}")
 for i, (target_type, (code, target_id)) in enumerate(SCAN_DOC.items(), start=1):
     if target_type == "RETURN_SCHEDULE":
         continue
@@ -1862,6 +1873,10 @@ BEGIN
     SELECT count(DISTINCT target_type) INTO bad FROM scan_codes
      WHERE target_type IN ('APPOINTMENT','VISIT','RETURN_SCHEDULE','DIAGNOSTIC_ORDER');
     IF bad <> 4 THEN RAISE EXCEPTION 'expected 4 scan-code target types, found %', bad; END IF;
+
+    SELECT count(*) INTO bad FROM scan_codes
+     WHERE code !~ '^(RS|AP|VS|DO)-[23456789BCFGHJKMNPQRSTVXZ]{10}$';
+    IF bad > 0 THEN RAISE EXCEPTION '% scan codes have invalid format', bad; END IF;
 END $$;
 
 COMMIT;
