@@ -26,32 +26,42 @@ interface LoginResponse {
   user: Record<string, unknown>;
 }
 
-const PAGES = [
+// Each catalog page is identified by a stable anchor that actually renders:
+// - slots has no heading; the data table region is labelled "Danh sách khung giờ khám".
+// - rooms/pricing/staff render an <h1> with these exact titles.
+type PageAnchor = { by: 'heading' | 'region'; name: RegExp };
+
+const PAGES: ReadonlyArray<{
+  label: string;
+  path: string;
+  api: string;
+  anchor: PageAnchor;
+}> = [
   {
     label: 'Quản lý khung giờ khám',
     path: '/admin/slots',
     api: '/api/v1/admin/examination-slots',
-    heading: /khung giờ|slot/i,
+    anchor: { by: 'region', name: /Danh sách khung giờ khám/ },
   },
   {
     label: 'Danh mục buồng khám',
     path: '/admin/rooms',
     api: '/api/v1/admin/rooms',
-    heading: /buồng khám/i,
+    anchor: { by: 'heading', name: /Danh mục Buồng khám/ },
   },
   {
     label: 'Bảng giá dịch vụ',
     path: '/admin/pricing',
     api: '/api/v1/admin/service-prices',
-    heading: /biểu phí|bảng giá/i,
+    anchor: { by: 'heading', name: /Bảng giá & Biểu phí Dịch vụ Khám Ngoại trú/ },
   },
   {
     label: 'Tài khoản nhân sự',
     path: '/admin/staff',
     api: '/api/v1/admin/staff',
-    heading: /tài khoản nhân sự/i,
+    anchor: { by: 'heading', name: /Tài khoản nhân sự/ },
   },
-] as const;
+];
 
 async function loginAdmin(api: APIRequestContext): Promise<LoginResponse> {
   const response = await api.post(`${API_URL}/api/v1/auth/login`, {
@@ -110,7 +120,11 @@ test.describe('ADMIN catalog pageSize (hospital_admin)', () => {
       expect(url.searchParams.get('pageSize'), `${target.label} phải gọi pageSize=100`).toBe('100');
       expect(response.status(), `${target.label} không được trả lỗi phân trang`).toBe(200);
 
-      await expect(page.getByRole('heading', { name: target.heading }).first()).toBeVisible();
+      const anchor =
+        target.anchor.by === 'heading'
+          ? page.getByRole('heading', { name: target.anchor.name }).first()
+          : page.getByRole('region', { name: target.anchor.name }).first();
+      await expect(anchor).toBeVisible();
 
       await expect(page.locator('[data-testid="toast-error"]')).toHaveCount(0);
       await expect(page.getByText(/PageSize phải|Kích thước trang phải từ 1 đến 100/)).toHaveCount(

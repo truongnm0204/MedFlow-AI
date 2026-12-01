@@ -193,7 +193,12 @@ previous `E2E DEMO-02` rows, so it is rerunnable on the same demo day without a 
 
 Khác: `tests/DEMO-01.spec.ts` (đặt lịch online), `tests/DEMO-04.spec.ts` (khám → nhiều CLS → quay lại BS), `tests/DEMO-06.spec.ts` (kê đơn → thanh toán → cấp thuốc).
 
-Test đang `test.fail()` vì bug thật (giữ đỏ, xoá khi bug được sửa): DEMO-12 (modal viewport), DEMO-08 (Safe Backfill bỏ qua `canSafeBackfill=false`), DEMO-10 (reception quét AP- check-in 403).
+Ngoài 9 luồng demo, `tests/ADMIN-pagesize.spec.ts` là smoke cho `hospital_admin`: các trang catalog lớn
+(`/admin/slots`, `/admin/rooms`, `/admin/pricing`, `/admin/staff`) phải tải bằng `pageSize=100`
+(qua `fetchAllPages`) và không hiện lỗi phân trang. Đọc-only, chạy được trên `medflow_e2e`.
+
+Toàn bộ suite xanh — không còn `test.fail()` nào; các bug đã tìm ra (modal tràn viewport, Safe Backfill
+bỏ qua `canSafeBackfill=false`, reception quét AP- check-in 403) đều đã sửa và có regression test.
 
 ---
 
