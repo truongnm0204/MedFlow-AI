@@ -1,9 +1,11 @@
 import { Banknote, DoorOpen, FileCheck2, Megaphone, Stethoscope, XCircle } from 'lucide-react';
+import { useState } from 'react';
 
 import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
+import { Pagination } from '@/shared/ui/pagination';
 
 import type {
   CallNextSelectionReason,
@@ -17,9 +19,19 @@ import type {
   ServicePointQueueDto,
 } from '../types/examination-queue.types';
 import { CANCELLABLE_QUEUE_STATUSES } from '../types/queue-status-update.types';
+import {
+  formatQueueDate,
+  isEntryLate,
+  resolveEntryDateLabel,
+  resolveEntryLateMinutes,
+} from '../utils/queue-datetime';
 
 export interface ExaminationQueueServicePointCardProps {
   servicePoint: ServicePointQueueDto;
+  /** Ngày hàng đợi đang xem — fallback khi entry chưa có field ngày (contract A4 chưa final). */
+  queueDate?: string;
+  /** Client-side page size; API A4 chưa có tham số phân trang hàng đợi. */
+  pageSize?: number;
   canManageQueue: boolean;
   onSelectPatient: (patientCode: string) => void;
   onOpenEarlyArrivalBackfill?: (
@@ -134,6 +146,8 @@ export const CALL_NEXT_SELECTION_REASON_META: Record<
 
 export function ExaminationQueueServicePointCard({
   servicePoint,
+  queueDate,
+  pageSize = 10,
   canManageQueue,
   onSelectPatient,
   onOpenEarlyArrivalBackfill,
@@ -148,6 +162,12 @@ export function ExaminationQueueServicePointCard({
   onCheckOut,
   isCallingNext,
 }: ExaminationQueueServicePointCardProps) {
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(servicePoint.entries.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const visibleEntries = servicePoint.entries.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const fallbackDateLabel = formatQueueDate(queueDate);
+
   return (
     <Card>
       <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -212,6 +232,7 @@ export function ExaminationQueueServicePointCard({
                 <th className="py-2.5 font-semibold">Thứ tự</th>
                 <th className="py-2.5 font-semibold">Số phiếu / Mã lượt</th>
                 <th className="py-2.5 font-semibold">Bệnh nhân</th>
+                <th className="py-2.5 font-semibold">Ngày hẹn</th>
                 <th className="py-2.5 font-semibold">Loại & Hiện diện</th>
                 <th className="py-2.5 font-semibold">Thời gian</th>
                 <th className="py-2.5 font-semibold">Ưu tiên</th>
@@ -220,11 +241,13 @@ export function ExaminationQueueServicePointCard({
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {servicePoint.entries.map((entry) => {
+              {visibleEntries.map((entry) => {
                 const statusMeta = EXAMINATION_QUEUE_STATUS_META[entry.status];
                 const priorityMeta = EXAMINATION_QUEUE_PRIORITY_META[entry.priority];
                 const presenceMeta = PRESENCE_STATUS_META[entry.presenceStatus];
                 const arrivalMeta = ARRIVAL_CLASS_META[entry.arrivalClass];
+                const lateMinutes = resolveEntryLateMinutes(entry);
+                const isLateEntry = isEntryLate(entry);
                 const isServingOrCalled =
                   entry.status === 'IN_PROGRESS' || entry.status === 'CALLED';
 
@@ -258,6 +281,9 @@ export function ExaminationQueueServicePointCard({
                         <div className="text-[10px] text-sub font-mono">{entry.patientCode}</div>
                       </button>
                     </td>
+                    <td className="py-3 whitespace-nowrap font-mono text-sub tabular-nums">
+                      {resolveEntryDateLabel(entry, fallbackDateLabel)}
+                    </td>
                     <td className="py-3">
                       <div className="flex flex-wrap items-center gap-1">
                         {entry.queueType === 'RETURN_CONSULTATION' && (
@@ -268,6 +294,14 @@ export function ExaminationQueueServicePointCard({
                         </Badge>
                         <Badge tone={presenceMeta.tone}>{presenceMeta.label}</Badge>
                         <Badge tone={arrivalMeta.tone}>{arrivalMeta.label}</Badge>
+                        {isLateEntry && entry.arrivalClass !== 'LATE' && (
+                          <Badge tone="amber">Đến muộn</Badge>
+                        )}
+                        {isLateEntry && lateMinutes !== null && lateMinutes > 0 && (
+                          <span className="text-[10px] font-semibold text-amber-700">
+                            {lateMinutes} phút
+                          </span>
+                        )}
                         {entry.visitType === 'SCHEDULED' &&
                           (entry.arrivalClass === 'LATE' ||
                             entry.isAppointmentProtected === false) && (
@@ -465,6 +499,17 @@ export function ExaminationQueueServicePointCard({
             </tbody>
           </table>
         </div>
+        {servicePoint.entries.length > pageSize && (
+          <Pagination
+            totalItems={servicePoint.entries.length}
+            currentPage={safePage}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            itemLabel="lượt"
+            pageSizeOptions={[10, 20, 50]}
+            className="rounded-b-xl border-x-0 border-b-0 px-0"
+          />
+        )}
       </CardContent>
     </Card>
   );

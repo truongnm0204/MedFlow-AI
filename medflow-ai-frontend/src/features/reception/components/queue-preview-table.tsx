@@ -1,13 +1,22 @@
 import { Banknote, FileX2, Printer } from 'lucide-react';
 import { useState } from 'react';
 
+import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { Badge } from '@/shared/ui/badge';
 import { Pagination } from '@/shared/ui/pagination';
 
 import type { QueueEntry, QueueStatus } from '../types/reception.types';
+import {
+  formatQueueDate,
+  isAppointmentLate,
+  resolveAppointmentLateMinutes,
+  resolveEntryDateLabel,
+} from '../utils/queue-datetime';
 
 interface QueuePreviewTableProps {
   entries: QueueEntry[];
+  /** Ngày hàng đợi đang xem — fallback khi entry chưa có field ngày. */
+  queueDate?: string;
   pageSize?: number;
   onSelectPatient?: (patientCode: string) => void;
   onTransferRoom?: (entry: QueueEntry) => void;
@@ -36,6 +45,7 @@ const PRIORITY_LABEL: Record<QueueEntry['priority'], string> = {
 
 export function QueuePreviewTable({
   entries,
+  queueDate,
   pageSize = 10,
   onSelectPatient,
   onTransferRoom,
@@ -48,6 +58,8 @@ export function QueuePreviewTable({
   const totalPages = Math.max(1, Math.ceil(entries.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const visibleEntries = entries.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const fallbackDateLabel =
+    formatQueueDate(queueDate) ?? formatQueueDate(getHospitalTodayIso()) ?? '—';
 
   return (
     <div>
@@ -92,12 +104,26 @@ export function QueuePreviewTable({
                   </Badge>
                 </td>
                 <td className="py-2.5 pr-3 font-mono text-slate-600">{entry.room}</td>
-                <td className="py-2.5 pr-3 tabular-nums text-slate-600">{entry.checkedInAt}</td>
+                <td className="py-2.5 pr-3 tabular-nums text-slate-600">
+                  <div>{entry.checkedInAt}</div>
+                  <div className="text-[10px] font-mono text-slate-400">
+                    {resolveEntryDateLabel(entry, fallbackDateLabel)}
+                  </div>
+                </td>
                 <td className="py-2.5 pr-3 text-slate-500">{PRIORITY_LABEL[entry.priority]}</td>
                 <td className="py-2.5 pr-3">
-                  <Badge tone={STATUS_META[entry.status].tone}>
-                    {STATUS_META[entry.status].label}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Badge tone={STATUS_META[entry.status].tone}>
+                      {STATUS_META[entry.status].label}
+                    </Badge>
+                    {isAppointmentLate(entry) && <Badge tone="amber">Đến muộn</Badge>}
+                    {isAppointmentLate(entry) &&
+                      (resolveAppointmentLateMinutes(entry) ?? 0) > 0 && (
+                        <span className="text-[10px] font-semibold text-amber-700">
+                          {resolveAppointmentLateMinutes(entry)} phút
+                        </span>
+                      )}
+                  </div>
                 </td>
                 <td className="py-2.5 text-right">
                   <button

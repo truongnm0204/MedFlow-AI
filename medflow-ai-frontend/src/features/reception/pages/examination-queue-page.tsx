@@ -771,6 +771,7 @@ export function ExaminationQueuePage() {
                         <ExaminationQueueServicePointCard
                           key={servicePoint.servicePointId}
                           servicePoint={servicePoint}
+                          queueDate={appliedFilters.queueDate}
                           canManageQueue={canManageQueue}
                           onSelectPatient={setSelectedPatientCode}
                           onCallNext={canManageQueue ? (sp) => void handleCallNext(sp) : undefined}

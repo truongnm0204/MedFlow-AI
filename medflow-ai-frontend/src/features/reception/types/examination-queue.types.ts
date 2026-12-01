@@ -47,6 +47,14 @@ export interface ExaminationQueueEntryDto {
   presenceStatus: QueuePresenceStatus;
   arrivalClass: QueueArrivalClass;
   scheduledAt: string | null;
+  /** Ngày hẹn của lượt (contract A4 dự kiến; DTO hiện tại chưa trả). */
+  appointmentDate?: string | null;
+  /** Ngày hàng đợi của lượt (contract A4 dự kiến; DTO hiện tại chưa trả). */
+  queueDate?: string | null;
+  /** Cờ đến muộn từ BE (contract A4 dự kiến; DTO hiện tại chưa trả). */
+  isLate?: boolean;
+  /** Số phút đến muộn từ BE (contract A4 dự kiến; DTO hiện tại chưa trả). */
+  lateMinutes?: number | null;
   checkedInAt: string;
   calledAt: string | null;
   startedAt: string | null;
