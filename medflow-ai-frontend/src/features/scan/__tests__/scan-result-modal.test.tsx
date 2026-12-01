@@ -149,6 +149,25 @@ function buildAppointmentDetail(): ReceptionAppointmentDetail {
   };
 }
 
+function buildCheckInResponse() {
+  return {
+    visitId: 9001,
+    visitCode: 'VIS-202612-9001',
+    ticketNo: 'A018',
+    queueNumber: 18,
+    priority: 'NORMAL',
+    patientCode: 'BN-000091',
+    patientName: 'Trần Quốc Bảo',
+    departmentName: 'Khoa Nội',
+    roomName: 'Phòng 205',
+    doctorName: 'BS.CKII Nguyễn Văn Hùng',
+    waitingCountBefore: 3,
+    estimatedWaitMinutes: 15,
+    checkedInAt: '09:10',
+    nextStepInstructions: ['Di chuyển đến trước Phòng 205.'],
+  };
+}
+
 function makeAxiosError(status: number, detail: string): AxiosError {
   const config = { headers: {} } as InternalAxiosRequestConfig;
   const response: AxiosResponse = {
@@ -161,15 +180,19 @@ function makeAxiosError(status: number, detail: string): AxiosError {
   return new AxiosError(detail, `ERR_BAD_REQUEST_${status}`, config, {}, response);
 }
 
-function renderModal(result: ScanResolveResponse | null = buildReturnScheduleResult()) {
+function renderModal(
+  result: ScanResolveResponse | null = buildReturnScheduleResult(),
+  open = true,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const ui = (isOpen: boolean) => (
     <QueryClientProvider client={queryClient}>
-      <ScanResultModal open result={result} onClose={() => {}} />
-    </QueryClientProvider>,
+      <ScanResultModal open={isOpen} result={result} onClose={() => {}} />
+    </QueryClientProvider>
   );
+  return { queryClient, ui, ...render(ui(open)) };
 }
 
 describe('ScanResultModal', () => {
@@ -256,6 +279,8 @@ describe('ScanResultModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
 
     expect(await screen.findByText('Xác Nhận Check-in Lịch Hẹn Khám')).toBeInTheDocument();
+    // Hộp kết quả quét nhường chỗ cho form check-in: heading không còn trong document.
+    expect(screen.queryByText('Kết quả quét mã')).not.toBeInTheDocument();
     // Endpoint RECEPTION (không phải appointments/{id} của patient) — lễ tân không 403.
     expect(getSpy).toHaveBeenCalledWith('/reception/appointments/77');
     // Modal check-in nhận ScheduledCheckInAppointment build từ detail (giới tính/năm sinh).

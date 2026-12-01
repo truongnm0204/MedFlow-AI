@@ -164,7 +164,8 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
 
   return (
     <>
-      <Modal open={open} onClose={onClose} maxWidth="max-w-xl">
+      {/* Form check-in nằm trên: ẩn hộp kết quả trong lúc mở form, mở lại khi đóng form. */}
+      <Modal open={open && !checkInAppointment} onClose={onClose} maxWidth="max-w-xl">
         <div className="max-h-[90vh] overflow-y-auto p-6">
           <div className="border-b border-border pb-4 pr-8">
             <div className="flex flex-wrap items-center gap-2">
@@ -427,7 +428,9 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
         />
       )}
 
-      {checkInAppointment && (
+      {/* Chỉ mở form khi hộp kết quả còn mở: đóng kết quả từ ngoài (ScanPanel đặt result=null)
+          unmount cả nội dung nên form cũng đóng — không còn modal check-in mồ côi. */}
+      {open && checkInAppointment && (
         <CheckInModal
           isOpen
           onClose={() => setCheckInAppointment(null)}
@@ -442,6 +445,8 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
           }
           onSuccess={(checkInResult) => {
             setCheckedIn(true);
+            // Đóng form ngay khi thành công để hộp kết quả hiện thông báo + STT, không bị che.
+            setCheckInAppointment(null);
             setSuccessMessage(
               `Đã check-in bệnh nhân ${checkInAppointment.patientName} (${checkInAppointment.patientCode}) — STT ${checkInResult.ticketNo}.`,
             );
