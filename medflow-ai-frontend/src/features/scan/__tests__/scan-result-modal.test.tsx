@@ -302,6 +302,63 @@ describe('ScanResultModal', () => {
     expect(screen.queryByText('Xác Nhận Check-in Lịch Hẹn Khám')).not.toBeInTheDocument();
   });
 
+  it('APPOINTMENT: submit form check-in gọi đúng endpoint rồi đóng form, hiện STT và ẩn nút check-in', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildAppointmentDetail() });
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: buildCheckInResponse() });
+
+    renderModal(buildAppointmentResult());
+    fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
+
+    fireEvent.change(await screen.findByLabelText(/Lý do đến khám hôm nay/i), {
+      target: { value: 'Tái khám cao huyết áp định kỳ' },
+    });
+    fireEvent.click(screen.getByLabelText(/Đã đối chiếu thông tin CCCD/i));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/reception/appointments/77/check-in',
+        expect.objectContaining({
+          reasonForVisit: 'Tái khám cao huyết áp định kỳ',
+          isIdentityVerified: true,
+        }),
+      );
+    });
+
+    // Form đóng sau khi thành công; hộp kết quả hiện lại với thông báo STT.
+    expect(screen.queryByText('Xác Nhận Check-in Lịch Hẹn Khám')).not.toBeInTheDocument();
+    expect(await screen.findByText(/STT A018/)).toBeInTheDocument();
+    expect(screen.getByText('Kết quả quét mã')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
+  });
+
+  it('APPOINTMENT: hủy form check-in quay lại hộp kết quả quét', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildAppointmentDetail() });
+
+    renderModal(buildAppointmentResult());
+    fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
+
+    expect(await screen.findByText('Xác Nhận Check-in Lịch Hẹn Khám')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Hủy bỏ$/i }));
+
+    expect(await screen.findByText('Kết quả quét mã')).toBeInTheDocument();
+    expect(screen.queryByText('Xác Nhận Check-in Lịch Hẹn Khám')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeInTheDocument();
+  });
+
+  it('edge: hộp kết quả bị đóng từ ngoài khi form đang mở → đóng luôn form', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildAppointmentDetail() });
+
+    const view = renderModal(buildAppointmentResult());
+    fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
+    expect(await screen.findByText('Xác Nhận Check-in Lịch Hẹn Khám')).toBeInTheDocument();
+
+    view.rerender(view.ui(false));
+
+    expect(screen.queryByText('Xác Nhận Check-in Lịch Hẹn Khám')).not.toBeInTheDocument();
+    expect(screen.queryByText('Kết quả quét mã')).not.toBeInTheDocument();
+  });
+
   it('VISIT: hiện lượt khám, hiện diện, bác sĩ và phòng — chỉ xem', () => {
     renderModal(buildVisitResult());
 
