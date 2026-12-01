@@ -3887,4 +3887,47 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
         Assert.Equal("2026-11-05", completed.ClinicalContext.FollowUpDate);
         Assert.Equal("Đau bụng dữ dội, nôn ra máu hoặc đại tiện phân đen.", completed.ClinicalContext.WarningSigns);
     }
+
+    [Fact]
+    public async Task OpenAndGetWorkspace_ScheduledAppointmentWithoutVisit_ThrowsPatientNotCheckedInConflict()
+    {
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 12,
+            AppointmentCode = "APT-202610-0012",
+            PatientId = 1,
+            SlotId = 11,
+            ReasonForVisit = "Lịch hẹn đã giữ số thứ tự nhưng chưa check-in",
+            Status = "CONFIRMED",
+            BookedAt = new DateTime(2026, 10, 20, 8, 0, 0),
+        });
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            Id = 12,
+            AppointmentId = 12,
+            ServicePointId = 1,
+            QueueDate = new DateOnly(2026, 10, 22),
+            QueueNumber = 2,
+            QueueType = "EXAMINATION",
+            Status = "RESERVED",
+            PresenceStatus = "NOT_ARRIVED",
+            ArrivalClass = "ON_TIME",
+            ManualPriority = "NORMAL",
+            StateVersion = 1,
+            ScheduledAt = new DateTime(2026, 10, 22, 9, 0, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var viaQueue = await Assert.ThrowsAsync<ConflictException>(
+            () => _service.OpenWorkspaceAsync(3, "q-12"));
+        Assert.Equal(ConsultationWorkspaceService.PatientNotCheckedInMessage, viaQueue.Message);
+
+        var viaAppointmentCode = await Assert.ThrowsAsync<ConflictException>(
+            () => _service.OpenWorkspaceAsync(3, "APT-202610-0012"));
+        Assert.Equal(ConsultationWorkspaceService.PatientNotCheckedInMessage, viaAppointmentCode.Message);
+
+        var viewViaAppointmentCode = await Assert.ThrowsAsync<ConflictException>(
+            () => _service.GetWorkspaceAsync(3, "APT-202610-0012"));
+        Assert.Equal(ConsultationWorkspaceService.PatientNotCheckedInMessage, viewViaAppointmentCode.Message);
+    }
 }

@@ -33,6 +33,7 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
         "WAITING",
         "CALLED",
         "IN_CONSULTATION",
+        "RESERVED_NOT_ARRIVED",
         "AWAITING_RESULTS",
         "COMPLETED",
     };
@@ -725,6 +726,7 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
         var entries = new List<(AssignedPatientEntryDto Dto, int TierOrder)>();
         var appointmentsById = scopedAppointments.ToDictionary(a => a.Id);
         var coveredAppointmentIds = new HashSet<long>();
+        var todayKey = today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
         var examQueuesByVisitId = scopedQueueEntries
             .Where(q => q.VisitId.HasValue && IsExaminationQueue(q.QueueType))
@@ -749,11 +751,6 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
 
         foreach (var visit in scopedVisits)
         {
-            if (visit.AppointmentId.HasValue)
-            {
-                coveredAppointmentIds.Add(visit.AppointmentId.Value);
-            }
-
             Appointment? linkedAppt = null;
             if (visit.AppointmentId.HasValue)
             {
@@ -779,6 +776,20 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
             }
 
             diagQueuesByVisitId.TryGetValue(visit.Id, out var visitDiagQueues);
+
+            var visitHasTodayQueue = examQueue?.QueueDate == today ||
+                (visitDiagQueues?.Any(q => q.QueueDate == today) ?? false);
+            if (!IsHospitalDate(visit.CheckedInAt, today) &&
+                !IsHospitalDate(visit.CompletedAt, today) &&
+                !visitHasTodayQueue)
+            {
+                continue;
+            }
+
+            if (visit.AppointmentId.HasValue)
+            {
+                coveredAppointmentIds.Add(visit.AppointmentId.Value);
+            }
 
             var patientId = visit.PatientId ?? linkedAppt?.PatientId;
             Patient? patient = null;
@@ -834,6 +845,7 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                     Gender: gender,
                     ChiefComplaint: chiefComplaint,
                     AssignedAt: assignedAt,
+                    Date: todayKey,
                     Priority: priority,
                     QueueType: queueType,
                     Status: status),
@@ -860,6 +872,12 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
             }
 
             examQueuesByApptId.TryGetValue(appt.Id, out var examQueue);
+
+            var appointmentHasTodayQueue = examQueue?.QueueDate == today;
+            if (!appointmentHasTodayQueue && !IsHospitalDate(slot?.StartsAt, today))
+            {
+                continue;
+            }
 
             Patient? patient = null;
             if (appt.PatientId.HasValue)
@@ -912,6 +930,7 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                     Gender: gender,
                     ChiefComplaint: chiefComplaint,
                     AssignedAt: assignedAt,
+                    Date: todayKey,
                     Priority: priority,
                     QueueType: queueType,
                     Status: status),
@@ -928,6 +947,9 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
 
     private static bool IsExaminationQueue(string? queueType)
         => ClinicalQueueRules.IsClinicalExaminationQueueType(queueType);
+
+    private static bool IsHospitalDate(DateTime? timestamp, DateOnly date)
+        => timestamp.HasValue && DateOnly.FromDateTime(timestamp.Value) == date;
 
     private static string ResolveQueueStatus(
         string? visitStatus,
@@ -966,6 +988,12 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
             (examQueue?.CalledAt.HasValue == true && !examQueue.StartedAt.HasValue && !examQueue.CompletedAt.HasValue))
         {
             return "CALLED";
+        }
+
+        if (normalizedQueue == "RESERVED" ||
+            NormalizeStatusToken(examQueue?.PresenceStatus) == "NOT_ARRIVED")
+        {
+            return "RESERVED_NOT_ARRIVED";
         }
 
         if (normalizedVisit is null && normalizedQueue == "COMPLETED")
@@ -1033,9 +1061,10 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
         "IN_CONSULTATION" => 0,
         "CALLED" => 1,
         "WAITING" => 2,
-        "AWAITING_RESULTS" => 3,
-        "COMPLETED" => 4,
-        _ => 5,
+        "RESERVED_NOT_ARRIVED" => 3,
+        "AWAITING_RESULTS" => 4,
+        "COMPLETED" => 5,
+        _ => 6,
     };
 
     private static List<PendingDiagnosticItemDto> BuildPendingDiagnostics(
