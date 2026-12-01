@@ -543,7 +543,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
       await resultForm.getByRole('radio', { name: /Chờ duyệt kết quả/ }).check();
       await resultForm.getByRole('button', { name: /Lưu kết quả/ }).click();
       await expect(page.getByTestId('result-entry-success')).toContainText(orderCode);
-      await expect(page.getByTestId('result-entry-success')).toContainText('PENDING_VERIFY');
+      await expect(page.getByTestId('result-entry-success')).toContainText('Chờ duyệt kết quả');
       await expect(page.getByTestId(`result-entry-order-row-${orderCode}`)).toContainText(
         'Chờ duyệt kết quả',
       );
@@ -562,7 +562,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
       await expect(resultForm).toBeVisible();
       await resultForm.getByRole('button', { name: 'Duyệt & trả kết quả' }).click();
       await expect(page.getByTestId('result-entry-success')).toContainText(orderCode);
-      await expect(page.getByTestId('result-entry-success')).toContainText('VERIFIED');
+      await expect(page.getByTestId('result-entry-success')).toContainText('Đã thẩm định');
     }
 
     const verified = await state.pool.query<{

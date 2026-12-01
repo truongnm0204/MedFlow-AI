@@ -368,14 +368,14 @@ test.describe('DEMO-05 — cross-day CLS', () => {
     );
     await page.getByRole('button', { name: /Lưu kết quả/ }).click();
     expect((await enterResultResponse).status()).toBe(200);
-    await expect(page.getByTestId('result-entry-success')).toContainText('PENDING_VERIFY');
+    await expect(page.getByTestId('result-entry-success')).toContainText('Chờ duyệt kết quả');
 
     // Staff 2 independently verifies the carry-over result on day 2.
     await applySession(page, DIAGNOSTIC_TWO_EMAIL);
     await page.goto(`/diagnostic/results/${encodeURIComponent(orderCode)}`);
     await expect(page.getByTestId('result-entry-form')).toBeVisible({ timeout: 30_000 });
     const resultPanel = page.getByTestId('diagnostic-result-entry-detail-panel');
-    await expect(resultPanel).toContainText('PENDING_VERIFY');
+    await expect(resultPanel).toContainText('Chờ duyệt kết quả');
     const verifyResponse = page.waitForResponse(
       (res) =>
         res.url().endsWith(`/api/v1/diagnostic/orders/${orderCode}/result`) &&
@@ -383,7 +383,7 @@ test.describe('DEMO-05 — cross-day CLS', () => {
     );
     await page.getByRole('button', { name: /Duyệt & trả kết quả/ }).click();
     expect((await verifyResponse).status()).toBe(200);
-    await expect(page.getByTestId('result-entry-success')).toContainText('VERIFIED');
+    await expect(page.getByTestId('result-entry-success')).toContainText('Đã thẩm định');
     await expect(page.getByTestId('result-finalized-lock-banner')).toBeVisible();
 
     // Result publish timestamp is on day 2 (the order itself was placed on day 1).

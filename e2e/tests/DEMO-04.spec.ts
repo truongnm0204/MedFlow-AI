@@ -345,7 +345,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
       await resultForm.getByRole('radio', { name: /Chờ duyệt kết quả/ }).check();
       await resultForm.getByRole('button', { name: /Lưu kết quả/ }).click();
       await expect(page.getByTestId('result-entry-success')).toContainText(orderCode);
-      await expect(page.getByTestId('result-entry-success')).toContainText('PENDING_VERIFY');
+      await expect(page.getByTestId('result-entry-success')).toContainText('Chờ duyệt kết quả');
       // #919: PENDING_VERIFY is labelled "Chờ duyệt kết quả" in the diagnostic worklist.
       await expect(page.getByTestId(`result-entry-order-row-${orderCode}`)).toContainText(
         'Chờ duyệt kết quả',
@@ -417,7 +417,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
       await expect(resultForm).toBeVisible();
       await resultForm.getByRole('button', { name: 'Duyệt & trả kết quả' }).click();
       await expect(page.getByTestId('result-entry-success')).toContainText(orderCode);
-      await expect(page.getByTestId('result-entry-success')).toContainText('VERIFIED');
+      await expect(page.getByTestId('result-entry-success')).toContainText('Đã thẩm định');
     }
 
     // Backend truth: results are now final/verified.
