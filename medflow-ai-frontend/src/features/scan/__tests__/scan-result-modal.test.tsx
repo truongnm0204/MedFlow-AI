@@ -278,7 +278,20 @@ describe('ScanResultModal', () => {
       },
     });
     const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
-      data: { appointmentId: 91, appointmentCode: 'APT-2026-0091' },
+      data: {
+        appointmentId: 77,
+        appointmentCode: 'APT-2026-0077',
+        newAppointmentId: 91,
+        newAppointmentCode: 'APT-2026-0091',
+        targetSlotId: 5,
+        doctorId: 9,
+        doctorName: 'BS. Lê Văn Mới',
+        roomCode: 'P208',
+        roomName: 'Phòng 208',
+        startsAt: '2026-12-02T10:00:00',
+        timeRange: '10:00 - 10:30',
+        status: 'BOOKED',
+      },
     });
 
     renderModal(buildAppointmentResult());

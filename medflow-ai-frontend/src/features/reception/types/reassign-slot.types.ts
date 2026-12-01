@@ -1,15 +1,17 @@
 /**
  * Contract FE cho luồng lễ tân đổi bác sĩ/ca và huỷ lịch tại quầy.
  *
- * Shape bám contract PROVISIONAL từ Back-end Dev (branch `feat/reception-reassign-cancel`):
+ * Shape khớp contract FINAL từ Back-end Dev (branch `feat/reception-reassign-cancel`):
  * - GET  /reception/appointments/{idOrCode}/alternative-slots
  *   { slots: [{ slotId, doctorId, doctorName, roomCode, roomName, startsAt, timeRange, shift,
  *              remainingSlots }] }
  * - POST /reception/appointments/{idOrCode}/reassign-slot  { targetSlotId, reason }
  * - POST /reception/appointments/{idOrCode}/cancel         { reason }
  *
- * Khi BE chốt DTO/errorCode cuối cùng, chỉ chỉnh normalizer trong `api/reassign-slot.api.ts`.
+ * Chỉ chỉnh normalizer trong `api/reassign-slot.api.ts` nếu BE đổi shape.
  */
+
+export type SlotShift = 'MORNING' | 'AFTERNOON';
 
 /** Một khung giờ thay thế (cùng dịch vụ, cùng ngày, bác sĩ khác bác sĩ hiện tại). */
 export interface AlternativeSlot {
@@ -24,10 +26,10 @@ export interface AlternativeSlot {
   startTimeLabel: string;
   /** "10:00 - 10:30" (field `timeRange` của BE, fallback từ `startsAt`). */
   timeRange: string;
-  /** Ca trực BE trả kèm, ví dụ "MORNING"/"AFTERNOON". */
-  shift: string | null;
-  /** BE dùng `remainingSlots`; vẫn chấp nhận `remainingCapacity` cũ để defensive. */
-  remainingSlots: number;
+  /** BE trả enum MORNING/AFTERNOON; giữ string để không vỡ nếu BE thêm ca mới. */
+  shift: SlotShift | string | null;
+  /** BE dùng `remainingSlots` (nullable); vẫn chấp nhận `remainingCapacity` cũ. */
+  remainingSlots: number | null;
 }
 
 /** Ngữ cảnh lịch hẹn đang thao tác (đổi ca hoặc huỷ). */
@@ -45,12 +47,27 @@ export interface AppointmentActionContext {
   serviceName: string | null;
 }
 
+/**
+ * Response 200 reassign-slot (FINAL):
+ * `{ appointmentId, appointmentCode, newAppointmentId, newAppointmentCode, targetSlotId,
+ *    doctorId, doctorName, roomCode, roomName, startsAt, timeRange, status }`.
+ * Booking mới có `newAppointmentId/newAppointmentCode`; nếu BE chỉ trả một cặp thì dùng cặp đó.
+ */
 export interface ReassignSlotResult {
   appointmentId?: number | string;
   appointmentCode?: string;
+  newAppointmentId?: number | string;
+  newAppointmentCode?: string;
+  /** Slot mới (FINAL); `newSlotId` chỉ giữ fallback nếu BE cũ trả. */
+  targetSlotId?: number | string;
   newSlotId?: number | string;
+  doctorId?: number | string;
   doctorName?: string;
+  roomCode?: string;
+  roomName?: string;
+  startsAt?: string;
   timeRange?: string;
+  status?: string;
   message?: string;
   /** Slot vừa chọn (FE giữ lại để cập nhật UI ngay, không cần chờ refetch). */
   slot: AlternativeSlot;
@@ -68,6 +85,9 @@ export const CANCEL_REASON_PRESETS = [
 ] as const;
 
 export const CUSTOM_REASON_PRESET = 'Khác';
+
+/** BE yêu cầu lý do huỷ 1–500 ký tự. */
+export const CANCEL_REASON_MAX_LENGTH = 500;
 
 export interface AppointmentReasonValue {
   preset: string;

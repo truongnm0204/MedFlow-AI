@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient } from '@/shared/lib/axios';
@@ -18,6 +19,18 @@ const appointment: AppointmentActionContext = {
   serviceId: 3,
   serviceName: 'Khám Nội tổng quát',
 };
+
+function makeAxiosError(status: number, detail: string): AxiosError {
+  const config = { headers: {} } as InternalAxiosRequestConfig;
+  const response: AxiosResponse = {
+    data: { detail },
+    status,
+    statusText: String(status),
+    headers: {},
+    config,
+  };
+  return new AxiosError(detail, `ERR_BAD_REQUEST_${status}`, config, {}, response);
+}
 
 function renderModal(onCancelled = vi.fn()) {
   const queryClient = new QueryClient({
@@ -69,6 +82,31 @@ describe('CancelConfirmModal', () => {
       target: { value: 'Bệnh nhân xin về' },
     });
     expect(continueButton).toBeEnabled();
+  });
+
+  it('lý do quá 500 ký tự → báo lỗi và chặn tiếp tục', () => {
+    renderModal();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Khác' }));
+    const input = screen.getByLabelText(/Lý do cụ thể/i);
+    expect(input).toHaveAttribute('maxlength', '500');
+    fireEvent.change(input, { target: { value: 'x'.repeat(501) } });
+
+    expect(screen.getByText(/Lý do huỷ tối đa 500 ký tự/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeDisabled();
+  });
+
+  it('BE 400 lý do không hợp lệ → hiện message BE', async () => {
+    vi.spyOn(apiClient, 'post').mockRejectedValue(
+      makeAxiosError(400, 'Lý do huỷ tối đa 500 ký tự.'),
+    );
+    renderModal();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bệnh nhân không thể đến khám' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận huỷ lịch hẹn/i }));
+
+    expect(await screen.findByText('Lý do huỷ tối đa 500 ký tự.')).toBeInTheDocument();
   });
 
   it('xác nhận bước 2 gọi đúng endpoint cancel với lý do', async () => {

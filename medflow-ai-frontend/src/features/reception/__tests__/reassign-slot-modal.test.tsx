@@ -85,7 +85,20 @@ describe('ReassignSlotModal', () => {
   it('tải slot, bắt buộc lý do rồi submit đúng endpoint + payload', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: slotsPayload });
     const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
-      data: { appointmentId: 88, appointmentCode: 'APT-2026-0088' },
+      data: {
+        appointmentId: 77,
+        appointmentCode: 'APT-2026-0077',
+        newAppointmentId: 88,
+        newAppointmentCode: 'APT-2026-0088',
+        targetSlotId: 12,
+        doctorId: 5,
+        doctorName: 'BS. CKII Nguyễn Văn A',
+        roomCode: 'P201',
+        roomName: 'Phòng 201',
+        startsAt: '2026-12-02T10:00:00',
+        timeRange: '10:00 - 10:30',
+        status: 'BOOKED',
+      },
     });
 
     const { onReassigned } = renderModal();
@@ -114,8 +127,12 @@ describe('ReassignSlotModal', () => {
     });
     expect(onReassigned).toHaveBeenCalledTimes(1);
     expect(onReassigned.mock.calls[0][0]).toMatchObject({
-      appointmentId: 88,
-      appointmentCode: 'APT-2026-0088',
+      appointmentId: 77,
+      newAppointmentId: 88,
+      newAppointmentCode: 'APT-2026-0088',
+      targetSlotId: 12,
+      roomName: 'Phòng 201',
+      timeRange: '10:00 - 10:30',
       slot: { slotId: 12, doctorName: 'BS. CKII Nguyễn Văn A' },
     });
   });

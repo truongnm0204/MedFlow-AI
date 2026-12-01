@@ -12,8 +12,12 @@ import type {
   AppointmentReasonValue,
   CancelAppointmentResult,
 } from '../types/reassign-slot.types';
-import { CANCEL_REASON_PRESETS } from '../types/reassign-slot.types';
-import { resolveAppointmentReason } from '../utils/appointment-change';
+import {
+  CANCEL_REASON_MAX_LENGTH,
+  CANCEL_REASON_PRESETS,
+  CUSTOM_REASON_PRESET,
+} from '../types/reassign-slot.types';
+import { resolveCancelReason } from '../utils/appointment-change';
 import { AppointmentReasonField } from './appointment-reason-field';
 
 const EMPTY_REASON: AppointmentReasonValue = { preset: '', customText: '' };
@@ -39,7 +43,7 @@ export function CancelConfirmModal({
   const [reason, setReason] = useState<AppointmentReasonValue>(EMPTY_REASON);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const resolvedReason = resolveAppointmentReason(reason);
+  const { reason: resolvedReason, error: reasonError } = resolveCancelReason(reason);
 
   const handleSubmit = () => {
     if (!appointment || !resolvedReason) return;
@@ -101,6 +105,8 @@ export function CancelConfirmModal({
             value={reason}
             onChange={setReason}
             disabled={mutation.isPending}
+            maxLength={CANCEL_REASON_MAX_LENGTH}
+            error={reason.preset === CUSTOM_REASON_PRESET ? reasonError : null}
           />
         ) : null}
 

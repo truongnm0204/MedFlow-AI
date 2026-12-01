@@ -109,7 +109,7 @@ export function ReassignSlotModal({
   };
 
   const renderSlot = (slot: AlternativeSlot) => {
-    const soldOut = slot.remainingSlots <= 0;
+    const soldOut = slot.remainingSlots !== null && slot.remainingSlots <= 0;
     return (
       <label
         key={String(slot.slotId)}
@@ -142,7 +142,11 @@ export function ReassignSlotModal({
             <span
               className={soldOut ? 'font-semibold text-danger' : 'font-semibold text-emerald-700'}
             >
-              {soldOut ? 'Hết chỗ' : `Còn ${slot.remainingSlots} chỗ`}
+              {soldOut
+                ? 'Hết chỗ'
+                : slot.remainingSlots === null
+                  ? 'Còn chỗ'
+                  : `Còn ${slot.remainingSlots} chỗ`}
             </span>
           </span>
         </span>

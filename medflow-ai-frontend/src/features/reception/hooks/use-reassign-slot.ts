@@ -48,9 +48,13 @@ export function useReassignSlotMutation() {
         ...result,
         slot: {
           ...input.slot,
+          slotId: result.targetSlotId ?? result.newSlotId ?? input.slot.slotId,
+          doctorId: result.doctorId ?? input.slot.doctorId,
           doctorName: result.doctorName ?? input.slot.doctorName,
+          roomCode: result.roomCode ?? input.slot.roomCode,
+          roomName: result.roomName ?? input.slot.roomName,
+          startsAt: result.startsAt ?? input.slot.startsAt,
           timeRange: result.timeRange ?? input.slot.timeRange,
-          slotId: result.newSlotId ?? input.slot.slotId,
         },
       };
     },

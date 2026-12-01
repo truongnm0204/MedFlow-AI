@@ -93,7 +93,20 @@ describe('CheckInModal — xử lý 409 cần đổi ca/huỷ', () => {
     const detail = 'Bác sĩ phụ trách lịch hẹn hiện đang tạm ngưng hoạt động.';
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: slotsPayload });
     vi.spyOn(apiClient, 'post').mockResolvedValue({
-      data: { appointmentId: 88, appointmentCode: 'APT-2026-0088' },
+      data: {
+        appointmentId: 77,
+        appointmentCode: 'APT-2026-0077',
+        newAppointmentId: 88,
+        newAppointmentCode: 'APT-2026-0088',
+        targetSlotId: 12,
+        doctorId: 5,
+        doctorName: 'BS. CKII Nguyễn Văn A',
+        roomCode: 'P201',
+        roomName: 'Phòng 299',
+        startsAt: '2026-12-02T10:15:00',
+        timeRange: '10:15 - 10:45',
+        status: 'BOOKED',
+      },
     });
 
     const { onReassigned } = renderModal(async () => {
@@ -119,10 +132,11 @@ describe('CheckInModal — xử lý 409 cần đổi ca/huỷ', () => {
       });
     });
 
-    // Form check-in vẫn mở và đã cập nhật bác sĩ/giờ/mã lịch hẹn mới.
+    // Form check-in vẫn mở và đã cập nhật theo booking MỚI (newAppointmentId/Code + room/time response).
     expect(await screen.findByText('BS. CKII Nguyễn Văn A')).toBeInTheDocument();
-    expect(screen.getByText('10:00 - 10:30')).toBeInTheDocument();
+    expect(screen.getByText('10:15 - 10:45')).toBeInTheDocument();
     expect(screen.getByText('APT-2026-0088')).toBeInTheDocument();
+    expect(screen.getByText('Phòng 299')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }),
     ).toBeInTheDocument();
@@ -132,6 +146,39 @@ describe('CheckInModal — xử lý 409 cần đổi ca/huỷ', () => {
     expect(onReassigned).toHaveBeenCalledWith(
       expect.objectContaining({ appointmentId: 88, appointmentCode: 'APT-2026-0088' }),
     );
+  });
+
+  it('409 errorCode APPOINTMENT_REQUIRES_RESCHEDULE → hiện nút đổi/huỷ', async () => {
+    const config = { headers: {} } as InternalAxiosRequestConfig;
+    const response: AxiosResponse = {
+      data: {
+        code: 'APPOINTMENT_REQUIRES_RESCHEDULE',
+        detail: 'Lịch hẹn cần được dời sang bác sĩ/ca khác.',
+      },
+      status: 409,
+      statusText: '409',
+      headers: {},
+      config,
+    };
+    const error = new AxiosError(
+      'APPOINTMENT_REQUIRES_RESCHEDULE',
+      'ERR_BAD_REQUEST_409',
+      config,
+      {},
+      response,
+    );
+
+    renderModal(async () => {
+      throw error;
+    });
+
+    await submitValidCheckIn();
+
+    expect(
+      await screen.findByText('Lịch hẹn cần được dời sang bác sĩ/ca khác.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đổi bác sĩ \/ ca khác/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Huỷ lịch hẹn/i })).toBeInTheDocument();
   });
 
   it('rescheduleRequired từ detail → hiện cảnh báo + nút đổi/huỷ ngay khi mở', () => {

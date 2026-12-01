@@ -2,13 +2,14 @@ import { AxiosError } from 'axios';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 
+import { formatAlternativeSlotTime } from '../api/reassign-slot.api';
 import type { ScheduledCheckInAppointment } from '../types/checkin.types';
 import type {
   AppointmentActionContext,
   AppointmentReasonValue,
   ReassignSlotResult,
 } from '../types/reassign-slot.types';
-import { CUSTOM_REASON_PRESET } from '../types/reassign-slot.types';
+import { CANCEL_REASON_MAX_LENGTH, CUSTOM_REASON_PRESET } from '../types/reassign-slot.types';
 
 /**
  * 409 khi check-in chỉ được coi là "cần đổi ca / huỷ" với các lý do vận hành
@@ -25,7 +26,7 @@ const REASSIGNABLE_CONFLICT_PATTERNS = [
 ];
 
 const REASSIGNABLE_CONFLICT_CODES =
-  /DOCTOR_INACTIVE|SLOT_UNAVAILABLE|SHIFT_CLOSED|RESCHEDULE_REQUIRED/i;
+  /DOCTOR_INACTIVE|SLOT_UNAVAILABLE|SHIFT_CLOSED|RESCHEDULE_REQUIRED|APPOINTMENT_REQUIRES_RESCHEDULE/i;
 
 interface ProblemDetailsLike {
   code?: unknown;
@@ -45,7 +46,23 @@ export function isReassignableCheckInConflict(error: unknown): boolean {
   if (codeCandidate && REASSIGNABLE_CONFLICT_CODES.test(codeCandidate)) return true;
 
   const message = getErrorMessage(error, '');
-  return REASSIGNABLE_CONFLICT_PATTERNS.some((pattern) => pattern.test(message));
+  return (
+    REASSIGNABLE_CONFLICT_CODES.test(message) ||
+    REASSIGNABLE_CONFLICT_PATTERNS.some((pattern) => pattern.test(message))
+  );
+}
+
+export function resolveCancelReason(value: AppointmentReasonValue): {
+  reason: string | null;
+  error: string | null;
+} {
+  if (!value.preset) return { reason: null, error: null };
+  const reason = value.preset === CUSTOM_REASON_PRESET ? value.customText.trim() : value.preset;
+  if (!reason) return { reason: null, error: 'Vui lòng nhập lý do huỷ.' };
+  if (reason.length > CANCEL_REASON_MAX_LENGTH) {
+    return { reason: null, error: `Lý do huỷ tối đa ${CANCEL_REASON_MAX_LENGTH} ký tự.` };
+  }
+  return { reason, error: null };
 }
 
 export function resolveAppointmentReason(value: AppointmentReasonValue): string | null {
@@ -78,22 +95,32 @@ export function applyReassignResultToCheckIn(
   appointment: ScheduledCheckInAppointment,
   result: ReassignSlotResult,
 ): ScheduledCheckInAppointment {
+  // FINAL response: booking mới nằm ở newAppointmentId/newAppointmentCode; fallback cặp cũ.
+  const nextIdRaw = result.newAppointmentId ?? result.appointmentId;
   const parsedId =
-    typeof result.appointmentId === 'number'
-      ? result.appointmentId
-      : typeof result.appointmentId === 'string' && result.appointmentId.trim()
-        ? Number(result.appointmentId)
+    typeof nextIdRaw === 'number'
+      ? nextIdRaw
+      : typeof nextIdRaw === 'string' && nextIdRaw.trim()
+        ? Number(nextIdRaw)
         : Number.NaN;
+
+  const responseStartTime = formatAlternativeSlotTime(result.startsAt);
 
   return {
     ...appointment,
     id: Number.isFinite(parsedId) ? String(parsedId) : appointment.id,
     appointmentId: Number.isFinite(parsedId) ? parsedId : appointment.appointmentId,
-    appointmentCode: result.appointmentCode ?? appointment.appointmentCode,
+    appointmentCode:
+      result.newAppointmentCode ?? result.appointmentCode ?? appointment.appointmentCode,
     doctorName: result.doctorName ?? result.slot.doctorName,
     department: appointment.department,
-    roomName: result.slot.roomName ?? result.slot.roomCode ?? appointment.roomName,
-    time: result.timeRange ?? result.slot.timeRange,
+    roomName:
+      result.roomName ??
+      result.slot.roomName ??
+      result.roomCode ??
+      result.slot.roomCode ??
+      appointment.roomName,
+    time: result.timeRange ?? responseStartTime ?? result.slot.timeRange,
     status: 'BOOKED',
     rescheduleRequired: false,
   };

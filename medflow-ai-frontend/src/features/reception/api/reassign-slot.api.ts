@@ -37,13 +37,17 @@ function pickString(record: AlternativeSlotDto, key: keyof AlternativeSlotDto): 
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 
-function pickCapacity(raw: unknown): number {
+function pickId(raw: unknown): number | string | undefined {
+  return typeof raw === 'number' || typeof raw === 'string' ? raw : undefined;
+}
+
+function pickCapacity(raw: unknown): number | null {
   if (typeof raw === 'number' && Number.isFinite(raw)) return Math.max(0, raw);
   if (typeof raw === 'string' && raw.trim()) {
     const parsed = Number(raw);
     if (Number.isFinite(parsed)) return Math.max(0, parsed);
   }
-  return 0;
+  return null;
 }
 
 interface AlternativeSlotDto {
@@ -75,8 +79,7 @@ function normalizeAlternativeSlot(raw: unknown): AlternativeSlot | null {
 
   return {
     slotId: dto.slotId,
-    doctorId:
-      typeof dto.doctorId === 'number' || typeof dto.doctorId === 'string' ? dto.doctorId : null,
+    doctorId: pickId(dto.doctorId) ?? null,
     doctorName,
     roomCode: pickString(dto, 'roomCode'),
     roomName: pickString(dto, 'roomName'),
@@ -114,9 +117,17 @@ export async function fetchAlternativeSlots(idOrCode: string | number): Promise<
 interface ReassignSlotResponseDto {
   appointmentId?: unknown;
   appointmentCode?: unknown;
+  newAppointmentId?: unknown;
+  newAppointmentCode?: unknown;
+  targetSlotId?: unknown;
   newSlotId?: unknown;
+  doctorId?: unknown;
   doctorName?: unknown;
+  roomCode?: unknown;
+  roomName?: unknown;
+  startsAt?: unknown;
   timeRange?: unknown;
+  status?: unknown;
   message?: unknown;
 }
 
@@ -140,25 +151,42 @@ export async function reassignAppointmentSlot(
   const payload =
     typeof data === 'object' && data !== null ? (data as ReassignSlotResponseDto) : {};
   return {
-    appointmentId:
-      typeof payload.appointmentId === 'number' || typeof payload.appointmentId === 'string'
-        ? payload.appointmentId
-        : undefined,
+    appointmentId: pickId(payload.appointmentId),
     appointmentCode:
       typeof payload.appointmentCode === 'string' && payload.appointmentCode.trim()
         ? payload.appointmentCode.trim()
         : undefined,
-    newSlotId:
-      typeof payload.newSlotId === 'number' || typeof payload.newSlotId === 'string'
-        ? payload.newSlotId
+    newAppointmentId: pickId(payload.newAppointmentId),
+    newAppointmentCode:
+      typeof payload.newAppointmentCode === 'string' && payload.newAppointmentCode.trim()
+        ? payload.newAppointmentCode.trim()
         : undefined,
+    targetSlotId: pickId(payload.targetSlotId),
+    newSlotId: pickId(payload.newSlotId),
+    doctorId: pickId(payload.doctorId),
     doctorName:
       typeof payload.doctorName === 'string' && payload.doctorName.trim()
         ? payload.doctorName.trim()
         : undefined,
+    roomCode:
+      typeof payload.roomCode === 'string' && payload.roomCode.trim()
+        ? payload.roomCode.trim()
+        : undefined,
+    roomName:
+      typeof payload.roomName === 'string' && payload.roomName.trim()
+        ? payload.roomName.trim()
+        : undefined,
+    startsAt:
+      typeof payload.startsAt === 'string' && payload.startsAt.trim()
+        ? payload.startsAt.trim()
+        : undefined,
     timeRange:
       typeof payload.timeRange === 'string' && payload.timeRange.trim()
         ? payload.timeRange.trim()
+        : undefined,
+    status:
+      typeof payload.status === 'string' && payload.status.trim()
+        ? payload.status.trim()
         : undefined,
     message: typeof payload.message === 'string' ? payload.message : undefined,
   };
@@ -216,7 +244,10 @@ export function resolveCancelRequestError(error: unknown): string {
       return fromServer;
     }
     if (status === 409) {
-      return 'Lịch hẹn đã check-in hoặc đã ở trạng thái không thể huỷ.';
+      return 'Lịch hẹn không ở trạng thái có thể huỷ (đã check-in, đã có lượt khám hoặc đang chờ).';
+    }
+    if (status === 400) {
+      return 'Lý do huỷ không hợp lệ. Vui lòng nhập từ 1 đến 500 ký tự.';
     }
     if (status === 404) {
       return 'Không tìm thấy lịch hẹn tại cơ sở này.';

@@ -9,6 +9,8 @@ interface AppointmentReasonFieldProps {
   value: AppointmentReasonValue;
   onChange: (value: AppointmentReasonValue) => void;
   disabled?: boolean;
+  maxLength?: number;
+  error?: string | null;
 }
 
 /** Chọn nhanh lý do + ô nhập khi chọn "Khác"; lý do "Khác" bắt buộc có nội dung. */
@@ -19,6 +21,8 @@ export function AppointmentReasonField({
   value,
   onChange,
   disabled = false,
+  maxLength = 500,
+  error,
 }: AppointmentReasonFieldProps) {
   const options = [...presets, CUSTOM_REASON_PRESET];
   const labelId = `${idPrefix}-reason-label`;
@@ -57,8 +61,9 @@ export function AppointmentReasonField({
           id={`${idPrefix}-custom-reason`}
           label="Lý do cụ thể"
           value={value.customText}
-          maxLength={200}
+          maxLength={maxLength}
           disabled={disabled}
+          error={error ?? undefined}
           placeholder="Ví dụ: bác sĩ phải mổ cấp cứu, ca chiều đóng sớm…"
           onChange={(event) => onChange({ ...value, customText: event.target.value })}
         />
