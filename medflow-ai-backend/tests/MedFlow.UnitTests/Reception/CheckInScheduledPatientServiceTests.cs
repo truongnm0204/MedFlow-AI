@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Reception;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -622,6 +623,25 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
         Assert.Equal(76, doc.RootElement.GetProperty("vitals").GetProperty("heartRate").GetInt32());
         Assert.True(doc.RootElement.GetProperty("isIdentityVerified").GetBoolean());
         Assert.True(doc.RootElement.GetProperty("isInsuranceVerified").GetBoolean());
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_NoShowAppointment_ThrowsConflictWithMachineReadableErrorCode()
+    {
+        var noShowAppt = await _db.Appointments.SingleAsync(a => a.Id == 102);
+        noShowAppt.Status = "NO_SHOW";
+        await _db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.CheckInScheduledPatientAsync(
+                actorUserId: 5,
+                appointmentIdOrCode: "APT-202610-0102",
+                request: new CheckInScheduledPatientRequest(IsIdentityVerified: true)));
+
+        Assert.Equal(AppointmentBookingRules.AppointmentNoShowCheckInBlockedMessage, ex.Message);
+        Assert.StartsWith("[APPOINTMENT_NO_SHOW]", ex.Message);
+        Assert.Contains("vãng lai", ex.Message);
+        Assert.False(await _db.Visits.AnyAsync(v => v.AppointmentId == 102));
     }
 
     [Fact]

@@ -39,6 +39,9 @@ public static class AppointmentNotificationComposer
     public static string BuildReminderIdempotencyKey(long appointmentId, long slotId, DateTime startsAt)
         => $"appt-reminder:{appointmentId.ToString(CultureInfo.InvariantCulture)}:{slotId.ToString(CultureInfo.InvariantCulture)}:{startsAt.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture)}";
 
+    public static string BuildLateIdempotencyKey(long appointmentId, long slotId)
+        => $"appt-late:{appointmentId.ToString(CultureInfo.InvariantCulture)}:{slotId.ToString(CultureInfo.InvariantCulture)}";
+
     public static string BuildNoShowIdempotencyKey(long appointmentId, long slotId)
         => $"appt-noshow:{appointmentId.ToString(CultureInfo.InvariantCulture)}:{slotId.ToString(CultureInfo.InvariantCulture)}";
 
@@ -245,6 +248,34 @@ public static class AppointmentNotificationComposer
             appointmentId: appointmentId,
             notificationType: Notification.TypeAppointmentReminder,
             idempotencyKey: BuildReminderIdempotencyKey(appointmentId, slotId, startsAt),
+            subject: subject,
+            body: body,
+            authorizedEmail: authorizedEmail,
+            nowLocal: nowLocal);
+    }
+
+    public static Notification CreateLateNotification(
+        long patientId,
+        long appointmentId,
+        long slotId,
+        string appointmentCode,
+        string serviceName,
+        DateTime startsAt,
+        DateTime endsAt,
+        string? authorizedEmail,
+        DateTime nowLocal)
+    {
+        var dateLabel = startsAt.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        var timeLabel = startsAt.ToString("HH:mm", CultureInfo.InvariantCulture);
+        var deadlineLabel = endsAt.ToString("HH:mm", CultureInfo.InvariantCulture);
+        var subject = $"Lịch hẹn lúc {timeLabel} đã quá giờ hẹn #{appointmentCode}";
+        var body = $"Bạn có lịch hẹn {serviceName} lúc {timeLabel} ngày {dateLabel} (Mã lịch: {appointmentCode}). Vui lòng check-in tại quầy trước {deadlineLabel} nếu không lịch sẽ bị ghi nhận vắng mặt.";
+
+        return BuildEntity(
+            patientId: patientId,
+            appointmentId: appointmentId,
+            notificationType: Notification.TypeAppointmentLate,
+            idempotencyKey: BuildLateIdempotencyKey(appointmentId, slotId),
             subject: subject,
             body: body,
             authorizedEmail: authorizedEmail,
