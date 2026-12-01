@@ -18,8 +18,8 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
     private const string AuditEntityType = "PRESCRIPTION";
     private const string AuditSearchAction = "PRESCRIPTION_SEARCH";
     private const string AuditViewAction = "PRESCRIPTION_VIEW";
-    private const string AuditSearchReason = "Tra cứu danh sách đơn thuốc nhà thuốc (UC44)";
-    private const string AuditViewReason = "Xem chi tiết đơn thuốc nhà thuốc (UC44)";
+    private const string AuditSearchReason = "Tra cứu danh sách đơn thuốc nhà thuốc";
+    private const string AuditViewReason = "Xem chi tiết đơn thuốc nhà thuốc";
 
     private const string MedicineDispensePermissionCode = PermissionCodes.MedicineDispense;
 

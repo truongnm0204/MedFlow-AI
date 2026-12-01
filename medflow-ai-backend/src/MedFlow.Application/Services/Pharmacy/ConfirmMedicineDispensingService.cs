@@ -339,7 +339,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
             Action = "DISPENSE_CONTEXT_VIEWED",
             EntityType = "Prescription",
             EntityId = prescription.Id.ToString(CultureInfo.InvariantCulture),
-            Reason = "Xem ngữ cảnh xác nhận cấp phát thuốc (UC46)",
+            Reason = "Xem ngữ cảnh xác nhận cấp phát thuốc",
             ChangeData = JsonSerializer.Serialize(new { prescriptionId = prescription.Id, rxCode, canDispense }),
             IpAddress = IPAddress.TryParse(ipAddress, out var ip) ? ip : null,
             OccurredAt = nowUtc
@@ -917,7 +917,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                     Action = "MEDICINE_DISPENSED",
                     EntityType = "Prescription",
                     EntityId = prescription.Id.ToString(CultureInfo.InvariantCulture),
-                    Reason = "Xác nhận bàn giao thuốc và trừ tồn kho (UC46)",
+                    Reason = "Xác nhận bàn giao thuốc và trừ tồn kho",
                     ChangeData = JsonSerializer.Serialize(new
                     {
                         prescriptionId = prescription.Id,
@@ -1037,7 +1037,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
             Action = "DISPENSE_RESULT_VIEWED",
             EntityType = "MedicationDispense",
             EntityId = targetDispenseId.Value.ToString(CultureInfo.InvariantCulture),
-            Reason = "Xem biên nhận kết quả cấp phát thuốc (UC46 / SCR-PHA-04)",
+            Reason = "Xem biên nhận kết quả cấp phát thuốc",
             ChangeData = JsonSerializer.Serialize(new { dispenseId = targetDispenseId.Value, rxCode = result.RxCode }),
             IpAddress = IPAddress.TryParse(ipAddress, out var viewIp) ? viewIp : null,
             OccurredAt = nowUtc

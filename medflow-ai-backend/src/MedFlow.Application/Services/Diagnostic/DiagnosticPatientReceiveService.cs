@@ -851,7 +851,7 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
 
         if (orderStatus == "ORDERED")
         {
-            throw new ConflictException($"Phiếu chỉ định cận lâm sàng '{orderCode}' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định (UC39) trước khi tiếp nhận bệnh nhân.");
+            throw new ConflictException($"Phiếu chỉ định cận lâm sàng '{orderCode}' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.");
         }
 
         if (orderStatus != "CONFIRMED")
@@ -1325,7 +1325,7 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
         {
             disabledReason = effectiveOrderStatus switch
             {
-                "ORDERED" => $"Phiếu chỉ định cận lâm sàng '{orderCode}' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định (UC39) trước khi tiếp nhận bệnh nhân.",
+                "ORDERED" => $"Phiếu chỉ định cận lâm sàng '{orderCode}' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.",
                 "IN_PROGRESS" => $"Phiếu chỉ định cận lâm sàng '{orderCode}' đang trong quá trình thực hiện kỹ thuật (IN_PROGRESS), không thể tiếp nhận lại.",
                 "COMPLETED" => $"Phiếu chỉ định cận lâm sàng '{orderCode}' đã hoàn tất kết quả (COMPLETED), không thể tiếp nhận lại.",
                 "CANCELLED" => $"Phiếu chỉ định cận lâm sàng '{orderCode}' đã bị hủy, không thể tiếp nhận bệnh nhân.",

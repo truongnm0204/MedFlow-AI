@@ -331,7 +331,7 @@ public sealed class StockReservationService : IStockReservationService
             Action = MedicineReservationConsumedAction,
             EntityType = AuditEntityType,
             EntityId = prescriptionId.ToString(CultureInfo.InvariantCulture),
-            Reason = "Bàn giao thuốc — kết thúc giữ thuốc và trừ tồn kho thật (UC46)",
+            Reason = "Bàn giao thuốc — kết thúc giữ thuốc và trừ tồn kho thật",
             ChangeData = JsonSerializer.Serialize(new
             {
                 prescriptionId,

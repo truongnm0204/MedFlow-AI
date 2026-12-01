@@ -819,7 +819,7 @@ public sealed class ExaminationServiceAdminService : IExaminationServiceAdminSer
                 if (hasScheduledFuturePrice)
                 {
                     throw new ConflictException(
-                        "Dịch vụ đang có biểu phí tương lai đã được lên lịch. Vui lòng cập nhật qua chức năng Quản lý Biểu phí (UC52) để tránh chồng lấn khoảng hiệu lực.");
+                        "Dịch vụ đang có biểu phí tương lai đã được lên lịch. Vui lòng cập nhật qua chức năng Quản lý Biểu phí để tránh chồng lấn khoảng hiệu lực.");
                 }
 
                 foreach (var existingPrice in currentPrices.Where(p =>

@@ -20,8 +20,8 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
     private const string AuditEntityType = "PRESCRIPTION";
     private const string AuditPrepareViewAction = "PRESCRIPTION_PREPARE_VIEW";
     private const string AuditPrepareAction = "PRESCRIPTION_PREPARED";
-    private const string AuditPrepareViewReason = "Xem thông tin đơn thuốc để soạn theo FEFO (UC45)";
-    private const string AuditPrepareReason = "Soạn thuốc theo đơn và chọn lô FEFO hoàn tất (UC45)";
+    private const string AuditPrepareViewReason = "Xem thông tin đơn thuốc để soạn theo FEFO";
+    private const string AuditPrepareReason = "Soạn thuốc theo đơn và chọn lô FEFO hoàn tất";
     private const int MinOverrideReasonLength = 5;
     private const int MaxOverrideReasonLength = 500;
 

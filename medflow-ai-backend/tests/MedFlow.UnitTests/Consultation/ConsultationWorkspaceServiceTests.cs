@@ -3592,7 +3592,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
                 3,
                 "VIS-202610-0011",
                 new CreateAdditionalDiagnosticOrderRequest(ServiceId: 5)));
-        Assert.Contains("UC33", exNoPrereq.Message);
+        Assert.Contains("Chưa thể tạo chỉ định cận lâm sàng bổ sung", exNoPrereq.Message);
 
         // 2. 400 ValidationException on invalid additional-order fields
         await Assert.ThrowsAsync<ValidationException>(

@@ -17,7 +17,7 @@ public sealed class DispensingResultService : IDispensingResultService
     private const string MedicineDispensePermissionCode = PermissionCodes.MedicineDispense;
     private const string AuditAction = "MEDICATION_DISPENSE_VIEW";
     private const string AuditEntityType = "MEDICATION_DISPENSE";
-    private const string AuditReason = "Xem biên nhận kết quả cấp phát thuốc (UC46 / SCR-PHA-04)";
+    private const string AuditReason = "Xem biên nhận kết quả cấp phát thuốc";
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;

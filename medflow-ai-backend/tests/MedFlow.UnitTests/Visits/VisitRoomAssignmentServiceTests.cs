@@ -417,7 +417,7 @@ public sealed class VisitRoomAssignmentServiceTests : IDisposable
                 visitIdOrCode: "VIS-202610-0102",
                 request: new AssignExaminationRoomRequest(ExaminationRoomId: 1)));
 
-        Assert.Contains("UC26", ex.Message);
+        Assert.Contains("chưa được phân công bác sĩ phụ trách", ex.Message);
     }
 
     [Fact]

@@ -279,7 +279,7 @@ public sealed class VisitTicketService : IVisitTicketService
         // UC26 Prerequisite: Assigned Doctor
         if (!visit.AssignedDoctorId.HasValue)
         {
-            throw new ConflictException("Lượt khám chưa được phân công bác sĩ phụ trách (UC26). Vui lòng gán bác sĩ trước khi in phiếu khám.");
+            throw new ConflictException("Lượt khám chưa được phân công bác sĩ phụ trách. Vui lòng gán bác sĩ trước khi in phiếu khám.");
         }
 
         if (doctor is null)
@@ -295,7 +295,7 @@ public sealed class VisitTicketService : IVisitTicketService
         // UC27 Prerequisite: Assigned Examination Room
         if (!visit.ExaminationRoomId.HasValue)
         {
-            throw new ConflictException("Lượt khám chưa được phân công buồng khám (UC27). Vui lòng gán buồng khám trước khi in phiếu khám.");
+            throw new ConflictException("Lượt khám chưa được phân công buồng khám. Vui lòng gán buồng khám trước khi in phiếu khám.");
         }
 
         if (room is null)

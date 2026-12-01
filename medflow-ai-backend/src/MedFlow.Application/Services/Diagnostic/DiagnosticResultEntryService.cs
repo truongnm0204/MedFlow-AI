@@ -543,7 +543,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             }
 
             throw new ConflictException(
-                "Dịch vụ cận lâm sàng chưa được bắt đầu hoặc hoàn tất thực hiện kỹ thuật (UC42). Vui lòng chuyển trạng thái thực hiện sang IN_PROGRESS hoặc COMPLETED trước khi nhập kết quả.");
+                "Dịch vụ cận lâm sàng chưa được bắt đầu hoặc hoàn tất thực hiện kỹ thuật. Vui lòng chuyển trạng thái thực hiện sang IN_PROGRESS hoặc COMPLETED trước khi nhập kết quả.");
         }
 
         var requiresResultVerification = service.RequiresResultVerification ?? true;
@@ -2032,7 +2032,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         {
             disabledReason = rawOrderStatus == "ORDERED"
                 ? $"Phiếu chỉ định cận lâm sàng '{orderCode}' chưa được xác nhận (ORDERED). Vui lòng xác nhận chỉ định và thực hiện kỹ thuật trước khi nhập kết quả."
-                : $"Dịch vụ cận lâm sàng '{orderCode}' chưa được bắt đầu hoặc hoàn tất thực hiện kỹ thuật (UC42). Vui lòng chuyển trạng thái thực hiện sang IN_PROGRESS hoặc COMPLETED trước khi nhập kết quả.";
+                : $"Dịch vụ cận lâm sàng '{orderCode}' chưa được bắt đầu hoặc hoàn tất thực hiện kỹ thuật. Vui lòng chuyển trạng thái thực hiện sang IN_PROGRESS hoặc COMPLETED trước khi nhập kết quả.";
         }
         else if (visit is null)
         {

@@ -140,7 +140,7 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
         if (!effectiveDoctorId.HasValue)
         {
             throw new ConflictException(
-                "Lượt khám chưa được phân công bác sĩ phụ trách (UC26). Vui lòng gán bác sĩ trước khi phân buồng khám.");
+                "Lượt khám chưa được phân công bác sĩ phụ trách. Vui lòng gán bác sĩ trước khi phân buồng khám.");
         }
 
         var assignedDoctor = await _db.Doctors
