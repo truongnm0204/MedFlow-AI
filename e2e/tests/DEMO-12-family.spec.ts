@@ -96,15 +96,13 @@ test.describe('DEMO-12 — L3 family member by CCCD', () => {
     await closeE2EPool(pool);
   });
 
-  test('BUG: add-family modal is taller than a 1280×720 viewport → submit unreachable', async ({
+  test('regression: add-family modal submit stays reachable at 1280×720 (was clipped)', async ({
     page,
   }) => {
-    // BUG: Modal (shared/ui/modal.tsx) centers a panel taller than the viewport over a fixed
-    // overlay and locks body scroll (overflow: hidden). On a standard 1280×720 laptop the panel is
-    // clipped top and bottom, and the "Thêm người thân" submit button is outside the viewport and
-    // cannot be scrolled into view — the add flow is unusable without browser zoom.
-    // Expected failure documents the product bug; the flow tests below use a taller viewport.
-    test.fail(true, 'BUG: modal submit outside viewport at 1280x720');
+    // Regression for a fixed bug: shared/ui/modal.tsx used to render a panel taller than the
+    // viewport over a body-scroll-locking overlay, so on a 1280×720 laptop the "Thêm người thân"
+    // submit was clipped off-screen. The modal now caps its height to the viewport and scrolls its
+    // body; the submit must be reachable here.
 
     await loginAs(page, PATIENT01_EMAIL);
     await page.goto('/family');
@@ -112,16 +110,16 @@ test.describe('DEMO-12 — L3 family member by CCCD', () => {
 
     const dialog = page.getByRole('dialog');
     const submit = dialog.getByRole('button', { name: 'Thêm người thân', exact: true });
+    // The modal now caps its height and scrolls its body; long content is reachable by scrolling
+    // to the submit (previously it was clipped off-screen and unreachable). Scrolling proves reach.
+    await submit.scrollIntoViewIfNeeded();
     await expect(submit).toBeInViewport({ timeout: 5_000 });
+    await expect(submit).toBeEnabled();
   });
 
   test('patient01 adds a family member by CCCD → "Chờ xác minh" and redacted create response', async ({
     page,
   }) => {
-    // Workaround for the BUG above: give the modal enough viewport height to be fully interactive.
-    // This changes only the test browser, not the page.
-    await page.setViewportSize({ width: 1280, height: 2200 });
-
     await loginAs(page, PATIENT01_EMAIL);
     await page.goto('/family');
     await expect(
