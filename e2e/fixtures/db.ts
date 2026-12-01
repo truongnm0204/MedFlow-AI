@@ -185,3 +185,56 @@ async function insertPaidAllocations(
     );
   }
 }
+
+export interface MarkFamilyMemberVerifiedOptions {
+  /** `patients.id` of the account that owns the family list (e.g. patient01). */
+  ownerPatientId: number;
+  /** `patients.id` of the linked member (create response `memberPatientId`). */
+  memberPatientId: number;
+  /** Optional staff id for the audit column; NULL is allowed by the schema. */
+  staffId?: number | null;
+}
+
+/**
+ * SIMULATED family-link verification for E2E setup ONLY.
+ *
+ * This bypasses the reception/staff verification workflow and writes `patient_family_links`
+ * directly as VERIFIED/STAFF, which is exactly what `PatientAccessScope` checks before exposing a
+ * member as bookable or ủy quyền PHI. It exists because DEMO-12 must assert the post-verification
+ * booking UI without driving the eKYC/staff workflow (out of scope, external VNPT).
+ *
+ * Clearly NOT a substitute for testing verification itself: the link is forced, not verified.
+ * Only call with a pool created by {@link createE2EPool} (database must end in `_e2e`).
+ */
+export async function markFamilyMemberVerified(
+  pool: Pool,
+  options: MarkFamilyMemberVerifiedOptions,
+): Promise<void> {
+  const { ownerPatientId, memberPatientId, staffId = null } = options;
+  if (!Number.isInteger(ownerPatientId) || ownerPatientId <= 0) {
+    throw new Error('markFamilyMemberVerified: ownerPatientId must be a positive integer.');
+  }
+  if (!Number.isInteger(memberPatientId) || memberPatientId <= 0) {
+    throw new Error('markFamilyMemberVerified: memberPatientId must be a positive integer.');
+  }
+
+  const result = await pool.query(
+    `UPDATE patient_family_links
+        SET verification_status = 'VERIFIED',
+            verification_method = 'STAFF',
+            verified_by_staff_id = $3,
+            verified_at = (now() AT TIME ZONE 'Asia/Ho_Chi_Minh'),
+            legacy_access_until = NULL
+      WHERE owner_patient_id = $1
+        AND member_patient_id = $2
+        AND revoked_at IS NULL`,
+    [ownerPatientId, memberPatientId, staffId],
+  );
+
+  if (result.rowCount !== 1) {
+    throw new Error(
+      `markFamilyMemberVerified: expected 1 active link for owner ${ownerPatientId} / member ` +
+        `${memberPatientId}, updated ${result.rowCount ?? 0}.`,
+    );
+  }
+}

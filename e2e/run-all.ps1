@@ -23,10 +23,7 @@ param(
   # Optional: built backend dir (defaults to this checkout). Useful when e2e/ lives in a
   # worktree without bin/ while a sibling checkout holds the build.
   [string]$BackendDir = '',
-  # Local VNPT eKYC mock (e2e fixtures start it; the backend is pointed here). Never real VNPT.
-  # 0 = pick a free loopback port (avoids collisions with other worktrees/workers).
-  [int]$VnptMockPort  = 0,
-  [string[]]$Scenarios = @('DEMO-01','DEMO-02','DEMO-03','DEMO-04','DEMO-05','DEMO-06','DEMO-07','DEMO-11','DEMO-12')
+  [string[]]$Scenarios = @('DEMO-01','DEMO-02','DEMO-03','DEMO-04','DEMO-05','DEMO-06','DEMO-07')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,54 +52,6 @@ $env:RateLimiting__AppointmentWritePermitLimit = '100000'
 $env:RateLimiting__PaymentQrGeneratePermitLimit = '100000'
 $env:RateLimiting__OtpVerifyPermitLimit    = '100000'
 $env:RateLimiting__OtpResendPermitLimit    = '100000'
-
-# --- eKYC scenarios (DEMO-11 / DEMO-12) ------------------------------------------------
-# VNPT is a REAL external service: point Ekyc:BackendUrl at the local mock that the spec starts
-# (fixtures/ekyc-mock/server.ts). Key material is generated per run — never committed, never real.
-$ekycScenarios = @($Scenarios | Where-Object { $_ -in @('DEMO-11','DEMO-12') })
-if ($ekycScenarios.Count -gt 0) {
-  if ($VnptMockPort -le 0) {
-    $probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
-    $probe.Start()
-    $VnptMockPort = ([System.Net.IPEndPoint]$probe.LocalEndpoint).Port
-    $probe.Stop()
-  }
-
-  $keyGen  = Join-Path $e2e 'fixtures/ekyc-mock/generate-keys.mjs'
-  $keyJson = & node $keyGen
-  if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($keyJson)) { throw "eKYC key generation failed: $keyGen" }
-  $keys = $keyJson | ConvertFrom-Json
-
-  # Consumed by the mock server + OTP simulation inside the specs.
-  $env:E2E_EKYC_PRIVATE_KEY_B64 = $keys.privateKeyB64
-  $env:E2E_VNPT_MOCK_PORT       = "$VnptMockPort"
-  $env:E2E_OTP_SECRET           = 'e2e-simulated-otp-secret'
-
-  # Backend eKYC configuration (env override; appsettings defaults stay untouched).
-  $env:Ekyc__BackendUrl              = "http://127.0.0.1:$VnptMockPort"
-  $env:Ekyc__PublicKeyCa             = $keys.publicKeyB64
-  $env:Ekyc__EncryptionKeyBase64     = $keys.encryptionKeyB64
-  $env:Ekyc__HmacKey                 = 'e2e-ekyc-hmac-key'
-  $env:Ekyc__TokenId                 = 'e2e-token-id'
-  $env:Ekyc__TokenKey                = 'e2e-token-key'
-  $env:Ekyc__AccessToken             = 'e2e-access-token'
-  $env:Ekyc__MandatoryRegistration   = 'true'
-  # Pin the quota so DEMO-11 asserts the documented default regardless of operator user-secrets.
-  $env:Ekyc__DailySessionQuotaPerSubject = '3'
-  $env:Ekyc__DailySessionQuotaPerStaff   = '20'
-  # Deterministic keys for simulated OTP delivery + family CCCD HMAC on the throwaway DB.
-  $env:Auth__OtpSecret               = 'e2e-simulated-otp-secret'
-  $env:Identity__HashKey             = 'e2e-identity-hash-key'
-  # OTP delivery is simulated through the DB fixture; never let registration touch a real SMTP
-  # server (override any operator user-secrets). Connection-refused fails fast and is audited.
-  $env:Smtp__Host                    = '127.0.0.1'
-  $env:Smtp__Port                    = '1'
-  $env:Smtp__Username                = 'e2e@example.invalid'
-  $env:Smtp__Password                = 'e2e-no-send'
-  $env:RateLimiting__RegisterPermitLimit        = '100000'
-  $env:RateLimiting__EkycSessionCreatePermitLimit = '100000'
-  $env:RateLimiting__EkycProxyPermitLimit       = '100000'
-}
 
 function Wait-Http([string]$Url, [int]$Seconds = 60) {
   $deadline = (Get-Date).AddSeconds($Seconds)
@@ -138,37 +87,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "reset-dev-db failed for $Database" }
 
     Write-Host "=== $s :: start backend on :$Port (clock $StartAt) ===" -ForegroundColor Cyan
-    # Keep backend stdout/stderr for post-mortems (gitignored). The hidden window otherwise loses them.
-    $logDir = Join-Path $e2e 'logs'
-    New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-    $outLog = Join-Path $logDir "backend-$s.out.log"
-    $errLog = Join-Path $logDir "backend-$s.err.log"
-    $proc = Start-Process -FilePath $exe -ArgumentList '--urls', $baseUrl -WorkingDirectory $backendDir -PassThru -WindowStyle Hidden -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+    $proc = Start-Process -FilePath $exe -ArgumentList '--urls', $baseUrl -WorkingDirectory $backendDir -PassThru -WindowStyle Hidden
     $code = -1
     try {
       Wait-Http "$baseUrl/api/v1/system/clock" 60
-      # Fail fast if :Port is held by a backend we did not start (leaked process / another worker).
-      # Otherwise the specs silently test a backend with different env (e.g. another OTP secret).
-      $owners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
-        Select-Object -ExpandProperty OwningProcess)
-      $ownsPort = @($owners | Where-Object { [int]$_ -eq $proc.Id }).Count -gt 0
-      if ($proc.HasExited -or -not $ownsPort) {
-        if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
-        throw "Port $Port is not served by the backend this run started (listener PID $($owners -join ','), expected $($proc.Id)). " +
-              'Stop the stale backend or use -Port with a matching Vite proxy.'
-      }
-      # Resolve the spec file: exact DEMO-0X.spec.ts first, else a single DEMO-XX-<slug>.spec.ts.
-      $spec = "tests/$s.spec.ts"
-      if (-not (Test-Path (Join-Path $e2e $spec))) {
-        $candidates = @(Get-ChildItem (Join-Path $e2e 'tests') -Filter "$s*.spec.ts" -File |
-          ForEach-Object { "tests/$($_.Name)" })
-        if ($candidates.Count -ne 1) {
-          throw "Cannot resolve a unique spec for scenario '$s' (found $($candidates.Count))."
-        }
-        $spec = $candidates[0]
-      }
-      Write-Host "=== $s :: npx playwright test $spec ===" -ForegroundColor Cyan
-      & npx playwright test $spec --project=chromium --reporter=list
+      Write-Host "=== $s :: npx playwright test tests/$s.spec.ts ===" -ForegroundColor Cyan
+      & npx playwright test "tests/$s.spec.ts" --project=chromium --reporter=list
       $code = $LASTEXITCODE
     } finally {
       Stop-Backend $proc

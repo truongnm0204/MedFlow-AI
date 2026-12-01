@@ -162,26 +162,6 @@ DEMO-02 books its own appointments through the API one day ahead of the current 
 the demo clock to that day, and pays the exam fee with `markFeePaid()`. It cancels only its own
 previous `E2E DEMO-02` rows, so it is rerunnable on the same demo day without a DB reset.
 
-### eKYC + family scenarios (DEMO-11 / DEMO-12)
-
-`DEMO-11-ekyc.spec.ts` and `DEMO-12-family.spec.ts` add the L2 eKYC and L3 family-member journeys.
-`run-all.ps1` resolves `DEMO-11`/`DEMO-12` to those files and, when either is selected:
-
-- generates a throwaway RSA keypair + AES key per run (`fixtures/ekyc-mock/generate-keys.mjs`);
-- points `Ekyc__BackendUrl` at a free loopback port chosen per run (override with `-VnptMockPort`);
-- passes the public key as `Ekyc:PublicKeyCa`, a 32-byte `Ekyc:EncryptionKeyBase64`, test-only
-  VNPT credentials, `Ekyc__MandatoryRegistration=true`, `Auth__OtpSecret`, and lifted
-  register/eKYC rate limits;
-- overrides SMTP to an unreachable local port so registration never sends real email.
-
-The spec starts the mock (`fixtures/ekyc-mock/server.ts`): it signs `dataBase64` with
-RSA-SHA256/PKCS1v15 exactly like VNPT, so backend finalize still verifies real signatures. **Never
-call real VNPT from e2e and never commit keys.** OTP delivery is simulated by rewriting the pending
-`REGISTER_EMAIL` challenge HMAC to the known code `123456` (the secret is the env override).
-
-`DEMO-12` needs no VNPT mock for verification: it uses the real staff endpoint
-`POST /api/v1/reception/patient-identity-claims/family-links/{owner}:{member}/verify`.
-
 ---
 
 ## 8. Report
