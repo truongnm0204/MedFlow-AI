@@ -1,0 +1,238 @@
+import { useState } from 'react';
+import { CalendarClock, RefreshCw, Stethoscope } from 'lucide-react';
+
+import { Alert } from '@/shared/ui/alert';
+import { Badge } from '@/shared/ui/badge';
+import { Button } from '@/shared/ui/button';
+import { Modal } from '@/shared/ui/modal';
+import { Spinner } from '@/shared/ui/spinner';
+
+import { resolveReassignRequestError } from '../api/reassign-slot.api';
+import { useAlternativeSlots, useReassignSlotMutation } from '../hooks/use-reassign-slot';
+import type {
+  AlternativeSlot,
+  AppointmentActionContext,
+  AppointmentReasonValue,
+  ReassignSlotResult,
+} from '../types/reassign-slot.types';
+import { REASSIGN_REASON_PRESETS } from '../types/reassign-slot.types';
+import { resolveAppointmentReason } from '../utils/appointment-change';
+import { AppointmentReasonField } from './appointment-reason-field';
+
+const EMPTY_REASON: AppointmentReasonValue = { preset: '', customText: '' };
+
+interface ReassignSlotModalProps {
+  open: boolean;
+  onClose: () => void;
+  /** Lịch hẹn đang thao tác; `null` thì modal không tải slot. */
+  appointment: AppointmentActionContext | null;
+  onReassigned?: (result: ReassignSlotResult) => void;
+}
+
+/**
+ * Đổi bác sĩ/ca cho lịch hẹn trước check-in — chỉ trong cùng ngày hẹn.
+ * Contract backend chưa chốt; xem `api/reassign-slot.api.ts`.
+ */
+export function ReassignSlotModal({
+  open,
+  onClose,
+  appointment,
+  onReassigned,
+}: ReassignSlotModalProps) {
+  const idOrCode = appointment?.idOrCode ?? '';
+  const slotsQuery = useAlternativeSlots(idOrCode, open);
+  const mutation = useReassignSlotMutation();
+
+  const [selectedSlotId, setSelectedSlotId] = useState<number | string | null>(null);
+  const [reason, setReason] = useState<AppointmentReasonValue>(EMPTY_REASON);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const slots = slotsQuery.data ?? [];
+  const selectedSlot = slots.find((slot) => slot.slotId === selectedSlotId) ?? null;
+  const resolvedReason = resolveAppointmentReason(reason);
+  const canSubmit =
+    Boolean(appointment) && Boolean(selectedSlot) && resolvedReason !== null && !mutation.isPending;
+
+  const handleConfirm = () => {
+    if (!appointment || !selectedSlot || !resolvedReason) return;
+    setSubmitError(null);
+    mutation.mutate(
+      {
+        appointmentIdOrCode: appointment.idOrCode,
+        targetSlotId: selectedSlot.slotId,
+        reason: resolvedReason,
+        slot: selectedSlot,
+      },
+      {
+        onSuccess: (result) => {
+          onReassigned?.(result);
+          onClose();
+        },
+        onError: (error) => setSubmitError(resolveReassignRequestError(error)),
+      },
+    );
+  };
+
+  const renderSlot = (slot: AlternativeSlot) => {
+    const soldOut = slot.remainingCapacity <= 0;
+    return (
+      <label
+        key={String(slot.slotId)}
+        className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
+          selectedSlotId === slot.slotId
+            ? 'border-primary bg-primary/5'
+            : 'border-border bg-white hover:bg-canvas'
+        } ${soldOut ? 'cursor-not-allowed opacity-60' : ''}`}
+      >
+        <input
+          type="radio"
+          name="alternative-slot"
+          value={String(slot.slotId)}
+          checked={selectedSlotId === slot.slotId}
+          disabled={soldOut}
+          onChange={() => setSelectedSlotId(slot.slotId)}
+          className="mt-1 h-4 w-4 shrink-0 accent-primary"
+        />
+        <span className="min-w-0 flex-1 space-y-1">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-ink">{slot.doctorName}</span>
+            {slot.specialtyName ? (
+              <span className="text-xs text-sub">{slot.specialtyName}</span>
+            ) : null}
+            {slot.isSameDoctor ? <Badge tone="amber">Cùng bác sĩ hiện tại</Badge> : null}
+          </span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
+            <span className="inline-flex items-center gap-1 font-mono font-semibold text-ink">
+              <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+              {slot.timeRangeLabel || '—'}
+            </span>
+            {slot.roomName ? <span>{slot.roomName}</span> : null}
+            <span
+              className={soldOut ? 'font-semibold text-danger' : 'font-semibold text-emerald-700'}
+            >
+              {soldOut ? 'Hết chỗ' : `Còn ${slot.remainingCapacity} chỗ`}
+            </span>
+          </span>
+        </span>
+      </label>
+    );
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} maxWidth="max-w-2xl">
+      <div className="space-y-5 p-6">
+        <header className="space-y-1 border-b border-border pb-4 pr-8">
+          <div className="flex items-center gap-2">
+            <Stethoscope className="h-5 w-5 text-primary" aria-hidden="true" />
+            <h2 id="reassign-slot-title" className="text-lg font-bold text-navy">
+              Đổi bác sĩ / ca khác
+            </h2>
+          </div>
+          <p className="text-xs text-sub">
+            Chỉ đổi trong cùng ngày hẹn, cùng dịch vụ. Bệnh nhân sẽ nhận lịch hẹn mới.
+          </p>
+        </header>
+
+        {appointment ? (
+          <section
+            aria-label="Lịch hẹn hiện tại"
+            className="rounded-xl border border-border bg-canvas p-4 text-sm"
+          >
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="font-mono text-xs font-semibold text-navy">
+                {appointment.appointmentCode ?? appointment.idOrCode}
+              </span>
+              {appointment.patientName ? (
+                <span className="font-semibold text-ink">{appointment.patientName}</span>
+              ) : null}
+              {appointment.patientCode ? (
+                <span className="font-mono text-xs text-sub">{appointment.patientCode}</span>
+              ) : null}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sub">
+              {appointment.doctorName ? (
+                <span>Bác sĩ hiện tại: {appointment.doctorName}</span>
+              ) : null}
+              {appointment.timeRange ? <span>Giờ hẹn: {appointment.timeRange}</span> : null}
+              {appointment.appointmentDate ? (
+                <span>Ngày: {appointment.appointmentDate}</span>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
+        <section aria-label="Khung giờ gợi ý" className="space-y-2">
+          <h3 className="text-xs font-bold uppercase tracking-wide text-sub">
+            Khung giờ gợi ý cùng ngày
+          </h3>
+
+          {slotsQuery.isPending ? (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-border py-10 text-xs text-sub">
+              <Spinner className="h-4 w-4" />
+              Đang tải khung giờ khả dụng…
+            </div>
+          ) : null}
+
+          {slotsQuery.isError ? (
+            <div className="space-y-2">
+              <Alert tone="error">{resolveReassignRequestError(slotsQuery.error)}</Alert>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                loading={slotsQuery.isFetching}
+                onClick={() => void slotsQuery.refetch()}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Thử lại
+              </Button>
+            </div>
+          ) : null}
+
+          {!slotsQuery.isPending && !slotsQuery.isError && slots.length === 0 ? (
+            <Alert tone="info">
+              Không còn khung giờ phù hợp trong ngày hẹn. Vui lòng chọn huỷ lịch hẹn hoặc đặt lịch
+              ngày khác cho bệnh nhân.
+            </Alert>
+          ) : null}
+
+          {slots.length > 0 ? (
+            <div className="space-y-2" role="radiogroup" aria-label="Chọn khung giờ thay thế">
+              {slots.map(renderSlot)}
+            </div>
+          ) : null}
+        </section>
+
+        <AppointmentReasonField
+          idPrefix="reassign"
+          label="Lý do đổi bác sĩ / ca"
+          presets={REASSIGN_REASON_PRESETS}
+          value={reason}
+          onChange={setReason}
+          disabled={mutation.isPending || !appointment}
+        />
+
+        {submitError ? (
+          <div role="alert">
+            <Alert tone="error">{submitError}</Alert>
+          </div>
+        ) : null}
+
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+            Đóng
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            loading={mutation.isPending}
+            disabled={!canSubmit}
+            onClick={handleConfirm}
+          >
+            Xác nhận đổi lịch hẹn
+          </Button>
+        </footer>
+      </div>
+    </Modal>
+  );
+}
