@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, Phone, X } from 'lucide-react';
+import { LayoutDashboard, Menu, Phone, X } from 'lucide-react';
 
 import { NotificationBellPopover } from '@/features/appointment/components/notification-bell-popover';
+import { getRoleLandingRoute, isStaffRole } from '@/features/auth/utils/role-landing';
 import { MedflowLogo } from './medflow-logo';
-import { PATIENT_NAV_LINKS, isNavLinkActive } from './nav-links';
+import { getPatientNavLinks, isNavLinkActive } from './nav-links';
 import { UserMenu, type UserMenuUser } from './user-menu';
 
 interface PatientNavbarProps {
@@ -21,6 +22,10 @@ export function PatientNavbar({
 }: PatientNavbarProps) {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
+  // Staff (kể cả staff + PATIENT) ưu tiên màn làm việc: ẩn link cần hồ sơ bệnh nhân.
+  const isStaff = isStaffRole(user?.roles);
+  const navLinks = getPatientNavLinks(isStaff);
+  const workbenchRoute = getRoleLandingRoute(user?.roles);
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-white">
@@ -28,7 +33,7 @@ export function PatientNavbar({
         <MedflowLogo variant="full" className="h-11 w-auto" />
 
         <nav className="hidden items-center gap-6 xl:flex" aria-label="Điều hướng chính">
-          {PATIENT_NAV_LINKS.map((link) => {
+          {navLinks.map((link) => {
             const active = isNavLinkActive(pathname, link);
             return (
               <Link
@@ -45,6 +50,16 @@ export function PatientNavbar({
               </Link>
             );
           })}
+
+          {isStaff && (
+            <Link
+              to={workbenchRoute}
+              className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary/90"
+            >
+              <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+              Vào màn làm việc
+            </Link>
+          )}
         </nav>
 
         <div className="hidden items-center gap-3 xl:flex">
@@ -78,7 +93,7 @@ export function PatientNavbar({
           aria-label="Menu di động"
         >
           <ul className="flex flex-col gap-3 text-sm">
-            {PATIENT_NAV_LINKS.map((link) => {
+            {navLinks.map((link) => {
               const active = isNavLinkActive(pathname, link);
               return (
                 <li key={link.label}>
@@ -93,6 +108,18 @@ export function PatientNavbar({
                 </li>
               );
             })}
+            {isStaff && (
+              <li>
+                <Link
+                  to={workbenchRoute}
+                  onClick={() => setOpen(false)}
+                  className="flex items-center gap-1.5 font-semibold text-primary"
+                >
+                  <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
+                  Vào màn làm việc
+                </Link>
+              </li>
+            )}
             {onLogout && (
               <li className="border-t border-border pt-3">
                 <button type="button" onClick={onLogout} className="text-danger">

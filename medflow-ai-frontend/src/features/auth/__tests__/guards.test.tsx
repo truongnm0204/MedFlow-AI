@@ -9,6 +9,7 @@ import {
   RequireDiagnostic,
   RequireDoctor,
   RequireIdentityClaimVerify,
+  RequirePatientPortal,
   RequirePharmacy,
   RequireReception,
   RequireRole,
@@ -307,5 +308,71 @@ describe('Role-specific Route Guards & CanAccess', () => {
     );
     expect(screen.getByText('IDENTITY QUEUE')).toBeDefined();
     u2();
+  });
+});
+
+describe('RequirePatientPortal', () => {
+  it.each([
+    [['DOCTOR'], 'DOCTOR WORKBENCH'],
+    [['RECEPTION'], 'RECEPTION WORKBENCH'],
+    [['DIAGNOSTIC_STAFF'], 'DIAGNOSTIC WORKBENCH'],
+    [['PHARMACY_STAFF'], 'PHARMACY WORKBENCH'],
+    [['HOSPITAL_ADMIN'], 'HOSPITAL ADMIN PORTAL'],
+    [['SYSTEM_ADMIN'], 'SYSTEM ADMIN PORTAL'],
+  ])('staff roles %s → chuyển về màn làm việc theo role', (roles, workbenchText) => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 20,
+        email: 'staff@medflow.test',
+        fullName: 'Staff',
+        roles,
+        patientCode: null,
+        staffCode: 'STF-020',
+      },
+    });
+    renderWithRouter(<RequirePatientPortal>PATIENT PORTAL</RequirePatientPortal>);
+    expect(screen.queryByText('PATIENT PORTAL')).toBeNull();
+    expect(screen.getByText(workbenchText)).toBeDefined();
+  });
+
+  it('staff + PATIENT vẫn bị chuyển về màn làm việc (staff ưu tiên)', () => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 21,
+        email: 'doctor.patient@medflow.test',
+        fullName: 'BS kiêm bệnh nhân',
+        roles: ['DOCTOR', 'PATIENT'],
+        patientCode: 'PAT-0021',
+        staffCode: 'STF-021',
+      },
+    });
+    renderWithRouter(<RequirePatientPortal>PATIENT PORTAL</RequirePatientPortal>);
+    expect(screen.queryByText('PATIENT PORTAL')).toBeNull();
+    expect(screen.getByText('DOCTOR WORKBENCH')).toBeDefined();
+  });
+
+  it('tài khoản bệnh nhân thuần và guest vẫn render route cổng bệnh nhân', () => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 22,
+        email: 'patient@medflow.test',
+        fullName: 'Bệnh nhân',
+        roles: ['PATIENT'],
+        patientCode: 'PAT-0022',
+        staffCode: null,
+      },
+    });
+    const { unmount } = renderWithRouter(
+      <RequirePatientPortal>PATIENT PORTAL</RequirePatientPortal>,
+    );
+    expect(screen.getByText('PATIENT PORTAL')).toBeDefined();
+    unmount();
+
+    useAuthStore.setState({ isAuthenticated: false, user: null });
+    renderWithRouter(<RequirePatientPortal>PATIENT PORTAL</RequirePatientPortal>);
+    expect(screen.getByText('PATIENT PORTAL')).toBeDefined();
   });
 });

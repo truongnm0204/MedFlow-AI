@@ -2,8 +2,12 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
-import { hasAnyRole, hasPermission } from '@/features/auth/utils/rbac';
-import { getRoleLandingRoute, resolvePostLoginRedirect } from '@/features/auth/utils/role-landing';
+import { hasAnyRole, hasPermission, normalizeRoleCodes } from '@/features/auth/utils/rbac';
+import {
+  getRoleLandingRoute,
+  isStaffRole,
+  resolvePostLoginRedirect,
+} from '@/features/auth/utils/role-landing';
 /** Chặn route cần đăng nhập — chưa login → /login?returnUrl=<current>. */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -43,6 +47,21 @@ export function RequireRole({ allowedRoles, children, fallbackTo }: RequireRoleP
   const roles = useAuthStore((state) => state.user?.roles ?? []);
   if (!hasAnyRole(roles, allowedRoles)) {
     return <Navigate to={fallbackTo ?? getRoleLandingRoute(roles)} replace />;
+  }
+  return children;
+}
+
+/**
+ * Guard cổng bệnh nhân: tài khoản staff (kể cả staff + PATIENT) mở URL cổng bệnh nhân
+ * → chuyển về màn làm việc theo role thay vì gọi API bệnh nhân và hiện lỗi.
+ * API vẫn enforce quyền phía server.
+ */
+export function RequirePatientPortal({ children }: { children: ReactNode }) {
+  // Chọn thẳng ref roles (không tạo mảng mới trong selector) để tránh getSnapshot loop.
+  const roles = normalizeRoleCodes(useAuthStore((state) => state.user?.roles));
+
+  if (isStaffRole(roles)) {
+    return <Navigate to={getRoleLandingRoute(roles)} replace />;
   }
   return children;
 }
