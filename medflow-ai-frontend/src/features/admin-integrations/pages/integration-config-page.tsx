@@ -64,7 +64,7 @@ export function IntegrationConfigPage() {
           label: isSystemAdmin ? 'Quản trị Hệ thống' : 'Cấu hình Cơ sở',
           href: isSystemAdmin ? '/system-admin' : '/hospital-admin',
         },
-        { label: 'Cấu hình tích hợp (UC59)' },
+        { label: 'Cấu hình tích hợp' },
       ]}
     >
       <main className="mx-auto max-w-[1680px] space-y-6 p-6">
@@ -74,14 +74,13 @@ export function IntegrationConfigPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="sky">
                 <Plug className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                Quản lý tích hợp dịch vụ ngoài (UC59)
+                Quản lý tích hợp dịch vụ ngoài
               </Badge>
               {configsQuery.data && (
                 <Badge tone="emerald">
                   {configsQuery.data.hospitalName} ({configsQuery.data.hospitalCode})
                 </Badge>
               )}
-              <span className="font-mono text-[11px] text-sub">Mã màn hình: SCR-ADM-INT-01</span>
             </div>
             <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
               Cấu hình Tích hợp Hệ thống (Integration Configuration)

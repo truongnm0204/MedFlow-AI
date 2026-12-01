@@ -243,9 +243,7 @@ function DoctorMedicalHistoryWorkbench({
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-sm font-bold text-navy truncate">
-                Lịch sử khám bệnh lâm sàng (UC32)
-              </h1>
+              <h1 className="text-sm font-bold text-navy truncate">Lịch sử khám bệnh lâm sàng</h1>
               <p className="text-[11px] text-sub truncate">
                 Tra cứu bệnh sử dọc, sinh hiệu, ICD-10, cận lâm sàng và đơn thuốc trong phạm vi phụ
                 trách

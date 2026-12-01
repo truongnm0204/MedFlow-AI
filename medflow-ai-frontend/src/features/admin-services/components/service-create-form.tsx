@@ -161,7 +161,7 @@ export function ServiceCreateForm({
           label="Cho phép đặt lịch trực tuyến"
           required
           topNote="Chọn Có hoặc Không"
-          hint="Khi bật, người bệnh có thể chọn slot còn chỗ đã khai báo tại UC53."
+          hint="Khi bật, người bệnh có thể chọn slot còn chỗ đã khai báo."
         >
           <select
             id="service-online-booking-select"

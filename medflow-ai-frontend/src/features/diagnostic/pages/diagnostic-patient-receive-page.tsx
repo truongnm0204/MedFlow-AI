@@ -6,7 +6,6 @@ import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
-import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
@@ -284,7 +283,6 @@ export function DiagnosticPatientReceivePage() {
               <h1 className="text-sm font-bold text-navy">
                 Tiếp nhận bệnh nhân cận lâm sàng tại điểm dịch vụ
               </h1>
-              <Badge tone="sky">UC40</Badge>
             </div>
             <div className="text-[11px] text-sub">
               {facilityName} • {departmentName}

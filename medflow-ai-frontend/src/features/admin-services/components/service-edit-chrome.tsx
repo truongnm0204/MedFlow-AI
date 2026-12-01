@@ -38,8 +38,7 @@ export function ServiceEditHeader({
             </span>
           </div>
           <p className="mt-0.5 text-[11px] text-sub">
-            Mã màn hình: SCR-ADM-ESV-03 • Quản lý thông tin định danh, chuyên khoa quản lý và cờ đặt
-            lịch trực tuyến.
+            Quản lý thông tin định danh, chuyên khoa quản lý và cờ đặt lịch trực tuyến.
           </p>
         </div>
       </div>

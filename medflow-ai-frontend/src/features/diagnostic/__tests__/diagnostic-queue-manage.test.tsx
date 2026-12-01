@@ -95,7 +95,7 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
     expect(
       await screen.findByText('Quản lý & Điều phối Hàng đợi Cận lâm sàng'),
     ).toBeInTheDocument();
-    expect(screen.getByText('UC41')).toBeInTheDocument();
+    expect(screen.queryByText('UC41')).not.toBeInTheDocument();
 
     // First READY entry (QE-00009041 / C018) is auto-selected
     expect(await screen.findByTestId('queue-entry-row-QE-00009041')).toBeInTheDocument();

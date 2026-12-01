@@ -108,7 +108,7 @@ export function DiagnosticWorklistDetailModal({
       <div className="max-h-[85vh] overflow-y-auto p-6 space-y-5">
         <div className="border-b border-border pb-4 pr-8">
           <div className="text-xs font-mono uppercase tracking-wider text-primary font-bold">
-            Phiếu chỉ định cận lâm sàng • UC39
+            Phiếu chỉ định cận lâm sàng
           </div>
           <h2 className="mt-0.5 text-base font-bold text-navy">
             {item
@@ -359,9 +359,7 @@ export function DiagnosticWorklistDetailModal({
                       onClick={() => onTriggerAction(item, action.id as DiagnosticWorklistActionId)}
                     >
                       {getActionIcon(action.id)}
-                      <span>
-                        {action.label} ({action.ucCode})
-                      </span>
+                      <span>{action.label}</span>
                     </Button>
                   ))}
               </div>

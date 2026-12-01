@@ -157,7 +157,7 @@ export function DoctorTable({
                     type="button"
                     disabled
                     aria-label={`Lịch khám ${doctor.name}`}
-                    title="Lịch khám bác sĩ (SCR-ADM-DOC-04)"
+                    title="Lịch khám bác sĩ"
                     className="rounded p-1 text-slate-500 opacity-40 cursor-not-allowed"
                   >
                     <Calendar className="h-4 w-4" aria-hidden="true" />

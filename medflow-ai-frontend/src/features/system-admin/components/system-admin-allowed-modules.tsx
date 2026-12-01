@@ -105,9 +105,6 @@ export function SystemAdminAllowedModules({
                   <Icon aria-hidden="true" className="h-4 w-4" />
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
-                  <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
-                    {meta.ucCode}
-                  </span>
                   <Badge tone="slate">{mod.requiredPermission}</Badge>
                 </div>
               </div>

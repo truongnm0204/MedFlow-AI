@@ -146,7 +146,7 @@ describe('AppointmentDetailPage (SCR-APT-09 — Issue #53 & #812)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Chi Tiết Phiếu Hẹn Khám Ngoại Trú' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('SCR-APT-09')).toBeInTheDocument();
+    expect(screen.queryByText(/SCR-APT-\d+/)).not.toBeInTheDocument();
     expect(screen.getByText('ĐÃ XÁC NHẬN - SẮP ĐẾN GIỜ KHÁM')).toBeInTheDocument();
 
     expect(screen.getByText('Thông Tin Buồng Khám & Bác Sĩ Chuyên Khoa')).toBeInTheDocument();

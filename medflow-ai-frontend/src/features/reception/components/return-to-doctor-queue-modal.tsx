@@ -251,7 +251,7 @@ export function ReturnToDoctorQueueModal({
         {/* Coordination Policy Banner */}
         <Alert tone="info">
           <div className="font-semibold">
-            Quy tắc điều phối lượt quay lại đọc kết quả cận lâm sàng (UC28 — RETURN_CONSULTATION)
+            Quy tắc điều phối lượt quay lại đọc kết quả cận lâm sàng (RETURN_CONSULTATION)
           </div>
           <ul className="mt-1 list-disc list-inside space-y-1 text-xs">
             <li>

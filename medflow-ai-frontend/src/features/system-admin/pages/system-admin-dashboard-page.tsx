@@ -142,7 +142,7 @@ export function SystemAdminDashboardPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="sky">
                 <ShieldCheck aria-hidden="true" className="mr-1 h-3.5 w-3.5" />
-                Phân quyền: Quản trị hệ thống (UC57–UC60)
+                Phân quyền: Quản trị hệ thống
               </Badge>
               <Badge tone="emerald">{hospitalName}</Badge>
               <span className="rounded-md border border-border bg-canvas px-2 py-0.5 font-mono text-xs font-semibold text-ink">

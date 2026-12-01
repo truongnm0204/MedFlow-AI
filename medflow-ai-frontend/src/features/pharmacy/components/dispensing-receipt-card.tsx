@@ -22,9 +22,7 @@ export function DispensingReceiptCard({ detail }: DispensingReceiptCardProps) {
             <h2 className="text-sm font-bold uppercase tracking-wide">
               XÁC NHẬN BÀN GIAO THUỐC NGOẠI TRÚ THÀNH CÔNG
             </h2>
-            <p className="text-xs text-emerald-100">
-              Biên nhận cấp phát &amp; lưu trữ HIS (SCR-PHA-04)
-            </p>
+            <p className="text-xs text-emerald-100">Biên nhận cấp phát &amp; lưu trữ HIS</p>
           </div>
         </div>
         <Badge tone="emerald" className="bg-white text-emerald-800 font-mono">

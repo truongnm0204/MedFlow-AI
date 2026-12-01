@@ -84,7 +84,7 @@ export function ConsultationDiagnosisAndOrdersCard({
           <Stethoscope className="h-4 w-4 text-primary" aria-hidden="true" />
           <div>
             <h3 className="text-sm font-bold text-navy">
-              Chẩn đoán ICD-10, Cận lâm sàng & Đơn thuốc (UC34 / UC36 / UC37)
+              Chẩn đoán ICD-10, Cận lâm sàng & Đơn thuốc
             </h3>
             <p className="text-[11px] text-sub">
               Tổng hợp chẩn đoán hiện tại, trạng thái hàng đợi CLS và đơn thuốc ngoại trú

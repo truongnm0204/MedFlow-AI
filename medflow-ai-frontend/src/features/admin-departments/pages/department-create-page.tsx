@@ -116,8 +116,8 @@ export function DepartmentCreatePage() {
       activeTab="Khoa phòng"
       breadcrumbs={[
         { label: 'Cấu hình Cơ sở' },
-        { label: 'Danh mục Khoa phòng (SCR-ADM-DEP-01)', href: LIST_PATH },
-        { label: 'Khai báo khoa phòng (SCR-ADM-DEP-02)' },
+        { label: 'Danh mục Khoa phòng', href: LIST_PATH },
+        { label: 'Khai báo khoa phòng' },
       ]}
     >
       <form onSubmit={handleSubmit(handleCreate)} noValidate>
@@ -126,7 +126,7 @@ export function DepartmentCreatePage() {
             to={LIST_PATH}
             className="inline-block rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-sub hover:text-primary"
           >
-            &lt; Danh mục Khoa phòng (SCR-ADM-DEP-01)
+            &lt; Danh mục Khoa phòng
           </Link>
 
           <h1 className="mt-4 text-2xl font-bold text-navy">Khai báo khoa phòng</h1>

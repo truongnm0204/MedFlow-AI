@@ -96,7 +96,7 @@ describe('ServiceEditModal (SCR-ADM-ESV-03 real API)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Đóng' })[0]);
 
     fireEvent.click(screen.getByRole('button', { name: /Điều chỉnh giá/i }));
-    expect(screen.getByText('Cập nhật Biểu phí Dịch vụ (UC52)')).toBeInTheDocument();
+    expect(screen.getByText('Cập nhật Biểu phí Dịch vụ')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Đóng modal cập nhật giá' }));
 
     fireEvent.change(screen.getByLabelText(/Tên Dịch vụ khám ngoại trú/i), {

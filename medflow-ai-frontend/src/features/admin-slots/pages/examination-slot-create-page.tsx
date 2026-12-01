@@ -227,7 +227,7 @@ export function ExaminationSlotCreatePage() {
       breadcrumbs={[
         { label: 'Cấu hình Cơ sở' },
         { label: 'Quản lý Slot khám', href: '/admin/slots' },
-        { label: 'Tạo khung giờ khám (SCR-ADM-SLT-02)' },
+        { label: 'Tạo khung giờ khám' },
       ]}
     >
       <form onSubmit={handleSubmit(handleCreate)}>
@@ -239,13 +239,12 @@ export function ExaminationSlotCreatePage() {
                 to="/admin/slots"
                 className="rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-sub shadow-2xs hover:border-slate-300 hover:text-primary transition-colors"
               >
-                ← Quay lại Danh sách Slot khám (SCR-ADM-SLT-01)
+                ← Quay lại Danh sách Slot khám
               </Link>
               <span className="text-slate-300">|</span>
               <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[11px] font-semibold text-primary">
                 ● Tạo mới (Draft Mode)
               </span>
-              <span className="text-slate-500 text-[11px]">Mã màn hình: SCR-ADM-SLT-02</span>
             </div>
 
             <div className="flex items-center gap-2 text-xs text-slate-500">

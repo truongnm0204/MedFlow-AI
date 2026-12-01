@@ -113,7 +113,7 @@ export function PrescriptionSearchPage() {
             <div className="min-w-0">
               <h1 className="flex items-center gap-2 truncate text-sm font-bold text-navy">
                 <Pill className="h-4 w-4 text-primary" aria-hidden="true" />
-                <span>Hàng đợi Tiếp nhận &amp; Tra cứu Đơn thuốc (SCR-PHA-01)</span>
+                <span>Hàng đợi Tiếp nhận &amp; Tra cứu Đơn thuốc</span>
               </h1>
               <p className="truncate text-[11px] text-sub">
                 Nhà thuốc Bệnh viện • Chỉ số vận hành real-time &amp; danh sách đơn ngoại trú

@@ -10,7 +10,7 @@ const PRIMARY_CARDS = [
   {
     key: 'pendingOrders' as const,
     label: 'Chờ xác nhận chỉ định',
-    hint: 'phiếu chỉ định mới cần tiếp nhận (UC39)',
+    hint: 'phiếu chỉ định mới cần tiếp nhận',
     tone: 'text-amber-700 bg-amber-50 border-amber-200',
   },
   {
@@ -22,13 +22,13 @@ const PRIMARY_CARDS = [
   {
     key: 'inExecution' as const,
     label: 'Đang thực hiện CLS',
-    hint: 'đang lấy mẫu / chụp chiếu / thăm dò (UC42)',
+    hint: 'đang lấy mẫu / chụp chiếu / thăm dò',
     tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
   },
   {
     key: 'completedToday' as const,
     label: 'Đã trả kết quả hôm nay',
-    hint: 'chỉ định hoàn tất & đồng bộ về bác sĩ (UC43)',
+    hint: 'chỉ định hoàn tất & đồng bộ về bác sĩ',
     tone: 'text-navy bg-white border-border',
   },
 ];

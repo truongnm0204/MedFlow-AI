@@ -28,7 +28,7 @@ function extractApiErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message) {
     return error.message;
   }
-  return 'Không thể tải hoặc in phiếu khám bệnh. Vui lòng kiểm tra lại phân công bác sĩ (UC26) và buồng khám (UC27).';
+  return 'Không thể tải hoặc in phiếu khám bệnh. Vui lòng kiểm tra lại phân công bác sĩ và buồng khám.';
 }
 
 export function PrintExaminationTicketModal({
@@ -108,10 +108,9 @@ export function PrintExaminationTicketModal({
       <div className="max-h-[90vh] overflow-y-auto p-6" aria-label="In phiếu khám bệnh ngoại trú">
         <div className="flex items-start justify-between gap-4 border-b border-border pb-4 pr-8">
           <div>
-            <h2 className="text-lg font-bold text-navy">In phiếu khám bệnh ngoại trú (UC29)</h2>
+            <h2 className="text-lg font-bold text-navy">In phiếu khám bệnh ngoại trú</h2>
             <p className="mt-0.5 text-xs text-sub">
-              Kiểm tra bác sĩ phụ trách (UC26), buồng khám (UC27), số thứ tự hàng đợi và ghi nhận
-              nhật ký in.
+              Kiểm tra bác sĩ phụ trách, buồng khám, số thứ tự hàng đợi và ghi nhận nhật ký in.
             </p>
           </div>
         </div>

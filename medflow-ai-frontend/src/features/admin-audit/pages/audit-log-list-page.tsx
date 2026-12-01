@@ -100,7 +100,7 @@ export function AuditLogListPage() {
           label: isSystemAdmin ? 'Quản trị Hệ thống' : 'Cấu hình Cơ sở',
           href: isSystemAdmin ? '/system-admin' : '/hospital-admin',
         },
-        { label: 'Nhật ký kiểm toán (UC60)' },
+        { label: 'Nhật ký kiểm toán' },
       ]}
     >
       <main className="mx-auto max-w-[1680px] space-y-6 p-6">
@@ -110,12 +110,11 @@ export function AuditLogListPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="sky">
                 <ShieldCheck className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                Kiểm toán bảo mật &amp; Vận hành (UC60)
+                Kiểm toán bảo mật &amp; Vận hành
               </Badge>
               <Badge tone="emerald">
                 {isSystemAdmin ? 'Phạm vi: Toàn hệ thống' : 'Phạm vi: Cơ sở được phân công'}
               </Badge>
-              <span className="font-mono text-[11px] text-sub">Mã màn hình: SCR-ADM-AUD-01</span>
             </div>
             <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
               Nhật ký Kiểm toán Hệ thống (Audit Log)

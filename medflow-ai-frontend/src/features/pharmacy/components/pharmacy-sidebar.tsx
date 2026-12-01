@@ -178,8 +178,7 @@ export function PharmacySidebar({
               <span>Phân quyền Dược sĩ (RBAC)</span>
             </div>
             <p className="mt-1 leading-relaxed">
-              Chỉ hiển thị UC44, UC45, UC46. Ẩn tác vụ khám lâm sàng, chỉ định CLS và cấu hình
-              Admin.
+              Chỉ hiển thị nghiệp vụ dược. Ẩn tác vụ khám lâm sàng, chỉ định CLS và cấu hình Admin.
             </p>
           </div>
         )}

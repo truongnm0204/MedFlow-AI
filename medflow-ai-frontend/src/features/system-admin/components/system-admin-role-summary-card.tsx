@@ -65,8 +65,8 @@ export function SystemAdminRoleSummaryCard({ roles }: SystemAdminRoleSummaryCard
         </ul>
 
         <div className="border-t border-border bg-canvas px-6 py-2.5 text-[11px] text-sub">
-          Giới hạn phạm vi RBAC: Chỉ hiển thị các lối vào chức năng Quản trị Hệ thống (UC57–UC60)
-          theo quyền được cấp. Các thao tác khám lâm sàng, kê đơn và cấp phát thuốc bị ẩn hoàn toàn.
+          Giới hạn phạm vi RBAC: Chỉ hiển thị các lối vào chức năng Quản trị Hệ thống theo quyền
+          được cấp. Các thao tác khám lâm sàng, kê đơn và cấp phát thuốc bị ẩn hoàn toàn.
         </div>
       </CardContent>
     </Card>

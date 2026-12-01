@@ -328,7 +328,7 @@ export function DoctorConsultationWorkspacePage({
       setRecordError(null);
       setIsClinicalFormOpen(true);
       setSelectedActionNotice(
-        `Đang mở biểu mẫu "${action.label}" (${action.ucCode}) cho bệnh nhân ${data.patient.fullName} (${data.visit.visitCode}).`,
+        `Đang mở biểu mẫu "${action.label}" cho bệnh nhân ${data.patient.fullName} (${data.visit.visitCode}).`,
       );
       return;
     }
@@ -344,7 +344,7 @@ export function DoctorConsultationWorkspacePage({
       setDiagnosticOrderError(null);
       setIsDiagnosticOrderFormOpen(true);
       setSelectedActionNotice(
-        `Đang mở biểu mẫu "${action.label}" (${action.ucCode}) cho bệnh nhân ${data.patient.fullName} (${data.visit.visitCode}).`,
+        `Đang mở biểu mẫu "${action.label}" cho bệnh nhân ${data.patient.fullName} (${data.visit.visitCode}).`,
       );
       return;
     }
@@ -356,7 +356,7 @@ export function DoctorConsultationWorkspacePage({
       setCompleteVisitError(null);
       setIsCompleteVisitFormOpen(true);
       setSelectedActionNotice(
-        `Đang mở biểu mẫu "${action.label}" (${action.ucCode}) cho bệnh nhân ${data.patient.fullName} (${data.visit.visitCode}).`,
+        `Đang mở biểu mẫu "${action.label}" cho bệnh nhân ${data.patient.fullName} (${data.visit.visitCode}).`,
       );
       return;
     }
@@ -385,7 +385,7 @@ export function DoctorConsultationWorkspacePage({
     }
 
     setSelectedActionNotice(
-      `Đã chọn thao tác "${action.label}" (${action.ucCode}) cho bệnh nhân ${data?.patient.fullName ?? ''} (${data?.visit.visitCode ?? activeIdentifier}).`,
+      `Đã chọn thao tác "${action.label}" cho bệnh nhân ${data?.patient.fullName ?? ''} (${data?.visit.visitCode ?? activeIdentifier}).`,
     );
   };
 
@@ -447,9 +447,7 @@ export function DoctorConsultationWorkspacePage({
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-sm font-bold text-navy truncate">
-                Không gian khám lâm sàng (UC31)
-              </h1>
+              <h1 className="text-sm font-bold text-navy truncate">Không gian khám lâm sàng</h1>
               <div className="text-[11px] text-sub truncate">
                 {facilityName} • {roomLabel} • Mã ca:{' '}
                 <span className="font-mono font-semibold text-navy">{activeIdentifier}</span>

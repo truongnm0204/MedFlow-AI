@@ -58,7 +58,7 @@ const RESULT_ENTRY_ELIGIBILITY_CRITERIA: Array<{
 }> = [
   {
     key: 'isOrderExecutionStartedOrCompleted',
-    label: 'Phiếu chỉ định đã bắt đầu / hoàn tất thực hiện kỹ thuật (IN_PROGRESS — UC42)',
+    label: 'Phiếu chỉ định đã bắt đầu / hoàn tất thực hiện kỹ thuật (IN_PROGRESS)',
   },
   {
     key: 'isVisitEligible',
@@ -364,7 +364,7 @@ function DiagnosticResultEntryForm({
       data-testid="result-entry-form"
     >
       <div className="font-bold text-navy">
-        Nhập / hiệu chỉnh kết quả cận lâm sàng (UC43)
+        Nhập / hiệu chỉnh kết quả cận lâm sàng
         {hasExistingDraft && (
           <span className="ml-2 font-mono text-[10px] font-semibold text-sub">
             đang sửa bản v{order.latestVersionNo}
@@ -840,7 +840,7 @@ export function DiagnosticResultEntryDetailPanel({
           </div>
           <p className="mt-1 text-xs text-sub">
             Hệ thống sẽ hiển thị đầy đủ thông tin hành chính, bối cảnh lâm sàng, checklist điều
-            kiện, lịch sử phiên bản kết quả và biểu mẫu nhập &amp; trả kết quả (UC43).
+            kiện, lịch sử phiên bản kết quả và biểu mẫu nhập &amp; trả kết quả.
           </p>
         </CardContent>
       </Card>
@@ -1076,7 +1076,7 @@ export function DiagnosticResultEntryDetailPanel({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 font-bold text-navy">
               <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Checklist điều kiện nhập kết quả (UC43)</span>
+              <span>Checklist điều kiện nhập kết quả</span>
             </div>
             <Badge tone={order.eligibility.isEligible ? 'emerald' : 'rose'}>
               {order.eligibility.isEligible ? 'Đạt tiêu chí nhập KQ' : 'Có tiêu chí chưa đạt'}

@@ -27,7 +27,7 @@ export function SlotCreateSidebar({
         <div className="mt-3">
           <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
             <ShieldCheck className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-            <span>Quản lý bởi · UC53</span>
+            <span>Quản lý bởi khung giờ khám</span>
           </span>
         </div>
 

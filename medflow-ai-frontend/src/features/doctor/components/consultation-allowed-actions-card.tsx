@@ -33,7 +33,7 @@ export function ConsultationAllowedActionsCard({
       <CardHeader className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-          <h3 className="text-sm font-bold text-navy">Thao tác lâm sàng được phép (UC31–UC38)</h3>
+          <h3 className="text-sm font-bold text-navy">Thao tác lâm sàng được phép</h3>
         </div>
         <Badge tone="sky">
           {actions.filter((a) => a.enabled).length}/{actions.length} khả dụng
@@ -92,9 +92,6 @@ export function ConsultationAllowedActionsCard({
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] font-bold uppercase rounded bg-canvas border border-border px-1.5 py-0.5 text-navy">
-                        {action.ucCode}
-                      </span>
                       <span className="text-xs font-bold text-navy truncate">{action.label}</span>
                     </div>
                     {effectiveDisabledReason && (

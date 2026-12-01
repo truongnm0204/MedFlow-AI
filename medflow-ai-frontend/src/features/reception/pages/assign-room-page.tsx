@@ -49,7 +49,7 @@ export function AssignRoomPage() {
             <ArrowLeft className="w-5 h-5" aria-hidden="true" />
           </button>
           <h1 className="text-sm font-bold text-navy">
-            Phân luồng Ca khám &amp; Gán Buồng khám theo Tải lượng (SCR-VIS-01)
+            Phân luồng Ca khám &amp; Gán Buồng khám theo Tải lượng
           </h1>
         </header>
 

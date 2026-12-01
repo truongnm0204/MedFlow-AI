@@ -150,9 +150,7 @@ export function WalkInVisitPage() {
               <ArrowLeft className="w-5 h-5" aria-hidden="true" />
             </button>
             <div>
-              <div className="text-sm font-bold text-slate-900">
-                Đăng ký Khám Vãng lai tại Quầy (SCR-REC-06)
-              </div>
+              <div className="text-sm font-bold text-slate-900">Đăng ký Khám Vãng lai tại Quầy</div>
               <div className="text-[11px] text-slate-500">
                 Phân hệ Nhân viên &gt; Quầy Tiếp đón Ngoại trú &gt; Đăng ký vãng lai
               </div>

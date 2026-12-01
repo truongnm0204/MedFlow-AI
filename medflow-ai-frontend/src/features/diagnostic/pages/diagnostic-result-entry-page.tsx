@@ -7,7 +7,6 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsaved-changes';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
-import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
 import { CreateReturnScheduleModal } from '@/features/return-schedule/components/create-return-schedule-modal';
@@ -264,7 +263,6 @@ export function DiagnosticResultEntryPage() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-sm font-bold text-navy">Nhập &amp; trả kết quả cận lâm sàng</h1>
-              <Badge tone="sky">UC43</Badge>
             </div>
             <div className="text-[11px] text-sub">
               {facilityName} • {departmentName}

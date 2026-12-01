@@ -47,7 +47,7 @@ export function AppointmentPolicySidebar({
           <div>
             <h2 className="text-sm font-bold text-ink">Tóm tắt quy tắc đang cấu hình</h2>
             <p className="mt-1 text-[11px] text-sub">
-              Diễn giải trực tiếp các tham số hiệu lực cho luồng đặt lịch bệnh nhân (UC19 – UC22).
+              Diễn giải trực tiếp các tham số hiệu lực cho luồng đặt lịch bệnh nhân.
             </p>
           </div>
           <Badge tone={isDirty ? 'amber' : 'emerald'}>

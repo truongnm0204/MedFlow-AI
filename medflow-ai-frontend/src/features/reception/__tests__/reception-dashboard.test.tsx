@@ -209,7 +209,7 @@ describe('ReceptionDashboardPage', () => {
     await user.click(calledBtn);
 
     expect(
-      await screen.findByText('Chuyển bệnh nhân sang phòng khám tương thích (UC27)'),
+      await screen.findByText('Chuyển bệnh nhân sang phòng khám tương thích'),
     ).toBeInTheDocument();
   });
 
@@ -234,7 +234,7 @@ describe('ReceptionDashboardPage', () => {
       await screen.findByRole('button', { name: 'Phân buồng khám cho Vũ Thị Phương' }),
     );
 
-    expect(await screen.findByText('Phân buồng khám lâm sàng (UC27)')).toBeInTheDocument();
+    expect(await screen.findByText('Phân buồng khám lâm sàng')).toBeInTheDocument();
     expect(screen.getByDisplayValue('VIS-2026-0106')).toBeInTheDocument();
   });
 

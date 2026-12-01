@@ -123,7 +123,7 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
     renderPage();
 
     expect(await screen.findByText('Nhập & trả kết quả cận lâm sàng')).toBeInTheDocument();
-    expect(screen.getByText('UC43')).toBeInTheDocument();
+    expect(screen.queryByText('UC43')).not.toBeInTheDocument();
     await screen.findByTestId('result-entry-order-row-DIA-202610-0044');
 
     const statCards = screen.getByTestId('diagnostic-result-entry-stat-cards');

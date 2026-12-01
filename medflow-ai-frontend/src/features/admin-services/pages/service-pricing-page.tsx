@@ -163,7 +163,7 @@ export function ServicePricingPage() {
   return (
     <AdminPortalShell
       activeTab="Bảng giá & Biểu phí"
-      breadcrumbs={[{ label: 'Cấu hình Cơ sở' }, { label: 'Bảng giá & Biểu phí Dịch vụ (UC52)' }]}
+      breadcrumbs={[{ label: 'Cấu hình Cơ sở' }, { label: 'Bảng giá & Biểu phí Dịch vụ' }]}
     >
       <main className="space-y-6 px-6 py-6 font-sans">
         {/* Header Title Section */}
@@ -171,7 +171,7 @@ export function ServicePricingPage() {
           <div>
             <div className="flex items-center gap-2">
               <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                UC52 • Quản lý Biểu phí Cơ sở
+                Quản lý Biểu phí Cơ sở
               </span>
               <span className="rounded-md bg-sky-100 px-2 py-0.5 text-[11px] font-bold text-primary">
                 Hospital Admin

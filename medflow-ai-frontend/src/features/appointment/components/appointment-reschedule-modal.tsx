@@ -126,8 +126,7 @@ export function AppointmentRescheduleModal({
             <h2 className="text-lg font-extrabold text-ink">Đổi Lịch Hẹn Khám Ngoại Trú</h2>
             <p className="mt-0.5 text-xs text-sub">
               Soát xét và xác nhận dời lịch hẹn{' '}
-              <span className="font-mono font-bold text-ink">#{appointment.appointmentCode}</span>{' '}
-              (SCR-APT-10)
+              <span className="font-mono font-bold text-ink">#{appointment.appointmentCode}</span>
             </p>
           </div>
         </div>

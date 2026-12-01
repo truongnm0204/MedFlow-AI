@@ -64,7 +64,6 @@ export interface AdminPortalShellProps {
   showSidebar?: boolean;
   activeTab?: AdminPortalTab;
   breadcrumbText?: string;
-  breadcrumbCode?: string;
   breadcrumbLink?: string;
   breadcrumbs?: AdminPortalBreadcrumb[];
 }

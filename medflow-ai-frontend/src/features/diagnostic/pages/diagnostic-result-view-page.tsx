@@ -108,7 +108,7 @@ export function DiagnosticResultViewPage() {
             </button>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-bold text-navy">
-                Chi tiết Phiếu Kết quả Cận lâm sàng (SCR-DIA-08)
+                Chi tiết Phiếu Kết quả Cận lâm sàng
               </h1>
               <p className="truncate text-[11px] text-sub">
                 {activeOrderCode ? (

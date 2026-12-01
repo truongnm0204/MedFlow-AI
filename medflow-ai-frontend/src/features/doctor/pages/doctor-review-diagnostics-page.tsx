@@ -174,9 +174,7 @@ export function DoctorReviewDiagnosticsPage({
             </button>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-bold text-navy">Clinical Workbench</h1>
-              <p className="truncate text-[11px] text-sub">
-                Xem lại kết quả cận lâm sàng trả về (SCR-DIA-02)
-              </p>
+              <p className="truncate text-[11px] text-sub">Xem lại kết quả cận lâm sàng trả về</p>
             </div>
           </div>
           <button
@@ -304,7 +302,7 @@ export function DoctorReviewDiagnosticsPage({
 
                   <section aria-label="Phiếu kết quả CLS" className="space-y-3">
                     <h2 className="text-xs font-bold uppercase tracking-wide text-navy">
-                      PHIẾU KẾT QUẢ CLS - SCR-DIA-09
+                      PHIẾU KẾT QUẢ CLS
                     </h2>
                     {selected ? <DiagnosticResultDetailPanel result={selected} /> : null}
                   </section>
@@ -362,10 +360,10 @@ export function DoctorReviewDiagnosticsPage({
             <button
               type="button"
               onClick={() => navigate(`${consultationPath}/diagnosis`)}
-              aria-label="Tiếp tục chẩn đoán và kết luận (SCR-CON-04)"
+              aria-label="Tiếp tục chẩn đoán và kết luận"
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-primary-dark"
             >
-              <span>TIẾP TỤC CHẨN ĐOÁN & KẾT LUẬN (SCR-CON-04)</span>
+              <span>TIẾP TỤC CHẨN ĐOÁN & KẾT LUẬN</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </footer>

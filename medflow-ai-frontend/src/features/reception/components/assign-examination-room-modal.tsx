@@ -155,7 +155,7 @@ export function AssignExaminationRoomModal({
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="assign-room-modal-title" className="text-lg font-bold text-navy">
-              Phân buồng khám lâm sàng (UC27)
+              Phân buồng khám lâm sàng
             </h2>
             <p className="mt-0.5 text-xs text-sub">
               Chọn buồng khám tương thích về chuyên khoa và còn sức chứa cho lượt khám ngoại trú.
@@ -184,7 +184,7 @@ export function AssignExaminationRoomModal({
           </div>
           <div>
             <div className="text-[11px] font-semibold uppercase tracking-wide text-sub">
-              Bác sĩ phụ trách (UC26)
+              Bác sĩ phụ trách
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-ink">
               <Stethoscope aria-hidden="true" className="h-4 w-4 text-primary" />

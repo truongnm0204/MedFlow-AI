@@ -81,7 +81,7 @@ describe('DoctorSearchPage (SCR-APT-01)', () => {
     renderDoctorSearchPage();
 
     expect(screen.getByText('Danh bạ Bác sĩ Chuyên khoa Ngoại trú')).toBeInTheDocument();
-    expect(screen.getByText('Danh bạ Bác sĩ (SCR-APT-01)')).toBeInTheDocument();
+    expect(screen.getByText('Danh bạ Bác sĩ')).toBeInTheDocument();
     expect(screen.getByText(/Cập nhật ca trực:/)).toBeInTheDocument();
     expect(screen.getByText(`Hôm nay, ${formatHospitalTodayVn()}`)).toBeInTheDocument();
 

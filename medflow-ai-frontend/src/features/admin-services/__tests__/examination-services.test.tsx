@@ -107,7 +107,7 @@ describe('ExaminationServiceListPage (SCR-ADM-ESV-01 real API)', () => {
 
     // Open price history modal
     fireEvent.click(screen.getByLabelText('Xem lịch sử giá Khám Nội Tổng quát & Tư vấn Sức khỏe'));
-    expect(screen.getByText('Lịch Sử Biểu Phí & Quy Tắc Cơ Sở UC52')).toBeInTheDocument();
+    expect(screen.getByText('Lịch Sử Biểu Phí & Quy Tắc Cơ Sở')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'Đóng' })[0]);
 
     // Open column modal

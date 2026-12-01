@@ -159,7 +159,7 @@ describe('DiagnosticExecutionPage (UC42)', () => {
     expect(
       await screen.findByText('Cập nhật trạng thái thực hiện kỹ thuật cận lâm sàng'),
     ).toBeInTheDocument();
-    expect(screen.getByText('UC42')).toBeInTheDocument();
+    expect(screen.queryByText('UC42')).not.toBeInTheDocument();
 
     // First eligible CONFIRMED+READY item (DIA-202611-0061) auto-selected
     expect(await screen.findByTestId('execution-order-row-DIA-202611-0061')).toBeInTheDocument();
@@ -173,7 +173,7 @@ describe('DiagnosticExecutionPage (UC42)', () => {
 
     // Detail panel: eligibility checklist + empty history
     expect(await screen.findByTestId('execution-eligibility')).toHaveTextContent(
-      'Checklist điều kiện thực hiện (UC42)',
+      'Checklist điều kiện thực hiện',
     );
     expect(screen.getByTestId('execution-history')).toHaveTextContent(
       'Chưa ghi nhận lịch sử chuyển trạng thái',

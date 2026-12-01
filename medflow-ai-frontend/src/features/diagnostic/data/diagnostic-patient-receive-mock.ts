@@ -450,12 +450,12 @@ const INITIAL_DIAGNOSTIC_PATIENT_RECEIVE_ITEMS: DiagnosticPatientReceiveItemDto[
     additionalOrderReason: null,
     canReceive: false,
     disabledReason:
-      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định (UC39) trước khi tiếp nhận bệnh nhân.",
+      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.",
     eligibility: {
       isEligible: false,
       canReceive: false,
       disabledReason:
-        "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định (UC39) trước khi tiếp nhận bệnh nhân.",
+        "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.",
       isOrderConfirmed: false,
       isQueueWaitingForReception: true,
       isVisitEligible: true,

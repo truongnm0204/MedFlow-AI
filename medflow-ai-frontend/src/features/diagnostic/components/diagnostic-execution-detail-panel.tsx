@@ -304,8 +304,8 @@ export function DiagnosticExecutionDetailPanel({
             Chọn một phiếu chỉ định cận lâm sàng ở bảng bên trái
           </div>
           <p className="mt-1 text-xs text-sub">
-            Hệ thống sẽ hiển thị bối cảnh lâm sàng, checklist điều kiện thực hiện (UC42), biểu mẫu
-            cập nhật trạng thái kỹ thuật và lịch sử chuyển trạng thái.
+            Hệ thống sẽ hiển thị bối cảnh lâm sàng, checklist điều kiện thực hiện, biểu mẫu cập nhật
+            trạng thái kỹ thuật và lịch sử chuyển trạng thái.
           </p>
         </CardContent>
       </Card>
@@ -494,7 +494,7 @@ export function DiagnosticExecutionDetailPanel({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 font-bold text-navy">
               <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Checklist điều kiện thực hiện (UC42)</span>
+              <span>Checklist điều kiện thực hiện</span>
             </div>
             <Badge tone={order.eligibility.isEligible ? 'emerald' : 'rose'}>
               {order.eligibility.isEligible ? 'Đạt tiêu chí thực hiện' : 'Có tiêu chí chưa đạt'}

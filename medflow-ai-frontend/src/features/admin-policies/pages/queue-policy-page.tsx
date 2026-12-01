@@ -117,10 +117,7 @@ export function QueuePolicyPage() {
     <AdminPortalShell
       activeTab="Chính sách hàng đợi"
       showTabs={false}
-      breadcrumbs={[
-        { label: 'Cấu hình Cơ sở' },
-        { label: 'Chính sách hàng đợi khám (SCR-ADM-POL-02)' },
-      ]}
+      breadcrumbs={[{ label: 'Cấu hình Cơ sở' }, { label: 'Chính sách hàng đợi khám' }]}
     >
       <form onSubmit={handleSubmit(handleSave)} noValidate>
         <main className="px-6 pb-28 pt-6">
@@ -128,9 +125,8 @@ export function QueuePolicyPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-3">
               <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[11px] font-semibold text-primary">
-                ● Cấu hình theo cơ sở (UC55)
+                ● Cấu hình theo cơ sở
               </span>
-              <span className="font-mono text-[11px] text-sub">Mã màn hình: SCR-ADM-POL-02</span>
             </div>
 
             <div className="flex items-center gap-2 text-xs text-sub">

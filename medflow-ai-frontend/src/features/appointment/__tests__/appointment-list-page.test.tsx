@@ -89,7 +89,7 @@ describe('AppointmentListPage (SCR-APT-08)', () => {
     renderAppointmentListPage();
 
     expect(screen.getByText('Lịch Hẹn Của Tôi')).toBeInTheDocument();
-    expect(screen.getByText('Lịch hẹn của tôi (SCR-APT-08)')).toBeInTheDocument();
+    expect(screen.getByText('Lịch hẹn của tôi')).toBeInTheDocument();
 
     expect(await screen.findByText('#APT-2026-1013-0902')).toBeInTheDocument();
     expect(screen.getByText('#APT-2026-0815-0830')).toBeInTheDocument();
@@ -146,10 +146,10 @@ describe('AppointmentListPage (SCR-APT-08)', () => {
     const openBtn = await screen.findByText(/Xem chi tiết phiếu hẹn & Mã QR/i);
     fireEvent.click(openBtn);
 
-    expect(screen.getByText('PHIẾU HẸN KHÁM NGOẠI TRÚ ĐIỆN TỬ (SCR-APT-07B)')).toBeInTheDocument();
+    expect(screen.getByText('PHIẾU HẸN KHÁM NGOẠI TRÚ ĐIỆN TỬ')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Đóng phiếu hẹn'));
-    expect(screen.queryByText('PHIẾU HẸN KHÁM NGOẠI TRÚ ĐIỆN TỬ (SCR-APT-07B)')).toBeNull();
+    expect(screen.queryByText('PHIẾU HẸN KHÁM NGOẠI TRÚ ĐIỆN TỬ')).toBeNull();
   });
 
   it('displays API error alert and recovers when clicking Thử lại', async () => {

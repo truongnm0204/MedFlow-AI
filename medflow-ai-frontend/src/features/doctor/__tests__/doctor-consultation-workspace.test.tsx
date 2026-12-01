@@ -341,9 +341,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
       expect(screen.getByTestId('location-probe')).toHaveTextContent(
         '/doctor/consultation/VIS-2026-0213',
       );
-      expect(
-        screen.getByRole('heading', { name: 'Không gian khám lâm sàng (UC31)' }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Không gian khám lâm sàng' })).toBeInTheDocument();
     });
   });
 
@@ -496,9 +494,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     expect(await screen.findByRole('heading', { name: 'Nguyễn Văn An' })).toBeInTheDocument();
 
     // Open form via UC33 button
-    fireEvent.click(
-      screen.getByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng \(UC33\)/ }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng/ }));
 
     expect(
       screen.getByRole('form', { name: 'Biểu mẫu ghi nhận sinh hiệu và khám lâm sàng' }),
@@ -547,7 +543,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
       target: { value: 'Bổ sung sinh hiệu đo lại sau nghỉ 10 phút' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Lưu khám lâm sàng \(UC33\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Lưu khám lâm sàng/ }));
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
@@ -613,7 +609,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     fireEvent.change(screen.getByLabelText('Huyết áp tâm trương (mmHg)'), {
       target: { value: '' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Lưu khám lâm sàng \(UC33\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Lưu khám lâm sàng/ }));
 
     expect(
       await screen.findByText('Huyết áp tâm thu và huyết áp tâm trương phải được nhập cùng nhau.'),
@@ -624,7 +620,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     fireEvent.change(screen.getByLabelText('Huyết áp tâm trương (mmHg)'), {
       target: { value: '90' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Lưu khám lâm sàng \(UC33\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Lưu khám lâm sàng/ }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -654,7 +650,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     expect(await screen.findByRole('heading', { name: 'Nguyễn Văn An' })).toBeInTheDocument();
     expect(screen.getByText('Thiếu quyền MEDICAL_RECORD_WRITE')).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng \(UC33\)/ }),
+      screen.queryByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng/ }),
     ).not.toBeInTheDocument();
     expect(
       screen.getAllByText(
@@ -788,7 +784,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     expect(await screen.findByRole('heading', { name: 'Nguyễn Văn An' })).toBeInTheDocument();
 
     // Open UC34 form
-    fireEvent.click(screen.getByRole('button', { name: /Chỉ định cận lâm sàng \(UC34\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Chỉ định cận lâm sàng/ }));
 
     await waitFor(() => {
       expect(getSpy).toHaveBeenCalledWith('/doctor/consultation/VIS-2026-0212/diagnostic-orders');
@@ -832,7 +828,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
       target: { value: 'Nghi ngờ hội chứng mạch vành cấp' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Tạo phiếu chỉ định CLS \(UC34\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Tạo phiếu chỉ định CLS/ }));
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
@@ -898,7 +894,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     ).toBeInTheDocument();
 
     // 1. Submit with 0 selected services -> blocked client-side
-    fireEvent.click(screen.getByRole('button', { name: /Tạo phiếu chỉ định CLS \(UC34\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Tạo phiếu chỉ định CLS/ }));
     expect(
       await screen.findByText('Vui lòng chọn ít nhất một dịch vụ cận lâm sàng để chỉ định.'),
     ).toBeInTheDocument();
@@ -910,7 +906,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
         name: 'Chọn dịch vụ Tổng phân tích tế bào máu ngoại vi (CBC)',
       }),
     );
-    fireEvent.click(screen.getByRole('button', { name: /Tạo phiếu chỉ định CLS \(UC34\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Tạo phiếu chỉ định CLS/ }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -941,9 +937,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Nguyễn Văn An' })).toBeInTheDocument();
     expect(screen.getByText('Thiếu quyền DIAGNOSTIC_ORDER')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Chỉ định cận lâm sàng \(UC34\)/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Chỉ định cận lâm sàng/ })).not.toBeInTheDocument();
     expect(
       screen.getAllByText('Tài khoản chưa được cấp quyền chỉ định cận lâm sàng (DIAGNOSTIC_ORDER).')
         .length,
@@ -1016,9 +1010,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
       expect(getSpy).toHaveBeenCalledWith('/doctor/consultation/VIS-2026-0218/diagnostic-orders');
     });
 
-    expect(
-      await screen.findByText('Tạo phiếu chỉ định Cận lâm sàng bổ sung (UC34)'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Tạo phiếu chỉ định Cận lâm sàng bổ sung')).toBeInTheDocument();
     expect(screen.getByLabelText('Ghi chú lâm sàng chỉ định')).toHaveValue(expectedFollowUpNote);
 
     // Completed service (CLS-TDCN-001) shows repeat-eligible badge
@@ -1035,9 +1027,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
       target: { value: 'Lấy máu khẩn định lượng Troponin T hs đối chiếu với ECG' },
     });
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /Tạo phiếu chỉ định bổ sung CLS \(UC34\)/ }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Tạo phiếu chỉ định bổ sung CLS/ }));
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
@@ -1086,9 +1076,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
 
     renderWithRouter('/doctor/consultation/VIS-2026-0218/additional-diagnostic-orders');
 
-    expect(
-      await screen.findByText('Tạo phiếu chỉ định Cận lâm sàng bổ sung (UC34)'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Tạo phiếu chỉ định Cận lâm sàng bổ sung')).toBeInTheDocument();
 
     // Click preset reason chip
     fireEvent.click(
@@ -1106,9 +1094,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
         name: 'Chọn dịch vụ Chụp X-quang ngực thẳng kỹ thuật số',
       }),
     );
-    fireEvent.click(
-      screen.getByRole('button', { name: /Tạo phiếu chỉ định bổ sung CLS \(UC34\)/ }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Tạo phiếu chỉ định bổ sung CLS/ }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -1237,7 +1223,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     expect(screen.getByText('Đủ điều kiện hoàn tất')).toBeInTheDocument();
 
     // Open UC38 form
-    fireEvent.click(screen.getByRole('button', { name: /Hoàn tất lượt khám \(UC38\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Hoàn tất lượt khám/ }));
 
     expect(screen.getByRole('form', { name: 'Biểu mẫu hoàn tất lượt khám' })).toBeInTheDocument();
 
@@ -1262,9 +1248,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
       target: { value: 'Bệnh nhân ổn định, đồng ý phác đồ ngoại trú.' },
     });
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /Xác nhận hoàn tất & Khóa bệnh án \(UC38\)/ }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận hoàn tất & Khóa bệnh án/ }));
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(
@@ -1323,9 +1307,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     fireEvent.change(screen.getByLabelText('Ngày hẹn tái khám'), {
       target: { value: '2020-01-01' },
     });
-    fireEvent.click(
-      screen.getByRole('button', { name: /Xác nhận hoàn tất & Khóa bệnh án \(UC38\)/ }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận hoàn tất & Khóa bệnh án/ }));
 
     expect(
       await screen.findByText('Ngày hẹn tái khám phải sau ngày khám hiện tại.'),
@@ -1339,9 +1321,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     fireEvent.change(screen.getByLabelText('Hướng dẫn điều trị / dặn dò xuất viện'), {
       target: { value: 'Theo dõi huyết áp tại nhà ngày 2 lần' },
     });
-    fireEvent.click(
-      screen.getByRole('button', { name: /Xác nhận hoàn tất & Khóa bệnh án \(UC38\)/ }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận hoàn tất & Khóa bệnh án/ }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
@@ -1375,9 +1355,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
 
     expect(await screen.findByRole('heading', { name: 'Nguyễn Văn An' })).toBeInTheDocument();
     expect(screen.getByText('Khóa quyền MEDICAL_RECORD_WRITE')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Hoàn tất lượt khám \(UC38\)/ }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Hoàn tất lượt khám/ })).not.toBeInTheDocument();
     expect(
       screen.getAllByText(
         'Tài khoản chưa được cấp quyền ghi nhận hồ sơ bệnh án (MEDICAL_RECORD_WRITE).',
@@ -1402,7 +1380,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Chẩn đoán Bệnh ICD-10 & Kết luận lâm sàng (SCR-CON-04)',
+        name: 'Chẩn đoán Bệnh ICD-10 & Kết luận lâm sàng',
       }),
     ).toBeInTheDocument();
   });
@@ -1423,7 +1401,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     fireEvent.click(within(actionRow as HTMLElement).getByRole('button', { name: 'Thực hiện' }));
 
     expect(
-      await screen.findByRole('heading', { name: 'Kê đơn thuốc ngoại trú (SCR-RX-01)' }),
+      await screen.findByRole('heading', { name: 'Kê đơn thuốc ngoại trú' }),
     ).toBeInTheDocument();
   });
 

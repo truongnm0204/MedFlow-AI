@@ -43,10 +43,7 @@ describe('ExaminationServiceCreatePage (SCR-ADM-ESV-02 real API, no 300k prefill
           <Routes>
             <Route path="/admin/services/new" element={<ExaminationServiceCreatePage />} />
             <Route path="/admin/services" element={<div>Danh mục Dịch vụ Page Mock</div>} />
-            <Route
-              path="/admin/policies"
-              element={<div>Màn hình Chính sách đặt lịch (UC54)</div>}
-            />
+            <Route path="/admin/policies" element={<div>Màn hình Chính sách đặt lịch</div>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>,
@@ -68,7 +65,7 @@ describe('ExaminationServiceCreatePage (SCR-ADM-ESV-02 real API, no 300k prefill
 
     expect(screen.getByText('Giá dịch vụ theo cơ sở')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Mở chính sách đặt lịch/i }));
-    expect(screen.getByText('Màn hình Chính sách đặt lịch (UC54)')).toBeInTheDocument();
+    expect(screen.getByText('Màn hình Chính sách đặt lịch')).toBeInTheDocument();
   });
 
   it('validates code pattern and name length before calling POST /admin/examination-services', async () => {

@@ -68,7 +68,7 @@ describe('Assign Permissions (SCR-ADM-ROLE-02)', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(
-      within(dialog).getByText('Ma trận gán / thu hồi quyền hạn truy cập (SCR-ADM-ROLE-02)'),
+      within(dialog).getByText('Ma trận gán / thu hồi quyền hạn truy cập'),
     ).toBeInTheDocument();
 
     const queueCheckbox = within(dialog).getByLabelText(

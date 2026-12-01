@@ -22,7 +22,7 @@ export function ConsultationQueueContextCard({ queue }: ConsultationQueueContext
       <Card>
         <CardHeader className="flex items-center gap-2">
           <ListOrdered className="h-4 w-4 text-primary" aria-hidden="true" />
-          <h3 className="text-sm font-bold text-navy">Ngữ cảnh hàng đợi (UC30)</h3>
+          <h3 className="text-sm font-bold text-navy">Ngữ cảnh hàng đợi</h3>
         </CardHeader>
         <CardContent className="text-xs text-sub">
           Lượt khám hiện chưa có bản ghi hàng đợi lâm sàng hoạt động.
@@ -56,7 +56,7 @@ export function ConsultationQueueContextCard({ queue }: ConsultationQueueContext
       <CardHeader className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ListOrdered className="h-4 w-4 text-primary" aria-hidden="true" />
-          <h3 className="text-sm font-bold text-navy">Ngữ cảnh hàng đợi (UC30)</h3>
+          <h3 className="text-sm font-bold text-navy">Ngữ cảnh hàng đợi</h3>
         </div>
         <span className="font-mono text-xs font-bold text-sub">v{queue.stateVersion}</span>
       </CardHeader>

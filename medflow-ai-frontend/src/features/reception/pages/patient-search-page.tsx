@@ -109,7 +109,7 @@ export function PatientSearchPage() {
             </button>
             <div>
               <div className="text-sm font-bold text-slate-900">
-                Tra cứu Bệnh nhân &amp; Lịch hẹn (SCR-REC-02)
+                Tra cứu Bệnh nhân &amp; Lịch hẹn
               </div>
               <div className="text-[11px] text-slate-500">Hôm nay, {todayLabel}</div>
             </div>

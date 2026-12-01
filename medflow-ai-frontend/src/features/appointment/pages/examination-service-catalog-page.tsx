@@ -154,7 +154,7 @@ export function ExaminationServiceCatalogPage() {
             <ChevronRight className="h-3.5 w-3.5 text-sub" aria-hidden="true" />
             <span className="text-sub">Đặt khám</span>
             <ChevronRight className="h-3.5 w-3.5 text-sub" aria-hidden="true" />
-            <span className="font-semibold text-primary">Danh mục Dịch vụ Khám (SCR-APT-03)</span>
+            <span className="font-semibold text-primary">Danh mục Dịch vụ Khám</span>
           </nav>
 
           {/* Heading */}

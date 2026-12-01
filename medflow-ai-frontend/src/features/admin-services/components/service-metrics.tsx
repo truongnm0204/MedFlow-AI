@@ -41,7 +41,7 @@ export function ServiceMetrics({ services }: ServiceMetricsProps) {
     {
       title: 'GIÁ HIỆU LỰC TẠI CƠ SỞ',
       value: 'Theo cơ sở',
-      subtext: '● Chỉ xem - Quản lý tại UC52',
+      subtext: '● Chỉ xem - Quản lý tại Bảng giá cơ sở',
       subtextColor: 'text-primary font-medium',
       icon: CreditCard,
       iconBg: 'bg-sky-50 text-primary',

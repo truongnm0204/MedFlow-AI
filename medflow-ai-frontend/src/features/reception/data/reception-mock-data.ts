@@ -196,14 +196,14 @@ export const QUICK_ACTIONS_MOCK: QuickAction[] = [
   {
     id: 'print-ticket',
     label: 'In phiếu khám bệnh',
-    description: 'Xem trước và in phiếu khám ngoại trú (UC29)',
+    description: 'Xem trước và in phiếu khám ngoại trú',
     icon: 'M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z',
     accent: 'emerald',
   },
   {
     id: 'assign-room',
     label: 'Phân buồng khám',
-    description: 'Điều phối lượt khám vào buồng khám lâm sàng tương thích (UC27)',
+    description: 'Điều phối lượt khám vào buồng khám lâm sàng tương thích',
     icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
     accent: 'emerald',
   },

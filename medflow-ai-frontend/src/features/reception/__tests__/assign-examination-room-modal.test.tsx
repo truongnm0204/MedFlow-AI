@@ -160,7 +160,7 @@ describe('AssignExaminationRoomModal & visit-room-assignment API', () => {
   it('hien thi thong tin benh nhan, danh sach buong kham va chan buong khong tuong thich', () => {
     setup();
 
-    expect(screen.getByText('Phân buồng khám lâm sàng (UC27)')).toBeInTheDocument();
+    expect(screen.getByText('Phân buồng khám lâm sàng')).toBeInTheDocument();
     expect(screen.getByText('Lê Minh Cường')).toBeInTheDocument();
     expect(screen.getByText('BN-2024-0071')).toBeInTheDocument();
     expect(screen.getByText('Khám Tiêu hóa 101')).toBeInTheDocument();

@@ -199,7 +199,7 @@ function RolePermissionMatrixForm({
             <span className="text-xs text-sub">• {ROLE_SCOPE_LABELS[role.scope]}</span>
           </div>
           <p className="mt-1 text-xs font-medium text-sub">
-            Ma trận gán / thu hồi quyền hạn truy cập (SCR-ADM-ROLE-02)
+            Ma trận gán / thu hồi quyền hạn truy cập
           </p>
         </div>
       </div>

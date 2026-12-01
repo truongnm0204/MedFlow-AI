@@ -67,7 +67,7 @@ export function StaffAccountEditPage() {
     <AdminPortalShell
       activeTab="Bác sĩ & Nhân sự Y tế"
       breadcrumbs={[
-        { label: 'Tài khoản nhân sự (SCR-ADM-STAFF-01)', href: LIST_PATH },
+        { label: 'Tài khoản nhân sự', href: LIST_PATH },
         { label: 'Cập nhật tài khoản' },
       ]}
     >

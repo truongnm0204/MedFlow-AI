@@ -182,8 +182,8 @@ export function ServiceEditModal() {
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             <p>
               <b>Lưu ý vận hành Khám Ngoại trú:</b> Cập nhật thông tin dịch vụ khám và cờ đặt lịch
-              trực tuyến sẽ áp dụng trực tiếp trên hệ thống. Biểu phí được đồng bộ theo UC52; buồng
-              khám và slot phân bổ theo UC53.
+              trực tuyến sẽ áp dụng trực tiếp trên hệ thống. Biểu phí được đồng bộ theo Bảng giá cơ
+              sở; buồng khám và slot phân bổ theo khung giờ khám.
             </p>
           </div>
 
@@ -242,7 +242,7 @@ export function ServiceEditModal() {
 
             <FormField
               label="Đơn giá niêm yết hiện hành"
-              hint="Chỉ xem tại đây. Biểu phí được phê duyệt theo quy trình UC52."
+              hint="Chỉ xem tại đây. Biểu phí được phê duyệt theo quy trình Bảng giá cơ sở."
             >
               <div className="flex gap-2">
                 <input
@@ -254,7 +254,7 @@ export function ServiceEditModal() {
                   type="button"
                   className="mt-1.5 rounded border border-emerald-300 bg-emerald-50 px-2.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer inline-flex items-center gap-1"
                   onClick={() => setUpdatePriceService(service)}
-                  title="Cập nhật giá dịch vụ theo UC52"
+                  title="Cập nhật giá dịch vụ theo Bảng giá cơ sở"
                 >
                   <DollarSign className="h-3 w-3" aria-hidden="true" />
                   Điều chỉnh giá

@@ -55,9 +55,6 @@ export function HospitalAdminQuickActions({ actions, onAction }: HospitalAdminQu
                 <Icon aria-hidden="true" className="h-4 w-4" />
               </div>
               <div className="flex items-center gap-1">
-                <span className="rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
-                  {action.ucCode}
-                </span>
                 <kbd className="rounded border border-border bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-bold text-sub">
                   {action.shortcut}
                 </kbd>

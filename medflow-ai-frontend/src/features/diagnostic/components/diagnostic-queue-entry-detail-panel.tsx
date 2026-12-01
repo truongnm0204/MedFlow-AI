@@ -358,7 +358,7 @@ export function DiagnosticQueueEntryDetailPanel({
               </div>
               <div className="mt-0.5">
                 {entry.ineligibleReason ??
-                  'Bệnh nhân cần thanh toán phí dịch vụ cận lâm sàng trước khi được gọi vào phòng kỹ thuật (UC41/UC42).'}
+                  'Bệnh nhân cần thanh toán phí dịch vụ cận lâm sàng trước khi được gọi vào phòng kỹ thuật.'}
               </div>
             </div>
           </div>
@@ -488,7 +488,7 @@ export function DiagnosticQueueEntryDetailPanel({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 text-xs font-bold text-navy">
                 <Activity className="h-4 w-4 text-primary" aria-hidden="true" />
-                <span>Điều phối lượt xếp hàng (UC41)</span>
+                <span>Điều phối lượt xếp hàng</span>
               </div>
               <span className="font-mono text-[10px] text-sub">
                 Hiện diện: {entry.presenceStatusLabel}

@@ -24,7 +24,7 @@ export function AppointmentQuickViewModal({
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-primary">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>PHIẾU HẸN KHÁM NGOẠI TRÚ ĐIỆN TỬ (SCR-APT-07B)</span>
+              <span>PHIẾU HẸN KHÁM NGOẠI TRÚ ĐIỆN TỬ</span>
             </span>
             <h2 className="mt-2 text-lg font-extrabold text-ink">
               PHIẾU HẸN KHÁM NGOẠI TRÚ &amp; SỐ THỨ TỰ GIỮ TRƯỚC

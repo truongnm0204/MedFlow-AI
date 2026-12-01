@@ -114,14 +114,14 @@ export const ROUTE_ROLE_ACCESS_RULES: readonly RouteRoleAccessRule[] = [
   },
   {
     prefix: '/admin/roles/new',
-    label: 'Tạo vai trò mới (UC58)',
+    label: 'Tạo vai trò mới',
     guardName: 'RequireSystemAdmin',
     allowedRoles: ['SYSTEM_ADMIN'],
     requiredPermission: 'USER_MANAGE',
   },
   {
     prefix: '/admin/roles',
-    label: 'Danh mục Vai trò & Phân quyền (UC58)',
+    label: 'Danh mục Vai trò & Phân quyền',
     guardName: 'RequireAdmin',
     allowedRoles: ['HOSPITAL_ADMIN', 'SYSTEM_ADMIN'],
     requiredPermission: 'USER_MANAGE',
