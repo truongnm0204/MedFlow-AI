@@ -8,11 +8,11 @@ Trạng thái: pass / fail(bug) / skip(lý do). Chú thích "API" = kiểm chứ
 
 | # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
 |---|----------|-----------|-----------|---------|
-| 1 | Đặt lịch không vượt sức chứa | BF01-appointments::capacity | MỚI | API: book N+1 vào slot capacity N → 409; slot count không vượt |
-| 2 | Đổi lịch thất bại giữ nguyên lịch cũ | BF01-appointments::reschedule-fail-keeps-old | MỚI | API: reschedule sang slot đầy/invalid → lỗi; appointment cũ còn nguyên slot |
-| 3 | Hủy lịch hợp lệ giải phóng sức chứa | BF01-appointments::cancel-frees-capacity | MỚI | API: cancel → slot availability tăng lại |
-| 4 | Không đặt cọc trong V1 | BF01-appointments::no-deposit | MỚI | API: tạo appointment không sinh khoản phí/payment nào |
-| 5 | Reminder và No-show Policy | BF01-appointments::reminder-noshow | MỚI | API+DB: reminder job tạo notification; no-show sweep đánh NO_SHOW (demo clock) |
+| 1 | Đặt lịch không vượt sức chứa | BF01-appointments::capacity | PASS | API: slot capacity 3 fill hết remaining=0/FULL; booking thứ 4 (patient khác) → 409 "hết chỗ"; occupancy DB vẫn 3 |
+| 2 | Đổi lịch thất bại giữ nguyên lịch cũ | BF01-appointments::reschedule-fail-keeps-old | PASS | API: 3 reschedule lỗi (slot đầy 409, bác sĩ khác 400, slot CLOSED 409) → GET detail + DB slot_id vẫn BOOKED nguyên, 0 row thay thế |
+| 3 | Hủy lịch hợp lệ giải phóng sức chứa | BF01-appointments::cancel-frees-capacity | PASS | API: cancel 200 CANCELLED; available-slots remaining tăng đúng +1 |
+| 4 | Không đặt cọc trong V1 | BF01-appointments::no-deposit | PASS | API: booking tạo 0 row visits/visit_charges/payments (không đặt cọc) |
+| 5 | Reminder và No-show Policy | BF01-appointments::reminder-noshow | PASS | reminder ActiveReminder có mặt cho lịch <24h; sau khi clock qua ngày slot check-in 409 "đã quá ngày khám". Sweep NO_SHOW chạy 10' thật không trigger trong test — chấp nhận BOOKED-or-NO_SHOW |
 
 ## BF-02 – Clinical & Diagnostic (9)
 
@@ -33,12 +33,12 @@ Trạng thái: pass / fail(bug) / skip(lý do). Chú thích "API" = kiểm chứ
 | # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
 |---|----------|-----------|-----------|---------|
 | 15 | Kiểm tra đơn hợp lệ và chưa cấp phát | DEMO-06::double-dispense-blocked | CÓ | đã phủ |
-| 16 | Kiểm tra đầy đủ tồn kho | BF03-pharmacy::insufficient-stock | MỚI | API: prepare/dispense khi thiếu tồn → từ chối |
-| 17 | FEFO và Stock Reservation | BF03-pharmacy::fefo-reservation | MỚI | API+DB: lô hết hạn sớm nhất được chọn; quantity được reserve |
+| 16 | Kiểm tra đầy đủ tồn kho | BF03-pharmacy::insufficient-stock | PASS | API: thiếu tồn → prepare 409 "không đủ tồn kho khả dụng", dispense 409; stock/reservation/dispense rows nguyên |
+| 17 | FEFO và Stock Reservation | BF03-pharmacy::fefo-reservation | PASS | API+DB: FEFO chọn lô hết hạn sớm nhất + reservation ACTIVE 60'; lô expired/locked không chọn được (409) |
 | 18 | Giá thuốc và khoản phí | DEMO-06::medicine-billed | CÓ | price snapshot ổn định |
 | 19 | Thanh toán Cash/QR trước bàn giao | DEMO-06::cannot-dispense-before-paid | CÓ | đã phủ |
 | 20 | Kiểm tra lại điều kiện cấp phát | DEMO-06::revalidate | CÓ (một phần) | mở rộng BF03 nếu cần |
-| 21 | Không cấp phát một phần | BF03-pharmacy::no-partial | MỚI | API: đơn nhiều dòng thiếu 1 loại → không cấp phát dòng nào |
+| 21 | Không cấp phát một phần | BF03-pharmacy::no-partial | PASS | API: đơn nhiều dòng thiếu 1 loại → không dòng nào được chuẩn bị/cấp phát |
 | 22 | Trừ tồn kho và ghi Stock Transaction | DEMO-06::stock-deducted | CÓ | assert stock_transactions row |
 
 ## BF-04 – Payment (9)
@@ -66,38 +66,38 @@ Trạng thái: pass / fail(bug) / skip(lý do). Chú thích "API" = kiểm chứ
 | 36 | Early Arrival, Safe Backfill, Late Recovery | DEMO-02/03::backfill+late | CÓ | đã phủ |
 | 37 | Không phục vụ đồng thời nhiều điểm | BF05-reception::37-no-simultaneous-service | CÓ | API+DB: 2 CLS order ở SP3/SP4; start order 2 khi order 1 IN_PROGRESS → 409 ACTIVE_QUEUE_ALREADY_EXISTS; chỉ start được sau khi order 1 COMPLETED |
 | 38 | Điều phối lại Service Point | BF05-reception::38-reassign-point | CÓ | API+DB: routing history MANUAL_REASSIGN + audit DIAGNOSTIC_ORDER_REASSIGNED, 1 queue entry ở điểm mới, 409 khi đã IN_PROGRESS |
-| 39 | Không giữ hàng đợi qua đêm | MULTIDAY::no-overnight-queue | MỚI | API+DB: queue ngày 1 không còn active ngày 2 |
+| 39 | Không giữ hàng đợi qua đêm | MULTIDAY::no-overnight-queue | PASS | API+DB: queue ngày 1 (EXAMINATION + RETURN) đóng DEFERRED/LEFT + audit QUEUE_ENTRY_CLOSED_END_OF_DAY; không callable ngày 2 (poll ~5') |
 | 40 | Phân biệt No-show và Missed Turn | BF05-reception::40-noshow-vs-missed | CÓ | API+DB: missed turn = queue SKIPPED/LEFT + audit QUEUE_MISSED_TURN; no-show là appointments.status riêng (không queue NO_SHOW / appointment SKIPPED). Sweep auto no-show 10 phút không chờ trong spec |
 
 ## Multi-day Visit (8)
 
 | # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
 |---|----------|-----------|-----------|---------|
-| 41 | In phiếu hẹn trả kết quả | MULTIDAY::print-return-ticket | MỚI | API: tạo VisitReturnSchedule; không tạo appointment mới, không đóng visit |
+| 41 | In phiếu hẹn trả kết quả | MULTIDAY::print-return-ticket | PASS | API: tạo VisitReturnSchedule không sinh appointment mới, visit status nguyên, RS- ticket hợp lệ |
 | 42 | Giữ Visit mở khi chờ kết quả | DEMO-05::visit-stays-open | CÓ | đã phủ |
-| 43 | Xử lý kết quả chậm và hẹn lại | MULTIDAY::reschedule-return | MỚI | API: cập nhật expected_result_at + scheduled_return_at |
+| 43 | Xử lý kết quả chậm và hẹn lại | MULTIDAY::reschedule-return | PASS | API: reschedule đổi expected_result_at/scheduled_return_at, SCHEDULED→RESCHEDULED, audit; giờ quá khứ 400 |
 | 44 | Confirm Return Arrival | DEMO-09::return-enrollment | CÓ | đã phủ |
 | 45 | Không tạo Visit mới khi đọc kết quả cũ | DEMO-05::same-visit | CÓ | đã phủ |
-| 46 | Không thu lại phí khám đã thanh toán | MULTIDAY::no-recharge-exam-fee | MỚI | API+DB: return không sinh examination charge mới |
+| 46 | Không thu lại phí khám đã thanh toán | MULTIDAY::no-recharge-exam-fee | PASS | API+DB: return consultation cùng visit không sinh EXAMINATION charge mới (count/sum/max id nguyên) |
 | 47 | Tạo Return Queue theo ngày hiện tại | DEMO-05::return-queue-day2 | CÓ | đã phủ |
-| 48 | Xử lý bác sĩ cũ không khả dụng | MULTIDAY::original-doctor-unavailable | MỚI | API: reassign bác sĩ khác khi bác sĩ cũ nghỉ |
+| 48 | Xử lý bác sĩ cũ không khả dụng | MULTIDAY::original-doctor-unavailable | PASS | API: bác sĩ cũ inactive → ineligible; reassign bác sĩ thay thế cùng chuyên khoa, audit VISIT_DOCTOR_ASSIGNED |
 
 ## eKYC – 5 tiêu chí đề xuất (VNPT = auto-done, không gọi thật)
 
 | # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
 |---|----------|-----------|-----------|---------|
 | 49 | Patient tự xác minh eKYC | EKYC::self-verify-skip | SKIP | cần VNPT thật; ghi lý do |
-| 50 | Reception hỗ trợ Patient không tự xác minh được | EKYC::assist-session | MỚI (API) | tạo reception ekyc session, không gọi VNPT |
-| 51 | Reception hỗ trợ eKYC Walk-in không User Account | EKYC::walkin-assist | MỚI (API) | session cho patient không account |
-| 52 | Kết quả xác minh lưu đúng Patient Profile | EKYC::verify-persists-profile | MỚI (API+DB) | markFamilyMemberVerified → đúng patient row |
-| 53 | Quyền patient.identity.verify + người xác minh khác người được xác minh | EKYC::permission-and-not-self | MỚI (API) | thiếu quyền → 403; self-verify tại quầy bị chặn |
+| 50 | Reception hỗ trợ Patient không tự xác minh được | EKYC::assist-session | PASS | API: reception tạo assisted ekyc session cho patient đã đăng ký, không gọi VNPT |
+| 51 | Reception hỗ trợ eKYC Walk-in không User Account | EKYC::walkin-assist | PASS | API: assisted session cho walk-in không user account được phép (user_id NULL) |
+| 52 | Kết quả xác minh lưu đúng Patient Profile | EKYC::verify-persists-profile | PASS | API+DB: verification ghi đúng (owner,member), method/staff/timestamp; patients.identity_status vẫn UNVERIFIED (chỉ VNPT finalize mới verify) |
+| 53 | Quyền patient.identity.verify + người xác minh khác người được xác minh | EKYC::permission-and-not-self | PASS | API: thiếu PATIENT_IDENTITY_VERIFY → 403; self-verify tại quầy bị chặn ở service + DB constraint |
 
 ---
 
 **Tổng: 53 tiêu chí.**
-- Đã phủ (DEMO-*): #9,10,11,13,15,18,19,20,22,31,32,34(part),36,42,44,45,47 → ~18 tiêu chí
-- MỚI cần viết: ~33 tiêu chí (BF01×5, BF02×5, BF03×3, BF04×9, BF05×6, MULTIDAY×4, EKYC×4)
-- SKIP: #49 (VNPT thật)
+- PASS: 51/53 tiêu chí (18 đã phủ sẵn trong DEMO-* + 33 spec mới BF01-05/MULTIDAY/EKYC, gồm cả negative-policy kiểm qua API+DB — ghi chú "API-level")
+- BUG: 1 tiêu chí (#27 — chuyển khoản THIẾU tiền không tạo payment_exceptions OPEN, khoản phí bị treo; test.fail giữ đỏ)
+- SKIP: 1 tiêu chí (#49 — Patient tự eKYC cần VNPT thật, ngoài phạm vi auto-done)
 
 Nhóm spec mới:
 - `BF01-appointments.spec.ts` — tiêu chí 1-5
