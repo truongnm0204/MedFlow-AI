@@ -12,6 +12,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
+import { Pagination } from '@/shared/ui/pagination';
 
 import { ScanPanel } from '@/features/scan/components/scan-panel';
 
@@ -60,6 +61,8 @@ const APPOINTMENT_STATUS_LABEL: Record<
   NO_SHOW: { label: 'Không đến', tone: 'slate' },
   IN_CONSULTATION: { label: 'Đang khám', tone: 'emerald' },
 };
+
+const APPOINTMENT_PAGE_SIZE = 5;
 
 const QUEUE_STATUS_MAP: Record<string, QueueStatus> = {
   WAITING: 'WAITING',
@@ -119,8 +122,9 @@ export function ReceptionDashboardPage() {
   const [cashTarget, setCashTarget] = useState<ReceptionCashCollectionTarget | null>(null);
   const [isCrossDayResumeOpen, setIsCrossDayResumeOpen] = useState(false);
   const { todayLabel, shift } = useServerToday();
+  const [appointmentPage, setAppointmentPage] = useState(1);
   const summaryQuery = useReceptionDashboardSummary();
-  const searchQuery = useReceptionPatientSearch('', 'ALL');
+  const searchQuery = useReceptionPatientSearch('', 'ALL', 1, 100);
   const checkInMutation = useCheckInMutation();
   const createPatientMutation = useCreatePatientMutation();
   const updatePatientMutation = useUpdatePatientMutation();
@@ -163,6 +167,12 @@ export function ReceptionDashboardPage() {
       roomName: row.todayAppointment!.roomName,
       status: row.todayAppointment!.status,
     }));
+  const appointmentTotalPages = Math.max(1, Math.ceil(appointments.length / APPOINTMENT_PAGE_SIZE));
+  const safeAppointmentPage = Math.min(appointmentPage, appointmentTotalPages);
+  const visibleAppointments = appointments.slice(
+    (safeAppointmentPage - 1) * APPOINTMENT_PAGE_SIZE,
+    safeAppointmentPage * APPOINTMENT_PAGE_SIZE,
+  );
 
   const toScheduledCheckIn = (appointmentId: string): ScheduledCheckInAppointment | null => {
     const row = patientRows.find((item) => item.todayAppointment?.id === appointmentId);
@@ -437,7 +447,7 @@ export function ReceptionDashboardPage() {
                 </CardHeader>
                 <CardContent className="p-0">
                   <ul className="divide-y divide-slate-100">
-                    {appointments.map((ap) => (
+                    {visibleAppointments.map((ap) => (
                       <li key={ap.id} className="px-6 py-3 flex items-center gap-3">
                         <div className="w-12 text-center font-mono text-xs font-bold text-slate-700">
                           {ap.time}
@@ -475,6 +485,15 @@ export function ReceptionDashboardPage() {
                       </li>
                     ))}
                   </ul>
+                  {appointments.length > 0 ? (
+                    <Pagination
+                      totalItems={appointments.length}
+                      currentPage={safeAppointmentPage}
+                      pageSize={APPOINTMENT_PAGE_SIZE}
+                      onPageChange={setAppointmentPage}
+                      itemLabel="lịch hẹn"
+                    />
+                  ) : null}
                 </CardContent>
               </Card>
             </div>

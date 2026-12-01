@@ -26,7 +26,6 @@ import type { CreatePatientFormData } from '../types/create-patient.types';
 import type { PatientEditableFields } from '../types/update-patient.types';
 import type { ClinicalPriority, PaymentMethod, WalkInPatient } from '../types/walk-in-visit.types';
 
-const searchKey = (query: string, tab: string) => ['reception', 'search', query, tab] as const;
 export const RECEPTION_DASHBOARD_SUMMARY_QUERY_KEY = ['reception', 'dashboard-summary'] as const;
 const HOSPITAL_QUEUE_CHANNEL: RealtimeChannel = { type: 'hospital-queue' };
 const DASHBOARD_SUMMARY_CONNECTED_POLL_MS = 30_000;
@@ -62,10 +61,10 @@ export function useReceptionDashboardSummary(enabled = true) {
   });
 }
 
-export function useReceptionPatientSearch(query: string, tab: string) {
+export function useReceptionPatientSearch(query: string, tab: string, page = 1, pageSize = 20) {
   return useQuery({
-    queryKey: searchKey(query, tab),
-    queryFn: () => searchReceptionPatients({ query, tab, page: 1, pageSize: 50 }),
+    queryKey: ['reception', 'search', query, tab, page, pageSize],
+    queryFn: () => searchReceptionPatients({ query, tab, page, pageSize }),
     placeholderData: keepPreviousData,
   });
 }

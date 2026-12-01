@@ -14,6 +14,7 @@ import {
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
+import { Pagination } from '@/shared/ui/pagination';
 
 import type { FinalizeEkycSessionResponse } from '@/features/ekyc/types/ekyc.types';
 
@@ -40,6 +41,8 @@ interface PatientDetailModalProps {
   /** Được gọi khi hồ sơ vừa được xác minh xong để trang cha tải lại dữ liệu. */
   onIdentityVerified?: (result: FinalizeEkycSessionResponse) => void;
 }
+
+const PAST_VISIT_PAGE_SIZE = 5;
 
 const GENDER_LABEL: Record<PatientGender, string> = {
   MALE: 'Nam',
@@ -85,15 +88,24 @@ export function PatientDetailModal({
   const [cancelOpen, setCancelOpen] = useState(false);
   const [appointmentChanged, setAppointmentChanged] = useState(false);
   const [appointmentNotice, setAppointmentNotice] = useState<string | null>(null);
+  const [pastVisitPage, setPastVisitPage] = useState(1);
 
   useEffect(() => {
     setReassignOpen(false);
     setCancelOpen(false);
     setAppointmentChanged(false);
     setAppointmentNotice(null);
+    setPastVisitPage(1);
   }, [patient?.id]);
 
   const todayAppointment = patient?.todayAppointment ?? null;
+  const pastVisits = patient?.pastVisits ?? [];
+  const pastVisitTotalPages = Math.max(1, Math.ceil(pastVisits.length / PAST_VISIT_PAGE_SIZE));
+  const safePastVisitPage = Math.min(pastVisitPage, pastVisitTotalPages);
+  const visiblePastVisits = pastVisits.slice(
+    (safePastVisitPage - 1) * PAST_VISIT_PAGE_SIZE,
+    safePastVisitPage * PAST_VISIT_PAGE_SIZE,
+  );
   const canChangeAppointment =
     todayAppointment?.status === 'BOOKED' &&
     Boolean(todayAppointment.appointmentId || todayAppointment.appointmentCode);
@@ -305,31 +317,41 @@ export function PatientDetailModal({
               <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-sub">
                 Lịch sử khám
               </h3>
-              {patient.pastVisits.length === 0 ? (
+              {pastVisits.length === 0 ? (
                 <p className="text-sm text-sub">Chưa có lượt khám trước đó.</p>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-border text-left text-[10px] font-bold uppercase tracking-wider text-sub">
-                        <th className="py-2 pr-3">Ngày khám</th>
-                        <th className="py-2 pr-3">Khoa</th>
-                        <th className="py-2 pr-3">Bác sĩ</th>
-                        <th className="py-2">Chẩn đoán</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {patient.pastVisits.map((v) => (
-                        <tr key={v.id} className="border-b border-border last:border-0">
-                          <td className="py-2.5 pr-3 tabular-nums text-navy">{v.date}</td>
-                          <td className="py-2.5 pr-3 text-navy">{v.department}</td>
-                          <td className="py-2.5 pr-3 text-navy">{v.doctorName}</td>
-                          <td className="py-2.5 text-sub">{v.diagnosis}</td>
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-border text-left text-[10px] font-bold uppercase tracking-wider text-sub">
+                          <th className="py-2 pr-3">Ngày khám</th>
+                          <th className="py-2 pr-3">Khoa</th>
+                          <th className="py-2 pr-3">Bác sĩ</th>
+                          <th className="py-2">Chẩn đoán</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody>
+                        {visiblePastVisits.map((v) => (
+                          <tr key={v.id} className="border-b border-border last:border-0">
+                            <td className="py-2.5 pr-3 tabular-nums text-navy">{v.date}</td>
+                            <td className="py-2.5 pr-3 text-navy">{v.department}</td>
+                            <td className="py-2.5 pr-3 text-navy">{v.doctorName}</td>
+                            <td className="py-2.5 text-sub">{v.diagnosis}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <Pagination
+                    totalItems={pastVisits.length}
+                    currentPage={safePastVisitPage}
+                    pageSize={PAST_VISIT_PAGE_SIZE}
+                    onPageChange={setPastVisitPage}
+                    itemLabel="lượt khám"
+                    className="border-t-0 px-0"
+                  />
+                </>
               )}
             </section>
           </div>
