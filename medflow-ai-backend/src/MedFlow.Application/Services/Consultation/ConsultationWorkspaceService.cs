@@ -95,7 +95,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         var visitStatus = AppointmentBookingRules.NormalizeStatusKey(context.Visit.Status);
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException("Không thể xem không gian khám của lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể xem không gian khám của lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (context.ActiveClinicalEntry is not null &&
@@ -149,23 +149,23 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException("Không thể mở không gian khám cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể mở không gian khám cho lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất. Vui lòng sử dụng chế độ xem hồ sơ khám (GET) thay vì mở phiên khám mới.");
+            throw new ConflictException("Lượt khám đã hoàn tất. Vui lòng sử dụng chế độ xem hồ sơ khám thay vì mở phiên khám mới.");
         }
 
         if (visitStatus is "AWAITING_DIAGNOSTIC" or "AWAITING_RESULTS")
         {
             throw new ConflictException(
-                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng gọi bệnh nhân vào khám lại (CALLED) sau khi có kết quả.");
+                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng gọi bệnh nhân vào khám lại sau khi có kết quả.");
         }
 
         if (activeEntry is not null && NormalizeQueueStatus(activeEntry.Status) == "COMPLETED")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất. Vui lòng sử dụng chế độ xem hồ sơ khám (GET) thay vì mở phiên khám mới.");
+            throw new ConflictException("Lượt khám đã hoàn tất. Vui lòng sử dụng chế độ xem hồ sơ khám thay vì mở phiên khám mới.");
         }
 
         if (activeEntry is null || NormalizeQueueStatus(activeEntry.Status) == "CANCELLED")
@@ -185,7 +185,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (request?.ExpectedStateVersion.HasValue == true &&
             request.ExpectedStateVersion.Value != currentStateVersion)
         {
-            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+            throw new ConflictException("Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         if (!visit.ExaminationRoomId.HasValue &&
@@ -348,7 +348,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         else
         {
             throw new ConflictException(
-                $"Lượt khám hiện đang ở trạng thái {currentQueueStatus}. Vui lòng gọi bệnh nhân vào phòng (CALLED) trước khi mở phiên khám lâm sàng.");
+                $"Lượt khám hiện đang ở trạng thái {FormatVisitStatusLabel(NormalizeQueueStatus(currentQueueStatus))}. Vui lòng gọi bệnh nhân vào phòng trước khi mở phiên khám lâm sàng.");
         }
 
         return await BuildWorkspaceResponseAsync(
@@ -396,12 +396,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException("Không thể ghi nhận khám lâm sàng cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể ghi nhận khám lâm sàng cho lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED), không thể chỉnh sửa khám lâm sàng trực tiếp.");
+            throw new ConflictException("Lượt khám đã hoàn tất, không thể chỉnh sửa khám lâm sàng trực tiếp.");
         }
 
         var currentQueueStatus = activeEntry is not null ? NormalizeQueueStatus(activeEntry.Status) : "WAITING";
@@ -411,12 +411,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             (currentQueueStatus != "IN_PROGRESS" && openDiagnosticCount > 0))
         {
             throw new ConflictException(
-                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám (IN_PROGRESS) trước khi cập nhật khám lâm sàng.");
+                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám trước khi cập nhật khám lâm sàng.");
         }
 
         if (activeEntry is not null && currentQueueStatus == "COMPLETED" && visitStatus != "RETURN_CONSULTATION")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED), không thể chỉnh sửa khám lâm sàng trực tiếp.");
+            throw new ConflictException("Lượt khám đã hoàn tất, không thể chỉnh sửa khám lâm sàng trực tiếp.");
         }
 
         if (activeEntry is null || currentQueueStatus == "CANCELLED")
@@ -429,7 +429,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         {
             var effectiveStatus = currentQueueStatus != "IN_PROGRESS" ? currentQueueStatus : visitStatus;
             throw new ConflictException(
-                $"Lượt khám hiện đang ở trạng thái {effectiveStatus}. Vui lòng bắt đầu phiên khám lâm sàng (IN_PROGRESS) trước khi ghi nhận thông tin khám.");
+                $"Lượt khám hiện đang ở trạng thái {FormatVisitStatusLabel(effectiveStatus)}. Vui lòng bắt đầu phiên khám lâm sàng trước khi ghi nhận thông tin khám.");
         }
 
         if (context.Room is not null &&
@@ -448,7 +448,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             request.ExpectedStateVersion.Value != currentStateVersion)
         {
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var medicalRecord = await _db.MedicalRecords
@@ -460,7 +460,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             string.Equals(medicalRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED), không thể ghi nhận thêm phiên bản nháp.");
+                "Hồ sơ bệnh án đã được khóa hoàn tất, không thể ghi nhận thêm phiên bản nháp.");
         }
 
         if (medicalRecord is null)
@@ -626,7 +626,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
             throw new ConflictException(
-                "Không thể xem danh mục chỉ định cận lâm sàng của lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+                "Không thể xem danh mục chỉ định cận lâm sàng của lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (activeEntry is not null && NormalizeQueueStatus(activeEntry.Status) == "CANCELLED")
@@ -668,8 +668,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         var disabledReason = canCreateDiagnosticOrder
             ? null
             : !hasDiagnosticOrder
-                ? "Bác sĩ không có quyền chỉ định cận lâm sàng (DIAGNOSTIC_ORDER)."
-                : clinicalDisabledReason ?? "Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra (IN_PROGRESS).";
+                ? "Bác sĩ không có quyền chỉ định cận lâm sàng."
+                : clinicalDisabledReason ?? "Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra.";
 
         var referenceDate = activeEntry?.QueueDate
             ?? (visit.CheckedInAt.HasValue
@@ -911,7 +911,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             !doctorAccess.Permissions.Contains(PermissionMedicalRecordWrite))
         {
             throw new ForbiddenException(
-                "Bác sĩ không có quyền cập nhật diễn biến hồ sơ bệnh án (MEDICAL_RECORD_WRITE).");
+                "Bác sĩ không có quyền cập nhật diễn biến hồ sơ bệnh án.");
         }
 
         await using var tx = await _db.BeginTransactionAsync(ct);
@@ -933,13 +933,13 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
             throw new ConflictException(
-                "Không thể chỉ định cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+                "Không thể chỉ định cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
             throw new ConflictException(
-                "Lượt khám đã hoàn tất (COMPLETED), không thể tạo thêm chỉ định cận lâm sàng.");
+                "Lượt khám đã hoàn tất, không thể tạo thêm chỉ định cận lâm sàng.");
         }
 
         var currentQueueStatus = activeEntry is not null ? NormalizeQueueStatus(activeEntry.Status) : "WAITING";
@@ -949,13 +949,13 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             (currentQueueStatus != "IN_PROGRESS" && openDiagnosticCount > 0))
         {
             throw new ConflictException(
-                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám (IN_PROGRESS) trước khi chỉ định bổ sung.");
+                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám trước khi chỉ định bổ sung.");
         }
 
         if (activeEntry is not null && currentQueueStatus == "COMPLETED" && visitStatus != "RETURN_CONSULTATION")
         {
             throw new ConflictException(
-                "Lượt khám đã hoàn tất (COMPLETED), không thể tạo thêm chỉ định cận lâm sàng.");
+                "Lượt khám đã hoàn tất, không thể tạo thêm chỉ định cận lâm sàng.");
         }
 
         if (activeEntry is null || currentQueueStatus == "CANCELLED")
@@ -969,7 +969,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         {
             var effectiveStatus = currentQueueStatus != "IN_PROGRESS" ? currentQueueStatus : visitStatus;
             throw new ConflictException(
-                $"Lượt khám hiện đang ở trạng thái {effectiveStatus}. Vui lòng bắt đầu phiên khám lâm sàng (IN_PROGRESS) trước khi chỉ định cận lâm sàng.");
+                $"Lượt khám hiện đang ở trạng thái {FormatVisitStatusLabel(effectiveStatus)}. Vui lòng bắt đầu phiên khám lâm sàng trước khi chỉ định cận lâm sàng.");
         }
 
         if (context.Room is not null &&
@@ -988,7 +988,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             validated.ExpectedStateVersion.Value != currentStateVersion)
         {
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var latestMedicalRecord = await _db.MedicalRecords
@@ -1000,7 +1000,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             string.Equals(latestMedicalRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED), không thể tạo thêm chỉ định cận lâm sàng.");
+                "Hồ sơ bệnh án đã được khóa hoàn tất, không thể tạo thêm chỉ định cận lâm sàng.");
         }
 
         if (latestMedicalRecord is null)
@@ -1175,7 +1175,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             if (!string.Equals(service.ServiceType?.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ValidationException(
-                    $"Dịch vụ '{service.Name}' ({service.ServiceCode}) không phải là dịch vụ cận lâm sàng (DIAGNOSTIC).");
+                    $"Dịch vụ '{service.Name}' ({service.ServiceCode}) không phải là dịch vụ cận lâm sàng.");
             }
 
             if (service.IsActive == false)
@@ -1434,7 +1434,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                     Action = "DIAGNOSTIC_ROUTING_EXHAUSTED",
                     EntityType = "DIAGNOSTIC_ORDER",
                     EntityId = diagnosticOrder.Id.ToString(CultureInfo.InvariantCulture),
-                    Reason = $"Không còn điểm phục vụ cận lâm sàng khả dụng cho dịch vụ '{resolved.Service.Name}'. Phiếu giữ ORDERED chờ nhân viên phân công.",
+                    Reason = $"Không còn điểm phục vụ cận lâm sàng khả dụng cho dịch vụ '{resolved.Service.Name}'. Phiếu đang chờ nhân viên phân công.",
                     ChangeData = JsonSerializer.Serialize(new
                     {
                         visitId = visit.Id,
@@ -1684,13 +1684,13 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
             throw new ConflictException(
-                "Không thể hủy phiếu chỉ định cận lâm sàng của lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+                "Không thể hủy phiếu chỉ định cận lâm sàng của lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
             throw new ConflictException(
-                "Lượt khám đã hoàn tất (COMPLETED), không thể hủy phiếu chỉ định cận lâm sàng.");
+                "Lượt khám đã hoàn tất, không thể hủy phiếu chỉ định cận lâm sàng.");
         }
 
         if (request?.ExpectedStateVersion.HasValue == true && activeEntry is not null)
@@ -1699,7 +1699,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             if (request.ExpectedStateVersion.Value != currentStateVersion)
             {
                 throw new ConflictException(
-                    "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                    "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
             }
         }
 
@@ -1708,7 +1708,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             string.Equals(latestRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED), không thể hủy phiếu chỉ định cận lâm sàng.");
+                "Hồ sơ bệnh án đã được khóa hoàn tất, không thể hủy phiếu chỉ định cận lâm sàng.");
         }
 
         var referenceDate = activeEntry?.QueueDate
@@ -1887,12 +1887,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException("Không thể gia hạn phiếu chỉ định cận lâm sàng của lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể gia hạn phiếu chỉ định cận lâm sàng của lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED), không thể gia hạn phiếu chỉ định cận lâm sàng.");
+            throw new ConflictException("Lượt khám đã hoàn tất, không thể gia hạn phiếu chỉ định cận lâm sàng.");
         }
 
         var activeQueueStatus = activeEntry is not null ? NormalizeQueueStatus(activeEntry.Status) : string.Empty;
@@ -1902,14 +1902,14 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             activeQueueStatus != "IN_PROGRESS")
         {
             throw new ConflictException(
-                "[CLINICAL_SESSION_NOT_IN_PROGRESS] Chỉ có thể gia hạn hiệu lực chỉ định cận lâm sàng khi phiên khám lâm sàng đang diễn ra (IN_PROGRESS). Vui lòng gọi bệnh nhân và mở phiên khám trước.");
+                "[CLINICAL_SESSION_NOT_IN_PROGRESS] Chỉ có thể gia hạn hiệu lực chỉ định cận lâm sàng khi phiên khám lâm sàng đang diễn ra. Vui lòng gọi bệnh nhân và mở phiên khám trước.");
         }
 
         var currentStateVersion = activeEntry.StateVersion is > 0 ? activeEntry.StateVersion.Value : 1;
         if (request.ExpectedStateVersion.HasValue && request.ExpectedStateVersion.Value != currentStateVersion)
         {
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var latestRecord = await TryLoadLatestMedicalRecordAsync(visit.Id, ct);
@@ -1917,7 +1917,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             string.Equals(latestRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED), không thể gia hạn phiếu chỉ định cận lâm sàng.");
+                "Hồ sơ bệnh án đã được khóa hoàn tất, không thể gia hạn phiếu chỉ định cận lâm sàng.");
         }
 
         var referenceDate = activeEntry.QueueDate
@@ -1951,14 +1951,14 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (targetOrderStatus is not ("ORDERED" or "CONFIRMED"))
         {
             throw new ConflictException(
-                $"Phiếu chỉ định cận lâm sàng '{FormatOrderCode(targetOrder, referenceDate)}' đang ở trạng thái '{targetOrderStatus}', chỉ được phép gia hạn hiệu lực cho chỉ định ở trạng thái ORDERED hoặc CONFIRMED.");
+                $"Phiếu chỉ định cận lâm sàng '{FormatOrderCode(targetOrder, referenceDate)}' đang ở trạng thái '{DiagnosticOrderRoutingService.OrderStatusLabel(targetOrderStatus)}', chỉ được phép gia hạn hiệu lực cho chỉ định ở trạng thái Chờ xác nhận hoặc Đã xác nhận.");
         }
 
         var normalizedSelectionStatus = AppointmentBookingRules.NormalizeStatusKey(targetOrder.SelectionStatus);
         if (normalizedSelectionStatus is "DECLINED" or "SKIPPED_AFTER_PAID")
         {
             throw new ConflictException(
-                $"Phiếu chỉ định cận lâm sàng '{FormatOrderCode(targetOrder, referenceDate)}' đã bị từ chối hoặc bỏ qua ({normalizedSelectionStatus}), không thể gia hạn hiệu lực.");
+                $"Phiếu chỉ định cận lâm sàng '{FormatOrderCode(targetOrder, referenceDate)}' đã bị từ chối hoặc bỏ qua, không thể gia hạn hiệu lực.");
         }
 
         var crossDayPolicy = await MedFlow.Application.Services.Policies.CrossDayVisitPolicyReader.LoadAsync(
@@ -1974,13 +1974,13 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             newValidityExtendedUntil = DateTime.SpecifyKind(request.ValidityExtendedUntil.Value, DateTimeKind.Unspecified);
             if (newValidityExtendedUntil <= nowLocal)
             {
-                throw new ValidationException("Thời điểm gia hạn hiệu lực (ValidityExtendedUntil) phải lớn hơn thời điểm hiện tại.");
+                throw new ValidationException("Thời điểm gia hạn hiệu lực phải lớn hơn thời điểm hiện tại.");
             }
 
             if (newValidityExtendedUntil > nowLocal.AddDays(maxExtendDays))
             {
                 throw new ValidationException(
-                    $"Thời điểm gia hạn hiệu lực (ValidityExtendedUntil) vượt quá giới hạn tối đa cho phép ({maxExtendDays} ngày).");
+                    $"Thời điểm gia hạn hiệu lực vượt quá giới hạn tối đa cho phép ({maxExtendDays} ngày).");
             }
         }
         else
@@ -2107,19 +2107,19 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException("Không thể kết thúc phiên đánh giá cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể kết thúc phiên đánh giá cho lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED).");
+            throw new ConflictException("Lượt khám đã hoàn tất.");
         }
 
         var latestRecord = await TryLoadLatestMedicalRecordAsync(visit.Id, ct);
         if (latestRecord is not null &&
             string.Equals(latestRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ConflictException("Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED).");
+            throw new ConflictException("Hồ sơ bệnh án đã được khóa hoàn tất.");
         }
 
         var activeQueueStatus = activeEntry is not null ? NormalizeQueueStatus(activeEntry.Status) : string.Empty;
@@ -2129,7 +2129,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             activeQueueStatus != "IN_PROGRESS")
         {
             throw new ConflictException(
-                "[CLINICAL_REVIEW_NOT_IN_PROGRESS] Phiên đánh giá lại chỉ định cận lâm sàng chưa mở hoặc không ở trạng thái đang thực hiện (IN_PROGRESS).");
+                "[CLINICAL_REVIEW_NOT_IN_PROGRESS] Phiên đánh giá lại chỉ định cận lâm sàng chưa mở hoặc không ở trạng thái đang thực hiện.");
         }
 
         if (!string.Equals(
@@ -2138,14 +2138,14 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "[INVALID_SESSION_PURPOSE_FOR_REVIEW_COMPLETION] Thao tác này chỉ áp dụng cho phiên khám đánh giá lại chỉ định quá hạn (CLINICAL_REVIEW). Với phiên khám ban đầu hoặc khám kết luận, vui lòng hoàn tất lượt khám hoặc chuyển chờ kết quả cận lâm sàng.");
+                "[INVALID_SESSION_PURPOSE_FOR_REVIEW_COMPLETION] Thao tác này chỉ áp dụng cho phiên khám đánh giá lại chỉ định quá hạn. Với phiên khám ban đầu hoặc khám kết luận, vui lòng hoàn tất lượt khám hoặc chuyển chờ kết quả cận lâm sàng.");
         }
 
         var currentStateVersion = activeEntry.StateVersion is > 0 ? activeEntry.StateVersion.Value : 1;
         if (request.ExpectedStateVersion.Value != currentStateVersion)
         {
             throw new ConflictException(
-                "[STATE_VERSION_MISMATCH] Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại không gian khám.");
+                "[STATE_VERSION_MISMATCH] Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại không gian khám.");
         }
 
         var crossDayPolicy = await MedFlow.Application.Services.Policies.CrossDayVisitPolicyReader.LoadAsync(
@@ -2171,7 +2171,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (hasUnresolvedReviewItems)
         {
             throw new ConflictException(
-                "[UNRESOLVED_CLINICAL_REVIEW_ITEMS] Vẫn còn chỉ định cận lâm sàng quá hạn hiệu lực hoặc đang chờ bác sĩ xem xét lại (REVIEW_REQUIRED). Vui lòng gia hạn, chỉ định thay thế hoặc hủy lâm sàng trước khi kết thúc phiên đánh giá.");
+                "[UNRESOLVED_CLINICAL_REVIEW_ITEMS] Vẫn còn chỉ định cận lâm sàng quá hạn hiệu lực hoặc đang chờ bác sĩ xem xét lại. Vui lòng gia hạn, chỉ định thay thế hoặc hủy lâm sàng trước khi kết thúc phiên đánh giá.");
         }
 
         var nextStateVersion = currentStateVersion + 1;
@@ -2208,7 +2208,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             Action = "CLINICAL_REVIEW_COMPLETED",
             EntityType = "VISIT",
             EntityId = visit.Id.ToString(CultureInfo.InvariantCulture),
-            Reason = clinicalNote ?? "Bác sĩ kết thúc phiên đánh giá lại chỉ định cận lâm sàng (CLINICAL_REVIEW)",
+            Reason = clinicalNote ?? "Bác sĩ kết thúc phiên đánh giá lại chỉ định cận lâm sàng",
             ChangeData = JsonSerializer.Serialize(new
             {
                 visitId = visit.Id,
@@ -2309,19 +2309,19 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException("Không thể bàn giao cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể bàn giao cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED).");
+            throw new ConflictException("Lượt khám đã hoàn tất.");
         }
 
         var latestRecord = await TryLoadLatestMedicalRecordAsync(visit.Id, ct);
         if (latestRecord is not null &&
             string.Equals(latestRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ConflictException("Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED).");
+            throw new ConflictException("Hồ sơ bệnh án đã được khóa hoàn tất.");
         }
 
         var activeQueueStatus = activeEntry is not null ? NormalizeQueueStatus(activeEntry.Status) : string.Empty;
@@ -2331,14 +2331,14 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             activeQueueStatus != "IN_PROGRESS")
         {
             throw new ConflictException(
-                "[CLINICAL_SESSION_NOT_IN_PROGRESS] Phiên khám lâm sàng chưa mở hoặc không ở trạng thái đang khám (IN_PROGRESS), không thể thực hiện bàn giao cận lâm sàng.");
+                "[CLINICAL_SESSION_NOT_IN_PROGRESS] Phiên khám lâm sàng chưa mở hoặc không ở trạng thái đang khám, không thể thực hiện bàn giao cận lâm sàng.");
         }
 
         var currentStateVersion = activeEntry.StateVersion is > 0 ? activeEntry.StateVersion.Value : 1;
         if (request?.ExpectedStateVersion.HasValue == true && request.ExpectedStateVersion.Value != currentStateVersion)
         {
             throw new ConflictException(
-                "[STATE_VERSION_MISMATCH] Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại không gian khám.");
+                "[STATE_VERSION_MISMATCH] Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại không gian khám.");
         }
 
         var visitOrders = await _db.DiagnosticOrders
@@ -2507,12 +2507,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException("Không thể xác nhận kết quả cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể xác nhận kết quả cho lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED), không thể cập nhật xác nhận kết quả quá hạn.");
+            throw new ConflictException("Lượt khám đã hoàn tất, không thể cập nhật xác nhận kết quả quá hạn.");
         }
 
         if (request.ExpectedStateVersion.HasValue && activeEntry is not null)
@@ -2521,7 +2521,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             if (request.ExpectedStateVersion.Value != currentStateVersion)
             {
                 throw new ConflictException(
-                    "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                    "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
             }
         }
 
@@ -2529,7 +2529,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (latestRecord is not null &&
             string.Equals(latestRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ConflictException("Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED).");
+            throw new ConflictException("Hồ sơ bệnh án đã được khóa hoàn tất.");
         }
 
         var hasPendingMandatory = await HasPendingMandatoryDiagnosticOrdersAsync(visit.Id, ct);
@@ -2743,7 +2743,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
             throw new ConflictException(
-                "Không thể xem kết quả cận lâm sàng của lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+                "Không thể xem kết quả cận lâm sàng của lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (activeEntry is not null && NormalizeQueueStatus(activeEntry.Status) == "CANCELLED")
@@ -2964,26 +2964,26 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
             throw new ConflictException(
-                "Không thể xem xét kết quả cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+                "Không thể xem xét kết quả cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
             throw new ConflictException(
-                "Lượt khám đã hoàn tất (COMPLETED), không thể cập nhật đánh giá kết quả cận lâm sàng trực tiếp.");
+                "Lượt khám đã hoàn tất, không thể cập nhật đánh giá kết quả cận lâm sàng trực tiếp.");
         }
 
         if (visitStatus is "AWAITING_DIAGNOSTIC" or "AWAITING_RESULTS")
         {
             throw new ConflictException(
-                "Bệnh nhân đang ở trạng thái chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám (IN_PROGRESS) trước khi ghi nhận đánh giá kết quả.");
+                "Bệnh nhân đang ở trạng thái chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám trước khi ghi nhận đánh giá kết quả.");
         }
 
         var currentQueueStatus = activeEntry is not null ? NormalizeQueueStatus(activeEntry.Status) : "WAITING";
         if (activeEntry is not null && currentQueueStatus == "COMPLETED" && visitStatus != "RETURN_CONSULTATION")
         {
             throw new ConflictException(
-                "Lượt khám đã hoàn tất (COMPLETED), không thể cập nhật đánh giá kết quả cận lâm sàng trực tiếp.");
+                "Lượt khám đã hoàn tất, không thể cập nhật đánh giá kết quả cận lâm sàng trực tiếp.");
         }
 
         if (activeEntry is null || currentQueueStatus == "CANCELLED")
@@ -2997,7 +2997,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         {
             var effectiveStatus = currentQueueStatus != "IN_PROGRESS" ? currentQueueStatus : visitStatus;
             throw new ConflictException(
-                $"Lượt khám hiện đang ở trạng thái {effectiveStatus}. Vui lòng bắt đầu phiên khám lâm sàng (IN_PROGRESS) trước khi đánh giá kết quả cận lâm sàng.");
+                $"Lượt khám hiện đang ở trạng thái {FormatVisitStatusLabel(effectiveStatus)}. Vui lòng bắt đầu phiên khám lâm sàng trước khi đánh giá kết quả cận lâm sàng.");
         }
 
         if (context.Room is not null &&
@@ -3016,7 +3016,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             validated.ExpectedStateVersion.Value != currentStateVersion)
         {
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var medicalRecord = await _db.MedicalRecords
@@ -3028,7 +3028,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             string.Equals(medicalRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED), không thể cập nhật đánh giá kết quả cận lâm sàng.");
+                "Hồ sơ bệnh án đã được khóa hoàn tất, không thể cập nhật đánh giá kết quả cận lâm sàng.");
         }
 
         MedicalRecordRevision? latestRevision = null;
@@ -3420,12 +3420,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException("Không thể ghi nhận chẩn đoán cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể ghi nhận chẩn đoán cho lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED), không thể chỉnh sửa chẩn đoán và kết luận trực tiếp.");
+            throw new ConflictException("Lượt khám đã hoàn tất, không thể chỉnh sửa chẩn đoán và kết luận trực tiếp.");
         }
 
         var currentQueueStatus = activeEntry is not null ? NormalizeQueueStatus(activeEntry.Status) : "WAITING";
@@ -3435,12 +3435,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             (currentQueueStatus != "IN_PROGRESS" && openDiagnosticCount > 0))
         {
             throw new ConflictException(
-                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám (IN_PROGRESS) trước khi ghi nhận chẩn đoán.");
+                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám trước khi ghi nhận chẩn đoán.");
         }
 
         if (activeEntry is not null && currentQueueStatus == "COMPLETED" && visitStatus != "RETURN_CONSULTATION")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED), không thể chỉnh sửa chẩn đoán và kết luận trực tiếp.");
+            throw new ConflictException("Lượt khám đã hoàn tất, không thể chỉnh sửa chẩn đoán và kết luận trực tiếp.");
         }
 
         if (activeEntry is null || currentQueueStatus == "CANCELLED")
@@ -3464,7 +3464,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (wantsConfirmedDiagnosis && ((policy.FinalResultRequired && openMandatoryOrUnlinkedCount > 0) || hasPendingMandatoryOrders))
         {
             throw new ConflictException(
-                "Chưa thể xác nhận chẩn đoán cuối cùng (CONFIRMED) khi kết quả cận lâm sàng bắt buộc chưa hoàn tất. Bác sĩ có thể lưu chẩn đoán sơ bộ (PROVISIONAL/PRELIMINARY).");
+                "Chưa thể xác nhận chẩn đoán cuối cùng khi kết quả cận lâm sàng bắt buộc chưa hoàn tất. Bác sĩ có thể lưu chẩn đoán sơ bộ.");
         }
 
         if (wantsConfirmedDiagnosis)
@@ -3486,7 +3486,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         {
             var effectiveStatus = currentQueueStatus != "IN_PROGRESS" ? currentQueueStatus : visitStatus;
             throw new ConflictException(
-                $"Lượt khám hiện đang ở trạng thái {effectiveStatus}. Vui lòng bắt đầu phiên khám lâm sàng (IN_PROGRESS) trước khi ghi nhận chẩn đoán.");
+                $"Lượt khám hiện đang ở trạng thái {FormatVisitStatusLabel(effectiveStatus)}. Vui lòng bắt đầu phiên khám lâm sàng trước khi ghi nhận chẩn đoán.");
         }
 
         if (context.Room is not null &&
@@ -3505,7 +3505,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             request.ExpectedStateVersion.Value != currentStateVersion)
         {
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var medicalRecord = await _db.MedicalRecords
@@ -3517,7 +3517,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             string.Equals(medicalRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED), không thể chỉnh sửa chẩn đoán.");
+                "Hồ sơ bệnh án đã được khóa hoàn tất, không thể chỉnh sửa chẩn đoán.");
         }
 
         var latestRevision = medicalRecord is null
@@ -3785,12 +3785,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
         if (visitStatus is "CANCELLED" or "NO_SHOW")
         {
-            throw new ConflictException("Không thể hoàn tất lượt khám đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể hoàn tất lượt khám đã hủy hoặc vắng mặt.");
         }
 
         if (visitStatus is "COMPLETED" or "DONE")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED) trước đó.");
+            throw new ConflictException("Lượt khám đã hoàn tất trước đó.");
         }
 
         var currentQueueStatus = activeEntry is not null ? NormalizeQueueStatus(activeEntry.Status) : "WAITING";
@@ -3800,12 +3800,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             (currentQueueStatus != "IN_PROGRESS" && openDiagnosticCount > 0))
         {
             throw new ConflictException(
-                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám (IN_PROGRESS) trước khi hoàn tất lượt khám.");
+                "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng mở lại phiên khám trước khi hoàn tất lượt khám.");
         }
 
         if (activeEntry is not null && currentQueueStatus == "COMPLETED" && visitStatus != "RETURN_CONSULTATION")
         {
-            throw new ConflictException("Lượt khám đã hoàn tất (COMPLETED) trước đó.");
+            throw new ConflictException("Lượt khám đã hoàn tất trước đó.");
         }
 
         if (activeEntry is null || currentQueueStatus == "CANCELLED")
@@ -3823,7 +3823,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (hasPendingMandatoryOrders)
         {
             throw new ConflictException(
-                "Chưa thể hoàn tất lượt khám khi kết quả cận lâm sàng bắt buộc chưa hoàn tất hoặc đang chờ bác sĩ xử lý [REVIEW_REQUIRED].");
+                "Chưa thể hoàn tất lượt khám khi kết quả cận lâm sàng bắt buộc chưa hoàn tất hoặc đang chờ bác sĩ xử lý.");
         }
 
         // PAY-22: Handle unpaid, unexecuted UNDECIDED optional orders cleanly at Visit Completion
@@ -3870,7 +3870,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         {
             var effectiveStatus = currentQueueStatus != "IN_PROGRESS" ? currentQueueStatus : visitStatus;
             throw new ConflictException(
-                $"Lượt khám hiện đang ở trạng thái {effectiveStatus}. Vui lòng bắt đầu phiên khám lâm sàng (IN_PROGRESS) trước khi hoàn tất lượt khám.");
+                $"Lượt khám hiện đang ở trạng thái {FormatVisitStatusLabel(effectiveStatus)}. Vui lòng bắt đầu phiên khám lâm sàng trước khi hoàn tất lượt khám.");
         }
 
         if (context.Room is not null &&
@@ -3889,7 +3889,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             validated.ExpectedStateVersion.Value != currentStateVersion)
         {
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var medicalRecord = await _db.MedicalRecords
@@ -3901,7 +3901,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             string.Equals(medicalRecord.Status?.Trim(), "FINALIZED", StringComparison.OrdinalIgnoreCase))
         {
             throw new ConflictException(
-                "Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED) trước đó.");
+                "Hồ sơ bệnh án đã được khóa hoàn tất trước đó.");
         }
 
         if (medicalRecord is null)
@@ -3953,7 +3953,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (DoesVisitRequireDiagnosisReconfirmation(visitDiagnosticOrdersForGate, existingDiagnoses))
         {
             throw new ConflictException(
-                "Chưa thể hoàn tất lượt khám khi chưa xác nhận lại chẩn đoán cuối cùng (CONFIRMED) sau khi có chỉ định cận lâm sàng bắt buộc mới.");
+                "Chưa thể hoàn tất lượt khám khi chưa xác nhận lại chẩn đoán cuối cùng sau khi có chỉ định cận lâm sàng bắt buộc mới.");
         }
 
         var effectiveClinicalConclusion = validated.ClinicalConclusion
@@ -5436,21 +5436,21 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             !actorPermissions.Contains(PermissionMedicalRecordWrite))
         {
             throw new ForbiddenException(
-                "Bác sĩ không có quyền mở hoặc cập nhật hồ sơ khám lâm sàng (MEDICAL_RECORD_WRITE).");
+                "Bác sĩ không có quyền mở hoặc cập nhật hồ sơ khám lâm sàng.");
         }
 
         if (string.Equals(requiredPermission, PermissionDiagnosticOrder, StringComparison.OrdinalIgnoreCase) &&
             !actorPermissions.Contains(PermissionDiagnosticOrder))
         {
             throw new ForbiddenException(
-                "Bác sĩ không có quyền chỉ định cận lâm sàng (DIAGNOSTIC_ORDER).");
+                "Bác sĩ không có quyền chỉ định cận lâm sàng.");
         }
 
         if (string.Equals(requiredPermission, PermissionPrescriptionIssue, StringComparison.OrdinalIgnoreCase) &&
             !actorPermissions.Contains(PermissionPrescriptionIssue))
         {
             throw new ForbiddenException(
-                "Bác sĩ không có quyền kê đơn thuốc (PRESCRIPTION_ISSUE).");
+                "Bác sĩ không có quyền kê đơn thuốc.");
         }
 
         return new DoctorAccessContext(hospital, actorStaff, actorDoctor, actorPermissions);
@@ -5838,7 +5838,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (sameVisitBusy)
         {
             throw new ConflictException(
-                "[PATIENT_BUSY_AT_ANOTHER_POINT] Bệnh nhân đang trong quá trình khám hoặc thực hiện kỹ thuật cận lâm sàng tại một điểm phục vụ khác (IN_PROGRESS), không thể bắt đầu đồng thời tại hai nơi.");
+                "[PATIENT_BUSY_AT_ANOTHER_POINT] Bệnh nhân đang trong quá trình khám hoặc thực hiện kỹ thuật cận lâm sàng tại một điểm phục vụ khác, không thể bắt đầu đồng thời tại hai nơi.");
         }
 
         var effectiveServicePointId = currentEntry.CurrentServicePointId ?? currentEntry.ServicePointId;
@@ -5872,7 +5872,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 q.ServicePointId == effectiveServicePointId.Value))
         {
             throw new ConflictException(
-                "Điểm dịch vụ/phòng khám hiện đang có bệnh nhân khác trong trạng thái đang khám (IN_PROGRESS).");
+                "Điểm dịch vụ/phòng khám hiện đang có bệnh nhân khác trong trạng thái đang khám.");
         }
 
         if (effectiveRoomId.HasValue)
@@ -5898,7 +5898,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 if (hasSameRoomActiveVisit)
                 {
                     throw new ConflictException(
-                        "Điểm dịch vụ/phòng khám hiện đang có bệnh nhân khác trong trạng thái đang khám (IN_PROGRESS).");
+                        "Điểm dịch vụ/phòng khám hiện đang có bệnh nhân khác trong trạng thái đang khám.");
                 }
             }
         }
@@ -5965,7 +5965,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             }
 
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
         catch (Exception ex) when (
             PostgresConcurrencyException.IsUniqueViolation(ex) ||
@@ -7892,7 +7892,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (closeUndecidedOptionalOrders != true)
         {
             throw new ConflictException(
-                "[UNDECIDED_OPTIONAL_ORDERS_OPEN] Lượt khám còn chỉ định cận lâm sàng tùy chọn chưa quyết định (UNDECIDED). Vui lòng xác nhận đóng các chỉ định tùy chọn chưa sử dụng (closeUndecidedOptionalOrders = true) hoặc hủy từng chỉ định trước khi hoàn tất khám.");
+                "[UNDECIDED_OPTIONAL_ORDERS_OPEN] Lượt khám còn chỉ định cận lâm sàng tùy chọn chưa quyết định. Vui lòng xác nhận đóng các chỉ định tùy chọn chưa sử dụng hoặc hủy từng chỉ định trước khi hoàn tất khám.");
         }
 
         var closedQueueIds = new HashSet<long>();
@@ -7933,7 +7933,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 EntityId = !string.IsNullOrWhiteSpace(order.OrderCode)
                     ? order.OrderCode.Trim()
                     : order.Id.ToString(CultureInfo.InvariantCulture),
-                Reason = "Đóng chỉ định cận lâm sàng tùy chọn chưa thực hiện (UNDECIDED) khi hoàn tất lượt khám.",
+                Reason = "Đóng chỉ định cận lâm sàng tùy chọn chưa thực hiện khi hoàn tất lượt khám.",
                 ChangeData = JsonSerializer.Serialize(new
                 {
                     visitId = visit.Id,
@@ -8847,17 +8847,17 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
         if (isRecordFinalized)
         {
-            return "Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED).";
+            return "Hồ sơ bệnh án đã được khóa hoàn tất.";
         }
 
         if (workspaceState == "COMPLETED")
         {
-            return "Lượt khám đã hoàn tất (COMPLETED).";
+            return "Lượt khám đã hoàn tất.";
         }
 
         if (!hasMedicalRecordWrite)
         {
-            return "Bác sĩ không có quyền ghi hồ sơ bệnh án (MEDICAL_RECORD_WRITE).";
+            return "Bác sĩ không có quyền ghi hồ sơ bệnh án.";
         }
 
         if (workspaceState == "AWAITING_RESULTS")
@@ -8865,7 +8865,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             return "Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng gọi bệnh nhân vào khám lại sau khi có kết quả.";
         }
 
-        return "Bệnh nhân đang ở trạng thái chờ/đã gọi. Vui lòng bấm Bắt đầu khám (IN_PROGRESS) để ghi nhận lâm sàng.";
+        return "Bệnh nhân đang ở trạng thái chờ/đã gọi. Vui lòng bấm Bắt đầu khám để ghi nhận lâm sàng.";
     }
 
     private static IReadOnlyList<ConsultationWorkspaceActionDto> BuildAllowedActions(
@@ -8889,15 +8889,15 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         {
             if (workspaceState == "IN_PROGRESS")
             {
-                openDisabledReason = "Phiên khám lâm sàng đang diễn ra (IN_PROGRESS).";
+                openDisabledReason = "Phiên khám lâm sàng đang diễn ra.";
             }
             else if (workspaceState == "COMPLETED")
             {
-                openDisabledReason = "Lượt khám đã hoàn tất (COMPLETED).";
+                openDisabledReason = "Lượt khám đã hoàn tất.";
             }
             else if (!hasMedicalRecordWrite)
             {
-                openDisabledReason = "Bác sĩ không có quyền mở hồ sơ bệnh án (MEDICAL_RECORD_WRITE).";
+                openDisabledReason = "Bác sĩ không có quyền mở hồ sơ bệnh án.";
             }
             else if (!diagnosticSummary.AllMandatoryResultsReady)
             {
@@ -8905,7 +8905,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             }
             else
             {
-                openDisabledReason = "Vui lòng gọi bệnh nhân vào phòng (CALLED) trước khi bắt đầu khám.";
+                openDisabledReason = "Vui lòng gọi bệnh nhân vào phòng trước khi bắt đầu khám.";
             }
         }
 
@@ -8917,8 +8917,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         var diagnosticOrderDisabledReason = canCreateDiagnosticOrder
             ? null
             : !hasDiagnosticOrder
-                ? "Bác sĩ không có quyền chỉ định cận lâm sàng (DIAGNOSTIC_ORDER)."
-                : clinicalDisabledReason ?? "Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra (IN_PROGRESS).";
+                ? "Bác sĩ không có quyền chỉ định cận lâm sàng."
+                : clinicalDisabledReason ?? "Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra.";
 
         var canCreateAdditionalDiagnosticOrder = canCreateDiagnosticOrder &&
             (hasDiagnosticOrders || hasRecordedClinicalProgress);
@@ -8941,7 +8941,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         var prescriptionDisabledReason = canCreatePrescription
             ? null
             : !hasPrescriptionIssue
-                ? "Bác sĩ không có quyền kê đơn thuốc (PRESCRIPTION_ISSUE)."
+                ? "Bác sĩ không có quyền kê đơn thuốc."
                 : clinicalDisabledReason;
 
         var canCompleteVisit = canEditClinical &&
@@ -8955,7 +8955,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 : !diagnosticSummary.AllOrdersResolvedForCompletion
                     ? "Chưa thể hoàn tất lượt khám khi còn chỉ định cận lâm sàng tùy chọn chưa có kết quả hoàn tất hoặc chưa được hủy."
                     : diagnosticSummary.RequiresDiagnosisReconfirmation
-                        ? "Chưa thể hoàn tất lượt khám khi chưa xác nhận lại chẩn đoán cuối cùng (CONFIRMED) sau chỉ định cận lâm sàng bắt buộc mới."
+                        ? "Chưa thể hoàn tất lượt khám khi chưa xác nhận lại chẩn đoán cuối cùng sau chỉ định cận lâm sàng bắt buộc mới."
                         : clinicalDisabledReason;
 
         return

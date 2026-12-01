@@ -164,7 +164,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
         string? disabledReason = null;
         if (isAlreadyDispensed)
         {
-            disabledReason = "Đơn thuốc đã được hoàn tất cấp phát (DISPENSED).";
+            disabledReason = "Đơn thuốc đã được hoàn tất cấp phát.";
         }
         else if (isBlockedByPayment)
         {
@@ -718,13 +718,13 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                     if (totalDispensedForItem <= 0m)
                     {
                         throw new ValidationException(
-                            $"Khoản thuốc '{medName}' chưa có số lượng thực xuất nên không thể cấp phát. Không đủ tồn kho để cấp phát đầy đủ — vui lòng báo bệnh nhân và kết thúc luồng, đơn thuốc không được chuyển sang DISPENSED.");
+                            $"Khoản thuốc '{medName}' chưa có số lượng thực xuất nên không thể cấp phát. Không đủ tồn kho để cấp phát đầy đủ — vui lòng báo bệnh nhân và kết thúc luồng, đơn thuốc không được chuyển sang trạng thái đã cấp phát.");
                     }
 
                     if (totalDispensedForItem < prescribedQty)
                     {
                         throw new ValidationException(
-                            $"Số lượng thực xuất ({totalDispensedForItem:0.###}) thiếu so với số lượng kê đơn ({prescribedQty:0.###}) cho thuốc '{medName}'. Không đủ tồn kho để cấp phát đầy đủ — vui lòng báo bệnh nhân và kết thúc luồng, đơn thuốc không được chuyển sang DISPENSED.");
+                            $"Số lượng thực xuất ({totalDispensedForItem:0.###}) thiếu so với số lượng kê đơn ({prescribedQty:0.###}) cho thuốc '{medName}'. Không đủ tồn kho để cấp phát đầy đủ — vui lòng báo bệnh nhân và kết thúc luồng, đơn thuốc không được chuyển sang trạng thái đã cấp phát.");
                     }
 
                     if (totalDispensedForItem > prescribedQty)
@@ -742,7 +742,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                                 continue;
                             }
 
-                            throw new ConflictException($"Không đủ tồn kho để cấp phát đầy đủ cho thuốc '{medName}'. Vui lòng báo bệnh nhân và kết thúc luồng, đơn thuốc không được chuyển sang DISPENSED.");
+                            throw new ConflictException($"Không đủ tồn kho để cấp phát đầy đủ cho thuốc '{medName}'. Vui lòng báo bệnh nhân và kết thúc luồng, đơn thuốc không được chuyển sang trạng thái đã cấp phát.");
                         }
 
                         if (alloc.Batch.MedicineId != pItem.MedicineId)
@@ -780,7 +780,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                     if (currentOnHand < totalRequested)
                     {
                         throw new ConflictException(
-                            $"Số lượng tồn khả dụng của lô '{batch.BatchNumber}' không đủ ({currentOnHand:0.###} < {totalRequested:0.###}). Vui lòng báo bệnh nhân và kết thúc luồng, đơn thuốc không được chuyển sang DISPENSED.");
+                            $"Số lượng tồn khả dụng của lô '{batch.BatchNumber}' không đủ ({currentOnHand:0.###} < {totalRequested:0.###}). Vui lòng báo bệnh nhân và kết thúc luồng, đơn thuốc không được chuyển sang trạng thái đã cấp phát.");
                     }
                 }
 
@@ -1239,7 +1239,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
             PrescribingDoctor: doctorName,
             DispensingPharmacist: pharmacistName,
             DispensedAt: dispensedAtStr,
-            StatusLabel: "DISPENSED & CLOSED",
+            StatusLabel: "Đã cấp phát",
             PaymentSummary: paymentSummary,
             TotalAmountFormatted: totalAmountFormatted,
             Items: lines,
@@ -1312,7 +1312,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
 
         if (!hasMedicineDispensePermission)
         {
-            throw new ForbiddenException("Dược sĩ chưa được phân quyền cấp phát thuốc (MEDICINE_DISPENSE).");
+            throw new ForbiddenException("Dược sĩ chưa được phân quyền cấp phát thuốc.");
         }
 
         if (!actorStaff.DepartmentId.HasValue || actorStaff.DepartmentId.Value <= 0)

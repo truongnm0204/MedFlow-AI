@@ -384,7 +384,7 @@ public sealed class PaymentEnrollmentIntentProcessor : IPaymentEnrollmentIntentP
                         intent,
                         hospitalId > 0 ? hospitalId : null,
                         PaymentEnrollmentIntentOutcomeCodes.DiagnosticOrderNotEligible,
-                        $"Lượt khám đang ở trạng thái '{visitStatus}', không thể tự động lấy số.",
+                        $"Lượt khám đang ở trạng thái '{VisitTicketService.FormatVisitStatusLabel(visitStatus)}', không thể tự động lấy số.",
                         nowUtc,
                         ipAddress,
                         ct);
@@ -845,7 +845,7 @@ public sealed class PaymentEnrollmentIntentProcessor : IPaymentEnrollmentIntentP
         if (orderStatus is "CANCELLED" or "COMPLETED" or "DONE" or "FINALIZED" or "VERIFIED")
         {
             throw new ConflictException(
-                $"[DIAGNOSTIC_ORDER_NOT_ELIGIBLE] Phiếu chỉ định #{enrollOrder.Id} đang ở trạng thái '{orderStatus}', không thể gắn yêu cầu tự động lấy số.");
+                $"[DIAGNOSTIC_ORDER_NOT_ELIGIBLE] Phiếu chỉ định #{enrollOrder.Id} đang ở trạng thái '{DiagnosticOrderRoutingService.OrderStatusLabel(orderStatus)}', không thể gắn yêu cầu tự động lấy số.");
         }
 
         var includedInPayment = paidCharges.Any(c => c.DiagnosticOrderId == enrollOrder.Id);

@@ -355,7 +355,7 @@ public sealed class ConfirmMedicineDispensingEndpointTests : IClassFixture<TestW
         var result = await response.Content.ReadFromJsonAsync<DispensingResultDetailDto>();
         Assert.NotNull(result);
         Assert.Equal("RX-2026-0088", result.RxCode);
-        Assert.Equal("DISPENSED & CLOSED", result.StatusLabel);
+        Assert.Equal("Đã cấp phát", result.StatusLabel);
         Assert.Single(result.Items);
         Assert.Equal(56m, result.Items[0].QtyDispensed);
 

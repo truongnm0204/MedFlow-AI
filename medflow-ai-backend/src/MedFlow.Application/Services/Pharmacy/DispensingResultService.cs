@@ -309,10 +309,14 @@ public sealed class DispensingResultService : IDispensingResultService
             .ToString("dd/MM/yyyy • HH:mm:ss", CultureInfo.InvariantCulture)
             ?? nowUtc.ToString("dd/MM/yyyy • HH:mm:ss", CultureInfo.InvariantCulture);
 
-        var statusLabel = (dispense.Status?.ToUpperInvariant() == "COMPLETED" ||
-                           dispense.Status?.ToUpperInvariant() == "DISPENSED")
-            ? "DISPENSED & CLOSED"
-            : (dispense.Status ?? "DISPENSED & CLOSED");
+        var statusLabel = dispense.Status?.Trim().ToUpperInvariant() switch
+        {
+            "COMPLETED" or "DISPENSED" => "Đã cấp phát",
+            "READY" or "PREPARED" or "READY_FOR_DISPENSE" => "Sẵn sàng phát",
+            "PREPARING" or "IN_PROGRESS" => "Đang soạn thuốc",
+            "CANCELLED" => "Đã hủy",
+            _ => "Chờ cấp phát",
+        };
 
         var hasPaid = payment is not null && string.Equals(payment.Status, "PAID", StringComparison.OrdinalIgnoreCase);
         decimal? totalAmount = null;

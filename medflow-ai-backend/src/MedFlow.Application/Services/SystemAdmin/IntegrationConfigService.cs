@@ -293,7 +293,7 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
 
         if (!hasHospitalConfig)
         {
-            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình cơ sở (HOSPITAL_CONFIG).");
+            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình cơ sở.");
         }
 
         var actorStaff = await _db.Staff

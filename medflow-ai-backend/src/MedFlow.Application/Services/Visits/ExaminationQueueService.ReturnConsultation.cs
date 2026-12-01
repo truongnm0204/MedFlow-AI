@@ -141,7 +141,7 @@ public sealed partial class ExaminationQueueService
 
         if (IsTerminalVisit(visit))
         {
-            throw new ConflictException("Không thể thao tác trên lượt khám đã hoàn tất, đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể thao tác trên lượt khám đã hoàn tất, đã hủy hoặc vắng mặt.");
         }
 
         var referenceEntry = existingReturnEntry ?? existingExamEntry;
@@ -211,7 +211,7 @@ public sealed partial class ExaminationQueueService
             request.ExpectedStateVersion.Value != prevVersion.Value)
         {
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var openDiagnosticCount = await CountPendingDiagnosticItemsAsync(visit.Id, ct);
@@ -291,25 +291,25 @@ public sealed partial class ExaminationQueueService
             if (existingStatus == "SKIPPED")
             {
                 throw new ConflictException(
-                    "Lượt khám lại đang ở trạng thái Qua lượt (SKIPPED). Vui lòng sử dụng chức năng Khôi phục lượt khám (restore-turn).");
+                    "Lượt khám lại đang ở trạng thái Qua lượt. Vui lòng sử dụng chức năng Khôi phục lượt khám.");
             }
 
             if (existingStatus == "READY" && existingPresence == "PRESENT" && !isAwaitingMandatoryResults)
             {
                 throw new ConflictException(
-                    "Lượt khám lại đọc kết quả cận lâm sàng đã ở trạng thái Sẵn sàng (READY) trong hàng đợi.");
+                    "Lượt khám lại đọc kết quả cận lâm sàng đã ở trạng thái Sẵn sàng trong hàng đợi.");
             }
 
             if (isAwaitingMandatoryResults && existingStatus == "WAITING" && existingPresence == presenceStatus)
             {
                 throw new ConflictException(
-                    "Chưa thể kích hoạt lượt khám lại sang trạng thái Sẵn sàng (READY) vì kết quả cận lâm sàng bắt buộc chưa hoàn tất.");
+                    "Chưa thể kích hoạt lượt khám lại sang trạng thái Sẵn sàng vì kết quả cận lâm sàng bắt buộc chưa hoàn tất.");
             }
 
             if (!request.ConfirmPresent && existingStatus == "WAITING" && existingPresence == "NOT_ARRIVED")
             {
                 throw new ConflictException(
-                    "Cần xác nhận bệnh nhân đã có mặt (PRESENT) để kích hoạt lượt khám lại.");
+                    "Cần xác nhận bệnh nhân đã có mặt để kích hoạt lượt khám lại.");
             }
 
             actionOutcome = targetStatus == "READY" ? "ACTIVATED" : "UPDATED";
@@ -542,7 +542,7 @@ public sealed partial class ExaminationQueueService
 
         if (IsTerminalVisit(preVisit))
         {
-            throw new ConflictException("Không thể thao tác trên lượt khám đã hoàn tất, đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể thao tác trên lượt khám đã hoàn tất, đã hủy hoặc vắng mặt.");
         }
 
         var referenceEntry = preExistingReturn ?? preExistingExam;
@@ -597,7 +597,7 @@ public sealed partial class ExaminationQueueService
             request.ExpectedStateVersion.Value != prevVersion.Value)
         {
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var previousQueueEntryId = referenceEntry is not null ? $"q-{referenceEntry.Id:D3}" : null;
@@ -618,11 +618,11 @@ public sealed partial class ExaminationQueueService
             }
             if (existingStatus == "SKIPPED")
             {
-                throw new ConflictException("Lượt khám lại đang ở trạng thái Qua lượt (SKIPPED). Vui lòng sử dụng chức năng Khôi phục lượt khám (restore-turn).");
+                throw new ConflictException("Lượt khám lại đang ở trạng thái Qua lượt. Vui lòng sử dụng chức năng Khôi phục lượt khám.");
             }
             if (existingStatus == "READY" && existingPresence == "PRESENT")
             {
-                throw new ConflictException("Lượt khám lại đọc kết quả cận lâm sàng đã ở trạng thái Sẵn sàng (READY) trong hàng đợi.");
+                throw new ConflictException("Lượt khám lại đọc kết quả cận lâm sàng đã ở trạng thái Sẵn sàng trong hàng đợi.");
             }
         }
 

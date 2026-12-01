@@ -193,7 +193,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
                         Status: "BLOCKED",
                         IsFefoRecommended: false,
                         IsSelectable: false,
-                        BlockReason: "Danh mục thuốc đang ngừng hoạt động (INACTIVE)"));
+                        BlockReason: "Danh mục thuốc đang ngừng hoạt động"));
                 }
                 else if (b.IsBlocked == true)
                 {
@@ -486,7 +486,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
 
             if (med.IsActive == false)
             {
-                throw new ConflictException($"Thuốc {med.Name} hiện đang ngừng hoạt động (INACTIVE), không thể chọn lô xuất kho.");
+                throw new ConflictException($"Thuốc {med.Name} hiện đang ngừng hoạt động, không thể chọn lô xuất kho.");
             }
 
             var prescribedQty = pi.PrescribedQuantity ?? 1m;
@@ -565,7 +565,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
             {
                 var earliestCodeForbidden = earliestBatch.BatchNumber ?? $"LO-{earliestBatch.Id}";
                 throw new ForbiddenException(
-                    $"Lô {batchLabel} có hạn dùng xa hơn lô ưu tiên FEFO {earliestCodeForbidden}. Cần quyền PHARMACY_FEFO_OVERRIDE để chọn lô lệch FEFO.");
+                    $"Lô {batchLabel} có hạn dùng xa hơn lô ưu tiên FEFO {earliestCodeForbidden}. Cần quyền vượt FEFO để chọn lô lệch FEFO.");
             }
 
             var rawOverrideReason = FirstNonEmpty(
@@ -888,7 +888,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
 
         if (!hasMedicineDispensePermission)
         {
-            throw new ForbiddenException("Người dùng không có quyền thực hiện chọn lô thuốc theo đơn (MEDICINE_DISPENSE).");
+            throw new ForbiddenException("Người dùng không có quyền thực hiện chọn lô thuốc theo đơn.");
         }
 
         return (actorStaff, hospitalId, actorUser);
@@ -1008,12 +1008,12 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
         var rxStatus = prescription.Status?.Trim().ToUpperInvariant();
         if (rxStatus == "DRAFT")
         {
-            throw new ConflictException("Đơn thuốc đang ở trạng thái nháp (DRAFT), chưa được bác sĩ phát hành.");
+            throw new ConflictException("Đơn thuốc đang ở trạng thái nháp, chưa được bác sĩ phát hành.");
         }
 
         if (rxStatus == "CANCELLED")
         {
-            throw new ConflictException("Đơn thuốc đã bị hủy (CANCELLED), không thể thực hiện chọn lô thuốc FEFO.");
+            throw new ConflictException("Đơn thuốc đã bị hủy, không thể thực hiện chọn lô thuốc FEFO.");
         }
 
         if (!allowAlreadyDispensedRead && rxStatus == "DISPENSED")
@@ -1026,7 +1026,7 @@ public sealed class FefoBatchSelectionService : IFefoBatchSelectionService
             var choice = prescription.FulfillmentChoice.Trim().ToUpperInvariant();
             if (choice is not ("HOSPITAL" or "HOSPITAL_PHARMACY"))
             {
-                throw new ConflictException("Đơn thuốc mua ngoài viện (EXTERNAL_PHARMACY), không thuộc phạm vi cấp phát tại nhà thuốc bệnh viện.");
+                throw new ConflictException("Đơn thuốc mua ngoài viện, không thuộc phạm vi cấp phát tại nhà thuốc bệnh viện.");
             }
         }
     }

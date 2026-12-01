@@ -208,7 +208,7 @@ public sealed class DispensingResultEndpointTests : IClassFixture<TestWebAppFact
         Assert.Equal("VIS-202611-0001", detail.VisitCode);
         Assert.Equal("Nguyễn Văn An", detail.PatientName);
         Assert.Equal("****** (Đã xác thực CCCD)", detail.ReceiverIdentityMasked);
-        Assert.Equal("DISPENSED & CLOSED", detail.StatusLabel);
+        Assert.Equal("Đã cấp phát", detail.StatusLabel);
         Assert.Equal("Chưa có dữ liệu", detail.TotalAmountFormatted);
         Assert.Null(detail.TotalAmount);
         Assert.NotEmpty(detail.Items);

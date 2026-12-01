@@ -717,7 +717,7 @@ public sealed class DoctorAdminService : IDoctorAdminService
 
         if (!hasHospitalConfigPerm)
         {
-            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình danh mục bệnh viện (HOSPITAL_CONFIG).");
+            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình danh mục bệnh viện.");
         }
 
         var actorStaff = await _db.Staff
@@ -1428,7 +1428,7 @@ public sealed class DoctorAdminService : IDoctorAdminService
         if (!string.IsNullOrWhiteSpace(staff.Status) &&
             !string.Equals(staff.Status.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ArgumentException($"Nhân sự '{staff.StaffCode}' không ở trạng thái hoạt động (ACTIVE) nên không thể tạo hồ sơ bác sĩ.", nameof(request.StaffId));
+            throw new ArgumentException($"Nhân sự '{staff.StaffCode}' không ở trạng thái hoạt động nên không thể tạo hồ sơ bác sĩ.", nameof(request.StaffId));
         }
 
         // 5. Validate Hospital scoping

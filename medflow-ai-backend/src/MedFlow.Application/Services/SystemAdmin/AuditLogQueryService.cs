@@ -305,7 +305,7 @@ public sealed class AuditLogQueryService : IAuditLogQueryService
 
         if (!hasAuditRead)
         {
-            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền xem nhật ký kiểm toán (AUDIT_READ).");
+            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền xem nhật ký kiểm toán.");
         }
 
         var actorStaff = await _db.Staff

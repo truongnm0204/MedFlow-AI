@@ -25,7 +25,7 @@ namespace MedFlow.Application.Services.Diagnostic;
 public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingService
 {
     private const string ForbiddenMessage = "Bạn không có quyền điều phối chỉ định cận lâm sàng của cơ sở y tế này.";
-    private const string ReassignPermissionMessage = "Tài khoản không có quyền điều phối lại điểm cận lâm sàng (DIAGNOSTIC_REROUTE).";
+    private const string ReassignPermissionMessage = "Tài khoản không có quyền điều phối lại điểm cận lâm sàng.";
     private const string ReasonRequiredMessage = "Điều phối lại điểm cận lâm sàng bắt buộc phải có lý do (tối thiểu 5 ký tự).";
     private const string InProgressMessage = "Không thể điều phối lại khi bệnh nhân đang thực hiện dịch vụ cận lâm sàng tại điểm hiện tại.";
     private const string SlipForbiddenMessage = "Người dùng không có quyền xem phiếu chỉ định cận lâm sàng của lượt khám này.";

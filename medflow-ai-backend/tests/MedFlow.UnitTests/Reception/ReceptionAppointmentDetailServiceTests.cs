@@ -382,7 +382,7 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
 
         var ex = await Assert.ThrowsAsync<ForbiddenException>(
             () => _service.GetAppointmentDetailAsync(5, "APT-202612-0001"));
-        Assert.Contains("PATIENT_CHECKIN", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("chưa được cấp quyền tiếp nhận bệnh nhân", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

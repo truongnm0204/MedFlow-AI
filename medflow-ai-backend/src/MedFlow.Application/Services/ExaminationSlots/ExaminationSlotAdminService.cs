@@ -1125,12 +1125,15 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         var itemDto = MapSlotToItemDto(slot, activeBookingsCount, closureMeta, hospitalsById);
         var warningMessage = hasDependentBookings
             ? effectiveAction == ActionRescheduleRequired
-                ? $"Khung giờ SLT-{slot.Id:D3} có {activeBookingsCount} lượt đặt hẹn phụ thuộc đã được gắn cờ yêu cầu liên hệ dời lịch (RESCHEDULE_REQUIRED)."
-                : $"Khung giờ SLT-{slot.Id:D3} có {activeBookingsCount} lượt đặt hẹn phụ thuộc được giữ nguyên lịch khám (KEEP_EXISTING)."
+                ? $"Khung giờ SLT-{slot.Id:D3} có {activeBookingsCount} lượt đặt hẹn phụ thuộc đã được gắn cờ yêu cầu liên hệ dời lịch."
+                : $"Khung giờ SLT-{slot.Id:D3} có {activeBookingsCount} lượt đặt hẹn phụ thuộc được giữ nguyên lịch khám."
             : null;
 
+        var affectedActionLabel = effectiveAction == ActionRescheduleRequired
+            ? "yêu cầu liên hệ dời lịch"
+            : "giữ nguyên lịch khám";
         var message = hasDependentBookings
-            ? $"Đã đóng khung giờ SLT-{slot.Id:D3} thành công ({activeBookingsCount} lượt đặt hẹn: {effectiveAction})."
+            ? $"Đã đóng khung giờ SLT-{slot.Id:D3} thành công ({activeBookingsCount} lượt đặt hẹn: {affectedActionLabel})."
             : "Khung giờ khám đã được đóng thành công.";
 
         return BuildCloseSlotResponse(
@@ -1484,7 +1487,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
                 if (explicitAppointmentIds.Contains(appointment.Id))
                 {
                     throw new ConflictException(
-                        $"Lịch hẹn {DescribeAppointment(appointment)} đã ở trạng thái {status}, không thể hủy lại.");
+                        $"Lịch hẹn {DescribeAppointment(appointment)} đã ở trạng thái kết thúc, không thể hủy lại.");
                 }
 
                 continue;
@@ -1493,7 +1496,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             if (!IsModifiableAppointmentStatus(status))
             {
                 throw new ConflictException(
-                    $"Lịch hẹn {DescribeAppointment(appointment)} đang ở trạng thái {status}. Chỉ có thể hủy hàng loạt lịch hẹn BOOKED/CONFIRMED/PENDING chưa check-in; lịch đã tiếp nhận cần chuyển giao hoặc hủy lượt khám theo quy trình.");
+                    $"Lịch hẹn {DescribeAppointment(appointment)} không đủ điều kiện để hủy hàng loạt. Chỉ có thể hủy lịch hẹn đã đặt hoặc đã xác nhận nhưng chưa check-in; lịch đã tiếp nhận cần chuyển giao hoặc hủy lượt khám theo quy trình.");
             }
 
             candidates.Add(appointment);
@@ -1558,7 +1561,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
                 if (!IsModifiableAppointmentStatus(reloadedStatus))
                 {
                     throw new ConflictException(
-                        $"Lịch hẹn {DescribeAppointment(appointment)} vừa đổi sang trạng thái {reloadedStatus} bởi thao tác khác. Vui lòng tải lại.");
+                        $"Lịch hẹn {DescribeAppointment(appointment)} vừa được cập nhật bởi thao tác khác. Vui lòng tải lại.");
                 }
 
                 appointment.Status = AppointmentBookingRules.CancelledStatus;
@@ -1720,7 +1723,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             if (!IsModifiableAppointmentStatus(status))
             {
                 throw new ConflictException(
-                    $"Lịch hẹn {DescribeAppointment(source)} đang ở trạng thái {status}. Chỉ có thể đổi hàng loạt lịch hẹn BOOKED/CONFIRMED/PENDING chưa check-in.");
+                    $"Lịch hẹn {DescribeAppointment(source)} không đủ điều kiện để đổi hàng loạt. Chỉ có thể đổi lịch hẹn đã đặt hoặc đã xác nhận nhưng chưa check-in.");
             }
 
             if (source.SlotId == parsed.TargetSlotId)
@@ -1858,7 +1861,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
                 if (!IsModifiableAppointmentStatus(reloadedStatus))
                 {
                     throw new ConflictException(
-                        $"Lịch hẹn {DescribeAppointment(source)} vừa đổi sang trạng thái {reloadedStatus} bởi thao tác khác. Vui lòng tải lại.");
+                        $"Lịch hẹn {DescribeAppointment(source)} vừa được cập nhật bởi thao tác khác. Vui lòng tải lại.");
                 }
 
                 var target = targetSlots.First(s => s.Id == pair.TargetSlotId);

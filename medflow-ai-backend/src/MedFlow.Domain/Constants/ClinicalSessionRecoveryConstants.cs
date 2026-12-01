@@ -55,16 +55,16 @@ public static class ClinicalSessionRecoveryConstants
         "[CLINICAL_SESSION_RECOVERY_NOT_FOUND] Không tìm thấy lượt khám hoặc ngữ cảnh phục hồi phiên khám trong phạm vi được phép truy cập.";
 
     public const string ClinicalHandoffRequiredMessage =
-        "[CLINICAL_HANDOFF_REQUIRED] Lượt khám đang có phiên lâm sàng chưa được phục hồi an toàn. Vui lòng hoàn tất quy trình phục hồi phiên khám (Clinical Session Recovery) trước khi tiếp tục điều phối.";
+        "[CLINICAL_HANDOFF_REQUIRED] Lượt khám đang có phiên lâm sàng chưa được phục hồi an toàn. Vui lòng hoàn tất quy trình phục hồi phiên khám trước khi tiếp tục điều phối.";
 
     public const string NotClinicalQueueMessage =
-        "[RECOVERY_NOT_CLINICAL_QUEUE] Clinical Session Recovery chỉ áp dụng cho phiên khám lâm sàng (EXAMINATION / RETURN_CONSULTATION). Không dùng authority này để hủy bỏ cận lâm sàng hoặc dược.";
+        "[RECOVERY_NOT_CLINICAL_QUEUE] Quy trình phục hồi phiên khám chỉ áp dụng cho phiên khám lâm sàng. Không dùng quyền phục hồi này để hủy bỏ cận lâm sàng hoặc dược.";
 
     public const string SessionNotInterruptedMessage =
-        "[RECOVERY_SESSION_NOT_INTERRUPTED] Lượt hàng đợi không ở trạng thái phiên khám đang thực hiện (IN_PROGRESS / IN_CONSULTATION / SERVING). Không xác nhận phiên bị gián đoạn khi chưa có căn cứ.";
+        "[RECOVERY_SESSION_NOT_INTERRUPTED] Lượt hàng đợi không ở trạng thái phiên khám đang thực hiện. Không xác nhận phiên bị gián đoạn khi chưa có căn cứ.";
 
     public const string StaleStateVersionMessage =
-        "[RECOVERY_STALE_STATE] Phiên bản trạng thái lượt hàng đợi đã thay đổi (stale StateVersion / assignment). Vui lòng tải lại và thử lại.";
+        "[RECOVERY_STALE_STATE] Phiên bản trạng thái lượt hàng đợi đã thay đổi. Vui lòng tải lại và thử lại.";
 
     public const string UnresolvedRequestExistsMessage =
         "[RECOVERY_REQUEST_ALREADY_UNRESOLVED] Đã tồn tại một yêu cầu phục hồi chưa kết thúc cho lượt hàng đợi này.";
@@ -88,7 +88,7 @@ public static class ClinicalSessionRecoveryConstants
         "[RECOVERY_ALREADY_RECOVERED] Yêu cầu phục hồi đã được xác nhận bởi thao tác khác.";
 
     public const string ConfirmationAttestationRequiredMessage =
-        "[RECOVERY_ATTESTATION_REQUIRED] Bác sĩ phải xác nhận phiên khám thực sự bị gián đoạn (ConfirmInterrupted = true).";
+        "[RECOVERY_ATTESTATION_REQUIRED] Bác sĩ phải xác nhận phiên khám thực sự bị gián đoạn.";
 
     public const string NoPhysicianAuthorityMessage =
         "[RECOVERY_NO_PHYSICIAN_AUTHORITY] Không có bác sĩ đủ thẩm quyền chuyên môn để thực hiện phục hồi phiên khám. Liên hệ điều phối chuyên môn của bệnh viện.";

@@ -540,7 +540,7 @@ public sealed class DiagnosticServiceExecutionServiceTests : IDisposable
     {
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.StartServiceExecutionAsync(7, "DIA-202610-0011"));
-        Assert.Contains("ORDERED", ex.Message);
+        Assert.Contains("chưa được xác nhận", ex.Message);
     }
 
     [Fact]
@@ -548,7 +548,7 @@ public sealed class DiagnosticServiceExecutionServiceTests : IDisposable
     {
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.CompleteServiceExecutionAsync(7, "DIA-202610-0012"));
-        Assert.Contains("IN_PROGRESS", ex.Message);
+        Assert.Contains("chưa bắt đầu thực hiện", ex.Message);
     }
 
     [Fact]
@@ -556,7 +556,7 @@ public sealed class DiagnosticServiceExecutionServiceTests : IDisposable
     {
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.StartServiceExecutionAsync(7, "DIA-202610-0014"));
-        Assert.Contains("SKIPPED", ex.Message);
+        Assert.Contains("Qua lượt", ex.Message);
     }
 
     [Fact]
@@ -579,7 +579,7 @@ public sealed class DiagnosticServiceExecutionServiceTests : IDisposable
     {
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.StartServiceExecutionAsync(7, "DIA-202610-0019"));
-        Assert.Contains("CANCELLED", ex.Message);
+        Assert.Contains("kết thúc hoặc bị hủy", ex.Message);
     }
 
     [Fact]
@@ -587,7 +587,7 @@ public sealed class DiagnosticServiceExecutionServiceTests : IDisposable
     {
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.StartServiceExecutionAsync(7, "DIA-202610-0021"));
-        Assert.Contains("FINALIZED", ex.Message);
+        Assert.Contains("khóa cuối", ex.Message);
     }
 
     [Fact]

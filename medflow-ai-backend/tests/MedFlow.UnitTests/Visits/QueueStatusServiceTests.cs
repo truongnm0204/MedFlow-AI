@@ -547,8 +547,8 @@ public sealed class QueueStatusServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("BLOCKED", "BLOCKED không phải trạng thái")]
-    [InlineData("EXPIRED", "EXPIRED thuộc vòng đời thanh toán")]
+    [InlineData("BLOCKED", "bị chặn")]
+    [InlineData("EXPIRED", "hết hạn thuộc vòng đời thanh toán")]
     public async Task UpdateQueueEntryStatusAsync_NonQueueStatuses_ThrowValidationException(string status, string expected)
     {
         var ex = await Assert.ThrowsAsync<ValidationException>(() =>

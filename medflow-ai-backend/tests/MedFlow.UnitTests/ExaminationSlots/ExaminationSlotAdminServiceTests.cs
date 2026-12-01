@@ -1313,7 +1313,7 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
         Assert.Equal(2, response.AffectedBookingsCount);
         Assert.Equal("KEEP_EXISTING", response.AffectedBookingsAction);
         Assert.NotNull(response.WarningMessage);
-        Assert.Contains("KEEP_EXISTING", response.WarningMessage);
+        Assert.Contains("giữ nguyên lịch khám", response.WarningMessage);
         Assert.NotNull(response.AffectedBookings);
         Assert.Equal(2, response.AffectedBookings.Count);
 
@@ -1338,7 +1338,7 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
         Assert.Equal(2, response.AffectedBookingsCount);
         Assert.Equal("RESCHEDULE_REQUIRED", response.AffectedBookingsAction);
         Assert.NotNull(response.WarningMessage);
-        Assert.Contains("RESCHEDULE_REQUIRED", response.WarningMessage);
+        Assert.Contains("yêu cầu liên hệ dời lịch", response.WarningMessage);
 
         // Appt 1 (BOOKED) gets reception note marker
         var appt1 = await _db.Appointments.FindAsync(1L);

@@ -1251,7 +1251,7 @@ public sealed class ExaminationRoomService : IExaminationRoomService
 
         if (!hasHospitalConfigPerm)
         {
-            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình danh mục bệnh viện (HOSPITAL_CONFIG).");
+            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình danh mục bệnh viện.");
         }
 
         var staff = await _dbContext.Staff

@@ -368,7 +368,7 @@ public sealed partial class ConsultationWorkspaceServiceTests
 
         var missingPermission = await Assert.ThrowsAsync<ForbiddenException>(
             () => _service.CreatePrescriptionAsync(3, "VIS-202610-0011", request));
-        Assert.Contains("PRESCRIPTION_ISSUE", missingPermission.Message);
+        Assert.Contains("không có quyền kê đơn thuốc", missingPermission.Message);
 
         Assert.Equal(baseline, await _db.Prescriptions.CountAsync());
         Assert.Equal(0, await _db.AuditLogs.CountAsync(a => a.Action.StartsWith("PRESCRIPTION_")));
@@ -405,12 +405,12 @@ public sealed partial class ConsultationWorkspaceServiceTests
                 3,
                 "VIS-202610-0011",
                 request with { ExpectedStateVersion = stateVersion + 9 }));
-        Assert.Contains("state_version mismatch", staleVersion.Message);
+        Assert.Contains("đã thay đổi bởi thao tác khác", staleVersion.Message);
 
         await _service.CompleteVisitAsync(3, "VIS-202610-0011");
         var completed = await Assert.ThrowsAsync<ConflictException>(
             () => _service.CreatePrescriptionAsync(3, "VIS-202610-0011", request));
-        Assert.Contains("COMPLETED", completed.Message);
+        Assert.Contains("đã hoàn tất", completed.Message);
 
         Assert.Equal(baseline, await _db.Prescriptions.CountAsync());
     }

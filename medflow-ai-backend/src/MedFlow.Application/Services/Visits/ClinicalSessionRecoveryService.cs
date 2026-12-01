@@ -769,7 +769,7 @@ public sealed class ClinicalSessionRecoveryService : IClinicalSessionRecoverySer
             queue.Status = "DEFERRED";
             queue.CompletedAt = nowLocal;
             queue.BlockedReason =
-                $"{ClinicalSessionRecoveryConstants.RecoveryQueueStatusReasonPrefix} Phiên khám bị gián đoạn đã được phục hồi an toàn theo yêu cầu #{recovery.Id} (DEFERRED).";
+                $"{ClinicalSessionRecoveryConstants.RecoveryQueueStatusReasonPrefix} Phiên khám bị gián đoạn đã được phục hồi an toàn theo yêu cầu #{recovery.Id}.";
             queue.StateVersion = previousQueueVersion + 1;
 
             // Stale clinical writers guard on the visit serving status; move it to a non-serving state.

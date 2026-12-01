@@ -201,7 +201,7 @@ public sealed class StaffAccountAdminServiceTests : IDisposable
                 20,
                 new DeactivateStaffAccountRequest("Nhân viên đã nghỉ việc")));
 
-        Assert.Contains("USER_MANAGE", exception.Message);
+        Assert.Contains("quản lý người dùng", exception.Message);
     }
 
     [Fact]

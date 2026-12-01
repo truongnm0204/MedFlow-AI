@@ -21,7 +21,7 @@ public sealed class AdministrativeCheckoutService : IAdministrativeCheckoutServi
 {
     public const string ForbiddenMessage = "Bạn không có quyền check-out hành chính cho lượt khám này.";
     public const string MissingPermissionMessage =
-        "[VISIT_ADMIN_CHECKOUT_REQUIRED] Tài khoản chưa được cấp quyền check-out hành chính (VISIT_ADMIN_CHECKOUT).";
+        "[VISIT_ADMIN_CHECKOUT_REQUIRED] Tài khoản chưa được cấp quyền check-out hành chính.";
     public const string StaffMissingHospitalMessage = "Tài khoản nhân sự chưa được gán cơ sở y tế.";
     public const string InactiveStaffMessage = "Hồ sơ nhân sự của người dùng hiện không ở trạng thái hoạt động.";
     public const string InactiveHospitalMessage = "Cơ sở y tế của nhân sự hiện đang ngừng hoạt động.";

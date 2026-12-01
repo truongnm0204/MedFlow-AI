@@ -969,7 +969,7 @@ public sealed class PrepareMedicinesServiceTests : IDisposable
         var ex = await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.PreparePrescriptionAsync(10, "RX-2026-0415-0088", request));
 
-        Assert.Contains("PHARMACY_FEFO_OVERRIDE", ex.Message);
+        Assert.Contains("vượt FEFO", ex.Message);
         Assert.Equal(0, await _db.MedicationDispenses.CountAsync(md => md.PrescriptionId == 100));
         Assert.False(await _db.MedicineStockReservations.AnyAsync());
     }

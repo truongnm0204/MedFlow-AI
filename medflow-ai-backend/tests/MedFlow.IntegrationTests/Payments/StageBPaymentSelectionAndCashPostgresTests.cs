@@ -239,7 +239,7 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
                         fx.DiagStaffUserId,
                         freeOptionalOrderCode,
                         new ConfirmDiagnosticOrderRequest(IsEligibilityVerified: true)));
-                Assert.Contains("UNDECIDED", undecidedEx.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("chưa được xác nhận đồng ý thực hiện", undecidedEx.Message, StringComparison.OrdinalIgnoreCase);
             }
 
             // Pay Mandatory order independently via Reception Cash

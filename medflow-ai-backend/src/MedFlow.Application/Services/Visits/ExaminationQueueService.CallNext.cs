@@ -134,7 +134,7 @@ public sealed partial class ExaminationQueueService
             if (firstEligible is null && HasPresentUnpaidWaitingCandidate(boardBucket))
             {
                 throw new ConflictException(
-                    "Bệnh nhân đang chờ tại điểm phục vụ chưa hoàn tất thanh toán phí khám (UNPAID_EXAMINATION_FEE). Vui lòng thanh toán trước khi gọi khám.");
+                    "Bệnh nhân đang chờ tại điểm phục vụ chưa hoàn tất thanh toán phí khám. Vui lòng thanh toán trước khi gọi khám.");
             }
 
             var outcome = firstEligible is not null ? "HOLD_FOR_SLOT" : "NO_ELIGIBLE_PATIENT";
@@ -156,7 +156,7 @@ public sealed partial class ExaminationQueueService
 
         var target = await _db.QueueEntries.FirstOrDefaultAsync(q => q.Id == selected.QueueEntry!.Id, ct)
             ?? throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
 
         var visit = target.VisitId.HasValue
             ? await _db.Visits.FirstOrDefaultAsync(v => v.Id == target.VisitId.Value, ct)
@@ -164,7 +164,7 @@ public sealed partial class ExaminationQueueService
 
         if (IsTerminalVisit(visit))
         {
-            throw new ConflictException("Không thể thao tác trên lượt khám đã hoàn tất, đã hủy hoặc vắng mặt (NO_SHOW).");
+            throw new ConflictException("Không thể thao tác trên lượt khám đã hoàn tất, đã hủy hoặc vắng mặt.");
         }
 
         if (visit is not null)
@@ -221,7 +221,7 @@ public sealed partial class ExaminationQueueService
                     AppointmentBookingRules.NormalizeStatusKey(q.Status) is "IN_PROGRESS" or "IN_CONSULTATION" or "SERVING"))
             {
                 throw new ConflictException(
-                    "[PATIENT_BUSY_AT_ANOTHER_POINT] Bệnh nhân đang trong quá trình khám hoặc thực hiện kỹ thuật cận lâm sàng tại một điểm phục vụ khác (IN_PROGRESS), không thể bắt đầu đồng thời tại hai nơi.");
+                    "[PATIENT_BUSY_AT_ANOTHER_POINT] Bệnh nhân đang trong quá trình khám hoặc thực hiện kỹ thuật cận lâm sàng tại một điểm phục vụ khác, không thể bắt đầu đồng thời tại hai nơi.");
             }
         }
 
@@ -230,7 +230,7 @@ public sealed partial class ExaminationQueueService
             target.StateVersion != selected.QueueEntry!.StateVersion)
         {
             throw new ConflictException(
-                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác (state_version mismatch). Vui lòng tải lại hàng đợi.");
+                "Dữ liệu hàng đợi đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         var previousStatus = selected.Dto.Status;

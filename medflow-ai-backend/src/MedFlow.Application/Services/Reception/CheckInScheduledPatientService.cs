@@ -227,7 +227,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
         if (normalizedApptStatus == AppointmentBookingRules.NoShowStatus)
         {
-            throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt (NO_SHOW), không thể thực hiện check-in.");
+            throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt, không thể thực hiện check-in.");
         }
 
         if (normalizedApptStatus == AppointmentBookingRules.CompletedStatus)
@@ -386,7 +386,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
         if (lockedApptStatus == AppointmentBookingRules.NoShowStatus)
         {
-            throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt (NO_SHOW), không thể thực hiện check-in.");
+            throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt, không thể thực hiện check-in.");
         }
 
         if (lockedApptStatus == AppointmentBookingRules.CompletedStatus)
@@ -753,7 +753,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
         if (normalizedApptStatus == AppointmentBookingRules.NoShowStatus)
         {
-            throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt (NO_SHOW), không có kết quả check-in.");
+            throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt, không có kết quả check-in.");
         }
 
         var visit = await _db.Visits
@@ -812,7 +812,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
                     if (apptStatus == AppointmentBookingRules.NoShowStatus)
                     {
-                        throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt (NO_SHOW), không có kết quả check-in.");
+                        throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt, không có kết quả check-in.");
                     }
 
                     visit = await _db.Visits
@@ -974,7 +974,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
         if (rolePermissionIds.Count == 0)
         {
             throw new ForbiddenException(
-                "Vai trò hiện tại chưa được cấp quyền tiếp nhận bệnh nhân (PATIENT_CHECKIN).");
+                "Vai trò hiện tại chưa được cấp quyền tiếp nhận bệnh nhân.");
         }
 
         var permissionCodes = await _db.Permissions
@@ -991,7 +991,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             if (!hasAllowedPermission)
             {
                 throw new ForbiddenException(
-                    "Vai trò hiện tại chưa được cấp quyền tiếp nhận bệnh nhân (PATIENT_CHECKIN).");
+                    "Vai trò hiện tại chưa được cấp quyền tiếp nhận bệnh nhân.");
             }
         }
         else if (isHospitalAdmin)
@@ -1002,7 +1002,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             if (!hasAllowedPermission)
             {
                 throw new ForbiddenException(
-                    "Vai trò hiện tại chưa được cấp quyền tiếp nhận bệnh nhân (PATIENT_CHECKIN).");
+                    "Vai trò hiện tại chưa được cấp quyền tiếp nhận bệnh nhân.");
             }
         }
         else
@@ -1012,7 +1012,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             if (!hasCheckInPermission)
             {
                 throw new ForbiddenException(
-                    "Vai trò tiếp đón chưa được cấp quyền thực hiện check-in bệnh nhân (PATIENT_CHECKIN).");
+                    "Vai trò tiếp đón chưa được cấp quyền thực hiện check-in bệnh nhân.");
             }
         }
 
@@ -1595,7 +1595,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
             if (normalizedApptStatus == AppointmentBookingRules.NoShowStatus)
             {
-                throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt (NO_SHOW), không có kết quả check-in.");
+                throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt, không có kết quả check-in.");
             }
         }
 
@@ -1973,7 +1973,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
                 ? collidingVisit.VisitCode.Trim()
                 : $"VIS-{collidingVisit.Id:D4}";
             throw new ConflictException(
-                $"[VISIT_RESUME_REQUIRED] Bệnh nhân đang có lượt khám '{openCode}' từ ngày trước chưa hoàn tất. Vui lòng sử dụng chức năng Tiếp tục lượt khám (Resume Visit) thay vì tạo lượt khám mới.");
+                $"[VISIT_RESUME_REQUIRED] Bệnh nhân đang có lượt khám '{openCode}' từ ngày trước chưa hoàn tất. Vui lòng sử dụng chức năng Tiếp tục lượt khám thay vì tạo lượt khám mới.");
         }
     }
 }

@@ -125,7 +125,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
                 IsSystemRole: true,
                 Status: "ACTIVE",
                 Description: "Quản lý danh mục khoa phòng, buồng khám, dịch vụ, slot khám và điều phối vận hành.",
-                SegregationNote: "Không bao gồm quyền cấp phát hoặc thu hồi vai trò SYSTEM_ADMIN.",
+                SegregationNote: "Không bao gồm quyền cấp phát hoặc thu hồi vai trò quản trị hệ thống.",
                 DefaultUpdatedAt: "14/03/2026"),
             ["DOCTOR"] = new(
                 Scope: "CLINICAL",
@@ -153,7 +153,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
                 IsSystemRole: true,
                 Status: "ACTIVE",
                 Description: "Kiểm duyệt đơn thuốc điện tử, đối chiếu viện phí và thực hiện cấp phát thuốc.",
-                SegregationNote: "Tách biệt giữa quyền kê đơn (DOCTOR) và quyền cấp phát thuốc (PHARMACY_STAFF).",
+                SegregationNote: "Tách biệt giữa quyền kê đơn và quyền cấp phát thuốc.",
                 DefaultUpdatedAt: "09/03/2026"),
             ["PATIENT"] = new(
                 Scope: "PORTAL",
@@ -230,7 +230,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
         if (statusFilter is not null && !ValidStatuses.Contains(statusFilter))
         {
             throw new ValidationException(
-                "Trạng thái vai trò (status) không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE.");
+                "Trạng thái vai trò không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE.");
         }
 
         var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
@@ -444,7 +444,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
             codeSet.Contains(MedicineDispensePermissionCode))
         {
             throw new ValidationException(
-                "Vi phạm nguyên tắc phân tách nhiệm vụ (SoD): Không thể gán đồng thời quyền Kê đơn thuốc (PRESCRIPTION_ISSUE) và Cấp phát thuốc (MEDICINE_DISPENSE) cho cùng một vai trò.");
+                "Vi phạm nguyên tắc phân tách nhiệm vụ (SoD): Không thể gán đồng thời quyền Kê đơn thuốc và Cấp phát thuốc cho cùng một vai trò.");
         }
 
         if ((string.Equals(parsedRoleCode, SystemAdminRoleCode, StringComparison.OrdinalIgnoreCase) ||
@@ -452,7 +452,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
             !codeSet.Contains(UserManagePermissionCode))
         {
             throw new ValidationException(
-                "Vai trò SYSTEM_ADMIN bắt buộc giữ quyền USER_MANAGE để tránh khóa quyền quản trị hệ thống.");
+                "Vai trò quản trị hệ thống bắt buộc giữ quyền quản lý người dùng để tránh khóa quyền quản trị hệ thống.");
         }
 
         var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
@@ -489,7 +489,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
             !codeSet.Contains(UserManagePermissionCode))
         {
             throw new ValidationException(
-                "Vai trò SYSTEM_ADMIN bắt buộc giữ quyền USER_MANAGE để tránh khóa quyền quản trị hệ thống.");
+                "Vai trò quản trị hệ thống bắt buộc giữ quyền quản lý người dùng để tránh khóa quyền quản trị hệ thống.");
         }
 
         var allPermissions = await _db.Permissions
@@ -690,14 +690,14 @@ public sealed class RoleCatalogService : IRoleCatalogService
             if (string.IsNullOrWhiteSpace(request.Status))
             {
                 throw new ValidationException(
-                    "Trạng thái vai trò (status) không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE.");
+                    "Trạng thái vai trò không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE.");
             }
 
             var candidateStatus = request.Status.Trim().ToUpperInvariant();
             if (!ValidStatuses.Contains(candidateStatus))
             {
                 throw new ValidationException(
-                    "Trạng thái vai trò (status) không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE.");
+                    "Trạng thái vai trò không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE.");
             }
 
             requestedStatus = candidateStatus;
@@ -796,7 +796,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
                 codeSet.Contains(MedicineDispensePermissionCode))
             {
                 throw new ValidationException(
-                    "Vi phạm nguyên tắc phân tách nhiệm vụ (SoD): Không thể gán đồng thời quyền Kê đơn thuốc (PRESCRIPTION_ISSUE) và Cấp phát thuốc (MEDICINE_DISPENSE) cho cùng một vai trò.");
+                    "Vi phạm nguyên tắc phân tách nhiệm vụ (SoD): Không thể gán đồng thời quyền Kê đơn thuốc và Cấp phát thuốc cho cùng một vai trò.");
             }
 
             if ((string.Equals(parsedRoleCode, SystemAdminRoleCode, StringComparison.OrdinalIgnoreCase) ||
@@ -804,7 +804,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
                 !codeSet.Contains(UserManagePermissionCode))
             {
                 throw new ValidationException(
-                    "Vai trò SYSTEM_ADMIN bắt buộc giữ quyền USER_MANAGE để tránh khóa quyền quản trị hệ thống.");
+                    "Vai trò quản trị hệ thống bắt buộc giữ quyền quản lý người dùng để tránh khóa quyền quản trị hệ thống.");
             }
         }
 
@@ -885,7 +885,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
             if (string.Equals(targetRole.Code, SystemAdminRoleCode, StringComparison.OrdinalIgnoreCase))
             {
                 throw new ValidationException(
-                    "Không thể ngừng hoạt động vai trò SYSTEM_ADMIN để tránh khóa quyền quản trị hệ thống.");
+                    "Không thể ngừng hoạt động vai trò quản trị hệ thống để tránh khóa quyền quản trị hệ thống.");
             }
 
             if (currentMeta.IsSystemRole)
@@ -899,14 +899,14 @@ public sealed class RoleCatalogService : IRoleCatalogService
             if (requestedScope is not null &&
                 !string.Equals(requestedScope, "SYSTEM", StringComparison.OrdinalIgnoreCase))
             {
-                throw new ValidationException("Vai trò SYSTEM_ADMIN bắt buộc thuộc nhóm phân hệ SYSTEM.");
+                throw new ValidationException("Vai trò quản trị hệ thống bắt buộc thuộc nhóm phân hệ hệ thống.");
             }
 
             if (normalizedPermissionCodes is not null &&
                 !normalizedPermissionCodes.Contains(UserManagePermissionCode, StringComparer.OrdinalIgnoreCase))
             {
                 throw new ValidationException(
-                    "Vai trò SYSTEM_ADMIN bắt buộc giữ quyền USER_MANAGE để tránh khóa quyền quản trị hệ thống.");
+                    "Vai trò quản trị hệ thống bắt buộc giữ quyền quản lý người dùng để tránh khóa quyền quản trị hệ thống.");
             }
         }
 
@@ -1112,7 +1112,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
             if (!ValidStatuses.Contains(requestedStatus))
             {
                 throw new ValidationException(
-                    "Trạng thái vai trò (status) không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE.");
+                    "Trạng thái vai trò không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE.");
             }
         }
 
@@ -1167,7 +1167,7 @@ public sealed class RoleCatalogService : IRoleCatalogService
                 codeSet.Contains(MedicineDispensePermissionCode))
             {
                 throw new ValidationException(
-                    "Vi phạm nguyên tắc phân tách nhiệm vụ (SoD): Không thể gán đồng thời quyền Kê đơn thuốc (PRESCRIPTION_ISSUE) và Cấp phát thuốc (MEDICINE_DISPENSE) cho cùng một vai trò.");
+                    "Vi phạm nguyên tắc phân tách nhiệm vụ (SoD): Không thể gán đồng thời quyền Kê đơn thuốc và Cấp phát thuốc cho cùng một vai trò.");
             }
 
             normalizedPermissionCodes = codeSet
