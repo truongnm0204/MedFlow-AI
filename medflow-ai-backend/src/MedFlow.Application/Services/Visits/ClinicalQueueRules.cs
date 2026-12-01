@@ -9,16 +9,25 @@ internal static class ClinicalQueueRules
     public const string PriorityNormal = "NORMAL";
     public const string PriorityElderly = "ELDERLY";
     public const string PriorityPregnant = "PREGNANT";
+    public const string PriorityChildUnder6 = "CHILD_UNDER_6";
+    public const string PriorityDisabledSevere = "DISABLED_SEVERE";
+    public const string PriorityDisabledVerySevere = "DISABLED_VERY_SEVERE";
+    public const string PriorityMeritorious = "MERITORIOUS";
     public const string QueueTypeExamination = "EXAMINATION";
     public const string QueueTypeReturnConsultation = "RETURN_CONSULTATION";
     public const int ElderlyMinimumAge = 75;
-    public const string InvalidPriorityMessage = "Mức độ ưu tiên không hợp lệ. Chỉ chấp nhận: NORMAL, ELDERLY, PREGNANT.";
+    public const int ChildUnderSixAgeLimit = 6;
+    public const string InvalidPriorityMessage = "Mức độ ưu tiên không hợp lệ. Chỉ chấp nhận: NORMAL, ELDERLY, PREGNANT, CHILD_UNDER_6, DISABLED_SEVERE, DISABLED_VERY_SEVERE, MERITORIOUS.";
 
     public static readonly IReadOnlySet<string> ValidPriorities = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         PriorityNormal,
         PriorityElderly,
         PriorityPregnant,
+        PriorityChildUnder6,
+        PriorityDisabledSevere,
+        PriorityDisabledVerySevere,
+        PriorityMeritorious,
     };
 
     public static readonly IReadOnlySet<string> ValidQueueTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -48,7 +57,12 @@ internal static class ClinicalQueueRules
     public static bool IsElevated(string priority)
     {
         var normalized = AppointmentBookingRules.NormalizeStatusKey(priority);
-        return normalized is PriorityElderly or PriorityPregnant;
+        return normalized is PriorityElderly
+            or PriorityPregnant
+            or PriorityChildUnder6
+            or PriorityDisabledSevere
+            or PriorityDisabledVerySevere
+            or PriorityMeritorious;
     }
 
     public static int? CalculateAge(DateOnly? dateOfBirth, DateOnly referenceDate)
@@ -67,15 +81,18 @@ internal static class ClinicalQueueRules
     public static string ResolveEffectivePriority(string? storedPriority, DateOnly? dateOfBirth, DateOnly referenceDate)
     {
         var normalized = NormalizeStoredPriority(storedPriority);
-        if (normalized == PriorityPregnant)
-            return PriorityPregnant;
-
-        if (normalized == PriorityElderly)
-            return PriorityElderly;
+        if (IsElevated(normalized))
+            return normalized;
 
         var age = CalculateAge(dateOfBirth, referenceDate);
-        if (age.HasValue && age.Value >= ElderlyMinimumAge)
-            return PriorityElderly;
+        if (age.HasValue)
+        {
+            if (age.Value < ChildUnderSixAgeLimit)
+                return PriorityChildUnder6;
+
+            if (age.Value >= ElderlyMinimumAge)
+                return PriorityElderly;
+        }
 
         return PriorityNormal;
     }
@@ -128,6 +145,14 @@ internal static class ClinicalQueueRules
             if (gender == "MALE")
             {
                 throw new ValidationException("Người bệnh có giới tính Nam, không đủ điều kiện ưu tiên phụ nữ mang thai.");
+            }
+        }
+        else if (normalizedTarget == PriorityChildUnder6)
+        {
+            var age = CalculateAge(patient.DateOfBirth, referenceDate);
+            if (age.HasValue && age.Value >= ChildUnderSixAgeLimit)
+            {
+                throw new ValidationException("Người bệnh từ đủ 6 tuổi theo ngày sinh, không đủ điều kiện ưu tiên trẻ em dưới 6 tuổi.");
             }
         }
     }

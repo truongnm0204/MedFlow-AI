@@ -74,7 +74,7 @@ public sealed class QueueStatusController : ControllerBase
         return Ok(result);
     }
 
-    /// <summary>PATCH /api/v1/queue-entries/{idOrCode}/priority — Áp dụng/thay đổi mức ưu tiên ngoại trú (NORMAL/ELDERLY/PREGNANT) có lý do, xác minh theo chính sách, tăng state_version và ghi audit.</summary>
+    /// <summary>PATCH /api/v1/queue-entries/{idOrCode}/priority — Áp dụng/thay đổi mức ưu tiên ngoại trú (NORMAL/ELDERLY/PREGNANT/CHILD_UNDER_6/DISABLED_SEVERE/DISABLED_VERY_SEVERE/MERITORIOUS) có lý do, xác minh theo chính sách, tăng state_version và ghi audit.</summary>
     [HttpPatch("/api/v1/queue-entries/{idOrCode}/priority")]
     [HttpPatch("/api/v1/reception/queue-entries/{idOrCode}/priority")]
     [HttpPatch("/api/v1/reception/examination-queue/entries/{idOrCode}/priority")]

@@ -979,14 +979,19 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
     private static string ResolvePriority(string? manualPriority, int age)
     {
         var normalizedManual = ClinicalQueueRules.NormalizeStoredPriority(manualPriority);
-        if (normalizedManual == ClinicalQueueRules.PriorityPregnant)
+        if (ClinicalQueueRules.IsElevated(normalizedManual))
         {
-            return ClinicalQueueRules.PriorityPregnant;
+            return normalizedManual;
         }
 
-        if (normalizedManual == ClinicalQueueRules.PriorityElderly || age >= ClinicalQueueRules.ElderlyMinimumAge)
+        if (age >= ClinicalQueueRules.ElderlyMinimumAge)
         {
             return ClinicalQueueRules.PriorityElderly;
+        }
+
+        if (age < ClinicalQueueRules.ChildUnderSixAgeLimit)
+        {
+            return ClinicalQueueRules.PriorityChildUnder6;
         }
 
         return ClinicalQueueRules.PriorityNormal;

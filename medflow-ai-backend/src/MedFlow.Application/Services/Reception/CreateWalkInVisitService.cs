@@ -320,7 +320,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
             if (request.PriorityVerificationConfirmed != true)
             {
                 throw new ValidationException(
-                    "Chính sách bệnh viện yêu cầu xác minh giấy tờ trước khi áp dụng ưu tiên ELDERLY/PREGNANT.");
+                    "Chính sách bệnh viện yêu cầu xác minh giấy tờ trước khi áp dụng ưu tiên (ELDERLY, PREGNANT, CHILD_UNDER_6, DISABLED_SEVERE, DISABLED_VERY_SEVERE, MERITORIOUS).");
             }
         }
 

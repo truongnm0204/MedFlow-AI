@@ -406,6 +406,198 @@ public sealed class CreateWalkInVisitEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task CreateWalkInVisit_PatientUnderSixWithoutChosenPriority_DerivesChildPriority_WhenDatabaseAvailable()
+    {
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        long? patientId = null;
+        long? visitId = null;
+        var patientCode = $"BN-CHILD{Guid.NewGuid().ToString("N")[..5].ToUpperInvariant()}";
+
+        try
+        {
+            using (var setupScope = Factory.Services.CreateScope())
+            {
+                var db = setupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+                var patient = new Patient
+                {
+                    PatientCode = patientCode,
+                    FullName = "Bé Ưu Tiên Dưới Sáu",
+                    DateOfBirth = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddYears(-5),
+                    Gender = "MALE",
+                    Phone = "0901234001",
+                    Status = "ACTIVE",
+                };
+                db.Patients.Add(patient);
+                await db.SaveChangesAsync();
+                patientId = patient.Id;
+            }
+
+            using var createReq = AuthedPost(
+                "/api/v1/reception/visits/walk-in",
+                new CreateWalkInVisitRequest(
+                    PatientCode: patientCode,
+                    DepartmentId: "2",
+                    ServiceId: "1",
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Trẻ sốt cao và ho nhiều ngày."));
+            var createRes = await Client.SendAsync(createReq);
+
+            Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+            var created = await createRes.Content.ReadFromJsonAsync<CreateWalkInVisitResponseDto>();
+            Assert.NotNull(created);
+            visitId = created.VisitId;
+
+            Assert.Equal("CHILD_UNDER_6", created.Priority);
+            Assert.Equal("NORMAL", created.ManualPriority);
+            Assert.Equal("PRIORITY", created.ClinicalPriority);
+
+            using var verifyScope = Factory.Services.CreateScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+            var queue = await verifyDb.QueueEntries
+                .AsNoTracking()
+                .SingleAsync(q => q.VisitId == created.VisitId);
+            Assert.Equal("NORMAL", queue.ManualPriority);
+        }
+        finally
+        {
+            await CleanupWalkInVisitAsync(visitId, patientId);
+        }
+    }
+
+    [Theory]
+    [InlineData("CHILD_UNDER_6", 6, true)]
+    [InlineData("DISABLED_SEVERE", 30, false)]
+    [InlineData("DISABLED_VERY_SEVERE", 30, false)]
+    [InlineData("MERITORIOUS", 30, false)]
+    public async Task CreateWalkInVisit_NewPriorityWithoutEligibilityOrVerification_Returns400_WhenDatabaseAvailable(
+        string priority,
+        int ageYears,
+        bool verificationConfirmed)
+    {
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        long? patientId = null;
+        var patientCode = $"BN-PRI{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+
+        try
+        {
+            using (var setupScope = Factory.Services.CreateScope())
+            {
+                var db = setupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+                var patient = new Patient
+                {
+                    PatientCode = patientCode,
+                    FullName = "Bệnh Nhân Kiểm Tra Ưu Tiên",
+                    DateOfBirth = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddYears(-ageYears),
+                    Gender = "MALE",
+                    Phone = "0901234002",
+                    Status = "ACTIVE",
+                };
+                db.Patients.Add(patient);
+                await db.SaveChangesAsync();
+                patientId = patient.Id;
+            }
+
+            using var req = AuthedPost(
+                "/api/v1/reception/visits/walk-in",
+                new CreateWalkInVisitRequest(
+                    PatientCode: patientCode,
+                    DepartmentId: "2",
+                    ServiceId: "1",
+                    Priority: priority,
+                    PriorityVerificationConfirmed: verificationConfirmed,
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Khám tiêu hóa theo diện ưu tiên."));
+            var res = await Client.SendAsync(req);
+
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+            Assert.False(await VisitExistsForPatientAsync(patientId!.Value));
+        }
+        finally
+        {
+            await CleanupWalkInVisitAsync(null, patientId);
+        }
+    }
+
+    [Theory]
+    [InlineData("CHILD_UNDER_6", 5)]
+    [InlineData("DISABLED_SEVERE", 30)]
+    [InlineData("DISABLED_VERY_SEVERE", 30)]
+    [InlineData("MERITORIOUS", 30)]
+    public async Task CreateWalkInVisit_NewPriorityWithEligibilityAndVerification_PersistsPriority_WhenDatabaseAvailable(
+        string priority,
+        int ageYears)
+    {
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        long? patientId = null;
+        long? visitId = null;
+        var patientCode = $"BN-PRIOK{Guid.NewGuid().ToString("N")[..5].ToUpperInvariant()}";
+
+        try
+        {
+            using (var setupScope = Factory.Services.CreateScope())
+            {
+                var db = setupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+                var patient = new Patient
+                {
+                    PatientCode = patientCode,
+                    FullName = "Bệnh Nhân Ưu Tiên Đã Xác Minh",
+                    DateOfBirth = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddYears(-ageYears),
+                    Gender = "MALE",
+                    Phone = "0901234003",
+                    Status = "ACTIVE",
+                };
+                db.Patients.Add(patient);
+                await db.SaveChangesAsync();
+                patientId = patient.Id;
+            }
+
+            using var req = AuthedPost(
+                "/api/v1/reception/visits/walk-in",
+                new CreateWalkInVisitRequest(
+                    PatientCode: patientCode,
+                    DepartmentId: "2",
+                    ServiceId: "1",
+                    Priority: priority,
+                    PriorityVerificationConfirmed: true,
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Khám tiêu hóa theo diện ưu tiên đã xác minh giấy tờ."));
+            var res = await Client.SendAsync(req);
+
+            Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+            var created = await res.Content.ReadFromJsonAsync<CreateWalkInVisitResponseDto>();
+            Assert.NotNull(created);
+            visitId = created.VisitId;
+
+            Assert.Equal(priority, created.ManualPriority);
+            Assert.Equal(priority, created.Priority);
+            Assert.Equal("PRIORITY", created.ClinicalPriority);
+
+            using var verifyScope = Factory.Services.CreateScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+            var queue = await verifyDb.QueueEntries
+                .AsNoTracking()
+                .SingleAsync(q => q.VisitId == created.VisitId);
+            Assert.Equal(priority, queue.ManualPriority);
+        }
+        finally
+        {
+            await CleanupWalkInVisitAsync(visitId, patientId);
+        }
+    }
+
+    [Fact]
     public async Task CreateWalkInVisit_OutsideWorkingHours_Returns409WithCode_ForUnroutedAndRouted()
     {
         using (var probeScope = Factory.Services.CreateScope())
@@ -453,6 +645,88 @@ public sealed class CreateWalkInVisitEndpointTests : AuthTestBase
             Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
             var body = await res.Content.ReadAsStringAsync();
             Assert.Contains(CreateWalkInVisitService.OutsideWorkingHoursCode, body);
+        }
+    }
+
+    private async Task<bool> DatabaseAvailableAsync()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider
+            .GetRequiredService<MedFlow.Infrastructure.Persistence.MedFlowDbContext>();
+        return await db.Database.CanConnectAsync();
+    }
+
+    private async Task<bool> VisitExistsForPatientAsync(long patientId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+        return await db.Visits.AsNoTracking().AnyAsync(v => v.PatientId == patientId);
+    }
+
+    private async Task CleanupWalkInVisitAsync(long? visitId, long? patientId)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+        if (visitId.HasValue)
+        {
+            var visitIdText = visitId.Value.ToString();
+            var audits = await db.AuditLogs
+                .Where(a => a.EntityId == visitIdText)
+                .ToListAsync();
+            if (audits.Count > 0)
+            {
+                db.AuditLogs.RemoveRange(audits);
+            }
+
+            var payments = await db.Payments
+                .Where(p => p.VisitId == visitId.Value)
+                .ToListAsync();
+            if (payments.Count > 0)
+            {
+                db.Payments.RemoveRange(payments);
+            }
+
+            var charges = await db.VisitCharges
+                .Where(c => c.VisitId == visitId.Value)
+                .ToListAsync();
+            if (charges.Count > 0)
+            {
+                db.VisitCharges.RemoveRange(charges);
+            }
+
+            var queues = await db.QueueEntries
+                .Where(q => q.VisitId == visitId.Value)
+                .ToListAsync();
+            if (queues.Count > 0)
+            {
+                var queueIds = queues.Select(q => q.Id).ToList();
+                await db.PaymentEnrollmentIntents
+                    .Where(i => i.QueueEntryId.HasValue && queueIds.Contains(i.QueueEntryId.Value))
+                    .ExecuteDeleteAsync();
+                await db.ClinicalSessionRecoveryRequests
+                    .Where(r => queueIds.Contains(r.QueueEntryId))
+                    .ExecuteDeleteAsync();
+                db.QueueEntries.RemoveRange(queues);
+            }
+
+            var visit = await db.Visits.FirstOrDefaultAsync(v => v.Id == visitId.Value);
+            if (visit is not null)
+            {
+                db.Visits.Remove(visit);
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        if (patientId.HasValue)
+        {
+            var patient = await db.Patients.FirstOrDefaultAsync(p => p.Id == patientId.Value);
+            if (patient is not null)
+            {
+                db.Patients.Remove(patient);
+                await db.SaveChangesAsync();
+            }
         }
     }
 }

@@ -445,6 +445,26 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
                 DateOfBirth = new DateOnly(1945, 1, 10),
                 Phone = "0903456789",
                 Status = "ACTIVE",
+            },
+            new Patient
+            {
+                Id = 4,
+                PatientCode = "PAT-0004",
+                FullName = "Bé Trần Gia Bảo",
+                Gender = "MALE",
+                DateOfBirth = new DateOnly(2021, 6, 1), // Age 5 (< 6 CHILD_UNDER_6)
+                Phone = "0904567890",
+                Status = "ACTIVE",
+            },
+            new Patient
+            {
+                Id = 5,
+                PatientCode = "PAT-0005",
+                FullName = "Bé Nguyễn Gia Hân",
+                Gender = "FEMALE",
+                DateOfBirth = new DateOnly(2019, 6, 1), // Age 7 (no longer under 6)
+                Phone = "0905678901",
+                Status = "ACTIVE",
             });
 
         _db.ExaminationSlots.AddRange(
@@ -507,6 +527,30 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
                 Status = "BOOKED",
                 BookedByUserId = 5,
                 BookedAt = new DateTime(2026, 10, 26, 12, 0, 0),
+            },
+            new Appointment
+            {
+                Id = 105,
+                AppointmentCode = "APT-202610-0105",
+                PatientId = 4,
+                SlotId = 10,
+                BookingChannel = "ONLINE",
+                ReasonForVisit = "Khám nhi tiêu hóa",
+                Status = "BOOKED",
+                BookedByUserId = 5,
+                BookedAt = new DateTime(2026, 10, 26, 13, 0, 0),
+            },
+            new Appointment
+            {
+                Id = 106,
+                AppointmentCode = "APT-202610-0106",
+                PatientId = 5,
+                SlotId = 10,
+                BookingChannel = "ONLINE",
+                ReasonForVisit = "Khám nhi tiêu hóa định kỳ",
+                Status = "BOOKED",
+                BookedByUserId = 5,
+                BookedAt = new DateTime(2026, 10, 26, 14, 0, 0),
             });
 
         _db.QueueEntries.Add(new QueueEntry
@@ -758,6 +802,74 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
                 request: new CheckInScheduledPatientRequest(
                     IsIdentityVerified: true,
                     Priority: "URGENT")));
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_ChildUnderSixWithoutChosenPriority_DerivesChildPriority()
+    {
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: "APT-202610-0105",
+            request: new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+
+        Assert.Equal("CHILD_UNDER_6", result.Priority);
+        Assert.Equal("NORMAL", result.ManualPriority);
+
+        var savedQueue = await _db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == result.QueueEntryId);
+        Assert.Equal("NORMAL", savedQueue.ManualPriority);
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_ChildPriorityForPatientSixOrOlder_ThrowsValidationException()
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.CheckInScheduledPatientAsync(
+                actorUserId: 5,
+                appointmentIdOrCode: "APT-202610-0106",
+                request: new CheckInScheduledPatientRequest(
+                    IsIdentityVerified: true,
+                    Priority: "CHILD_UNDER_6",
+                    PriorityVerificationConfirmed: true)));
+    }
+
+    [Theory]
+    [InlineData("DISABLED_SEVERE")]
+    [InlineData("DISABLED_VERY_SEVERE")]
+    [InlineData("MERITORIOUS")]
+    public async Task CheckInScheduledPatientAsync_DocumentVerifiedPriorityWithoutConfirmation_ThrowsValidationException(
+        string priority)
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.CheckInScheduledPatientAsync(
+                actorUserId: 5,
+                appointmentIdOrCode: "APT-202610-0100",
+                request: new CheckInScheduledPatientRequest(
+                    IsIdentityVerified: true,
+                    Priority: priority)));
+    }
+
+    [Theory]
+    [InlineData("CHILD_UNDER_6", "APT-202610-0105")]
+    [InlineData("DISABLED_SEVERE", "APT-202610-0100")]
+    [InlineData("DISABLED_VERY_SEVERE", "APT-202610-0100")]
+    [InlineData("MERITORIOUS", "APT-202610-0100")]
+    public async Task CheckInScheduledPatientAsync_DocumentVerifiedPriorityWithConfirmation_AppliesElevatedPriority(
+        string priority,
+        string appointmentCode)
+    {
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: appointmentCode,
+            request: new CheckInScheduledPatientRequest(
+                IsIdentityVerified: true,
+                Priority: priority,
+                PriorityVerificationConfirmed: true));
+
+        Assert.Equal(priority, result.ManualPriority);
+        Assert.Equal(priority, result.Priority);
+
+        var savedQueue = await _db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == result.QueueEntryId);
+        Assert.Equal(priority, savedQueue.ManualPriority);
     }
 
     [Fact]

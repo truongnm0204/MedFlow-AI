@@ -493,7 +493,7 @@ public sealed class QueueStatusService : IQueueStatusService
         var (numericId, code) = QueueEntryRequestParsing.ParseIdentifier(idOrCode);
 
         var target = ClinicalQueueRules.NormalizePriorityOrThrow(request.Priority)
-            ?? throw new ValidationException("Vui lòng chọn mức ưu tiên (NORMAL, ELDERLY, PREGNANT).");
+            ?? throw new ValidationException("Vui lòng chọn mức ưu tiên (NORMAL, ELDERLY, PREGNANT, CHILD_UNDER_6, DISABLED_SEVERE, DISABLED_VERY_SEVERE, MERITORIOUS).");
 
         var reason = TrimAndValidateLength(request.Reason, "Lý do áp dụng mức ưu tiên")
             ?? throw new ValidationException("Vui lòng nhập lý do khi áp dụng hoặc thay đổi mức ưu tiên.");
@@ -587,7 +587,7 @@ public sealed class QueueStatusService : IQueueStatusService
 
         if (verificationRequired && request.VerificationConfirmed != true)
         {
-            throw new ValidationException("Chính sách bệnh viện yêu cầu xác minh giấy tờ trước khi áp dụng ưu tiên ELDERLY/PREGNANT (verificationConfirmed = true).");
+            throw new ValidationException("Chính sách bệnh viện yêu cầu xác minh giấy tờ trước khi áp dụng ưu tiên (ELDERLY, PREGNANT, CHILD_UNDER_6, DISABLED_SEVERE, DISABLED_VERY_SEVERE, MERITORIOUS; verificationConfirmed = true).");
         }
 
         var updatedStateVersion = previousStateVersion + 1;
