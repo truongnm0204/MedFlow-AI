@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -79,5 +80,39 @@ describe('PatientDetailModal', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Tiếp nhận / Kích hoạt lượt khám' }));
     expect(onActivate).toHaveBeenCalledWith(patient);
+  });
+
+  it('lịch hẹn chưa check-in có nút Đổi bác sĩ / ca khác và Huỷ lịch hẹn', () => {
+    const bookedPatient: PatientDetail = {
+      ...patient,
+      todayAppointment: {
+        appointmentId: 77,
+        appointmentCode: 'APT-2026-0077',
+        timeRange: '09:00 - 09:30',
+        doctorName: 'BS. CKII Trần Khánh',
+        room: 'P.102',
+        status: 'BOOKED',
+      },
+    };
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PatientDetailModal patient={bookedPatient} onClose={() => undefined} />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole('button', { name: /Đổi bác sĩ \/ ca khác/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Huỷ lịch hẹn/i })).toBeInTheDocument();
+  });
+
+  it('lịch hẹn đã check-in không hiện nút đổi/huỷ', () => {
+    render(<PatientDetailModal patient={patient} onClose={() => undefined} />);
+    expect(
+      screen.queryByRole('button', { name: /Đổi bác sĩ \/ ca khác/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Huỷ lịch hẹn/i })).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   CalendarClock,
   IdCard,
@@ -6,7 +6,9 @@ import {
   Phone,
   ShieldAlert,
   ShieldCheck,
+  Stethoscope,
   UserRound,
+  XCircle,
 } from 'lucide-react';
 
 import { Badge } from '@/shared/ui/badge';
@@ -16,6 +18,9 @@ import { Modal } from '@/shared/ui/modal';
 import type { FinalizeEkycSessionResponse } from '@/features/ekyc/types/ekyc.types';
 
 import { EkycAssistedModal } from './ekyc-assisted-modal';
+import { CancelConfirmModal } from './cancel-confirm-modal';
+import { ReassignSlotModal } from './reassign-slot-modal';
+import type { AppointmentActionContext, ReassignSlotResult } from '../types/reassign-slot.types';
 import type {
   PatientDetail,
   PatientGender,
@@ -76,6 +81,50 @@ export function PatientDetailModal({
   onIdentityVerified,
 }: PatientDetailModalProps) {
   const [ekycOpen, setEkycOpen] = useState(false);
+  const [reassignOpen, setReassignOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [appointmentChanged, setAppointmentChanged] = useState(false);
+  const [appointmentNotice, setAppointmentNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setReassignOpen(false);
+    setCancelOpen(false);
+    setAppointmentChanged(false);
+    setAppointmentNotice(null);
+  }, [patient?.id]);
+
+  const todayAppointment = patient?.todayAppointment ?? null;
+  const canChangeAppointment =
+    todayAppointment?.status === 'BOOKED' &&
+    Boolean(todayAppointment.appointmentId || todayAppointment.appointmentCode);
+  const appointmentContext: AppointmentActionContext | null =
+    patient && todayAppointment && canChangeAppointment
+      ? {
+          idOrCode: String(
+            todayAppointment.appointmentId ?? todayAppointment.appointmentCode ?? '',
+          ),
+          appointmentCode: todayAppointment.appointmentCode ?? null,
+          patientName: patient.fullName,
+          patientCode: patient.patientCode,
+          doctorName: todayAppointment.doctorName,
+          timeRange: todayAppointment.timeRange,
+          appointmentDate: todayAppointment.date ?? null,
+          serviceId: todayAppointment.serviceId ?? null,
+          serviceName: todayAppointment.serviceName ?? null,
+        }
+      : null;
+
+  const handleReassigned = (result: ReassignSlotResult) => {
+    setAppointmentChanged(true);
+    setAppointmentNotice(
+      `Đã đổi sang ${result.slot.doctorName} lúc ${result.slot.timeRangeLabel}.`,
+    );
+  };
+
+  const handleCancelled = () => {
+    setAppointmentChanged(true);
+    setAppointmentNotice('Đã huỷ lịch hẹn tại quầy.');
+  };
 
   const identityStatus = patient?.identityStatus ?? 'UNVERIFIED';
   const numericPatientId = patient ? Number(patient.id) : Number.NaN;
@@ -131,18 +180,47 @@ export function PatientDetailModal({
 
           <div className="space-y-6 p-6">
             {/* Today's appointment */}
-            {patient.todayAppointment && (
+            {todayAppointment && (
               <section
                 aria-label="Lịch hẹn hôm nay"
-                className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-canvas px-4 py-3 text-sm text-navy"
+                className="rounded-xl border border-border bg-canvas px-4 py-3 text-sm text-navy"
               >
-                <CalendarClock className="h-4 w-4 text-primary" aria-hidden="true" />
-                <span className="font-semibold">{patient.todayAppointment.timeRange}</span>
-                <span>• {patient.todayAppointment.doctorName}</span>
-                <span>• {patient.todayAppointment.room}</span>
-                <Badge tone={APPOINTMENT_STATUS[patient.todayAppointment.status].tone}>
-                  {APPOINTMENT_STATUS[patient.todayAppointment.status].label}
-                </Badge>
+                <div className="flex flex-wrap items-center gap-2">
+                  <CalendarClock className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <span className="font-semibold">{todayAppointment.timeRange}</span>
+                  <span>• {todayAppointment.doctorName}</span>
+                  <span>• {todayAppointment.room}</span>
+                  <Badge tone={APPOINTMENT_STATUS[todayAppointment.status].tone}>
+                    {APPOINTMENT_STATUS[todayAppointment.status].label}
+                  </Badge>
+                </div>
+                {canChangeAppointment && !appointmentChanged ? (
+                  <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setReassignOpen(true)}
+                    >
+                      <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
+                      Đổi bác sĩ / ca khác
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger"
+                      onClick={() => setCancelOpen(true)}
+                    >
+                      <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      Huỷ lịch hẹn
+                    </Button>
+                  </div>
+                ) : null}
+                {appointmentNotice ? (
+                  <p role="status" className="mt-2 text-xs font-semibold text-emerald-700">
+                    {appointmentNotice}
+                  </p>
+                ) : null}
               </section>
             )}
 
@@ -283,6 +361,23 @@ export function PatientDetailModal({
               patientName={patient.fullName}
               onClose={() => setEkycOpen(false)}
               onVerified={(result) => onIdentityVerified?.(result)}
+            />
+          ) : null}
+
+          {appointmentContext && reassignOpen ? (
+            <ReassignSlotModal
+              open
+              onClose={() => setReassignOpen(false)}
+              appointment={appointmentContext}
+              onReassigned={handleReassigned}
+            />
+          ) : null}
+          {appointmentContext && cancelOpen ? (
+            <CancelConfirmModal
+              open
+              onClose={() => setCancelOpen(false)}
+              appointment={appointmentContext}
+              onCancelled={handleCancelled}
             />
           ) : null}
         </div>

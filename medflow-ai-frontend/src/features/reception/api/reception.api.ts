@@ -635,7 +635,9 @@ function mapPatientDetail(data: PatientDetailResponseDto): PatientDetail {
       : null,
     todayAppointment: data.todayAppointment
       ? {
-          timeRange: data.todayAppointment.timeRange,
+          appointmentId: data.todayAppointment.id,
+          appointmentCode: data.todayAppointment.appointmentCode,
+          timeRange: data.todayAppointment.timeRange || data.todayAppointment.time,
           doctorName: data.todayAppointment.doctorName,
           room: data.todayAppointment.roomName,
           status: mapTodayAppointmentStatus(data.todayAppointment.status),

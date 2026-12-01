@@ -18,10 +18,17 @@ export interface PastVisitSummary {
 }
 
 export interface PatientTodayAppointment {
+  appointmentId?: number;
+  appointmentCode?: string;
   timeRange: string; // "09:00 - 09:30"
   doctorName: string;
   room: string;
   status: TodayAppointmentStatus;
+  /** Ngày hẹn (ISO) — backend detail chỉ trả lịch trong hôm nay nên có thể thiếu. */
+  date?: string | null;
+  /** Có khi backend trả dịch vụ; luồng đổi ca dùng backend tự lọc cùng dịch vụ. */
+  serviceId?: number | null;
+  serviceName?: string | null;
 }
 
 export interface EmergencyContact {
