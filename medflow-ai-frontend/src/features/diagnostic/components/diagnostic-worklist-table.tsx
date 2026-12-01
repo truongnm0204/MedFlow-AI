@@ -58,7 +58,7 @@ const RESULT_STATUS_BADGE: Record<
   PENDING: { label: 'Chưa có KQ', tone: 'slate' },
   DRAFT: { label: 'KQ nháp', tone: 'amber' },
   PRELIMINARY: { label: 'KQ sơ bộ', tone: 'sky' },
-  PENDING_VERIFY: { label: 'Chờ duyệt KQ', tone: 'sky' },
+  PENDING_VERIFY: { label: 'Chờ duyệt kết quả', tone: 'amber' },
   FINALIZED: { label: 'Đã trả KQ', tone: 'emerald' },
   VERIFIED: { label: 'Đã ký duyệt', tone: 'emerald' },
   CANCELLED: { label: 'Hủy KQ', tone: 'rose' },

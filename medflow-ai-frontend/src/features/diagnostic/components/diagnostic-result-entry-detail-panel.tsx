@@ -107,7 +107,7 @@ const DRAFT_STATUS_OPTIONS: Array<{ value: string; label: string; hint: string }
   },
   {
     value: 'PENDING_VERIFY',
-    label: 'PENDING_VERIFY — Chờ thẩm định',
+    label: 'PENDING_VERIFY — Chờ duyệt kết quả',
     hint: 'Chờ nhân viên/bác sĩ có thẩm quyền duyệt',
   },
 ];
@@ -145,7 +145,7 @@ function resultStatusMeta(resultStatus?: string | null): {
     case 'PRELIMINARY':
       return { label: 'Kết quả sơ bộ (PRELIMINARY)', tone: 'sky' };
     case 'PENDING_VERIFY':
-      return { label: 'Chờ thẩm định (PENDING_VERIFY)', tone: 'amber' };
+      return { label: 'Chờ duyệt kết quả (PENDING_VERIFY)', tone: 'amber' };
     case 'FINALIZED':
       return { label: 'Đã duyệt (FINALIZED)', tone: 'emerald' };
     case 'VERIFIED':

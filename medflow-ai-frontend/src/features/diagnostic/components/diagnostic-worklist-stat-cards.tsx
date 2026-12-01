@@ -62,7 +62,7 @@ export function DiagnosticWorklistStatCards({ stats }: DiagnosticWorklistStatCar
           <Badge tone="amber">Khẩn: {stats.urgentOrders}</Badge>
           <Badge tone="sky">Bắt buộc kết luận: {stats.mandatoryOrders}</Badge>
           {stats.pendingResultVerificationCount > 0 && (
-            <Badge tone="emerald">Chờ duyệt KQ: {stats.pendingResultVerificationCount}</Badge>
+            <Badge tone="amber">Chờ duyệt kết quả: {stats.pendingResultVerificationCount}</Badge>
           )}
         </div>
 

@@ -78,6 +78,8 @@ describe('DoctorDashboardPage', () => {
     expect(screen.getByText('B008')).toBeInTheDocument();
     expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
     expect(screen.getByText('Điện tâm đồ 12 chuyển đạo (ECG)')).toBeInTheDocument();
+    // RESULT_READY chỉ là queue đã COMPLETED, chưa chắc kết quả đã VERIFIED.
+    expect(screen.getAllByText('Đã hoàn tất CLS').length).toBeGreaterThan(0);
   });
 
   it('filters assigned queue by status and search keyword and shows empty state when unmatched', () => {

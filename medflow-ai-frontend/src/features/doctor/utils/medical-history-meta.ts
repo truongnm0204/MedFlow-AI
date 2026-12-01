@@ -64,10 +64,15 @@ export function getRecordStatusMeta(status: string): {
 export function getDiagnosticOrderStatusMeta(
   status: string,
   isResultFinalized: boolean,
+  resultStatus?: string | null,
 ): {
   label: string;
   tone: DoctorQueueBadgeTone;
 } {
+  if ((resultStatus ?? '').trim().toUpperCase() === 'PENDING_VERIFY') {
+    return { label: 'Chờ duyệt kết quả', tone: 'amber' };
+  }
+
   if (isResultFinalized) {
     return { label: 'Đã có kết quả chốt', tone: 'emerald' };
   }

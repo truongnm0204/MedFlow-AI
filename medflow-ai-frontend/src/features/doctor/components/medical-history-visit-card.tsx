@@ -385,6 +385,7 @@ export function MedicalHistoryVisitCard({
                   const orderStatusMeta = getDiagnosticOrderStatusMeta(
                     order.status,
                     order.isResultFinalized,
+                    order.resultStatus,
                   );
                   return (
                     <div
