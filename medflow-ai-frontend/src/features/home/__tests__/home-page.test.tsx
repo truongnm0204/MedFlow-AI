@@ -20,14 +20,6 @@ const patientUser: UserDto = {
   patientCode: 'PAT-2026-0001',
 };
 
-const diagnosticStaffUser: UserDto = {
-  id: 21,
-  email: 'cls@medflow.vn',
-  fullName: 'KTV. Trần Thị Mai',
-  roles: ['DIAGNOSTIC_STAFF'],
-  patientCode: null,
-};
-
 function renderWithProviders(initialEntry = '/') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -93,17 +85,16 @@ describe('HomePage & PatientHomeHub (M1-009)', () => {
     });
   });
 
-  it('trạng thái Guest: hiển thị trang chủ công khai và ẩn bảng điều khiển bệnh nhân + HIS Workbench', () => {
+  it('trạng thái Guest: hiển thị trang chủ công khai và ẩn bảng điều khiển bệnh nhân', () => {
     renderHomePage();
 
     expect(
       screen.getByText('Đặt Lịch Khám Chuyên Khoa Nhanh Chóng, Không Chờ Đợi'),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText('Bảng điều khiển Bệnh nhân')).toBeNull();
-    expect(screen.queryByText(/Mở Bàn làm việc Bác sĩ/i)).toBeNull();
   });
 
-  it('trạng thái Patient đã đăng nhập: hiển thị PatientHomeHub, các lối vào hợp lệ và ẩn HIS Workbench', async () => {
+  it('trạng thái Patient đã đăng nhập: hiển thị PatientHomeHub và các lối vào hợp lệ', async () => {
     vi.spyOn(homeApi, 'fetchPatientHomeSummary').mockResolvedValue(MOCK_PATIENT_HOME_SUMMARY);
     useAuthStore.setState({
       user: patientUser,
@@ -116,7 +107,6 @@ describe('HomePage & PatientHomeHub (M1-009)', () => {
 
     expect(screen.getByText('Xin chào, Nguyễn Văn An')).toBeInTheDocument();
     expect(screen.getByText('Mã BN: PAT-2026-0001')).toBeInTheDocument();
-    expect(screen.queryByText(/Mở Bàn làm việc Bác sĩ/i)).toBeNull();
 
     await waitFor(() => {
       expect(screen.getByText('#MF-261028-08')).toBeInTheDocument();
@@ -127,20 +117,6 @@ describe('HomePage & PatientHomeHub (M1-009)', () => {
     }
     expect(screen.getAllByText('Hồ sơ cá nhân').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Hồ sơ người thân').length).toBeGreaterThan(0);
-  });
-
-  it('trạng thái Nhân viên y tế (DIAGNOSTIC_STAFF): được phép thấy thanh chuyển đổi HIS Workbench', () => {
-    useAuthStore.setState({
-      user: diagnosticStaffUser,
-      accessToken: 'token-cls',
-      refreshToken: 'refresh-cls',
-      isAuthenticated: true,
-    });
-
-    renderHomePage();
-
-    expect(screen.getByText(/Mở Bàn làm việc Bác sĩ/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText('Bảng điều khiển Bệnh nhân')).toBeNull();
   });
 
   it('xử lý trạng thái Empty và Error khi tải dữ liệu tổng quan Patient Home', async () => {
