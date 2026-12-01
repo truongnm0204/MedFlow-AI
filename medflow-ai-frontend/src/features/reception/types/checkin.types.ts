@@ -22,6 +22,27 @@ export interface ScheduledCheckInAppointment {
   status: 'BOOKED' | 'CHECKED_IN';
 }
 
+/**
+ * Chi tiết lịch hẹn tối thiểu cho lễ tân check-in — `GET /reception/appointments/{idOrCode}`.
+ * `identityCard` backend đã che, không phải số CCCD đầy đủ.
+ */
+export interface ReceptionAppointmentDetail {
+  appointmentId: number;
+  appointmentCode: string;
+  patientCode: string;
+  patientName: string;
+  gender: 'MALE' | 'FEMALE' | 'OTHER';
+  birthYear: number | null;
+  identityCard: string;
+  phoneNumber: string;
+  doctorName: string;
+  department: string;
+  roomName: string;
+  scheduledAt: string | null;
+  timeRange: string;
+  status: string;
+}
+
 export interface CheckInFormData {
   reasonForVisit: string;
   bloodPressure?: string;

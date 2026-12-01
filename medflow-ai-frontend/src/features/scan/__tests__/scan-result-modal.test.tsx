@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AppointmentListItem } from '@/features/appointment/types/appointment-list.types';
+import type { ReceptionAppointmentDetail } from '@/features/reception/types/checkin.types';
 import { apiClient } from '@/shared/lib/axios';
 
 import { ScanResultModal } from '../components/scan-result-modal';
@@ -130,44 +130,22 @@ function buildDiagnosticOrderResult(): ScanResolveResponse {
   };
 }
 
-function buildAppointmentDetail(): AppointmentListItem {
+function buildAppointmentDetail(): ReceptionAppointmentDetail {
   return {
-    id: '77',
+    appointmentId: 77,
     appointmentCode: 'APT-2026-0077',
-    patientId: 'p-9',
     patientCode: 'BN-000091',
     patientName: 'Trần Quốc Bảo',
-    patientRelationshipLabel: 'Bản thân',
-    patientAgeLabel: '40 tuổi',
-    patientBirthYearLabel: '1986 (40 tuổi)',
-    patientBirthDateLabel: '15/08/1986 (40 tuổi) • Nam',
-    patientPhone: '0912 345 678',
-    serviceId: 's-1',
-    serviceCode: 'DV-NOI-01',
-    serviceName: 'Khám Nội tổng quát',
-    specialtyId: 'sp-1',
-    specialtyName: 'Nội tổng quát',
-    departmentName: 'Khoa Nội',
-    doctorId: 'd-1',
-    doctorCode: 'BS-01',
+    gender: 'MALE',
+    birthYear: 1986,
+    identityCard: '079******123',
+    phoneNumber: '0912 345 678',
     doctorName: 'BS.CKII Nguyễn Văn Hùng',
-    doctorTitle: 'BS.CKII',
-    doctorRoleLabel: 'Bác sĩ điều trị',
-    roomCode: 'P.205',
+    department: 'Khoa Nội',
     roomName: 'Phòng 205',
-    roomZoneLabel: 'Tầng 2 - Nhà A',
-    scheduledDate: '2026-12-01',
-    scheduledDateBadge: 'Hôm nay, 01/12/2026',
-    scheduledDateFullLabel: 'Thứ Ba, 01/12/2026 (Ca Sáng)',
-    scheduledTimeRange: '09:00 - 09:30',
-    bookingChannel: 'COUNTER',
+    scheduledAt: '2026-12-01T09:00:00',
+    timeRange: '09:00 - 09:30',
     status: 'CONFIRMED',
-    statusBannerLabel: 'ĐÃ XÁC NHẬN',
-    listedFee: 250000,
-    feePolicyNote: 'Khám tự nguyện',
-    paymentStatus: 'UNPAID_AT_COUNTER',
-    paymentStatusLabel: 'Chờ thanh toán tại quầy',
-    bookedAt: '2026-11-20T08:00:00Z',
   };
 }
 
@@ -278,9 +256,11 @@ describe('ScanResultModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
 
     expect(await screen.findByText('Xác Nhận Check-in Lịch Hẹn Khám')).toBeInTheDocument();
-    expect(getSpy).toHaveBeenCalledWith('/appointments/77');
+    // Endpoint RECEPTION (không phải appointments/{id} của patient) — lễ tân không 403.
+    expect(getSpy).toHaveBeenCalledWith('/reception/appointments/77');
     // Modal check-in nhận ScheduledCheckInAppointment build từ detail (giới tính/năm sinh).
     expect(screen.getAllByText('APT-2026-0077').length).toBeGreaterThan(0);
+    expect(screen.getByText('079******123')).toBeInTheDocument();
     expect(screen.getByText(/Nam \(40 tuổi\)/)).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }),

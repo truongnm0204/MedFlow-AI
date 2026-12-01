@@ -7,7 +7,11 @@ import type {
   VisitPatientSummary,
 } from '../types/assign-doctor.types';
 import type { AvailableRoomItem } from '../types/assign-room.types';
-import type { CheckInFormData, CheckInSuccessResult } from '../types/checkin.types';
+import type {
+  CheckInFormData,
+  CheckInSuccessResult,
+  ReceptionAppointmentDetail,
+} from '../types/checkin.types';
 import type { PatientSearchResultItem } from '../types/patient-search.types';
 import type { ReceptionStats } from '../types/reception.types';
 import type {
@@ -160,6 +164,21 @@ export async function fetchReceptionDashboardSummary(): Promise<ReceptionStats |
 }
 
 // --- Check-in --------------------------------------------------------------
+
+/** Chi tiết lịch hẹn cho lễ tân — nhận id số hoặc appointmentCode. */
+export async function fetchReceptionAppointmentDetailApi(
+  idOrCode: string | number,
+): Promise<ReceptionAppointmentDetail> {
+  const cleanId = String(idOrCode).trim();
+  if (!cleanId) {
+    throw new Error('Mã lịch hẹn không hợp lệ.');
+  }
+
+  const { data } = await apiClient.get<ReceptionAppointmentDetail>(
+    `/reception/appointments/${encodeURIComponent(cleanId)}`,
+  );
+  return data;
+}
 
 interface CheckInResponseDto {
   visitId: number;

@@ -1,64 +1,54 @@
-import { getNow } from '@/shared/lib/server-clock';
-
-import type { AppointmentListItem } from '@/features/appointment/types/appointment-list.types';
-
-import type { ScheduledCheckInAppointment } from '@/features/reception/types/checkin.types';
+import type {
+  ReceptionAppointmentDetail,
+  ScheduledCheckInAppointment,
+} from '@/features/reception/types/checkin.types';
 
 import type { ScanResolveTarget } from '../types/scan.types';
 
-const GENDER_BY_LABEL: Record<string, ScheduledCheckInAppointment['gender']> = {
-  nam: 'MALE',
-  nữ: 'FEMALE',
-  khác: 'OTHER',
+const GENDERS: Record<string, ScheduledCheckInAppointment['gender']> = {
+  MALE: 'MALE',
+  FEMALE: 'FEMALE',
+  OTHER: 'OTHER',
 };
 
-function parseBirthYear(detail: AppointmentListItem): number | null {
-  const explicitYear = detail.patientBirthYearLabel?.match(/\b(19|20)\d{2}\b/);
-  if (explicitYear) return Number(explicitYear[0]);
-
-  const dateYear = detail.patientBirthDateLabel?.match(/\b(19|20)\d{2}\b/);
-  if (dateYear) return Number(dateYear[0]);
-
-  const age = detail.patientBirthDateLabel?.match(/(\d{1,3})\s*tuổi/i);
-  if (age) return getNow().getFullYear() - Number(age[1]);
-
-  return null;
-}
-
-/** Giới tính chỉ có trong nhãn `... • Nam`; DTO chi tiết lịch hẹn không có field gender riêng. */
-function parseGender(detail: AppointmentListItem): ScheduledCheckInAppointment['gender'] {
-  const label = detail.patientBirthDateLabel?.split('•').pop()?.trim().toLowerCase();
-  return (label && GENDER_BY_LABEL[label]) || 'OTHER';
+/** ISO → nhãn ngày tiếng Việt; rỗng/hỏng trả chuỗi rỗng. */
+function formatScheduledDate(iso?: string | null): string {
+  if (!iso) return '';
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return '';
+  return parsed.toLocaleDateString('vi-VN', {
+    weekday: 'long',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
 }
 
 /**
- * Build `ScheduledCheckInAppointment` từ lịch hẹn chi tiết (`GET /appointments/{idOrCode}`).
- * Target quét AP thiếu giấy tờ/SĐT nên fallback chuỗi rỗng — lễ tân đối chiếu trực tiếp.
+ * Build `ScheduledCheckInAppointment` từ chi tiết lịch hẹn cho lễ tân
+ * (`GET /reception/appointments/{idOrCode}`).
+ * `identityCard` đã được backend che — hiển thị nguyên, lễ tân đối chiếu giấy tờ thật.
+ * Target quét AP thiếu PII nên field rỗng fallback chuỗi rỗng (hoặc target khi có).
  */
 export function buildScheduledCheckInAppointment(
-  detail: AppointmentListItem,
+  detail: ReceptionAppointmentDetail,
   target: ScanResolveTarget,
 ): ScheduledCheckInAppointment {
-  const numericId = Number.parseInt(detail.id, 10);
-  const appointmentId =
-    target.appointmentId ?? (Number.isFinite(numericId) ? numericId : undefined);
-
   return {
-    id: String(appointmentId ?? detail.id),
-    appointmentId,
-    appointmentCode:
-      detail.appointmentCode || target.appointmentCode || `#${appointmentId ?? detail.id}`,
+    id: String(detail.appointmentId),
+    appointmentId: detail.appointmentId,
+    appointmentCode: detail.appointmentCode || target.appointmentCode || `#${detail.appointmentId}`,
     patientCode: detail.patientCode || target.patientCode || '',
     patientName: detail.patientName || target.patientName || '',
-    gender: parseGender(detail),
-    birthYear: parseBirthYear(detail) ?? 0,
-    identityCard: detail.patientNationalId?.trim() ?? '',
-    phoneNumber: detail.patientPhone?.trim() ?? '',
+    gender: GENDERS[detail.gender] ?? 'OTHER',
+    birthYear: detail.birthYear ?? 0,
+    identityCard: detail.identityCard?.trim() ?? '',
+    phoneNumber: detail.phoneNumber?.trim() ?? '',
     doctorName: detail.doctorName,
-    department: detail.departmentName,
+    department: detail.department,
     roomName: detail.roomName || target.roomName || '',
-    time: detail.scheduledTimeRange || target.scheduledTimeRange || '',
-    date: detail.scheduledDateFullLabel || detail.scheduledDate,
+    time: detail.timeRange || target.scheduledTimeRange || '',
+    date: formatScheduledDate(detail.scheduledAt) || formatScheduledDate(target.scheduledAt),
     status: detail.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'BOOKED',
   };
 }
