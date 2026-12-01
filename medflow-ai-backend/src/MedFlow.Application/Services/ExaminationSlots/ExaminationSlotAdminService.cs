@@ -1856,50 +1856,21 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             foreach (var pair in resolvedSources)
             {
                 var source = pair.Appointment;
-                await ReloadAppointmentAsync(source, ct);
-                var reloadedStatus = AppointmentBookingRules.NormalizeStatusKey(source.Status);
-                if (!IsModifiableAppointmentStatus(reloadedStatus))
-                {
-                    throw new ConflictException(
-                        $"Lịch hẹn {DescribeAppointment(source)} vừa được cập nhật bởi thao tác khác. Vui lòng tải lại.");
-                }
-
                 var target = targetSlots.First(s => s.Id == pair.TargetSlotId);
-                var replacement = new Appointment
-                {
-                    PatientId = source.PatientId,
-                    SlotId = target.Id,
-                    BookingChannel = "RESCHEDULE",
-                    Status = AppointmentBookingRules.BookedStatus,
-                    BookedByUserId = actorUserId,
-                    BookedAt = nowLocal,
-                    ReasonForVisit = source.ReasonForVisit,
-                    IdempotencyKey = null,
-                    ReceptionNote = null,
-                    RootAppointmentId = source.RootAppointmentId ?? source.Id,
-                    RescheduledFromAppointmentId = source.Id,
-                };
-
-                source.Status = AppointmentBookingRules.CancelledStatus;
-                source.CancellationReason = reason;
-                source.CancelledAt = nowLocal;
-                source.CancelledByUserId = actorUserId;
-                _db.Appointments.Add(replacement);
-
-                await AppointmentNotificationComposer.InvalidatePendingRemindersAsync(
+                var replacement = await AppointmentReassignCore.PrepareMoveToSlotAsync(
                     _db,
-                    source.Id,
-                    "Hủy gửi nhắc lịch do đổi lịch hàng loạt.",
-                    ct);
-
-                await AppointmentNotificationComposer.CancelReservedQueueEntriesForAppointmentAsync(
-                    _db,
-                    source.Id,
+                    source,
+                    target,
                     actorUserId,
-                    hospitalId,
-                    $"Hủy lượt xếp hàng đặt trước do đổi lịch hàng loạt: {reason}",
-                    ipAddress,
+                    nowLocal,
                     nowUtc,
+                    hospitalId,
+                    reason,
+                    "Hủy gửi nhắc lịch do đổi lịch hàng loạt.",
+                    $"Hủy lượt xếp hàng đặt trước do đổi lịch hàng loạt: {reason}",
+                    $"Lịch hẹn {DescribeAppointment(source)} vừa được cập nhật bởi thao tác khác. Vui lòng tải lại.",
+                    clearSourceRescheduleMarker: false,
+                    ipAddress,
                     ct);
 
                 replacements.Add((source, replacement, target));
@@ -1909,50 +1880,20 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
 
             foreach (var entry in replacements)
             {
-                entry.Replacement.AppointmentCode = $"APT-{nowLocal:yyyyMM}-{entry.Replacement.Id:D4}";
-
-                if (request.NotifyPatients && entry.Replacement.PatientId.HasValue)
-                {
-                    var authorizedEmail = await AppointmentNotificationComposer.ResolveAuthorizedRecipientEmailAsync(
-                        _db,
-                        entry.Replacement.PatientId.Value,
-                        actorUserId,
-                        nowLocal,
-                        ct);
-                    var roomLabel = !string.IsNullOrWhiteSpace(entry.Target.Room?.Name)
-                        ? entry.Target.Room.Name
-                        : entry.Target.Room?.RoomCode;
-                    _db.Notifications.Add(AppointmentNotificationComposer.CreateRescheduledNotification(
-                        patientId: entry.Replacement.PatientId.Value,
-                        newAppointmentId: entry.Replacement.Id,
-                        oldAppointmentCode: DescribeAppointment(entry.Source),
-                        newAppointmentCode: entry.Replacement.AppointmentCode,
-                        serviceName: entry.Target.Service?.Name ?? entry.Source.Slot?.Service?.Name ?? "Khám ngoại trú",
-                        newStartsAt: entry.Target.StartsAt!.Value,
-                        newEndsAt: entry.Target.EndsAt!.Value,
-                        roomLabel: roomLabel,
-                        authorizedEmail: authorizedEmail,
-                        nowLocal: nowLocal));
-                }
-
-                TryAddAuditLog(
+                await AppointmentReassignCore.FinalizeMoveToSlotAsync(
+                    _db,
+                    entry.Source,
+                    entry.Replacement,
+                    entry.Target,
                     actorUserId,
                     hospitalId,
-                    AppointmentBulkRescheduledAuditAction,
-                    "APPOINTMENT",
-                    entry.Source.Id.ToString(CultureInfo.InvariantCulture),
+                    nowLocal,
+                    nowUtc,
                     reason,
-                    new
-                    {
-                        fromAppointmentId = entry.Source.Id,
-                        fromAppointmentCode = DescribeAppointment(entry.Source),
-                        toAppointmentId = entry.Replacement.Id,
-                        toAppointmentCode = entry.Replacement.AppointmentCode,
-                        toSlotId = entry.Target.Id,
-                        reason,
-                    },
+                    AppointmentBulkRescheduledAuditAction,
+                    request.NotifyPatients,
                     ipAddress,
-                    nowUtc);
+                    ct);
 
                 results.Add(new BulkAffectedBookingItemResultDto(
                     AppointmentId: entry.Source.Id,
@@ -2312,7 +2253,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         throw new ValidationException("Mã định danh lịch hẹn không hợp lệ.");
     }
 
-    private static bool IsSlotOperationallyActive(ExaminationSlot slot)
+    internal static bool IsSlotOperationallyActive(ExaminationSlot slot)
     {
         if (slot.ServiceId.HasValue &&
             (slot.Service is null || slot.Service.IsActive == false))
@@ -2662,7 +2603,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         }
     }
 
-    private static long? ResolveSlotHospitalId(ExaminationSlot slot) =>
+    internal static long? ResolveSlotHospitalId(ExaminationSlot slot) =>
         ResolveEntitiesHospitalId(slot.Service, slot.Doctor, slot.Room);
 
     private static long? ResolveEntitiesHospitalId(

@@ -1,9 +1,11 @@
 using System.Globalization;
 using MedFlow.Application.DTOs.Appointments;
+using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Notifications;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Reception;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +16,11 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
 {
     private const int MinReasonLength = 10;
     private const int MaxReasonLength = 250;
+    private const int ReceptionMinReasonLength = 1;
+    private const int ReceptionMaxReasonLength = 500;
     private const string AuditAction = "APPOINTMENT_CANCEL";
+
+    public const string CancelledAtReceptionAuditAction = "APPOINTMENT_CANCELLED_AT_RECEPTION";
 
     private readonly IApplicationDbContext _db;
     private readonly IAppointmentPolicyService _policyService;
@@ -103,11 +109,184 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
         var policy = await _policyService.GetEffectiveAsync(hospitalId, ct);
         var (preLockRootId, _) = await AppointmentRescheduleService.ResolveLineageRescheduleStateAsync(_db, appointment, ct);
 
+        var outcome = await ExecuteCancellationCoreAsync(
+            actorUserId: userId,
+            appointment: appointment,
+            initialSlot: initialSlot,
+            patientId: patientId,
+            reason: reason,
+            nowLocal: nowLocal,
+            nowUtc: _timeProvider.GetUtcNow().UtcDateTime,
+            preLockRootId: preLockRootId,
+            hospitalId: hospitalId,
+            auditAction: AuditAction,
+            reminderCancellationMessage: "Hủy gửi nhắc lịch do bệnh nhân đã hủy lịch hẹn.",
+            queueCancellationReason: $"Hủy lượt xếp hàng đặt trước do bệnh nhân hủy lịch hẹn: {reason}",
+            enforceCancelWindow: true,
+            cancelMinimumHours: policy.CancelMinimumHours,
+            receptionStaffFlow: false,
+            ipAddress: ipAddress,
+            ct: ct);
+
+        await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(
+            _realtimePublisher,
+            new MedFlow.Application.DTOs.Realtime.QueueChangedNotification(
+                HospitalId: outcome.HospitalId,
+                RoomId: outcome.RoomId,
+                AppointmentId: outcome.AppointmentId),
+            ct);
+        await MedFlow.Application.Services.Realtime.RealtimeRevokeSafeExtensions.TryRevokeAppointmentTrackingSafeAsync(
+            _accessRevoker,
+            outcome.AppointmentId,
+            ct);
+
+        return await _detailService.GetMyAppointmentDetailAsync(userId, outcome.AppointmentId.ToString(CultureInfo.InvariantCulture), ct);
+    }
+
+    public async Task<ReceptionCancelAppointmentResponseDto> CancelAppointmentAtReceptionAsync(
+        long actorUserId,
+        string? idOrCode,
+        ReceptionCancelAppointmentRequest? request,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        if (actorUserId <= 0)
+            throw new UnauthorizedAccessException("Thông tin định danh người dùng không hợp lệ.");
+
+        var (trimmedIdentifier, parsedId, parsedCode) = AppointmentReadModel.ParseIdentifier(idOrCode);
+
+        var reason = request?.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length < ReceptionMinReasonLength)
+            throw new ValidationException("[CANCEL_REASON_REQUIRED] Vui lòng nhập lý do hủy lịch.");
+
+        if (reason.Length > ReceptionMaxReasonLength)
+            throw new ValidationException("[CANCEL_REASON_TOO_LONG] Lý do hủy lịch không được vượt quá 500 ký tự.");
+
+        var actor = await ReceptionAccessGuard.RequireAsync(
+            _db,
+            actorUserId,
+            _timeProvider,
+            "Người dùng không có quyền hủy lịch hẹn tại quầy tiếp đón.",
+            ct);
+
+        var query = _db.Appointments
+            .AsNoTracking()
+            .Include(a => a.Slot)
+                .ThenInclude(s => s!.Service)
+            .Include(a => a.Slot)
+                .ThenInclude(s => s!.Doctor)
+                    .ThenInclude(d => d!.Staff)
+            .Include(a => a.Slot)
+                .ThenInclude(s => s!.Room);
+
+        var appointment = parsedId.HasValue
+            ? await query.FirstOrDefaultAsync(a => a.Id == parsedId.Value, ct)
+            : await query.FirstOrDefaultAsync(
+                a => a.AppointmentCode != null && a.AppointmentCode.ToUpper() == parsedCode,
+                ct);
+
+        if (appointment?.Slot is null || appointment.SlotId is null || appointment.Slot.StartsAt is null)
+            throw new NotFoundException("[APPOINTMENT_NOT_FOUND] " + ReceptionAccessGuard.AppointmentNotFoundMessage);
+
+        if (!appointment.PatientId.HasValue)
+            throw new NotFoundException("[APPOINTMENT_NOT_FOUND] " + ReceptionAccessGuard.AppointmentNotFoundMessage);
+
+        var hospitalId = appointment.Slot.Service?.HospitalId
+            ?? appointment.Slot.Room?.HospitalId
+            ?? appointment.Slot.Doctor?.HospitalId
+            ?? appointment.Slot.Doctor?.Staff?.HospitalId;
+
+        if (!hospitalId.HasValue || hospitalId.Value != actor.HospitalId)
+            throw new NotFoundException("[APPOINTMENT_NOT_FOUND] " + ReceptionAccessGuard.AppointmentNotFoundMessage);
+
+        var normalizedStatus = AppointmentBookingRules.NormalizeStatusKey(appointment.Status);
+        if (normalizedStatus == "CHECKED_IN")
+            throw new ConflictException("[CANCEL_CHECKED_IN] Lịch hẹn đã check-in, không thể hủy tại quầy.");
+
+        if (normalizedStatus is not ("BOOKED" or "CONFIRMED"))
+            throw new ConflictException("[CANCEL_STATUS_INVALID] Chỉ có thể hủy lịch hẹn BOOKED/CONFIRMED chưa check-in.");
+
+        var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var (preLockRootId, _) = await AppointmentRescheduleService.ResolveLineageRescheduleStateAsync(_db, appointment, ct);
+
+        var outcome = await ExecuteCancellationCoreAsync(
+            actorUserId: actorUserId,
+            appointment: appointment,
+            initialSlot: appointment.Slot,
+            patientId: appointment.PatientId!.Value,
+            reason: reason,
+            nowLocal: nowLocal,
+            nowUtc: nowUtc,
+            preLockRootId: preLockRootId,
+            hospitalId: hospitalId.Value,
+            auditAction: CancelledAtReceptionAuditAction,
+            reminderCancellationMessage: "Hủy gửi nhắc lịch do lễ tân hủy lịch hẹn tại quầy.",
+            queueCancellationReason: $"Hủy lượt xếp hàng đặt trước do lễ tân hủy lịch hẹn: {reason}",
+            enforceCancelWindow: false,
+            cancelMinimumHours: 0,
+            receptionStaffFlow: true,
+            ipAddress: ipAddress,
+            ct: ct);
+
+        await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(
+            _realtimePublisher,
+            new MedFlow.Application.DTOs.Realtime.QueueChangedNotification(
+                HospitalId: outcome.HospitalId,
+                RoomId: outcome.RoomId,
+                AppointmentId: outcome.AppointmentId),
+            ct);
+        await MedFlow.Application.Services.Realtime.RealtimeRevokeSafeExtensions.TryRevokeAppointmentTrackingSafeAsync(
+            _accessRevoker,
+            outcome.AppointmentId,
+            ct);
+
+        return new ReceptionCancelAppointmentResponseDto(
+            AppointmentId: outcome.AppointmentId,
+            AppointmentCode: outcome.AppointmentCode,
+            Status: AppointmentBookingRules.CancelledStatus,
+            CancelledAt: outcome.CancelledAt,
+            Reason: reason);
+    }
+
+    private sealed record CancellationOutcome(
+        long AppointmentId,
+        string AppointmentCode,
+        DateTime CancelledAt,
+        long? RoomId,
+        long HospitalId);
+
+    /// <summary>
+    /// Hàm lõi huỷ dùng chung cho bệnh nhân tự huỷ và lễ tân huỷ tại quầy:
+    /// khoá dòng, kiểm tra trạng thái/lượt khám/hàng đợi, nhả chỗ slot (status CANCELLED),
+    /// audit, huỷ nhắc lịch/hàng đợi đặt trước và thông báo bệnh nhân.
+    /// </summary>
+    private async Task<CancellationOutcome> ExecuteCancellationCoreAsync(
+        long actorUserId,
+        Appointment appointment,
+        ExaminationSlot initialSlot,
+        long patientId,
+        string reason,
+        DateTime nowLocal,
+        DateTime nowUtc,
+        long preLockRootId,
+        long hospitalId,
+        string auditAction,
+        string reminderCancellationMessage,
+        string queueCancellationReason,
+        bool enforceCancelWindow,
+        int cancelMinimumHours,
+        bool receptionStaffFlow,
+        string? ipAddress,
+        CancellationToken ct)
+    {
         await using var tx = await AppointmentBookingService.BeginTransactionSafeAsync(_db, ct);
 
         string appointmentIdStr;
         long? cancelledRoomId;
         long cancelledAppointmentId;
+        DateTime cancelledAt;
+        string appointmentCode;
 
         try
         {
@@ -139,11 +318,14 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
             }
 
             var tracked = await _db.Appointments.FirstOrDefaultAsync(a => a.Id == appointment.Id, ct)
-                ?? throw new NotFoundException("Appointment", trimmedIdentifier);
+                ?? throw new NotFoundException("Appointment", appointment.Id.ToString(CultureInfo.InvariantCulture));
 
             if (tracked.PatientId != patientId || tracked.SlotId != initialSlot.Id)
             {
-                throw new ConflictException("Lịch hẹn đã được cập nhật bởi thao tác đồng thời. Vui lòng tải lại trước khi hủy.");
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_CONCURRENT",
+                    "Lịch hẹn đã được cập nhật bởi thao tác đồng thời. Vui lòng tải lại trước khi hủy."));
             }
 
             var lockedSlot = await _db.ExaminationSlots
@@ -156,7 +338,10 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
 
             if (lockedSlot.StartsAt is null)
             {
-                throw new ConflictException("Lịch hẹn ở trạng thái hiện tại không thể hủy.");
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_STATUS_INVALID",
+                    "Lịch hẹn ở trạng thái hiện tại không thể hủy."));
             }
 
             var lockedVisits = await _db.Visits
@@ -168,7 +353,10 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
             var status = AppointmentReadModel.ResolveEffectiveStatus(tracked, lockedVisits.FirstOrDefault());
 
             if (status == "CANCELLED")
-                throw new ConflictException("Lịch hẹn đã được hủy trước đó.");
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_ALREADY_CANCELLED",
+                    "Lịch hẹn đã được hủy trước đó."));
 
             var hasNonCancelledVisit = lockedVisits.Any(v =>
                 v.Status == null || !string.Equals(v.Status.Trim(), AppointmentBookingRules.CancelledStatus, StringComparison.OrdinalIgnoreCase));
@@ -181,11 +369,30 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
                           (q.Status != null && AppointmentBookingService.ServingQueueStatuses.Contains(q.Status.ToUpper()))),
                     ct);
 
-            if (hasNonCancelledVisit || hasActiveQueue || !AppointmentReadModel.IsModifiableStatus(status))
-                throw new ConflictException("Lịch hẹn ở trạng thái hiện tại không thể hủy.");
+            if (hasNonCancelledVisit)
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_CHECKED_IN",
+                    "Lịch hẹn ở trạng thái hiện tại không thể hủy."));
 
-            if (!AppointmentReadModel.IsWithinCancelWindow(lockedSlot.StartsAt.Value, nowLocal, policy.CancelMinimumHours))
-                throw new ValidationException($"Chỉ được hủy lịch trước giờ khám tối thiểu {policy.CancelMinimumHours} giờ.");
+            if (hasActiveQueue)
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_QUEUE_ACTIVE",
+                    "Lịch hẹn ở trạng thái hiện tại không thể hủy."));
+
+            if (!AppointmentReadModel.IsModifiableStatus(status))
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_STATUS_INVALID",
+                    "Lịch hẹn ở trạng thái hiện tại không thể hủy."));
+
+            if (receptionStaffFlow && status is not ("BOOKED" or "CONFIRMED"))
+                throw new ConflictException("[CANCEL_STATUS_INVALID] Chỉ có thể hủy lịch hẹn BOOKED/CONFIRMED chưa check-in.");
+
+            if (enforceCancelWindow &&
+                !AppointmentReadModel.IsWithinCancelWindow(lockedSlot.StartsAt.Value, nowLocal, cancelMinimumHours))
+                throw new ValidationException($"Chỉ được hủy lịch trước giờ khám tối thiểu {cancelMinimumHours} giờ.");
 
             var reservedQueueIds = await _db.QueueEntries
                 .AsNoTracking()
@@ -206,15 +413,17 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
             tracked.Status = AppointmentBookingRules.CancelledStatus;
             tracked.CancellationReason = reason;
             tracked.CancelledAt = nowLocal;
-            tracked.CancelledByUserId = userId;
+            tracked.CancelledByUserId = actorUserId;
 
             cancelledAppointmentId = tracked.Id;
             cancelledRoomId = lockedSlot.RoomId;
+            cancelledAt = nowLocal;
+            appointmentCode = tracked.AppointmentCode ?? $"APT-{tracked.Id}";
             appointmentIdStr = tracked.Id.ToString(CultureInfo.InvariantCulture);
 
             _audit.Add(
-                userId,
-                AuditAction,
+                actorUserId,
+                auditAction,
                 "APPOINTMENT",
                 appointmentIdStr,
                 new
@@ -223,30 +432,31 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
                     PatientId = tracked.PatientId,
                     SlotId = tracked.SlotId,
                     PreviousStatus = status,
-                    NewStatus = AppointmentBookingRules.CancelledStatus
+                    NewStatus = AppointmentBookingRules.CancelledStatus,
+                    Reason = reason,
                 },
                 ipAddress);
 
             await AppointmentNotificationComposer.InvalidatePendingRemindersAsync(
                 _db,
                 tracked.Id,
-                "Hủy gửi nhắc lịch do bệnh nhân đã hủy lịch hẹn.",
+                reminderCancellationMessage,
                 ct);
 
             await AppointmentNotificationComposer.CancelReservedQueueEntriesForAppointmentAsync(
                 _db,
                 tracked.Id,
-                actorUserId: userId,
-                hospitalId: hospitalId,
-                reason: $"Hủy lượt xếp hàng đặt trước do bệnh nhân hủy lịch hẹn: {reason}",
-                ipAddress: ipAddress,
-                nowUtc: _timeProvider.GetUtcNow().UtcDateTime,
-                ct: ct);
+                actorUserId,
+                hospitalId,
+                queueCancellationReason,
+                ipAddress,
+                nowUtc,
+                ct);
 
             var authorizedEmail = await AppointmentNotificationComposer.ResolveAuthorizedRecipientEmailAsync(
                 _db,
                 tracked.PatientId!.Value,
-                userId,
+                actorUserId,
                 nowLocal,
                 ct);
             _db.Notifications.Add(AppointmentNotificationComposer.CreateCancelledNotification(
@@ -268,21 +478,23 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
         catch (Exception ex) when (AppointmentBookingService.IsConcurrencyOrLockConflict(ex))
         {
             await AppointmentBookingService.RollbackAndClearTrackerAsync(_db, tx, ct);
-            throw new ConflictException("Lịch hẹn đang được thao tác đồng thời. Vui lòng tải lại và thử lại.");
+            throw new ConflictException(WithReceptionCode(
+                receptionStaffFlow,
+                "CANCEL_CONCURRENT",
+                "Lịch hẹn đang được thao tác đồng thời. Vui lòng tải lại và thử lại."));
         }
 
-        await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(
-            _realtimePublisher,
-            new MedFlow.Application.DTOs.Realtime.QueueChangedNotification(
-                HospitalId: hospitalId,
-                RoomId: cancelledRoomId,
-                AppointmentId: cancelledAppointmentId),
-            ct);
-        await MedFlow.Application.Services.Realtime.RealtimeRevokeSafeExtensions.TryRevokeAppointmentTrackingSafeAsync(
-            _accessRevoker,
-            cancelledAppointmentId,
-            ct);
-
-        return await _detailService.GetMyAppointmentDetailAsync(userId, appointmentIdStr, ct);
+        return new CancellationOutcome(
+            AppointmentId: cancelledAppointmentId,
+            AppointmentCode: appointmentCode,
+            CancelledAt: cancelledAt,
+            RoomId: cancelledRoomId,
+            HospitalId: hospitalId);
     }
+
+    private static string WithReceptionCode(
+        bool receptionStaffFlow,
+        string code,
+        string message)
+        => receptionStaffFlow ? $"[{code}] {message}" : message;
 }

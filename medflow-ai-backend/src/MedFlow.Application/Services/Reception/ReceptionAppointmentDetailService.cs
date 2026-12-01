@@ -4,10 +4,8 @@ using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
-using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Patients;
 using MedFlow.Application.Services.Visits;
-using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -180,52 +178,14 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
         long actorUserId,
         CancellationToken ct)
     {
-        await VisitPaymentAccess.RequireActiveUserAsync(_db, actorUserId, _timeProvider, ct);
+        var actor = await ReceptionAccessGuard.RequireAsync(
+            _db,
+            actorUserId,
+            _timeProvider,
+            "Người dùng không có quyền xem chi tiết lịch hẹn tại quầy tiếp đón.",
+            ct);
 
-        var (roleIds, roleCodes) = await VisitPaymentAccess.LoadActorRolesAsync(_db, actorUserId, ct);
-        if (!roleCodes.Contains(RoleNames.Reception))
-        {
-            throw new ForbiddenException(
-                "Người dùng không có quyền xem chi tiết lịch hẹn tại quầy tiếp đón.");
-        }
-
-        var permissionCodes = await VisitPaymentAccess.LoadRolePermissionCodesAsync(_db, roleIds, ct);
-        if (!permissionCodes.Contains(PermissionCodes.PatientCheckin))
-        {
-            throw new ForbiddenException(
-                "Vai trò tiếp đón chưa được cấp quyền tiếp nhận bệnh nhân.");
-        }
-
-        var staff = await _db.Staff
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.UserId == actorUserId, ct);
-
-        if (staff is null)
-        {
-            throw new ForbiddenException("Tài khoản nhân viên chưa được gán hồ sơ nhân sự.");
-        }
-
-        if (!string.Equals(staff.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ForbiddenException("Hồ sơ nhân sự của người dùng hiện không ở trạng thái hoạt động.");
-        }
-
-        if (!staff.HospitalId.HasValue || staff.HospitalId.Value <= 0)
-        {
-            throw new ForbiddenException("Tài khoản nhân sự chưa được gán cơ sở y tế.");
-        }
-
-        var hospital = await _db.Hospitals
-            .AsNoTracking()
-            .FirstOrDefaultAsync(h => h.Id == staff.HospitalId.Value, ct)
-            ?? throw new ForbiddenException("Không tìm thấy cơ sở y tế của nhân sự.");
-
-        if (hospital.IsActive == false)
-        {
-            throw new ForbiddenException("Cơ sở y tế của nhân sự hiện đang ngừng hoạt động.");
-        }
-
-        return new ReceptionAppointmentActor(staff.HospitalId.Value, staff.Id);
+        return new ReceptionAppointmentActor(actor.HospitalId, actor.StaffId);
     }
 
     private static string NormalizeGenderCode(string? gender) => gender?.Trim().ToUpperInvariant() switch

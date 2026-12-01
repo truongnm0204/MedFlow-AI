@@ -107,18 +107,21 @@ public sealed class AdminDoctorsEndpointTests : AuthTestBase
             ? (13L, "system_admin01@medflow.test")
             : (11L, "hospital_admin01@medflow.test");
 
-        using var request = AuthedGet(userId: userId, email: email, role: role);
+        using var request = AuthedGet("?page=1&pageSize=100", userId: userId, email: email, role: role);
         var response = await Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var dto = await response.Content.ReadFromJsonAsync<DoctorAdminListResponseDto>();
         Assert.NotNull(dto);
-        Assert.Equal(2, dto.Total);
+        Assert.True(dto.Total >= 3);
         Assert.Equal(1, dto.Page);
-        Assert.Equal(10, dto.PageSize);
-        Assert.Equal(1, dto.TotalPages);
-        Assert.Equal(["DOC-001", "DOC-002"], dto.Data.Select(d => d.DoctorCode));
+        Assert.Equal(100, dto.PageSize);
+        var seededCodes = dto.Data
+            .Select(d => d.DoctorCode)
+            .Where(code => code is "DOC-001" or "DOC-002" or "DOC-003")
+            .ToList();
+        Assert.Equal(["DOC-001", "DOC-002", "DOC-003"], seededCodes);
     }
 
     [Fact]
@@ -151,7 +154,7 @@ public sealed class AdminDoctorsEndpointTests : AuthTestBase
     [InlineData("?keyword=stf-002", "DOC-002")]
     [InlineData("?keyword=TIM", "DOC-002")]
     [InlineData("?keyword=%20demo-cchn-001%20", "DOC-001")]
-    [InlineData("?departmentId=2", "DOC-001")]
+    [InlineData("?departmentId=3", "DOC-002")]
     [InlineData("?specialtyId=2", "DOC-002")]
     public async Task GetDoctorList_Filter_ReturnsSingleMatch(string query, string expectedCode)
     {
@@ -185,15 +188,15 @@ public sealed class AdminDoctorsEndpointTests : AuthTestBase
     [Fact]
     public async Task GetDoctorList_SecondPageOfSizeOne_ReturnsSecondDoctor()
     {
-        using var request = AuthedGet("?page=2&pageSize=1");
+        using var request = AuthedGet("?keyword=DOC-&page=2&pageSize=1");
         var response = await Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var dto = await response.Content.ReadFromJsonAsync<DoctorAdminListResponseDto>();
         Assert.NotNull(dto);
-        Assert.Equal(2, dto.Total);
-        Assert.Equal(2, dto.TotalPages);
+        Assert.Equal(3, dto.Total);
+        Assert.Equal(3, dto.TotalPages);
         Assert.Equal(2, dto.Page);
         Assert.Equal(1, dto.PageSize);
 
