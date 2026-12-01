@@ -77,7 +77,13 @@ try {
   Wait-Http $uiUrl 10   # frontend is operator-managed; fail fast if it is not up
   foreach ($s in $Scenarios) {
     Write-Host "`n=== $s :: reset $Database ===" -ForegroundColor Cyan
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $resetPs1 -Database $Database
+    # Windows PowerShell 5.1 defaults $OutputEncoding to US-ASCII, so piping the UTF-8 migration
+    # SQL into `docker exec -i psql` turns every Vietnamese character into '?'. Set UTF-8 inside
+    # the child shell (a new process does not inherit the parent's $OutputEncoding).
+    $resetCommand = '$OutputEncoding = [System.Text.UTF8Encoding]::new($false); ' +
+        '[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); ' +
+        "& '$resetPs1' -Database '$Database'; exit `$LASTEXITCODE"
+    & powershell -NoProfile -ExecutionPolicy Bypass -Command $resetCommand
     if ($LASTEXITCODE -ne 0) { throw "reset-dev-db failed for $Database" }
 
     Write-Host "=== $s :: start backend on :$Port (clock $StartAt) ===" -ForegroundColor Cyan

@@ -2,6 +2,7 @@ import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import type { Pool } from 'pg';
 
+import { setDemoClock } from '../fixtures/clock';
 import { closeE2EPool, createE2EPool, markFeePaid } from '../fixtures/db';
 
 /**
@@ -35,10 +36,10 @@ const E2E_DOCTOR_ID = '1';
 const E2E_ROOM_ID = '1';
 const E2E_QUEUE_SERVICE_POINT_ID = 1;
 const E2E_MEDICINE_CODE = 'MED-001';
-const E2E_MEDICINE_ID = 1;
 const E2E_MEDICINE_BATCH_ID = 1;
-const E2E_MEDICINE_PRICE = 15_000;
+const E2E_MEDICINE_PRICE = 15_000; // seeded by migration 047 (see below)
 const E2E_PRESCRIBED_QUANTITY = 10;
+const WALK_IN_CLOCK = '2026-12-01T08:30';
 
 interface LoginResponse {
   accessToken: string;
@@ -107,38 +108,23 @@ test.describe('DEMO-06 — prescribe → pay → dispense', () => {
   let prescriptionCode = '';
   let medicineChargeId = 0;
   let dispenseIdempotencyKey = '';
-  let insertedMedicinePriceId: number | null = null;
   let initialBatchOnHand = 0;
 
   test.beforeAll(async () => {
     pool = createE2EPool();
     api = await playwrightRequest.newContext({ baseURL: API_URL });
 
+    // Walk-in registration is refused outside reception working hours
+    // (07:30-11:30 / 13:30-16:30), so pin the demo clock inside the morning window.
+    await setDemoClock(WALK_IN_CLOCK);
+
     reception = await login(RECEPTION_EMAIL);
     doctor = await login(DOCTOR_EMAIL);
     pharmacy = await login(PHARMACY_EMAIL);
 
-    // The seed ships medicines/batches without `medicine_prices`; without an effective price the
-    // issue step creates no medicine charge and the pay-before-dispense gate cannot be exercised.
-    const price = await pool.query<{ id: string }>(
-      `SELECT id FROM medicine_prices
-        WHERE hospital_id = 1 AND medicine_id = $1
-        ORDER BY effective_from DESC, id DESC
-        LIMIT 1`,
-      [E2E_MEDICINE_ID],
-    );
-    if (price.rowCount === 0) {
-      const inserted = await pool.query<{ id: string }>(
-        `INSERT INTO medicine_prices
-           (hospital_id, medicine_id, price_amount, effective_from, effective_to,
-            decision_number, applied_by, note, created_at)
-         VALUES (1, $1, $2, '2026-01-01 00:00:00', NULL, 'E2E-DEMO06', 'E2E', 'e2e DEMO-06 fixture', now())
-         RETURNING id`,
-        [E2E_MEDICINE_ID, E2E_MEDICINE_PRICE],
-      );
-      insertedMedicinePriceId = Number(inserted.rows[0].id);
-    }
-
+    // Migration 047 seeds an effective 15.000đ price for MED-001..MED-010 of hospital 1, so the
+    // issue step materialises the MEDICINE charge and the pay-before-dispense gate is exercised
+    // without a spec-owned price row (nothing to clean up).
     const batch = await pool.query<{ quantity_on_hand: string }>(
       `SELECT quantity_on_hand FROM medicine_batches WHERE id = $1`,
       [E2E_MEDICINE_BATCH_ID],
@@ -676,10 +662,6 @@ test.describe('DEMO-06 — prescribe → pay → dispense', () => {
             await client.query('ROLLBACK TO SAVEPOINT cleanup_stmt');
           }
         }
-      }
-
-      if (insertedMedicinePriceId !== null) {
-        await client.query(`DELETE FROM medicine_prices WHERE id = $1`, [insertedMedicinePriceId]);
       }
 
       await client.query('COMMIT');
