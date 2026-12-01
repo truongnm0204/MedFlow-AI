@@ -425,7 +425,7 @@ test.describe('DEMO-06 — prescribe → pay → dispense', () => {
     ).toBeVisible();
     await expect(page.getByText('ĐÃ BÀN GIAO & ĐÓNG CA')).toBeVisible();
     await expect(
-      page.getByRole('button', { name: /Đã hoàn tất bàn giao & Đóng lượt \(DISPENSED\)/ }),
+      page.getByRole('button', { name: /Đã hoàn tất bàn giao & Đóng lượt/ }),
     ).toBeDisabled();
 
     const context = await getDispenseContext();
@@ -500,7 +500,7 @@ test.describe('DEMO-06 — prescribe → pay → dispense', () => {
 
     await expect(page.getByText('ĐÃ BÀN GIAO & ĐÓNG CA')).toBeVisible();
     await expect(
-      page.getByRole('button', { name: /Đã hoàn tất bàn giao & Đóng lượt \(DISPENSED\)/ }),
+      page.getByRole('button', { name: /Đã hoàn tất bàn giao & Đóng lượt/ }),
     ).toBeDisabled();
 
     const context = await getDispenseContext();

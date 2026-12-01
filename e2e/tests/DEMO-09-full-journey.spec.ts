@@ -417,7 +417,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
     await page
       .getByRole('button', { name: `Gọi bệnh nhân tiếp theo tại ${state.roomCode}` })
       .click();
-    const callBanner = page.getByRole('status').filter({ hasText: 'Đã gọi bệnh nhân (CALLED)' });
+    const callBanner = page.getByRole('status').filter({ hasText: 'Đã gọi bệnh nhân' });
     await expect(callBanner).toContainText(state.visitCode);
     await expect(callBanner).toContainText(PATIENT_NAME);
     await callBanner.getByRole('button', { name: 'Mở bàn khám lâm sàng' }).click();
@@ -511,7 +511,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
       const receiveForm = page.getByTestId('receive-patient-form');
       await expect(receiveForm).toBeVisible();
       await receiveForm
-        .getByRole('button', { name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi \(READY\)/ })
+        .getByRole('button', { name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/ })
         .click();
       await expect(page.getByTestId('receive-patient-success-banner')).toContainText(orderCode);
 
@@ -519,9 +519,9 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
       await page.getByTestId(`execution-order-row-${orderCode}`).click();
       await expect(page.getByTestId('diagnostic-execution-detail-panel')).toContainText(orderCode);
       await page.getByTestId('execution-start-button').click();
-      await expect(page.getByTestId('execution-action-summary')).toContainText('IN_PROGRESS');
+      await expect(page.getByTestId('execution-action-summary')).toContainText('Đang thực hiện');
       await page.getByTestId('execution-complete-button').click();
-      await expect(page.getByTestId('execution-action-summary')).toContainText('COMPLETED');
+      await expect(page.getByTestId('execution-action-summary')).toContainText(/Hoàn tất/);
 
       const resultText =
         state.serviceCodeByOrder[orderCode] === LAB_SERVICE.code
@@ -540,8 +540,8 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
       await resultForm
         .getByLabel('Kết luận chẩn đoán cận lâm sàng')
         .fill('Theo dõi viêm dạ dày mạn tính, không có biến chứng cấp.');
-      await resultForm.getByRole('radio', { name: /PENDING_VERIFY/ }).check();
-      await resultForm.getByRole('button', { name: /Lưu kết quả \(PENDING_VERIFY\)/ }).click();
+      await resultForm.getByRole('radio', { name: /Chờ duyệt kết quả/ }).check();
+      await resultForm.getByRole('button', { name: /Lưu kết quả/ }).click();
       await expect(page.getByTestId('result-entry-success')).toContainText(orderCode);
       await expect(page.getByTestId('result-entry-success')).toContainText('PENDING_VERIFY');
       await expect(page.getByTestId(`result-entry-order-row-${orderCode}`)).toContainText(
@@ -681,7 +681,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
     await page
       .getByRole('button', { name: `Gọi bệnh nhân tiếp theo tại ${state.roomCode}` })
       .click();
-    const callBanner = page.getByRole('status').filter({ hasText: 'Đã gọi bệnh nhân (CALLED)' });
+    const callBanner = page.getByRole('status').filter({ hasText: 'Đã gọi bệnh nhân' });
     await expect(callBanner).toContainText('Đọc KQ CLS');
     await expect(callBanner).toContainText(state.visitCode);
     await callBanner.getByRole('button', { name: 'Mở bàn khám lâm sàng' }).click();
@@ -773,7 +773,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
       .click();
     await completeResponse;
     await expect(
-      page.getByText('Hồ sơ bệnh án đã khóa hoàn tất (FINALIZED)').first(),
+      page.getByText('Hồ sơ bệnh án đã khóa hoàn tất').first(),
     ).toBeVisible();
 
     const visit = await state.pool.query<{ status: string; completed_at: string | null }>(
