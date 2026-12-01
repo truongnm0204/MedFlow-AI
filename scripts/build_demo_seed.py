@@ -239,6 +239,10 @@ ROOM_DEFS = [
     (35, "RM-HO-02", "Phòng khám Hô hấp 2", 8),
     (36, "RM-CARD-03", "Phòng khám Tim mạch 203", 3),
     (37, "RM-CARD-04", "Phòng khám Tim mạch 204", 3),
+    (38, "RM-GI-04", "Phòng khám Tiêu hóa 104", 2),
+    (39, "RM-NOI-02", "Phòng khám Nội tổng quát 2", 7),
+    (40, "RM-HO-03", "Phòng khám Hô hấp 3", 8),
+    (41, "RM-NEU-02", "Phòng khám Thần kinh 2", 9),
 ]
 for rid, code, name, dept in ROOM_DEFS:
     rooms.append(dict(id=rid, hospital_id=1, department_id=dept, room_code=code, name=name,
@@ -268,6 +272,12 @@ DOCTOR_META[15]["room"] = 35  # HO third doctor (missed-turn scenario) -> RM-HO-
 for _d in (7, 8):
     DOCTOR_META[_d]["room"] = 36
 DOCTOR_META[9]["room"] = 37
+# Rooms for live-action appointments so check-in succeeds while the original
+# in-state visits keep their room occupied.
+DOCTOR_META[11]["room"] = 39
+DOCTOR_META[14]["room"] = 40
+DOCTOR_META[17]["room"] = 41
+INACTIVE_DOCTORS = {5, 44}
 INACTIVE_DOCTOR = 44
 DOCTOR_DEPT = {d: m["dept"] for d, m in DOCTOR_META.items()}
 DOCTOR_DEPT.update({1: 2, 2: 3, 3: 2})
@@ -304,11 +314,11 @@ for did in range(4, 52):
     user_roles.append(dict(user_id=user_id, role_id=2))
     staff.append(dict(id=staff_id, user_id=user_id, hospital_id=1, department_id=dept,
                       staff_code=f"STF-{staff_id:03d}", full_name=name,
-                      status="SUSPENDED" if did == INACTIVE_DOCTOR else "ACTIVE"))
+                      status="SUSPENDED" if did in INACTIVE_DOCTORS else "ACTIVE"))
     doctors.append(dict(id=did, staff_id=staff_id, hospital_id=1, doctor_code=code,
                         specialty_id=DOCTOR_META[did]["spec"],
                         professional_title=DOCTOR_TITLES[did % len(DOCTOR_TITLES)],
-                        is_active=did != INACTIVE_DOCTOR, profile_image_url=None,
+                        is_active=did not in INACTIVE_DOCTORS, profile_image_url=None,
                         years_of_experience=5 + (did * 7) % 26,
                         license_number=f"CCHN-{200000 + did * 137:06d}",
                         professional_bio=f"Bác sĩ {DEPT_LABEL[dept].lower()}, khám và điều trị ngoại trú.",
@@ -702,7 +712,6 @@ SCENARIO_SLOTS = [
     (10, 12, 11, "2026-12-03 08:30", "OPEN"),
     (13, 13, 13, "2026-12-03 08:30", "OPEN"),
     (13, 13, 13, "2026-12-03 08:00", "OPEN"),
-    (14, 13, 13, "2026-12-03 09:00", "OPEN"),
     (15, 35, 13, "2026-12-03 08:00", "OPEN"),
     (16, 14, 15, "2026-12-03 07:30", "OPEN"),
     (30, 19, 25, "2026-12-03 08:00", "OPEN"),
@@ -711,13 +720,13 @@ SCENARIO_SLOTS = [
     (23, 16, 19, "2026-12-04 08:00", "OPEN"),
     (24, 16, 19, "2026-12-04 08:30", "OPEN"),
     (44, 24, 35, "2026-12-03 09:00", "OPEN"),
-    (3, 34, 3, "2026-12-03 10:10", "OPEN"),
+    (3, 38, 3, "2026-12-03 13:30", "OPEN"),
     (7, 36, 2, "2026-12-03 08:00", "OPEN"),
     (8, 36, 2, "2026-12-03 08:30", "OPEN"),
     (9, 37, 2, "2026-12-03 09:00", "OPEN"),
     (7, 36, 2, "2026-12-03 10:00", "OPEN"),
     (8, 36, 2, "2026-12-03 10:30", "OPEN"),
-    (48, 26, 39, "2026-12-03 23:00", "OPEN"),
+    (48, 26, 39, "2026-12-03 15:00", "OPEN"),
     (50, 27, 41, "2026-12-03 09:00", "OPEN"),
     (28, 18, 23, "2026-12-03 08:00", "OPEN"),
     (29, 18, 23, "2026-12-03 08:30", "OPEN"),
@@ -728,6 +737,17 @@ SCENARIO_SLOTS = [
     (4, 34, 1, "2026-12-03 08:00", "OPEN"),
     (5, 34, 1, "2026-12-03 08:30", "OPEN"),
     (6, 34, 1, "2026-12-03 09:00", "OPEN"),
+    (19, 15, 17, "2026-12-03 09:00", "OPEN"),
+    (11, 39, 11, "2026-12-03 10:00", "OPEN"),
+    (14, 40, 13, "2026-12-03 09:00", "OPEN"),
+    (14, 40, 13, "2026-12-03 10:30", "OPEN"),
+    (14, 40, 13, "2026-12-03 11:00", "OPEN"),
+    (15, 35, 13, "2026-12-03 13:30", "OPEN"),
+    (17, 41, 15, "2026-12-03 14:00", "OPEN"),
+    (30, 19, 25, "2026-12-03 14:30", "OPEN"),
+    (4, 34, 1, "2026-12-03 13:30", "OPEN"),
+    (5, 34, 1, "2026-12-03 14:00", "OPEN"),
+    (6, 34, 1, "2026-12-03 15:00", "OPEN"),
 ]
 for doctor, room, service, start, status in SCENARIO_SLOTS:
     sid = add_slot(doctor, room, service, start, status)
@@ -764,7 +784,7 @@ for room, docs in room_doctors.items():
             SLOT_BY_ID[sid] = slot_rows[-1]
 
 # Existing doctor03 follow-up slot used by S12 (migration 049).
-S12_SLOT = SLOT_BY_KEY[(3, "2026-12-03 10:10", 3)]
+S12_SLOT = SLOT_BY_KEY[(3, "2026-12-03 13:30", 3)]
 
 # ---------------------------------------------------------------------------
 # scenario visits
@@ -781,11 +801,11 @@ SCEN_VISITS = [
     ("S08b", 20, 16, 14, 15, None, "2026-12-03 08:00", "CHECKED_IN", "FIRST_VISIT", None, "WAITING", "WALK_IN"),
     ("S09", 21, 30, 19, 25, "2026-12-03 08:00", "2026-12-03 07:55", "CHECKED_IN", "FIRST_VISIT", None, "WAITING", "ON_TIME_OR_GRACE"),
     ("S09b", 22, 31, 19, 25, "2026-12-03 08:30", "2026-12-03 08:05", "CHECKED_IN", "FIRST_VISIT", None, "WAITING", "ON_TIME_OR_GRACE"),
-    ("S12", 28, 3, 34, 3, "2026-12-03 10:10", "2026-12-03 09:55", "CHECKED_IN", "FOLLOW_UP", None, "WAITING", "ON_TIME_OR_GRACE"),
+    ("S12", 28, 3, 38, 3, "2026-12-03 13:30", "2026-12-03 13:20", "CHECKED_IN", "FOLLOW_UP", None, "WAITING", "ON_TIME_OR_GRACE"),
     ("S13", 29, 7, 36, 2, "2026-12-03 08:00", "2026-12-03 07:50", "AWAITING_RESULTS", "FIRST_VISIT", None, "COMPLETED", "ON_TIME_OR_GRACE"),
     ("S14", 30, 8, 36, 2, "2026-12-03 08:30", "2026-12-03 08:20", "AWAITING_RESULTS", "FIRST_VISIT", None, "COMPLETED", "ON_TIME_OR_GRACE"),
     ("S15", 31, 9, 37, 2, "2026-12-03 09:00", "2026-12-03 08:50", "AWAITING_RESULTS", "FIRST_VISIT", None, "COMPLETED", "ON_TIME_OR_GRACE"),
-    ("S16", 32, 48, 26, 39, "2026-12-03 23:00", "2026-12-03 23:20", "AWAITING_RESULTS", "FIRST_VISIT", None, "COMPLETED", "LATE"),
+    ("S16", 32, 48, 26, 39, "2026-12-03 15:00", "2026-12-03 14:50", "AWAITING_RESULTS", "FIRST_VISIT", None, "COMPLETED", "ON_TIME_OR_GRACE"),
     ("S17", 33, 50, 27, 41, "2026-12-03 09:00", "2026-12-03 08:50", "AWAITING_RESULTS", "FIRST_VISIT", None, "COMPLETED", "ON_TIME_OR_GRACE"),
     ("S18", 34, 4, 34, 1, "2026-12-03 08:00", "2026-12-03 07:50", "COMPLETED", "FIRST_VISIT", "2026-12-03 08:40", "COMPLETED", "ON_TIME_OR_GRACE"),
     ("S19", 35, 5, 34, 1, "2026-12-03 08:30", "2026-12-03 08:20", "COMPLETED", "FIRST_VISIT", "2026-12-03 09:10", "COMPLETED", "ON_TIME_OR_GRACE"),
@@ -799,6 +819,7 @@ SCEN_VISITS = [
     ("S27", 43, 34, 21, 29, "2026-12-03 08:00", "2026-12-03 07:50", "COMPLETED", "FIRST_VISIT", "2026-12-03 08:40", "COMPLETED", "ON_TIME_OR_GRACE"),
     ("S28", 44, 34, 21, 29, "2026-12-03 08:30", "2026-12-03 08:20", "COMPLETED", "FIRST_VISIT", "2026-12-03 09:20", "COMPLETED", "ON_TIME_OR_GRACE"),
     ("S31", 49, 25, 17, 21, None, "2026-12-03 08:10", "CHECKED_IN", "FIRST_VISIT", None, "WAITING", "WALK_IN"),
+    ("S35", 60, 4, 34, 1, "2026-12-03 13:30", "2026-12-03 13:25", "CHECKED_IN", "FIRST_VISIT", None, "WAITING", "ON_TIME_OR_GRACE"),
 ]
 
 appointments = []
@@ -812,7 +833,7 @@ def add_appointment(pid: int, doctor: int, service: int, slot_id: int, status: s
                     booked_at: str, channel: str, reason: str, note: str | None = None) -> dict:
     global APP_ID
     rec = dict(id=APP_ID, appointment_code=f"APT-202612-{APP_ID}", patient_id=pid,
-               slot_id=slot_id, booking_channel=channel, idempotency_key=None,
+               doctor_id=doctor, slot_id=slot_id, booking_channel=channel, idempotency_key=None,
                reception_note=note, status=status,
                booked_by_user_id=PATIENT_USER.get(pid, 5), booked_at=booked_at,
                reason_for_visit=reason, cancellation_reason=None, cancelled_at=None,
@@ -876,6 +897,24 @@ for pid in (24, 25, 26):
     add_appointment(pid, 22, 19, CLOSED_SLOT, "BOOKED", "2026-11-26 14:00:00", "ONLINE",
                     "Khám nội tiết định kỳ", CLOSED_NOTE.format(slot=CLOSED_SLOT))
 add_appointment(27, 44, 35, slot_of(44, "2026-12-03 09:00", 35), "BOOKED", "2026-11-25 08:00:00", "COUNTER", "Đau bụng vùng hạ sườn phải")
+
+# Live-action appointments kept BOOKED so the owner can perform the action during the demo.
+# Patients 53..59 already have past history; 61/62 are the desk reassign/cancel cases.
+LIVE_ACTION_APPS: dict[str, dict] = {}
+for key, pid, doctor, service, hhmm, reason in [
+    ("S01", 53, 19, 17, "09:00", "Đau lưng, tê chân"),
+    ("S02", 54, 11, 11, "10:00", "Mệt mỏi, đau đầu"),
+    ("S04", 55, 14, 13, "10:30", "Ho kéo dài"),
+    ("S05", 56, 14, 13, "11:00", "Ho, tức ngực"),
+    ("S07", 57, 15, 13, "13:30", "Đau họng, sốt nhẹ"),
+    ("S08", 58, 17, 15, "14:00", "Chóng mặt, đau đầu"),
+    ("S09", 59, 30, 25, "14:30", "Ù tai, đau họng"),
+    ("S36", 61, 5, 1, "14:00", "Tái khám tiêu hóa"),
+    ("S37", 62, 6, 1, "15:00", "Khám tiêu hóa"),
+]:
+    appt = add_appointment(pid, doctor, service, slot_of(doctor, f"2026-12-03 {hhmm}", service),
+                           "BOOKED", "2026-11-29 09:00:00", "ONLINE", reason)
+    LIVE_ACTION_APPS[key] = appt
 
 # ---------------------------------------------------------------------------
 # diagnoses / records / prescriptions / orders / payments
@@ -1188,7 +1227,7 @@ O14A = add_order(visit_by_patient[30], 5, "COMPLETED", 1, "2026-12-03 08:40:00",
 O14B = add_order(visit_by_patient[30], 6, "ORDERED", 2, "2026-12-03 08:45:00", CLS_POINT[6])
 O14C = add_order(visit_by_patient[30], 7, "ORDERED", 3, "2026-12-03 08:46:00", CLS_POINT[7])
 O15 = add_order(visit_by_patient[31], 5, "IN_PROGRESS", 1, "2026-12-03 09:10:00", CLS_POINT[5])
-O16 = add_order(visit_by_patient[32], 55, "COMPLETED", 1, "2026-12-03 23:40:00", CLS_POINT[55])
+O16 = add_order(visit_by_patient[32], 55, "COMPLETED", 1, "2026-12-03 15:10:00", CLS_POINT[55])
 O17A = add_order(visit_by_patient[33], 5, "COMPLETED", 1, "2026-12-03 09:20:00", CLS_POINT[5])
 O17B = add_order(visit_by_patient[33], 6, "COMPLETED", 2, "2026-12-03 09:22:00", CLS_POINT[6])
 O23 = add_order(visit_by_patient[39], 55, "ORDERED", 1, "2026-12-03 08:20:00", CLS_POINT[55])
@@ -1196,6 +1235,7 @@ O24 = add_order(visit_by_patient[40], 55, "ORDERED", 1, "2026-12-03 07:10:00", C
 O25 = add_order(visit_by_patient[41], 46, "ORDERED", 1, "2026-12-03 08:15:00", CLS_POINT[46])
 O26 = add_order(visit_by_patient[42], 46, "ORDERED", 1, "2026-12-03 08:20:00", CLS_POINT[46])
 O28 = add_order(visit_by_patient[44], 5, "ORDERED", 1, "2026-12-03 08:40:00", CLS_POINT[5])
+O35 = add_order(visit_by_patient[60], 5, "ORDERED", 1, "2026-12-03 13:40:00", CLS_POINT[5])
 
 add_result(O14A, "VERIFIED", "2026-12-03 09:10:00", "2026-12-03 09:00:00")
 add_result(O15, "PENDING_VERIFY", None, "2026-12-03 09:35:00")
@@ -1205,7 +1245,7 @@ add_result(O17B, "VERIFIED", "2026-12-03 10:30:00", "2026-12-03 10:12:00")
 
 for order, pid in [(O13, 29), (O14A, 30), (O14B, 30), (O14C, 30), (O15, 31),
                    (O16, 32), (O17A, 33), (O17B, 33), (O23, 39), (O24, 40),
-                   (O25, 41), (O26, 42), (O28, 44)]:
+                   (O25, 41), (O26, 42), (O28, 44), (O35, 60)]:
     v = visit_by_patient[pid]
     add_charge(v, "DIAGNOSTIC", order["service_id"], SERVICE_PRICE[order["service_id"]], order=order)
 
@@ -1261,6 +1301,28 @@ payment_exceptions.append(dict(id=EXC_ID, exception_code="EXC-202612-0001", hosp
                                refund_amount=None, refund_receipt_code=None, refunded_at=None,
                                resolution_note=None, updated_at="2026-12-03 09:10:00"))
 
+# S25 underpaid: the merged charge fix creates a GATEWAY_UNDERPAID OPEN exception.
+GATEWAY_UNDER_ID = 1002
+payment_gateway_events.append(dict(id=GATEWAY_UNDER_ID, provider="SEPAY",
+                                   external_id="SEPAY-20261203-000041", payment_id=PAY25["id"],
+                                   payment_code=PAY25["payment_code"], transfer_amount=100000,
+                                   reference_code=PAY25["payment_code"], outcome="UNDERPAID",
+                                   received_at="2026-12-03 08:32:00+07"))
+EXAM25 = [c for c in charges_of(visit_by_patient[41]) if c["charge_type"] == "EXAMINATION"][0]
+payment_exceptions.append(dict(id=1002, exception_code="EXC-202612-0002", hospital_id=1,
+                               visit_id=visit_by_patient[41]["id"], visit_charge_id=EXAM25["id"],
+                               payment_id=PAY25["id"], payment_gateway_event_id=GATEWAY_UNDER_ID,
+                               category="GATEWAY_UNDERPAID", status="OPEN", amount=200000,
+                               currency="VND", reason="Bệnh nhân chuyển khoản thiếu so với số tiền cần thanh toán",
+                               opened_at="2026-12-03 08:33:00", opened_by_user_id=11,
+                               resolved_at=None, resolved_by_user_id=None, resolution_method=None,
+                               refund_amount=None, refund_receipt_code=None, refunded_at=None,
+                               resolution_note=None, updated_at="2026-12-03 08:33:00"))
+
+# Live QR patient: PENDING VietQR so the owner can fire an underpaid webhook.
+PAY_QR_LIVE = pay_qr(60, charges_of(visit_by_patient[60]), "PENDING", "PENDING",
+                     "2026-12-03 13:35:00")
+
 # ---- post-exam queues
 Q13 = add_queue(visit_by_patient[29], CLS_POINT[5], "DIAGNOSTIC", "WAITING", "2026-12-03",
                 "2026-12-03 08:15:00", "2026-12-03 08:15:00", "PRESENT", "ON_TIME_OR_GRACE", order=O13)
@@ -1310,8 +1372,8 @@ visit_return_schedules.append(dict(
     status="SCHEDULED", instructions="Quay lại phòng khám Truyền nhiễm để nhận kết quả.",
     note="Phiếu hẹn lập ngày 03/12, kết quả dự kiến sau nửa đêm.",
     arrived_at=None, no_show_at=None, incomplete_at=None, reschedule_count=0,
-    created_at="2026-12-03 23:50:00", created_by_user_id=5, updated_at="2026-12-03 23:50:00",
-    updated_by_user_id=5, last_status_changed_at="2026-12-03 23:50:00", version=1))
+    created_at="2026-12-03 15:20:00", created_by_user_id=5, updated_at="2026-12-03 15:20:00",
+    updated_by_user_id=5, last_status_changed_at="2026-12-03 15:20:00", version=1))
 visit_by_patient[33]["ready_for_return_at"] = "2026-12-03 10:35:00"
 visit_return_schedules.append(dict(
     id=RETURN_ID + 1, hospital_id=1, visit_id=visit_by_patient[33]["id"],
@@ -1323,8 +1385,22 @@ visit_return_schedules.append(dict(
     created_by_user_id=5, updated_at="2026-12-03 10:35:00", updated_by_user_id=5,
     last_status_changed_at="2026-12-03 10:35:00", version=1))
 scan_codes.append(dict(id=SCAN_ID, code="RS2B7K9M4QX", target_type="RETURN_SCHEDULE",
-                       target_id=RETURN_ID, hospital_id=1, created_at="2026-12-03 23:51:00",
+                       target_id=RETURN_ID, hospital_id=1, created_at="2026-12-03 15:21:00",
                        created_by_user_id=5, revoked_at=None, revoked_by_user_id=None))
+APPT_S01 = next(a for a in appointments if a["patient_id"] == 11)
+SCAN_DOC = {
+    "APPOINTMENT": ("AP4K7N2Q9XZ", APPT_S01["id"]),
+    "VISIT": ("VS8M3R6T5YB", visit_by_patient[11]["id"]),
+    "DIAGNOSTIC_ORDER": ("DO6H2W9P4KC", O13["id"]),
+    "RETURN_SCHEDULE": ("RS2B7K9M4QX", RETURN_ID),
+}
+for i, (target_type, (code, target_id)) in enumerate(SCAN_DOC.items(), start=1):
+    if target_type == "RETURN_SCHEDULE":
+        continue
+    scan_codes.append(dict(id=SCAN_ID + i, code=code, target_type=target_type,
+                           target_id=target_id, hospital_id=1,
+                           created_at="2026-12-03 08:05:00", created_by_user_id=5,
+                           revoked_at=None, revoked_by_user_id=None))
 
 # ---- notifications / audit
 for idx, pid in enumerate((24, 25, 26)):
@@ -1358,7 +1434,7 @@ audit_logs[0]["entity_id"] = str(next(q["id"] for q in queue_entries if q["visit
 # past history: 120 completed visits across patients 53..100 (Sep..Nov 2026)
 # ---------------------------------------------------------------------------
 PAST_START = date(2026, 9, 2)
-PAST_DOCTORS = {dept: next(d for d in range(4, 52) if DOCTOR_META[d]["dept"] == dept and d != INACTIVE_DOCTOR)
+PAST_DOCTORS = {dept: next(d for d in range(4, 52) if DOCTOR_META[d]["dept"] == dept and d not in INACTIVE_DOCTORS)
                 for dept in DEPT_ICD}
 GENERIC_MEDS = [mid for mid in sorted(MED_PRICE)
                 if MED_INFO[mid]["name"] not in ("Azithromycin 500mg", "Bisoprolol 2.5mg")
@@ -1762,6 +1838,30 @@ BEGIN
 
     SELECT count(*) INTO bad FROM payments p LEFT JOIN visits v ON v.id = p.visit_id WHERE v.id IS NULL;
     IF bad > 0 THEN RAISE EXCEPTION 'orphan payments: %', bad; END IF;
+
+    SELECT count(*) INTO bad
+      FROM appointments a JOIN examination_slots s ON s.id = a.slot_id
+     WHERE s.starts_at >= '2026-12-03' AND s.starts_at < '2026-12-04'
+       AND (extract(minute from s.starts_at)::int NOT IN (0, 30)
+            OR NOT ((s.starts_at::time >= '07:30' AND s.starts_at::time < '11:30')
+                 OR (s.starts_at::time >= '13:30' AND s.starts_at::time < '16:30')));
+    IF bad > 0 THEN RAISE EXCEPTION '% appointments off-grid/outside hours on 03/12', bad; END IF;
+
+    SELECT count(*) INTO bad FROM appointments
+     WHERE status = 'BOOKED' AND patient_id IN (53,54,55,56,57,58,59,61,62);
+    IF bad < 9 THEN RAISE EXCEPTION 'only % live-action BOOKED appointments', bad; END IF;
+
+    SELECT count(*) INTO bad FROM appointments
+     WHERE status = 'BOOKED' AND patient_id IN (14,24,25,26,27);
+    IF bad < 5 THEN RAISE EXCEPTION 'S03/S10/S11 BOOKED rows missing'; END IF;
+
+    SELECT count(*) INTO bad FROM payment_exceptions
+     WHERE category = 'GATEWAY_UNDERPAID' AND status = 'OPEN';
+    IF bad <> 1 THEN RAISE EXCEPTION 'expected one OPEN GATEWAY_UNDERPAID exception, found %', bad; END IF;
+
+    SELECT count(DISTINCT target_type) INTO bad FROM scan_codes
+     WHERE target_type IN ('APPOINTMENT','VISIT','RETURN_SCHEDULE','DIAGNOSTIC_ORDER');
+    IF bad <> 4 THEN RAISE EXCEPTION 'expected 4 scan-code target types, found %', bad; END IF;
 END $$;
 
 COMMIT;
@@ -1865,7 +1965,25 @@ sheet("Bệnh nhân", ["Mã bệnh nhân", "Họ tên", "Ngày sinh", "Giới t�
       [[p["patient_code"], p["full_name"], p["date_of_birth"], p["gender"], p["phone"], p["email"] or "",
         p["address"], p["blood_type"] or "", p["identity_status"], p["unverified_reason"] or "",
         "Có" if p["user_id"] else "Không"] for p in patients])
-role_name = {1: "Bệnh nhân", 2: "Bác sĩ", 3: "Lễ tân", 4: "KTV cận lâm sàng"}
+role_name = {1: "Bệnh nhân", 2: "Bác sĩ", 3: "Lễ tân", 4: "KTV cận lâm sàng",
+             5: "Dược sĩ", 6: "Quản trị bệnh viện", 7: "Quản trị hệ thống"}
+EXISTING_ACCOUNTS = [
+    (1, "patient01@medflow.test", "Bệnh nhân", "PAT-0001"),
+    (2, "patient02@medflow.test", "Bệnh nhân", "PAT-0002"),
+    (3, "doctor01@medflow.test", "Bác sĩ", "STF-001"),
+    (4, "doctor02@medflow.test", "Bác sĩ", "STF-002"),
+    (5, "reception01@medflow.test", "Lễ tân", "STF-003"),
+    (6, "reception02@medflow.test", "Lễ tân", "STF-004"),
+    (7, "diagnostic_staff01@medflow.test", "KTV cận lâm sàng", "STF-005"),
+    (8, "diagnostic_staff02@medflow.test", "KTV cận lâm sàng", "STF-006"),
+    (9, "pharmacy_staff01@medflow.test", "Dược sĩ", "STF-007"),
+    (10, "pharmacy_staff02@medflow.test", "Dược sĩ", "STF-008"),
+    (11, "hospital_admin01@medflow.test", "Quản trị bệnh viện", "STF-009"),
+    (12, "hospital_admin02@medflow.test", "Quản trị bệnh viện", "STF-010"),
+    (13, "system_admin01@medflow.test", "Quản trị hệ thống", "STF-011"),
+    (14, "system_admin02@medflow.test", "Quản trị hệ thống", "STF-012"),
+    (15, "doctor03@medflow.test", "Bác sĩ", "STF-013"),
+]
 user_role = {}
 for ur in user_roles:
     user_role.setdefault(ur["user_id"], role_name.get(ur["role_id"], str(ur["role_id"])))
@@ -1875,9 +1993,13 @@ for s in staff:
 for p in patients:
     if p["user_id"]:
         user_link[p["user_id"]] = p["patient_code"]
-sheet("Tài khoản", ["ID", "Email", "Vai trò", "Mã liên kết", "Trạng thái", "Đã xác thực email"],
-      [[u["id"], u["email"], user_role.get(u["id"], ""), user_link.get(u["id"], ""), u["status"],
-        u["email_verified_at"] or ""] for u in users + patient_users])
+account_rows = [[i, email, role, link, "ACTIVE", "Demo@12345", "Tài khoản giữ nguyên"]
+                for i, email, role, link in EXISTING_ACCOUNTS]
+account_rows += [[u["id"], u["email"], user_role.get(u["id"], ""), user_link.get(u["id"], ""),
+                  u["status"], "Demo@12345", "Tạo bởi seed"]
+                 for u in users + patient_users]
+sheet("Tài khoản", ["ID", "Email", "Vai trò", "Mã liên kết", "Trạng thái", "Mật khẩu", "Ghi chú"],
+      account_rows)
 sheet("Người thân", ["Chủ hồ sơ", "Thành viên", "Quan hệ", "Trạng thái", "Phương thức", "Xác thực lúc", "Hiệu lực đến", "Thành viên tự tạo"],
       [[patient_code[l["owner_patient_id"]], patient_code[l["member_patient_id"]], l["relationship"],
         l["verification_status"], l["verification_method"] or "", l["verified_at"] or "",
@@ -1885,7 +2007,7 @@ sheet("Người thân", ["Chủ hồ sơ", "Thành viên", "Quan hệ", "Trạng
 slot_time = {s["id"]: s["starts_at"] for s in slot_rows}
 sheet("Lịch hẹn 03-12", ["Mã lịch hẹn", "Bệnh nhân", "Bác sĩ", "Khung giờ", "Trạng thái", "Kênh đặt", "Lý do", "Ghi chú"],
       [[a["appointment_code"], patient_code[a["patient_id"]],
-        doctor_name.get(next((v["assigned_doctor_id"] for v in visits if v["appointment_id"] == a["id"]), 0), ""),
+        doctor_name.get(a.get("doctor_id") or next((v["assigned_doctor_id"] for v in visits if v["appointment_id"] == a["id"]), 0), ""),
         slot_time.get(a["slot_id"], ""), a["status"], a["booking_channel"], a["reason_for_visit"],
         a["reception_note"] or ""] for a in appointments if a["status"] != "NO_SHOW" or a["patient_id"] == 17])
 sheet("Lượt khám", ["Mã lượt khám", "Bệnh nhân", "Bác sĩ", "Phòng", "Trạng thái", "Check-in", "Hoàn tất", "Mục đích", "Hành chính"],
@@ -1921,44 +2043,96 @@ sheet("Ngoại lệ", ["Mã ngoại lệ", "Loại", "Trạng thái", "Số ti�
       [[e["exception_code"], e["category"], e["status"], int(e["amount"]),
         next((p["payment_code"] for p in payments if p["id"] == e["payment_id"]), ""), e["reason"], e["opened_at"]]
        for e in payment_exceptions])
+def appt_code(pid: int) -> str:
+    return next(a["appointment_code"] for a in appointments if a["patient_id"] == pid)
+
+
+def vcode(pid: int) -> str:
+    return visit_by_patient[pid]["visit_code"]
+
+
 scenarios = [
-    ("S01", 11, "Đến đúng giờ, hàng đợi hiển thị đúng giờ."),
-    ("S02", 12, "Đến sớm, chèn khám sớm an toàn được phép."),
-    ("S03", 13, "Đến sớm nhưng khoảng trống không an toàn; PAT-0014 giữ khung 08:30."),
-    ("S04", 15, "Trễ trong thời gian ân hạn 15 phút."),
-    ("S05", 16, "Trễ quá ân hạn, mất bảo vệ khung giờ."),
-    ("S06", 17, "Không đến, lịch hẹn NO_SHOW."),
-    ("S07", 18, "Bị bỏ lượt, có audit QUEUE_MISSED_TURN."),
-    ("S08", 19, "Phòng Thần kinh còn 1 chỗ; PAT-0020 walk-in vào cùng phòng."),
-    ("S09", 21, "Phòng Tai Mũi Họng đầy 2/2; PAT-0023 walk-in bị từ chối."),
-    ("S10", 24, "Khung 14:00 bị đóng; lịch hẹn có marker RESCHEDULE_REQUIRED."),
-    ("S11", 27, "Bác sĩ DOC-044 tạm ngưng; check-in bị chặn."),
-    ("S12", 28, "Tái khám cùng bác sĩ DOC-003, có lịch sử tháng 10."),
-    ("S13", 29, "Chờ kết quả CBC, một chỉ định đang xếp hàng."),
-    ("S14", 30, "Nhiều chỉ định CLS, chỉ một hàng đợi chẩn đoán đang hoạt động."),
-    ("S15", 31, "Kết quả chờ xác nhận lần hai."),
-    ("S16", 32, "Kết quả qua nửa đêm, phiếu hẹn lập ngày 03/12."),
-    ("S17", 33, "Kết quả đã có, hẹn trả kết quả 05/12 cùng bác sĩ."),
-    ("S18", 34, "Đơn thuốc đã phát hành, chưa thanh toán, quầy Dược đang chờ."),
-    ("S19", 35, "Đã thanh toán, nhà thuốc sẵn sàng cấp phát."),
-    ("S20", 36, "Tồn kho không đủ cho số lượng kê."),
-    ("S21", 37, "FEFO ưu tiên lô cận hạn."),
-    ("S22", 38, "Đơn đã thanh toán, chờ lấy thuốc."),
-    ("S23", 39, "QR đang chờ thanh toán."),
-    ("S24", 40, "QR đã hết hạn."),
-    ("S25", 41, "Chuyển khoản thiếu, không tạo ngoại lệ (hành vi BF04)."),
-    ("S26", 42, "Chuyển khoản thừa, ngoại lệ GATEWAY_OVERPAID đang mở."),
-    ("S27", 43, "Thanh toán tiền mặt thành công."),
-    ("S28", 44, "Còn công nợ, chặn kết thúc hành chính."),
-    ("S29", 45, "Người thân đang chờ xác thực."),
-    ("S30", 47, "Người thân đã xác thực bởi nhân viên."),
-    ("S31", 49, "Walk-in không có tài khoản."),
-    ("S32", 50, "Người lớn chưa eKYC, thiếu giấy tờ."),
-    ("S33", 51, "Trẻ em chưa eKYC."),
-    ("S34", 52, "Hồ sơ đã eKYC tự động."),
+    ("S01", 11, "Đến đúng giờ; thêm lịch BOOKED để check-in live.", "09:00", "Lễ tân (reception01)",
+     f"{LIVE_ACTION_APPS['S01']['appointment_code']} BOOKED 09:00 (PAT-0053); PAT-0011 đã CHECKED_IN 08:00."),
+    ("S02", 12, "Đến sớm, chèn khám sớm an toàn được phép.", "10:00", "Lễ tân (reception01)",
+     f"{LIVE_ACTION_APPS['S02']['appointment_code']} BOOKED 10:00 (PAT-0054); PAT-0012 đã CHECKED_IN 08:05."),
+    ("S03", 13, "Đến sớm nhưng khoảng trống không an toàn; PAT-0014 giữ khung 08:30.", "08:30", "Lễ tân (reception01)",
+     f"{appt_code(14)} BOOKED 08:30 (PAT-0014) là lịch bảo vệ; PAT-0013 đã CHECKED_IN 08:05."),
+    ("S04", 15, "Trễ trong thời gian ân hạn 15 phút.", "10:30", "Lễ tân (reception01)",
+     f"{LIVE_ACTION_APPS['S04']['appointment_code']} BOOKED 10:30 (PAT-0055); PAT-0015 đã CHECKED_IN 08:40."),
+    ("S05", 16, "Trễ quá ân hạn, mất bảo vệ khung giờ.", "11:00", "Lễ tân (reception01)",
+     f"{LIVE_ACTION_APPS['S05']['appointment_code']} BOOKED 11:00 (PAT-0056); PAT-0016 đã CHECKED_IN 08:35."),
+    ("S06", 17, "Không đến, lịch hẹn NO_SHOW.", "09:00", "Lễ tân (reception01)",
+     f"{appt_code(17)} NO_SHOW; không có visit/queue."),
+    ("S07", 18, "Bị bỏ lượt, có audit QUEUE_MISSED_TURN.", "13:30", "Lễ tân (reception01)",
+     f"{LIVE_ACTION_APPS['S07']['appointment_code']} BOOKED 13:30 (PAT-0057); PAT-0018 đã bị SKIPPED, có audit."),
+    ("S08", 19, "Phòng Thần kinh còn 1 chỗ; PAT-0020 walk-in vào cùng phòng.", "14:00", "Lễ tân (reception01)",
+     f"{LIVE_ACTION_APPS['S08']['appointment_code']} BOOKED 14:00 (PAT-0058); phòng RM-NEU-01 đang có PAT-0019, PAT-0020."),
+    ("S09", 21, "Phòng Tai Mũi Họng đầy 2/2; PAT-0023 walk-in bị từ chối.", "14:30", "Lễ tân (reception01)",
+     f"{LIVE_ACTION_APPS['S09']['appointment_code']} BOOKED 14:30 (PAT-0059); RM-ENT-01 đang đầy 2/2."),
+    ("S10", 24, "Khung 14:00 bị đóng; lịch hẹn có marker RESCHEDULE_REQUIRED.", "14:00", "Quản trị viên (hospital_admin01)",
+     f"{appt_code(24)}, {appt_code(25)}, {appt_code(26)} BOOKED tại slot đóng; bulk reschedule sang 04/12."),
+    ("S11", 27, "Bác sĩ DOC-044 tạm ngưng; check-in bị chặn.", "09:00", "Lễ tân (reception01)",
+     f"{appt_code(27)} BOOKED 09:00; check-in trả 409 bác sĩ tạm ngưng."),
+    ("S12", 28, "Tái khám cùng bác sĩ DOC-003, có lịch sử tháng 10.", "13:30", "Bác sĩ (doctor03)",
+     f"{vcode(28)} tái khám 13:30 tại RM-GI-04; lịch sử VIS-202610."),
+    ("S13", 29, "Chờ kết quả CBC, một chỉ định đang xếp hàng.", "08:00", "KTV cận lâm sàng",
+     "Hàng đợi CBC WAITING tại SP3; exam charge đã thanh toán."),
+    ("S14", 30, "Nhiều chỉ định CLS, chỉ một hàng đợi chẩn đoán đang hoạt động.", "08:30", "KTV cận lâm sàng",
+     "CBC COMPLETED/VERIFIED; US abdomen WAITING; ECG chưa xếp hàng."),
+    ("S15", 31, "Kết quả chờ xác nhận lần hai.", "09:00", "KTV cận lâm sàng",
+     "Diagnostic result PENDING_VERIFY; version 1 chưa finalize."),
+    ("S16", 32, "Kết quả qua nửa đêm, phiếu hẹn lập ngày 03/12; visit ban ngày.", "15:00", "Bác sĩ (DOC-048)",
+     "X-quang 15:10; kết quả VERIFIED 04/12 01:05; phiếu hẹn 04/12 08:00."),
+    ("S17", 33, "Kết quả đã có, hẹn trả kết quả 05/12 cùng bác sĩ.", "09:00", "Bác sĩ (DOC-050)",
+     "CBC + US VERIFIED; return schedule 05/12 08:00."),
+    ("S18", 34, "Đơn thuốc đã phát hành, chưa thanh toán, quầy Dược đang chờ.", "08:00", "Dược sĩ (pharmacy_staff01)",
+     "RX ISSUED, 2 dòng; medicine charges ACTIVE chưa thanh toán."),
+    ("S19", 35, "Đã thanh toán, nhà thuốc sẵn sàng cấp phát.", "08:30", "Dược sĩ (pharmacy_staff01)",
+     "RX READY; dispense READY; reservation ACTIVE."),
+    ("S20", 36, "Tồn kho không đủ cho số lượng kê.", "09:00", "Dược sĩ (pharmacy_staff01)",
+     "Azithromycin chỉ còn 3 viên; prepare phải trả 409."),
+    ("S21", 37, "FEFO ưu tiên lô cận hạn.", "10:00", "Dược sĩ (pharmacy_staff01)",
+     "Bisoprolol lô A hạn 10/01/2027 qty 5; lô B hạn 2028 qty 100."),
+    ("S22", 38, "Đơn đã thanh toán, chờ lấy thuốc.", "10:30", "Dược sĩ (pharmacy_staff01)",
+     "RX READY; dispense READY; charges PAID."),
+    ("S23", 39, "QR đang chờ thanh toán.", "08:00", "Lễ tân (reception01)",
+     "Payment PENDING, allocations PENDING; chờ webhook."),
+    ("S24", 40, "QR đã hết hạn.", "08:30", "Lễ tân (reception01)",
+     "Payment EXPIRED, allocations EXPIRED."),
+    ("S25", 41, "Chuyển khoản thiếu; exception GATEWAY_UNDERPAID OPEN.", "08:33", "Quản trị viên (hospital_admin01)",
+     "EXC-202612-0002 GATEWAY_UNDERPAID OPEN 200.000; payment MISMATCH 100.000/300.000."),
+    ("S26", 42, "Chuyển khoản thừa, ngoại lệ GATEWAY_OVERPAID đang mở.", "09:10", "Quản trị viên (hospital_admin01)",
+     "EXC-202612-0001 GATEWAY_OVERPAID OPEN 100.000."),
+    ("S27", 43, "Thanh toán tiền mặt thành công.", "08:00", "Lễ tân (reception01)",
+     "Payment PAID CASH; allocation PAID."),
+    ("S28", 44, "Còn công nợ, chặn kết thúc hành chính.", "08:30", "Lễ tân (reception01)",
+     "Visit COMPLETED, administrative PENDING; 2 charges ACTIVE chưa thanh toán."),
+    ("S29", 45, "Người thân đang chờ xác thực.", "Trong ngày", "Bệnh nhân (patient.pat-0045)",
+     "Family link (45,46) PENDING."),
+    ("S30", 47, "Người thân đã xác thực bởi nhân viên.", "Trong ngày", "Bệnh nhân (patient.pat-0047)",
+     "Family link (47,48) VERIFIED bởi STF-003."),
+    ("S31", 49, "Walk-in không có tài khoản.", "08:10", "Lễ tân (reception01)",
+     "Visit CHECKED_IN, queue WAITING, không user_id."),
+    ("S32", 50, "Người lớn chưa eKYC, thiếu giấy tờ.", "Trong ngày", "Lễ tân (reception01)",
+     "identity_status UNVERIFIED, reason NO_VALID_DOCUMENT."),
+    ("S33", 51, "Trẻ em chưa eKYC.", "Trong ngày", "Lễ tân (reception01)",
+     "identity_status UNVERIFIED, reason CHILD."),
+    ("S34", 52, "Hồ sơ đã eKYC tự động.", "Trong ngày", "Bệnh nhân (patient.pat-0052)",
+     "identity_status VERIFIED, SHA-256 CCCD."),
+    ("S35", 60, "QR chờ chuyển khoản để diễn tập webhook thiếu tiền.", "13:30", "Quản trị viên (hospital_admin01)",
+     f"payment_code={PAY_QR_LIVE['payment_code']}, PENDING; bắn webhook 60.000 -> GATEWAY_UNDERPAID 50.000."),
+    ("S36", 61, "Đổi bác sĩ tại quầy: DOC-005 tạm ngưng, DOC-003 còn slot trong ngày.", "14:00", "Lễ tân (reception01)",
+     f"{LIVE_ACTION_APPS['S36']['appointment_code']} BOOKED 14:00; alternative-slots DOC-003 10:00; reassign-slot."),
+    ("S37", 62, "Hủy lịch tại quầy kèm lý do.", "15:00", "Lễ tân (reception01)",
+     f"{LIVE_ACTION_APPS['S37']['appointment_code']} BOOKED 15:00; hủy với lý do, slot được giải phóng."),
+    ("S38", 11, "Mã quét in được cho AP/VS/RS/DO.", "08:05", "Lễ tân / KTV",
+     "AP=" + SCAN_DOC["APPOINTMENT"][0] + "; VS=" + SCAN_DOC["VISIT"][0] +
+     "; RS=" + SCAN_DOC["RETURN_SCHEDULE"][0] + "; DO=" + SCAN_DOC["DIAGNOSTIC_ORDER"][0] + "."),
 ]
-sheet("Tình huống demo", ["Mã tình huống", "Bệnh nhân", "Mô tả"],
-      [[no, patient_code[pid], desc] for no, pid, desc in scenarios])
+sheet("Tình huống demo", ["Mã tình huống", "Bệnh nhân", "Mô tả", "Giờ thao tác", "Vai trò", "Kết quả mong đợi"],
+      [[no, patient_code[pid], desc, when, role, expected] for no, pid, desc, when, role, expected in scenarios])
+
 
 XLSX_OUT.parent.mkdir(parents=True, exist_ok=True)
 wd.save(XLSX_OUT)
