@@ -16,6 +16,7 @@ import {
   RequireDoctor,
   RequireHospitalAdmin,
   RequireIdentityClaimVerify,
+  RequirePatientPortal,
   RequirePharmacy,
   RequireReception,
   RequireRole,
@@ -685,15 +686,45 @@ function AppRoutes() {
         element={<AppointmentConfirmationPage />}
       />
       <Route path="/appointments/review" element={<AppointmentReviewPage />} />
-      <Route path="/appointments" element={<AppointmentListPage />} />
-      <Route path="/appointments/:appointmentId/print" element={<AppointmentPrintPreviewPage />} />
-      <Route path="/appointments/:appointmentId/queue" element={<AppointmentQueueTrackingPage />} />
-      <Route path="/appointments/:appointmentId" element={<AppointmentDetailPage />} />
+      <Route
+        path="/appointments"
+        element={
+          <RequirePatientPortal>
+            <AppointmentListPage />
+          </RequirePatientPortal>
+        }
+      />
+      <Route
+        path="/appointments/:appointmentId/print"
+        element={
+          <RequirePatientPortal>
+            <AppointmentPrintPreviewPage />
+          </RequirePatientPortal>
+        }
+      />
+      <Route
+        path="/appointments/:appointmentId/queue"
+        element={
+          <RequirePatientPortal>
+            <AppointmentQueueTrackingPage />
+          </RequirePatientPortal>
+        }
+      />
+      <Route
+        path="/appointments/:appointmentId"
+        element={
+          <RequirePatientPortal>
+            <AppointmentDetailPage />
+          </RequirePatientPortal>
+        }
+      />
       <Route
         path="/patient/visits"
         element={
           <RequireAuth>
-            <MyVisitsPage />
+            <RequirePatientPortal>
+              <MyVisitsPage />
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -701,9 +732,11 @@ function AppRoutes() {
         path="/payments"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientPaymentListPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientPaymentListPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -711,7 +744,9 @@ function AppRoutes() {
         path="/payments/visits/:visitIdOrCode"
         element={
           <RequireAuth>
-            <VisitPaymentPage />
+            <RequirePatientPortal>
+              <VisitPaymentPage />
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -719,7 +754,9 @@ function AppRoutes() {
         path="/patient/payments/visits/:visitIdOrCode"
         element={
           <RequireAuth>
-            <VisitPaymentPage />
+            <RequirePatientPortal>
+              <VisitPaymentPage />
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -727,9 +764,11 @@ function AppRoutes() {
         path="/payments/:visitCode"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientPaymentDetailPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientPaymentDetailPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -737,7 +776,9 @@ function AppRoutes() {
         path="/patient"
         element={
           <RequireAuth>
-            <HomePage />
+            <RequirePatientPortal>
+              <HomePage />
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -745,7 +786,9 @@ function AppRoutes() {
         path="/patient/home"
         element={
           <RequireAuth>
-            <HomePage />
+            <RequirePatientPortal>
+              <HomePage />
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -1904,14 +1947,23 @@ function AppRoutes() {
         }
       />
       <Route path="/profile" element={<PatientProfilePage />} />
-      <Route path="/patient/profile" element={<PatientProfilePage />} />
+      <Route
+        path="/patient/profile"
+        element={
+          <RequirePatientPortal>
+            <PatientProfilePage />
+          </RequirePatientPortal>
+        }
+      />
       <Route
         path="/patient/identity-claims"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientIdentityClaimPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientIdentityClaimPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -1919,9 +1971,11 @@ function AppRoutes() {
         path="/patient/diagnostic-results"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientDiagnosticResultPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientDiagnosticResultPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -1929,9 +1983,11 @@ function AppRoutes() {
         path="/patient/diagnostic-results/:orderCode"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientDiagnosticResultPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientDiagnosticResultPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -1939,9 +1995,11 @@ function AppRoutes() {
         path="/patient/emr/diagnostic-result"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientDiagnosticResultPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientDiagnosticResultPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -1949,9 +2007,11 @@ function AppRoutes() {
         path="/emr/diagnostic-result/:orderCode"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientDiagnosticResultPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientDiagnosticResultPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -1959,9 +2019,11 @@ function AppRoutes() {
         path="/emr"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <MedicalRecordListPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <MedicalRecordListPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -1969,9 +2031,11 @@ function AppRoutes() {
         path="/patient/emr"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <MedicalRecordListPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <MedicalRecordListPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -1979,9 +2043,11 @@ function AppRoutes() {
         path="/patient/prescriptions"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientPrescriptionListPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientPrescriptionListPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -1989,9 +2055,11 @@ function AppRoutes() {
         path="/emr/prescriptions"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientPrescriptionListPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientPrescriptionListPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -1999,9 +2067,11 @@ function AppRoutes() {
         path="/emr/prescriptions/:prescriptionCode"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientPrescriptionDetailPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientPrescriptionDetailPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -2009,9 +2079,11 @@ function AppRoutes() {
         path="/patient/prescriptions/:prescriptionCode"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <PatientPrescriptionDetailPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <PatientPrescriptionDetailPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -2019,9 +2091,11 @@ function AppRoutes() {
         path="/emr/:recordId"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <MedicalRecordDetailPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <MedicalRecordDetailPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -2029,9 +2103,11 @@ function AppRoutes() {
         path="/patient/emr/:recordId"
         element={
           <RequireAuth>
-            <RequireRole allowedRoles={['PATIENT']}>
-              <MedicalRecordDetailPage />
-            </RequireRole>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <MedicalRecordDetailPage />
+              </RequireRole>
+            </RequirePatientPortal>
           </RequireAuth>
         }
       />
@@ -2051,10 +2127,38 @@ function AppRoutes() {
           </RequireAuth>
         }
       />
-      <Route path="/family" element={<FamilyProfileListPage />} />
-      <Route path="/patient/family" element={<FamilyProfileListPage />} />
-      <Route path="/family/:memberId" element={<FamilyProfileDetailPage />} />
-      <Route path="/patient/family/:memberId" element={<FamilyProfileDetailPage />} />
+      <Route
+        path="/family"
+        element={
+          <RequirePatientPortal>
+            <FamilyProfileListPage />
+          </RequirePatientPortal>
+        }
+      />
+      <Route
+        path="/patient/family"
+        element={
+          <RequirePatientPortal>
+            <FamilyProfileListPage />
+          </RequirePatientPortal>
+        }
+      />
+      <Route
+        path="/family/:memberId"
+        element={
+          <RequirePatientPortal>
+            <FamilyProfileDetailPage />
+          </RequirePatientPortal>
+        }
+      />
+      <Route
+        path="/patient/family/:memberId"
+        element={
+          <RequirePatientPortal>
+            <FamilyProfileDetailPage />
+          </RequirePatientPortal>
+        }
+      />
       <Route
         path="/doctor/diagnostic-results/tracking"
         element={

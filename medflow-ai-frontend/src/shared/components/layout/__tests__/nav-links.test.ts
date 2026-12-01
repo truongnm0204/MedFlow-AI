@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { isNavLinkActive, PATIENT_NAV_LINKS, PUBLIC_NAV_LINKS } from '../nav-links';
+import {
+  getPatientNavLinks,
+  isNavLinkActive,
+  PATIENT_NAV_LINKS,
+  PUBLIC_NAV_LINKS,
+} from '../nav-links';
 
 function activeLabels(pathname: string, links = PATIENT_NAV_LINKS): string[] {
   return links.filter((l) => isNavLinkActive(pathname, l)).map((l) => l.label);
@@ -24,6 +29,20 @@ describe('isNavLinkActive', () => {
     ['/nowhere', []],
   ])('pathname %s → active [%s]', (pathname, expected) => {
     expect(activeLabels(pathname)).toEqual(expected);
+  });
+
+  it('patient account → đầy đủ link cổng bệnh nhân', () => {
+    expect(getPatientNavLinks(false)).toBe(PATIENT_NAV_LINKS);
+    expect(getPatientNavLinks(false).map((l) => l.label)).toContain('Lịch hẹn của tôi');
+  });
+
+  it('staff account → chỉ giữ link công khai vô hại, bỏ link cần hồ sơ bệnh nhân', () => {
+    const labels = getPatientNavLinks(true).map((l) => l.label);
+    expect(labels).toEqual(['Trang chủ', 'Bác sĩ', 'Dịch vụ khám']);
+    expect(labels).not.toContain('Đặt lịch khám');
+    expect(labels).not.toContain('Lịch hẹn của tôi');
+    expect(labels).not.toContain('Viện phí');
+    expect(labels).not.toContain('Hồ sơ bệnh án');
   });
 
   it('hash links (Chuyên khoa / Giới thiệu) are never active', () => {

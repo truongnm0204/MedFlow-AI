@@ -62,8 +62,8 @@ export function UserMenu({ user, upcomingAppointments = 0, onLogout }: UserMenuP
   const roleLabel = getRoleDisplayLabel(user?.roles);
   const showStaffWorkbench = isStaffRole(user?.roles);
   const workbenchRoute = getRoleLandingRoute(user?.roles);
-  const isStaffOnlyAccount = showStaffWorkbench && !user?.roles?.includes('PATIENT');
-  const visibleItems = isStaffOnlyAccount ? ITEMS.filter((item) => !item.patientOnly) : ITEMS;
+  // Staff (kể cả staff + PATIENT) ưu tiên màn làm việc → ẩn mục cần hồ sơ bệnh nhân.
+  const visibleItems = showStaffWorkbench ? ITEMS.filter((item) => !item.patientOnly) : ITEMS;
 
   return (
     <Popover
