@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
+import { prescriptionStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -469,7 +470,7 @@ export function ConsultationCompleteVisitPanel({
                 Đơn thuốc ngoại trú:{' '}
                 <strong className="font-mono text-ink">
                   {clinicalContext.prescriptionSummary.latestPrescriptionCode
-                    ? `${clinicalContext.prescriptionSummary.latestPrescriptionCode} (${clinicalContext.prescriptionSummary.latestPrescriptionStatus ?? 'ISSUED'})`
+                    ? `${clinicalContext.prescriptionSummary.latestPrescriptionCode} (${prescriptionStatusLabel(clinicalContext.prescriptionSummary.latestPrescriptionStatus ?? 'ISSUED')})`
                     : 'Không kê đơn'}
                 </strong>
               </span>

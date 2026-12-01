@@ -7,6 +7,7 @@ import { useRoleAccess } from '@/features/auth/hooks/use-role-access';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsaved-changes';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { prescriptionStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -322,7 +323,9 @@ export function DoctorCreatePrescriptionPage({
                     {data.patient.age !== null ? ` • ${data.patient.age} tuổi` : ''}
                   </span>
                   <Badge tone={summary && summary.itemCount > 0 ? 'sky' : 'slate'}>
-                    {summary?.latestPrescriptionStatus ?? 'Chưa có đơn'}
+                    {summary?.latestPrescriptionStatus
+                      ? prescriptionStatusLabel(summary.latestPrescriptionStatus)
+                      : 'Chưa có đơn'}
                   </Badge>
                 </div>
                 <p className="text-xs text-sub">
@@ -337,8 +340,9 @@ export function DoctorCreatePrescriptionPage({
                 {summary && summary.itemCount > 0 ? (
                   <Alert tone="info">
                     Đơn {summary.latestPrescriptionCode ?? ''} đang{' '}
-                    {summary.latestPrescriptionStatus} với {summary.itemCount} khoản. API không trả
-                    từng dòng thuốc. Lưu lại sẽ thay toàn bộ dòng của đơn nháp DRAFT/PENDING.
+                    {prescriptionStatusLabel(summary.latestPrescriptionStatus)} với{' '}
+                    {summary.itemCount} khoản. API không trả từng dòng thuốc. Lưu lại sẽ thay toàn
+                    bộ dòng của đơn nháp DRAFT/PENDING.
                   </Alert>
                 ) : (
                   <p className="text-xs text-sub">

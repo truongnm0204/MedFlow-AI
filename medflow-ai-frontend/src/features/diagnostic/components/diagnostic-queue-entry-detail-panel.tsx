@@ -348,11 +348,6 @@ export function DiagnosticQueueEntryDetailPanel({
             <div>
               <div className="flex flex-wrap items-center gap-1.5 font-bold">
                 <span>Chưa hoàn tất thanh toán phí cận lâm sàng</span>
-                {entry.paymentStatus && (
-                  <span className="rounded bg-rose-100 px-1.5 py-0.5 font-mono text-[10px] text-rose-800">
-                    {entry.paymentStatus}
-                  </span>
-                )}
               </div>
               <div className="mt-0.5">
                 {entry.ineligibleReason ??
