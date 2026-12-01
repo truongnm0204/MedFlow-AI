@@ -17,7 +17,7 @@ namespace MedFlow.Application.Services.Reception;
 /// Authz 2 lớp: role RECEPTION (controller) + permission PATIENT_CHECKIN và cùng hospital_id (service).
 /// Lịch hẹn không tồn tại hoặc thuộc cơ sở khác đều trả 404 để không lộ sự tồn tại.
 /// CCCD dùng đúng cách che của luồng reception detail (<see cref="PatientProfileService.MaskedVerifiedIdentityText"/>),
-/// ngược lại trả chuỗi rỗng. Mỗi lần xem thành công ghi đúng một dòng audit.
+/// ngược lại trả <c>null</c>. Mỗi lần xem thành công ghi đúng một dòng audit.
 /// </summary>
 public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDetailService
 {
@@ -109,10 +109,16 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
             throw new NotFoundException(AppointmentNotFoundMessage);
         }
 
-        var isIdentityVerified = !string.IsNullOrWhiteSpace(patient.IdentificationHash);
-        var identityCard = isIdentityVerified
+        var identityCard = !string.IsNullOrWhiteSpace(patient.IdentificationHash)
             ? PatientProfileService.MaskedVerifiedIdentityText
-            : string.Empty;
+            : null;
+
+        var reason = string.IsNullOrWhiteSpace(appointment.ReasonForVisit)
+            ? null
+            : appointment.ReasonForVisit.Trim();
+        var appointmentDate = slot?.StartsAt is { } startsAt
+            ? DateOnly.FromDateTime(startsAt)
+            : (DateOnly?)null;
 
         var doctorName = FirstNonEmpty(doctor?.Staff?.FullName) ?? string.Empty;
         var department = FirstNonEmpty(
@@ -146,7 +152,10 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
             ScheduledAt: slot?.StartsAt,
             TimeRange: VisitTicketService.FormatScheduledTimeRange(slot) ?? string.Empty,
             Status: normalizedStatus,
-            RescheduleRequired: AppointmentBookingRules.RequiresReschedule(appointment.ReceptionNote));
+            RescheduleRequired: AppointmentBookingRules.RequiresReschedule(appointment.ReceptionNote),
+            Reason: reason,
+            AppointmentDate: appointmentDate,
+            DateOfBirth: patient.DateOfBirth);
 
         _db.AuditLogs.Add(new AuditLog
         {

@@ -290,6 +290,7 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
                 AppointmentCode = "APT-202612-0001",
                 PatientId = 100,
                 SlotId = 1,
+                ReasonForVisit = "  Đau thượng vị kéo dài  ",
                 Status = "BOOKED",
                 BookingChannel = "ONLINE",
             },
@@ -326,13 +327,17 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
         Assert.Equal("Nguyễn Văn An", result.PatientName);
         Assert.Equal("MALE", result.Gender);
         Assert.Equal(1988, result.BirthYear);
+        Assert.Equal(new DateOnly(1988, 5, 14), result.DateOfBirth);
         Assert.Equal(PatientProfileService.MaskedVerifiedIdentityText, result.IdentityCard);
+        Assert.DoesNotContain("001", result.IdentityCard, StringComparison.Ordinal);
         Assert.Equal("0901234567", result.PhoneNumber);
         Assert.Equal("BS. Trần Văn Hùng", result.DoctorName);
         Assert.Equal("Khoa Nội Tổng Quát", result.Department);
         Assert.Equal("Phòng 101", result.RoomName);
         Assert.Equal(new DateTime(2026, 12, 1, 9, 0, 0), result.ScheduledAt);
+        Assert.Equal(new DateOnly(2026, 12, 1), result.AppointmentDate);
         Assert.Equal("09:00 - 09:30", result.TimeRange);
+        Assert.Equal("Đau thượng vị kéo dài", result.Reason);
         Assert.Equal("BOOKED", result.Status);
 
         // Không lộ PII ngoài check-in: DTO không có email/địa chỉ/hash.
@@ -365,11 +370,12 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetAppointmentDetail_UnverifiedPatient_ReturnsEmptyIdentityCard()
+    public async Task GetAppointmentDetail_UnverifiedPatient_ReturnsNullIdentityCard()
     {
         var result = await _service.GetAppointmentDetailAsync(5, "APT-UNVERIFIED");
 
-        Assert.Equal(string.Empty, result.IdentityCard);
+        Assert.Null(result.IdentityCard);
+        Assert.Equal(new DateOnly(1992, 8, 20), result.DateOfBirth);
         Assert.Equal(1992, result.BirthYear);
         Assert.Equal("FEMALE", result.Gender);
         Assert.Equal("CONFIRMED", result.Status);

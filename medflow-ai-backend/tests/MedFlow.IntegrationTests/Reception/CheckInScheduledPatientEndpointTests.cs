@@ -181,15 +181,6 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
             Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
         }
 
-        // Invalid blood pressure format
-        using (var req = AuthedPost(
-                   "/api/v1/reception/appointments/APT-202610-0009/check-in",
-                   new CheckInScheduledPatientRequest(IsIdentityVerified: true, BloodPressure: "invalid")))
-        {
-            var res = await Client.SendAsync(req);
-            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
-        }
-
         // Invalid priority ("URGENT")
         using (var req = AuthedPost(
                    "/api/v1/reception/appointments/APT-202610-0009/check-in",
@@ -358,11 +349,12 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                 createdQueueEntryId = reservedQueue.Id;
             }
 
+            // Sinh hiệu gửi kèm cố tình sai/ngoài ngưỡng để chứng minh check-in bỏ qua hoàn toàn.
             var payload = new CheckInScheduledPatientRequest(
                 ReasonForVisit: "Đau thượng vị sau ăn kéo dài",
-                BloodPressure: "120/80",
-                HeartRate: 76,
-                Temperature: 36.6,
+                BloodPressure: "invalid",
+                HeartRate: 999,
+                Temperature: 99.9,
                 IsIdentityVerified: true,
                 IsInsuranceVerified: true,
                 Priority: "NORMAL");
@@ -392,9 +384,9 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
             Assert.Equal("WAITING", dto.VisitStatus);
             Assert.Equal("WAITING", dto.QueueStatus);
             Assert.Equal("PRESENT", dto.PresenceStatus);
-            Assert.Equal("120/80", dto.BloodPressure);
-            Assert.Equal(76, dto.HeartRate);
-            Assert.Equal(36.6, dto.Temperature);
+            Assert.Null(dto.BloodPressure);
+            Assert.Null(dto.HeartRate);
+            Assert.Null(dto.Temperature);
             Assert.True(dto.IsIdentityVerified);
             Assert.True(dto.IsInsuranceVerified);
 
@@ -410,9 +402,9 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                 Assert.Equal(dto.VisitId, viewedByAppt.VisitId);
                 Assert.Equal(dto.VisitCode, viewedByAppt.VisitCode);
                 Assert.Equal("A001", viewedByAppt.TicketNo);
-                Assert.Equal("120/80", viewedByAppt.BloodPressure);
-                Assert.Equal(76, viewedByAppt.HeartRate);
-                Assert.Equal(36.6, viewedByAppt.Temperature);
+                Assert.Null(viewedByAppt.BloodPressure);
+                Assert.Null(viewedByAppt.HeartRate);
+                Assert.Null(viewedByAppt.Temperature);
                 Assert.True(viewedByAppt.IsIdentityVerified);
                 Assert.True(viewedByAppt.IsInsuranceVerified);
                 Assert.Equal(3, viewedByAppt.NextStepInstructions.Count);
@@ -427,7 +419,7 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                 Assert.NotNull(viewedByVisit);
                 Assert.Equal(dto.VisitId, viewedByVisit.VisitId);
                 Assert.Equal(appointmentCode, viewedByVisit.AppointmentCode);
-                Assert.Equal("120/80", viewedByVisit.BloodPressure);
+                Assert.Null(viewedByVisit.BloodPressure);
             }
             using (var verifyScope = Factory.Services.CreateScope())
             {
@@ -450,6 +442,7 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                         && a.EntityId == createdVisitId.Value.ToString()
                         && a.Action == CheckInScheduledPatientService.PatientCheckedInAction);
                 Assert.Equal(5L, dbAudit.ActorUserId);
+                Assert.DoesNotContain("vitals", dbAudit.ChangeData!, StringComparison.Ordinal);
             }
 
             // Second POST on the same appointment -> 409 Conflict ProblemDetails, still only 1 Visit row
