@@ -19,7 +19,7 @@ import type {
   EarlyArrivalBackfillTarget,
   QueueArrivalClass,
 } from '../types/examination-queue.types';
-import { evaluateSafeBackfillEligibility } from '../utils/early-arrival-backfill.utils';
+import { resolveSafeBackfillEvaluation } from '../utils/early-arrival-backfill.utils';
 
 export interface EarlyArrivalBackfillModalProps {
   open: boolean;
@@ -47,10 +47,12 @@ export function EarlyArrivalBackfillModal({
   onApplied,
   onSubmitOverride,
 }: EarlyArrivalBackfillModalProps) {
+  // Server quyết định canSafeBackfill (cấu hình thời lượng/đệm mới nhất); chỉ fallback client khi undefined.
   const evaluation = useMemo(
-    () => evaluateSafeBackfillEligibility(target.entry, target.servicePoint),
+    () => resolveSafeBackfillEvaluation(target.entry, target.servicePoint),
     [target.entry, target.servicePoint],
   );
+  const serverBlockedSafeBackfill = target.entry.canSafeBackfill === false;
 
   const [values, setValues] = useState<EarlyArrivalBackfillFormValues>(() => ({
     queueEntryId: target.entry.id,
@@ -72,6 +74,11 @@ export function EarlyArrivalBackfillModal({
   const [apiError, setApiError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Server cập nhật canSafeBackfill=false khi modal đang mở -> hiển thị và gửi HOLD_FOR_SLOT, không dùng lựa chọn cũ.
+  const effectiveActionMode: EarlyArrivalBackfillActionMode = evaluation.canSafeBackfill
+    ? values.actionMode
+    : 'HOLD_FOR_SLOT';
+
   const backfillMutation = useApplyEarlyArrivalBackfill();
 
   const handleActionModeChange = (mode: EarlyArrivalBackfillActionMode) => {
@@ -90,7 +97,10 @@ export function EarlyArrivalBackfillModal({
     e.preventDefault();
     setApiError(null);
 
-    const parsed = earlyArrivalBackfillSchema.safeParse(values);
+    const parsed = earlyArrivalBackfillSchema.safeParse({
+      ...values,
+      actionMode: effectiveActionMode,
+    });
     if (!parsed.success) {
       const nextErrors: FieldErrors = {};
       for (const issue of parsed.error.issues) {
@@ -240,7 +250,9 @@ export function EarlyArrivalBackfillModal({
         ) : evaluation.canSafeBackfill ? (
           <Alert tone="success">{evaluation.statusReason}</Alert>
         ) : (
-          <Alert tone="info">{evaluation.statusReason}</Alert>
+          <Alert tone={serverBlockedSafeBackfill ? 'warning' : 'info'}>
+            {evaluation.statusReason}
+          </Alert>
         )}
 
         {/* Action Mode Radio Cards */}
@@ -249,7 +261,7 @@ export function EarlyArrivalBackfillModal({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label
               className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-left transition-all ${
-                values.actionMode === 'SAFE_BACKFILL'
+                effectiveActionMode === 'SAFE_BACKFILL'
                   ? 'border-primary bg-primary/5 ring-2 ring-primary/15'
                   : 'border-border bg-white hover:bg-canvas/60'
               } ${!evaluation.canSafeBackfill ? 'cursor-not-allowed opacity-60' : ''}`}
@@ -258,7 +270,7 @@ export function EarlyArrivalBackfillModal({
                 type="radio"
                 name="actionMode"
                 value="SAFE_BACKFILL"
-                checked={values.actionMode === 'SAFE_BACKFILL'}
+                checked={effectiveActionMode === 'SAFE_BACKFILL'}
                 disabled={!evaluation.canSafeBackfill}
                 onChange={() => handleActionModeChange('SAFE_BACKFILL')}
                 className="mt-0.5 h-4 w-4 text-primary focus:ring-primary"
@@ -271,12 +283,18 @@ export function EarlyArrivalBackfillModal({
                   Chuyển trạng thái sang Sẵn sàng (READY) để tận dụng thời gian trống của phòng khám
                   mà không đổi số phiếu.
                 </div>
+                {serverBlockedSafeBackfill && !evaluation.appointmentProtectionBlocked && (
+                  <div className="mt-1 text-[11px] font-semibold text-rose-600">
+                    Không khả dụng: máy chủ không cho phép Safe Backfill theo cấu hình thời lượng
+                    khám hiện tại.
+                  </div>
+                )}
               </div>
             </label>
 
             <label
               className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-left transition-all ${
-                values.actionMode === 'HOLD_FOR_SLOT'
+                effectiveActionMode === 'HOLD_FOR_SLOT'
                   ? 'border-primary bg-primary/5 ring-2 ring-primary/15'
                   : 'border-border bg-white hover:bg-canvas/60'
               }`}
@@ -285,7 +303,7 @@ export function EarlyArrivalBackfillModal({
                 type="radio"
                 name="actionMode"
                 value="HOLD_FOR_SLOT"
-                checked={values.actionMode === 'HOLD_FOR_SLOT'}
+                checked={effectiveActionMode === 'HOLD_FOR_SLOT'}
                 onChange={() => handleActionModeChange('HOLD_FOR_SLOT')}
                 className="mt-0.5 h-4 w-4 text-primary focus:ring-primary"
               />
