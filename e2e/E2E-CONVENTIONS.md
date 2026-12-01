@@ -19,3 +19,8 @@
 - Vietnamese labels only in display assertions (statuses are label-mapped). Use `{exact:true}` where collision.
 - Assert via API status codes + DB rows for backend-logic criteria; UI only where the criterion is a UI flow.
 - Each spec: `test.describe.configure({mode:'serial'})`, `beforeAll` seeds, `afterAll` closes pool/disposes api.
+
+## SePay / QR payment tests
+- The backend e2e runs `ASPNETCORE_ENVIRONMENT=Development`; the tracked appsettings has an EMPTY `SePay:WebhookApiKey`, so both runners (`run-all.ps1`, `run-e2e-isolated.ps1`) set env `SePay__WebhookApiKey` AND `E2E_SEPAY_KEY` to `e2e-sepay-key`. Env overrides config and user-secrets.
+- In specs, read the key via `process.env.E2E_SEPAY_KEY` for the webhook `Authorization: Apikey <key>` header. NEVER read the owner's appsettings or user-secrets.
+- `vietqr_account` is NOT seeded; specs that generate QR must insert it into `hospital_policies` (policy_type `PAYMENT`, key `vietqr_account`, value `{"bin":"970418","accountNumber":"123456789","accountName":"MEDFLOW TEST"}` — bin exactly 6 digits, accountNumber 6-19 digits).
