@@ -1,6 +1,6 @@
 import { CalendarClock, CheckCircle2, Filter, RefreshCw, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -38,7 +38,6 @@ const RESULT_ENTRY_REQUIRED_PERMISSIONS = ['DIAGNOSTIC_RESULT_WRITE'];
 
 export function DiagnosticResultEntryPage() {
   const { orderIdOrCode } = useParams<{ orderIdOrCode?: string }>();
-  const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
 
@@ -234,29 +233,9 @@ export function DiagnosticResultEntryPage() {
     }
   };
 
-  const handleSidebarNavigation = (navItem: string) => {
-    const navigateGuarded = (target: string) => guardAction(() => navigate(target));
-    if (navItem === 'dashboard') {
-      navigateGuarded('/diagnostic');
-    } else if (navItem === 'orders') {
-      navigateGuarded('/diagnostic/orders');
-    } else if (navItem === 'queue') {
-      navigateGuarded('/diagnostic/queue');
-    } else if (navItem === 'results') {
-      navigateGuarded('/diagnostic/results');
-    } else if (navItem === 'return-schedules') {
-      navigateGuarded('/diagnostic/return-schedules');
-    }
-  };
-
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DiagnosticSidebar
-        activeItem="results"
-        onItemSelect={handleSidebarNavigation}
-        staffName={staffDisplayName}
-        departmentName={departmentName}
-      />
+      <DiagnosticSidebar staffName={staffDisplayName} departmentName={departmentName} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}

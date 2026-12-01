@@ -9,20 +9,22 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { MedflowLogo } from '@/shared/components/layout/medflow-logo';
+import { resolveActiveSidebarNavId } from '@/shared/lib/sidebar-nav';
 
 interface PharmacySidebarProps {
   activeItem?: string;
   pharmacistName?: string;
   counterLabel?: string;
-  onItemSelect?: (item: string) => void;
 }
 
 interface PharmacyNavItem {
   id: string;
   label: string;
+  href: string;
   badge?: string;
   badgeTone?: 'amber' | 'sky' | 'emerald';
   icon: LucideIcon;
@@ -32,21 +34,25 @@ const NAV_ITEMS: PharmacyNavItem[] = [
   {
     id: 'dashboard',
     label: 'Tổng quan nhà thuốc',
+    href: '/pharmacy',
     icon: LayoutDashboard,
   },
   {
     id: 'search',
     label: 'Tra cứu đơn thuốc',
+    href: '/pharmacy/prescriptions',
     icon: Search,
   },
   {
     id: 'prepare',
     label: 'Soạn thuốc & lô FEFO',
+    href: '/pharmacy/prepare',
     icon: PackageCheck,
   },
   {
     id: 'dispense',
     label: 'Xác nhận cấp phát',
+    href: '/pharmacy/dispense',
     icon: CheckCircle2,
   },
 ];
@@ -58,18 +64,23 @@ const BADGE_TONE_CLASS: Record<NonNullable<PharmacyNavItem['badgeTone']>, string
 };
 
 export function PharmacySidebar({
-  activeItem = 'dashboard',
+  activeItem,
   pharmacistName,
   counterLabel,
-  onItemSelect,
 }: PharmacySidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const resolvedPharmacistName =
     pharmacistName?.trim() || user?.fullName?.trim() || 'Dược sĩ nhà thuốc';
   const resolvedCounterLabel =
     counterLabel?.trim() ||
     (user?.staffCode?.trim() ? `Mã NV: ${user.staffCode.trim()}` : 'Quầy Dược ngoại trú');
+  const activeNavId = resolveActiveSidebarNavId(NAV_ITEMS, location.pathname, {
+    override: activeItem,
+    preferredId: (location.state as { navId?: string } | null)?.navId,
+  });
 
   return (
     <aside
@@ -134,13 +145,13 @@ export function PharmacySidebar({
           </div>
         )}
         {NAV_ITEMS.map((item) => {
-          const isActive = activeItem === item.id;
+          const isActive = activeNavId === item.id;
           const Icon = item.icon;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => onItemSelect?.(item.id)}
+              onClick={() => navigate(item.href, { state: { navId: item.id } })}
               aria-current={isActive ? 'page' : undefined}
               className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
                 isActive

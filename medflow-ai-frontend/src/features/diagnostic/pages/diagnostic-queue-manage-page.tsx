@@ -360,30 +360,9 @@ export function DiagnosticQueueManagePage() {
     }
   };
 
-  const handleSidebarNavigation = (navItem: string) => {
-    if (navItem === 'dashboard') {
-      navigate('/diagnostic');
-    } else if (navItem === 'orders') {
-      navigate('/diagnostic/orders');
-    } else if (navItem === 'queue') {
-      navigate('/diagnostic/queue');
-    } else if (navItem === 'execution') {
-      navigate('/diagnostic/execution');
-    } else if (navItem === 'results') {
-      navigate('/diagnostic/results');
-    } else if (navItem === 'return-schedules') {
-      navigate('/diagnostic/return-schedules');
-    }
-  };
-
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DiagnosticSidebar
-        activeItem="queue"
-        onItemSelect={handleSidebarNavigation}
-        staffName={staffDisplayName}
-        departmentName={departmentName}
-      />
+      <DiagnosticSidebar staffName={staffDisplayName} departmentName={departmentName} />
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}

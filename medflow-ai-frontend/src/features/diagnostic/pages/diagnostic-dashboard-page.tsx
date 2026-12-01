@@ -31,11 +31,11 @@ const RESULT_STATUS_LABEL: Record<
   FINALIZED: { label: 'Đã trả BS', tone: 'emerald' },
 };
 
-const QUICK_ACTION_TO_NAV: Record<string, string> = {
-  'confirm-order': 'orders',
-  'receive-patient': 'queue',
-  'update-execution': 'execution',
-  'enter-result': 'results',
+const QUICK_ACTION_TO_PATH: Record<string, string> = {
+  'confirm-order': '/diagnostic/orders',
+  'receive-patient': '/diagnostic/queue',
+  'update-execution': '/diagnostic/execution',
+  'enter-result': '/diagnostic/results',
 };
 
 export function DiagnosticDashboardPage() {
@@ -44,7 +44,6 @@ export function DiagnosticDashboardPage() {
   const logout = useLogout();
   const { data, isError, error, refetch } = useDiagnosticDashboard(true);
   const [todayLabel] = useState(() => getNow().toLocaleDateString('vi-VN'));
-  const [activeNav, setActiveNav] = useState('dashboard');
   const [selectedActionLabel, setSelectedActionLabel] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'ALL' | DiagnosticCategory>('ALL');
@@ -62,27 +61,11 @@ export function DiagnosticDashboardPage() {
     data?.departmentName || data?.staffProfile?.departmentName || 'Xét nghiệm & CĐHA • Tầng 2';
 
   const handleQuickAction = (actionId: string) => {
-    const navId = QUICK_ACTION_TO_NAV[actionId] ?? 'dashboard';
-    setActiveNav(navId);
     const matched = quickActions.find((item) => item.id === actionId);
     setSelectedActionLabel(matched?.label ?? null);
-    if (navId !== 'dashboard') {
-      handleSidebarNav(navId);
-    }
-  };
-
-  const handleSidebarNav = (navId: string) => {
-    setActiveNav(navId);
-    if (navId === 'orders') {
-      navigate('/diagnostic/orders');
-    } else if (navId === 'queue') {
-      navigate('/diagnostic/queue');
-    } else if (navId === 'execution') {
-      navigate('/diagnostic/execution');
-    } else if (navId === 'results') {
-      navigate('/diagnostic/results');
-    } else if (navId === 'return-schedules') {
-      navigate('/diagnostic/return-schedules');
+    const path = QUICK_ACTION_TO_PATH[actionId];
+    if (path) {
+      navigate(path);
     }
   };
 
@@ -98,12 +81,7 @@ export function DiagnosticDashboardPage() {
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DiagnosticSidebar
-        activeItem={activeNav}
-        onItemSelect={handleSidebarNav}
-        staffName={staffDisplayName}
-        departmentName={departmentName}
-      />
+      <DiagnosticSidebar staffName={staffDisplayName} departmentName={departmentName} />
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between">

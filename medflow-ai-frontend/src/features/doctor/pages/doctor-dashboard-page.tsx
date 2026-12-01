@@ -58,7 +58,6 @@ export function DoctorDashboardPage() {
   const callNextMutation = useCallNextDoctorPatient();
 
   const [todayLabel] = useState(() => getNow().toLocaleDateString('vi-VN'));
-  const [activeNav, setActiveNav] = useState('dashboard');
   const [queueFilter, setQueueFilter] = useState<QueueFilter>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -161,26 +160,7 @@ export function DoctorDashboardPage() {
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DoctorSidebar
-        activeItem={activeNav}
-        doctorName={doctorDisplayName}
-        roomLabel={`${roomCode} • ${departmentName}`}
-        onItemSelect={(item) => {
-          if (item === 'assigned-queue') {
-            navigate('/doctor/assigned-queue');
-            return;
-          }
-          if (item === 'consultation') {
-            navigate('/doctor/consultation');
-            return;
-          }
-          if (item === 'diagnostics') {
-            navigate('/doctor/diagnostic-results/tracking');
-            return;
-          }
-          setActiveNav(item);
-        }}
-      />
+      <DoctorSidebar doctorName={doctorDisplayName} roomLabel={`${roomCode} • ${departmentName}`} />
 
       <div className="flex-1 flex flex-col min-w-0">
         <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between">

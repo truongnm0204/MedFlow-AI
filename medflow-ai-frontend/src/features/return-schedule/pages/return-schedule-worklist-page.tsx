@@ -133,30 +133,9 @@ export function ReturnScheduleWorklistPage() {
     setPrintTargetKey(schedule.scheduleCode);
   };
 
-  const handleSidebarNav = (navId: string) => {
-    if (navId === 'dashboard') {
-      navigate('/diagnostic');
-    } else if (navId === 'orders') {
-      navigate('/diagnostic/orders');
-    } else if (navId === 'queue') {
-      navigate('/diagnostic/queue');
-    } else if (navId === 'execution') {
-      navigate('/diagnostic/execution');
-    } else if (navId === 'results') {
-      navigate('/diagnostic/results');
-    } else if (navId === 'return-schedules') {
-      navigate('/diagnostic/return-schedules');
-    }
-  };
-
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DiagnosticSidebar
-        activeItem="return-schedules"
-        onItemSelect={handleSidebarNav}
-        staffName={staffDisplayName}
-        departmentName="Khối Cận lâm sàng"
-      />
+      <DiagnosticSidebar staffName={staffDisplayName} departmentName="Khối Cận lâm sàng" />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between gap-4 border-b border-border bg-white px-6">

@@ -83,17 +83,8 @@ export function DiagnosticResultViewPage() {
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
       <DiagnosticSidebar
-        activeItem="results"
         staffName={user?.fullName ?? item?.finalizedByStaffName ?? 'Nhân viên Cận lâm sàng'}
         departmentName={item?.roomName ?? item?.departmentName ?? 'Khoa Cận lâm sàng'}
-        onItemSelect={(navItem) => {
-          if (navItem === 'dashboard') navigate('/diagnostic');
-          if (navItem === 'orders') navigate('/diagnostic/orders');
-          if (navItem === 'queue') navigate('/diagnostic/queue');
-          if (navItem === 'execution') navigate('/diagnostic/execution');
-          if (navItem === 'results') navigate('/diagnostic/results');
-          if (navItem === 'return-schedules') navigate('/diagnostic/return-schedules');
-        }}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

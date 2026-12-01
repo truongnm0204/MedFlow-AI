@@ -233,15 +233,7 @@ export function ReceptionIdentityClaimPage() {
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <ReceptionSidebar
-        activeItem="identity-claims"
-        onItemSelect={(item) => {
-          if (item === 'dashboard') navigate('/reception');
-          if (item === 'patients') navigate('/reception/patients');
-          if (item === 'queue') navigate('/reception/queue');
-          if (item === 'identity-claims') navigate('/reception/identity-claims');
-        }}
-      />
+      <ReceptionSidebar />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between border-b border-border bg-white px-6">

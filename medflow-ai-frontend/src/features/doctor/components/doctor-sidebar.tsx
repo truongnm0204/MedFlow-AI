@@ -9,20 +9,22 @@ import {
   Pill,
 } from 'lucide-react';
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { MedflowLogo } from '@/shared/components/layout/medflow-logo';
+import { resolveActiveSidebarNavId } from '@/shared/lib/sidebar-nav';
 
 interface DoctorSidebarProps {
   activeItem?: string;
   doctorName?: string;
   roomLabel?: string;
-  onItemSelect?: (item: string) => void;
 }
 
 interface DoctorNavItem {
   id: string;
   label: string;
+  href: string;
   badge?: string;
   icon: LucideIcon;
 }
@@ -31,42 +33,48 @@ const DOCTOR_NAV_ITEMS: DoctorNavItem[] = [
   {
     id: 'dashboard',
     label: 'Tổng quan bàn khám',
+    href: '/doctor',
     icon: LayoutDashboard,
   },
   {
     id: 'assigned-queue',
     label: 'Hàng đợi phân công',
+    href: '/doctor/assigned-queue',
     icon: Layers,
   },
   {
     id: 'consultation',
     label: 'Khám lâm sàng & EMR',
+    href: '/doctor/consultation',
     icon: FileText,
   },
   {
     id: 'diagnostics',
     label: 'Chỉ định & Kết quả CLS',
+    href: '/doctor/diagnostic-results',
     icon: Microscope,
   },
   {
     id: 'prescriptions',
     label: 'Kê đơn thuốc điện tử',
+    href: '/doctor/prescriptions/new',
     icon: Pill,
   },
 ];
 
-export function DoctorSidebar({
-  activeItem = 'dashboard',
-  doctorName,
-  roomLabel,
-  onItemSelect,
-}: DoctorSidebarProps) {
+export function DoctorSidebar({ activeItem, doctorName, roomLabel }: DoctorSidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const resolvedDoctorName = doctorName?.trim() || user?.fullName?.trim() || 'Bác sĩ lâm sàng';
   const resolvedRoomLabel =
     roomLabel?.trim() ||
     (user?.staffCode?.trim() ? `Mã NV: ${user.staffCode.trim()}` : 'Bàn khám ngoại trú');
+  const activeNavId = resolveActiveSidebarNavId(DOCTOR_NAV_ITEMS, location.pathname, {
+    override: activeItem,
+    preferredId: (location.state as { navId?: string } | null)?.navId,
+  });
 
   return (
     <aside
@@ -131,13 +139,13 @@ export function DoctorSidebar({
           </div>
         )}
         {DOCTOR_NAV_ITEMS.map((item) => {
-          const isActive = activeItem === item.id;
+          const isActive = activeNavId === item.id;
           const Icon = item.icon;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => onItemSelect?.(item.id)}
+              onClick={() => navigate(item.href, { state: { navId: item.id } })}
               aria-current={isActive ? 'page' : undefined}
               className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
                 isActive
