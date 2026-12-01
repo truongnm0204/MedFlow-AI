@@ -138,6 +138,60 @@ interface BulkBookingsResponse {
   message: string;
 }
 
+interface AlternativeSlotRow {
+  slotId: number;
+  doctorId: number;
+  doctorName: string;
+  roomCode: string;
+  roomName: string;
+  startsAt: string;
+  timeRange: string;
+  shift: string;
+  remainingSlots: number | null;
+}
+
+interface ReassignSlotResponse {
+  appointmentId: number;
+  appointmentCode: string;
+  newAppointmentId: number;
+  newAppointmentCode: string;
+  newSlotId: number;
+  doctorId: number;
+  doctorName: string;
+  roomCode: string;
+  roomName: string;
+  startsAt: string;
+  timeRange: string;
+  status: string;
+}
+
+interface CancelAtReceptionResponse {
+  appointmentId: number;
+  appointmentCode: string;
+  status: string;
+  cancelledAt: string;
+  reason: string;
+}
+
+/**
+ * ProblemDetails contract (FE `getApiErrorCode`): machine-readable code lives in the separate
+ * `code` field (ExceptionMiddleware extracts it from the `[CODE]` detail prefix), not only inline.
+ */
+async function problemBody(
+  response: APIResponse,
+): Promise<{ detail: string; code: string | null }> {
+  const text = await response.text();
+  try {
+    const parsed = JSON.parse(text) as { detail?: string; title?: string; code?: unknown };
+    return {
+      detail: parsed.detail ?? parsed.title ?? text,
+      code: typeof parsed.code === 'string' && parsed.code.trim() ? parsed.code.trim() : null,
+    };
+  } catch {
+    return { detail: text, code: null };
+  }
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test.describe('OVERLOAD-clinic — overload + doctor change', () => {
@@ -506,8 +560,12 @@ test.describe('OVERLOAD-clinic — overload + doctor change', () => {
 
     // Contract: 409 with the reschedule marker in the problem detail, and no visit created.
     expect(checkIn.status(), `reschedule-required appointment must reject check-in. Actual: ${checkIn.status()} ${checkInBody}`).toBe(409);
-    expect(await problemDetail(checkIn)).toBe(
+    const checkInProblem = await problemBody(checkIn);
+    expect(checkInProblem.detail).toBe(
       '[APPOINTMENT_REQUIRES_RESCHEDULE] Lịch hẹn cần được dời sang ca khác trước khi tiếp nhận.',
+    );
+    expect(checkInProblem.code, 'ProblemDetails.code is the machine-readable contract').toBe(
+      'APPOINTMENT_REQUIRES_RESCHEDULE',
     );
 
     const appointment = (await getAppointments([s2ReplacementAppointmentIds[0]]))[0];
@@ -522,7 +580,7 @@ test.describe('OVERLOAD-clinic — overload + doctor change', () => {
   // -------------------------------------------------------------------------
   // S4 — doctor inactive before check-in
   // -------------------------------------------------------------------------
-  test('S4 doctor inactive → check-in 409 with clear message; no same-specialty reassignment path', async () => {
+  test('S4 doctor inactive → check-in 409 with clear message; DOC-003 is the same-specialty remediation', async () => {
     const booking = await bookAppointment(patient1, '3', slot1500Id);
     s4AppointmentId = booking.appointmentId;
     s4AppointmentCode = booking.appointmentCode;
@@ -565,18 +623,21 @@ test.describe('OVERLOAD-clinic — overload + doctor change', () => {
     );
     expect(reassign.status(), 'no visit exists before check-in').toBe(404);
 
-    //  - No second active doctor shares doctor01's specialty (Tiêu hóa) in the seeded hospital,
-    //    so "assign another same-specialty doctor" cannot be offered; the only remediation is a
-    //    cancel + rebook on another day/slot or another service.
-    const alternatives = await pool.query<{ count: string }>(
-      `SELECT COUNT(*)::text AS count
+    //  - Migration 049 seeds DOC-003, a second active Tiêu hóa doctor (specialty_id = 1), so
+    //    reception now has a same-specialty reassignment path (exercised by the T1 test below).
+    const alternatives = await pool.query<{ count: string; doctor_codes: string[] | null }>(
+      `SELECT COUNT(*)::text AS count, ARRAY_AGG(doctor_code ORDER BY doctor_code) AS doctor_codes
          FROM doctors
         WHERE id <> $1 AND specialty_id = (SELECT specialty_id FROM doctors WHERE id = $1)
           AND is_active = TRUE`,
       [DOCTOR1_ID],
     );
-    console.log(`[S4] active same-specialty alternative doctors = ${alternatives.rows[0].count}`);
-    expect(alternatives.rows[0].count).toBe('0');
+    console.log(
+      `[S4] active same-specialty alternative doctors = ${alternatives.rows[0].count} ` +
+        `(${(alternatives.rows[0].doctor_codes ?? []).join(', ')})`,
+    );
+    expect(alternatives.rows[0].count).toBe('1');
+    expect(alternatives.rows[0].doctor_codes).toEqual(['DOC-003']);
   });
 
   // -------------------------------------------------------------------------
@@ -734,6 +795,490 @@ test.describe('OVERLOAD-clinic — overload + doctor change', () => {
       [ids, type],
     );
     return Number(result.rows[0].count);
+  }
+
+  async function login(email: string): Promise<Session> {
+    const response = await api.post('/api/v1/auth/login', {
+      data: { email, password: DEMO_PASSWORD },
+    });
+    if (!response.ok()) {
+      throw new Error(`Login ${email} failed (${response.status()}): ${await response.text()}`);
+    }
+    return (await response.json()) as Session;
+  }
+
+  function authHeader(session: Session): Record<string, string> {
+    return { Authorization: `Bearer ${session.accessToken}` };
+  }
+
+  async function problemDetail(response: APIResponse): Promise<string> {
+    const text = await response.text();
+    try {
+      const parsed = JSON.parse(text) as { detail?: string; title?: string };
+      return parsed.detail ?? parsed.title ?? text;
+    } catch {
+      return text;
+    }
+  }
+});
+
+/**
+ * RECEPTION reassign/cancel at desk (feat/reception-reassign-slot + feat/reception-reassign-cancel).
+ *
+ *  T1. Bác sĩ phụ trách ngưng hoạt động → check-in 409; lễ tân xem khung giờ thay thế, đổi sang
+ *      DOC-003 (cùng dịch vụ, cùng ngày, còn chỗ) → lịch cũ CANCELLED, lịch mới BOOKED có
+ *      rescheduled_from_appointment_id, slot cũ nhả chỗ, slot mới nhận chỗ, notification
+ *      APPOINTMENT_RESCHEDULED; check-in lịch mới thành công.
+ *  T2. Hủy lịch tại quầy với lý do hợp lệ → CANCELLED, cancellation_reason, nhả chỗ,
+ *      notification APPOINTMENT_CANCELLED.
+ *  T3. Hủy lịch tại quầy với lý do rỗng → 400 [CANCEL_REASON_REQUIRED], không đổi trạng thái.
+ *  T4. Lịch hẹn không có bác sĩ khác cùng dịch vụ trong ngày → alternative-slots trả [].
+ *  T5. Khung giờ đích đã đủ chỗ → reassign 409 [REASSIGN_SLOT_FULL], lịch cũ giữ nguyên.
+ */
+test.describe('RECEPTION reassign/cancel at desk', () => {
+  const DOC2_CODE = 'DOC-002';
+  const DOC3_CODE = 'DOC-003';
+  const SERVICE_CARD = '2';
+  const ROOM_RM003 = 3;
+
+  let pool: Pool;
+  let api: APIRequestContext;
+  let reception: Session;
+  let patient1: Session;
+  let patient2: Session;
+
+  let today = '';
+  let doc2Id = 0;
+  let doc3Id = 0;
+  let doc3Name = '';
+  let doc3SpecialtyId = 0;
+
+  let doc1Slot1330 = 0;
+  let doc1Slot1430 = 0;
+  let doc1Slot1530 = 0;
+  let doc1Slot1600 = 0;
+  let doc3Slot1530 = 0;
+  let doc3Slot1600 = 0;
+  let doc2Slot1600 = 0;
+
+  let originalRoom2Capacity: number | null = null;
+  let originalDoc3Slot1600Capacity: number | null = null;
+
+  test.beforeAll(async () => {
+    pool = createE2EPool();
+    api = await playwrightRequest.newContext({ baseURL: API_URL });
+
+    await setDemoClock(WALK_IN_CLOCK, api);
+    const clock = await getSystemClock(api);
+    today = new Intl.DateTimeFormat('sv-SE', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(clock.nowUtc));
+
+    [reception, patient1, patient2] = await Promise.all([
+      login(RECEPTION_EMAIL),
+      login(PATIENT1_EMAIL),
+      login(PATIENT2_EMAIL),
+    ]);
+
+    // S1-S4 are complete. Their still-active bookings would trip the one-active-booking-per-patient
+    // rule below, so clear them as fixture setup (the isolated DB is reset before every run).
+    const cleared = await pool.query(
+      `UPDATE appointments
+          SET status = 'CANCELLED',
+              cancellation_reason = '[E2E] clear prior OVERLOAD scenario bookings',
+              cancelled_at = now()::timestamp
+        WHERE patient_id = ANY($1::bigint[])
+          AND slot_id IN (
+              SELECT id FROM examination_slots
+               WHERE starts_at >= $2::date AND starts_at < ($2::date + INTERVAL '1 day')
+          )
+          AND UPPER(COALESCE(status, '')) IN ('BOOKED', 'CONFIRMED', 'PENDING')`,
+      [[1, 2, 3, 4], today],
+    );
+    console.log(`[REASSIGN] cleared ${cleared.rowCount} prior active bookings as fixture setup`);
+
+    const doctors = await pool.query<{
+      doctor_code: string;
+      id: string;
+      full_name: string;
+      specialty_id: number;
+      is_active: boolean;
+    }>(
+      `SELECT d.id, d.doctor_code, d.specialty_id, d.is_active, s.full_name
+         FROM doctors d JOIN staff s ON s.id = d.staff_id
+        WHERE d.doctor_code = ANY($1::text[])`,
+      [[DOC2_CODE, DOC3_CODE]],
+    );
+    expect(doctors.rowCount, 'DOC-002 and DOC-003 must be seeded (migration 049)').toBe(2);
+    const doc2 = doctors.rows.find((row) => row.doctor_code === DOC2_CODE)!;
+    const doc3 = doctors.rows.find((row) => row.doctor_code === DOC3_CODE)!;
+    doc2Id = Number(doc2.id);
+    doc3Id = Number(doc3.id);
+    doc3Name = doc3.full_name;
+    doc3SpecialtyId = Number(doc3.specialty_id);
+    expect(doc3.is_active, 'DOC-003 must be active').toBe(true);
+    console.log(`[REASSIGN] DOC-002 id=${doc2Id}; DOC-003 id=${doc3Id} specialty_id=${doc3SpecialtyId}`);
+
+    // S1 leaves both GI rooms at capacity with active walk-in visits; bump RM-002 so the
+    // scheduled check-in in T1 is not blocked by the room-capacity guard.
+    const room2 = await pool.query<{ capacity: number | null }>(
+      `SELECT capacity FROM hospital_rooms WHERE id = $1`,
+      [ROOM_RM002],
+    );
+    expect(room2.rowCount).toBe(1);
+    originalRoom2Capacity = room2.rows[0].capacity;
+    await pool.query(`UPDATE hospital_rooms SET capacity = 10 WHERE id = $1`, [ROOM_RM002]);
+
+    doc1Slot1330 = await resolveDoctorSlot(DOCTOR1_ID, SERVICE_GI, ROOM_RM001, '13:30');
+    doc1Slot1430 = await resolveDoctorSlot(DOCTOR1_ID, SERVICE_GI, ROOM_RM001, '14:30');
+    doc1Slot1530 = await resolveDoctorSlot(DOCTOR1_ID, SERVICE_GI, ROOM_RM001, '15:30');
+    doc1Slot1600 = await resolveDoctorSlot(DOCTOR1_ID, SERVICE_GI, ROOM_RM001, '16:00');
+
+    doc3Slot1530 = await resolveDoctorSlot(doc3Id, SERVICE_GI, ROOM_RM002, '15:30');
+    doc3Slot1600 = await resolveDoctorSlot(doc3Id, SERVICE_GI, ROOM_RM002, '16:00');
+    doc2Slot1600 = await resolveDoctorSlot(doc2Id, SERVICE_CARD, ROOM_RM003, '16:00');
+
+    const doc3Target = await pool.query<{ capacity: number | null }>(
+      `SELECT capacity FROM examination_slots WHERE id = $1`,
+      [doc3Slot1600],
+    );
+    originalDoc3Slot1600Capacity = doc3Target.rows[0].capacity;
+  });
+
+  test.afterAll(async () => {
+    try {
+      await pool.query(`UPDATE doctors SET is_active = TRUE WHERE id = $1`, [DOCTOR1_ID]);
+      if (originalRoom2Capacity !== null) {
+        await pool.query(`UPDATE hospital_rooms SET capacity = $1 WHERE id = $2`, [
+          originalRoom2Capacity,
+          ROOM_RM002,
+        ]);
+      }
+      if (originalDoc3Slot1600Capacity !== null) {
+        await pool.query(`UPDATE examination_slots SET capacity = $1 WHERE id = $2`, [
+          originalDoc3Slot1600Capacity,
+          doc3Slot1600,
+        ]);
+      }
+    } catch (error) {
+      console.warn(`[REASSIGN] shared-state restore failed: ${String(error)}`);
+    }
+
+    try {
+      await resetDemoClock(api);
+      const realClock = await getSystemClock(api);
+      if (new Date(`${today}T08:30:00+07:00`).getTime() >= new Date(realClock.nowUtc).getTime()) {
+        await setDemoClock(`${today}T08:30`, api);
+      }
+    } catch (error) {
+      console.warn(`[REASSIGN] demo clock restore failed: ${String(error)}`);
+    }
+
+    await closeE2EPool(pool);
+    await api.dispose();
+  });
+
+  test('T1 reassign success: doctor unavailable → alternative DOC-003 slot → replacement confirmed and checked in', async () => {
+    const source = await bookInto(patient1, '1', doc1Slot1530, DOCTOR1_ID, SERVICE_GI);
+
+    await pool.query(`UPDATE doctors SET is_active = FALSE WHERE id = $1`, [DOCTOR1_ID]);
+    const blocked = await api.post(
+      `/api/v1/reception/appointments/${source.appointmentId}/check-in`,
+      { headers: authHeader(reception), data: CHECK_IN_DATA },
+    );
+    expect(blocked.status(), await blocked.text()).toBe(409);
+    expect(await problemDetail(blocked)).toBe(
+      'Bác sĩ phụ trách lịch hẹn hiện đang tạm ngưng hoạt động.',
+    );
+
+    const alternativesResponse = await api.get(
+      `/api/v1/reception/appointments/${source.appointmentId}/alternative-slots`,
+      { headers: authHeader(reception) },
+    );
+    expect(alternativesResponse.status(), await alternativesResponse.text()).toBe(200);
+    const alternatives = (await alternativesResponse.json()) as AlternativeSlotRow[];
+    expect(Array.isArray(alternatives)).toBe(true);
+    const offer = alternatives.find(
+      (slot) => Number(slot.slotId) === doc3Slot1530 && Number(slot.doctorId) === doc3Id,
+    );
+    expect(
+      offer,
+      `DOC-003 slot ${doc3Slot1530} must be offered. Actual: ${JSON.stringify(alternatives)}`,
+    ).toBeTruthy();
+    expect(offer!.doctorName).toBe(doc3Name);
+    expect(offer!.roomCode, 'DOC-003 uses the second GI room').toBe('RM-002');
+    expect(offer!.timeRange).toContain('15:30');
+    expect(offer!.remainingSlots ?? 1).toBeGreaterThan(0);
+
+    const reason = 'Bác sĩ phụ trách tạm ngưng hoạt động, đổi sang bác sĩ Tiêu hóa cùng khung giờ';
+    const reassignResponse = await api.post(
+      `/api/v1/reception/appointments/${source.appointmentId}/reassign-slot`,
+      { headers: authHeader(reception), data: { targetSlotId: doc3Slot1530, reason } },
+    );
+    expect(reassignResponse.status(), await reassignResponse.text()).toBe(200);
+    const reassigned = (await reassignResponse.json()) as ReassignSlotResponse;
+    console.log(`[T1] reassign-slot = ${JSON.stringify(reassigned)}`);
+
+    expect(Number(reassigned.appointmentId)).toBe(source.appointmentId);
+    expect(reassigned.appointmentCode).toBe(source.appointmentCode);
+    expect(Number(reassigned.newAppointmentId)).not.toBe(source.appointmentId);
+    expect(reassigned.newAppointmentCode).toBeTruthy();
+    expect(Number(reassigned.newSlotId)).toBe(doc3Slot1530);
+    expect(Number(reassigned.doctorId)).toBe(doc3Id);
+    expect(reassigned.doctorName).toBe(doc3Name);
+    expect(reassigned.roomCode).toBe('RM-002');
+    expect(reassigned.status).toBe('BOOKED');
+    expect(reassigned.timeRange).toContain('15:30');
+
+    const sourceRow = await pool.query<{
+      status: string;
+      cancellation_reason: string | null;
+      cancelled_at: string | null;
+    }>(
+      `SELECT status, cancellation_reason, cancelled_at FROM appointments WHERE id = $1`,
+      [source.appointmentId],
+    );
+    expect(sourceRow.rows[0].status).toBe('CANCELLED');
+    expect(sourceRow.rows[0].cancellation_reason).toBe(reason);
+    expect(sourceRow.rows[0].cancelled_at).not.toBeNull();
+
+    const replacementRow = await pool.query<{
+      status: string;
+      slot_id: string;
+      rescheduled_from_appointment_id: string | null;
+      root_appointment_id: string | null;
+      appointment_code: string;
+    }>(
+      `SELECT status, slot_id, rescheduled_from_appointment_id, root_appointment_id, appointment_code
+         FROM appointments WHERE id = $1`,
+      [reassigned.newAppointmentId],
+    );
+    expect(replacementRow.rowCount).toBe(1);
+    expect(replacementRow.rows[0].status).toBe('BOOKED');
+    expect(Number(replacementRow.rows[0].slot_id)).toBe(doc3Slot1530);
+    expect(Number(replacementRow.rows[0].rescheduled_from_appointment_id)).toBe(source.appointmentId);
+    expect(replacementRow.rows[0].appointment_code).toBe(reassigned.newAppointmentCode);
+
+    expect(await activeAppointmentCount(doc1Slot1530), 'old slot is freed').toBe(0);
+    expect(await activeAppointmentCount(doc3Slot1530), 'target slot receives the booking').toBe(1);
+    expect(await notificationCount(reassigned.newAppointmentId, 'APPOINTMENT_RESCHEDULED')).toBe(1);
+
+    await pool.query(`UPDATE doctors SET is_active = TRUE WHERE id = $1`, [DOCTOR1_ID]);
+
+    const checkIn = await api.post(
+      `/api/v1/reception/appointments/${reassigned.newAppointmentId}/check-in`,
+      { headers: authHeader(reception), data: CHECK_IN_DATA },
+    );
+    const checkInText = await checkIn.text();
+    console.log(`[T1] reassigned check-in → HTTP ${checkIn.status()} ${checkInText}`);
+    expect(checkIn.status(), checkInText).toBe(200);
+    const checkInBody = JSON.parse(checkInText) as { appointmentId: number; visitId: number };
+    expect(Number(checkInBody.appointmentId)).toBe(reassigned.newAppointmentId);
+    expect(Number(checkInBody.visitId)).toBeGreaterThan(0);
+
+    const afterCheckIn = await getAppointments([reassigned.newAppointmentId]);
+    expect(afterCheckIn[0].status).toBe('CHECKED_IN');
+    const visits = await pool.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM visits WHERE appointment_id = $1`,
+      [reassigned.newAppointmentId],
+    );
+    expect(Number(visits.rows[0].count)).toBe(1);
+
+    // Free PAT-0001 for the T5 booking: a CHECKED_IN appointment with an unfinished visit would
+    // otherwise block a new booking under the one-active-visit-per-patient rule.
+    await pool.query(
+      `UPDATE visits SET status = 'COMPLETED', completed_at = now()::timestamp
+        WHERE appointment_id = $1 AND completed_at IS NULL`,
+      [reassigned.newAppointmentId],
+    );
+  });
+
+  test('T2 cancel at desk: valid reason → CANCELLED, reason recorded, slot freed, patient notified', async () => {
+    const booking = await bookInto(patient2, '2', doc1Slot1330, DOCTOR1_ID, SERVICE_GI);
+    const reason = 'Bệnh nhân không đồng ý khung giờ thay thế, hủy lịch tại quầy';
+
+    const response = await api.post(
+      `/api/v1/reception/appointments/${booking.appointmentId}/cancel`,
+      { headers: authHeader(reception), data: { reason } },
+    );
+    expect(response.status(), await response.text()).toBe(200);
+    const cancelled = (await response.json()) as CancelAtReceptionResponse;
+    console.log(`[T2] cancel = ${JSON.stringify(cancelled)}`);
+    expect(Number(cancelled.appointmentId)).toBe(booking.appointmentId);
+    expect(cancelled.appointmentCode).toBe(booking.appointmentCode);
+    expect(cancelled.status).toBe('CANCELLED');
+    expect(cancelled.reason).toBe(reason);
+    expect(cancelled.cancelledAt).toBeTruthy();
+
+    const row = await pool.query<{
+      status: string;
+      cancellation_reason: string | null;
+      cancelled_at: string | null;
+    }>(`SELECT status, cancellation_reason, cancelled_at FROM appointments WHERE id = $1`, [
+      booking.appointmentId,
+    ]);
+    expect(row.rows[0].status).toBe('CANCELLED');
+    expect(row.rows[0].cancellation_reason).toBe(reason);
+    expect(row.rows[0].cancelled_at).not.toBeNull();
+    expect(await activeAppointmentCount(doc1Slot1330), 'slot capacity is freed').toBe(0);
+    expect(await notificationCount(booking.appointmentId, 'APPOINTMENT_CANCELLED')).toBe(1);
+  });
+
+  test('T3 cancel validation: blank reason → 400 [CANCEL_REASON_REQUIRED], no state change', async () => {
+    const booking = await bookInto(patient1, '3', doc1Slot1430, DOCTOR1_ID, SERVICE_GI);
+
+    const response = await api.post(
+      `/api/v1/reception/appointments/${booking.appointmentId}/cancel`,
+      { headers: authHeader(reception), data: { reason: '   ' } },
+    );
+    expect(response.status(), await response.text()).toBe(400);
+    const problem = await problemBody(response);
+    expect(problem.detail).toBe('[CANCEL_REASON_REQUIRED] Vui lòng nhập lý do hủy lịch.');
+    expect(problem.code, 'FE reads ProblemDetails.code').toBe('CANCEL_REASON_REQUIRED');
+
+    const row = await pool.query<{
+      status: string;
+      cancellation_reason: string | null;
+      cancelled_at: string | null;
+    }>(`SELECT status, cancellation_reason, cancelled_at FROM appointments WHERE id = $1`, [
+      booking.appointmentId,
+    ]);
+    expect(row.rows[0].status, 'rejected cancel must not change the appointment').toBe('BOOKED');
+    expect(row.rows[0].cancellation_reason).toBeNull();
+    expect(row.rows[0].cancelled_at).toBeNull();
+  });
+
+  test('T4 no alternative: appointment has no other authorized doctor for its service that day → empty list', async () => {
+    const booking = await bookInto(patient2, '4', doc2Slot1600, doc2Id, SERVICE_CARD);
+
+    const response = await api.get(
+      `/api/v1/reception/appointments/${booking.appointmentId}/alternative-slots`,
+      { headers: authHeader(reception) },
+    );
+    expect(response.status(), await response.text()).toBe(200);
+    const alternatives = (await response.json()) as AlternativeSlotRow[];
+    console.log(`[T4] alternative-slots for cardiology service = ${JSON.stringify(alternatives)}`);
+    expect(
+      alternatives,
+      'only DOC-002 is authorized for EX-CARD-01; DOC-003 is GI-only so nothing can be offered',
+    ).toEqual([]);
+  });
+
+  test('T5 capacity guard: target slot full → 409 [REASSIGN_SLOT_FULL], source stays BOOKED', async () => {
+    await pool.query(`UPDATE examination_slots SET capacity = 1 WHERE id = $1`, [doc3Slot1600]);
+    await bookInto(patient2, '2', doc3Slot1600, doc3Id, SERVICE_GI);
+    expect(await activeAppointmentCount(doc3Slot1600), 'target slot filled to capacity').toBe(1);
+
+    const source = await bookInto(patient1, '1', doc1Slot1600, DOCTOR1_ID, SERVICE_GI);
+    const reason = 'Bác sĩ phụ trách tạm ngưng hoạt động, thử đổi sang bác sĩ khác';
+
+    const response = await api.post(
+      `/api/v1/reception/appointments/${source.appointmentId}/reassign-slot`,
+      { headers: authHeader(reception), data: { targetSlotId: doc3Slot1600, reason } },
+    );
+    const text = await response.text();
+    console.log(`[T5] reassign into full slot → HTTP ${response.status()} ${text}`);
+    expect(response.status(), text).toBe(409);
+    const problem = await problemBody(response);
+    expect(problem.code, 'FE reads ProblemDetails.code').toBe('REASSIGN_SLOT_FULL');
+    expect(problem.detail).toContain('[REASSIGN_SLOT_FULL]');
+    expect(problem.detail).toContain('đã đủ chỗ');
+
+    const sourceRow = await getAppointments([source.appointmentId]);
+    expect(sourceRow[0].status, 'source booking must be untouched').toBe('BOOKED');
+    expect(await activeAppointmentCount(doc1Slot1600)).toBe(1);
+    expect(await activeAppointmentCount(doc3Slot1600)).toBe(1);
+    const replacements = await pool.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count FROM appointments WHERE rescheduled_from_appointment_id = $1`,
+      [source.appointmentId],
+    );
+    expect(Number(replacements.rows[0].count), 'no replacement is created').toBe(0);
+  });
+
+  async function resolveDoctorSlot(
+    doctorId: number,
+    serviceId: string,
+    roomId: number,
+    time: string,
+  ): Promise<number> {
+    const result = await pool.query<BookingSlotRow>(
+      `SELECT id, status, capacity
+         FROM examination_slots
+        WHERE doctor_id = $1 AND service_id = $2 AND room_id = $3
+          AND starts_at = $4::timestamp`,
+      [doctorId, Number(serviceId), roomId, `${today} ${time}:00`],
+    );
+    if (result.rowCount !== 1) {
+      throw new Error(
+        `REASSIGN: no unique slot for doctor ${doctorId}/service ${serviceId}/room ${roomId} ` +
+          `at ${time} on ${today} (found ${result.rowCount}).`,
+      );
+    }
+    expect(result.rows[0].status, `slot ${time} must be OPEN`).toBe('OPEN');
+    expect(Number(result.rows[0].capacity)).toBeGreaterThan(0);
+    return Number(result.rows[0].id);
+  }
+
+  async function bookInto(
+    session: Session,
+    patientId: string,
+    slotId: number,
+    doctorId: number,
+    serviceId: string,
+  ): Promise<{ appointmentId: number; appointmentCode: string }> {
+    const response = await api.post('/api/v1/appointments', {
+      headers: authHeader(session),
+      data: {
+        mode: 'doctor',
+        patientId,
+        doctorId: String(doctorId),
+        serviceId,
+        dateIso: today,
+        slotOrShiftId: String(slotId),
+        symptomNote: `REASSIGN E2E booking for PAT-${patientId}`,
+      },
+    });
+    if (response.status() !== 201) {
+      throw new Error(
+        `booking patient ${patientId} slot ${slotId} failed (${response.status()}): ${await response.text()}`,
+      );
+    }
+    const body = (await response.json()) as { appointmentId: string; appointmentCode: string };
+    return { appointmentId: Number(body.appointmentId), appointmentCode: body.appointmentCode };
+  }
+
+  async function activeAppointmentCount(slotId: number): Promise<number> {
+    const result = await pool.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count
+         FROM appointments
+        WHERE slot_id = $1 AND COALESCE(UPPER(status), 'BOOKED') <> 'CANCELLED'`,
+      [slotId],
+    );
+    return Number(result.rows[0].count);
+  }
+
+  async function notificationCount(appointmentId: number, type: string): Promise<number> {
+    const result = await pool.query<{ count: string }>(
+      `SELECT COUNT(*)::text AS count
+         FROM notifications
+        WHERE appointment_id = $1 AND notification_type = $2`,
+      [appointmentId, type],
+    );
+    return Number(result.rows[0].count);
+  }
+
+  async function getAppointments(ids: number[]): Promise<AppointmentRow[]> {
+    const result = await pool.query<AppointmentRow>(
+      `SELECT id, status, slot_id, reception_note, rescheduled_from_appointment_id
+         FROM appointments
+        WHERE id = ANY($1::bigint[])
+        ORDER BY id`,
+      [ids],
+    );
+    return result.rows;
   }
 
   async function login(email: string): Promise<Session> {
