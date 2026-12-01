@@ -24,7 +24,7 @@ param(
   # Optional: built backend dir (defaults to this checkout). Useful when e2e/ lives in a
   # worktree without bin/ while a sibling checkout holds the build.
   [string]$BackendDir = '',
-  [string[]]$Scenarios = @('DEMO-01','DEMO-02','DEMO-03','DEMO-04','DEMO-05','DEMO-06','DEMO-07','DEMO-08','DEMO-09','DEMO-10','DEMO-12','ADMIN-pagesize')
+  [string[]]$Scenarios = @('DEMO-01','DEMO-02','DEMO-03','DEMO-04','DEMO-05','DEMO-06','DEMO-07','DEMO-08','DEMO-09','DEMO-10','DEMO-12','ADMIN-pagesize','BF01-appointments','BF02-clinical','BF03-pharmacy','BF04-payment','BF05-reception','MULTIDAY-visit','EKYC-identity')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,6 +61,11 @@ $env:RateLimiting__AppointmentWritePermitLimit = '100000'
 $env:RateLimiting__PaymentQrGeneratePermitLimit = '100000'
 $env:RateLimiting__OtpVerifyPermitLimit    = '100000'
 $env:RateLimiting__OtpResendPermitLimit    = '100000'
+# SePay webhook simulation for QR-payment specs (BF04): the tracked appsettings.Development.json
+# ships an empty SePay:WebhookApiKey, so without this every webhook is 401. Env overrides config and
+# user-secrets. Specs read the SAME value from E2E_SEPAY_KEY — never the owner's real secret.
+$env:SePay__WebhookApiKey                  = 'e2e-sepay-key'
+$env:E2E_SEPAY_KEY                        = 'e2e-sepay-key'
 # Specs read these from the environment; keep them in sync with -Port / -UiUrl / -Database.
 $env:E2E_API_URL                           = $baseUrl
 $env:E2E_BASE_URL                          = $uiUrl

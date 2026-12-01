@@ -284,7 +284,8 @@ test.describe('DEMO-06 — prescribe → pay → dispense', () => {
     expect(saved.clinicalContext.prescriptionSummary.itemCount).toBe(1);
 
     await expect(page.getByText(/Đã lưu đơn nháp/)).toContainText(prescriptionCode);
-    await expect(page.getByText('DRAFT', { exact: true })).toBeVisible();
+    // #937/#939: the prescription status badge is label-mapped — DRAFT renders as "Đơn nháp".
+    await expect(page.getByText('Đơn nháp', { exact: true }).first()).toBeVisible();
 
     // UC38 completes the visit and issues the draft → MEDICINE charges are materialised.
     const completed = await api.post(`/api/v1/doctor/consultation/${visitCode}/complete`, {
