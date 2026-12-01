@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
 import type { Pool } from 'pg';
 
+import { setDemoClock } from '../fixtures/clock';
 import { closeE2EPool, createE2EPool } from '../fixtures/db';
 
 /**
@@ -19,9 +20,9 @@ import { closeE2EPool, createE2EPool } from '../fixtures/db';
  * controls (`#departmentSelect`, `#reasonForVisit`) are the only id selectors used.
  *
  * Run prerequisites: `medflow_e2e` is built, backend on :5168 with the demo clock enabled,
- * frontend on :5173. Playwright starts neither. The suite does NOT move the demo clock — the
- * operator supplies it (base 2026-12-01T08:30 VN) and no date is asserted except that the
- * walk-in lands on the current hospital day.
+ * frontend on :5173. Playwright starts neither. The suite pins the demo clock to
+ * 2026-12-01T08:30 VN (inside the 07:30-11:30 morning reception window) so walk-ins are
+ * accepted; the out-of-hours edge test moves it to the 12:00 lunch break and back.
  */
 
 const API_URL = (process.env.E2E_API_URL ?? 'http://localhost:5168').replace(/\/+$/, '');
@@ -94,6 +95,10 @@ interface BrowserStorageState {
   }>;
 }
 
+const WALK_IN_CLOCK = '2026-12-01T08:30';
+const OUTSIDE_WORKING_HOURS_CLOCK = '2026-12-01T12:00'; // lunch break between the two windows
+const SEEDED_PATIENT_CODE = 'PAT-0001';
+
 const RUN_TAG = Date.now().toString().slice(-6);
 const NEW_PATIENT = {
   fullName: `BN Vãng lai E2E ${RUN_TAG}`,
@@ -109,6 +114,7 @@ test.describe.configure({ mode: 'serial' });
 
 test.describe('DEMO-07 — walk-in registration + queue', () => {
   let pool: Pool;
+  let receptionSession: LoginResponse;
   let receptionState: BrowserStorageState;
   let doctorState: BrowserStorageState;
   let createdPatientId: number | null = null;
@@ -118,8 +124,12 @@ test.describe('DEMO-07 — walk-in registration + queue', () => {
 
   test.beforeAll(async () => {
     pool = createE2EPool();
+    // Walk-in registration is refused outside reception working hours
+    // (07:30-11:30 / 13:30-16:30); keep every walk-in test inside the morning window.
+    await setDemoClock(WALK_IN_CLOCK);
     const reception = await apiLogin('reception01@medflow.test');
     const doctor = await apiLogin('doctor01@medflow.test');
+    receptionSession = reception;
     receptionState = storageStateFor(reception);
     doctorState = storageStateFor(doctor);
   });
@@ -519,6 +529,54 @@ test.describe('DEMO-07 — walk-in registration + queue', () => {
       expect(Number(after.rows[0].count)).toBe(1);
     } finally {
       await context.close();
+    }
+  });
+
+  test('edge: walk-in outside reception working hours is rejected (WALK_IN_OUTSIDE_WORKING_HOURS)', async () => {
+    // 12:00 is the lunch break between the morning (07:30-11:30) and afternoon (13:30-16:30)
+    // reception windows. Picking a doctor + room must not bypass the working-hours gate.
+    await setDemoClock(OUTSIDE_WORKING_HOURS_CLOCK);
+    try {
+      const countVisits = async (): Promise<number> => {
+        const result = await pool.query<{ count: string }>(
+          `SELECT count(*)::text AS count
+             FROM visits v
+             JOIN patients p ON p.id = v.patient_id
+            WHERE p.patient_code = $1`,
+          [SEEDED_PATIENT_CODE],
+        );
+        return Number(result.rows[0].count);
+      };
+
+      const before = await countVisits();
+      const response = await fetch(`${API_URL}/api/v1/reception/visits/walk-in`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Authorization: `Bearer ${receptionSession.accessToken}`,
+        },
+        body: JSON.stringify({
+          patientCode: SEEDED_PATIENT_CODE,
+          departmentId: '2',
+          serviceId: '1',
+          reasonForVisit: 'E2E DEMO-07: walk-in ngoài giờ tiếp nhận',
+          priority: 'NORMAL',
+          paymentMethod: 'CASHIER',
+          isIdentityVerified: true,
+          doctorId: '1',
+          examinationRoomId: '1',
+        }),
+      });
+
+      expect(response.status).toBe(409);
+      const problem = (await response.json()) as { detail?: string };
+      expect(problem.detail).toContain('[WALK_IN_OUTSIDE_WORKING_HOURS]');
+
+      const after = await countVisits();
+      expect(after).toBe(before);
+    } finally {
+      // Restore the working-hours base so the clock never leaks out of this spec.
+      await setDemoClock(WALK_IN_CLOCK);
     }
   });
 });

@@ -7,7 +7,7 @@ import {
 } from '@playwright/test';
 import type { Pool } from 'pg';
 
-import { getSystemClock, resetDemoClock, setDemoClock } from '../fixtures/clock';
+import { resetDemoClock, setDemoClock } from '../fixtures/clock';
 import { closeE2EPool, createE2EPool, markFeePaid } from '../fixtures/db';
 
 /**
@@ -100,11 +100,10 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
       await deleteVisitGraph(state.pool, Number(row.id));
     }
 
-    const clock = await getSystemClock();
-    if (!clock.isDemo) {
-      await setDemoClock('2026-12-01T08:30');
-      clockMovedBySpec = true;
-    }
+    // Walk-in registration is refused outside reception working hours
+    // (07:30-11:30 / 13:30-16:30), so pin the demo clock inside the morning window.
+    await setDemoClock('2026-12-01T08:30');
+    clockMovedBySpec = true;
 
     const ctx = await newApiContext();
     try {
@@ -347,6 +346,10 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
       await resultForm.getByRole('button', { name: /Lưu kết quả \(PENDING_VERIFY\)/ }).click();
       await expect(page.getByTestId('result-entry-success')).toContainText(orderCode);
       await expect(page.getByTestId('result-entry-success')).toContainText('PENDING_VERIFY');
+      // #919: PENDING_VERIFY is labelled "Chờ duyệt kết quả" in the diagnostic worklist.
+      await expect(page.getByTestId(`result-entry-order-row-${orderCode}`)).toContainText(
+        'Chờ duyệt kết quả',
+      );
     }
   });
 
@@ -380,6 +383,9 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
 
     // UI truth: UC38 stays locked and names the performed-but-unsigned results.
     await useSession(page, state.doctor, `/doctor/consultation/${state.visitCode}`);
+    // #919: the doctor's order cards label the unverified results "Chờ duyệt kết quả",
+    // not the final "Đã có kết quả".
+    await expect(page.getByText('Chờ duyệt kết quả', { exact: true })).toHaveCount(2);
     await expect(page.getByText('Chưa đủ điều kiện hoàn tất').first()).toBeVisible();
     await expect(page.getByText('Tạm khóa hoàn tất')).toBeVisible();
     await expect(
@@ -535,6 +541,9 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
       await expect(doctorPage.getByText(DOCTOR_NAME).first()).toBeVisible();
       await doctorPage.getByRole('button', { name: 'Bắt đầu khám lâm sàng' }).click();
       await expect(doctorPage.getByText('Đang khám lâm sàng').first()).toBeVisible();
+
+      // #919: once verified, the order status is final ("Đã có kết quả"), not the pending label.
+      await expect(doctorPage.getByText('Đã có kết quả', { exact: true })).toHaveCount(2);
 
       // Published results are visible in the doctor's workspace.
       await expect(doctorPage.getByText('Đọc KQ CLS').first()).toBeVisible();
