@@ -25,6 +25,7 @@ function renderPage() {
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/doctor/assigned-queue']}>
         <DoctorAssignedQueuePage />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -37,6 +38,15 @@ function extractTicketNos(table: HTMLElement): string[] {
     const match = cells[1]?.textContent?.match(/A\d{3}/);
     return match ? match[0] : '';
   });
+}
+
+function findRowByTicket(table: HTMLElement, ticketNo: string): HTMLElement {
+  const row = within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .find((candidate) => within(candidate).queryByText(ticketNo));
+  if (!row) throw new Error(`Không tìm thấy dòng ${ticketNo}`);
+  return row;
 }
 
 describe('DoctorAssignedQueuePage', () => {
@@ -101,6 +111,77 @@ describe('DoctorAssignedQueuePage', () => {
 
     fireEvent.change(searchInput, { target: { value: 'KHONG_TON_TAI_999' } });
     expect(screen.getByText('Không có bệnh nhân phù hợp bộ lọc hiện tại.')).toBeInTheDocument();
+  });
+
+  it('shows a per-entry Ngày column using the entry date when present and the page date as fallback', async () => {
+    const mockWithEntryDate = {
+      ...DOCTOR_ASSIGNED_QUEUE_MOCK,
+      servicePoints: DOCTOR_ASSIGNED_QUEUE_MOCK.servicePoints.map((sp) => ({
+        ...sp,
+        entries: sp.entries.map((entry) =>
+          entry.ticketNo === 'A015' ? { ...entry, queueDate: '2026-11-08' } : entry,
+        ),
+      })),
+    };
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: mockWithEntryDate });
+
+    renderPage();
+
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    expect(within(findRowByTicket(table, 'A015')).getByText('08/11/2026')).toBeInTheDocument();
+    expect(within(findRowByTicket(table, 'A014')).getByText('07/11/2026')).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Ngày' })).toBeInTheDocument();
+  });
+
+  it('labels a scheduled entry without check-in as "Đã hẹn – chưa đến quầy" instead of "Chờ gọi"', async () => {
+    renderPage();
+
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    const notCheckedInRow = findRowByTicket(table, 'A018');
+
+    expect(within(notCheckedInRow).getByText('Đã hẹn – chưa đến quầy')).toBeInTheDocument();
+    expect(within(notCheckedInRow).queryByText('Chờ gọi')).not.toBeInTheDocument();
+    expect(within(findRowByTicket(table, 'A014')).getByText('Chờ gọi')).toBeInTheDocument();
+  });
+
+  it('blocks opening an entry that is not checked in and shows the reception check-in message', async () => {
+    renderPage();
+
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    fireEvent.click(within(findRowByTicket(table, 'A018')).getByText('Vũ Thị Ngọc'));
+
+    expect(
+      await screen.findByText('Bệnh nhân chưa check-in tại quầy tiếp đón'),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/doctor/assigned-queue');
+  });
+
+  it('maps 409 ProblemDetails.code PATIENT_NOT_CHECKED_IN to the reception check-in message', async () => {
+    const conflictError = new AxiosError('conflict', 'ERR_BAD_REQUEST', undefined, undefined, {
+      status: 409,
+      statusText: 'Conflict',
+      headers: {},
+      config: { headers: {} } as InternalAxiosRequestConfig,
+      data: {
+        status: 409,
+        title: 'Conflict',
+        code: 'PATIENT_NOT_CHECKED_IN',
+        detail: 'Lỗi chung từ máy chủ',
+      },
+    });
+
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(conflictError);
+
+    renderPage();
+    await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    fireEvent.click(screen.getByRole('button', { name: 'Gọi bệnh nhân tiếp theo tại P.102' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Bệnh nhân chưa check-in tại quầy tiếp đón',
+      );
+    });
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Lỗi chung từ máy chủ');
   });
 
   it('calls GET /doctor/assigned-queue without params initially and passes queueDate when date picker changes', async () => {

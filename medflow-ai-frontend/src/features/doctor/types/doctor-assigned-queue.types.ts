@@ -49,6 +49,15 @@ export interface DoctorAssignedQueueEntryDto {
   canSafeBackfill?: boolean;
   holdReason?: string | null;
   backfillUpdatedAt?: string | null;
+  // Contract DỰ KIẾN A4/A5 (chưa final) — optional, normalizer đọc defensive.
+  queueDate?: string | null;
+  appointmentDate?: string | null;
+  scheduledDate?: string | null;
+  visitDate?: string | null;
+  serviceDate?: string | null;
+  presenceState?: string | null;
+  checkedIn?: boolean | null;
+  isCheckedIn?: boolean | null;
 }
 
 export interface DoctorAssignedQueueStatsDto {
