@@ -1,6 +1,6 @@
 # MedFlowAI E2E (Playwright, TypeScript)
 
-Local-only E2E suite for the outpatient care journey (DEMO-01..07). Static survey and first spec
+Local-only E2E suite for the outpatient care journey (DEMO-01..10). Static survey and first spec
 draft were prepared pre-merge; **nothing here is wired into CI**.
 
 - Survey: [`SURVEY.md`](./SURVEY.md)
@@ -140,7 +140,22 @@ npx playwright install chromium
 
 ```powershell
 pwsh e2e/run-all.ps1          # or: .\run-all.ps1 from e2e/
+pwsh e2e/run-all.ps1 -Scenarios DEMO-08,DEMO-10
 ```
+
+`-Scenarios DEMO-0X` resolves `tests/DEMO-0X.spec.ts` (all scenarios use that exact name; a
+`DEMO-0X-<slug>.spec.ts` fallback exists if a variant is present).
+
+When several workers share this machine, give each run its own backend port, database and Vite
+instance (the default `:5168` + `medflow_e2e` pair is single-tenant):
+
+```powershell
+$env:VITE_API_PROXY_TARGET = 'http://localhost:5199'; cd medflow-ai-frontend; npm run dev -- --port 5174
+pwsh e2e/run-all.ps1 -Database medflow_iso_e2e -Port 5199 -UiUrl http://localhost:5174 -Scenarios DEMO-08,DEMO-10
+```
+
+The runner also starts a per-port copy of the backend apphost (`MedFlow.API-e2e-<port>.exe`), so a
+worker cleaning up stale `MedFlow.API.exe` processes cannot kill a run mid-spec.
 
 The specs share the **single seeded demo dataset** (`PAT-0001`, `doctor01`, room `RM-001`) and the
 demo clock is forward-only, so running them in one Playwright process collides (patient already has
