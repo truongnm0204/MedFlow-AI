@@ -39,7 +39,7 @@ export function PrintPreviewToolbar({
           </div>
 
           <span className="inline-flex items-center rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-bold text-primary">
-            Mã màn hình: SCR-APT-07B • Khổ in tiêu chuẩn A5 y tế
+            Khổ in tiêu chuẩn A5 y tế
           </span>
         </div>
 

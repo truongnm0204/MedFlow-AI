@@ -214,9 +214,6 @@ export function AppointmentDetailPage() {
 
             <div className="flex items-center gap-2">
               <span className="font-mono text-[11px] text-sub">HL7/FHIR: Appointment.detail</span>
-              <span className="rounded-md border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-bold text-primary">
-                SCR-APT-09
-              </span>
             </div>
           </div>
 
@@ -370,7 +367,7 @@ export function AppointmentDetailPage() {
                       className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-primary-dark"
                     >
                       <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Đổi Lịch Khám (SCR-APT-10)</span>
+                      <span>Đổi Lịch Khám</span>
                     </button>
                   )}
 
@@ -716,7 +713,7 @@ export function AppointmentDetailPage() {
                   className="inline-flex items-center gap-2 rounded-xl border border-border bg-white px-4 py-2.5 text-xs font-bold text-ink transition-colors hover:bg-canvas"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Quay lại Danh sách Lịch hẹn của tôi (SCR-APT-08)</span>
+                  <span>Quay lại Danh sách Lịch hẹn của tôi</span>
                 </Link>
               </div>
             </div>

@@ -234,9 +234,7 @@ export function DoctorAssignedQueuePage() {
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-sm font-bold text-navy truncate">
-                Hàng đợi được phân công (UC30)
-              </h1>
+              <h1 className="text-sm font-bold text-navy truncate">Hàng đợi được phân công</h1>
               <div className="text-[11px] text-sub truncate">
                 {facilityName} • {shiftLabel} • Ngày {displayQueueDate}
               </div>
@@ -404,9 +402,7 @@ export function DoctorAssignedQueuePage() {
                     <Card>
                       <CardHeader className="flex items-center gap-2">
                         <ListOrdered className="h-4 w-4 text-primary" aria-hidden="true" />
-                        <div className="text-sm font-bold text-navy">
-                          Quy tắc thứ tự phục vụ (UC30)
-                        </div>
+                        <div className="text-sm font-bold text-navy">Quy tắc thứ tự phục vụ</div>
                       </CardHeader>
                       <CardContent className="pt-0 space-y-3">
                         <ol className="list-decimal list-inside space-y-2 text-xs text-ink">

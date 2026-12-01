@@ -110,10 +110,7 @@ export function AppointmentPolicyPage() {
     <AdminPortalShell
       activeTab="Chính sách hẹn"
       showTabs={false}
-      breadcrumbs={[
-        { label: 'Cấu hình Cơ sở' },
-        { label: 'Chính sách đặt lịch khám (SCR-ADM-POL-01)' },
-      ]}
+      breadcrumbs={[{ label: 'Cấu hình Cơ sở' }, { label: 'Chính sách đặt lịch khám' }]}
     >
       <form onSubmit={handleSubmit(handleSave)} noValidate>
         <main className="px-6 pb-28 pt-6">
@@ -121,9 +118,8 @@ export function AppointmentPolicyPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-3">
               <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[11px] font-semibold text-primary">
-                ● Cấu hình theo cơ sở (UC54)
+                ● Cấu hình theo cơ sở
               </span>
-              <span className="font-mono text-[11px] text-sub">Mã màn hình: SCR-ADM-POL-01</span>
             </div>
 
             <div className="flex items-center gap-2 text-xs text-sub">
@@ -150,10 +146,9 @@ export function AppointmentPolicyPage() {
             </span>
             <p>
               <span className="font-bold">Lưu ý vận hành Chính sách Đặt hẹn:</span> Các tham số tại
-              đây kiểm soát trực tiếp điều kiện đặt lịch mới (UC19), đổi lịch (UC21), hủy lịch
-              (UC22) và tự động khóa tài khoản vượt ngưỡng vắng mặt. Việc lưu cấu hình tạo phiên bản
-              mới trong <code className="font-mono">hospital_policies</code> và ghi nhận nhật ký
-              kiểm toán.
+              đây kiểm soát trực tiếp điều kiện đặt lịch mới, đổi lịch, hủy lịch và tự động khóa tài
+              khoản vượt ngưỡng vắng mặt. Việc lưu cấu hình tạo phiên bản mới trong{' '}
+              <code className="font-mono">hospital_policies</code> và ghi nhận nhật ký kiểm toán.
             </p>
           </div>
 

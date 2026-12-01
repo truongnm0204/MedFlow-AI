@@ -229,7 +229,7 @@ export function ServiceTable({
                       <button
                         type="button"
                         onClick={() => setUpdatePriceService(service)}
-                        title="Cập nhật biểu phí (UC52)"
+                        title="Cập nhật biểu phí"
                         aria-label={`Cập nhật giá ${service.name}`}
                         className="p-1 hover:text-emerald-600 transition-colors"
                       >
@@ -238,7 +238,7 @@ export function ServiceTable({
                       <button
                         type="button"
                         onClick={() => onViewHistory(service)}
-                        title="Xem lịch sử giá & chính sách UC52"
+                        title="Xem lịch sử giá & chính sách"
                         aria-label={`Xem lịch sử giá ${service.name}`}
                         className="rounded p-1 hover:text-primary transition-colors hover:bg-slate-100"
                       >

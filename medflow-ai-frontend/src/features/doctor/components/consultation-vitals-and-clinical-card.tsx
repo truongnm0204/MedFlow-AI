@@ -373,9 +373,7 @@ export function ConsultationVitalsAndClinicalCard({
         <div className="flex items-center gap-2">
           <HeartPulse className="h-4 w-4 text-primary" aria-hidden="true" />
           <div>
-            <h3 className="text-sm font-bold text-navy">
-              Sinh hiệu & Hồ sơ khám lâm sàng (UC31 / UC33)
-            </h3>
+            <h3 className="text-sm font-bold text-navy">Sinh hiệu & Hồ sơ khám lâm sàng</h3>
             <p className="text-[11px] text-sub">
               {clinicalContext.medicalRecordId
                 ? `Mã BA #${clinicalContext.medicalRecordId} • Phiên bản #${clinicalContext.currentRevisionNo ?? 1}`
@@ -409,7 +407,7 @@ export function ConsultationVitalsAndClinicalCard({
               <span>
                 {isEditable && isFormOpen
                   ? 'Thu gọn biểu mẫu'
-                  : 'Ghi nhận / Cập nhật khám lâm sàng (UC33)'}
+                  : 'Ghi nhận / Cập nhật khám lâm sàng'}
               </span>
             </button>
           ) : (
@@ -550,7 +548,7 @@ export function ConsultationVitalsAndClinicalCard({
               <div>
                 <h4 className="text-xs font-bold text-navy flex items-center gap-1.5">
                   <Edit3 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  <span>Biểu mẫu ghi nhận sinh hiệu & Khám lâm sàng (UC33)</span>
+                  <span>Biểu mẫu ghi nhận sinh hiệu & Khám lâm sàng</span>
                 </h4>
                 <p className="text-[11px] text-sub mt-0.5">
                   Mỗi lần lưu sẽ tạo một phiên bản bệnh án mới (append-only revision) và ghi nhật ký
@@ -922,7 +920,7 @@ export function ConsultationVitalsAndClinicalCard({
                   className="inline-flex items-center gap-1.5"
                 >
                   <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{isSubmitting ? 'Đang lưu bệnh án...' : 'Lưu khám lâm sàng (UC33)'}</span>
+                  <span>{isSubmitting ? 'Đang lưu bệnh án...' : 'Lưu khám lâm sàng'}</span>
                 </Button>
               </div>
             </div>

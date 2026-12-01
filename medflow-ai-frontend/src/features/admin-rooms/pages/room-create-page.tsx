@@ -154,14 +154,14 @@ export function RoomCreatePage() {
       activeTab="Buồng khám & Kỹ thuật"
       showTabs={false}
       breadcrumbs={[
-        { label: 'Danh mục Buồng khám (SCR-ADM-ROOM-01)', href: '/admin/rooms' },
+        { label: 'Danh mục Buồng khám', href: '/admin/rooms' },
         { label: 'Khai báo buồng khám' },
       ]}
     >
       <form onSubmit={handleSubmit(handleCreate)} noValidate>
         <main className="mx-auto max-w-[1720px] px-6 pb-28 pt-6">
           <Link to="/admin/rooms" className="text-xs font-medium text-sub hover:text-navy">
-            ← Danh mục Buồng khám (SCR-ADM-ROOM-01)
+            ← Danh mục Buồng khám
           </Link>
           <h1 className="mt-3 text-2xl font-bold text-navy">Khai báo buồng khám</h1>
           <p className="mt-1 text-sm text-sub">

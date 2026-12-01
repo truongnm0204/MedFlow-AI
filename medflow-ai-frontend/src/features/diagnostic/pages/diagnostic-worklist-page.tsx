@@ -230,20 +230,20 @@ export function DiagnosticWorklistPage() {
     setSelectedOrderSnapshot(item);
     setManualOrderKey(item.orderCode);
     setActionBanner(
-      `Đã mở thao tác "${meta.title}" (${meta.ucCode}) cho phiếu ${item.orderCode} • BN ${item.patientName} (${item.room}).`,
+      `Đã mở thao tác "${meta.title}" cho phiếu ${item.orderCode} • BN ${item.patientName} (${item.room}).`,
     );
   };
 
   const handleQuickAction = (actionId: string) => {
     if (actionId === 'confirm-order') {
       handleFilterChange({ status: 'ORDERED', page: 1 });
-      setActionBanner('Đang lọc danh sách các chỉ định mới chờ xác nhận (UC39).');
+      setActionBanner('Đang lọc danh sách các chỉ định mới chờ xác nhận.');
       return;
     }
     if (actionId === 'receive-patient') {
       handleFilterChange({ status: 'CONFIRMED', page: 1 });
       setActionBanner(
-        'Đang lọc danh sách bệnh nhân đã xác nhận chỉ định chờ tiếp nhận vào phòng kỹ thuật (UC40).',
+        'Đang lọc danh sách bệnh nhân đã xác nhận chỉ định chờ tiếp nhận vào phòng kỹ thuật.',
       );
       return;
     }
@@ -300,7 +300,6 @@ export function DiagnosticWorklistPage() {
                 <h1 className="truncate text-sm font-bold text-navy">
                   Danh sách công việc cận lâm sàng (Diagnostic Worklist)
                 </h1>
-                <Badge tone="sky">UC39</Badge>
               </div>
               <p className="truncate text-[11px] text-sub">
                 {facilityName} • {departmentName} • {shiftLabel}

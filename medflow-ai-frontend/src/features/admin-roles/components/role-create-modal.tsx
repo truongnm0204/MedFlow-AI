@@ -192,7 +192,7 @@ function RoleCreateForm({ isSubmitting, serverError, onClose, onCreate }: RoleCr
             </span>
           </div>
           <p className="mt-1 text-xs font-medium text-sub">
-            Khai báo vai trò tùy chỉnh trong danh mục RBAC và thiết lập quyền hạn khởi tạo (UC58)
+            Khai báo vai trò tùy chỉnh trong danh mục RBAC và thiết lập quyền hạn khởi tạo
           </p>
         </div>
       </div>

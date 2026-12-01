@@ -274,7 +274,7 @@ export function DiagnosisConclusionPanel({
             </div>
 
             <Alert tone="info">
-              Lịch hẹn tái khám và dặn dò xuất viện được ghi nhận ở bước Hoàn tất lượt khám (UC38).
+              Lịch hẹn tái khám và dặn dò xuất viện được ghi nhận ở bước Hoàn tất lượt khám.
             </Alert>
           </CardContent>
         </Card>

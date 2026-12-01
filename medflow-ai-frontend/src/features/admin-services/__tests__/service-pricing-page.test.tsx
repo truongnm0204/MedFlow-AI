@@ -104,7 +104,7 @@ describe('ServicePricingPage (UC52 / GH-818 GET /admin/service-prices)', () => {
     expect(screen.getByText('EX-2-02')).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: /Cập nhật giá/i })[0]);
-    expect(screen.getByText('Cập nhật Biểu phí Dịch vụ (UC52)')).toBeInTheDocument();
+    expect(screen.getByText('Cập nhật Biểu phí Dịch vụ')).toBeInTheDocument();
     useExaminationServiceStore.setState({ updatePriceService: null });
     first.unmount();
 

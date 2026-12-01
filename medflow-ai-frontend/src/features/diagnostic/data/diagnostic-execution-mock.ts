@@ -114,7 +114,7 @@ function buildEligibility(seed: ExecutionSeed): DiagnosticServiceExecutionEligib
   let disabledReason: string | null = null;
   if (seed.status === 'ORDERED') {
     disabledReason =
-      'Phiếu chỉ định chưa được xác nhận (UC39). Cần xác nhận trước khi thực hiện kỹ thuật.';
+      'Phiếu chỉ định chưa được xác nhận. Cần xác nhận trước khi thực hiện kỹ thuật.';
   } else if (seed.status === 'COMPLETED' || seed.status === 'CANCELLED') {
     disabledReason = `Phiếu chỉ định đã ở trạng thái kết thúc ('${seed.status}'), không thể cập nhật.`;
   } else if (!isQueueEligible) {
@@ -391,7 +391,7 @@ const EXECUTION_SEEDS: ExecutionSeed[] = [
     specimenType: 'Máu tĩnh mạch',
     unitPrice: 320000,
     doctorName: 'BS.CKII. Vũ Thanh Long',
-    instruction: 'Kết quả bắt buộc trước khi bác sĩ kết luận (UC36).',
+    instruction: 'Kết quả bắt buộc trước khi bác sĩ kết luận.',
   },
   {
     orderId: 65,
@@ -805,7 +805,7 @@ function applyMockExecutionTransition(
 
   if (previousStatus === 'ORDERED') {
     throw new Error(
-      `Phiếu chỉ định '${target.orderCode}' chưa được xác nhận (UC39). Cần xác nhận trước khi thực hiện kỹ thuật.`,
+      `Phiếu chỉ định '${target.orderCode}' chưa được xác nhận. Cần xác nhận trước khi thực hiện kỹ thuật.`,
     );
   }
   if (previousStatus === 'COMPLETED' || previousStatus === 'CANCELLED') {

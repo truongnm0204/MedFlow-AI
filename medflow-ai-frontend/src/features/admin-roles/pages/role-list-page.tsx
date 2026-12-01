@@ -242,10 +242,7 @@ export function RoleListPage({
   return (
     <AdminPortalShell
       activeTab="Vai trò & Phân quyền"
-      breadcrumbs={[
-        { label: 'Quản trị Hệ thống' },
-        { label: 'Danh mục Vai trò & Phân quyền (SCR-ADM-ROLE-01 / SCR-ADM-ROLE-02)' },
-      ]}
+      breadcrumbs={[{ label: 'Quản trị Hệ thống' }, { label: 'Danh mục Vai trò & Phân quyền' }]}
     >
       <div className="space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -253,7 +250,7 @@ export function RoleListPage({
             <h1 className="text-2xl font-bold text-navy">Danh mục Vai trò & Phân quyền</h1>
             <p className="mt-1 text-sm text-sub">
               Quản lý danh sách vai trò hệ thống (RBAC), phạm vi phân hệ và ma trận gán / thu hồi
-              quyền hạn truy cập (SCR-ADM-ROLE-02).
+              quyền hạn truy cập.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

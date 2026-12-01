@@ -149,7 +149,7 @@ export function ExaminationServiceCreatePage() {
       breadcrumbs={[
         { label: 'Cấu hình Cơ sở' },
         { label: 'Danh mục Dịch vụ Khám', href: '/admin/services' },
-        { label: 'Thêm mới Dịch vụ Khám (SCR-ADM-ESV-02)' },
+        { label: 'Thêm mới Dịch vụ Khám' },
       ]}
     >
       <form onSubmit={handleSubmit(handleCreate)} noValidate>
@@ -160,13 +160,12 @@ export function ExaminationServiceCreatePage() {
                 to="/admin/services"
                 className="rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-sub shadow-xs hover:border-slate-300 hover:text-primary transition-colors"
               >
-                ← Quay lại Danh mục Dịch vụ (SCR-ADM-ESV-01)
+                ← Quay lại Danh mục Dịch vụ
               </Link>
               <span className="text-slate-300">|</span>
               <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[11px] font-semibold text-primary">
                 ● Tạo mới (Draft Mode)
               </span>
-              <span className="text-slate-500 text-[11px]">Mã màn hình: SCR-ADM-ESV-02</span>
             </div>
 
             <div className="flex items-center gap-2 text-xs text-slate-500">
@@ -192,7 +191,7 @@ export function ExaminationServiceCreatePage() {
             <p>
               <span className="font-bold">Lưu ý vận hành Khám Ngoại trú:</span> Dịch vụ lưu thông
               tin danh mục và cờ đặt lịch trực tuyến. Thời lượng, bác sĩ và phòng được gán theo slot
-              tại UC53; biểu phí áp dụng theo bảng giá cơ sở ở UC52 (không tự động gán giá mặc
+              tại khung giờ khám; biểu phí áp dụng theo bảng giá cơ sở (không tự động gán giá mặc
               định).
             </p>
           </div>

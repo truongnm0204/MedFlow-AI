@@ -171,7 +171,7 @@ export function TransferVisitRoomModal({
               className="flex items-center gap-2 text-lg font-bold text-navy"
             >
               <ArrowRightLeft aria-hidden="true" className="h-5 w-5 text-primary" />
-              <span>Chuyển bệnh nhân sang phòng khám tương thích (UC27)</span>
+              <span>Chuyển bệnh nhân sang phòng khám tương thích</span>
             </h2>
             <p className="mt-0.5 text-xs text-sub">
               Chỉ điều chuyển sang buồng khám lâm sàng cùng chuyên khoa, đang hoạt động và còn sức

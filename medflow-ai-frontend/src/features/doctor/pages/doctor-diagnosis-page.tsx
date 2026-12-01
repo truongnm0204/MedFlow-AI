@@ -49,10 +49,10 @@ const CONSULTATION_STEPS = [
   'Khám lâm sàng & Sinh hiệu',
   'Chỉ định Cận lâm sàng',
   'Kết quả CLS trả về',
-  'Chẩn đoán ICD-10 & Kết luận (SCR-CON-04)',
+  'Chẩn đoán ICD-10 & Kết luận',
 ] as const;
 
-const PAGE_TITLE = 'Chẩn đoán Bệnh ICD-10 & Kết luận lâm sàng (SCR-CON-04)';
+const PAGE_TITLE = 'Chẩn đoán Bệnh ICD-10 & Kết luận lâm sàng';
 
 const READ_ONLY_FALLBACK = 'Không thể ghi nhận chẩn đoán ở trạng thái hiện tại của lượt khám.';
 const WRITE_PERMISSION_REASON =
@@ -408,7 +408,7 @@ function DiagnosisConclusionContent({
             className="gap-1.5"
           >
             <Pill className="h-4 w-4" aria-hidden="true" />
-            <span>Kê đơn thuốc ngoại trú (UC37)</span>
+            <span>Kê đơn thuốc ngoại trú</span>
           </Button>
 
           {primaryConfirmed && (
@@ -422,7 +422,7 @@ function DiagnosisConclusionContent({
               className="gap-1.5"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              <span>Hoàn tất lượt khám (UC38)</span>
+              <span>Hoàn tất lượt khám</span>
             </Button>
           )}
         </div>

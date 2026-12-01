@@ -227,7 +227,7 @@ describe('EarlyArrivalBackfillModal & Safe Backfill Utilities (UC28 - Issue #95)
       target: { entry: entryQ004, servicePoint: room102 },
     });
 
-    expect(screen.getByText('Xử lý bệnh nhân đến sớm & Safe Backfill (UC28)')).toBeInTheDocument();
+    expect(screen.getByText('Xử lý bệnh nhân đến sớm & Safe Backfill')).toBeInTheDocument();
     expect(screen.getByText('Giữ nguyên số phiếu #15')).toBeInTheDocument();
 
     const reasonInput = screen.getByLabelText('Lý do điều phối đến sớm / Safe Backfill');

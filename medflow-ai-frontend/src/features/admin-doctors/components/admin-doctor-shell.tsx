@@ -14,7 +14,6 @@ export function AdminDoctorShell({ children, showTabs = false }: AdminDoctorShel
       showTabs={showTabs}
       activeTab="Bác sĩ & Nhân sự Y tế"
       breadcrumbText="Danh mục Bác sĩ"
-      breadcrumbCode="SCR-ADM-DOC"
       breadcrumbLink="/admin/doctors"
     >
       {children}

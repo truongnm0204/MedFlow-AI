@@ -11,9 +11,7 @@ interface AdminServicesShellProps {
 
 export function AdminServicesShell({ variant, children }: AdminServicesShellProps) {
   const breadcrumbText =
-    variant === 'diagnostic'
-      ? 'Danh mục Dịch vụ Cận lâm sàng (SCR-ADM-DSV-01)'
-      : 'Danh mục Dịch vụ Khám Ngoại trú (SCR-ADM-ESV-01)';
+    variant === 'diagnostic' ? 'Danh mục Dịch vụ Cận lâm sàng' : 'Danh mục Dịch vụ Khám Ngoại trú';
   const breadcrumbLink =
     variant === 'diagnostic' ? '/admin/diagnostic-services' : '/admin/services';
 

@@ -73,7 +73,7 @@ describe('ServicePriceUpdateModal (UC52 / GH-818 real API)', () => {
     useExaminationServiceStore.setState({ updatePriceService: testService });
     renderComponent();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText('Cập nhật Biểu phí Dịch vụ (UC52)')).toBeInTheDocument();
+    expect(screen.getByText('Cập nhật Biểu phí Dịch vụ')).toBeInTheDocument();
   });
 
   it('validates negative price, applies presets, and submits PUT /admin/examination-services/:id/prices', async () => {

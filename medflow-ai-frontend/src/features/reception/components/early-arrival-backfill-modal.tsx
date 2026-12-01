@@ -159,7 +159,7 @@ export function EarlyArrivalBackfillModal({
               className="flex items-center gap-2 text-lg font-bold text-navy"
             >
               <Sparkles aria-hidden="true" className="h-5 w-5 text-primary" />
-              <span>Xử lý bệnh nhân đến sớm &amp; Safe Backfill (UC28)</span>
+              <span>Xử lý bệnh nhân đến sớm &amp; Safe Backfill</span>
             </h2>
             <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-sub">
               <span className="font-mono font-semibold text-navy">

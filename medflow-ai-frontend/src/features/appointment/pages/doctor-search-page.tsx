@@ -123,7 +123,7 @@ export function DoctorSearchPage() {
             <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             <span className="text-slate-500">Đặt khám</span>
             <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-            <span className="font-semibold text-sky-600">Danh bạ Bác sĩ (SCR-APT-01)</span>
+            <span className="font-semibold text-sky-600">Danh bạ Bác sĩ</span>
           </nav>
 
           {/* Heading Row */}

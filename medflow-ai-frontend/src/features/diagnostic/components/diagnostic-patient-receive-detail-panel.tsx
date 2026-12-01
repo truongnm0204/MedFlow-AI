@@ -45,7 +45,7 @@ const RECEIVE_ELIGIBILITY_CRITERIA: Array<{
 }> = [
   {
     key: 'isOrderConfirmed',
-    label: 'Phiếu chỉ định đã được kiểm tra & xác nhận hợp lệ (CONFIRMED — UC39)',
+    label: 'Phiếu chỉ định đã được kiểm tra & xác nhận hợp lệ (CONFIRMED)',
   },
   {
     key: 'isQueueWaitingForReception',
@@ -206,7 +206,7 @@ function DiagnosticPatientReceiveForm({
       data-testid="receive-patient-form"
     >
       <div className="font-bold text-navy">
-        Xác nhận bệnh nhân đến điểm dịch vụ & Sẵn sàng vào hàng đợi (UC40)
+        Xác nhận bệnh nhân đến điểm dịch vụ & Sẵn sàng vào hàng đợi
       </div>
 
       {validationError && (
@@ -401,7 +401,7 @@ export function DiagnosticPatientReceiveDetailPanel({
           </div>
           <p className="mt-1 text-xs text-sub">
             Hệ thống sẽ hiển thị đầy đủ thông tin hành chính, bối cảnh lâm sàng, checklist 9 tiêu
-            chí tiếp nhận (UC40) và biểu mẫu xác nhận bệnh nhân vào hàng đợi phòng kỹ thuật.
+            chí tiếp nhận và biểu mẫu xác nhận bệnh nhân vào hàng đợi phòng kỹ thuật.
           </p>
         </CardContent>
       </Card>
@@ -620,7 +620,7 @@ export function DiagnosticPatientReceiveDetailPanel({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 font-bold text-navy">
               <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Checklist điều kiện tiếp nhận (UC40)</span>
+              <span>Checklist điều kiện tiếp nhận</span>
             </div>
             <Badge tone={order.eligibility.isEligible ? 'emerald' : 'rose'}>
               {order.eligibility.isEligible ? 'Đạt 9/9 tiêu chí' : 'Có tiêu chí chưa đạt'}

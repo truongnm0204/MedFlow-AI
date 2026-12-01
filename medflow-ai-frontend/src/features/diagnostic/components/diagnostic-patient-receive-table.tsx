@@ -24,7 +24,7 @@ const STATUS_META: Record<
   DiagnosticOrderStatus,
   { label: string; tone: 'amber' | 'sky' | 'emerald' | 'slate' | 'rose' }
 > = {
-  ORDERED: { label: 'Chờ xác nhận (UC39)', tone: 'amber' },
+  ORDERED: { label: 'Chờ xác nhận', tone: 'amber' },
   CONFIRMED: { label: 'Đã xác nhận', tone: 'sky' },
   IN_PROGRESS: { label: 'Đang thực hiện', tone: 'emerald' },
   COMPLETED: { label: 'Đã có KQ', tone: 'slate' },

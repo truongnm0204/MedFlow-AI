@@ -370,7 +370,7 @@ export function PrepareMedicinesPage() {
             <div className="min-w-0">
               <h1 className="flex items-center gap-2 truncate text-sm font-bold text-navy">
                 <PackageCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                <span>Bàn làm việc Soạn thuốc &amp; Kiểm tra Lô hạn dùng (SCR-PHA-02)</span>
+                <span>Bàn làm việc Soạn thuốc &amp; Kiểm tra Lô hạn dùng</span>
               </h1>
               <p className="truncate text-[11px] text-sub">
                 {activeRxCode ? (

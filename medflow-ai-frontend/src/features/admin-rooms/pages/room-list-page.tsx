@@ -143,10 +143,7 @@ export function RoomListPage() {
   return (
     <AdminPortalShell
       activeTab="Buồng khám & Kỹ thuật"
-      breadcrumbs={[
-        { label: 'Cấu hình Cơ sở' },
-        { label: 'Danh mục Buồng khám & Kỹ thuật (SCR-ADM-ROOM-01)' },
-      ]}
+      breadcrumbs={[{ label: 'Cấu hình Cơ sở' }, { label: 'Danh mục Buồng khám & Kỹ thuật' }]}
     >
       <div className="p-6 space-y-6 max-w-[1720px] mx-auto">
         <div>

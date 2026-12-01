@@ -177,7 +177,7 @@ export const PHARMACY_QUICK_ACTIONS_MOCK: PharmacyQuickAction[] = [
   {
     id: 'search-prescription',
     label: 'Tra cứu đơn thuốc',
-    description: 'Quét mã RX, mã lượt khám hoặc tìm theo bệnh nhân (UC44)',
+    description: 'Quét mã RX, mã lượt khám hoặc tìm theo bệnh nhân',
     shortcut: 'F1',
     icon: 'search',
     accent: 'sky',
@@ -185,7 +185,7 @@ export const PHARMACY_QUICK_ACTIONS_MOCK: PharmacyQuickAction[] = [
   {
     id: 'prepare-medicine',
     label: 'Soạn thuốc theo đơn',
-    description: 'Kiểm tra hoạt chất, hàm lượng và đối chiếu liều dùng (UC45)',
+    description: 'Kiểm tra hoạt chất, hàm lượng và đối chiếu liều dùng',
     shortcut: 'F2',
     icon: 'prepare',
     accent: 'amber',
@@ -193,7 +193,7 @@ export const PHARMACY_QUICK_ACTIONS_MOCK: PharmacyQuickAction[] = [
   {
     id: 'select-fefo-batch',
     label: 'Chọn lô thuốc FEFO',
-    description: 'Ưu tiên lô hạn gần, tự động khóa lô hết hạn/blocked (UC45)',
+    description: 'Ưu tiên lô hạn gần, tự động khóa lô hết hạn/blocked',
     shortcut: 'F3',
     icon: 'fefo',
     accent: 'sky',
@@ -201,7 +201,7 @@ export const PHARMACY_QUICK_ACTIONS_MOCK: PharmacyQuickAction[] = [
   {
     id: 'confirm-dispensing',
     label: 'Xác nhận cấp phát',
-    description: 'Bàn giao thuốc cho BN & ghi nhận giao dịch xuất kho (UC46)',
+    description: 'Bàn giao thuốc cho BN & ghi nhận giao dịch xuất kho',
     shortcut: 'F4',
     icon: 'dispense',
     accent: 'emerald',

@@ -43,8 +43,7 @@ export function SlotEditHeader({
             </span>
           </div>
           <p className="mt-0.5 text-[11px] text-sub">
-            Mã màn hình: SCR-ADM-SLT-03 • Quản lý khung giờ tiếp nhận, phòng khám và sức chứa lượt
-            khám.
+            Quản lý khung giờ tiếp nhận, phòng khám và sức chứa lượt khám.
           </p>
         </div>
       </div>

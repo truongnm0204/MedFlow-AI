@@ -55,7 +55,7 @@ export function VisitRoutingPage() {
             <div className="text-sm font-bold text-navy">
               Điều phối ca khám &amp; Phân bổ bác sĩ
             </div>
-            <div className="text-[11px] text-sub">Receptionist Workbench • SCR-VIS-01</div>
+            <div className="text-[11px] text-sub">Receptionist Workbench</div>
           </div>
         </header>
 

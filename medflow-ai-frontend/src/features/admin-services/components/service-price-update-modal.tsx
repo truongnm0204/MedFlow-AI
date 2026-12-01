@@ -179,7 +179,7 @@ export function ServicePriceUpdateModal() {
                 <span className="text-xs font-semibold text-sub">{service.category}</span>
               </div>
               <h2 id="price-update-modal-title" className="text-base font-bold text-ink">
-                Cập nhật Biểu phí Dịch vụ (UC52)
+                Cập nhật Biểu phí Dịch vụ
               </h2>
             </div>
           </div>
@@ -427,8 +427,8 @@ export function ServicePriceUpdateModal() {
           <div className="flex items-start gap-2.5 rounded-lg border border-sky-200 bg-sky-50/70 p-3 text-[11px] text-sky-900 leading-relaxed">
             <AlertCircle className="h-4 w-4 shrink-0 text-primary mt-0.5" aria-hidden="true" />
             <div>
-              <strong>Quy tắc lưu vết UC52:</strong> Bản ghi giá cũ đang mở sẽ được đóng hiệu lực tự
-              động và ghi nhận nhật ký kiểm toán hệ thống (<code>SERVICE_PRICE_UPDATED</code>).
+              <strong>Quy tắc lưu vết:</strong> Bản ghi giá cũ đang mở sẽ được đóng hiệu lực tự động
+              và ghi nhận nhật ký kiểm toán hệ thống (<code>SERVICE_PRICE_UPDATED</code>).
             </div>
           </div>
         </form>

@@ -95,7 +95,7 @@ export function DepartmentDeactivateModal({
             <h2 id="deactivate-department-title" className="text-xl font-bold text-ink">
               Ngừng hoạt động khoa phòng?
             </h2>
-            <p className="text-xs text-sub">SCR-ADM-DEP-03 · Kiểm tra điều kiện vô hiệu hóa</p>
+            <p className="text-xs text-sub">Kiểm tra điều kiện vô hiệu hóa</p>
           </div>
         </div>
 

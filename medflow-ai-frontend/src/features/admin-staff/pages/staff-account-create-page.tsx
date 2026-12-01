@@ -98,7 +98,7 @@ export function StaffAccountCreatePage() {
     <AdminPortalShell
       showTabs={false}
       activeTab="Bác sĩ & Nhân sự Y tế"
-      breadcrumbText="Tài khoản nhân sự (SCR-ADM-STAFF-01)"
+      breadcrumbText="Tài khoản nhân sự"
       breadcrumbLink={LIST_PATH}
     >
       <form noValidate onSubmit={handleSubmit(onSubmit)} className="flex min-h-full flex-col">

@@ -86,7 +86,7 @@ describe('ExaminationServiceCatalogPage (SCR-APT-03)', () => {
     renderExaminationServiceCatalogPage();
 
     expect(screen.getByText('Danh mục Dịch vụ')).toBeInTheDocument();
-    expect(screen.getByText('Danh mục Dịch vụ Khám (SCR-APT-03)')).toBeInTheDocument();
+    expect(screen.getByText('Danh mục Dịch vụ Khám')).toBeInTheDocument();
 
     // Verify initial services appear
     expect(await screen.findByText('Khám Chuyên khoa Tiêu Hóa')).toBeInTheDocument();

@@ -33,8 +33,7 @@ export function DoctorEditHeader({
             </span>
           </div>
           <p className="mt-0.5 text-[11px] text-sub">
-            Mã màn hình: SCR-ADM-DOC-03 • Quản lý thông tin học vị, phân công chuyên khoa và buồng
-            khám tiếp nhận.
+            Quản lý thông tin học vị, phân công chuyên khoa và buồng khám tiếp nhận.
           </p>
         </div>
       </div>

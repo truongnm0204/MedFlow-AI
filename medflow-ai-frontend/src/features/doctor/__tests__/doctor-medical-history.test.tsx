@@ -347,7 +347,7 @@ describe('DoctorMedicalHistoryPage (UC32)', () => {
     });
 
     expect(
-      await screen.findByRole('heading', { name: 'Lịch sử khám bệnh lâm sàng (UC32)' }),
+      await screen.findByRole('heading', { name: 'Lịch sử khám bệnh lâm sàng' }),
     ).toBeInTheDocument();
   });
 });

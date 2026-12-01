@@ -392,9 +392,7 @@ export function ConsultationCompleteVisitPanel({
         <div className="flex items-center gap-2">
           <FileCheck2 className="h-4 w-4 text-primary" aria-hidden="true" />
           <div>
-            <h3 className="text-sm font-bold text-navy">
-              Hoàn tất lượt khám & Khóa hồ sơ bệnh án (UC38)
-            </h3>
+            <h3 className="text-sm font-bold text-navy">Hoàn tất lượt khám & Khóa hồ sơ bệnh án</h3>
             <p className="text-[11px] text-sub">
               Kiểm tra điều kiện hoàn tất, ghi nhận dặn dò xuất viện / hẹn tái khám và khóa bệnh án
               (FINALIZED)
@@ -430,7 +428,7 @@ export function ConsultationCompleteVisitPanel({
               }}
             >
               <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{isFormOpen ? 'Thu gọn biểu mẫu UC38' : 'Hoàn tất lượt khám (UC38)'}</span>
+              <span>{isFormOpen ? 'Thu gọn biểu mẫu' : 'Hoàn tất lượt khám'}</span>
             </Button>
           ) : (
             <Badge tone="slate">
@@ -660,7 +658,7 @@ export function ConsultationCompleteVisitPanel({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border pb-3">
               <div>
                 <h4 className="text-xs font-bold text-navy">
-                  Xác nhận kết luận lâm sàng & Hướng dẫn xuất viện (UC38)
+                  Xác nhận kết luận lâm sàng & Hướng dẫn xuất viện
                 </h4>
                 <p className="text-[11px] text-sub">
                   Sau khi xác nhận hoàn tất, hồ sơ bệnh án chuyển sang{' '}
@@ -870,7 +868,7 @@ export function ConsultationCompleteVisitPanel({
                     disabled={isSubmitting}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Xác nhận hoàn tất & Khóa bệnh án (UC38)</span>
+                    <span>Xác nhận hoàn tất & Khóa bệnh án</span>
                   </Button>
                 </div>
               </div>

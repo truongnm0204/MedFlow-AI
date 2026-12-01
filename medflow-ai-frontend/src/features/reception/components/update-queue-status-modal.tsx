@@ -284,7 +284,7 @@ export function UpdateQueueStatusModal({
               className="flex items-center gap-2 text-lg font-bold text-navy"
             >
               <ListChecks aria-hidden="true" className="h-5 w-5 text-primary" />
-              <span>Cập nhật trạng thái hàng đợi khám (UC28)</span>
+              <span>Cập nhật trạng thái hàng đợi khám</span>
             </h2>
             <p className="mt-0.5 text-xs text-sub">
               Chuyển trạng thái lượt xếp hàng theo quy tắc máy trạng thái, đồng bộ trạng thái lượt

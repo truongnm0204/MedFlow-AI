@@ -229,7 +229,7 @@ export function AppointmentListPage() {
               <span>Trang chủ</span>
             </Link>
             <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-            <span className="font-semibold text-ink">Lịch hẹn của tôi (SCR-APT-08)</span>
+            <span className="font-semibold text-ink">Lịch hẹn của tôi</span>
           </nav>
 
           {/* Page Heading & Primary CTA (Figma 17:676) */}

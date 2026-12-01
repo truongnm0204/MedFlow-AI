@@ -160,7 +160,9 @@ describe('RoomListPage (SCR-ADM-ROOM-01 real API)', () => {
     renderRoomPage();
 
     expect(await screen.findByText('RM-101')).toBeInTheDocument();
-    expect(screen.getByText('Danh mục Buồng khám & Kỹ thuật')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Danh mục Buồng khám & Kỹ thuật' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('5 Phòng')).toBeInTheDocument();
     expect(screen.getByText('3 Phòng')).toBeInTheDocument();
     expect(screen.getByText('02 Phòng')).toBeInTheDocument();

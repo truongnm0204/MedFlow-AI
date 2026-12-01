@@ -110,7 +110,7 @@ function RoomEditForm({ room }: { room: RoomRecord }) {
       showTabs={false}
       breadcrumbs={[
         { label: 'Cấu hình Cơ sở' },
-        { label: 'Danh mục Buồng khám (SCR-ADM-ROOM-01)', href: '/admin/rooms' },
+        { label: 'Danh mục Buồng khám', href: '/admin/rooms' },
         { label: 'Cấu hình buồng khám' },
       ]}
     >
@@ -120,7 +120,7 @@ function RoomEditForm({ room }: { room: RoomRecord }) {
             to="/admin/rooms"
             className="rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-sub hover:text-primary"
           >
-            ← Danh mục Buồng khám (SCR-ADM-ROOM-01)
+            ← Danh mục Buồng khám
           </Link>
           <h1 className="mt-4 text-2xl font-bold text-navy">Cấu hình {values.name || room.name}</h1>
           <p className="mt-1 text-sm text-sub">
@@ -358,7 +358,7 @@ export function RoomEditPage() {
             {isError && error instanceof Error ? error.message : 'Không tìm thấy buồng khám'}
           </p>
           <Link to="/admin/rooms" className="text-sm text-primary">
-            ← Danh mục Buồng khám (SCR-ADM-ROOM-01)
+            ← Danh mục Buồng khám
           </Link>
         </main>
       </AdminPortalShell>

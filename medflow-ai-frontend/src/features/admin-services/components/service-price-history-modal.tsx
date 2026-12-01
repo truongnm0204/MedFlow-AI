@@ -42,7 +42,7 @@ export function ServicePriceHistoryModal() {
               {service.code}
             </span>
             <h2 id="price-modal-title" className="text-sm font-bold text-ink mt-1">
-              Lịch Sử Biểu Phí & Quy Tắc Cơ Sở UC52
+              Lịch Sử Biểu Phí & Quy Tắc Cơ Sở
             </h2>
           </div>
           <button
@@ -124,11 +124,11 @@ export function ServicePriceHistoryModal() {
           <div className="rounded-lg border border-sky-100 bg-sky-50/60 p-3 text-[11px] text-sky-900 flex gap-2.5 items-start">
             <AlertCircle className="h-4 w-4 shrink-0 text-primary mt-0.5" aria-hidden="true" />
             <div>
-              <p className="font-bold">Quy tắc liên kết UC52 (Quản lý Biểu phí Cơ sở):</p>
+              <p className="font-bold">Quy tắc liên kết Bảng giá cơ sở:</p>
               <p className="mt-0.5 text-sky-800 leading-relaxed">
                 Biểu phí dịch vụ khám ngoại trú được quản trị và kiểm soát tập trung theo quy trình
-                UC52. Mọi đề xuất thay đổi giá sẽ được chuyển sang phân hệ Biểu phí để Hội đồng thẩm
-                định phê duyệt.
+                Bảng giá cơ sở. Mọi đề xuất thay đổi giá sẽ được chuyển sang phân hệ Biểu phí để Hội
+                đồng thẩm định phê duyệt.
               </p>
             </div>
           </div>

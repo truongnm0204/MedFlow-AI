@@ -401,7 +401,6 @@ export function DiagnosticQueueManagePage() {
                 <h1 className="truncate text-sm font-bold text-navy">
                   Quản lý & Điều phối Hàng đợi Cận lâm sàng
                 </h1>
-                <Badge tone="sky">UC41</Badge>
               </div>
               <div className="truncate text-[11px] text-sub">
                 {facilityName} • {departmentName} • {shiftLabel}

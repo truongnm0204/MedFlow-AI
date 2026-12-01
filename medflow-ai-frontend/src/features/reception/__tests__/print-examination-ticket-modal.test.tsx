@@ -113,7 +113,7 @@ describe('PrintExaminationTicketModal & ReceptionDashboardPage (UC29)', () => {
     fireEvent.click(printRowBtn);
 
     expect(
-      await screen.findByRole('heading', { name: /In phiếu khám bệnh ngoại trú \(UC29\)/i }),
+      await screen.findByRole('heading', { name: /In phiếu khám bệnh ngoại trú/i }),
     ).toBeInTheDocument();
 
     await waitFor(() => {

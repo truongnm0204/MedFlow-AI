@@ -246,14 +246,14 @@ export function DiagnosticDashboardPage() {
                     onClick={() => navigate('/diagnostic/orders')}
                     className="w-full rounded-xl border border-primary bg-primary px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-dark"
                   >
-                    Mở bàn xác nhận chỉ định (UC39)
+                    Mở bàn xác nhận chỉ định
                   </button>
                   <button
                     type="button"
                     onClick={() => navigate('/diagnostic/queue')}
                     className="w-full rounded-xl border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
                   >
-                    Mở bảng điều phối hàng đợi CLS (UC41)
+                    Mở bảng điều phối hàng đợi CLS
                   </button>
                   <button
                     type="button"

@@ -365,7 +365,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     const unconfirmedRow = screen.getByTestId('receive-order-row-DIA-202610-0047');
     fireEvent.click(unconfirmedRow);
     expect(await screen.findByTestId('order-receive-disabled-reason')).toHaveTextContent(
-      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định (UC39) trước khi tiếp nhận bệnh nhân.",
+      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.",
     );
 
     // Staff lacking QUEUE_MANAGE permission

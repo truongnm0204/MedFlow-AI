@@ -35,7 +35,7 @@ export function QueuePolicySidebar({ values, lastUpdatedAt, isDirty }: QueuePoli
           <div>
             <h2 className="text-sm font-bold text-ink">Tóm tắt quy tắc đang cấu hình</h2>
             <p className="mt-1 text-[11px] text-sub">
-              Diễn giải trực tiếp các tham số hiệu lực cho luồng điều phối hàng đợi khám (UC55).
+              Diễn giải trực tiếp các tham số hiệu lực cho luồng điều phối hàng đợi khám.
             </p>
           </div>
           <Badge tone={isDirty ? 'amber' : 'emerald'}>

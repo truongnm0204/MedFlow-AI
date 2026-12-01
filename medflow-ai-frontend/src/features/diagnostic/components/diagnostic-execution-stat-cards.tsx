@@ -36,7 +36,7 @@ export function DiagnosticExecutionStatCards({ summary }: DiagnosticExecutionSta
       id: 'completed',
       label: 'Đã hoàn tất',
       value: summary.completedCount,
-      hint: 'kỹ thuật xong, chờ nhập kết quả (UC43)',
+      hint: 'kỹ thuật xong, chờ nhập kết quả',
       tone: 'border-slate-200 bg-slate-50/80 text-slate-800',
       icon: CheckCircle2,
     },

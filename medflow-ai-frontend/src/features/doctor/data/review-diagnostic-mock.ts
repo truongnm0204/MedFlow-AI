@@ -11,7 +11,7 @@ export const REVIEW_DIAGNOSTIC_STEPS = [
   'Tiếp nhận & Sinh hiệu',
   'Khám lâm sàng',
   'Chỉ định CLS',
-  'Kết quả CLS trả về (SCR-DIA-02)',
+  'Kết quả CLS trả về',
   'Chẩn đoán & Kết luận',
 ] as const;
 

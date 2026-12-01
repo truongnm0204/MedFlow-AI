@@ -24,7 +24,7 @@ const STATUS_OPTIONS: { value: DepartmentStatus; label: string }[] = [
 ];
 
 const BREADCRUMBS = [
-  { label: 'Danh mục Khoa phòng (SCR-ADM-DEP-01)', href: LIST_PATH },
+  { label: 'Danh mục Khoa phòng', href: LIST_PATH },
   { label: 'Chỉnh sửa khoa phòng' },
 ];
 

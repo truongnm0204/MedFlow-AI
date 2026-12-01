@@ -50,7 +50,7 @@ export function DispensingResultPage() {
             <div className="min-w-0">
               <h1 className="flex items-center gap-2 truncate text-sm font-bold text-navy">
                 <PackageCheck className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                <span>Kết quả Bàn giao Thuốc &amp; Biên nhận Cấp phát (SCR-PHA-04)</span>
+                <span>Kết quả Bàn giao Thuốc &amp; Biên nhận Cấp phát</span>
               </h1>
               <p className="truncate text-[11px] text-sub">
                 {detail ? (

@@ -376,7 +376,7 @@ export function DispenseConfirmPage() {
               <div className="flex items-center gap-2">
                 <h1 className="flex items-center gap-1.5 truncate text-sm font-bold text-navy">
                   <PackageCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                  <span>SCR-PHA-03: Xác nhận Bàn giao Thuốc &amp; Biên nhận Cấp phát</span>
+                  <span>Xác nhận Bàn giao Thuốc &amp; Biên nhận Cấp phát</span>
                 </h1>
                 {ctx && (
                   <Badge tone={isDispensed ? 'emerald' : 'sky'}>

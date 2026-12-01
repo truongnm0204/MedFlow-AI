@@ -241,9 +241,7 @@ describe('DoctorAssignedQueuePage', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('location-probe')).toHaveTextContent('/doctor/assigned-queue');
-      expect(
-        screen.getByRole('heading', { name: 'Hàng đợi được phân công (UC30)' }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Hàng đợi được phân công' })).toBeInTheDocument();
     });
   });
 

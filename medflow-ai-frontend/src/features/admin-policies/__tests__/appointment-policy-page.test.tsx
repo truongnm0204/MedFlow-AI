@@ -101,7 +101,7 @@ describe('AppointmentPolicyPage (SCR-ADM-POL-01)', () => {
     expect(
       await screen.findByRole('heading', { name: /Cấu hình Chính sách Đặt lịch Khám/i }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Chính sách đặt lịch khám (SCR-ADM-POL-01)')).toBeInTheDocument();
+    expect(screen.getByText('Chính sách đặt lịch khám')).toBeInTheDocument();
     expect(await screen.findByText('Giới hạn đặt lịch trực tuyến')).toBeInTheDocument();
     expect(screen.getByText('Quy tắc đổi lịch & hủy lịch hẹn')).toBeInTheDocument();
     expect(screen.getByText('Kiểm soát vắng mặt & khóa đặt lịch')).toBeInTheDocument();

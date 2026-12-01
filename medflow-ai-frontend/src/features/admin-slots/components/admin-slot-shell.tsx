@@ -11,7 +11,7 @@ export function AdminSlotShell({ children }: AdminSlotShellProps) {
     <AdminPortalShell
       showTabs={true}
       activeTab="Quản lý Slot khám"
-      breadcrumbText="Quản lý khung giờ khám (SCR-ADM-SLT-01)"
+      breadcrumbText="Quản lý khung giờ khám"
       breadcrumbLink="/admin/slots"
     >
       {children}

@@ -203,7 +203,7 @@ export function DoctorCreatePage() {
               to="/admin/doctors"
               className="rounded border border-border bg-white px-3 py-2 text-sub hover:text-primary"
             >
-              ← Quay lại Danh mục Bác sĩ (SCR-ADM-DOC-01)
+              ← Quay lại Danh mục Bác sĩ
             </Link>
             <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 font-semibold text-primary">
               ● Tạo mới (Draft Mode)

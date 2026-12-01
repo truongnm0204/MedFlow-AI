@@ -186,9 +186,7 @@ describe('TransferVisitRoomModal & visit-room-transfer API', () => {
   it('hien thi thong tin benh nhan va khoa chon phong hien tai / bao tri / khac khoa', async () => {
     setup();
 
-    expect(
-      screen.getByText('Chuyển bệnh nhân sang phòng khám tương thích (UC27)'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Chuyển bệnh nhân sang phòng khám tương thích')).toBeInTheDocument();
     expect(screen.getByText('Trần Thị Bích')).toBeInTheDocument();
 
     const currentRoomBtn = (await screen.findByText('Khám Tiêu hóa 101')).closest('button');

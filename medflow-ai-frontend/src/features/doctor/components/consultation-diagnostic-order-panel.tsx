@@ -345,9 +345,7 @@ export function ConsultationDiagnosticOrderPanel({
         <div className="flex items-center gap-2">
           <FlaskConical className="h-4 w-4 text-primary" aria-hidden="true" />
           <div>
-            <h4 className="text-xs font-bold text-navy">
-              Danh sách Phiếu chỉ định Cận lâm sàng (UC34)
-            </h4>
+            <h4 className="text-xs font-bold text-navy">Danh sách Phiếu chỉ định Cận lâm sàng</h4>
             <p className="text-[11px] text-sub">
               Chỉ định xét nghiệm, chẩn đoán hình ảnh, thăm dò chức năng và cấp số hàng đợi CLS tự
               động
@@ -387,10 +385,10 @@ export function ConsultationDiagnosticOrderPanel({
               <ClipboardPlus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
                 {isFormOpen
-                  ? 'Đóng biểu mẫu UC34'
+                  ? 'Đóng biểu mẫu'
                   : hasExistingOrders
-                    ? 'Chỉ định bổ sung cận lâm sàng (UC34)'
-                    : 'Chỉ định cận lâm sàng (UC34)'}
+                    ? 'Chỉ định bổ sung cận lâm sàng'
+                    : 'Chỉ định cận lâm sàng'}
               </span>
             </Button>
           ) : (
@@ -787,8 +785,8 @@ export function ConsultationDiagnosticOrderPanel({
             <div>
               <h5 className="text-xs font-bold text-navy">
                 {hasExistingOrders
-                  ? 'Tạo phiếu chỉ định Cận lâm sàng bổ sung (UC34)'
-                  : 'Tạo phiếu chỉ định Cận lâm sàng mới (UC34)'}
+                  ? 'Tạo phiếu chỉ định Cận lâm sàng bổ sung'
+                  : 'Tạo phiếu chỉ định Cận lâm sàng mới'}
               </h5>
               <p className="text-[11px] text-sub">
                 {hasExistingOrders
@@ -1147,7 +1145,7 @@ export function ConsultationDiagnosticOrderPanel({
                   </div>
                   <div className="text-[11px] text-sub">
                     Tạm đóng lượt khám hiện tại để bệnh nhân đi thực hiện cận lâm sàng trước khi
-                    quay lại phòng khám (UC28).
+                    quay lại phòng khám.
                   </div>
                 </div>
               </label>
@@ -1180,9 +1178,7 @@ export function ConsultationDiagnosticOrderPanel({
             >
               <ClipboardPlus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
-                {hasExistingOrders
-                  ? 'Tạo phiếu chỉ định bổ sung CLS (UC34)'
-                  : 'Tạo phiếu chỉ định CLS (UC34)'}
+                {hasExistingOrders ? 'Tạo phiếu chỉ định bổ sung CLS' : 'Tạo phiếu chỉ định CLS'}
               </span>
             </Button>
           </div>

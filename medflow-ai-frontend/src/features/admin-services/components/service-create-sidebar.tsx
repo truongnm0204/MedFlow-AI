@@ -21,11 +21,11 @@ export function ServiceCreateSidebar() {
         <div>
           <h2 className="text-sm font-bold text-ink">Giá dịch vụ theo cơ sở</h2>
           <p className="mt-1 text-[11px] text-slate-500">
-            Giá được quản lý tập trung tại UC52; màn này chỉ tham chiếu trạng thái.
+            Giá được quản lý tập trung tại Bảng giá cơ sở; màn này chỉ tham chiếu trạng thái.
           </p>
           <div className="mt-2.5">
             <span className="inline-block rounded bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-              Chỉ xem - UC52
+              Chỉ xem
             </span>
           </div>
         </div>
@@ -34,9 +34,9 @@ export function ServiceCreateSidebar() {
           <h3 className="text-xs font-semibold text-ink">Giá hiện hành</h3>
 
           <div className="rounded-lg border border-slate-200 bg-white p-3.5 shadow-xs">
-            <div className="font-bold text-xs text-ink">Quản lý tại UC52</div>
+            <div className="font-bold text-xs text-ink">Quản lý tại Bảng giá cơ sở</div>
             <div className="mt-1 text-[11px] text-slate-500 leading-relaxed">
-              Chỉ xem tại đây. Thêm hoặc cập nhật đơn giá trong Bảng giá theo cơ sở (UC52).
+              Chỉ xem tại đây. Thêm hoặc cập nhật đơn giá trong Bảng giá theo cơ sở.
             </div>
           </div>
 
@@ -49,11 +49,11 @@ export function ServiceCreateSidebar() {
               </li>
               <li className="flex items-center gap-1.5">
                 <span className="h-1 w-1 rounded-full bg-slate-400" />
-                <span>Ngày hiệu lực · tra cứu trong UC52</span>
+                <span>Ngày hiệu lực · tra cứu trong Bảng giá cơ sở</span>
               </li>
               <li className="flex items-center gap-1.5">
                 <span className="h-1 w-1 rounded-full bg-slate-400" />
-                <span>Mức giá · xem trong UC52</span>
+                <span>Mức giá · xem trong Bảng giá cơ sở</span>
               </li>
             </ul>
           </div>
@@ -70,7 +70,7 @@ export function ServiceCreateSidebar() {
           </Button>
 
           <p className="text-[10px] text-slate-400 text-center">
-            Mức giá tra cứu theo cơ sở và ngày hiệu lực trong UC52.
+            Mức giá tra cứu theo cơ sở và ngày hiệu lực trong Bảng giá cơ sở.
           </p>
         </div>
       </section>
@@ -84,7 +84,7 @@ export function ServiceCreateSidebar() {
           </p>
           <div className="mt-2.5">
             <span className="inline-block rounded bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
-              Quản lý riêng - UC54
+              Quản lý riêng
             </span>
           </div>
         </div>

@@ -96,7 +96,7 @@ describe('UpdateQueueStatusModal & queue-status.api (UC28 - Issue #90)', () => {
     vi.spyOn(apiClient, 'get').mockRejectedValueOnce(new Error('offline'));
     renderModal();
 
-    expect(screen.getByText('Cập nhật trạng thái hàng đợi khám (UC28)')).toBeInTheDocument();
+    expect(screen.getByText('Cập nhật trạng thái hàng đợi khám')).toBeInTheDocument();
     expect(screen.getByText('A013')).toBeInTheDocument();
     expect(screen.getByText('Trần Thị Bích')).toBeInTheDocument();
     expect(screen.getByText(/PAT-00189 • VIS-2026-1002/)).toBeInTheDocument();

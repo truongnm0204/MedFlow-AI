@@ -6,7 +6,6 @@ import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
-import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
@@ -271,7 +270,6 @@ export function DiagnosticOrderReviewPage() {
               <h1 className="text-sm font-bold text-navy">
                 Kiểm tra & Xác nhận chỉ định cận lâm sàng
               </h1>
-              <Badge tone="sky">UC39</Badge>
             </div>
             <div className="text-[11px] text-sub">
               {facilityName} • {departmentName}

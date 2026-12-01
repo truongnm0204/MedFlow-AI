@@ -356,8 +356,8 @@ export function DiagnosticOrderReviewDetailPanel({
             Chọn một phiếu chỉ định cận lâm sàng ở bảng bên trái
           </div>
           <p className="mt-1 text-xs text-sub">
-            Hệ thống sẽ hiển thị đầy đủ thông tin lâm sàng, kiểm tra điều kiện hợp lệ (UC39) và biểu
-            mẫu xác nhận tiếp nhận vào hàng đợi.
+            Hệ thống sẽ hiển thị đầy đủ thông tin lâm sàng, kiểm tra điều kiện hợp lệ và biểu mẫu
+            xác nhận tiếp nhận vào hàng đợi.
           </p>
         </CardContent>
       </Card>
@@ -618,7 +618,7 @@ export function DiagnosticOrderReviewDetailPanel({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5 font-bold text-navy">
               <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Checklist điều kiện hợp lệ (UC39)</span>
+              <span>Checklist điều kiện hợp lệ</span>
             </div>
             <Badge tone={order.eligibility.isEligible ? 'emerald' : 'rose'}>
               {order.eligibility.isEligible ? 'Đạt 8/8 tiêu chí' : 'Có tiêu chí chưa đạt'}

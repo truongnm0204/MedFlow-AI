@@ -201,7 +201,7 @@ export function DoctorCreatePrescriptionPage({
       const savedSummary = saved.clinicalContext.prescriptionSummary;
       setNotice({
         tone: 'success',
-        message: `Đã lưu đơn nháp ${savedSummary.latestPrescriptionCode ?? ''} (${savedSummary.itemCount} khoản thuốc). Đơn được phát hành khi hoàn tất lượt khám (UC38).`,
+        message: `Đã lưu đơn nháp ${savedSummary.latestPrescriptionCode ?? ''} (${savedSummary.itemCount} khoản thuốc). Đơn được phát hành khi hoàn tất lượt khám.`,
       });
     } catch (err) {
       setPendingOwnSync(false);
@@ -238,7 +238,7 @@ export function DoctorCreatePrescriptionPage({
             <div className="min-w-0">
               <h1 className="flex items-center gap-2 truncate text-sm font-bold text-navy">
                 <Pill className="h-4 w-4 text-primary" aria-hidden="true" />
-                <span>Kê đơn thuốc ngoại trú (SCR-RX-01)</span>
+                <span>Kê đơn thuốc ngoại trú</span>
               </h1>
               <p className="truncate text-[11px] text-sub">
                 {data ? (
@@ -255,7 +255,7 @@ export function DoctorCreatePrescriptionPage({
                     Lượt khám <span className="font-mono font-bold">{visitIdOrCode}</span>
                   </>
                 ) : (
-                  'Mở từ bàn khám lâm sàng (UC37)'
+                  'Mở từ bàn khám lâm sàng'
                 )}
               </p>
             </div>
@@ -278,8 +278,8 @@ export function DoctorCreatePrescriptionPage({
               </CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-xs text-sub">
-                  Mở đơn thuốc từ bàn khám lâm sàng bằng thao tác &quot;Kê đơn thuốc ngoại trú&quot;
-                  (UC37).
+                  Mở đơn thuốc từ bàn khám lâm sàng bằng thao tác &quot;Kê đơn thuốc ngoại
+                  trú&quot;.
                 </p>
                 <Button
                   type="button"

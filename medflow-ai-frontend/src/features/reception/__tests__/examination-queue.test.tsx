@@ -154,7 +154,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
 
   it('renders KPI stat cards, service point groups, current serving tickets, and 1-based serving order', async () => {
     renderQueuePage();
-    expect(screen.getByText('Hàng đợi khám theo phòng & điểm dịch vụ (UC28)')).toBeInTheDocument();
+    expect(screen.getByText('Hàng đợi khám theo phòng & điểm dịch vụ')).toBeInTheDocument();
 
     // KPI stat cards (wait for async query resolution)
     await waitFor(() => {
@@ -416,7 +416,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
       }),
     );
 
-    expect(screen.getByText('Xử lý bệnh nhân đến sớm & Safe Backfill (UC28)')).toBeInTheDocument();
+    expect(screen.getByText('Xử lý bệnh nhân đến sớm & Safe Backfill')).toBeInTheDocument();
 
     // Select preset reason and submit Safe Backfill
     fireEvent.click(
@@ -459,9 +459,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
     );
 
     const dialog = screen.getByRole('dialog');
-    expect(
-      within(dialog).getByText('Cập nhật trạng thái hàng đợi khám (UC28)'),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText('Cập nhật trạng thái hàng đợi khám')).toBeInTheDocument();
 
     // Only valid next transitions for CALLED: IN_PROGRESS, READY, WAITING, SKIPPED
     const radioGroup = within(dialog).getByRole('radiogroup', {

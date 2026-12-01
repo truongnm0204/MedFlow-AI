@@ -627,7 +627,7 @@ export function ExaminationQueuePage() {
             </button>
             <div>
               <div className="text-sm font-bold text-navy flex items-center gap-2">
-                <span>Hàng đợi khám theo phòng & điểm dịch vụ (UC28)</span>
+                <span>Hàng đợi khám theo phòng & điểm dịch vụ</span>
                 {!canManageQueue && (
                   <Badge tone="amber">
                     <ShieldAlert className="w-3 h-3 mr-1" aria-hidden="true" />
@@ -918,9 +918,7 @@ export function ExaminationQueuePage() {
                     <Card>
                       <CardHeader className="flex items-center gap-2">
                         <ListOrdered className="w-4 h-4 text-primary" aria-hidden="true" />
-                        <div className="text-sm font-bold text-navy">
-                          Quy tắc thứ tự phục vụ (UC28)
-                        </div>
+                        <div className="text-sm font-bold text-navy">Quy tắc thứ tự phục vụ</div>
                       </CardHeader>
                       <CardContent className="space-y-2.5 text-xs text-sub leading-relaxed">
                         <p>

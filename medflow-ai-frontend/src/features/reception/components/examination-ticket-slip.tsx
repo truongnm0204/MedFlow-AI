@@ -88,9 +88,7 @@ export function ExaminationTicketSlip({ ticket }: ExaminationTicketSlipProps) {
         <div className="sm:col-span-2 sm:pl-2">
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-sub">
-                Buồng khám (UC27)
-              </p>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-sub">Buồng khám</p>
               <p className="mt-0.5 text-sm font-bold text-navy">
                 {ticket.roomName}{' '}
                 <span className="font-mono text-xs text-primary">({ticket.roomCode})</span>
@@ -103,7 +101,7 @@ export function ExaminationTicketSlip({ ticket }: ExaminationTicketSlipProps) {
 
             <div>
               <p className="text-[10px] font-bold uppercase tracking-wider text-sub">
-                Bác sĩ phụ trách (UC26)
+                Bác sĩ phụ trách
               </p>
               <p className="mt-0.5 text-sm font-bold text-navy">{ticket.doctorName}</p>
               <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-sub">

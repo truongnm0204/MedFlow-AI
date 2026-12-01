@@ -129,7 +129,7 @@ export function DepartmentListPage() {
   return (
     <AdminPortalShell
       activeTab="Khoa phòng"
-      breadcrumbText="Danh mục Khoa phòng (SCR-ADM-DEP-01)"
+      breadcrumbText="Danh mục Khoa phòng"
       breadcrumbLink="/admin/departments"
     >
       <main className="mx-auto max-w-[1720px] space-y-5 px-6 py-6">
