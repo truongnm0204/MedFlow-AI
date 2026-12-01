@@ -458,7 +458,10 @@ test.describe('DEMO-02 — early arrival → Safe Backfill', () => {
       .locator('[role="dialog"]')
       .filter({ hasText: 'Xử lý bệnh nhân đến sớm & Safe Backfill' });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(/Đang bảo vệ khung giờ hẹn của bệnh nhân đúng giờ/)).toBeVisible();
+    // #926: the modal renders the server holdReason (server-authoritative), not a static string.
+    await expect(
+      dialog.getByText(/đúng lịch đã đến giờ hẹn|khoảng trống an toàn/),
+    ).toBeVisible();
 
     const safeBackfillRadio = dialog.getByRole('radio', {
       name: /Chèn khám sớm an toàn \(Safe Backfill\)/,
