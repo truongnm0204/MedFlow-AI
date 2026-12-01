@@ -137,6 +137,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             Assert.NotNull(dto.ScheduledAt);
             Assert.Matches(@"^\d{2}:\d{2} - \d{2}:\d{2}$", dto.TimeRange);
             Assert.Equal("BOOKED", dto.Status);
+            Assert.False(dto.RescheduleRequired);
 
             // Alias: id số cũng resolve đúng lịch hẹn.
             using var byIdRequest = AuthedGet($"{Route}/{fixture.AppointmentId}");
@@ -154,6 +155,36 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
                 Assert.Equal(5L, a.ActorUserId);
                 Assert.Equal(1L, a.HospitalId);
             });
+        }
+        finally
+        {
+            if (fixture is not null)
+            {
+                await CleanupFixtureAsync(fixture, visitId: null, scanCode: null);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task GetAppointmentDetail_RescheduleRequiredNote_ReturnsRescheduleRequiredFlag()
+    {
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        Fixture? fixture = null;
+        try
+        {
+            fixture = await CreateFixtureAsync(identityVerified: true, rescheduleRequired: true);
+
+            using var request = AuthedGet($"{Route}/{fixture.AppointmentCode}");
+            var response = await Client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var dto = await response.Content.ReadFromJsonAsync<ReceptionAppointmentDetailDto>();
+            Assert.NotNull(dto);
+            Assert.True(dto.RescheduleRequired);
         }
         finally
         {
@@ -349,7 +380,8 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
     private async Task<Fixture> CreateFixtureAsync(
         bool identityVerified = true,
         bool otherHospital = false,
-        bool forCheckIn = false)
+        bool forCheckIn = false,
+        bool rescheduleRequired = false)
     {
         var nowLocal = AppointmentBookingRules.GetVietnamNow(TimeProvider.System);
         var today = DateOnly.FromDateTime(nowLocal);
@@ -433,6 +465,9 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             Status = "BOOKED",
             BookedByUserId = 5,
             BookedAt = nowLocal.AddDays(-1),
+            ReceptionNote = rescheduleRequired
+                ? "[RESCHEDULE_REQUIRED] Khung giờ đã đóng — cần liên hệ bệnh nhân dời lịch."
+                : null,
         };
         db.Appointments.Add(appointment);
         await db.SaveChangesAsync();

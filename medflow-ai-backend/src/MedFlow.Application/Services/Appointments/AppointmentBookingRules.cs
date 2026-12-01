@@ -20,6 +20,11 @@ public static class AppointmentBookingRules
     public const string OnlineChannel = "ONLINE";
     public const string NoShowStatus = "NO_SHOW";
 
+    public const string RescheduleRequiredMarker = "[RESCHEDULE_REQUIRED]";
+
+    public const string AppointmentRequiresRescheduleMessage =
+        "[APPOINTMENT_REQUIRES_RESCHEDULE] Lịch hẹn cần được dời sang ca khác trước khi tiếp nhận.";
+
     public const string BookingActiveAppointmentExistsMessage =
         "Bệnh nhân đã có lịch khám đang hoạt động trong ngày này. Vui lòng hoàn thành hoặc hủy lịch khám hiện tại trước khi đặt lịch mới.";
 
@@ -54,6 +59,14 @@ public static class AppointmentBookingRules
 
     public static bool IsCompletedVisitStatus(string? visitStatus)
         => NormalizeStatusKey(visitStatus) == CompletedStatus;
+
+    /// <summary>
+    /// Ca đã đóng với phương án RESCHEDULE_REQUIRED được đánh dấu bằng marker trong ReceptionNote.
+    /// Chỉ marker mới chặn check-in: KEEP_EXISTING cũng để slot CLOSED nhưng vẫn cho tiếp nhận như cũ.
+    /// </summary>
+    public static bool RequiresReschedule(string? receptionNote)
+        => !string.IsNullOrWhiteSpace(receptionNote)
+           && receptionNote.Contains(RescheduleRequiredMarker, StringComparison.OrdinalIgnoreCase);
     public sealed record OwnedPatients(Patient Self, IReadOnlyList<PatientFamilyLink> FamilyLinks);
 
     public static DateTime GetVietnamNow(TimeProvider timeProvider)

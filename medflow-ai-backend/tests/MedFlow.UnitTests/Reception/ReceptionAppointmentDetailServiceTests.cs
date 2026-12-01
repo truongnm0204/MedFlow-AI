@@ -341,6 +341,21 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAppointmentDetail_RescheduleRequiredFlag_ReflectsReceptionNoteMarker()
+    {
+        var appointment = await _db.Appointments.SingleAsync(a => a.Id == 500);
+        appointment.ReceptionNote =
+            "[reschedule_required] Khung giờ SLT-001 đã đóng — cần liên hệ bệnh nhân dời lịch.";
+        await _db.SaveChangesAsync();
+
+        var flagged = await _service.GetAppointmentDetailAsync(5, "500");
+        Assert.True(flagged.RescheduleRequired);
+
+        var unflagged = await _service.GetAppointmentDetailAsync(5, "502");
+        Assert.False(unflagged.RescheduleRequired);
+    }
+
+    [Fact]
     public async Task GetAppointmentDetail_ByNumericId_ResolvesSameAppointment()
     {
         var result = await _service.GetAppointmentDetailAsync(5, "500");

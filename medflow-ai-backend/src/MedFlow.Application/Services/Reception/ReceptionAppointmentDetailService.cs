@@ -147,7 +147,8 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
             RoomName: roomName,
             ScheduledAt: slot?.StartsAt,
             TimeRange: VisitTicketService.FormatScheduledTimeRange(slot) ?? string.Empty,
-            Status: normalizedStatus);
+            Status: normalizedStatus,
+            RescheduleRequired: AppointmentBookingRules.RequiresReschedule(appointment.ReceptionNote));
 
         _db.AuditLogs.Add(new AuditLog
         {

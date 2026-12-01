@@ -199,6 +199,13 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             throw new ForbiddenException("Bạn không có quyền thực hiện check-in cho lịch hẹn thuộc cơ sở y tế khác.");
         }
 
+        // Ca đã đóng với phương án RESCHEDULE_REQUIRED được đánh dấu marker trong ReceptionNote.
+        // Không chặn theo slot.Status: KEEP_EXISTING cũng để slot CLOSED nhưng vẫn cho check-in như cũ.
+        if (AppointmentBookingRules.RequiresReschedule(appointment.ReceptionNote))
+        {
+            throw new ConflictException(AppointmentBookingRules.AppointmentRequiresRescheduleMessage);
+        }
+
         var effectiveHospitalId = appointmentHospitalId
             ?? actor.ActorHospitalId
             ?? throw new ValidationException("Không xác định được cơ sở y tế của lịch hẹn khám.");
@@ -371,6 +378,11 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             .AsNoTracking()
             .FirstOrDefaultAsync(a => a.Id == appointment.Id, ct)
             ?? throw new NotFoundException("Appointment", trimmedIdentifier);
+
+        if (AppointmentBookingRules.RequiresReschedule(latestAppt.ReceptionNote))
+        {
+            throw new ConflictException(AppointmentBookingRules.AppointmentRequiresRescheduleMessage);
+        }
 
         appointment.Status = latestAppt.Status;
         var lockedApptStatus = AppointmentBookingRules.NormalizeStatusKey(latestAppt.Status);
