@@ -143,8 +143,8 @@ pwsh e2e/run-all.ps1          # or: .\run-all.ps1 from e2e/
 pwsh e2e/run-all.ps1 -Scenarios DEMO-08,DEMO-10
 ```
 
-`-Scenarios DEMO-0X` resolves `tests/DEMO-0X.spec.ts`, or its first suffixed variant
-(`DEMO-08-policy.spec.ts`, `DEMO-10-qr-scan.spec.ts`).
+`-Scenarios DEMO-0X` resolves `tests/DEMO-0X.spec.ts` (all scenarios use that exact name; a
+`DEMO-0X-<slug>.spec.ts` fallback exists if a variant is present).
 
 When several workers share this machine, give each run its own backend port, database and Vite
 instance (the default `:5168` + `medflow_e2e` pair is single-tenant):

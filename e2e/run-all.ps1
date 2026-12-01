@@ -110,8 +110,7 @@ try {
     $code = -1
     try {
       Wait-Http "$baseUrl/api/v1/system/clock" 60
-      # Resolve DEMO-0X to tests/DEMO-0X.spec.ts, or its first tests/DEMO-0X-*.spec.ts variant
-      # (DEMO-08-policy, DEMO-10-qr-scan).
+      # Resolve DEMO-0X to tests/DEMO-0X.spec.ts, or its first tests/DEMO-0X-*.spec.ts variant.
       $spec = "tests/$s.spec.ts"
       if (-not (Test-Path (Join-Path $e2e $spec))) {
         $variant = Get-ChildItem -Path (Join-Path $e2e "tests/$s-*.spec.ts") -ErrorAction SilentlyContinue |
