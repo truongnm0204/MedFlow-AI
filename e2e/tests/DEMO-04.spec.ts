@@ -190,7 +190,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
     await page
       .getByRole('button', { name: `Gọi bệnh nhân tiếp theo tại RM-001` })
       .click();
-    const callBanner = page.getByRole('status').filter({ hasText: 'Đã gọi bệnh nhân (CALLED)' });
+    const callBanner = page.getByRole('status').filter({ hasText: 'Đã gọi bệnh nhân' });
     await expect(callBanner).toContainText(state.visitCode);
     await expect(callBanner).toContainText(PATIENT_NAME);
     await callBanner.getByRole('button', { name: 'Mở bàn khám lâm sàng' }).click();
@@ -260,7 +260,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
     for (const orderCode of state.orderCodes) {
       await expect(page.getByText(orderCode, { exact: true }).first()).toBeVisible();
     }
-    await expect(page.getByText('Đã chỉ định (ORDERED)')).toHaveCount(2);
+    await expect(page.getByText('Đã chỉ định', { exact: true })).toHaveCount(2);
     await expect(page.getByText('Chờ kết quả CLS').first()).toBeVisible();
 
     // EDGE 1 — the visit cannot be completed while mandatory CLS results are still pending.
@@ -311,7 +311,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
       const receiveForm = page.getByTestId('receive-patient-form');
       await expect(receiveForm).toBeVisible();
       await receiveForm
-        .getByRole('button', { name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi \(READY\)/ })
+        .getByRole('button', { name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/ })
         .click();
       await expect(page.getByTestId('receive-patient-success-banner')).toContainText(orderCode);
 
@@ -320,9 +320,9 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
       await page.getByTestId(`execution-order-row-${orderCode}`).click();
       await expect(page.getByTestId('diagnostic-execution-detail-panel')).toContainText(orderCode);
       await page.getByTestId('execution-start-button').click();
-      await expect(page.getByTestId('execution-action-summary')).toContainText('IN_PROGRESS');
+      await expect(page.getByTestId('execution-action-summary')).toContainText('Đang thực hiện');
       await page.getByTestId('execution-complete-button').click();
-      await expect(page.getByTestId('execution-action-summary')).toContainText('COMPLETED');
+      await expect(page.getByTestId('execution-action-summary')).toContainText(/Hoàn tất/);
 
       // UC43 — enter the result only as PENDING_VERIFY; the second staff member must verify it.
       const resultText =
@@ -342,10 +342,10 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
       await resultForm
         .getByLabel('Kết luận chẩn đoán cận lâm sàng')
         .fill('Theo dõi viêm dạ dày mạn tính, không có biến chứng cấp.');
-      await resultForm.getByRole('radio', { name: /PENDING_VERIFY/ }).check();
-      await resultForm.getByRole('button', { name: /Lưu kết quả \(PENDING_VERIFY\)/ }).click();
+      await resultForm.getByRole('radio', { name: /Chờ duyệt kết quả/ }).check();
+      await resultForm.getByRole('button', { name: /Lưu kết quả/ }).click();
       await expect(page.getByTestId('result-entry-success')).toContainText(orderCode);
-      await expect(page.getByTestId('result-entry-success')).toContainText('PENDING_VERIFY');
+      await expect(page.getByTestId('result-entry-success')).toContainText('Chờ duyệt kết quả');
       // #919: PENDING_VERIFY is labelled "Chờ duyệt kết quả" in the diagnostic worklist.
       await expect(page.getByTestId(`result-entry-order-row-${orderCode}`)).toContainText(
         'Chờ duyệt kết quả',
@@ -390,7 +390,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
     await expect(page.getByText('Tạm khóa hoàn tất')).toBeVisible();
     await expect(
       page.getByText(
-        'Đã lấy mẫu / thực hiện 2 chỉ định nhưng chưa ký trả kết quả (PERFORMED_AWAITING_RESULT)',
+        'Đã lấy mẫu / thực hiện 2 chỉ định nhưng chưa ký trả kết quả',
       ),
     ).toBeVisible();
 
@@ -417,7 +417,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
       await expect(resultForm).toBeVisible();
       await resultForm.getByRole('button', { name: 'Duyệt & trả kết quả' }).click();
       await expect(page.getByTestId('result-entry-success')).toContainText(orderCode);
-      await expect(page.getByTestId('result-entry-success')).toContainText('VERIFIED');
+      await expect(page.getByTestId('result-entry-success')).toContainText('Đã thẩm định');
     }
 
     // Backend truth: results are now final/verified.
@@ -528,7 +528,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
         .click();
       const callBanner = doctorPage
         .getByRole('status')
-        .filter({ hasText: 'Đã gọi bệnh nhân (CALLED)' });
+        .filter({ hasText: 'Đã gọi bệnh nhân' });
       await expect(callBanner).toContainText('Đọc KQ CLS');
       await expect(callBanner).toContainText(state.visitCode);
       await callBanner.getByRole('button', { name: 'Mở bàn khám lâm sàng' }).click();
@@ -602,7 +602,7 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
         .click();
       await completeResponse;
       await expect(
-        doctorPage.getByText('Hồ sơ bệnh án đã khóa hoàn tất (FINALIZED)').first(),
+        doctorPage.getByText('Hồ sơ bệnh án đã khóa hoàn tất').first(),
       ).toBeVisible();
 
       // Database truth: the same visit/doctor, a finalized record, verified results.
