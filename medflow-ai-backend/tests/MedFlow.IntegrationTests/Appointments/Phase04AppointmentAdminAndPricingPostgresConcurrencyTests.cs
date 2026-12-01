@@ -1325,6 +1325,119 @@ public sealed class Phase04AppointmentAdminAndPricingPostgresConcurrencyTests
         }
     }
 
+    [Fact]
+    public async Task Group3_AutoNoShow_FinalizesImmediatelyWhenSlotEnds_WithoutGraceWindow()
+    {
+        _clock.SetVietnamLocalTime(new DateTime(2026, 11, 26, 9, 0, 0, DateTimeKind.Unspecified));
+        var fx = await CreateIsolatedFixtureAsync();
+        try
+        {
+            var (patUserId, patId) = await CreateVerifiedPatientAsync(fx, "noshownow");
+            var slot = await CreateSlotAsync(
+                fx.ExamServiceId,
+                fx.Doctor1Id,
+                fx.Room1Id,
+                new DateTime(2026, 11, 26, 8, 30, 0),
+                new DateTime(2026, 11, 26, 8, 59, 0));
+            var appt = await SeedBookedAppointmentAsync(patId, patUserId, slot.Id);
+
+            var processor = new AppointmentLifecycleProcessor(
+                _app.Services.GetRequiredService<IServiceScopeFactory>(),
+                new StaticOptionsMonitor<ScheduleJobsOptions>(new ScheduleJobsOptions { BatchSize = 50 }),
+                _clock,
+                NullLogger<AppointmentLifecycleProcessor>.Instance);
+
+            var summary = await processor.ProcessCycleAsync();
+            Assert.True(summary.AutoNoShowCount >= 1);
+
+            await using var verifyScope = _app.Services.CreateAsyncScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+
+            Assert.Equal(
+                "NO_SHOW",
+                (await verifyDb.Appointments.AsNoTracking().SingleAsync(a => a.Id == appt.Id)).Status);
+            Assert.True(await verifyDb.Notifications.AsNoTracking().AnyAsync(n =>
+                n.AppointmentId == appt.Id &&
+                n.NotificationType == Notification.TypeAppointmentNoShow));
+        }
+        finally
+        {
+            await CleanupIsolatedFixtureAsync(fx);
+        }
+    }
+
+    [Fact]
+    public async Task Group3_LateArrivalNotification_QueuedOnceWithDeadline_AndSkippedForAttendedOrTerminalAppointments()
+    {
+        _clock.SetVietnamLocalTime(new DateTime(2026, 11, 26, 9, 0, 0, DateTimeKind.Unspecified));
+        var fx = await CreateIsolatedFixtureAsync();
+        try
+        {
+            var (lateUserId, latePatientId) = await CreateVerifiedPatientAsync(fx, "late");
+            var (attendedUserId, attendedPatientId) = await CreateVerifiedPatientAsync(fx, "attended");
+            var slot = await CreateSlotAsync(
+                fx.ExamServiceId,
+                fx.Doctor1Id,
+                fx.Room1Id,
+                new DateTime(2026, 11, 26, 8, 40, 0),
+                new DateTime(2026, 11, 26, 9, 30, 0));
+
+            var lateAppt = await SeedBookedAppointmentAsync(latePatientId, lateUserId, slot.Id);
+            var attendedAppt = await SeedBookedAppointmentAsync(attendedPatientId, attendedUserId, slot.Id);
+            var alreadyNoShowAppt = await SeedBookedAppointmentAsync(latePatientId, lateUserId, slot.Id, status: "NO_SHOW");
+            var cancelledAppt = await SeedBookedAppointmentAsync(latePatientId, lateUserId, slot.Id, status: "CANCELLED");
+
+            await using (var seedScope = _app.Services.CreateAsyncScope())
+            {
+                var seedDb = seedScope.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+                seedDb.Visits.Add(new Visit
+                {
+                    AppointmentId = attendedAppt.Id,
+                    PatientId = attendedPatientId,
+                    Status = "WAITING",
+                    VisitPurpose = "FIRST_VISIT",
+                });
+                await seedDb.SaveChangesAsync();
+            }
+
+            var processor = new AppointmentLifecycleProcessor(
+                _app.Services.GetRequiredService<IServiceScopeFactory>(),
+                new StaticOptionsMonitor<ScheduleJobsOptions>(new ScheduleJobsOptions { BatchSize = 50 }),
+                _clock,
+                NullLogger<AppointmentLifecycleProcessor>.Instance);
+
+            await processor.ProcessCycleAsync();
+            await processor.ProcessCycleAsync();
+
+            await using var verifyScope = _app.Services.CreateAsyncScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+
+            var trackedAppointmentIds = new[]
+            {
+                lateAppt.Id,
+                attendedAppt.Id,
+                alreadyNoShowAppt.Id,
+                cancelledAppt.Id,
+            };
+
+            var lateNotifications = await verifyDb.Notifications
+                .AsNoTracking()
+                .Where(n => n.AppointmentId != null &&
+                            trackedAppointmentIds.Contains(n.AppointmentId.Value) &&
+                            n.NotificationType == Notification.TypeAppointmentLate)
+                .ToListAsync();
+
+            var late = Assert.Single(lateNotifications);
+            Assert.Equal(lateAppt.Id, late.AppointmentId);
+            Assert.Contains("09:30", late.Body);
+            Assert.Contains("check-in", late.Body);
+        }
+        finally
+        {
+            await CleanupIsolatedFixtureAsync(fx);
+        }
+    }
+
     // =========================================================================
     // GROUP 4 (BUG-P4-05): Concurrent Booking vs Admin Deactivation & Active Queue Guards
     // =========================================================================

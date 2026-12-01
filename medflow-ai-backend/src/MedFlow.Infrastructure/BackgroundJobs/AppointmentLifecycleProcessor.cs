@@ -7,6 +7,7 @@ using MedFlow.Application.Options;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Notifications;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Entities;
 using MedFlow.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +29,7 @@ public sealed record LifecycleCycleSummary(
 /// Periodic worker (default 10m) handling:
 /// <list type="number">
 /// <item>Upcoming appointment reminder generation (<c>UC17</c> / <c>#62</c>) using hospital <c>reminder_hours</c> policy and slot-versioned <c>idempotency_key</c>.</item>
-/// <item>Automated <c>NO_SHOW</c> finalization past <c>slot.ends_at + no_show_grace_minutes</c> synchronized transactionally with <c>RESERVED</c> <c>queue_entries</c>, <c>audit_logs</c>, and patient notifications under <c>FOR UPDATE SKIP LOCKED</c>.</item>
+/// <item>Automated <c>NO_SHOW</c> finalization past <c>slot.ends_at</c> synchronized transactionally with <c>RESERVED</c> <c>queue_entries</c>, <c>audit_logs</c>, and patient notifications under <c>FOR UPDATE SKIP LOCKED</c>.</item>
 /// </list>
 /// </summary>
 public sealed class AppointmentLifecycleProcessor : BackgroundService
@@ -107,6 +108,7 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
         var defaultReminderHours = Math.Clamp(opts.DefaultReminderHours, 1, 168);
 
         var remindersQueued = await EnqueueUpcomingRemindersAsync(batchSize, defaultReminderHours, ct);
+        await EnqueueLateArrivalNotificationsAsync(batchSize, ct);
         var (autoNoShowCount, cancelledQueuesCount) = await FinalizeOverdueNoShowsAsync(batchSize, ct);
 
         return new LifecycleCycleSummary(
@@ -329,6 +331,126 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
         return insertedCount;
     }
 
+    private async Task EnqueueLateArrivalNotificationsAsync(
+        int batchSize,
+        CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+
+        var candidates = await db.Appointments
+            .AsNoTracking()
+            .Include(a => a.Slot)
+                .ThenInclude(s => s!.Service)
+            .Include(a => a.Slot)
+                .ThenInclude(s => s!.Doctor)
+                    .ThenInclude(d => d!.Staff)
+            .Include(a => a.Slot)
+                .ThenInclude(s => s!.Room)
+            .Where(a =>
+                a.PatientId != null &&
+                a.SlotId != null &&
+                (a.Status == "BOOKED" || a.Status == "CONFIRMED") &&
+                a.Slot != null &&
+                a.Slot.StartsAt != null &&
+                a.Slot.StartsAt < nowLocal &&
+                a.Slot.EndsAt != null &&
+                a.Slot.EndsAt > nowLocal &&
+                !db.Visits.Any(v =>
+                    v.AppointmentId == a.Id &&
+                    (v.Status == null || v.Status.ToUpper() != AppointmentBookingRules.CancelledStatus)) &&
+                !db.QueueEntries.Any(q =>
+                    q.AppointmentId == a.Id &&
+                    (q.VisitId != null || (q.Status != null && ServingQueueStatuses.Contains(q.Status.ToUpper())))) &&
+                !db.Notifications.Any(n =>
+                    n.AppointmentId == a.Id &&
+                    n.NotificationType == Notification.TypeAppointmentLate &&
+                    (n.Status == null || n.Status != Notification.StatusCancelled)))
+            .OrderBy(a => a.Slot!.StartsAt)
+            .ThenBy(a => a.Id)
+            .Take(batchSize * 2)
+            .ToListAsync(ct);
+
+        if (candidates.Count == 0)
+        {
+            return;
+        }
+
+        // Arrival grace comes from the same queue policy used by QueueArrivalClassifier at check-in.
+        var graceByHospital = new Dictionary<long, int>();
+        var eligible = new List<(Appointment Appointment, DateTime StartsAt, DateTime EndsAt)>(batchSize);
+
+        foreach (var appt in candidates)
+        {
+            var slot = appt.Slot!;
+            var startsAt = slot.StartsAt!.Value;
+            var hospitalId = slot.Service?.HospitalId
+                ?? slot.Room?.HospitalId
+                ?? slot.Doctor?.HospitalId
+                ?? 0L;
+
+            if (!graceByHospital.TryGetValue(hospitalId, out var graceMinutes))
+            {
+                var policySet = await QueueOrderingPolicyLoader.LoadAsync(db, hospitalId, nowUtc, ct);
+                graceMinutes = policySet.ForServicePoint(null).GraceMinutes;
+                graceByHospital[hospitalId] = graceMinutes;
+            }
+
+            if (startsAt.AddMinutes(graceMinutes) >= nowLocal)
+            {
+                continue;
+            }
+
+            eligible.Add((appt, startsAt, slot.EndsAt!.Value));
+
+            if (eligible.Count >= batchSize)
+            {
+                break;
+            }
+        }
+
+        if (eligible.Count == 0)
+        {
+            return;
+        }
+
+        var isRelational = db is MedFlowDbContext efDb && efDb.Database.IsRelational();
+
+        foreach (var (appt, startsAt, endsAt) in eligible)
+        {
+            var slot = appt.Slot!;
+            var recipientEmail = await AppointmentNotificationComposer.ResolveAuthorizedRecipientEmailAsync(
+                db,
+                appt.PatientId!.Value,
+                appt.BookedByUserId,
+                nowLocal,
+                ct);
+
+            var serviceName = !string.IsNullOrWhiteSpace(slot.Service?.Name)
+                ? slot.Service!.Name
+                : "Khám chuyên khoa ngoại trú";
+            var apptCode = !string.IsNullOrWhiteSpace(appt.AppointmentCode)
+                ? appt.AppointmentCode!
+                : $"APT-{appt.Id}";
+
+            var notification = AppointmentNotificationComposer.CreateLateNotification(
+                patientId: appt.PatientId.Value,
+                appointmentId: appt.Id,
+                slotId: slot.Id,
+                appointmentCode: apptCode,
+                serviceName: serviceName,
+                startsAt: startsAt,
+                endsAt: endsAt,
+                authorizedEmail: recipientEmail,
+                nowLocal: nowLocal);
+
+            await InsertNotificationIdempotentAsync(db, isRelational, notification, ct);
+        }
+    }
+
     private async Task<(int AutoNoShowCount, int CancelledQueuesCount)> FinalizeOverdueNoShowsAsync(
         int batchSize,
         CancellationToken ct)
@@ -389,7 +511,7 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                 policyByHospital[hospitalId] = graceMinutes;
             }
 
-            if (slot.EndsAt!.Value.AddMinutes(graceMinutes) < nowLocal)
+            if (slot.EndsAt!.Value < nowLocal)
             {
                 eligibleCandidates.Add(new NoShowCandidateSnapshot(
                     AppointmentId: candidate.Id,
@@ -509,7 +631,7 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                     policyByHospital[hospitalId] = graceMinutes;
                 }
 
-                if (slot.EndsAt.Value.AddMinutes(graceMinutes) >= nowLocal)
+                if (slot.EndsAt.Value >= nowLocal)
                 {
                     await tx.RollbackAsync(ct);
                     continue;

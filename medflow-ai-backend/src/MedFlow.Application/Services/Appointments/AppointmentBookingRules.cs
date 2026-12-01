@@ -25,6 +25,9 @@ public static class AppointmentBookingRules
     public const string AppointmentRequiresRescheduleMessage =
         "[APPOINTMENT_REQUIRES_RESCHEDULE] Lịch hẹn cần được dời sang ca khác trước khi tiếp nhận.";
 
+    public const string AppointmentNoShowCheckInBlockedMessage =
+        "[APPOINTMENT_NO_SHOW] Lịch hẹn đã được ghi nhận vắng mặt. Vui lòng tạo lượt khám vãng lai hoặc đặt lịch mới.";
+
     public const string BookingActiveAppointmentExistsMessage =
         "Bệnh nhân đã có lịch khám đang hoạt động trong ngày này. Vui lòng hoàn thành hoặc hủy lịch khám hiện tại trước khi đặt lịch mới.";
 

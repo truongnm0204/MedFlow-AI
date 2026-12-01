@@ -558,6 +558,97 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task CheckInScheduledPatient_NoShowAppointment_Returns409WithMachineReadableCode()
+    {
+        long? createdSlotId = null;
+        long? createdAppointmentId = null;
+        var suffix = Guid.NewGuid().ToString("N")[..10].ToUpperInvariant();
+        var appointmentCode = $"APT-TEST-NS{suffix}";
+
+        try
+        {
+            using (var setupScope = Factory.Services.CreateScope())
+            {
+                var db = setupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+                var slotStart = AppointmentBookingRules.GetVietnamNow(TimeProvider.System)
+                    .Date
+                    .AddDays(40)
+                    .AddHours(3)
+                    .AddSeconds((Guid.NewGuid().GetHashCode() & int.MaxValue) % 86_400);
+
+                var slot = new ExaminationSlot
+                {
+                    ServiceId = 1,
+                    StartsAt = slotStart,
+                    EndsAt = slotStart.AddMinutes(30),
+                    Capacity = 5,
+                    Status = "OPEN",
+                };
+                db.ExaminationSlots.Add(slot);
+                await db.SaveChangesAsync();
+                createdSlotId = slot.Id;
+
+                var appointment = new Appointment
+                {
+                    AppointmentCode = appointmentCode,
+                    PatientId = 2,
+                    SlotId = slot.Id,
+                    BookingChannel = "ONLINE",
+                    ReasonForVisit = "Kiểm tra mã lỗi check-in sau NO_SHOW",
+                    Status = "NO_SHOW",
+                    BookedByUserId = 5,
+                };
+                db.Appointments.Add(appointment);
+                await db.SaveChangesAsync();
+                createdAppointmentId = appointment.Id;
+            }
+
+            using var req = AuthedPost(
+                $"/api/v1/reception/appointments/{appointmentCode}/check-in",
+                new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+            var res = await Client.SendAsync(req);
+
+            Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
+
+            var problem = await res.Content.ReadFromJsonAsync<ProblemDetails>();
+            Assert.NotNull(problem);
+            Assert.Equal(409, problem.Status);
+            Assert.StartsWith("[APPOINTMENT_NO_SHOW]", problem.Detail);
+            Assert.Equal("APPOINTMENT_NO_SHOW", problem.Extensions["code"]!.ToString());
+
+            using var verifyScope = Factory.Services.CreateScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+            Assert.False(await verifyDb.Visits.AnyAsync(v => v.AppointmentId == createdAppointmentId));
+        }
+        finally
+        {
+            using var cleanupScope = Factory.Services.CreateScope();
+            var db = cleanupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+            if (createdAppointmentId.HasValue)
+            {
+                var appointment = await db.Appointments.FirstOrDefaultAsync(a => a.Id == createdAppointmentId.Value);
+                if (appointment is not null)
+                {
+                    db.Appointments.Remove(appointment);
+                    await db.SaveChangesAsync();
+                }
+            }
+
+            if (createdSlotId.HasValue)
+            {
+                var slot = await db.ExaminationSlots.FirstOrDefaultAsync(s => s.Id == createdSlotId.Value);
+                if (slot is not null)
+                {
+                    db.ExaminationSlots.Remove(slot);
+                    await db.SaveChangesAsync();
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task CheckInScheduledPatient_ClosedSlot_BlocksOnlyWhenRescheduleMarkerPresent()
     {
         using (var probeScope = Factory.Services.CreateScope())

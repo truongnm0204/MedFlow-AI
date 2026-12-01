@@ -523,6 +523,126 @@ public sealed class ScheduleBackgroundJobsAndNotificationTests
     }
 
     [Fact]
+    public async Task LifecycleProcessor_FinalizesNoShowImmediatelyWhenSlotEnds_EvenWithinOldGraceWindow()
+    {
+        // 10:00 VN. Slot ended 09:59 (1 minute ago), well inside the old 15-minute grace window.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 25, 3, 0, 0, TimeSpan.Zero));
+        using var sp = BuildHarness(Guid.NewGuid().ToString("N"), clock, new RecordingEmailSender(), graceMinutes: 15);
+
+        using (var scope = sp.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<JobsTestDbContext>();
+            db.Hospitals.Add(new Hospital { Id = 1, HospitalCode = "HOS-01", Name = "MedFlow", IsActive = true });
+            db.Services.Add(new Service { Id = 1, HospitalId = 1, ServiceCode = "EX-01", Name = "Khám Nội", ServiceType = "EXAMINATION", IsActive = true });
+            db.Users.Add(new User { Id = 1, Email = "patient01@medflow.test", AccountStatus = AccountStatus.ACTIVE });
+            db.Patients.Add(new Patient { Id = 1, UserId = 1, PatientCode = "PAT-0001", FullName = "Nguyễn Văn A", Email = "patient01@medflow.test", Status = "ACTIVE" });
+            db.ExaminationSlots.Add(new ExaminationSlot
+            {
+                Id = 100,
+                ServiceId = 1,
+                StartsAt = new DateTime(2026, 11, 25, 9, 30, 0),
+                EndsAt = new DateTime(2026, 11, 25, 9, 59, 0),
+                Capacity = 3,
+                Status = "OPEN",
+            });
+            db.Appointments.Add(new Appointment
+            {
+                Id = 500,
+                AppointmentCode = "APT-202611-0500",
+                PatientId = 1,
+                SlotId = 100,
+                Status = "BOOKED",
+                BookedByUserId = 1,
+            });
+
+            await db.SaveChangesAsync();
+        }
+
+        var lifecycle = new AppointmentLifecycleProcessor(
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<IOptionsMonitor<ScheduleJobsOptions>>(),
+            clock,
+            NullLogger<AppointmentLifecycleProcessor>.Instance);
+
+        var summary = await lifecycle.ProcessCycleAsync();
+
+        Assert.Equal(1, summary.AutoNoShowCount);
+
+        using var verifyScope = sp.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<JobsTestDbContext>();
+        Assert.Equal("NO_SHOW", (await verifyDb.Appointments.SingleAsync(a => a.Id == 500)).Status);
+        Assert.Single(verifyDb.Notifications.Where(n =>
+            n.AppointmentId == 500 && n.NotificationType == Notification.TypeAppointmentNoShow));
+    }
+
+    [Fact]
+    public async Task LifecycleProcessor_QueuesLateNotificationOnce_WithCheckInDeadline_AndSkipsAttendedOrEndedAppointments()
+    {
+        // 10:00 VN. Slot starts 09:40 => start + 15m grace = 09:55, already late.
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 11, 25, 3, 0, 0, TimeSpan.Zero));
+        using var sp = BuildHarness(Guid.NewGuid().ToString("N"), clock, new RecordingEmailSender(), graceMinutes: 15);
+
+        using (var scope = sp.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<JobsTestDbContext>();
+            db.Hospitals.Add(new Hospital { Id = 1, HospitalCode = "HOS-01", Name = "MedFlow", IsActive = true });
+            db.Services.Add(new Service { Id = 1, HospitalId = 1, ServiceCode = "EX-01", Name = "Khám Nội", ServiceType = "EXAMINATION", IsActive = true });
+            db.Users.AddRange(
+                new User { Id = 1, Email = "patient01@medflow.test", AccountStatus = AccountStatus.ACTIVE },
+                new User { Id = 2, Email = "patient02@medflow.test", AccountStatus = AccountStatus.ACTIVE });
+            db.Patients.AddRange(
+                new Patient { Id = 1, UserId = 1, PatientCode = "PAT-0001", FullName = "Nguyễn Văn A", Email = "patient01@medflow.test", Status = "ACTIVE" },
+                new Patient { Id = 2, UserId = 2, PatientCode = "PAT-0002", FullName = "Trần Thị B", Email = "patient02@medflow.test", Status = "ACTIVE" });
+
+            db.ExaminationSlots.AddRange(
+                new ExaminationSlot { Id = 200, ServiceId = 1, StartsAt = new DateTime(2026, 11, 25, 9, 40, 0), EndsAt = new DateTime(2026, 11, 25, 10, 20, 0), Capacity = 10, Status = "OPEN" },
+                new ExaminationSlot { Id = 201, ServiceId = 1, StartsAt = new DateTime(2026, 11, 25, 9, 30, 0), EndsAt = new DateTime(2026, 11, 25, 9, 59, 0), Capacity = 10, Status = "OPEN" });
+
+            db.Appointments.AddRange(
+                new Appointment { Id = 600, AppointmentCode = "APT-LATE-600", PatientId = 1, SlotId = 200, Status = "BOOKED", BookedByUserId = 1 },
+                new Appointment { Id = 601, AppointmentCode = "APT-LATE-601", PatientId = 1, SlotId = 200, Status = "BOOKED", BookedByUserId = 1 },
+                new Appointment { Id = 602, AppointmentCode = "APT-LATE-602", PatientId = 2, SlotId = 200, Status = "CHECKED_IN", BookedByUserId = 2 },
+                new Appointment { Id = 603, AppointmentCode = "APT-LATE-603", PatientId = 2, SlotId = 200, Status = "NO_SHOW", BookedByUserId = 2 },
+                new Appointment { Id = 604, AppointmentCode = "APT-LATE-604", PatientId = 2, SlotId = 200, Status = "CANCELLED", BookedByUserId = 2 },
+                new Appointment { Id = 605, AppointmentCode = "APT-LATE-605", PatientId = 1, SlotId = 201, Status = "BOOKED", BookedByUserId = 1 });
+
+            db.Visits.Add(new Visit { Id = 700, AppointmentId = 601, PatientId = 1, Status = "WAITING" });
+
+            await db.SaveChangesAsync();
+        }
+
+        var lifecycle = new AppointmentLifecycleProcessor(
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            sp.GetRequiredService<IOptionsMonitor<ScheduleJobsOptions>>(),
+            clock,
+            NullLogger<AppointmentLifecycleProcessor>.Instance);
+
+        var firstRun = await lifecycle.ProcessCycleAsync();
+        var secondRun = await lifecycle.ProcessCycleAsync();
+
+        using var verifyScope = sp.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<JobsTestDbContext>();
+
+        var lateNotifications = verifyDb.Notifications
+            .Where(n => n.NotificationType == Notification.TypeAppointmentLate)
+            .ToList();
+
+        var late = Assert.Single(lateNotifications);
+        Assert.Equal(600L, late.AppointmentId);
+        Assert.Equal(Notification.TypeAppointmentLate, late.NotificationType);
+        Assert.Contains("10:20", late.Body);
+        Assert.Contains("check-in", late.Body);
+
+        // Both cycles above ran; the single-row assertion already proves idempotency.
+        Assert.DoesNotContain(lateNotifications, n => n.AppointmentId is 601 or 602 or 603 or 604 or 605);
+
+        // Ended appointment becomes NO_SHOW in the same cycle, never LATE.
+        Assert.Equal("NO_SHOW", (await verifyDb.Appointments.SingleAsync(a => a.Id == 605)).Status);
+        Assert.Equal(0, firstRun.RemindersQueuedCount);
+        Assert.Equal(0, secondRun.RemindersQueuedCount);
+    }
+
+    [Fact]
     public async Task RollingSlotGenerator_RespectsDutySchedule_NeverInventsForUnscheduledDoctor_AndNeverReopensClosedSlots()
     {
         // Wednesday 2026-11-25 08:00 VN

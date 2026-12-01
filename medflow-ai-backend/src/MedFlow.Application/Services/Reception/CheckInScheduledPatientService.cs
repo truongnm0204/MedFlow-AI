@@ -234,7 +234,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
         if (normalizedApptStatus == AppointmentBookingRules.NoShowStatus)
         {
-            throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt, không thể thực hiện check-in.");
+            throw new ConflictException(AppointmentBookingRules.AppointmentNoShowCheckInBlockedMessage);
         }
 
         if (normalizedApptStatus == AppointmentBookingRules.CompletedStatus)
@@ -398,7 +398,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
         if (lockedApptStatus == AppointmentBookingRules.NoShowStatus)
         {
-            throw new ConflictException("Lịch hẹn đã được ghi nhận vắng mặt, không thể thực hiện check-in.");
+            throw new ConflictException(AppointmentBookingRules.AppointmentNoShowCheckInBlockedMessage);
         }
 
         if (lockedApptStatus == AppointmentBookingRules.CompletedStatus)

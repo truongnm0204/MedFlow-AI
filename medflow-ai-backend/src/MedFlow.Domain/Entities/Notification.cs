@@ -16,6 +16,7 @@ public class Notification
     public const string TypeAppointmentRescheduled = "APPOINTMENT_RESCHEDULED";
     public const string TypeAppointmentCancelled = "APPOINTMENT_CANCELLED";
     public const string TypeAppointmentReminder = "APPOINTMENT_REMINDER";
+    public const string TypeAppointmentLate = "APPOINTMENT_LATE";
     public const string TypeAppointmentNoShow = "APPOINTMENT_NO_SHOW";
     public const string TypeAppointmentSlotClosed = "APPOINTMENT_SLOT_CLOSED";
     public const string TypeVisitReturnReady = "VISIT_RETURN_READY";
