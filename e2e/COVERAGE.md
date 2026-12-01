@@ -49,7 +49,7 @@ Trạng thái: pass / fail(bug) / skip(lý do). Chú thích "API" = kiểm chứ
 | 24 | QR Payment qua SePay | BF04-payment::qr-webhook-paid | CÓ | API+DB: sai key 401; webhook khớp code → PAID; replay cùng id IGNORED |
 | 25 | Payment Allocation | BF04-payment::allocation-per-charge | CÓ | API+DB: QR gộp 2 CLS charge → 2 allocation PAID; charge ECG chưa trả vẫn ineligible |
 | 26 | Pending, Failed, Expired, Cancelled | BF04-payment::request-states | CÓ (một phần) | PENDING→EXPIRED (lazy khi cấp QR mới sau 15 phút) + CANCELLED khi cash thay thế; không có endpoint expire/cancel; FAILED không có producer trong code (skip) |
-| 27 | Xử lý giao dịch sai hoặc đến muộn | BF04-payment::wrong-amount-late | BUG | Overpaid → exception GATEWAY_OVERPAID OPEN (đạt); underpaid → chỉ MISMATCH/RECONCILE, KHÔNG tạo payment_exceptions, top-up sau đó ALREADY_CLOSED (test.fail) |
+| 27 | Xử lý giao dịch sai hoặc đến muộn | BF04-payment::wrong-amount | PASS | Overpaid → exception GATEWAY_OVERPAID OPEN; underpaid → MISMATCH/RECONCILE + exception GATEWAY_UNDERPAID OPEN với amount = thiếu hụt (1000); top-up sau đó vẫn ALREADY_CLOSED |
 | 28 | Chống thanh toán trùng Cash và QR | BF04-payment::no-double-cash-qr | CÓ | API+DB: QR CANCELLED, webhook muộn khớp theo content → DUPLICATE_RECONCILE + exception; đúng 1 allocation PAID |
 | 29 | Xử lý ngoại lệ tài chính | BF04-payment::exception-resolve | CÓ | API+DB: admin list OPEN → resolve NO_REFUND_REQUIRED, RESOLVED + resolved_by; reception 403; resolve lần 2 409 |
 | 30 | Biên nhận thanh toán | BF04-payment::receipt | CÓ | API: GET/print receipt sau PAID trả payment/visit/patient/charge lines/staff; PENDING → 409 |
@@ -95,8 +95,8 @@ Trạng thái: pass / fail(bug) / skip(lý do). Chú thích "API" = kiểm chứ
 ---
 
 **Tổng: 53 tiêu chí.**
-- PASS: 51/53 tiêu chí (18 đã phủ sẵn trong DEMO-* + 33 spec mới BF01-05/MULTIDAY/EKYC, gồm cả negative-policy kiểm qua API+DB — ghi chú "API-level")
-- BUG: 1 tiêu chí (#27 — chuyển khoản THIẾU tiền không tạo payment_exceptions OPEN, khoản phí bị treo; test.fail giữ đỏ)
+- PASS: 52/53 tiêu chí (18 đã phủ sẵn trong DEMO-* + 34 spec mới BF01-05/MULTIDAY/EKYC, gồm cả negative-policy kiểm qua API+DB — ghi chú "API-level")
+- BUG: 0 tiêu chí (BF-04 #27 underpaid đã sửa: tạo GATEWAY_UNDERPAID OPEN với amount = thiếu hụt)
 - SKIP: 1 tiêu chí (#49 — Patient tự eKYC cần VNPT thật, ngoài phạm vi auto-done)
 
 Nhóm spec mới:
