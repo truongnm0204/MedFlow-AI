@@ -390,14 +390,12 @@ test.describe('DEMO-08 — policy configuration', () => {
     expect(restored.canSafeBackfill).toBe(true);
   });
 
-  test('BUG: reception Safe Backfill modal ignores the server canSafeBackfill gate', async ({
+  test('regression: reception Safe Backfill modal honours the server canSafeBackfill=false gate', async ({
     page,
     request,
   }) => {
-    test.fail(
-      true,
-      'BUG: modal recomputes eligibility client-side and enables Safe Backfill while the server returns canSafeBackfill=false.',
-    );
+    // Regression for a fixed bug: the modal used to recompute eligibility client-side and enable
+    // Safe Backfill while the server returned canSafeBackfill=false. It must now honour the server.
 
     const current = await fetchQueuePolicy(request, sessions.admin);
     try {

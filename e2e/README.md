@@ -177,6 +177,24 @@ DEMO-02 books its own appointments through the API one day ahead of the current 
 the demo clock to that day, and pays the exam fee with `markFeePaid()`. It cancels only its own
 previous `E2E DEMO-02` rows, so it is rerunnable on the same demo day without a DB reset.
 
+### Demo flow map (L1–L9 → spec)
+
+| Flow | Nội dung | Spec / test |
+|---|---|---|
+| L1 | Cấu hình chính sách (booking lead, grace, safe backfill), phân quyền | `tests/DEMO-08.spec.ts` |
+| L2 | eKYC | **Không test trong E2E** — owner chốt auto-done, không gọi VNPT |
+| L3 | Người thân bằng CCCD (chờ xác minh, che PII, xác minh DB, 403/404 chéo) | `tests/DEMO-12-family.spec.ts` |
+| L4 | Khám đủ 8 bước + administrative check-out (+ edge chặn khi nợ / chưa finalize) | `tests/DEMO-09-full-journey.spec.ts` |
+| L5 | Đến sớm → Safe Backfill | `tests/DEMO-02.spec.ts` |
+| L6 | CLS vắt qua ngày + quét QR phiếu RS ngày 2 ("Bệnh nhân đã đến") | `tests/DEMO-05.spec.ts` |
+| L7 | Đến muộn → Late Recovery | `tests/DEMO-03.spec.ts` |
+| L8 | Walk-in (kể cả ngoài giờ → 409) | `tests/DEMO-07.spec.ts` |
+| L9 | Quét QR (AP-/VS-/RS-/DO-, `/s/:code`, mã sai/hết hạn, phân quyền) | `tests/DEMO-10.spec.ts` |
+
+Khác: `tests/DEMO-01.spec.ts` (đặt lịch online), `tests/DEMO-04.spec.ts` (khám → nhiều CLS → quay lại BS), `tests/DEMO-06.spec.ts` (kê đơn → thanh toán → cấp thuốc).
+
+Test đang `test.fail()` vì bug thật (giữ đỏ, xoá khi bug được sửa): DEMO-12 (modal viewport), DEMO-08 (Safe Backfill bỏ qua `canSafeBackfill=false`), DEMO-10 (reception quét AP- check-in 403).
+
 ---
 
 ## 8. Report
