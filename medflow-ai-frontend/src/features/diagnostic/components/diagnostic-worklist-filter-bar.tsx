@@ -131,8 +131,8 @@ export function DiagnosticWorklistFilterBar({
           className="h-9 rounded-lg border border-border bg-canvas px-2.5 text-xs text-ink focus:border-primary focus:bg-white focus:outline-none"
         >
           <option value="ALL">Mọi mức ưu tiên</option>
-          <option value="STAT">Cấp cứu (STAT)</option>
-          <option value="URGENT">Khẩn (URGENT)</option>
+          <option value="STAT">Cấp cứu</option>
+          <option value="URGENT">Khẩn</option>
           <option value="NORMAL">Thường quy</option>
         </select>
 

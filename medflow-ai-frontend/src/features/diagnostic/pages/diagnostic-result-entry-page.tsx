@@ -417,12 +417,12 @@ export function DiagnosticResultEntryPage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Mọi trạng thái KQ</option>
-                      <option value="NONE">Chưa có KQ (NONE)</option>
-                      <option value="DRAFT">Bản nháp (DRAFT)</option>
-                      <option value="PRELIMINARY">Sơ bộ (PRELIMINARY)</option>
-                      <option value="PENDING_VERIFY">Chờ duyệt kết quả (PENDING_VERIFY)</option>
-                      <option value="FINALIZED">Đã duyệt (FINALIZED)</option>
-                      <option value="VERIFIED">Đã thẩm định (VERIFIED)</option>
+                      <option value="NONE">Chưa có KQ</option>
+                      <option value="DRAFT">Bản nháp</option>
+                      <option value="PRELIMINARY">Sơ bộ</option>
+                      <option value="PENDING_VERIFY">Chờ duyệt kết quả</option>
+                      <option value="FINALIZED">Đã duyệt</option>
+                      <option value="VERIFIED">Đã thẩm định</option>
                     </select>
 
                     <select
@@ -448,10 +448,10 @@ export function DiagnosticResultEntryPage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Tất cả trạng thái CĐ</option>
-                      <option value="IN_PROGRESS">Đang thực hiện (IN_PROGRESS)</option>
-                      <option value="COMPLETED">Đã hoàn tất (COMPLETED)</option>
-                      <option value="CONFIRMED">Đã xác nhận (CONFIRMED)</option>
-                      <option value="ORDERED">Chờ xác nhận (ORDERED)</option>
+                      <option value="IN_PROGRESS">Đang thực hiện</option>
+                      <option value="COMPLETED">Đã hoàn tất</option>
+                      <option value="CONFIRMED">Đã xác nhận</option>
+                      <option value="ORDERED">Chờ xác nhận</option>
                     </select>
 
                     <select
@@ -465,10 +465,10 @@ export function DiagnosticResultEntryPage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Tất cả hàng đợi</option>
-                      <option value="WAITING">Chờ tiếp nhận (WAITING)</option>
-                      <option value="READY">Sẵn sàng (READY)</option>
-                      <option value="IN_PROGRESS">Đang thực hiện (IN_PROGRESS)</option>
-                      <option value="COMPLETED">Hoàn tất (COMPLETED)</option>
+                      <option value="WAITING">Chờ tiếp nhận</option>
+                      <option value="READY">Sẵn sàng</option>
+                      <option value="IN_PROGRESS">Đang thực hiện</option>
+                      <option value="COMPLETED">Hoàn tất</option>
                     </select>
 
                     <select
@@ -480,9 +480,9 @@ export function DiagnosticResultEntryPage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Mọi mức ưu tiên</option>
-                      <option value="STAT">Cấp cứu (STAT)</option>
-                      <option value="URGENT">Khẩn (URGENT)</option>
-                      <option value="NORMAL">Bình thường (NORMAL)</option>
+                      <option value="STAT">Cấp cứu</option>
+                      <option value="URGENT">Khẩn</option>
+                      <option value="NORMAL">Bình thường</option>
                     </select>
 
                     <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 text-xs font-medium text-navy">

@@ -1,5 +1,6 @@
 import { CheckCircle2, Eye } from 'lucide-react';
 
+import { priorityLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type { ConsultationDiagnosticResultItemDto } from '../types/review-diagnostic.types';
@@ -50,7 +51,9 @@ export function DiagnosticResultListCard({
             </Badge>
           )}
           {result.requiredForConclusion ? <Badge tone="rose">BẮT BUỘC</Badge> : null}
-          {result.priority !== 'NORMAL' ? <Badge tone="amber">{result.priority}</Badge> : null}
+          {result.priority !== 'NORMAL' ? (
+            <Badge tone="amber">{priorityLabel(result.priority)}</Badge>
+          ) : null}
         </div>
       </div>
 
@@ -62,7 +65,7 @@ export function DiagnosticResultListCard({
       ) : (
         <p className="text-xs text-ink">
           Đang thực hiện tại {result.roomName ?? result.servicePointName ?? '—'} • Hàng đợi:{' '}
-          {result.queueStatus ?? '—'}
+          {result.queueStatus ? queueStatusLabel(result.queueStatus) : '—'}
         </p>
       )}
 

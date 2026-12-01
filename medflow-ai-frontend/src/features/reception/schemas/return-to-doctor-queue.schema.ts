@@ -26,7 +26,7 @@ export const returnToDoctorQueueSchema = z
         code: z.ZodIssueCode.custom,
         path: ['diagnosticResultsReady'],
         message:
-          'Cần xác nhận đã có đầy đủ kết quả cận lâm sàng bắt buộc trước khi kích hoạt lượt khám lại sang Sẵn sàng (READY).',
+          'Cần xác nhận đã có đầy đủ kết quả cận lâm sàng bắt buộc trước khi kích hoạt lượt khám lại sang Sẵn sàng.',
       });
     }
     if (v.mode === 'ACTIVATE_RETURN' && !v.confirmPresent) {
@@ -34,7 +34,7 @@ export const returnToDoctorQueueSchema = z
         code: z.ZodIssueCode.custom,
         path: ['confirmPresent'],
         message:
-          'Cần xác nhận bệnh nhân đã có mặt trở lại (PRESENT) trước khi kích hoạt lượt khám lại sang Sẵn sàng (READY).',
+          'Cần xác nhận bệnh nhân đã có mặt trở lại trước khi kích hoạt lượt khám lại sang Sẵn sàng.',
       });
     }
   });

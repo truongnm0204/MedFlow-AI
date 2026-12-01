@@ -263,7 +263,7 @@ describe('DiagnosticExecutionPage (UC42)', () => {
       );
     });
     expect(await screen.findByTestId('execution-action-summary')).toHaveTextContent(
-      'CONFIRMED → IN_PROGRESS',
+      'Đã xác nhận → Đang thực hiện',
     );
 
     // Stat inProgressCount incremented 2 → 3
@@ -332,7 +332,7 @@ describe('DiagnosticExecutionPage (UC42)', () => {
       );
     });
     expect(await screen.findByTestId('execution-action-summary')).toHaveTextContent(
-      'IN_PROGRESS → CONFIRMED',
+      'Đang thực hiện → Đã xác nhận',
     );
   });
 
@@ -351,7 +351,7 @@ describe('DiagnosticExecutionPage (UC42)', () => {
     renderExecutionPage('/diagnostic/execution/DIA-202611-0062');
     await screen.findByTestId('execution-order-row-DIA-202611-0062');
     await waitFor(() => {
-      expect(screen.getByTestId('execution-disabled-reason')).toHaveTextContent('SKIPPED');
+      expect(screen.getByTestId('execution-disabled-reason')).toHaveTextContent(/qua lượt/i);
     });
     expect(screen.queryByTestId('execution-start-button')).toBeNull();
   });

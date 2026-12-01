@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2, Eye, Layers, ShieldAlert, UserCheck } from 'lucide-react';
 
+import { orderStatusLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type {
@@ -35,13 +36,13 @@ const QUEUE_STATUS_META: Record<
   DiagnosticQueueStatus,
   { label: string; tone: 'amber' | 'sky' | 'emerald' | 'slate' | 'rose' }
 > = {
-  WAITING: { label: 'Chờ tiếp nhận (WAITING)', tone: 'amber' },
-  RESERVED: { label: 'Đã giữ chỗ (RESERVED)', tone: 'amber' },
-  READY: { label: 'Sẵn sàng (READY)', tone: 'emerald' },
-  CALLED: { label: 'Đang gọi (CALLED)', tone: 'sky' },
+  WAITING: { label: 'Chờ tiếp nhận', tone: 'amber' },
+  RESERVED: { label: 'Đã giữ chỗ', tone: 'amber' },
+  READY: { label: 'Sẵn sàng', tone: 'emerald' },
+  CALLED: { label: 'Đang gọi', tone: 'sky' },
   IN_PROGRESS: { label: 'Đang làm KT', tone: 'emerald' },
   COMPLETED: { label: 'Hoàn tất HQ', tone: 'slate' },
-  SKIPPED: { label: 'Qua lượt (SKIPPED)', tone: 'rose' },
+  SKIPPED: { label: 'Qua lượt', tone: 'rose' },
   CANCELLED: { label: 'Đã hủy HQ', tone: 'rose' },
 };
 
@@ -60,7 +61,7 @@ const PRIORITY_META: Record<
 > = {
   NORMAL: { label: 'Bình thường', tone: 'slate' },
   URGENT: { label: 'Khẩn', tone: 'amber' },
-  STAT: { label: 'Cấp cứu STAT', tone: 'rose' },
+  STAT: { label: 'Cấp cứu', tone: 'rose' },
 };
 
 const CLINICAL_PRIORITY_META: Record<
@@ -152,14 +153,14 @@ export function DiagnosticPatientReceiveTable({
 
             const statusKey = (item.status?.toUpperCase() || 'CONFIRMED') as DiagnosticOrderStatus;
             const statusMeta = STATUS_META[statusKey] ?? {
-              label: item.status,
+              label: orderStatusLabel(item.status),
               tone: 'slate' as const,
             };
 
             const queueStatusKey = (item.queueStatus?.toUpperCase() ||
               'WAITING') as DiagnosticQueueStatus;
             const queueStatusMeta = QUEUE_STATUS_META[queueStatusKey] ?? {
-              label: item.queueStatus ?? 'WAITING',
+              label: queueStatusLabel(item.queueStatus ?? 'WAITING'),
               tone: 'slate' as const,
             };
 

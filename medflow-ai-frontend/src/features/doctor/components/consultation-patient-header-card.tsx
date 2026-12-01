@@ -238,8 +238,8 @@ export function ConsultationPatientHeaderCard({
                       : actionOutcome === 'DIAGNOSTIC_ORDER_CREATED'
                         ? `Đã tạo phiếu chỉ định cận lâm sàng và xếp hàng đợi CLS cho bệnh nhân ${patient.fullName} (${visit.visitCode}).`
                         : actionOutcome === 'VISIT_COMPLETED'
-                          ? `Đã hoàn tất lượt khám và khóa hồ sơ bệnh án (FINALIZED) cho bệnh nhân ${patient.fullName} (${visit.visitCode}).`
-                          : `Ca khám ${visit.visitCode} đang ở trạng thái Đang khám lâm sàng (IN_PROGRESS).`}
+                          ? `Đã hoàn tất lượt khám và khóa hồ sơ bệnh án cho bệnh nhân ${patient.fullName} (${visit.visitCode}).`
+                          : `Ca khám ${visit.visitCode} đang ở trạng thái Đang khám lâm sàng.`}
                 </span>
                 <Badge tone="emerald">
                   {actionOutcome === 'OPENED'

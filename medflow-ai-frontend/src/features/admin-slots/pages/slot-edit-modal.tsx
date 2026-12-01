@@ -451,9 +451,9 @@ export function SlotEditModal() {
 
             <FormField label="Trạng thái khung giờ" required error={errors.status?.message}>
               <select className={formControlClass} {...register('status')}>
-                <option value="OPEN">Đang mở (OPEN)</option>
-                <option value="FULL">Hết chỗ (FULL)</option>
-                <option value="CLOSED">Đã đóng (CLOSED)</option>
+                <option value="OPEN">Đang mở</option>
+                <option value="FULL">Hết chỗ</option>
+                <option value="CLOSED">Đã đóng</option>
               </select>
             </FormField>
 
@@ -469,9 +469,9 @@ export function SlotEditModal() {
                       Cảnh báo: Khung giờ hiện có {slot.capacityBooked} lượt bệnh nhân đã đặt hẹn!
                     </h4>
                     <p className="mt-0.5 text-xs text-amber-800 leading-relaxed">
-                      Khi chuyển sang trạng thái <b>Đã đóng (CLOSED)</b>, hệ thống sẽ ngừng nhận
-                      lượt đặt mới. Các lượt khám đã đặt trước cần được điều phối tiếp nhận hoặc chủ
-                      động liên hệ dời lịch.
+                      Khi chuyển sang trạng thái <b>Đã đóng</b>, hệ thống sẽ ngừng nhận lượt đặt
+                      mới. Các lượt khám đã đặt trước cần được điều phối tiếp nhận hoặc chủ động
+                      liên hệ dời lịch.
                     </p>
                   </div>
                 </div>
@@ -498,8 +498,8 @@ export function SlotEditModal() {
             setValue('status', next, { shouldDirty: true });
             setMessage(
               next === 'CLOSED'
-                ? 'Khung giờ đã chuyển sang trạng thái Đã đóng (CLOSED).'
-                : 'Khung giờ đã chuyển sang trạng thái Đang mở (OPEN).',
+                ? 'Khung giờ đã chuyển sang trạng thái Đã đóng.'
+                : 'Khung giờ đã chuyển sang trạng thái Đang mở.',
             );
           }}
         />

@@ -10,6 +10,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 
+import { queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type { DiagnosticCategory, DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
@@ -51,8 +52,8 @@ const PRESENCE_META: Record<
 
 const PRIORITY_META: Record<string, { label: string; tone: 'slate' | 'amber' | 'rose' | 'sky' }> = {
   NORMAL: { label: 'Bình thường', tone: 'slate' },
-  URGENT: { label: 'Khẩn (URGENT)', tone: 'amber' },
-  STAT: { label: 'Cấp cứu STAT', tone: 'rose' },
+  URGENT: { label: 'Khẩn', tone: 'amber' },
+  STAT: { label: 'Cấp cứu', tone: 'rose' },
   ELDERLY: { label: 'Cao tuổi', tone: 'sky' },
   PREGNANT: { label: 'Thai phụ', tone: 'sky' },
 };
@@ -117,7 +118,7 @@ export function DiagnosticQueueManageTable({
                 entry.ticketNo.toUpperCase() === selectedEntryId!.toUpperCase());
 
             const statusMeta = QUEUE_STATUS_META[entry.status] ?? {
-              label: entry.statusLabel || entry.status,
+              label: entry.statusLabel || queueStatusLabel(entry.status),
               tone: 'slate' as const,
             };
             const presenceMeta = PRESENCE_META[entry.presenceStatus] ?? {

@@ -24,7 +24,7 @@ export const lateArrivalMissedTurnSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['confirmPresent'],
-        message: 'Cần xác nhận bệnh nhân đã có mặt (PRESENT) trước khi khôi phục lượt khám.',
+        message: 'Cần xác nhận bệnh nhân đã có mặt trước khi khôi phục lượt khám.',
       });
     }
   });

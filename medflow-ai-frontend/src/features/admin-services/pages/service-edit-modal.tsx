@@ -349,8 +349,8 @@ export function ServiceEditModal() {
             setValue('status', next, { shouldDirty: true });
             setMessage(
               next === 'SUSPENDED'
-                ? 'Dịch vụ đã chuyển sang trạng thái Tạm dừng (SUSPENDED).'
-                : 'Dịch vụ đã chuyển sang trạng thái Hoạt động (ACTIVE).',
+                ? 'Dịch vụ đã chuyển sang trạng thái Tạm dừng.'
+                : 'Dịch vụ đã chuyển sang trạng thái Hoạt động.',
             );
           }}
         />

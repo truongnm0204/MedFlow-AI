@@ -33,8 +33,8 @@ export function AppointmentPolicySidebar({
 
   const noShowSummary =
     noShowBlockDays > 0
-      ? `Trễ quá ${noShowGraceMinutes} phút tính NO_SHOW; vắng ≥ ${noShowMaxCount} lần trong ${noShowLookbackDays} ngày sẽ khóa đặt lịch ${noShowBlockDays} ngày.`
-      : `Trễ quá ${noShowGraceMinutes} phút tính NO_SHOW; hiện đang tắt khóa đặt lịch tự động (0 ngày).`;
+      ? `Trễ quá ${noShowGraceMinutes} phút tính vắng mặt; vắng ≥ ${noShowMaxCount} lần trong ${noShowLookbackDays} ngày sẽ khóa đặt lịch ${noShowBlockDays} ngày.`
+      : `Trễ quá ${noShowGraceMinutes} phút tính vắng mặt; hiện đang tắt khóa đặt lịch tự động (0 ngày).`;
 
   return (
     <aside className="space-y-6">

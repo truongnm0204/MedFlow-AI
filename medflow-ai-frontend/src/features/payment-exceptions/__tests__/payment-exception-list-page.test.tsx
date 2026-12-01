@@ -109,7 +109,7 @@ describe('PaymentExceptionListPage (#872)', () => {
     expect(screen.getByText('VIS-202611-0077')).toBeInTheDocument();
     expect(screen.getByText('250.000 VNĐ')).toBeInTheDocument();
     expect(screen.getByText(/Cổng thanh toán báo lệch số tiền/)).toBeInTheDocument();
-    expect(screen.getByText('Đang mở')).toBeInTheDocument();
+    expect(screen.getAllByText('Đang mở').length).toBeGreaterThan(0);
 
     expect(screen.queryByRole('button', { name: /xóa|delete/i })).not.toBeInTheDocument();
     expect(paymentExceptionApi.fetchPaymentExceptions).toHaveBeenCalledWith({
@@ -179,7 +179,7 @@ describe('PaymentExceptionListPage (#872)', () => {
       items: [RESOLVED_EXCEPTION],
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Đã xử lý (RESOLVED)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Đã xử lý' }));
 
     await waitFor(() => {
       expect(paymentExceptionApi.fetchPaymentExceptions).toHaveBeenLastCalledWith({

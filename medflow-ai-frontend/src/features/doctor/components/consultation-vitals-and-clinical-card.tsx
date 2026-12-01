@@ -51,8 +51,8 @@ const RECORD_STATUS_META: Record<
   { label: string; tone: 'sky' | 'emerald' | 'amber' | 'slate' }
 > = {
   NOT_CREATED: { label: 'Chưa khởi tạo bệnh án', tone: 'slate' },
-  DRAFT: { label: 'Bệnh án nháp (DRAFT)', tone: 'amber' },
-  FINALIZED: { label: 'Đã khóa bệnh án (FINALIZED)', tone: 'emerald' },
+  DRAFT: { label: 'Bệnh án nháp', tone: 'amber' },
+  FINALIZED: { label: 'Đã khóa bệnh án', tone: 'emerald' },
 };
 
 function parseOptionalNumber(raw: string): { value: number | null; invalid: boolean } {
@@ -377,7 +377,7 @@ export function ConsultationVitalsAndClinicalCard({
             <p className="text-[11px] text-sub">
               {clinicalContext.medicalRecordId
                 ? `Mã BA #${clinicalContext.medicalRecordId} • Phiên bản #${clinicalContext.currentRevisionNo ?? 1}`
-                : 'Hồ sơ bệnh án sẽ tự động khởi tạo ở trạng thái DRAFT khi bắt đầu khám'}
+                : 'Hồ sơ bệnh án sẽ tự động khởi tạo ở trạng thái bản nháp khi bắt đầu khám'}
             </p>
           </div>
         </div>

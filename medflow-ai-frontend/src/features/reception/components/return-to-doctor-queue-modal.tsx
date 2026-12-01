@@ -157,8 +157,8 @@ export function ReturnToDoctorQueueModal({
               <FileCheck2 aria-hidden="true" className="h-5 w-5 text-primary" />
               <span>
                 {isActivateMode
-                  ? 'Kích hoạt lượt khám lại đọc kết quả CLS (WAITING → READY)'
-                  : 'Tiếp nhận bệnh nhân quay lại đọc kết quả CLS (RETURN_CONSULTATION)'}
+                  ? 'Kích hoạt lượt khám lại đọc kết quả CLS'
+                  : 'Tiếp nhận bệnh nhân quay lại đọc kết quả CLS'}
               </span>
             </h2>
             <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-sub">
@@ -251,7 +251,7 @@ export function ReturnToDoctorQueueModal({
         {/* Coordination Policy Banner */}
         <Alert tone="info">
           <div className="font-semibold">
-            Quy tắc điều phối lượt quay lại đọc kết quả cận lâm sàng (RETURN_CONSULTATION)
+            Quy tắc điều phối lượt quay lại đọc kết quả cận lâm sàng
           </div>
           <ul className="mt-1 list-disc list-inside space-y-1 text-xs">
             <li>
@@ -347,12 +347,11 @@ export function ReturnToDoctorQueueModal({
           >
             {values.diagnosticResultsReady && values.confirmPresent ? (
               <Badge tone="emerald">
-                Trạng thái sau lưu: Sẵn sàng (READY) • Đủ điều kiện xếp thứ tự gọi khám
+                Trạng thái sau lưu: Sẵn sàng • Đủ điều kiện xếp thứ tự gọi khám
               </Badge>
             ) : (
               <Badge tone="amber">
-                Trạng thái sau lưu: Đang chờ (WAITING) • Chưa đủ điều kiện gọi (Chờ KQ CLS / Chưa có
-                mặt)
+                Trạng thái sau lưu: Đang chờ • Chưa đủ điều kiện gọi (Chờ KQ CLS / Chưa có mặt)
               </Badge>
             )}
           </div>

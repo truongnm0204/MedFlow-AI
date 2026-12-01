@@ -224,8 +224,8 @@ export function DepartmentCreatePage() {
                   Trạng thái *
                 </label>
                 <select id="dep-status" className={inputClass} {...register('status')}>
-                  <option value="ACTIVE">ACTIVE - Đang hoạt động</option>
-                  <option value="INACTIVE">INACTIVE - Tạm ngừng</option>
+                  <option value="ACTIVE">Đang hoạt động</option>
+                  <option value="INACTIVE">Tạm ngừng</option>
                 </select>
                 <p className="text-xs text-sub">Không dùng vào lịch mới khi tạm ngừng</p>
               </fieldset>

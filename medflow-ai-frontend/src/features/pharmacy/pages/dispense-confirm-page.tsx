@@ -557,7 +557,7 @@ export function DispenseConfirmPage() {
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               <span>
                 {isDispensed
-                  ? 'Đã hoàn tất bàn giao & Đóng lượt (DISPENSED)'
+                  ? 'Đã hoàn tất bàn giao & Đóng lượt'
                   : confirmMutation.isPending
                     ? 'Đang xử lý bàn giao...'
                     : 'Xác nhận Hoàn tất Bàn giao & Trừ tồn kho'}

@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { orderStatusLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -36,9 +37,9 @@ import type {
 const EXECUTION_REQUIRED_PERMISSIONS = ['QUEUE_MANAGE', 'DIAGNOSTIC_RESULT_WRITE'];
 
 const BATCH_TARGET_OPTIONS: Array<{ value: DiagnosticExecutionTargetStatus; label: string }> = [
-  { value: 'IN_PROGRESS', label: 'Bắt đầu thực hiện (IN_PROGRESS)' },
-  { value: 'COMPLETED', label: 'Hoàn tất (COMPLETED)' },
-  { value: 'CANCELLED', label: 'Hủy thực hiện (CANCELLED)' },
+  { value: 'IN_PROGRESS', label: 'Bắt đầu thực hiện' },
+  { value: 'COMPLETED', label: 'Hoàn tất' },
+  { value: 'CANCELLED', label: 'Hủy thực hiện' },
 ];
 
 export function DiagnosticExecutionPage() {
@@ -370,12 +371,15 @@ export function DiagnosticExecutionPage() {
                     Đã cập nhật <strong>{lastUpdateResult.updatedCount}</strong> phiếu chỉ định •{' '}
                     <span className="font-mono font-bold">{lastUpdateResult.order.orderCode}</span>{' '}
                     • Trạng thái:{' '}
-                    <span className="font-mono font-bold">
-                      {lastUpdateResult.previousStatus} → {lastUpdateResult.currentStatus}
+                    <span className="font-bold">
+                      {orderStatusLabel(lastUpdateResult.previousStatus)} →{' '}
+                      {orderStatusLabel(lastUpdateResult.currentStatus)}
                     </span>{' '}
                     • Hàng đợi:{' '}
-                    <span className="font-mono font-bold">
-                      {lastUpdateResult.currentQueueStatus ?? '--'}
+                    <span className="font-bold">
+                      {lastUpdateResult.currentQueueStatus
+                        ? queueStatusLabel(lastUpdateResult.currentQueueStatus)
+                        : '--'}
                     </span>{' '}
                     • Phiên bản: <span className="font-mono">v{lastUpdateResult.stateVersion}</span>
                   </span>
@@ -510,11 +514,11 @@ export function DiagnosticExecutionPage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Tất cả trạng thái thực hiện</option>
-                      <option value="CONFIRMED">Đã xác nhận (CONFIRMED)</option>
-                      <option value="IN_PROGRESS">Đang thực hiện (IN_PROGRESS)</option>
-                      <option value="ORDERED">Chờ xác nhận (ORDERED)</option>
-                      <option value="COMPLETED">Đã hoàn tất (COMPLETED)</option>
-                      <option value="CANCELLED">Đã hủy (CANCELLED)</option>
+                      <option value="CONFIRMED">Đã xác nhận</option>
+                      <option value="IN_PROGRESS">Đang thực hiện</option>
+                      <option value="ORDERED">Chờ xác nhận</option>
+                      <option value="COMPLETED">Đã hoàn tất</option>
+                      <option value="CANCELLED">Đã hủy</option>
                     </select>
 
                     <select
@@ -526,11 +530,11 @@ export function DiagnosticExecutionPage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Tất cả hàng đợi</option>
-                      <option value="WAITING">Chờ tiếp nhận (WAITING)</option>
-                      <option value="READY">Sẵn sàng (READY)</option>
-                      <option value="IN_PROGRESS">Đang thực hiện (IN_PROGRESS)</option>
-                      <option value="SKIPPED">Qua lượt (SKIPPED)</option>
-                      <option value="COMPLETED">Hoàn tất (COMPLETED)</option>
+                      <option value="WAITING">Chờ tiếp nhận</option>
+                      <option value="READY">Sẵn sàng</option>
+                      <option value="IN_PROGRESS">Đang thực hiện</option>
+                      <option value="SKIPPED">Qua lượt</option>
+                      <option value="COMPLETED">Hoàn tất</option>
                     </select>
 
                     <select
@@ -556,9 +560,9 @@ export function DiagnosticExecutionPage() {
                       className="h-8 rounded-lg border border-border bg-canvas px-2 text-xs text-navy focus:border-primary focus:bg-white focus:outline-none"
                     >
                       <option value="ALL">Mọi mức ưu tiên</option>
-                      <option value="STAT">Cấp tốc (STAT)</option>
-                      <option value="URGENT">Khẩn (URGENT)</option>
-                      <option value="NORMAL">Bình thường (NORMAL)</option>
+                      <option value="STAT">Cấp tốc</option>
+                      <option value="URGENT">Khẩn</option>
+                      <option value="NORMAL">Bình thường</option>
                     </select>
 
                     <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-canvas px-2.5 text-xs font-medium text-navy">

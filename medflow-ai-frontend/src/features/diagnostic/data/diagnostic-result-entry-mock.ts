@@ -470,7 +470,7 @@ const DIAGNOSTIC_RESULT_ENTRY_SEEDS: DiagnosticResultEntrySeed[] = [
     canEnterResult: false,
     canFinalizeResult: false,
     disabledReason:
-      "Kết quả của phiếu chỉ định 'DIA-202610-0041' đã được duyệt & trả (VERIFIED). Không thể nhập mới.",
+      "Kết quả của phiếu chỉ định 'DIA-202610-0041' đã được duyệt & trả. Không thể nhập mới.",
     eligibility: {
       ...ELIGIBILITY_BASE,
       isEligible: false,
@@ -478,7 +478,7 @@ const DIAGNOSTIC_RESULT_ENTRY_SEEDS: DiagnosticResultEntrySeed[] = [
       canFinalizeResult: false,
       isResultAlreadyFinalized: true,
       disabledReason:
-        "Kết quả của phiếu chỉ định 'DIA-202610-0041' đã được duyệt & trả (VERIFIED). Không thể nhập mới.",
+        "Kết quả của phiếu chỉ định 'DIA-202610-0041' đã được duyệt & trả. Không thể nhập mới.",
     },
     versions: [
       {
@@ -572,7 +572,7 @@ const DIAGNOSTIC_RESULT_ENTRY_SEEDS: DiagnosticResultEntrySeed[] = [
     canEnterResult: false,
     canFinalizeResult: false,
     disabledReason:
-      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa bắt đầu thực hiện kỹ thuật (ORDERED). Kết quả chỉ có thể nhập khi phiếu đang thực hiện (IN_PROGRESS) hoặc đã hoàn tất.",
+      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa bắt đầu thực hiện kỹ thuật. Kết quả chỉ có thể nhập khi phiếu đang thực hiện hoặc đã hoàn tất.",
     eligibility: {
       ...ELIGIBILITY_BASE,
       isEligible: false,
@@ -580,7 +580,7 @@ const DIAGNOSTIC_RESULT_ENTRY_SEEDS: DiagnosticResultEntrySeed[] = [
       canFinalizeResult: false,
       isOrderExecutionStartedOrCompleted: false,
       disabledReason:
-        "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa bắt đầu thực hiện kỹ thuật (ORDERED). Kết quả chỉ có thể nhập khi phiếu đang thực hiện (IN_PROGRESS) hoặc đã hoàn tất.",
+        "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa bắt đầu thực hiện kỹ thuật. Kết quả chỉ có thể nhập khi phiếu đang thực hiện hoặc đã hoàn tất.",
     },
     versions: [],
   },
@@ -725,7 +725,7 @@ const DIAGNOSTIC_RESULT_ENTRY_SEEDS: DiagnosticResultEntrySeed[] = [
     canEnterResult: false,
     canFinalizeResult: false,
     disabledReason:
-      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0049' chưa bắt đầu thực hiện kỹ thuật (CONFIRMED/READY). Kết quả chỉ có thể nhập khi phiếu đang thực hiện (IN_PROGRESS) hoặc đã hoàn tất.",
+      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0049' chưa bắt đầu thực hiện kỹ thuật. Kết quả chỉ có thể nhập khi phiếu đang thực hiện hoặc đã hoàn tất.",
     eligibility: {
       ...ELIGIBILITY_BASE,
       isEligible: false,
@@ -733,7 +733,7 @@ const DIAGNOSTIC_RESULT_ENTRY_SEEDS: DiagnosticResultEntrySeed[] = [
       canFinalizeResult: false,
       isOrderExecutionStartedOrCompleted: false,
       disabledReason:
-        "Phiếu chỉ định cận lâm sàng 'DIA-202610-0049' chưa bắt đầu thực hiện kỹ thuật (CONFIRMED/READY). Kết quả chỉ có thể nhập khi phiếu đang thực hiện (IN_PROGRESS) hoặc đã hoàn tất.",
+        "Phiếu chỉ định cận lâm sàng 'DIA-202610-0049' chưa bắt đầu thực hiện kỹ thuật. Kết quả chỉ có thể nhập khi phiếu đang thực hiện hoặc đã hoàn tất.",
     },
     versions: [],
   },
@@ -778,28 +778,27 @@ function amendFieldsFor(item: {
     return {
       canAmendResult: false,
       amendDisabledReason:
-        'Lượt xếp hàng cận lâm sàng đã bị qua lượt (SKIPPED). Vui lòng khôi phục lượt trước khi sửa kết quả.',
+        'Lượt xếp hàng cận lâm sàng đã bị qua lượt. Vui lòng khôi phục lượt trước khi sửa kết quả.',
     };
   }
   if (visitStatus === 'CANCELLED' || visitStatus === 'NO_SHOW') {
     return {
       canAmendResult: false,
       amendDisabledReason:
-        'Không thể sửa kết quả cận lâm sàng đã khóa cho lượt khám đã hủy hoặc vắng mặt (NO_SHOW).',
+        'Không thể sửa kết quả cận lâm sàng đã khóa cho lượt khám đã hủy hoặc vắng mặt.',
     };
   }
   if (visitStatus === 'COMPLETED' || visitStatus === 'DONE') {
     return {
       canAmendResult: false,
-      amendDisabledReason:
-        'Lượt khám đã hoàn tất (COMPLETED), không thể sửa kết quả cận lâm sàng đã khóa.',
+      amendDisabledReason: 'Lượt khám đã hoàn tất, không thể sửa kết quả cận lâm sàng đã khóa.',
     };
   }
   if (!item.eligibility.isMedicalRecordOpen) {
     return {
       canAmendResult: false,
       amendDisabledReason:
-        'Hồ sơ bệnh án của lượt khám đã được khóa (FINALIZED), không thể sửa kết quả cận lâm sàng đã khóa.',
+        'Hồ sơ bệnh án của lượt khám đã được khóa, không thể sửa kết quả cận lâm sàng đã khóa.',
     };
   }
   if (!item.eligibility.isPatientActive) {
@@ -1283,7 +1282,7 @@ export function enterMockDiagnosticResult(
 
   if (target.isResultFinalized || target.eligibility.isResultAlreadyFinalized) {
     throw new Error(
-      `Kết quả của phiếu chỉ định '${target.orderCode}' đã được duyệt & trả (FINALIZED). Không thể nhập mới. Sửa kết quả đã khóa qua /result/amend.`,
+      `Kết quả của phiếu chỉ định '${target.orderCode}' đã được duyệt & trả. Không thể nhập mới. Sửa kết quả đã khóa qua /result/amend.`,
     );
   }
 
@@ -1334,7 +1333,7 @@ export function enterMockDiagnosticResult(
   if (isFinalized && target.requiresResultVerification) {
     if ((target.resultStatus ?? '').toUpperCase() !== 'PENDING_VERIFY') {
       throw new Error(
-        'Dịch vụ cận lâm sàng này bắt buộc thẩm định 2 bước (RequiresResultVerification = true). Vui lòng lưu kết quả ở trạng thái PENDING_VERIFY trước.',
+        'Dịch vụ cận lâm sàng này bắt buộc thẩm định 2 bước. Vui lòng lưu kết quả ở trạng thái chờ duyệt trước.',
       );
     }
     if (

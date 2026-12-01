@@ -156,7 +156,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
 
     // Already received order shows audit summary
     expect(await screen.findByTestId('received-patient-audit-summary')).toHaveTextContent(
-      'Bệnh nhân đã được tiếp nhận và sẵn sàng trong hàng đợi (READY)',
+      'Bệnh nhân đã được tiếp nhận và sẵn sàng trong hàng đợi',
     );
 
     // Search with non-matching keyword -> empty state
@@ -182,7 +182,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     fireEvent.click(presentCheckbox);
 
     const submitButton = screen.getByRole('button', {
-      name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi \(READY\)/i,
+      name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/i,
     });
     fireEvent.click(submitButton);
 
@@ -263,7 +263,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     });
 
     const submitButton = screen.getByRole('button', {
-      name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi \(READY\)/i,
+      name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/i,
     });
     fireEvent.click(submitButton);
 
@@ -283,7 +283,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     const successBanner = await screen.findByTestId('receive-patient-success-banner');
     expect(successBanner).toHaveTextContent('DIA-202610-0044');
     expect(successBanner).toHaveTextContent('C021');
-    expect(successBanner).toHaveTextContent('READY');
+    expect(successBanner).toHaveTextContent('Sẵn sàng');
     expect(successBanner).toHaveTextContent('v3');
   });
 
@@ -357,7 +357,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     );
 
     const submitButton = screen.getByRole('button', {
-      name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi \(READY\)/i,
+      name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/i,
     });
     expect(submitButton).toBeDisabled();
 
@@ -365,7 +365,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     const unconfirmedRow = screen.getByTestId('receive-order-row-DIA-202610-0047');
     fireEvent.click(unconfirmedRow);
     expect(await screen.findByTestId('order-receive-disabled-reason')).toHaveTextContent(
-      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý (ORDERED). Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.",
+      "Phiếu chỉ định cận lâm sàng 'DIA-202610-0047' chưa được xác nhận điều kiện xử lý. Vui lòng xác nhận phiếu chỉ định trước khi tiếp nhận bệnh nhân.",
     );
 
     // Staff lacking QUEUE_MANAGE permission
@@ -391,7 +391,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     );
     expect(
       screen.getByRole('button', {
-        name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi \(READY\)/i,
+        name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/i,
       }),
     ).toBeDisabled();
   });
@@ -430,7 +430,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     await screen.findByText('E11.65');
 
     const submitButton = screen.getByRole('button', {
-      name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi \(READY\)/i,
+      name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/i,
     });
     fireEvent.click(submitButton);
 

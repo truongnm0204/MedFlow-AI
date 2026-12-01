@@ -1,6 +1,7 @@
 import { ClipboardList, MapPin, QrCode, Stethoscope, UserRound } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
+import { queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type {
@@ -158,7 +159,9 @@ export function DiagnosticAssignmentSlip({ slip }: DiagnosticAssignmentSlipProps
                 <td className="py-2.5 pr-2">
                   <span className="font-medium text-ink">{order.statusLabel}</span>
                   {order.queueStatus && (
-                    <div className="font-mono text-[10px] text-sub">{order.queueStatus}</div>
+                    <div className="text-[10px] text-sub">
+                      {queueStatusLabel(order.queueStatus)}
+                    </div>
                   )}
                 </td>
               </tr>

@@ -24,8 +24,7 @@ import type {
   UpdateDiagnosticResultRequest,
 } from '../types/diagnostic.types';
 
-const AMEND_BLOCKED_REASON =
-  'Lượt khám đã hoàn tất (COMPLETED), không thể sửa kết quả cận lâm sàng đã khóa.';
+const AMEND_BLOCKED_REASON = 'Lượt khám đã hoàn tất, không thể sửa kết quả cận lâm sàng đã khóa.';
 
 function blockAmendOn0041(order: DiagnosticResultEntryItemDto): DiagnosticResultEntryItemDto {
   if (order.orderCode !== 'DIA-202610-0041') {

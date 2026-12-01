@@ -1,3 +1,4 @@
+import { priorityLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Modal } from '@/shared/ui/modal';
 
@@ -74,7 +75,9 @@ export function DoctorDiagnosticVisitSummaryModal({
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {order.requiredForConclusion && <Badge tone="slate">Bắt buộc</Badge>}
-                      {isHighPriority && <Badge tone="rose">Ưu tiên {order.priority}</Badge>}
+                      {isHighPriority && (
+                        <Badge tone="rose">Ưu tiên {priorityLabel(order.priority)}</Badge>
+                      )}
                       <Badge tone={badge.tone}>{badge.label}</Badge>
                     </div>
                   </div>

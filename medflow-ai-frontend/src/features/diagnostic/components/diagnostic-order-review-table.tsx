@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2, Eye, Layers, ShieldAlert } from 'lucide-react';
 
+import { orderStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type {
@@ -44,7 +45,7 @@ const PRIORITY_META: Record<
 > = {
   NORMAL: { label: 'Bình thường', tone: 'slate' },
   URGENT: { label: 'Khẩn', tone: 'amber' },
-  STAT: { label: 'Cấp cứu STAT', tone: 'rose' },
+  STAT: { label: 'Cấp cứu', tone: 'rose' },
 };
 
 function formatOrderTime(isoOrText: string): string {
@@ -127,7 +128,7 @@ export function DiagnosticOrderReviewTable({
 
             const statusKey = (item.status?.toUpperCase() || 'ORDERED') as DiagnosticOrderStatus;
             const statusMeta = STATUS_META[statusKey] ?? {
-              label: item.status,
+              label: orderStatusLabel(item.status),
               tone: 'slate' as const,
             };
 

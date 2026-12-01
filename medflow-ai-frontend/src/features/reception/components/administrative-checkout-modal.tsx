@@ -15,6 +15,7 @@ import { createPaymentExceptionSchema } from '@/features/payment-exceptions/sche
 import { fetchVisitChargesApi } from '@/features/payment/api/payment.api';
 import { formatPaidAt, formatVnd } from '@/features/payment/utils/payment-format';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { visitStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -252,7 +253,8 @@ export function AdministrativeCheckoutModal({
                   {status.visitCode ?? activeVisitCode}
                 </div>
                 <div className="mt-0.5 text-sub">
-                  Trạng thái lượt khám: {status.visitStatus ?? '—'} • Check-out:{' '}
+                  Trạng thái lượt khám:{' '}
+                  {status.visitStatus ? visitStatusLabel(status.visitStatus) : '—'} • Check-out:{' '}
                   <span className="font-semibold text-ink">
                     {adminStatusLabel(status.administrativeStatus)}
                   </span>

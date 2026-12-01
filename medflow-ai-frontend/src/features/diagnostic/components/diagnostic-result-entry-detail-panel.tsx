@@ -58,7 +58,7 @@ const RESULT_ENTRY_ELIGIBILITY_CRITERIA: Array<{
 }> = [
   {
     key: 'isOrderExecutionStartedOrCompleted',
-    label: 'Phiếu chỉ định đã bắt đầu / hoàn tất thực hiện kỹ thuật (IN_PROGRESS)',
+    label: 'Phiếu chỉ định đã bắt đầu / hoàn tất thực hiện kỹ thuật',
   },
   {
     key: 'isVisitEligible',
@@ -70,7 +70,7 @@ const RESULT_ENTRY_ELIGIBILITY_CRITERIA: Array<{
   },
   {
     key: 'isPatientActive',
-    label: 'Hồ sơ bệnh nhân đang hoạt động (ACTIVE)',
+    label: 'Hồ sơ bệnh nhân đang hoạt động',
   },
   {
     key: 'isServiceActive',
@@ -97,17 +97,17 @@ const RESULT_ENTRY_ELIGIBILITY_CRITERIA: Array<{
 const DRAFT_STATUS_OPTIONS: Array<{ value: string; label: string; hint: string }> = [
   {
     value: 'DRAFT',
-    label: 'DRAFT — Bản nháp',
+    label: 'Bản nháp',
     hint: 'Lưu tạm, tiếp tục hiệu chỉnh sau',
   },
   {
     value: 'PRELIMINARY',
-    label: 'PRELIMINARY — Kết quả sơ bộ',
+    label: 'Kết quả sơ bộ',
     hint: 'Công bố kết quả tạm cho bác sĩ tham khảo',
   },
   {
     value: 'PENDING_VERIFY',
-    label: 'PENDING_VERIFY — Chờ duyệt kết quả',
+    label: 'Chờ duyệt kết quả',
     hint: 'Chờ nhân viên/bác sĩ có thẩm quyền duyệt',
   },
 ];
@@ -139,17 +139,17 @@ function resultStatusMeta(resultStatus?: string | null): {
 } {
   switch ((resultStatus ?? 'NONE').toUpperCase()) {
     case 'PERFORMED_AWAITING_RESULT':
-      return { label: 'Đã lấy mẫu / Chờ KQ (PERFORMED_AWAITING_RESULT)', tone: 'amber' };
+      return { label: 'Đã lấy mẫu / Chờ KQ', tone: 'amber' };
     case 'DRAFT':
-      return { label: 'Bản nháp (DRAFT)', tone: 'sky' };
+      return { label: 'Bản nháp', tone: 'sky' };
     case 'PRELIMINARY':
-      return { label: 'Kết quả sơ bộ (PRELIMINARY)', tone: 'sky' };
+      return { label: 'Kết quả sơ bộ', tone: 'sky' };
     case 'PENDING_VERIFY':
-      return { label: 'Chờ duyệt kết quả (PENDING_VERIFY)', tone: 'amber' };
+      return { label: 'Chờ duyệt kết quả', tone: 'amber' };
     case 'FINALIZED':
-      return { label: 'Đã duyệt (FINALIZED)', tone: 'emerald' };
+      return { label: 'Đã duyệt', tone: 'emerald' };
     case 'VERIFIED':
-      return { label: 'Đã thẩm định (VERIFIED)', tone: 'emerald' };
+      return { label: 'Đã thẩm định', tone: 'emerald' };
     default:
       return { label: 'Chưa có kết quả', tone: 'amber' };
   }

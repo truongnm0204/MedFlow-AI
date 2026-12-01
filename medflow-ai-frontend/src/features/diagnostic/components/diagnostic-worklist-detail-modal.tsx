@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { queueStatusLabel, visitStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -220,7 +221,7 @@ export function DiagnosticWorklistDetailModal({
                   </div>
                   <div className="text-sub">
                     Mã lượt khám: <strong className="font-mono text-navy">{item.visitCode}</strong>{' '}
-                    (<span className="font-mono">{item.visitStatus}</span>)
+                    (<span>{visitStatusLabel(item.visitStatus)}</span>)
                   </div>
                 </div>
               </div>
@@ -293,7 +294,7 @@ export function DiagnosticWorklistDetailModal({
                 <div>
                   <span className="text-sub">Trạng thái hàng đợi: </span>
                   <strong className="font-mono text-navy">
-                    {item.queueStatus ?? 'CHƯA XẾP HÀNG'}
+                    {item.queueStatus ? queueStatusLabel(item.queueStatus) : 'Chưa xếp hàng'}
                   </strong>
                 </div>
                 <div>

@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Eye, Play, UserCheck, FileText } from 'lucide-react';
 
+import { queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type {
@@ -210,7 +211,7 @@ export function DiagnosticWorklistTable({
                   )}
                   {item.queueStatus && (
                     <div className="mt-1 text-[10px] font-medium text-sky-700">
-                      {QUEUE_STATUS_LABEL[item.queueStatus] ?? item.queueStatus}
+                      {QUEUE_STATUS_LABEL[item.queueStatus] ?? queueStatusLabel(item.queueStatus)}
                     </div>
                   )}
                 </td>

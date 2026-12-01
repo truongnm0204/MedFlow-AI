@@ -33,36 +33,35 @@ function buildAllowedActions(
   let openDisabledReason: string | null = null;
   if (!canOpenConsultation) {
     if (workspaceState === 'IN_PROGRESS') {
-      openDisabledReason = 'Phiên khám lâm sàng đang diễn ra (IN_PROGRESS).';
+      openDisabledReason = 'Phiên khám lâm sàng đang diễn ra.';
     } else if (workspaceState === 'COMPLETED') {
-      openDisabledReason = 'Lượt khám đã hoàn tất (COMPLETED).';
+      openDisabledReason = 'Lượt khám đã hoàn tất.';
     } else if (!diagnosticSummary.allMandatoryResultsReady) {
       openDisabledReason = 'Chưa có đủ kết quả cận lâm sàng bắt buộc để mở phiên khám lại.';
     } else {
-      openDisabledReason = 'Vui lòng gọi bệnh nhân vào phòng (CALLED) trước khi bắt đầu khám.';
+      openDisabledReason = 'Vui lòng gọi bệnh nhân vào phòng trước khi bắt đầu khám.';
     }
   }
 
   let clinicalDisabledReason: string | null = null;
   if (!canEditClinical) {
     if (isRecordFinalized) {
-      clinicalDisabledReason = 'Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED).';
+      clinicalDisabledReason = 'Hồ sơ bệnh án đã được khóa hoàn tất.';
     } else if (workspaceState === 'COMPLETED') {
-      clinicalDisabledReason = 'Lượt khám đã hoàn tất (COMPLETED).';
+      clinicalDisabledReason = 'Lượt khám đã hoàn tất.';
     } else if (workspaceState === 'AWAITING_RESULTS') {
       clinicalDisabledReason =
         'Bệnh nhân đang chờ kết quả cận lâm sàng. Vui lòng gọi bệnh nhân vào khám lại sau khi có kết quả.';
     } else {
       clinicalDisabledReason =
-        'Bệnh nhân đang ở trạng thái chờ/đã gọi. Vui lòng bấm Bắt đầu khám (IN_PROGRESS) để ghi nhận lâm sàng.';
+        'Bệnh nhân đang ở trạng thái chờ/đã gọi. Vui lòng bấm Bắt đầu khám để ghi nhận lâm sàng.';
     }
   }
 
   const canCreateDiagnosticOrder = workspaceState === 'IN_PROGRESS' && !isRecordFinalized;
   const diagnosticOrderDisabledReason = canCreateDiagnosticOrder
     ? null
-    : (clinicalDisabledReason ??
-      'Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra (IN_PROGRESS).');
+    : (clinicalDisabledReason ?? 'Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra.');
 
   const canRecordDiagnosis = canEditClinical && diagnosticSummary.allMandatoryResultsReady;
   const diagnosisDisabledReason = canRecordDiagnosis
@@ -319,7 +318,7 @@ export const CONSULTATION_WORKSPACE_CALLED_MOCK: ConsultationWorkspaceResponseDt
   workspaceState: 'CALLED',
   canEditClinical: false,
   readOnlyReason:
-    'Bệnh nhân đang ở trạng thái chờ/đã gọi. Vui lòng bấm Bắt đầu khám (IN_PROGRESS) để ghi nhận lâm sàng.',
+    'Bệnh nhân đang ở trạng thái chờ/đã gọi. Vui lòng bấm Bắt đầu khám để ghi nhận lâm sàng.',
   generatedAtUtc: '2026-11-07T02:16:00Z',
   visit: {
     ...COMMON_HOSPITAL,
@@ -423,7 +422,7 @@ export const CONSULTATION_WORKSPACE_WAITING_MOCK: ConsultationWorkspaceResponseD
   workspaceState: 'WAITING',
   canEditClinical: false,
   readOnlyReason:
-    'Bệnh nhân đang ở trạng thái chờ/đã gọi. Vui lòng bấm Bắt đầu khám (IN_PROGRESS) để ghi nhận lâm sàng.',
+    'Bệnh nhân đang ở trạng thái chờ/đã gọi. Vui lòng bấm Bắt đầu khám để ghi nhận lâm sàng.',
   generatedAtUtc: '2026-11-07T02:18:00Z',
   visit: {
     ...COMMON_HOSPITAL,
@@ -717,7 +716,7 @@ export const CONSULTATION_WORKSPACE_COMPLETED_MOCK: ConsultationWorkspaceRespons
   actionOutcome: 'VIEWED',
   workspaceState: 'COMPLETED',
   canEditClinical: false,
-  readOnlyReason: 'Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED).',
+  readOnlyReason: 'Hồ sơ bệnh án đã được khóa hoàn tất.',
   generatedAtUtc: '2026-11-07T02:25:00Z',
   visit: {
     ...COMMON_HOSPITAL,
@@ -1038,37 +1037,37 @@ export const CONSULTATION_QUICK_SWITCH_ITEMS = [
     visitCode: 'VIS-2026-0212',
     ticketNo: 'A012',
     patientName: 'Nguyễn Văn An',
-    stateLabel: 'Đang khám (IN_PROGRESS)',
+    stateLabel: 'Đang khám',
   },
   {
     visitCode: 'VIS-2026-0218',
     ticketNo: 'A018',
     patientName: 'Lê Hoàng Nam',
-    stateLabel: 'Khám lại sau KQ CLS (IN_PROGRESS)',
+    stateLabel: 'Khám lại sau KQ CLS',
   },
   {
     visitCode: 'VIS-2026-0213',
     ticketNo: 'A013',
     patientName: 'Trần Thị Bích',
-    stateLabel: 'Đã gọi vào (CALLED)',
+    stateLabel: 'Đã gọi vào',
   },
   {
     visitCode: 'VIS-2026-0215',
     ticketNo: 'A015',
     patientName: 'Phạm Văn Lộc',
-    stateLabel: 'Chờ gọi (WAITING)',
+    stateLabel: 'Chờ gọi',
   },
   {
     visitCode: 'VIS-2026-0217',
     ticketNo: 'A017',
     patientName: 'Đỗ Minh Tuấn',
-    stateLabel: 'Chờ KQ CLS (AWAITING_RESULTS)',
+    stateLabel: 'Chờ KQ CLS',
   },
   {
     visitCode: 'VIS-2026-0209',
     ticketNo: 'A009',
     patientName: 'Ngô Thị Tuyết',
-    stateLabel: 'Hoàn tất (COMPLETED)',
+    stateLabel: 'Hoàn tất',
   },
 ] as const;
 
@@ -1451,8 +1450,7 @@ export function resolveMockDiagnosticOrderCatalog(
   const canCreateDiagnosticOrder = workspace.workspaceState === 'IN_PROGRESS' && !isRecordFinalized;
   const disabledReason = canCreateDiagnosticOrder
     ? null
-    : (workspace.readOnlyReason ??
-      'Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra (IN_PROGRESS).');
+    : (workspace.readOnlyReason ?? 'Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra.');
 
   return {
     visitId: workspace.visit.visitId,
@@ -1637,7 +1635,7 @@ export function completeMockVisit(
     actionOutcome: 'VISIT_COMPLETED',
     workspaceState: 'COMPLETED',
     canEditClinical: false,
-    readOnlyReason: 'Hồ sơ bệnh án đã được khóa hoàn tất (FINALIZED).',
+    readOnlyReason: 'Hồ sơ bệnh án đã được khóa hoàn tất.',
     generatedAtUtc: '2026-11-07T02:45:00Z',
     visit: {
       ...base.visit,

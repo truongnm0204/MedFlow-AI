@@ -1,5 +1,6 @@
 import { AlertCircle, CheckCircle2, Eye, Layers, Play, ShieldAlert, Timer } from 'lucide-react';
 
+import { orderStatusLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type {
@@ -140,14 +141,14 @@ export function DiagnosticExecutionTable({
 
             const statusKey = (item.status?.toUpperCase() || 'CONFIRMED') as DiagnosticOrderStatus;
             const statusMeta = STATUS_META[statusKey] ?? {
-              label: item.statusLabel ?? item.status,
+              label: item.statusLabel ?? orderStatusLabel(item.status),
               tone: 'slate' as const,
             };
 
             const queueStatusKey = (item.queueStatus?.toUpperCase() ||
               'WAITING') as DiagnosticQueueStatus;
             const queueStatusMeta = QUEUE_STATUS_META[queueStatusKey] ?? {
-              label: item.queueStatusLabel ?? item.queueStatus ?? 'WAITING',
+              label: item.queueStatusLabel ?? queueStatusLabel(item.queueStatus ?? 'WAITING'),
               tone: 'slate' as const,
             };
 

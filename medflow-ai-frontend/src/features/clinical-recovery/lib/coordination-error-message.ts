@@ -20,8 +20,7 @@ export const COORDINATION_ERROR_MESSAGES = {
   RECOVERY_REQUEST_ALREADY_OPEN: 'Đã có một yêu cầu phục hồi đang mở cho lượt khám này.',
   RECOVERY_REQUEST_ALREADY_UNRESOLVED:
     'Đã có một yêu cầu phục hồi chưa kết thúc trên vé này. Xử lý yêu cầu hiện tại trước khi tạo thêm.',
-  RECOVERY_NOT_CLINICAL_QUEUE:
-    'Vé này không phải vé khám lâm sàng (EXAMINATION / RETURN_CONSULTATION) nên không thể phục hồi.',
+  RECOVERY_NOT_CLINICAL_QUEUE: 'Vé này không phải vé khám lâm sàng nên không thể phục hồi.',
   RECOVERY_SESSION_NOT_INTERRUPTED:
     'Phiên khám không ở trạng thái gián đoạn nên không thể phục hồi.',
   RECOVERY_STALE_STATE:

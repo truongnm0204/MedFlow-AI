@@ -37,9 +37,9 @@ const PRIORITY_OPTIONS: ReadonlyArray<{
   value: ExaminationQueuePriority;
   label: string;
 }> = [
-  { value: 'NORMAL', label: 'Bình thường (NORMAL)' },
-  { value: 'ELDERLY', label: 'Người cao tuổi (ELDERLY)' },
-  { value: 'PREGNANT', label: 'Thai phụ (PREGNANT)' },
+  { value: 'NORMAL', label: 'Bình thường' },
+  { value: 'ELDERLY', label: 'Người cao tuổi' },
+  { value: 'PREGNANT', label: 'Thai phụ' },
 ];
 
 type FieldErrors = Partial<Record<keyof ApplyClinicalPriorityFormValues, string>>;

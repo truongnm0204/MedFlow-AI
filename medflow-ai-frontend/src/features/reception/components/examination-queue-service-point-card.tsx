@@ -316,7 +316,7 @@ export function ExaminationQueueServicePointCard({
                       {entry.blockedReason && (
                         <div className="text-[10px] text-rose-600 mt-1 max-w-44">
                           {entry.blockedReason === 'UNPAID_EXAMINATION_FEE'
-                            ? 'Chờ thanh toán phí khám trước khi gọi số (UNPAID_EXAMINATION_FEE)'
+                            ? 'Chờ thanh toán phí khám trước khi gọi số'
                             : entry.blockedReason}
                         </div>
                       )}

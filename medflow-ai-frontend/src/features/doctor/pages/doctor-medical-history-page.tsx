@@ -677,8 +677,8 @@ function DoctorMedicalHistoryWorkbench({
                             <strong className="text-ink">{data.facilityName}</strong>.
                           </p>
                           <p>
-                            • Các lượt khám đã hủy (CANCELLED) hoặc vắng mặt (NO_SHOW) được loại trừ
-                            khỏi dòng thời gian lâm sàng để tránh nhiễu thông tin điều trị.
+                            • Các lượt khám đã hủy hoặc vắng mặt được loại trừ khỏi dòng thời gian
+                            lâm sàng để tránh nhiễu thông tin điều trị.
                           </p>
                         </CardContent>
                       </Card>

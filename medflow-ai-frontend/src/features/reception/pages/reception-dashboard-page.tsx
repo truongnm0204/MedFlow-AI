@@ -7,6 +7,7 @@ import { useLogout } from '@/features/auth/hooks/use-auth';
 import { hasPermission } from '@/features/auth/utils/rbac';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { getNow } from '@/shared/lib/server-clock';
+import { visitStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -455,7 +456,8 @@ export function ReceptionDashboardPage() {
                           </div>
                         </div>
                         <Badge tone={APPOINTMENT_STATUS_LABEL[ap.status]?.tone ?? 'slate'}>
-                          {APPOINTMENT_STATUS_LABEL[ap.status]?.label ?? ap.status}
+                          {APPOINTMENT_STATUS_LABEL[ap.status]?.label ??
+                            visitStatusLabel(ap.status)}
                         </Badge>
                         {ap.status === 'BOOKED' && (
                           <button

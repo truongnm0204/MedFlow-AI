@@ -137,7 +137,7 @@ function buildAllowedActions(
 
   let ineligibleReason: string | null = null;
   if (!isOrderConfirmedOrActive) {
-    ineligibleReason = 'Phiếu chỉ định chưa được xác nhận (ORDERED).';
+    ineligibleReason = 'Phiếu chỉ định chưa được xác nhận.';
   } else if (status === 'SKIPPED') {
     ineligibleReason = 'Bệnh nhân đã qua lượt, cần khôi phục lượt chờ trước khi gọi.';
   } else if (status === 'COMPLETED' || status === 'CANCELLED') {
@@ -173,9 +173,7 @@ function buildAllowedActions(
       label: 'Hoàn tất kỹ thuật',
       ucCode: 'UC41',
       enabled: canComplete,
-      disabledReason: canComplete
-        ? null
-        : 'Chỉ hoàn tất khi đang thực hiện kỹ thuật (IN_PROGRESS).',
+      disabledReason: canComplete ? null : 'Chỉ hoàn tất khi đang thực hiện kỹ thuật.',
     },
     {
       id: 'missed-turn',
@@ -189,7 +187,7 @@ function buildAllowedActions(
       label: 'Khôi phục lượt chờ',
       ucCode: 'UC41',
       enabled: canRestore,
-      disabledReason: canRestore ? null : 'Chỉ khôi phục cho lượt đang ở trạng thái SKIPPED.',
+      disabledReason: canRestore ? null : 'Chỉ khôi phục cho lượt đang ở trạng thái qua lượt.',
     },
     {
       id: 'cancel',
@@ -248,7 +246,7 @@ function createInitialEntries(): DiagnosticQueueEntryItemDto[] {
       arrivalClass: 'ON_TIME',
       clinicalPriority: 'STAT',
       priority: 'STAT',
-      priorityLabel: 'Cấp cứu (STAT)',
+      priorityLabel: 'Cấp cứu',
       stateVersion: 2,
       scheduledAt: '2026-10-20T08:00:00Z',
       arrivedAt: '2026-10-20T08:02:00Z',
@@ -323,7 +321,7 @@ function createInitialEntries(): DiagnosticQueueEntryItemDto[] {
       arrivalClass: 'ON_TIME',
       clinicalPriority: 'URGENT',
       priority: 'URGENT',
-      priorityLabel: 'Khẩn (URGENT)',
+      priorityLabel: 'Khẩn',
       stateVersion: 1,
       scheduledAt: '2026-10-20T08:10:00Z',
       arrivedAt: '2026-10-20T08:12:00Z',
@@ -398,7 +396,7 @@ function createInitialEntries(): DiagnosticQueueEntryItemDto[] {
       arrivalClass: 'ON_TIME',
       clinicalPriority: 'URGENT',
       priority: 'URGENT',
-      priorityLabel: 'Khẩn (URGENT)',
+      priorityLabel: 'Khẩn',
       stateVersion: 3,
       scheduledAt: '2026-10-20T08:05:00Z',
       arrivedAt: '2026-10-20T08:07:00Z',
@@ -473,7 +471,7 @@ function createInitialEntries(): DiagnosticQueueEntryItemDto[] {
       arrivalClass: 'ON_TIME',
       clinicalPriority: 'NORMAL',
       priority: 'NORMAL',
-      priorityLabel: 'Bình thường (NORMAL)',
+      priorityLabel: 'Bình thường',
       stateVersion: 4,
       scheduledAt: '2026-10-20T07:50:00Z',
       arrivedAt: '2026-10-20T07:52:00Z',
@@ -548,7 +546,7 @@ function createInitialEntries(): DiagnosticQueueEntryItemDto[] {
       arrivalClass: 'LATE',
       clinicalPriority: 'NORMAL',
       priority: 'NORMAL',
-      priorityLabel: 'Bình thường (NORMAL)',
+      priorityLabel: 'Bình thường',
       stateVersion: 3,
       scheduledAt: '2026-10-20T07:40:00Z',
       arrivedAt: '2026-10-20T07:45:00Z',
@@ -623,7 +621,7 @@ function createInitialEntries(): DiagnosticQueueEntryItemDto[] {
       arrivalClass: 'ON_TIME',
       clinicalPriority: 'NORMAL',
       priority: 'NORMAL',
-      priorityLabel: 'Bình thường (NORMAL)',
+      priorityLabel: 'Bình thường',
       stateVersion: 5,
       scheduledAt: '2026-10-20T07:30:00Z',
       arrivedAt: '2026-10-20T07:31:00Z',
@@ -1460,7 +1458,7 @@ export function restoreMockDiagnosticSkippedTurn(
   }
 
   if (matched.status !== 'SKIPPED') {
-    throw new Error('Chỉ khôi phục lượt cho bệnh nhân đang ở trạng thái Qua lượt (SKIPPED).');
+    throw new Error('Chỉ khôi phục lượt cho bệnh nhân đang ở trạng thái Qua lượt.');
   }
 
   const effectiveReason =

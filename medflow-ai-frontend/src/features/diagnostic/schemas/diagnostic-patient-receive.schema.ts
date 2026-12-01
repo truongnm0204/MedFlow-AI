@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const RECEPTION_NOTE_PRESETS = [
   'Bệnh nhân đã có mặt tại điểm dịch vụ, đối chiếu đúng họ tên & mã BN, sẵn sàng vào hàng đợi.',
-  'Đã kiểm tra điều kiện nhịn ăn / chuẩn bị trước kỹ thuật đạt yêu cầu, chuyển trạng thái READY.',
+  'Đã kiểm tra điều kiện nhịn ăn / chuẩn bị trước kỹ thuật đạt yêu cầu, chuyển sang trạng thái sẵn sàng.',
   'Đã xác minh tiền sử dị ứng / an toàn thuốc cản quang, hướng dẫn bệnh nhân ngồi chờ gọi tên.',
   'Bệnh nhân ưu tiên lâm sàng đã đến phòng kỹ thuật, xếp sẵn sàng phục vụ sớm.',
 ] as const;
@@ -19,7 +19,7 @@ export const diagnosticPatientReceivePrioritySchema = z
   })
   .refine(
     (value) => value === 'NORMAL' || value === 'URGENT' || value === 'STAT',
-    'Mức độ ưu tiên chỉ định cận lâm sàng không hợp lệ. Chỉ chấp nhận NORMAL, URGENT hoặc STAT.',
+    'Mức độ ưu tiên chỉ định cận lâm sàng không hợp lệ.',
   );
 
 export const diagnosticManualPrioritySchema = z
@@ -28,7 +28,7 @@ export const diagnosticManualPrioritySchema = z
   .transform((value) => value.toUpperCase())
   .refine(
     (value) => value === 'NORMAL' || value === 'ELDERLY' || value === 'PREGNANT',
-    'Mức độ ưu tiên lâm sàng không hợp lệ. Chỉ chấp nhận NORMAL, ELDERLY hoặc PREGNANT.',
+    'Mức độ ưu tiên lâm sàng không hợp lệ.',
   );
 
 export const receiveDiagnosticPatientSchema = z.object({

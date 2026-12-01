@@ -42,19 +42,19 @@ const DISPOSITION_OPTIONS: ReadonlyArray<{
 }> = [
   {
     value: 'PATIENT_ABANDONED',
-    label: 'Bệnh nhân rút lui / bỏ khám (PATIENT_ABANDONED)',
+    label: 'Bệnh nhân rút lui / bỏ khám',
     description:
       'Hủy lượt khám trước khi bác sĩ bắt đầu khám; phí khám đã thu (nếu có) chuyển sang chờ hoàn tiền.',
   },
   {
     value: 'REASSIGN_REQUEUE',
-    label: 'Điều phối lại sang phòng khác (REASSIGN_REQUEUE)',
+    label: 'Điều phối lại sang phòng khác',
     description:
       'Chỉ hủy dòng hàng đợi hiện tại, giữ nguyên hồ sơ lượt khám (Visit) và khoản thu để gán buồng mới.',
   },
   {
     value: 'TECHNICAL_ERROR',
-    label: 'Hủy do thao tác / lỗi kỹ thuật (TECHNICAL_ERROR)',
+    label: 'Hủy do thao tác / lỗi kỹ thuật',
     description: 'Hủy bản ghi tiếp đón tạo nhầm trước khi khám lâm sàng.',
   },
 ];

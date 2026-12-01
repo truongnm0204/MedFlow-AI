@@ -8,6 +8,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 
+import { orderStatusLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
 import type {
@@ -141,14 +142,14 @@ export function DiagnosticResultEntryTable({
               item.status?.toUpperCase() ||
               'IN_PROGRESS') as DiagnosticOrderStatus;
             const statusMeta = STATUS_META[statusKey] ?? {
-              label: item.orderStatus || item.status,
+              label: orderStatusLabel(item.orderStatus || item.status),
               tone: 'slate' as const,
             };
 
             const queueStatusKey = (item.queueStatus?.toUpperCase() ||
               'WAITING') as DiagnosticQueueStatus;
             const queueStatusMeta = QUEUE_STATUS_META[queueStatusKey] ?? {
-              label: item.queueStatus ?? 'WAITING',
+              label: queueStatusLabel(item.queueStatus ?? 'WAITING'),
               tone: 'slate' as const,
             };
 

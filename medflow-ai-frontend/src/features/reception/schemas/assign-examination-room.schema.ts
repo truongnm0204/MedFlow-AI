@@ -21,7 +21,7 @@ export const assignExaminationRoomSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['reason'],
-          message: 'Vui lòng nhập lý do khi áp dụng mức ưu tiên ELDERLY/PREGNANT.',
+          message: 'Vui lòng nhập lý do khi áp dụng mức ưu tiên người cao tuổi / phụ nữ mang thai.',
         });
       }
       if (!values.priorityVerificationConfirmed) {

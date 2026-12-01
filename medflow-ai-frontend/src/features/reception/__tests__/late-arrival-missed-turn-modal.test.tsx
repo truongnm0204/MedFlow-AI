@@ -283,7 +283,7 @@ describe('LateArrivalMissedTurnModal & API helpers (UC28 - Issue #97)', () => {
 
     expect(screen.getByText('Lý do điều phối phải từ 5 đến 300 ký tự.')).toBeInTheDocument();
     expect(
-      screen.getByText('Cần xác nhận bệnh nhân đã có mặt (PRESENT) trước khi khôi phục lượt khám.'),
+      screen.getByText('Cần xác nhận bệnh nhân đã có mặt trước khi khôi phục lượt khám.'),
     ).toBeInTheDocument();
     expect(postSpy).not.toHaveBeenCalled();
 

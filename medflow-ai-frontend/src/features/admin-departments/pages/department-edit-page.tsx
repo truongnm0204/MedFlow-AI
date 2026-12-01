@@ -19,8 +19,8 @@ import type { DepartmentItem } from '../types/department.types';
 const LIST_PATH = '/admin/departments';
 
 const STATUS_OPTIONS: { value: DepartmentStatus; label: string }[] = [
-  { value: 'ACTIVE', label: 'ACTIVE - Đang hoạt động' },
-  { value: 'INACTIVE', label: 'INACTIVE - Tạm ngừng' },
+  { value: 'ACTIVE', label: 'Đang hoạt động' },
+  { value: 'INACTIVE', label: 'Tạm ngừng' },
 ];
 
 const BREADCRUMBS = [

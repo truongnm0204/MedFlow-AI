@@ -149,7 +149,7 @@ export function AppointmentPolicyForm({
             label="Số phút chờ trước khi tính vắng mặt"
             required
             topNote="0 – 120 phút"
-            hint="Thời gian ân hạn sau giờ bắt đầu slot trước khi ghi nhận trạng thái vắng mặt (NO_SHOW)."
+            hint="Thời gian ân hạn sau giờ bắt đầu slot trước khi ghi nhận trạng thái vắng mặt."
             error={errors.noShowGraceMinutes?.message}
           >
             <NumberInputWithUnit

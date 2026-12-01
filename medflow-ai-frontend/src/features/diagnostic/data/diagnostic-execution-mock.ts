@@ -15,6 +15,8 @@ import type {
   UpdateDiagnosticServiceStatusRequest,
   UpdateDiagnosticServiceStatusResponseDto,
 } from '../types/diagnostic-execution.types';
+import { orderStatusLabel } from '@/shared/lib/status-label';
+
 import {
   DIAGNOSTIC_REVIEW_STAFF_PROFILE_MOCK,
   DIAGNOSTIC_SERVICE_POINTS_MOCK,
@@ -116,10 +118,10 @@ function buildEligibility(seed: ExecutionSeed): DiagnosticServiceExecutionEligib
     disabledReason =
       'Phiếu chỉ định chưa được xác nhận. Cần xác nhận trước khi thực hiện kỹ thuật.';
   } else if (seed.status === 'COMPLETED' || seed.status === 'CANCELLED') {
-    disabledReason = `Phiếu chỉ định đã ở trạng thái kết thúc ('${seed.status}'), không thể cập nhật.`;
+    disabledReason = `Phiếu chỉ định đã ở trạng thái kết thúc (${orderStatusLabel(seed.status)}), không thể cập nhật.`;
   } else if (!isQueueEligible) {
     disabledReason =
-      'Lượt hàng đợi đang ở trạng thái SKIPPED — cần khôi phục lượt trước khi bắt đầu thực hiện.';
+      'Lượt hàng đợi đang ở trạng thái qua lượt — cần khôi phục lượt trước khi bắt đầu thực hiện.';
   }
 
   const allowedTargetStatuses: string[] = [];
@@ -832,7 +834,7 @@ function applyMockExecutionTransition(
   if (previousStatus === 'CONFIRMED') {
     if (previousQueueStatus === 'SKIPPED') {
       throw new Error(
-        `Lượt hàng đợi '${target.ticketNo}' đang ở trạng thái SKIPPED — cần khôi phục lượt trước khi bắt đầu thực hiện.`,
+        `Lượt hàng đợi '${target.ticketNo}' đang ở trạng thái qua lượt — cần khôi phục lượt trước khi bắt đầu thực hiện.`,
       );
     }
     if (normalizedTarget === 'IN_PROGRESS') {
@@ -847,7 +849,9 @@ function applyMockExecutionTransition(
       nextQueueStatus = 'CANCELLED';
       target.presenceStatus = 'LEFT';
     } else {
-      throw new Error(`Không thể chuyển phiếu chỉ định từ 'CONFIRMED' sang '${normalizedTarget}'.`);
+      throw new Error(
+        `Không thể chuyển phiếu chỉ định từ 'Đã xác nhận' sang '${orderStatusLabel(normalizedTarget)}'.`,
+      );
     }
   } else {
     // previousStatus === 'IN_PROGRESS'
@@ -874,7 +878,7 @@ function applyMockExecutionTransition(
       target.presenceStatus = 'LEFT';
     } else {
       throw new Error(
-        `Không thể chuyển phiếu chỉ định từ 'IN_PROGRESS' sang '${normalizedTarget}'.`,
+        `Không thể chuyển phiếu chỉ định từ 'Đang thực hiện' sang '${orderStatusLabel(normalizedTarget)}'.`,
       );
     }
   }

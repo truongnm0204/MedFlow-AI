@@ -33,7 +33,8 @@ export const createRoleSchema = z
       .default('OPERATIONAL'),
     status: z
       .enum(ROLE_STATUS_VALUES, {
-        message: 'Trạng thái vai trò (status) không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE.',
+        message:
+          'Trạng thái vai trò không hợp lệ. Chỉ chấp nhận trạng thái Đang hoạt động hoặc Tạm ngưng.',
       })
       .default('ACTIVE'),
     description: z

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, RotateCcw, ShieldCheck, Stethoscope } from 'lucide-react';
 import { ZodError } from 'zod';
 
+import { queueStatusLabel, queueTypeLabel, visitStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -390,7 +391,7 @@ export function ClinicalRecoveryModal({
               </span>
               <span>
                 <span className="text-sub">Trạng thái: </span>
-                <span className="font-semibold">{context.visitStatus}</span>
+                <span className="font-semibold">{visitStatusLabel(context.visitStatus)}</span>
               </span>
               <span>
                 <span className="text-sub">Bác sĩ phụ trách: </span>
@@ -416,8 +417,10 @@ export function ClinicalRecoveryModal({
                     className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-white px-3 py-2 text-xs"
                   >
                     <div className="flex flex-wrap items-center gap-3">
-                      <span className="font-semibold text-ink">{queue.queueType}</span>
-                      <Badge tone="slate">{queue.status}</Badge>
+                      <span className="font-semibold text-ink">
+                        {queueTypeLabel(queue.queueType)}
+                      </span>
+                      <Badge tone="slate">{queueStatusLabel(queue.status)}</Badge>
                       <span className="text-sub">Phiên bản {queue.stateVersion}</span>
                       {queue.completedAt && (
                         <span className="text-sub">
