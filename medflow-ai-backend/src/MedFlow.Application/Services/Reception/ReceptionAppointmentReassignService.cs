@@ -25,6 +25,9 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
     private const int MinReasonLength = 1;
     private const int MaxReasonLength = 500;
 
+    private const string AppointmentNotFoundMessage =
+        "[APPOINTMENT_NOT_FOUND] " + ReceptionAccessGuard.AppointmentNotFoundMessage;
+
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
 
@@ -56,12 +59,12 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
         if (!IsModifiableAppointmentStatus(sourceStatus))
         {
             throw new ConflictException(
-                "Lịch hẹn đã check-in/hủy hoặc không còn ở trạng thái có thể đổi bác sĩ.");
+                "[REASSIGN_SOURCE_NOT_MODIFIABLE] Lịch hẹn đã check-in/hủy hoặc không còn ở trạng thái có thể đổi bác sĩ.");
         }
 
         if (!sourceSlot.ServiceId.HasValue || sourceSlot.StartsAt is null)
         {
-            throw new ConflictException("Lịch hẹn chưa gắn khung giờ/dịch vụ khám hợp lệ để đổi bác sĩ.");
+            throw new ConflictException("[REASSIGN_SOURCE_INVALID] Lịch hẹn chưa gắn khung giờ/dịch vụ khám hợp lệ để đổi bác sĩ.");
         }
 
         var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
@@ -152,18 +155,18 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
         var reason = request.Reason?.Trim();
         if (string.IsNullOrEmpty(reason) || reason.Length < MinReasonLength)
         {
-            throw new ValidationException("Vui lòng nhập lý do đổi bác sĩ.");
+            throw new ValidationException("[REASSIGN_REASON_REQUIRED] Vui lòng nhập lý do đổi bác sĩ.");
         }
 
         if (reason.Length > MaxReasonLength)
         {
-            throw new ValidationException("Lý do đổi bác sĩ không được vượt quá 500 ký tự.");
+            throw new ValidationException("[REASSIGN_REASON_TOO_LONG] Lý do đổi bác sĩ không được vượt quá 500 ký tự.");
         }
 
         var targetSlotId = request.TargetSlotId ?? 0;
         if (targetSlotId <= 0)
         {
-            throw new ValidationException("Vui lòng chọn khung giờ đích hợp lệ.");
+            throw new ValidationException("[REASSIGN_INVALID_TARGET] Vui lòng chọn khung giờ đích hợp lệ.");
         }
 
         var actor = await ReceptionAccessGuard.RequireAsync(
@@ -181,12 +184,12 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
         if (!IsModifiableAppointmentStatus(normalizedStatus))
         {
             throw new ConflictException(
-                "Chỉ có thể đổi bác sĩ cho lịch hẹn BOOKED/CONFIRMED/PENDING chưa check-in.");
+                "[REASSIGN_SOURCE_NOT_MODIFIABLE] Chỉ có thể đổi bác sĩ cho lịch hẹn BOOKED/CONFIRMED/PENDING chưa check-in.");
         }
 
         if (!sourceSlot.ServiceId.HasValue || sourceSlot.StartsAt is null)
         {
-            throw new ConflictException("Lịch hẹn chưa gắn khung giờ/dịch vụ khám hợp lệ để đổi bác sĩ.");
+            throw new ConflictException("[REASSIGN_SOURCE_INVALID] Lịch hẹn chưa gắn khung giờ/dịch vụ khám hợp lệ để đổi bác sĩ.");
         }
 
         var hasVisit = await _db.Visits
@@ -194,7 +197,7 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
             .AnyAsync(v => v.AppointmentId == appointment.Id, ct);
         if (hasVisit)
         {
-            throw new ConflictException("Lịch hẹn đã có lượt khám, không thể đổi bác sĩ tại quầy.");
+            throw new ConflictException("[REASSIGN_ALREADY_CHECKED_IN] Lịch hẹn đã có lượt khám, không thể đổi bác sĩ tại quầy.");
         }
 
         var target = await _db.ExaminationSlots
@@ -202,7 +205,7 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
             .Include(s => s.Service)
             .Include(s => s.Room).ThenInclude(r => r!.Department)
             .FirstOrDefaultAsync(s => s.Id == targetSlotId, ct)
-            ?? throw new NotFoundException("ExaminationSlot", targetSlotId);
+            ?? throw new NotFoundException($"[REASSIGN_TARGET_NOT_FOUND] Không tìm thấy khung giờ đích SLT-{targetSlotId:D3}.");
 
         var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
@@ -211,40 +214,40 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
         var targetHospitalId = ExaminationSlotAdminService.ResolveSlotHospitalId(target);
         if (!targetHospitalId.HasValue || targetHospitalId.Value != actor.HospitalId)
         {
-            throw new ValidationException("Khung giờ đích không thuộc cơ sở y tế của bạn.");
+            throw new ValidationException("[REASSIGN_TARGET_WRONG_HOSPITAL] Khung giờ đích không thuộc cơ sở y tế của bạn.");
         }
 
         if (target.ServiceId != serviceId)
         {
-            throw new ValidationException("Khung giờ đích phải cùng dịch vụ với lịch hẹn hiện tại.");
+            throw new ValidationException("[REASSIGN_DIFFERENT_SERVICE] Khung giờ đích phải cùng dịch vụ với lịch hẹn hiện tại.");
         }
 
         if (DateOnly.FromDateTime(target.StartsAt!.Value) != DateOnly.FromDateTime(sourceSlot.StartsAt.Value))
         {
-            throw new ValidationException("Chỉ được đổi sang khung giờ trong cùng ngày hẹn.");
+            throw new ValidationException("[REASSIGN_DIFFERENT_DAY] Chỉ được đổi sang khung giờ trong cùng ngày hẹn.");
         }
 
         var targetStatus = AppointmentBookingRules.NormalizeStatusKey(target.Status);
         if (!string.Equals(targetStatus, "OPEN", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ConflictException($"Khung giờ SLT-{target.Id:D3} đã đóng, không thể đổi lịch hẹn sang.");
+            throw new ConflictException($"[REASSIGN_SLOT_CLOSED] Khung giờ SLT-{target.Id:D3} đã đóng, không thể đổi lịch hẹn sang.");
         }
 
         if (target.EndsAt is null || target.StartsAt.Value <= nowLocal)
         {
-            throw new ValidationException($"Khung giờ SLT-{target.Id:D3} đã bắt đầu hoặc không hợp lệ để đổi lịch.");
+            throw new ValidationException($"[REASSIGN_SLOT_STARTED] Khung giờ SLT-{target.Id:D3} đã bắt đầu hoặc không hợp lệ để đổi lịch.");
         }
 
         if (target.DoctorId is null ||
             (sourceSlot.DoctorId.HasValue && target.DoctorId.Value == sourceSlot.DoctorId.Value))
         {
-            throw new ValidationException("Khung giờ đích phải do bác sĩ khác phụ trách.");
+            throw new ValidationException("[REASSIGN_SAME_DOCTOR] Khung giờ đích phải do bác sĩ khác phụ trách.");
         }
 
         if (!ExaminationSlotAdminService.IsSlotOperationallyActive(target))
         {
             throw new ConflictException(
-                $"Khung giờ SLT-{target.Id:D3} không còn khả dụng (bác sĩ/phòng/dịch vụ không hoạt động).");
+                $"[REASSIGN_SLOT_UNAVAILABLE] Khung giờ SLT-{target.Id:D3} không còn khả dụng (bác sĩ/phòng/dịch vụ không hoạt động).");
         }
 
         var isDoctorAuthorized = await _db.DoctorServiceAuthorizations
@@ -254,7 +257,7 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                            a.IsActive == true, ct);
         if (!isDoctorAuthorized)
         {
-            throw new ValidationException("Bác sĩ của khung giờ đích chưa được phân quyền dịch vụ khám này.");
+            throw new ValidationException("[REASSIGN_DOCTOR_UNAUTHORIZED] Bác sĩ của khung giờ đích chưa được phân quyền dịch vụ khám này.");
         }
 
         // Cùng service_id nên đơn giá khám không đổi; schema hiện không có giá riêng theo bác sĩ.
@@ -277,13 +280,13 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                 .Include(a => a.Slot).ThenInclude(s => s!.Doctor)
                 .Include(a => a.Slot).ThenInclude(s => s!.Room)
                 .FirstOrDefaultAsync(a => a.Id == appointment.Id, ct)
-                ?? throw new NotFoundException("Appointment", idOrCode.Trim());
+                ?? throw new NotFoundException($"[REASSIGN_SOURCE_CHANGED] Không tìm thấy lịch hẹn {idOrCode.Trim()} sau khi khoá.");
 
             var lockedStatus = AppointmentBookingRules.NormalizeStatusKey(lockedSource.Status);
             if (!IsModifiableAppointmentStatus(lockedStatus) || lockedSource.SlotId != sourceSlot.Id)
             {
                 throw new ConflictException(
-                    "Lịch hẹn vừa được cập nhật bởi thao tác khác. Vui lòng tải lại và thử lại.");
+                    "[REASSIGN_SOURCE_CHANGED] Lịch hẹn vừa được cập nhật bởi thao tác khác. Vui lòng tải lại và thử lại.");
             }
 
             var lockedTarget = await _db.ExaminationSlots
@@ -291,14 +294,14 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                 .Include(s => s.Service)
                 .Include(s => s.Room)
                 .FirstOrDefaultAsync(s => s.Id == target.Id, ct)
-                ?? throw new NotFoundException("ExaminationSlot", target.Id);
+                ?? throw new NotFoundException($"[REASSIGN_TARGET_NOT_FOUND] Không tìm thấy khung giờ đích SLT-{target.Id:D3}.");
 
             if (!string.Equals(
                     AppointmentBookingRules.NormalizeStatusKey(lockedTarget.Status),
                     "OPEN",
                     StringComparison.OrdinalIgnoreCase))
             {
-                throw new ConflictException($"Khung giờ SLT-{lockedTarget.Id:D3} vừa đóng. Vui lòng chọn khung giờ khác.");
+                throw new ConflictException($"[REASSIGN_SLOT_CLOSED] Khung giờ SLT-{lockedTarget.Id:D3} vừa đóng. Vui lòng chọn khung giờ khác.");
             }
 
             var capacity = lockedTarget.Capacity ?? 0;
@@ -313,7 +316,7 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                 if (occupied + 1 > capacity)
                 {
                     throw new ConflictException(
-                        $"Khung giờ SLT-{lockedTarget.Id:D3} đã đủ chỗ ({occupied}/{capacity}). Vui lòng chọn khung giờ khác.");
+                        $"[REASSIGN_SLOT_FULL] Khung giờ SLT-{lockedTarget.Id:D3} đã đủ chỗ ({occupied}/{capacity}). Vui lòng chọn khung giờ khác.");
                 }
             }
 
@@ -328,7 +331,7 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                 reason,
                 "Hủy gửi nhắc lịch do lễ tân đổi bác sĩ tại quầy.",
                 $"Hủy lượt xếp hàng đặt trước do lễ tân đổi bác sĩ tại quầy: {reason}",
-                "Lịch hẹn vừa được cập nhật bởi thao tác khác. Vui lòng tải lại và thử lại.",
+                "[REASSIGN_SOURCE_CHANGED] Lịch hẹn vừa được cập nhật bởi thao tác khác. Vui lòng tải lại và thử lại.",
                 clearSourceRescheduleMarker: true,
                 ipAddress,
                 ct);
@@ -362,7 +365,7 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                 AppointmentCode: DescribeAppointment(lockedSource),
                 NewAppointmentId: replacement.Id,
                 NewAppointmentCode: replacement.AppointmentCode!,
-                TargetSlotId: lockedTarget.Id,
+                NewSlotId: lockedTarget.Id,
                 DoctorId: lockedTarget.DoctorId!.Value,
                 DoctorName: doctorName,
                 RoomCode: lockedTarget.Room?.RoomCode ?? string.Empty,
@@ -374,7 +377,7 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
         catch (Exception ex) when (AppointmentBookingService.IsConcurrencyOrLockConflict(ex))
         {
             await AppointmentBookingService.RollbackAndClearTrackerAsync(_db, tx, ct);
-            throw new ConflictException("Lịch hẹn hoặc khung giờ khám đang được thao tác đồng thời. Vui lòng tải lại và thử lại.");
+            throw new ConflictException("[REASSIGN_CONCURRENT] Lịch hẹn hoặc khung giờ khám đang được thao tác đồng thời. Vui lòng tải lại và thử lại.");
         }
     }
 
@@ -404,20 +407,20 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                     ct);
 
         return appointment
-            ?? throw new NotFoundException(ReceptionAccessGuard.AppointmentNotFoundMessage);
+            ?? throw new NotFoundException(AppointmentNotFoundMessage);
     }
 
     private static void EnsureSameHospital(Appointment appointment, long actorHospitalId)
     {
         if (appointment.Slot is null)
         {
-            throw new NotFoundException(ReceptionAccessGuard.AppointmentNotFoundMessage);
+            throw new NotFoundException(AppointmentNotFoundMessage);
         }
 
         var hospitalId = ExaminationSlotAdminService.ResolveSlotHospitalId(appointment.Slot);
         if (!hospitalId.HasValue || hospitalId.Value != actorHospitalId)
         {
-            throw new NotFoundException(ReceptionAccessGuard.AppointmentNotFoundMessage);
+            throw new NotFoundException(AppointmentNotFoundMessage);
         }
     }
 

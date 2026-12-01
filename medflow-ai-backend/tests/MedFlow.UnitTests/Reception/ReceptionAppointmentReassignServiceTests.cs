@@ -277,7 +277,7 @@ public sealed class ReceptionAppointmentReassignServiceTests : IDisposable
             "127.0.0.1");
 
         Assert.Equal(500, result.AppointmentId);
-        Assert.Equal(200, result.TargetSlotId);
+        Assert.Equal(200, result.NewSlotId);
         Assert.Equal(2, result.DoctorId);
         Assert.Equal("BS Lê Hoàng Nam", result.DoctorName);
         Assert.NotEqual(0, result.NewAppointmentId);
@@ -311,7 +311,7 @@ public sealed class ReceptionAppointmentReassignServiceTests : IDisposable
                 "500",
                 new ReceptionReassignSlotRequest(203L, "Bác sĩ nghỉ, chuyển ca")));
 
-        Assert.Contains("đủ chỗ", ex.Message);
+        Assert.Contains("[REASSIGN_SLOT_FULL]", ex.Message);
         var source = await _db.Appointments.AsNoTracking().FirstAsync(a => a.Id == 500);
         Assert.Equal("BOOKED", source.Status);
     }
@@ -325,7 +325,7 @@ public sealed class ReceptionAppointmentReassignServiceTests : IDisposable
                 "500",
                 new ReceptionReassignSlotRequest(205L, "Bác sĩ nghỉ, chuyển ca")));
 
-        Assert.Contains("cùng dịch vụ", ex.Message);
+        Assert.Contains("[REASSIGN_DIFFERENT_SERVICE]", ex.Message);
     }
 
     [Fact]
@@ -337,7 +337,7 @@ public sealed class ReceptionAppointmentReassignServiceTests : IDisposable
                 "500",
                 new ReceptionReassignSlotRequest(204L, "Bác sĩ nghỉ, chuyển ca")));
 
-        Assert.Contains("cùng ngày", ex.Message);
+        Assert.Contains("[REASSIGN_DIFFERENT_DAY]", ex.Message);
     }
 
     [Fact]

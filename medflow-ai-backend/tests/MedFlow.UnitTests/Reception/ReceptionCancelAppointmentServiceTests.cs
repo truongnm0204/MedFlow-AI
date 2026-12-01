@@ -314,7 +314,7 @@ public sealed class ReceptionCancelAppointmentServiceTests : IDisposable
                 "502",
                 new ReceptionCancelAppointmentRequest("Bệnh nhân không đồng ý ca thay thế")));
 
-        Assert.Contains("BOOKED/CONFIRMED", ex.Message);
+        Assert.Contains("[CANCEL_CHECKED_IN]", ex.Message);
         var stored = await _db.Appointments.AsNoTracking().FirstAsync(a => a.Id == 502);
         Assert.Equal("CHECKED_IN", stored.Status);
     }
@@ -332,11 +332,13 @@ public sealed class ReceptionCancelAppointmentServiceTests : IDisposable
         });
         await _db.SaveChangesAsync();
 
-        await Assert.ThrowsAsync<ConflictException>(() =>
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.CancelAppointmentAtReceptionAsync(
                 5,
                 "500",
                 new ReceptionCancelAppointmentRequest("Bệnh nhân không đồng ý ca thay thế")));
+
+        Assert.Contains("[CANCEL_CHECKED_IN]", ex.Message);
     }
 
     [Theory]
@@ -344,12 +346,13 @@ public sealed class ReceptionCancelAppointmentServiceTests : IDisposable
     [InlineData("   ")]
     public async Task CancelAtReception_MissingReason_ThrowsValidation(string? reason)
     {
-        await Assert.ThrowsAsync<ValidationException>(() =>
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
             _service.CancelAppointmentAtReceptionAsync(
                 5,
                 "500",
                 new ReceptionCancelAppointmentRequest(reason)));
 
+        Assert.Contains("[CANCEL_REASON_REQUIRED]", ex.Message);
         var stored = await _db.Appointments.AsNoTracking().FirstAsync(a => a.Id == 500);
         Assert.Equal("BOOKED", stored.Status);
     }
@@ -357,10 +360,12 @@ public sealed class ReceptionCancelAppointmentServiceTests : IDisposable
     [Fact]
     public async Task CancelAtReception_ReasonTooLong_ThrowsValidation()
     {
-        await Assert.ThrowsAsync<ValidationException>(() =>
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
             _service.CancelAppointmentAtReceptionAsync(
                 5,
                 "500",
                 new ReceptionCancelAppointmentRequest(new string('a', 501))));
+
+        Assert.Contains("[CANCEL_REASON_TOO_LONG]", ex.Message);
     }
 }

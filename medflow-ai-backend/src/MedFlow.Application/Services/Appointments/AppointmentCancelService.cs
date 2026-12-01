@@ -157,10 +157,10 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
 
         var reason = request?.Reason?.Trim();
         if (string.IsNullOrEmpty(reason) || reason.Length < ReceptionMinReasonLength)
-            throw new ValidationException("Vui lòng nhập lý do hủy lịch.");
+            throw new ValidationException("[CANCEL_REASON_REQUIRED] Vui lòng nhập lý do hủy lịch.");
 
         if (reason.Length > ReceptionMaxReasonLength)
-            throw new ValidationException("Lý do hủy lịch không được vượt quá 500 ký tự.");
+            throw new ValidationException("[CANCEL_REASON_TOO_LONG] Lý do hủy lịch không được vượt quá 500 ký tự.");
 
         var actor = await ReceptionAccessGuard.RequireAsync(
             _db,
@@ -186,10 +186,10 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
                 ct);
 
         if (appointment?.Slot is null || appointment.SlotId is null || appointment.Slot.StartsAt is null)
-            throw new NotFoundException(ReceptionAccessGuard.AppointmentNotFoundMessage);
+            throw new NotFoundException("[APPOINTMENT_NOT_FOUND] " + ReceptionAccessGuard.AppointmentNotFoundMessage);
 
         if (!appointment.PatientId.HasValue)
-            throw new NotFoundException(ReceptionAccessGuard.AppointmentNotFoundMessage);
+            throw new NotFoundException("[APPOINTMENT_NOT_FOUND] " + ReceptionAccessGuard.AppointmentNotFoundMessage);
 
         var hospitalId = appointment.Slot.Service?.HospitalId
             ?? appointment.Slot.Room?.HospitalId
@@ -197,11 +197,14 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
             ?? appointment.Slot.Doctor?.Staff?.HospitalId;
 
         if (!hospitalId.HasValue || hospitalId.Value != actor.HospitalId)
-            throw new NotFoundException(ReceptionAccessGuard.AppointmentNotFoundMessage);
+            throw new NotFoundException("[APPOINTMENT_NOT_FOUND] " + ReceptionAccessGuard.AppointmentNotFoundMessage);
 
         var normalizedStatus = AppointmentBookingRules.NormalizeStatusKey(appointment.Status);
+        if (normalizedStatus == "CHECKED_IN")
+            throw new ConflictException("[CANCEL_CHECKED_IN] Lịch hẹn đã check-in, không thể hủy tại quầy.");
+
         if (normalizedStatus is not ("BOOKED" or "CONFIRMED"))
-            throw new ConflictException("Chỉ có thể hủy lịch hẹn BOOKED/CONFIRMED chưa check-in.");
+            throw new ConflictException("[CANCEL_STATUS_INVALID] Chỉ có thể hủy lịch hẹn BOOKED/CONFIRMED chưa check-in.");
 
         var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
@@ -319,7 +322,10 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
 
             if (tracked.PatientId != patientId || tracked.SlotId != initialSlot.Id)
             {
-                throw new ConflictException("Lịch hẹn đã được cập nhật bởi thao tác đồng thời. Vui lòng tải lại trước khi hủy.");
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_CONCURRENT",
+                    "Lịch hẹn đã được cập nhật bởi thao tác đồng thời. Vui lòng tải lại trước khi hủy."));
             }
 
             var lockedSlot = await _db.ExaminationSlots
@@ -332,7 +338,10 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
 
             if (lockedSlot.StartsAt is null)
             {
-                throw new ConflictException("Lịch hẹn ở trạng thái hiện tại không thể hủy.");
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_STATUS_INVALID",
+                    "Lịch hẹn ở trạng thái hiện tại không thể hủy."));
             }
 
             var lockedVisits = await _db.Visits
@@ -344,7 +353,10 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
             var status = AppointmentReadModel.ResolveEffectiveStatus(tracked, lockedVisits.FirstOrDefault());
 
             if (status == "CANCELLED")
-                throw new ConflictException("Lịch hẹn đã được hủy trước đó.");
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_ALREADY_CANCELLED",
+                    "Lịch hẹn đã được hủy trước đó."));
 
             var hasNonCancelledVisit = lockedVisits.Any(v =>
                 v.Status == null || !string.Equals(v.Status.Trim(), AppointmentBookingRules.CancelledStatus, StringComparison.OrdinalIgnoreCase));
@@ -357,11 +369,26 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
                           (q.Status != null && AppointmentBookingService.ServingQueueStatuses.Contains(q.Status.ToUpper()))),
                     ct);
 
-            if (hasNonCancelledVisit || hasActiveQueue || !AppointmentReadModel.IsModifiableStatus(status))
-                throw new ConflictException("Lịch hẹn ở trạng thái hiện tại không thể hủy.");
+            if (hasNonCancelledVisit)
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_CHECKED_IN",
+                    "Lịch hẹn ở trạng thái hiện tại không thể hủy."));
+
+            if (hasActiveQueue)
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_QUEUE_ACTIVE",
+                    "Lịch hẹn ở trạng thái hiện tại không thể hủy."));
+
+            if (!AppointmentReadModel.IsModifiableStatus(status))
+                throw new ConflictException(WithReceptionCode(
+                    receptionStaffFlow,
+                    "CANCEL_STATUS_INVALID",
+                    "Lịch hẹn ở trạng thái hiện tại không thể hủy."));
 
             if (receptionStaffFlow && status is not ("BOOKED" or "CONFIRMED"))
-                throw new ConflictException("Chỉ có thể hủy lịch hẹn BOOKED/CONFIRMED chưa check-in.");
+                throw new ConflictException("[CANCEL_STATUS_INVALID] Chỉ có thể hủy lịch hẹn BOOKED/CONFIRMED chưa check-in.");
 
             if (enforceCancelWindow &&
                 !AppointmentReadModel.IsWithinCancelWindow(lockedSlot.StartsAt.Value, nowLocal, cancelMinimumHours))
@@ -451,7 +478,10 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
         catch (Exception ex) when (AppointmentBookingService.IsConcurrencyOrLockConflict(ex))
         {
             await AppointmentBookingService.RollbackAndClearTrackerAsync(_db, tx, ct);
-            throw new ConflictException("Lịch hẹn đang được thao tác đồng thời. Vui lòng tải lại và thử lại.");
+            throw new ConflictException(WithReceptionCode(
+                receptionStaffFlow,
+                "CANCEL_CONCURRENT",
+                "Lịch hẹn đang được thao tác đồng thời. Vui lòng tải lại và thử lại."));
         }
 
         return new CancellationOutcome(
@@ -461,4 +491,10 @@ public sealed class AppointmentCancelService : IAppointmentCancelService
             RoomId: cancelledRoomId,
             HospitalId: hospitalId);
     }
+
+    private static string WithReceptionCode(
+        bool receptionStaffFlow,
+        string code,
+        string message)
+        => receptionStaffFlow ? $"[{code}] {message}" : message;
 }

@@ -82,8 +82,31 @@ public class ExceptionMiddleware
                 context.Request.Path);
         }
 
+        // Message convention "[CODE] ..." → expose machine-readable code alongside detail.
+        var errorCode = TryExtractErrorCode(problemDetails.Detail);
+        if (errorCode is not null && !problemDetails.Extensions.ContainsKey("code"))
+        {
+            problemDetails.Extensions["code"] = errorCode;
+        }
+
         context.Response.ContentType = "application/problem+json";
         context.Response.StatusCode = (int)statusCode;
         await context.Response.WriteAsync(JsonSerializer.Serialize(problemDetails));
+    }
+
+    private static string? TryExtractErrorCode(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail) || detail[0] != '[')
+        {
+            return null;
+        }
+
+        var end = detail.IndexOf(']');
+        if (end <= 1 || end > 48)
+        {
+            return null;
+        }
+
+        return detail[1..end];
     }
 }

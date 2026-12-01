@@ -13,7 +13,7 @@ public sealed record ReceptionReassignSlotResponseDto(
     string AppointmentCode,
     long NewAppointmentId,
     string NewAppointmentCode,
-    long TargetSlotId,
+    long NewSlotId,
     long DoctorId,
     string DoctorName,
     string RoomCode,

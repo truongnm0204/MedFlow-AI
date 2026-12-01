@@ -136,7 +136,7 @@ public sealed class ReceptionAppointmentReassignEndpointTests : AuthTestBase
             var dto = await response.Content.ReadFromJsonAsync<ReceptionReassignSlotResponseDto>();
             Assert.NotNull(dto);
             Assert.Equal(sourceAppointmentId, dto!.AppointmentId);
-            Assert.Equal(targetSlotId, dto.TargetSlotId);
+            Assert.Equal(targetSlotId, dto.NewSlotId);
             Assert.Equal(seed.Doctor2Id, dto.DoctorId);
             Assert.NotEqual(0, dto.NewAppointmentId);
             Assert.StartsWith("APT-", dto.NewAppointmentCode);
@@ -203,6 +203,7 @@ public sealed class ReceptionAppointmentReassignEndpointTests : AuthTestBase
 
             var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
             Assert.Contains("đủ chỗ", problem!.Detail, StringComparison.Ordinal);
+            Assert.Equal("REASSIGN_SLOT_FULL", problem.Extensions["code"]!.ToString());
             var source = await Db.Appointments.AsNoTracking().SingleAsync(a => a.Id == sourceAppointmentId);
             Assert.Equal("BOOKED", source.Status);
         }
@@ -243,6 +244,7 @@ public sealed class ReceptionAppointmentReassignEndpointTests : AuthTestBase
 
             var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
             Assert.Contains("cùng dịch vụ", problem!.Detail, StringComparison.Ordinal);
+            Assert.Equal("REASSIGN_DIFFERENT_SERVICE", problem.Extensions["code"]!.ToString());
         }
         finally
         {
@@ -281,6 +283,7 @@ public sealed class ReceptionAppointmentReassignEndpointTests : AuthTestBase
 
             var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
             Assert.Contains("cùng ngày", problem!.Detail, StringComparison.Ordinal);
+            Assert.Equal("REASSIGN_DIFFERENT_DAY", problem.Extensions["code"]!.ToString());
         }
         finally
         {
@@ -369,6 +372,9 @@ public sealed class ReceptionAppointmentReassignEndpointTests : AuthTestBase
                 new ReceptionCancelAppointmentRequest("Bệnh nhân không đồng ý ca thay thế"));
             var response = await Client.SendAsync(request);
             Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+
+            var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+            Assert.Equal("CANCEL_CHECKED_IN", problem!.Extensions["code"]!.ToString());
         }
         finally
         {
@@ -398,6 +404,9 @@ public sealed class ReceptionAppointmentReassignEndpointTests : AuthTestBase
             using var request = AuthedPost($"{Route}/{appointmentId}/cancel", new { });
             var response = await Client.SendAsync(request);
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+            var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+            Assert.Equal("CANCEL_REASON_REQUIRED", problem!.Extensions["code"]!.ToString());
         }
         finally
         {
@@ -460,12 +469,16 @@ public sealed class ReceptionAppointmentReassignEndpointTests : AuthTestBase
             using var altRequest = AuthedGet($"{Route}/{appointmentId}/alternative-slots");
             var altResponse = await Client.SendAsync(altRequest);
             Assert.Equal(HttpStatusCode.NotFound, altResponse.StatusCode);
+            var altProblem = await altResponse.Content.ReadFromJsonAsync<ProblemDetails>();
+            Assert.Equal("APPOINTMENT_NOT_FOUND", altProblem!.Extensions["code"]!.ToString());
 
             using var cancelRequest = AuthedPost(
                 $"{Route}/{appointmentId}/cancel",
                 new ReceptionCancelAppointmentRequest("Bệnh nhân không đồng ý ca thay thế"));
             var cancelResponse = await Client.SendAsync(cancelRequest);
             Assert.Equal(HttpStatusCode.NotFound, cancelResponse.StatusCode);
+            var cancelProblem = await cancelResponse.Content.ReadFromJsonAsync<ProblemDetails>();
+            Assert.Equal("APPOINTMENT_NOT_FOUND", cancelProblem!.Extensions["code"]!.ToString());
         }
         finally
         {
