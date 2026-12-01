@@ -45,14 +45,14 @@ Trạng thái: pass / fail(bug) / skip(lý do). Chú thích "API" = kiểm chứ
 
 | # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
 |---|----------|-----------|-----------|---------|
-| 23 | Cash Payment có nhân viên xác nhận | BF04-payment::cash-staff-recorded | MỚI | API: POST cash → payment ghi staff id + thời gian |
-| 24 | QR Payment qua SePay | BF04-payment::qr-webhook-paid | MỚI | API: tạo QR → POST webhook giả → PAID (SePay key test) |
-| 25 | Payment Allocation | BF04-payment::allocation-per-charge | MỚI | API+DB: 1 payment phân bổ đúng các charge; không cấp dịch vụ chưa trả |
-| 26 | Pending, Failed, Expired, Cancelled | BF04-payment::request-states | MỚI | API: webhook tạo PENDING; expire; cancelled không xác nhận |
-| 27 | Xử lý giao dịch sai hoặc đến muộn | BF04-payment::wrong-amount-late | MỚI | API: webhook sai số tiền → payment exception OPEN |
-| 28 | Chống thanh toán trùng Cash và QR | BF04-payment::no-double-cash-qr | MỚI | API: cash PAID rồi webhook QR sau → không phân bổ trùng, ghi exception |
-| 29 | Xử lý ngoại lệ tài chính | BF04-payment::exception-resolve | MỚI | API: admin list/resolve payment exception |
-| 30 | Biên nhận thanh toán | BF04-payment::receipt | MỚI | API: GET receipt sau khi PAID có đủ thông tin |
+| 23 | Cash Payment có nhân viên xác nhận | BF04-payment::cash-staff-recorded | CÓ | API+DB: payments.collected_by_staff_id/paid_at + CASH_PAYMENT_COLLECTED audit |
+| 24 | QR Payment qua SePay | BF04-payment::qr-webhook-paid | CÓ | API+DB: sai key 401; webhook khớp code → PAID; replay cùng id IGNORED |
+| 25 | Payment Allocation | BF04-payment::allocation-per-charge | CÓ | API+DB: QR gộp 2 CLS charge → 2 allocation PAID; charge ECG chưa trả vẫn ineligible |
+| 26 | Pending, Failed, Expired, Cancelled | BF04-payment::request-states | CÓ (một phần) | PENDING→EXPIRED (lazy khi cấp QR mới sau 15 phút) + CANCELLED khi cash thay thế; không có endpoint expire/cancel; FAILED không có producer trong code (skip) |
+| 27 | Xử lý giao dịch sai hoặc đến muộn | BF04-payment::wrong-amount-late | BUG | Overpaid → exception GATEWAY_OVERPAID OPEN (đạt); underpaid → chỉ MISMATCH/RECONCILE, KHÔNG tạo payment_exceptions, top-up sau đó ALREADY_CLOSED (test.fail) |
+| 28 | Chống thanh toán trùng Cash và QR | BF04-payment::no-double-cash-qr | CÓ | API+DB: QR CANCELLED, webhook muộn khớp theo content → DUPLICATE_RECONCILE + exception; đúng 1 allocation PAID |
+| 29 | Xử lý ngoại lệ tài chính | BF04-payment::exception-resolve | CÓ | API+DB: admin list OPEN → resolve NO_REFUND_REQUIRED, RESOLVED + resolved_by; reception 403; resolve lần 2 409 |
+| 30 | Biên nhận thanh toán | BF04-payment::receipt | CÓ | API: GET/print receipt sau PAID trả payment/visit/patient/charge lines/staff; PENDING → 409 |
 | 31 | Administrative Check-out độc lập | DEMO-09::checkout-independent | CÓ | EDGE A/B đã phủ |
 
 ## BF-05 – Reception & Queue (9)
