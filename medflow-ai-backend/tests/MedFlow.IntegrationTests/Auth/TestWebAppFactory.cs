@@ -23,6 +23,19 @@ public sealed class TestWebAppFactory : WebApplicationFactory<Program>
 
     public FakeEmailSender EmailSender { get; } = new();
 
+    private TimeProvider? _businessClock;
+
+    /// <summary>
+    /// Pins the unkeyed business <see cref="TimeProvider"/> for this factory. Must be called before
+    /// the first client/scope is created (the host is built lazily), e.g. from a test-class
+    /// constructor that needs deterministic reception working hours.
+    /// </summary>
+    public TestWebAppFactory UseBusinessClock(TimeProvider clock)
+    {
+        _businessClock = clock;
+        return this;
+    }
+
     public TestWebAppFactory()
     {
         // Program.cs đọc config khi host build — env var là cách duy nhất chắc chắn
@@ -58,6 +71,12 @@ public sealed class TestWebAppFactory : WebApplicationFactory<Program>
             services.RemoveAll<IEmailSender>();
             services.AddSingleton(EmailSender);
             services.AddSingleton<IEmailSender>(EmailSender);
+
+            if (_businessClock is not null)
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(_businessClock);
+            }
         });
     }
 }

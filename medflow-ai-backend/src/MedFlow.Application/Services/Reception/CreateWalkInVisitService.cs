@@ -33,6 +33,11 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
     private const int DefaultWaitMinutesPerPatient = 15;
     public const string UnpricedWalkInServiceMessage =
         "Dịch vụ khám chưa được cấu hình bảng giá hiệu lực. Vui lòng liên hệ quản trị viên bệnh viện.";
+    public const string OutsideWorkingHoursCode = "WALK_IN_OUTSIDE_WORKING_HOURS";
+    public const string OutsideWorkingHoursMessage =
+        $"[{OutsideWorkingHoursCode}] Ngoài giờ làm việc tiếp nhận của bệnh viện " +
+        $"({HospitalShiftRules.MorningTimeRange}; {HospitalShiftRules.AfternoonTimeRange}). " +
+        "Vui lòng tạo lịch hẹn trước hoặc quay lại trong giờ tiếp nhận.";
     public const string UnpricedDisplayLabel = "Chưa cập nhật";
 
     public static readonly IReadOnlyList<string> DefaultSymptomOptions =
@@ -228,6 +233,12 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
             ?? department.HospitalId
             ?? actor.ActorHospitalId
             ?? throw new ValidationException("Không xác định được cơ sở y tế tiếp nhận lượt khám vãng lai.");
+
+        // Walk-in registration is a counter service, not the evening on-call diagnostic flow:
+        // HospitalShiftRules.EveningOnCall (17:00-21:00) is diagnostic-only, so includeDiagnosticEvening
+        // stays false. Routed and unrouted requests are treated the same — choosing a room does not
+        // create an after-hours reception service, and no code path authorizes one.
+        EnsureWalkInWithinWorkingHours(nowLocal);
 
         var doctor = parsedDoctor.HasValue
             ? await ResolveAndValidateDoctorAsync(actor, parsedDoctor.Value, department, effectiveHospitalId, ct)
@@ -2566,6 +2577,18 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
            prop.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? prop.GetBoolean()
             : null;
+
+    private static void EnsureWalkInWithinWorkingHours(DateTime nowLocal)
+    {
+        if (HospitalShiftRules.IsWithinWorkingHours(
+                TimeOnly.FromDateTime(nowLocal),
+                includeDiagnosticEvening: false))
+        {
+            return;
+        }
+
+        throw new ConflictException(OutsideWorkingHoursMessage);
+    }
 
     private async Task EnsureNoOpenPriorDayVisitInHospitalAsync(
         long patientId,

@@ -21,7 +21,7 @@ public sealed class Phase05ReceptionQueueAndTransferPostgresConcurrencyTests : A
     private const string SePayApiKey = "IntegrationTest_SePay_Key";
 
     public Phase05ReceptionQueueAndTransferPostgresConcurrencyTests(TestWebAppFactory factory)
-        : base(factory)
+        : base(factory.UseBusinessClock(new FixedBusinessClock(FixedBusinessClock.TodayAt(9, 0))))
     {
     }
 

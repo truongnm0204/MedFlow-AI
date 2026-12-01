@@ -5,18 +5,21 @@ using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Reception;
 using MedFlow.Domain.Entities;
 using MedFlow.IntegrationTests.Auth;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace MedFlow.IntegrationTests.Reception;
 
 public sealed class CreateWalkInVisitEndpointTests : AuthTestBase
 {
     public CreateWalkInVisitEndpointTests(TestWebAppFactory factory)
-        : base(factory)
+        : base(factory.UseBusinessClock(new FixedBusinessClock(FixedBusinessClock.TodayAt(9, 0))))
     {
     }
 
@@ -399,6 +402,57 @@ public sealed class CreateWalkInVisitEndpointTests : AuthTestBase
                     await db.SaveChangesAsync();
                 }
             }
+        }
+    }
+
+    [Fact]
+    public async Task CreateWalkInVisit_OutsideWorkingHours_Returns409WithCode_ForUnroutedAndRouted()
+    {
+        using (var probeScope = Factory.Services.CreateScope())
+        {
+            var probeDb = probeScope.ServiceProvider.GetRequiredService<MedFlow.Infrastructure.Persistence.MedFlowDbContext>();
+            if (!await probeDb.Database.CanConnectAsync())
+            {
+                return;
+            }
+        }
+
+        // 22:00 Vietnam time is outside reception windows for both unrouted and routed requests.
+        using var app = Factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<TimeProvider>();
+                services.AddSingleton<TimeProvider>(
+                    new FixedBusinessClock(FixedBusinessClock.TodayAt(22, 0)));
+            }));
+        using var client = app.CreateClient();
+
+        var payloads = new[]
+        {
+            new CreateWalkInVisitRequest(
+                PatientId: "1",
+                DepartmentId: "2",
+                ServiceId: "1",
+                IsIdentityVerified: true,
+                ReasonForVisit: "Bệnh nhân đến quầy ngoài giờ, chưa chọn buồng."),
+            new CreateWalkInVisitRequest(
+                PatientId: "1",
+                DepartmentId: "2",
+                ServiceId: "1",
+                DoctorId: "1",
+                ExaminationRoomId: "1",
+                IsIdentityVerified: true,
+                ReasonForVisit: "Bệnh nhân đến quầy ngoài giờ, đã chọn bác sĩ và buồng."),
+        };
+
+        foreach (var payload in payloads)
+        {
+            using var req = AuthedPost("/api/v1/reception/visits/walk-in", payload);
+            var res = await client.SendAsync(req);
+
+            Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
+            var body = await res.Content.ReadAsStringAsync();
+            Assert.Contains(CreateWalkInVisitService.OutsideWorkingHoursCode, body);
         }
     }
 }
