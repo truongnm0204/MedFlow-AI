@@ -8,6 +8,7 @@ import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
+import { Pagination } from '@/shared/ui/pagination';
 import { Spinner } from '@/shared/ui/spinner';
 
 import { CheckInModal } from '../components/checkin-modal';
@@ -30,18 +31,41 @@ export function PatientSearchPage() {
 
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<SearchFilterTab>('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
   const [checkInTarget, setCheckInTarget] = useState<PatientSearchResultItem | null>(null);
   const { todayLabel } = useServerToday();
 
-  const searchQuery = useReceptionPatientSearch(query, activeTab);
+  const searchQuery = useReceptionPatientSearch(query, activeTab, page, pageSize);
   const checkIn = useCheckInMutation();
 
   const patients = searchQuery.data?.items ?? [];
+  const totalCount = searchQuery.data?.totalCount ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const counts = searchQuery.data?.counts ?? {
     all: 0,
     hasAppointment: 0,
     checkedIn: 0,
     noAppointment: 0,
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    setPage(Math.min(Math.max(nextPage, 1), totalPages));
+  };
+
+  const handleQueryChange = (nextQuery: string) => {
+    setQuery(nextQuery);
+    setPage(1);
+  };
+
+  const handleTabChange = (nextTab: SearchFilterTab) => {
+    setActiveTab(nextTab);
+    setPage(1);
+  };
+
+  const handlePageSizeChange = (nextPageSize: number) => {
+    setPageSize(nextPageSize);
+    setPage(1);
   };
 
   const checkInAppointment = useMemo<ScheduledCheckInAppointment | null>(() => {
@@ -140,9 +164,9 @@ export function PatientSearchPage() {
         <main className="flex-1 p-6 space-y-5 max-w-7xl w-full mx-auto">
           <PatientSearchFilterBar
             query={query}
-            onQueryChange={setQuery}
+            onQueryChange={handleQueryChange}
             activeTab={activeTab}
-            onTabChange={setActiveTab}
+            onTabChange={handleTabChange}
             counts={counts}
           />
 
@@ -169,7 +193,7 @@ export function PatientSearchPage() {
           ) : null}
 
           {!searchQuery.isPending && !searchQuery.isError && patients.length === 0 ? (
-            <PatientSearchEmptyState query={query} onClear={() => setQuery('')} />
+            <PatientSearchEmptyState query={query} onClear={() => handleQueryChange('')} />
           ) : null}
 
           {patients.length > 0 ? (
@@ -189,6 +213,16 @@ export function PatientSearchPage() {
                   if (!patient.todayAppointment) return;
                   setCheckInTarget(patient);
                 }}
+              />
+              <Pagination
+                totalItems={totalCount}
+                currentPage={page}
+                pageSize={pageSize}
+                onPageChange={handlePageChange}
+                onPageSizeChange={handlePageSizeChange}
+                itemLabel="bệnh nhân"
+                pageSizeOptions={[10, 20, 50, 100]}
+                className="rounded-xl border border-slate-200 shadow-2xs"
               />
             </>
           ) : null}
