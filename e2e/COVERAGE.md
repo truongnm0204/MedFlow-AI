@@ -18,15 +18,15 @@ Trạng thái: pass / fail(bug) / skip(lý do). Chú thích "API" = kiểm chứ
 
 | # | Tiêu chí | spec::test | Trạng thái | Ghi chú |
 |---|----------|-----------|-----------|---------|
-| 6 | Thanh toán trước khám; không thanh toán → End | BF02-clinical::no-pay-no-exam | MỚI | API: gọi khám khi chưa trả phí → queue entry BLOCKED/không READY |
-| 7 | Thanh toán trước CLS; không thanh toán → End | BF02-clinical::no-pay-no-cls | MỚI | API: CLS không đủ điều kiện khi charge chưa trả |
-| 8 | Auto-routing và xử lý không có điểm khả dụng | BF02-clinical::auto-routing-no-point | MỚI | API: order khi không có service point → chờ xử lý, không crash |
+| 6 | Thanh toán trước khám; không thanh toán → End | BF02-clinical::no-pay-no-exam | CÓ | PASS: board `blockedReason=UNPAID_EXAMINATION_FEE`, `isEligible=false`, call-next 409; sau thanh toán eligible + call-next 200 |
+| 7 | Thanh toán trước CLS; không thanh toán → End | BF02-clinical::no-pay-no-cls | CÓ | PASS: review detail `isEligible=false`, confirm 409; sau thanh toán `isEligible=true`, confirm 200 → CONFIRMED |
+| 8 | Auto-routing và xử lý không có điểm khả dụng | BF02-clinical::auto-routing-no-point | CÓ | PASS: order ORDERED, `assigned_service_point_id=NULL`, audit `DIAGNOSTIC_ROUTING_EXHAUSTED` + realtime queue-changed (không có row notifications) |
 | 9 | Xác nhận chỉ định và Diagnostic Queue | DEMO-04::orders→queue | CÓ | đã phủ |
 | 10 | Thực hiện nhiều CLS tuần tự | DEMO-04/09::lab+imaging | CÓ | đã phủ |
 | 11 | Xử lý kết quả độc lập | DEMO-04::independent-results | CÓ | PENDING_VERIFY/VERIFIED độc lập |
-| 12 | Xử lý từ chối và hủy chỉ định | BF02-clinical::refuse-cancel-order | MỚI | API: record refusal; cancel order chưa thực hiện; charge xử lý đúng |
+| 12 | Xử lý từ chối và hủy chỉ định | BF02-clinical::refuse-cancel-order | CÓ | PASS: decline row RECEPTION + notification DIAGNOSTIC_ORDER_DECLINED cho bác sĩ; hủy chưa trả → charge CANCELLED; hủy đã trả → CANCELLED_REFUND_PENDING + payment_exception OPEN |
 | 13 | Hỗ trợ khám nhiều ngày | DEMO-05::cross-day | CÓ | đã phủ |
-| 14 | Clinical Finalize độc lập với thanh toán | BF02-clinical::finalize-independent | MỚI | API: finalize được khi còn công nợ (chỉ checkout bị chặn — DEMO-09 EDGE B) |
+| 14 | Clinical Finalize độc lập với thanh toán | BF02-clinical::finalize-independent | CÓ | PASS: complete 200 + visit COMPLETED khi còn MEDICINE charge ACTIVE chưa trả; check-out `canCheckOut=false` (công nợ) + POST 409 |
 
 ## BF-03 – Pharmacy (8)
 
