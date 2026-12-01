@@ -526,6 +526,77 @@ public sealed class CreateWalkInVisitEndpointTests : AuthTestBase
         }
     }
 
+    [Theory]
+    [InlineData("CHILD_UNDER_6", 5)]
+    [InlineData("DISABLED_SEVERE", 30)]
+    [InlineData("DISABLED_VERY_SEVERE", 30)]
+    [InlineData("MERITORIOUS", 30)]
+    public async Task CreateWalkInVisit_NewPriorityWithEligibilityAndVerification_PersistsPriority_WhenDatabaseAvailable(
+        string priority,
+        int ageYears)
+    {
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        long? patientId = null;
+        long? visitId = null;
+        var patientCode = $"BN-PRIOK{Guid.NewGuid().ToString("N")[..5].ToUpperInvariant()}";
+
+        try
+        {
+            using (var setupScope = Factory.Services.CreateScope())
+            {
+                var db = setupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+                var patient = new Patient
+                {
+                    PatientCode = patientCode,
+                    FullName = "Bệnh Nhân Ưu Tiên Đã Xác Minh",
+                    DateOfBirth = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddYears(-ageYears),
+                    Gender = "MALE",
+                    Phone = "0901234003",
+                    Status = "ACTIVE",
+                };
+                db.Patients.Add(patient);
+                await db.SaveChangesAsync();
+                patientId = patient.Id;
+            }
+
+            using var req = AuthedPost(
+                "/api/v1/reception/visits/walk-in",
+                new CreateWalkInVisitRequest(
+                    PatientCode: patientCode,
+                    DepartmentId: "2",
+                    ServiceId: "1",
+                    Priority: priority,
+                    PriorityVerificationConfirmed: true,
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Khám tiêu hóa theo diện ưu tiên đã xác minh giấy tờ."));
+            var res = await Client.SendAsync(req);
+
+            Assert.Equal(HttpStatusCode.Created, res.StatusCode);
+            var created = await res.Content.ReadFromJsonAsync<CreateWalkInVisitResponseDto>();
+            Assert.NotNull(created);
+            visitId = created.VisitId;
+
+            Assert.Equal(priority, created.ManualPriority);
+            Assert.Equal(priority, created.Priority);
+            Assert.Equal("PRIORITY", created.ClinicalPriority);
+
+            using var verifyScope = Factory.Services.CreateScope();
+            var verifyDb = verifyScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+            var queue = await verifyDb.QueueEntries
+                .AsNoTracking()
+                .SingleAsync(q => q.VisitId == created.VisitId);
+            Assert.Equal(priority, queue.ManualPriority);
+        }
+        finally
+        {
+            await CleanupWalkInVisitAsync(visitId, patientId);
+        }
+    }
+
     [Fact]
     public async Task CreateWalkInVisit_OutsideWorkingHours_Returns409WithCode_ForUnroutedAndRouted()
     {

@@ -248,7 +248,7 @@ CREATE TABLE "queue_entries" (
     "presence_status" varchar(16),
     "arrived_at" timestamp without time zone,
     "arrival_class" varchar(20),
-    "manual_priority" varchar(10),
+    "manual_priority" varchar(32),
     "state_version" integer,
     "ready_at" timestamp without time zone,
     "called_at" timestamp without time zone,
@@ -795,9 +795,10 @@ ALTER TABLE "audit_logs"
 CREATE INDEX IF NOT EXISTS "ix_audit_logs_ip_address" ON "audit_logs" ("ip_address");
 
 
--- 011_outpatient_clinical_priority
+-- 011_outpatient_clinical_priority + 050_extend_manual_priority_values
 ALTER TABLE "queue_entries" ADD CONSTRAINT "ck_queue_entries_manual_priority"
-  CHECK ("manual_priority" IS NULL OR "manual_priority" IN ('NORMAL','ELDERLY','PREGNANT'));
+  CHECK ("manual_priority" IS NULL OR "manual_priority" IN (
+    'NORMAL','ELDERLY','PREGNANT','CHILD_UNDER_6','DISABLED_SEVERE','DISABLED_VERY_SEVERE','MERITORIOUS'));
 
 -- 012_payments_one_pending_per_visit
 CREATE UNIQUE INDEX IF NOT EXISTS "ux_payments_one_pending_per_visit"

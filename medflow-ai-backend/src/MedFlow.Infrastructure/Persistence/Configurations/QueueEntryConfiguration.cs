@@ -59,7 +59,7 @@ public class QueueEntryConfiguration : IEntityTypeConfiguration<QueueEntry>
 
         builder.Property(q => q.ManualPriority)
             .HasColumnName("manual_priority")
-            .HasMaxLength(10);
+            .HasMaxLength(32);
 
         builder.Property(q => q.StateVersion)
             .HasColumnName("state_version")

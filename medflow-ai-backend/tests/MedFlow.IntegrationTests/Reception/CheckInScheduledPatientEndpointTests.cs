@@ -648,8 +648,17 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
         }
     }
 
-    [Fact]
-    public async Task CheckInScheduledPatient_ChildUnderSixWithoutChosenPriority_DerivesChildPriority_WhenDatabaseAvailable()
+    [Theory]
+    [InlineData(null, 5, "CHILD_UNDER_6", "NORMAL")]
+    [InlineData("CHILD_UNDER_6", 5, "CHILD_UNDER_6", "CHILD_UNDER_6")]
+    [InlineData("DISABLED_SEVERE", 30, "DISABLED_SEVERE", "DISABLED_SEVERE")]
+    [InlineData("DISABLED_VERY_SEVERE", 30, "DISABLED_VERY_SEVERE", "DISABLED_VERY_SEVERE")]
+    [InlineData("MERITORIOUS", 30, "MERITORIOUS", "MERITORIOUS")]
+    public async Task CheckInScheduledPatient_NewPriorityGroup_DerivesOrPersistsPriority_WhenDatabaseAvailable(
+        string? priority,
+        int ageYears,
+        string expectedPriority,
+        string expectedManualPriority)
     {
         if (!await DatabaseAvailableAsync())
         {
@@ -678,8 +687,8 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                 var patient = new Patient
                 {
                     PatientCode = $"PAT-CHILD{Guid.NewGuid().ToString("N")[..5].ToUpperInvariant()}",
-                    FullName = "Bé Check-in Dưới Sáu",
-                    DateOfBirth = today.AddYears(-5),
+                    FullName = "Bệnh Nhân Check-in Ưu Tiên",
+                    DateOfBirth = today.AddYears(-ageYears),
                     Gender = "FEMALE",
                     Phone = "0909888001",
                     Status = "ACTIVE",
@@ -708,7 +717,7 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                     PatientId = patient.Id,
                     SlotId = slot.Id,
                     BookingChannel = "ONLINE",
-                    ReasonForVisit = "Khám nhi tiêu hóa",
+                    ReasonForVisit = "Khám tiêu hóa ưu tiên",
                     Status = "BOOKED",
                     BookedByUserId = 5,
                     BookedAt = nowLocal.AddDays(-1),
@@ -720,7 +729,10 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
 
             using var req = AuthedPost(
                 $"/api/v1/reception/appointments/{appointmentCode}/check-in",
-                new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+                new CheckInScheduledPatientRequest(
+                    IsIdentityVerified: true,
+                    Priority: priority,
+                    PriorityVerificationConfirmed: priority is not null));
             var res = await Client.SendAsync(req);
 
             Assert.Equal(HttpStatusCode.OK, res.StatusCode);
@@ -728,15 +740,15 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
             Assert.NotNull(dto);
             visitId = dto.VisitId;
 
-            Assert.Equal("CHILD_UNDER_6", dto.Priority);
-            Assert.Equal("NORMAL", dto.ManualPriority);
+            Assert.Equal(expectedPriority, dto.Priority);
+            Assert.Equal(expectedManualPriority, dto.ManualPriority);
 
             using var verifyScope = Factory.Services.CreateScope();
             var verifyDb = verifyScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
             var queue = await verifyDb.QueueEntries
                 .AsNoTracking()
                 .SingleAsync(q => q.VisitId == dto.VisitId);
-            Assert.Equal("NORMAL", queue.ManualPriority);
+            Assert.Equal(expectedManualPriority, queue.ManualPriority);
         }
         finally
         {
