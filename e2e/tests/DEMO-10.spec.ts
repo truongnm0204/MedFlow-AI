@@ -231,13 +231,14 @@ test.describe('DEMO-10 — QR scan', () => {
     }
   });
 
-  test('BUG: reception cannot open check-in from the scanned AP card', async ({ browser }) => {
-    // BUG: AppointmentsController is [Authorize(Roles = PATIENT)], so ScanResultModal's
-    // fetchAppointmentDetailByIdApi() 403s for RECEPTION and the check-in dialog never opens.
-    test.fail(
-      true,
-      'BUG: GET /api/v1/appointments/{id} is PATIENT-only; reception scan→check-in path 403s.',
-    );
+  test('regression: reception opens check-in from the scanned AP card (reception detail endpoint)', async ({
+    browser,
+  }) => {
+    // Regression for a fixed backend gap: reception used to 403 here because appointment detail was
+    // only served by the PATIENT-only AppointmentsController. The FE now calls the staff endpoint
+    // GET /api/v1/reception/appointments/{idOrCode}; the check-in dialog opens with the CCCD already
+    // masked by the backend (reception cross-checks the physical card, never plaintext).
+
 
     const { context, page } = await newSessionPage(browser, sessions.reception);
     try {
@@ -253,17 +254,19 @@ test.describe('DEMO-10 — QR scan', () => {
 
       const detail = page.waitForResponse(
         (res) =>
-          res.url().includes(`/api/v1/appointments/${appointmentId}`) &&
+          res.url().includes(`/api/v1/reception/appointments/${appointmentId}`) &&
           res.request().method() === 'GET',
       );
       await modal.getByRole('button', { name: 'Check-in bệnh nhân' }).click();
 
-      // Expected: 200 + CheckInModal. Actual: 403 (PATIENT-only endpoint).
+      // Now 200 + the CheckInModal opens (previously 403 on the patient-only endpoint).
       const detailResponse = await detail;
       expect(detailResponse.status()).toBe(200);
-      await expect(
-        page.getByRole('dialog', { name: 'Xác Nhận Check-in Lịch Hẹn Khám' }),
-      ).toBeVisible();
+      const dialog = page.getByRole('dialog', { name: 'Xác Nhận Check-in Lịch Hẹn Khám' });
+      await expect(dialog).toBeVisible();
+      // CCCD arrives already masked; never the full plaintext number. (Responsive copies duplicate
+      // the value, so assert at least one is visible rather than strict-unique.)
+      await expect(dialog.getByText(/\*+\s*\(Đã xác thực CCCD\)/).first()).toBeVisible();
     } finally {
       await context.close();
     }
