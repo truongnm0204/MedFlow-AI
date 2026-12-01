@@ -30,7 +30,7 @@ import { closeE2EPool, createE2EPool, markFeePaid } from '../fixtures/db';
  *  - Arrival past the same-day recovery window is rejected: check-in only accepts the slot's own
  *    day (`Lịch hẹn đã quá ngày khám...`). The background no-show sweep
  *    (`AppointmentLifecycleProcessor`, every 10 min real time) may instead have recorded
- *    `NO_SHOW`; both are accepted in the edge assertion.
+ *    `NO_SHOW` ("Lịch hẹn đã được ghi nhận vắng mặt..."); both are accepted in the edge assertion.
  *
  * Selector note: the booking/reception flows have no data-testid for these screens. Every locator
  * below is a verified role/label/placeholder from `medflow-ai-frontend/src/features/reception` and
@@ -379,7 +379,7 @@ test.describe('DEMO-03 — late arrival → late recovery (Queue Policy)', () =>
     const detail = await problemDetail(response);
     // Documented policy outcomes: the same-day guard, or the background lifecycle sweep having
     // already marked the appointment NO_SHOW (runs every 10 real minutes).
-    expect(detail).toMatch(/đã quá ngày khám|đã được ghi nhận vắng mặt \(NO_SHOW\)/);
+    expect(detail).toMatch(/đã quá ngày khám|đã được ghi nhận vắng mặt/);
   });
 
   // --- helpers -------------------------------------------------------------
