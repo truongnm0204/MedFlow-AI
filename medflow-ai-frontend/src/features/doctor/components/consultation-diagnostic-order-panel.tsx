@@ -651,9 +651,9 @@ export function ConsultationDiagnosticOrderPanel({
                   order.status !== 'COMPLETED' &&
                   order.selectionStatus === 'REVIEW_REQUIRED' && (
                     <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-2.5 text-[11px] text-rose-900">
-                      <strong>Chờ bác sĩ xử lý lâm sàng (REVIEW_REQUIRED):</strong> Chỉ định này cần
-                      được hủy lâm sàng hoặc tạo chỉ định thay thế; gia hạn thời hạn không tự động
-                      xóa trạng thái chờ xem xét.
+                      <strong>Chờ bác sĩ xử lý lâm sàng:</strong> Chỉ định này cần được hủy lâm sàng
+                      hoặc tạo chỉ định thay thế; gia hạn thời hạn không tự động xóa trạng thái chờ
+                      xem xét.
                     </div>
                   )}
                 {(order.isResultFinalized ||
@@ -722,13 +722,11 @@ export function ConsultationDiagnosticOrderPanel({
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="font-bold text-navy">
-                      Phiên đánh giá lại chỉ định quá hạn (CLINICAL_REVIEW)
-                    </div>
+                    <div className="font-bold text-navy">Phiên đánh giá lại chỉ định quá hạn</div>
                     <p className="text-[11px] text-sub">
                       Gia hạn từng chỉ định không tự động đóng phiên khám. Sau khi xử lý hết chỉ
-                      định quá hạn / REVIEW_REQUIRED, bấm nút bên dưới để chuyển bệnh nhân tiếp tục
-                      thực hiện CLS.
+                      định quá hạn / chờ xem xét, bấm nút bên dưới để chuyển bệnh nhân tiếp tục thực
+                      hiện CLS.
                     </p>
                   </div>
                   <Badge tone={unresolvedCount === 0 ? 'emerald' : 'amber'}>
@@ -1140,9 +1138,7 @@ export function ConsultationDiagnosticOrderPanel({
                   className="mt-0.5 h-4 w-4 rounded border-border text-primary focus:ring-primary"
                 />
                 <div>
-                  <div className="font-bold text-navy">
-                    Chuyển ca khám sang Chờ kết quả CLS (AWAITING_RESULTS)
-                  </div>
+                  <div className="font-bold text-navy">Chuyển ca khám sang Chờ kết quả CLS</div>
                   <div className="text-[11px] text-sub">
                     Tạm đóng lượt khám hiện tại để bệnh nhân đi thực hiện cận lâm sàng trước khi
                     quay lại phòng khám.

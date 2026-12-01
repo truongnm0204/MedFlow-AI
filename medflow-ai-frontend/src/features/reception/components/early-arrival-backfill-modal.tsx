@@ -280,8 +280,8 @@ export function EarlyArrivalBackfillModal({
                   Chèn khám sớm an toàn (Safe Backfill)
                 </div>
                 <div className="mt-1 text-[11px] leading-relaxed text-sub">
-                  Chuyển trạng thái sang Sẵn sàng (READY) để tận dụng thời gian trống của phòng khám
-                  mà không đổi số phiếu.
+                  Chuyển trạng thái sang Sẵn sàng để tận dụng thời gian trống của phòng khám mà
+                  không đổi số phiếu.
                 </div>
                 {serverBlockedSafeBackfill && !evaluation.appointmentProtectionBlocked && (
                   <div className="mt-1 text-[11px] font-semibold text-rose-600">
@@ -312,8 +312,8 @@ export function EarlyArrivalBackfillModal({
                   Giữ chờ theo khung giờ hẹn (Hold for Slot)
                 </div>
                 <div className="mt-1 text-[11px] leading-relaxed text-sub">
-                  Ghi nhận bệnh nhân đến sớm (EARLY), giữ trạng thái Đang chờ (WAITING) và bảo vệ
-                  thứ tự của các lịch hẹn đúng giờ.
+                  Ghi nhận bệnh nhân đến sớm, giữ trạng thái Đang chờ và bảo vệ thứ tự của các lịch
+                  hẹn đúng giờ.
                 </div>
               </div>
             </label>
@@ -345,9 +345,9 @@ export function EarlyArrivalBackfillModal({
             }}
             className="w-full rounded-xl border border-border bg-white px-3.5 py-2.5 text-xs font-medium text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
           >
-            <option value="EARLY">Đến sớm (EARLY)</option>
+            <option value="EARLY">Đến sớm</option>
             <option value="ON_TIME_OR_GRACE">Đúng giờ / Trong thời gian ân hạn</option>
-            <option value="WALK_IN">Vãng lai (WALK_IN)</option>
+            <option value="WALK_IN">Vãng lai</option>
           </select>
         </div>
 

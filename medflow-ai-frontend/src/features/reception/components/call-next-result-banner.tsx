@@ -47,7 +47,7 @@ export function CallNextResultBanner({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge tone="emerald">Đã gọi bệnh nhân (CALLED)</Badge>
+                    <Badge tone="emerald">Đã gọi bệnh nhân</Badge>
                     {result.selectionReason && (
                       <Badge tone={CALL_NEXT_SELECTION_REASON_META[result.selectionReason].tone}>
                         Lý do chọn: {CALL_NEXT_SELECTION_REASON_META[result.selectionReason].label}

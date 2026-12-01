@@ -205,10 +205,9 @@ export function ConsultationDiagnosisAndOrdersCard({
 
         {(diagnosticSummary.reviewRequiredCount ?? 0) > 0 && (
           <div className="rounded-xl border border-rose-200 bg-rose-50/70 px-3.5 py-2.5 text-xs text-rose-900">
-            <strong>Cần bác sĩ xem xét lại (REVIEW_REQUIRED):</strong> Có{' '}
-            {diagnosticSummary.reviewRequiredCount} chỉ định cận lâm sàng bắt buộc bị gián đoạn kỹ
-            thuật hoặc bệnh nhân đề nghị xem xét lại. Vui lòng hủy lâm sàng hoặc chỉ định thay thế
-            trước khi kết luận.
+            <strong>Cần bác sĩ xem xét lại:</strong> Có {diagnosticSummary.reviewRequiredCount} chỉ
+            định cận lâm sàng bắt buộc bị gián đoạn kỹ thuật hoặc bệnh nhân đề nghị xem xét lại. Vui
+            lòng hủy lâm sàng hoặc chỉ định thay thế trước khi kết luận.
           </div>
         )}
 

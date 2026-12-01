@@ -58,7 +58,7 @@ export function DispenseIdentityVerificationCard({
               className="h-4 w-4 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
             />
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-            <span>ĐÃ ĐỐI CHIẾU TRÙNG KHỚP 100% (VERIFIED)</span>
+            <span>ĐÃ ĐỐI CHIẾU TRÙNG KHỚP 100%</span>
           </label>
         </CardContent>
       </Card>
