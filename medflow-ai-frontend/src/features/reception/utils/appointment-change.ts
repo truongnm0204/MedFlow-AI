@@ -2,7 +2,7 @@ import { AxiosError } from 'axios';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 
-import { formatAlternativeSlotTime } from '../api/reassign-slot.api';
+import { formatAlternativeSlotTime, getApiErrorCode } from '../api/reassign-slot.api';
 import type { ScheduledCheckInAppointment } from '../types/checkin.types';
 import type {
   AppointmentActionContext,
@@ -28,28 +28,18 @@ const REASSIGNABLE_CONFLICT_PATTERNS = [
 const REASSIGNABLE_CONFLICT_CODES =
   /DOCTOR_INACTIVE|SLOT_UNAVAILABLE|SHIFT_CLOSED|RESCHEDULE_REQUIRED|APPOINTMENT_REQUIRES_RESCHEDULE/i;
 
-interface ProblemDetailsLike {
-  code?: unknown;
-  errorCode?: unknown;
-}
-
+/**
+ * `code` trong ProblemDetails là nguồn chính (JSON camelCase). Chỉ fallback regex
+ * detail rất nhẹ khi BE không trả `code` (một số proxy/legacy 409).
+ */
 export function isReassignableCheckInConflict(error: unknown): boolean {
   if (!(error instanceof AxiosError) || error.response?.status !== 409) return false;
 
-  const payload =
-    typeof error.response.data === 'object' && error.response.data !== null
-      ? (error.response.data as ProblemDetailsLike)
-      : {};
-  const codeCandidate = [payload.code, payload.errorCode].find(
-    (value): value is string => typeof value === 'string' && value.trim().length > 0,
-  );
-  if (codeCandidate && REASSIGNABLE_CONFLICT_CODES.test(codeCandidate)) return true;
+  const code = getApiErrorCode(error);
+  if (code) return REASSIGNABLE_CONFLICT_CODES.test(code);
 
   const message = getErrorMessage(error, '');
-  return (
-    REASSIGNABLE_CONFLICT_CODES.test(message) ||
-    REASSIGNABLE_CONFLICT_PATTERNS.some((pattern) => pattern.test(message))
-  );
+  return REASSIGNABLE_CONFLICT_PATTERNS.some((pattern) => pattern.test(message));
 }
 
 export function resolveCancelReason(value: AppointmentReasonValue): {

@@ -48,7 +48,7 @@ export function useReassignSlotMutation() {
         ...result,
         slot: {
           ...input.slot,
-          slotId: result.targetSlotId ?? result.newSlotId ?? input.slot.slotId,
+          slotId: result.newSlotId ?? result.targetSlotId ?? input.slot.slotId,
           doctorId: result.doctorId ?? input.slot.doctorId,
           doctorName: result.doctorName ?? input.slot.doctorName,
           roomCode: result.roomCode ?? input.slot.roomCode,

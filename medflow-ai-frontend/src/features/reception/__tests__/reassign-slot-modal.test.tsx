@@ -47,10 +47,10 @@ const slotsPayload = {
   ],
 };
 
-function makeAxiosError(status: number, detail: string): AxiosError {
+function makeAxiosError(status: number, detail: string, code?: string): AxiosError {
   const config = { headers: {} } as InternalAxiosRequestConfig;
   const response: AxiosResponse = {
-    data: { detail },
+    data: { detail, ...(code ? { code } : {}) },
     status,
     statusText: String(status),
     headers: {},
@@ -90,7 +90,7 @@ describe('ReassignSlotModal', () => {
         appointmentCode: 'APT-2026-0077',
         newAppointmentId: 88,
         newAppointmentCode: 'APT-2026-0088',
-        targetSlotId: 12,
+        newSlotId: 12,
         doctorId: 5,
         doctorName: 'BS. CKII Nguyễn Văn A',
         roomCode: 'P201',
@@ -130,7 +130,7 @@ describe('ReassignSlotModal', () => {
       appointmentId: 77,
       newAppointmentId: 88,
       newAppointmentCode: 'APT-2026-0088',
-      targetSlotId: 12,
+      newSlotId: 12,
       roomName: 'Phòng 201',
       timeRange: '10:00 - 10:30',
       slot: { slotId: 12, doctorName: 'BS. CKII Nguyễn Văn A' },
@@ -181,10 +181,10 @@ describe('ReassignSlotModal', () => {
     expect(radios[1]).toHaveAccessibleName(/BS\. CKII Nguyễn Văn A/);
   });
 
-  it('lỗi 409 hiện message tiếng Việt và giữ modal để chọn lại', async () => {
+  it('lỗi 409 code REASSIGN_SLOT_FULL hiện message theo code và giữ modal', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: slotsPayload });
     vi.spyOn(apiClient, 'post').mockRejectedValue(
-      makeAxiosError(409, 'Khung giờ vừa được đặt hết chỗ. Vui lòng chọn khung giờ khác.'),
+      makeAxiosError(409, 'Slot vừa bị người khác lấy.', 'REASSIGN_SLOT_FULL'),
     );
 
     renderModal();
@@ -194,9 +194,58 @@ describe('ReassignSlotModal', () => {
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận đổi lịch hẹn/i }));
 
     expect(
-      await screen.findByText('Khung giờ vừa được đặt hết chỗ. Vui lòng chọn khung giờ khác.'),
+      await screen.findByText('Khung giờ đã đầy. Vui lòng chọn khung giờ khác.'),
     ).toBeInTheDocument();
     expect(screen.getByText('BS. CKII Nguyễn Văn A')).toBeInTheDocument();
+  });
+
+  it('lỗi 400 code REASSIGN_SAME_DOCTOR hiện message theo code', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: slotsPayload });
+    vi.spyOn(apiClient, 'post').mockRejectedValue(
+      makeAxiosError(400, 'Same doctor.', 'REASSIGN_SAME_DOCTOR'),
+    );
+
+    renderModal();
+
+    fireEvent.click(await screen.findByRole('radio', { name: /BS\. CKII Nguyễn Văn A/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Bác sĩ nghỉ' }));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận đổi lịch hẹn/i }));
+
+    expect(
+      await screen.findByText('Khung giờ thuộc cùng bác sĩ hiện tại. Vui lòng chọn bác sĩ khác.'),
+    ).toBeInTheDocument();
+  });
+
+  it('remainingSlots null hiển thị "Không giới hạn" và vẫn chọn được', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: [
+        {
+          slotId: 21,
+          doctorId: 7,
+          doctorName: 'BS. Phạm Văn C',
+          roomCode: 'P301',
+          roomName: 'Phòng 301',
+          startsAt: '2026-12-02T14:00:00',
+          timeRange: '14:00 - 14:30',
+          shift: 'AFTERNOON',
+          remainingSlots: null,
+        },
+      ],
+    });
+    renderModal();
+
+    expect(await screen.findByText('Không giới hạn')).toBeInTheDocument();
+    const radio = screen.getByRole('radio', { name: /BS\. Phạm Văn C/ });
+    expect(radio).toBeEnabled();
+  });
+
+  it('alternative-slots lỗi 404 code APPOINTMENT_NOT_FOUND hiện message theo code', async () => {
+    vi.spyOn(apiClient, 'get').mockRejectedValue(
+      makeAxiosError(404, 'not found', 'APPOINTMENT_NOT_FOUND'),
+    );
+    renderModal();
+
+    expect(await screen.findByText('Không tìm thấy lịch hẹn.')).toBeInTheDocument();
   });
 
   it('không gọi API khi không có slot', async () => {

@@ -50,6 +50,11 @@ function pickCapacity(raw: unknown): number | null {
   return null;
 }
 
+function normalizeShift(raw: string | null): 'MORNING' | 'AFTERNOON' | null {
+  const normalized = raw?.toUpperCase();
+  return normalized === 'MORNING' || normalized === 'AFTERNOON' ? normalized : null;
+}
+
 interface AlternativeSlotDto {
   slotId?: unknown;
   doctorId?: unknown;
@@ -86,7 +91,7 @@ function normalizeAlternativeSlot(raw: unknown): AlternativeSlot | null {
     startsAt: pickString(dto, 'startsAt'),
     startTimeLabel,
     timeRange,
-    shift: pickString(dto, 'shift'),
+    shift: normalizeShift(pickString(dto, 'shift')),
     remainingSlots: pickCapacity(dto.remainingSlots ?? dto.remainingCapacity),
   };
 }
@@ -133,7 +138,7 @@ interface ReassignSlotResponseDto {
 
 /**
  * POST /reception/appointments/{idOrCode}/reassign-slot
- * Slot đầy 409, khác dịch vụ 400, khác ngày 400, giá khác 409.
+ * Lỗi phân nhánh theo `code` trong ProblemDetails (xem `REASSIGN_CODE_MESSAGES`).
  */
 export async function reassignAppointmentSlot(
   idOrCode: string | number,
@@ -214,44 +219,102 @@ export async function cancelReceptionAppointment(
 
 const GENERIC_AXIOS_MESSAGE = /^Request failed with status code/i;
 
-/** Message tiếng Việt cho lỗi đổi ca (ưu tiên ProblemDetails, fallback theo HTTP status). */
+interface ProblemDetailsWithCode {
+  code?: unknown;
+  errorCode?: unknown;
+}
+
+/** ProblemDetails FINAL: `{ status, title, detail, code }`. `code` là field máy đọc. */
+export function getApiErrorCode(error: unknown): string | null {
+  if (!(error instanceof AxiosError)) return null;
+  const data = error.response?.data;
+  if (typeof data !== 'object' || data === null) return null;
+
+  const payload = data as ProblemDetailsWithCode;
+  for (const candidate of [payload.code, payload.errorCode]) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+  }
+  return null;
+}
+
+/** Thông điệp theo `code` của reassign/alternative-slots; detail BE là fallback sau cùng. */
+const REASSIGN_CODE_MESSAGES: Readonly<Record<string, string>> = {
+  REASSIGN_REASON_REQUIRED: 'Vui lòng chọn hoặc nhập lý do đổi lịch hẹn.',
+  REASSIGN_REASON_TOO_LONG: 'Lý do đổi lịch hẹn quá dài.',
+  REASSIGN_INVALID_TARGET: 'Khung giờ được chọn không hợp lệ.',
+  REASSIGN_TARGET_WRONG_HOSPITAL: 'Khung giờ không thuộc cơ sở y tế hiện tại.',
+  REASSIGN_DIFFERENT_SERVICE: 'Khung giờ không cùng dịch vụ với lịch hẹn.',
+  REASSIGN_DIFFERENT_DAY: 'Chỉ được đổi trong cùng ngày hẹn.',
+  REASSIGN_SLOT_STARTED: 'Khung giờ đã bắt đầu, không thể đổi sang.',
+  REASSIGN_SAME_DOCTOR: 'Khung giờ thuộc cùng bác sĩ hiện tại. Vui lòng chọn bác sĩ khác.',
+  REASSIGN_DOCTOR_UNAUTHORIZED: 'Bác sĩ của khung giờ chưa được phân quyền dịch vụ này.',
+  APPOINTMENT_NOT_FOUND: 'Không tìm thấy lịch hẹn.',
+  REASSIGN_TARGET_NOT_FOUND: 'Không tìm thấy khung giờ đã chọn.',
+  REASSIGN_SLOT_CLOSED: 'Khung giờ đã đóng.',
+  REASSIGN_SLOT_UNAVAILABLE: 'Khung giờ không còn khả dụng.',
+  REASSIGN_SLOT_FULL: 'Khung giờ đã đầy. Vui lòng chọn khung giờ khác.',
+  REASSIGN_ALREADY_CHECKED_IN: 'Lịch hẹn đã check-in, không thể đổi.',
+  REASSIGN_SOURCE_NOT_MODIFIABLE: 'Lịch hẹn hiện không thể đổi (đã check-in, huỷ hoặc hoàn tất).',
+  REASSIGN_SOURCE_CHANGED: 'Lịch hẹn vừa thay đổi. Vui lòng tải lại.',
+  REASSIGN_SOURCE_INVALID: 'Lịch hẹn không còn khả dụng để đổi.',
+  REASSIGN_CONCURRENT: 'Có người vừa thao tác cùng lịch hẹn. Vui lòng thử lại.',
+};
+
+const CANCEL_CODE_MESSAGES: Readonly<Record<string, string>> = {
+  CANCEL_REASON_REQUIRED: 'Vui lòng nhập lý do huỷ.',
+  CANCEL_REASON_TOO_LONG: 'Lý do huỷ tối đa 500 ký tự.',
+  APPOINTMENT_NOT_FOUND: 'Không tìm thấy lịch hẹn.',
+  CANCEL_CHECKED_IN: 'Lịch hẹn đã check-in, không thể huỷ.',
+  CANCEL_STATUS_INVALID: 'Lịch hẹn không ở trạng thái có thể huỷ.',
+  CANCEL_QUEUE_ACTIVE: 'Bệnh nhân đang chờ hoặc hàng đợi đang hoạt động, không thể huỷ.',
+  CANCEL_ALREADY_CANCELLED: 'Lịch hẹn đã được huỷ trước đó.',
+  CANCEL_CONCURRENT: 'Có người vừa thao tác cùng lịch hẹn. Vui lòng thử lại.',
+};
+
+function statusFallbackMessage(
+  status: number | undefined,
+  scope: 'reassign' | 'cancel',
+): string | null {
+  if (scope === 'cancel') {
+    if (status === 400) return 'Lý do huỷ không hợp lệ. Vui lòng nhập từ 1 đến 500 ký tự.';
+    if (status === 404) return 'Không tìm thấy lịch hẹn.';
+    if (status === 409) return 'Lịch hẹn không ở trạng thái có thể huỷ.';
+    return null;
+  }
+  if (status === 404) return 'Không tìm thấy lịch hẹn hoặc khung giờ tại cơ sở này.';
+  if (status === 400) return 'Yêu cầu đổi lịch hẹn không hợp lệ.';
+  if (status === 409) return 'Khung giờ không còn khả dụng. Vui lòng chọn khung giờ khác.';
+  return null;
+}
+
+/** Message tiếng Việt cho lỗi đổi ca — ưu tiên `code`, rồi detail BE, rồi HTTP status. */
 export function resolveReassignRequestError(error: unknown): string {
   if (error instanceof AxiosError) {
-    const status = error.response?.status;
+    const code = getApiErrorCode(error);
+    if (code && REASSIGN_CODE_MESSAGES[code]) return REASSIGN_CODE_MESSAGES[code];
+
     const fromServer = getErrorMessage(error, '');
     if (fromServer && !GENERIC_AXIOS_MESSAGE.test(fromServer)) {
       return fromServer;
     }
-    if (status === 409) {
-      return 'Khung giờ đã đầy hoặc không còn khả dụng. Vui lòng chọn khung giờ khác.';
-    }
-    if (status === 400) {
-      return 'Khung giờ không thuộc cùng dịch vụ với lịch hẹn. Vui lòng chọn khung giờ khác.';
-    }
-    if (status === 404) {
-      return 'Không tìm thấy lịch hẹn hoặc khung giờ tại cơ sở này.';
-    }
+    const fallback = statusFallbackMessage(error.response?.status, 'reassign');
+    if (fallback) return fallback;
   }
   return getErrorMessage(error, 'Không thể đổi lịch hẹn. Vui lòng thử lại.');
 }
 
-/** Message tiếng Việt cho lỗi huỷ lịch tại quầy. */
+/** Message tiếng Việt cho lỗi huỷ lịch tại quầy — ưu tiên `code`. */
 export function resolveCancelRequestError(error: unknown): string {
   if (error instanceof AxiosError) {
-    const status = error.response?.status;
+    const code = getApiErrorCode(error);
+    if (code && CANCEL_CODE_MESSAGES[code]) return CANCEL_CODE_MESSAGES[code];
+
     const fromServer = getErrorMessage(error, '');
     if (fromServer && !GENERIC_AXIOS_MESSAGE.test(fromServer)) {
       return fromServer;
     }
-    if (status === 409) {
-      return 'Lịch hẹn không ở trạng thái có thể huỷ (đã check-in, đã có lượt khám hoặc đang chờ).';
-    }
-    if (status === 400) {
-      return 'Lý do huỷ không hợp lệ. Vui lòng nhập từ 1 đến 500 ký tự.';
-    }
-    if (status === 404) {
-      return 'Không tìm thấy lịch hẹn tại cơ sở này.';
-    }
+    const fallback = statusFallbackMessage(error.response?.status, 'cancel');
+    if (fallback) return fallback;
   }
   return getErrorMessage(error, 'Không thể huỷ lịch hẹn. Vui lòng thử lại.');
 }
