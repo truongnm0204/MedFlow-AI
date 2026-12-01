@@ -76,6 +76,11 @@ public sealed class ExaminationQueueEndpointTests : AuthTestBase
 
     [Theory]
     [InlineData("queueDate=2026-99-99")]
+    [InlineData("date=2026-99-99")]
+    [InlineData("date=2026-10-22&queueDate=2026-10-23")]
+    [InlineData("page=0")]
+    [InlineData("pageSize=0")]
+    [InlineData("pageSize=101")]
     [InlineData("servicePointId=-5")]
     [InlineData("status=INVALID_STATUS")]
     [InlineData("priority=INVALID_PRIORITY")]
@@ -304,7 +309,7 @@ public sealed class ExaminationQueueEndpointTests : AuthTestBase
             }
 
             return Task.FromResult(new ExaminationQueueResponseDto(
-                QueueDate: request?.QueueDate ?? "2026-10-22",
+                QueueDate: request?.Date ?? request?.QueueDate ?? "2026-10-22",
                 FacilityName: "Bệnh viện Đa khoa Trung tâm MedFlow",
                 ShiftLabel: "Ca sáng (07:30 - 11:30)",
                 GeneratedAtUtc: new DateTime(2026, 10, 22, 2, 0, 0, DateTimeKind.Utc),
@@ -335,6 +340,7 @@ public sealed class ExaminationQueueEndpointTests : AuthTestBase
                         [
                             new ExaminationQueueEntryDto(
                                 Id: "q-001",
+                                Date: "2026-10-22",
                                 QueueNumber: 1,
                                 TicketNo: "A001",
                                 ServingOrder: 1,
@@ -359,6 +365,7 @@ public sealed class ExaminationQueueEndpointTests : AuthTestBase
                                 BlockedReason: null),
                             new ExaminationQueueEntryDto(
                                 Id: "q-002",
+                                Date: "2026-10-22",
                                 QueueNumber: 2,
                                 TicketNo: "A002",
                                 ServingOrder: 2,
@@ -382,7 +389,10 @@ public sealed class ExaminationQueueEndpointTests : AuthTestBase
                                 StartedAt: null,
                                 BlockedReason: null),
                         ]),
-                ]));
+                ],
+                Total: 2,
+                Page: request?.Page ?? 1,
+                PageSize: request?.PageSize ?? 20));
         }
 
         public Task<EarlyArrivalBackfillResponseDto> ApplyEarlyArrivalBackfillAsync(

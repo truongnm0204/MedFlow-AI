@@ -20,6 +20,8 @@ public sealed class ExaminationQueueController : ControllerBase
 
     /// <summary>
     /// GET /api/v1/reception/examination-queue — Hiển thị hàng đợi khám bệnh theo điểm dịch vụ / buồng khám cùng trạng thái và thứ tự phục vụ hiện tại (UC28).
+    /// Query: <c>date</c> (yyyy-MM-dd, mặc định hôm nay theo giờ server), <c>page</c> (mặc định 1), <c>pageSize</c> (mặc định 20, tối đa 100).
+    /// <c>queueDate</c> vẫn được chấp nhận như bí danh cũ của <c>date</c>.
     /// </summary>
     [HttpGet("/api/v1/reception/examination-queue")]
     [HttpGet("/api/v1/examination-queue")]

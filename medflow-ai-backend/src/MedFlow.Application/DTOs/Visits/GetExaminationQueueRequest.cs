@@ -7,4 +7,7 @@ public sealed record GetExaminationQueueRequest(
     string? Priority = null,
     string? VisitType = null,
     string? Keyword = null,
-    string? QueueType = null);
+    string? QueueType = null,
+    string? Date = null,
+    int Page = 1,
+    int PageSize = 20);

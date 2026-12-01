@@ -17,6 +17,8 @@ namespace MedFlow.Application.Services.Visits;
 
 public sealed partial class ExaminationQueueService : IExaminationQueueService
 {
+    private const int MaxPageSize = 100;
+
     private static readonly HashSet<string> AllowedRoleCodes = new(StringComparer.OrdinalIgnoreCase)
     {
         RoleNames.Reception,
@@ -105,7 +107,9 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
 
         request ??= new GetExaminationQueueRequest();
 
-        var explicitQueueDate = ParseAndValidateQueueDate(request.QueueDate);
+        var explicitQueueDate = ParseAndValidateQueueDate(request.Date, request.QueueDate);
+        var page = NormalizePage(request.Page);
+        var pageSize = NormalizePageSize(request.PageSize);
         var normalizedServicePointFilter = NormalizeAndValidateServicePointFilter(request.ServicePointId);
         var normalizedStatusFilter = NormalizeAndValidateStatusFilter(request.Status);
         var normalizedPriorityFilter = NormalizeAndValidatePriorityFilter(request.Priority);
@@ -123,7 +127,10 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                 ShiftLabel: ResolveShiftLabel(board.NowLocal),
                 GeneratedAtUtc: board.NowUtc,
                 Stats: new ExaminationQueueStatsDto(0, 0, 0, 0, 0, 0),
-                ServicePoints: []);
+                ServicePoints: [],
+                Total: 0,
+                Page: page,
+                PageSize: pageSize);
         }
 
         var hasEntryLevelFilters =
@@ -230,13 +237,33 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             AwaitingResultsOrReturnCount: board.AwaitingResultsOrReturnCount,
             CompletedVisitsToday: board.CompletedVisitsToday);
 
+        var pageEntries = allReturnedEntries
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+        var pageEntriesByServicePoint = pageEntries
+            .GroupBy(e => e.ServicePointId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<ExaminationQueueEntryDto>)g.ToList());
+
+        var pagedServicePoints = servicePointDtos
+            .Select(sp => sp with
+            {
+                Entries = pageEntriesByServicePoint.TryGetValue(sp.ServicePointId, out var entries)
+                    ? entries
+                    : [],
+            })
+            .ToList();
+
         return new ExaminationQueueResponseDto(
             QueueDate: board.EffectiveQueueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             FacilityName: board.Hospital.Name,
             ShiftLabel: ResolveShiftLabel(board.NowLocal),
             GeneratedAtUtc: board.NowUtc,
             Stats: stats,
-            ServicePoints: servicePointDtos);
+            ServicePoints: pagedServicePoints,
+            Total: allReturnedEntries.Count,
+            Page: page,
+            PageSize: pageSize);
     }
 
     private async Task<QueueBoard> BuildQueueBoardAsync(
@@ -257,7 +284,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
     {
         var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
         var nowLocal = HospitalClock.GetNow(_timeProvider);
-        var today = DateOnly.FromDateTime(nowLocal);
+        var today = HospitalClock.GetToday(_timeProvider);
 
         var departments = await _db.Departments
             .AsNoTracking()
@@ -306,14 +333,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             doctorsById,
             ct);
 
-        var targetDate = explicitQueueDate ?? await ResolveInitialTargetQueueDateAsync(
-            today,
-            hospitalRoomIds,
-            hospitalDoctorIds,
-            hospitalServiceIds,
-            hospitalStaffIds,
-            servicePoints.Select(sp => sp.Id).ToHashSet(),
-            ct);
+        var targetDate = explicitQueueDate ?? today;
 
         var dayStart = targetDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
         var dayEnd = dayStart.AddDays(1);
@@ -642,6 +662,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
 
                 var dto = new ExaminationQueueEntryDto(
                     Id: entryId,
+                    Date: effectiveQueueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     QueueNumber: queueNumber,
                     TicketNo: ticketNo,
                     ServingOrder: 0,
@@ -787,14 +808,27 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         _ => isEligible ? QueueGroups.Eligible : QueueGroups.NotEligible,
     };
 
-    private static DateOnly? ParseAndValidateQueueDate(string? queueDate)
+    private static DateOnly? ParseAndValidateQueueDate(string? date, string? legacyQueueDate)
     {
-        if (string.IsNullOrWhiteSpace(queueDate))
+        var parsedDate = ParseDateOnly(date, "date");
+        var parsedLegacyDate = ParseDateOnly(legacyQueueDate, "queueDate");
+
+        if (parsedDate.HasValue && parsedLegacyDate.HasValue && parsedDate.Value != parsedLegacyDate.Value)
+        {
+            throw new ValidationException("Tham số date và queueDate không được khác nhau.");
+        }
+
+        return parsedDate ?? parsedLegacyDate;
+    }
+
+    private static DateOnly? ParseDateOnly(string? value, string parameterName)
+    {
+        if (string.IsNullOrWhiteSpace(value))
         {
             return null;
         }
 
-        var trimmed = queueDate.Trim();
+        var trimmed = value.Trim();
         if (!DateOnly.TryParseExact(
                 trimmed,
                 "yyyy-MM-dd",
@@ -802,10 +836,31 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                 DateTimeStyles.None,
                 out var parsedDate))
         {
-            throw new ValidationException("Ngày hàng đợi không hợp lệ (định dạng YYYY-MM-DD).");
+            throw new ValidationException(
+                $"Ngày hàng đợi ({parameterName}) không hợp lệ (định dạng YYYY-MM-DD).");
         }
 
         return parsedDate;
+    }
+
+    private static int NormalizePage(int page)
+    {
+        if (page < 1)
+        {
+            throw new ValidationException("Page phải lớn hơn hoặc bằng 1.");
+        }
+
+        return page;
+    }
+
+    private static int NormalizePageSize(int pageSize)
+    {
+        if (pageSize < 1 || pageSize > MaxPageSize)
+        {
+            throw new ValidationException($"PageSize phải nằm trong khoảng 1 đến {MaxPageSize}.");
+        }
+
+        return pageSize;
     }
 
     private static string? NormalizeAndValidateServicePointFilter(string? servicePointId)
@@ -1333,93 +1388,6 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
 
         doctorsById.TryGetValue(distinctDoctorIds[0], out var resolvedDoctor);
         return resolvedDoctor;
-    }
-
-    private async Task<DateOnly> ResolveInitialTargetQueueDateAsync(
-        DateOnly today,
-        IReadOnlySet<long> hospitalRoomIds,
-        IReadOnlySet<long> hospitalDoctorIds,
-        IReadOnlySet<long> hospitalServiceIds,
-        IReadOnlySet<long> hospitalStaffIds,
-        IReadOnlySet<long> hospitalSpIds,
-        CancellationToken ct)
-    {
-        var todayStart = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
-        var todayEnd = todayStart.AddDays(1);
-
-        var hasTodayVisit = await _db.Visits
-            .AsNoTracking()
-            .AnyAsync(v =>
-                v.CheckedInAt.HasValue &&
-                v.CheckedInAt.Value >= todayStart &&
-                v.CheckedInAt.Value < todayEnd &&
-                v.Status != "CANCELLED" &&
-                ((v.ExaminationRoomId.HasValue && hospitalRoomIds.Contains(v.ExaminationRoomId.Value)) ||
-                 (v.AssignedDoctorId.HasValue && hospitalDoctorIds.Contains(v.AssignedDoctorId.Value)) ||
-                 (v.CheckedInByStaffId.HasValue && hospitalStaffIds.Contains(v.CheckedInByStaffId.Value))),
-                ct);
-
-        if (hasTodayVisit)
-        {
-            return today;
-        }
-
-        var hasTodayQueue = await _db.QueueEntries
-            .AsNoTracking()
-            .AnyAsync(q =>
-                q.QueueDate == today &&
-                q.Status != "CANCELLED" &&
-                (q.QueueType == null ||
-                 q.QueueType.ToUpper() == "EXAMINATION" ||
-                 q.QueueType.ToUpper() == "RETURN_CONSULTATION") &&
-                ((q.ServicePointId.HasValue && hospitalSpIds.Contains(q.ServicePointId.Value)) ||
-                 (q.CurrentServicePointId.HasValue && hospitalSpIds.Contains(q.CurrentServicePointId.Value)) ||
-                 q.VisitId.HasValue ||
-                 q.AppointmentId.HasValue),
-                ct);
-
-        if (hasTodayQueue)
-        {
-            return today;
-        }
-
-        var latestSpQueueDate = hospitalSpIds.Count == 0
-            ? null
-            : await _db.QueueEntries
-                .AsNoTracking()
-                .Where(q =>
-                    q.QueueDate.HasValue &&
-                    q.Status != "CANCELLED" &&
-                    (q.QueueType == null ||
-                     q.QueueType.ToUpper() == "EXAMINATION" ||
-                     q.QueueType.ToUpper() == "RETURN_CONSULTATION") &&
-                    ((q.ServicePointId.HasValue && hospitalSpIds.Contains(q.ServicePointId.Value)) ||
-                     (q.CurrentServicePointId.HasValue && hospitalSpIds.Contains(q.CurrentServicePointId.Value))))
-                .Select(q => q.QueueDate)
-                .MaxAsync(ct);
-
-        if (latestSpQueueDate.HasValue)
-        {
-            return latestSpQueueDate.Value;
-        }
-
-        var latestVisitCheckIn = await _db.Visits
-            .AsNoTracking()
-            .Where(v =>
-                v.CheckedInAt.HasValue &&
-                v.Status != "CANCELLED" &&
-                ((v.ExaminationRoomId.HasValue && hospitalRoomIds.Contains(v.ExaminationRoomId.Value)) ||
-                 (v.AssignedDoctorId.HasValue && hospitalDoctorIds.Contains(v.AssignedDoctorId.Value)) ||
-                 (v.CheckedInByStaffId.HasValue && hospitalStaffIds.Contains(v.CheckedInByStaffId.Value))))
-            .Select(v => v.CheckedInAt)
-            .MaxAsync(ct);
-
-        if (latestVisitCheckIn.HasValue)
-        {
-            return DateOnly.FromDateTime(latestVisitCheckIn.Value);
-        }
-
-        return today;
     }
 
     private async Task<HashSet<long>> LoadVisitsWithPendingDiagnosticsAsync(
