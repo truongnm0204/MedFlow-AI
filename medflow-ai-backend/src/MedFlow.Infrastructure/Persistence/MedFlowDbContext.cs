@@ -113,6 +113,7 @@ public class MedFlowDbContext : DbContext, IApplicationDbContext
     public DbSet<DiagnosticOrderDecline> DiagnosticOrderDeclines => Set<DiagnosticOrderDecline>();
     public DbSet<DiagnosticResult> DiagnosticResults => Set<DiagnosticResult>();
     public DbSet<DiagnosticResultVersion> DiagnosticResultVersions => Set<DiagnosticResultVersion>();
+    public DbSet<DiagnosticResultFile> DiagnosticResultFiles => Set<DiagnosticResultFile>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ClinicalSessionRecoveryRequest> ClinicalSessionRecoveryRequests => Set<ClinicalSessionRecoveryRequest>();
     public DbSet<EkycVerificationSession> EkycVerificationSessions => Set<EkycVerificationSession>();

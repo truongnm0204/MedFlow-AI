@@ -23,6 +23,7 @@ public static class DependencyInjection
 
         services.AddScoped<IApplicationDbContext>(sp =>
             sp.GetRequiredService<MedFlowDbContext>());
+        services.AddSingleton<IDiagnosticResultFileStorage, Storage.LocalDiagnosticResultFileStorage>();
         services.AddScoped<IAppointmentBookingLock, AppointmentBookingLock>();
         services.AddScoped<IPaymentGatewayEventStore, PaymentGatewayEventStore>();
         services.AddScoped<IPatientIdentityClaimStore, PatientIdentityClaimStore>();
