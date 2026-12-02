@@ -14,7 +14,7 @@ const CHECKED_IN_PRESENCE_STATES: Record<string, true> = { PRESENT: true, LEFT: 
 
 export const PATIENT_NOT_CHECKED_IN_CODE = 'PATIENT_NOT_CHECKED_IN';
 export const PATIENT_NOT_CHECKED_IN_MESSAGE = 'Bệnh nhân chưa check-in tại quầy tiếp đón';
-export const APPOINTMENT_NOT_CHECKED_IN_LABEL = 'Đã giữ STT – chưa đến quầy';
+export const APPOINTMENT_NOT_CHECKED_IN_LABEL = 'Đã giữ STT - chưa đến';
 export const WAITING_TO_BE_CALLED_LABEL = 'Chờ gọi';
 
 function normalizeCode(value: string | null | undefined): string {
