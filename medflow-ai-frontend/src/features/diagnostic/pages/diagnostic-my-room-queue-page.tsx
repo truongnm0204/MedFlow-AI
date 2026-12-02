@@ -245,8 +245,8 @@ export function DiagnosticMyRoomQueuePage() {
   const isAssigned = isDiagnosticAssigned(assignmentQuery.data);
 
   /**
-   * Contract chốt Item 171 QĐ1 trả danh sách điểm phục vụ. Mỗi điểm thành một option;
-   * option "Tất cả phòng của tôi" chỉ để xem, thao tác vẫn bắt buộc chọn một điểm.
+   * Contract chốt Item 171 QĐ1 trả danh sách điểm phục vụ. Mỗi điểm thành một option.
+   * "Tất cả phòng của tôi" gộp hàng đợi mọi điểm; thao tác trên dòng dùng điểm CỦA DÒNG.
    */
   const assignedPoints = useMemo(
     () =>
