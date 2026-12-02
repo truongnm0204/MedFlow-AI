@@ -91,6 +91,10 @@ describe('DoctorAssignedQueuePage', () => {
     expect(screen.getByText('Giữ chỗ theo khung giờ hẹn 10:30')).toBeInTheDocument();
     expect(screen.getByText('Kế tiếp đủ điều kiện')).toBeInTheDocument();
     expect(screen.getAllByText('A015').length).toBeGreaterThanOrEqual(2);
+
+    const lateRow = findRowByTicket(table, 'A010');
+    expect(within(lateRow).getByText('Đến muộn')).toBeInTheDocument();
+    expect(within(lateRow).getByText('Xếp theo giờ check-in 07:55')).toBeInTheDocument();
   });
 
   it('filters by queueGroup and keyword while preserving Backend order and shows empty filter state', async () => {

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +9,20 @@ import { apiClient } from '@/shared/lib/axios';
 
 import { ScanResultModal } from '../components/scan-result-modal';
 import type { ScanResolveResponse, ScanResolveState, ScanResolveTarget } from '../types/scan.types';
+
+// Đồng hồ server cố định cho test mốc đúng giờ/muộn/quá giờ; useServerToday đọc getNow().
+const clock = { now: new Date(2026, 11, 1, 9, 0, 0) };
+
+vi.mock('@/shared/lib/server-clock', () => ({
+  getNow: () => clock.now,
+  getNowMs: () => clock.now.getTime(),
+  getServerClockVersion: () => 0,
+  subscribeServerClock: () => () => {},
+}));
+
+function setClock(hours: number, minutes: number): void {
+  clock.now = new Date(2026, 11, 1, hours, minutes, 0, 0);
+}
 
 const CODE = 'RS-7K2MPQ9XTB';
 const SCHEDULE_CODE = 'VRS-202611-0001';
@@ -37,7 +51,7 @@ const EMPTY_TARGET: ScanResolveTarget = {
 };
 
 function hoursFromNow(hours: number): string {
-  return new Date(Date.now() + hours * 3_600_000).toISOString();
+  return new Date(clock.now.getTime() + hours * 3_600_000).toISOString();
 }
 
 function buildReturnScheduleResult(overrides?: Partial<ScanResolveResponse>): ScanResolveResponse {
@@ -78,7 +92,7 @@ function buildAppointmentResult(overrides?: Partial<ScanResolveResponse>): ScanR
       appointmentId: 77,
       appointmentCode: 'APT-2026-0077',
       scheduledAt: '2026-12-05T14:30:00',
-      scheduledTimeRange: '09:00 - 09:30',
+      scheduledTimeRange: '14:30 - 15:00',
       serviceName: 'Khám Nội tổng quát',
       roomName: 'Phòng 205',
     },
@@ -224,9 +238,11 @@ function noShowAppointmentResult(): ScanResolveResponse {
 describe('ScanResultModal', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    setClock(9, 0);
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -278,7 +294,7 @@ describe('ScanResultModal', () => {
     expect(screen.getByText('APT-2026-0077')).toBeInTheDocument();
     expect(screen.getAllByText('Khám Nội tổng quát').length).toBeGreaterThan(0);
     expect(screen.getByText('Phòng 205')).toBeInTheDocument();
-    expect(screen.getByText('Bệnh nhân đến sớm hơn lịch hẹn')).toBeInTheDocument();
+    expect(screen.getAllByText(/Đến sớm .* phút/).length).toBeGreaterThan(0);
     // Ngày + giờ hẹn cùng hiển thị, không chỉ giờ.
     expect(screen.getAllByText(/05\/12\/2026/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/14:30/).length).toBeGreaterThan(0);
@@ -341,9 +357,11 @@ describe('ScanResultModal', () => {
   });
 
   it('APPOINTMENT NO_SHOW: cảnh báo vắng mặt + nút walk-in/đặt lịch, không còn check-in', () => {
+    setClock(8, 0);
     renderModal(noShowAppointmentResult());
 
-    expect(screen.getByText('Lịch hẹn đã được ghi nhận vắng mặt')).toBeInTheDocument();
+    expect(screen.getByText('Lịch hẹn đã được ghi nhận vắng mặt.')).toBeInTheDocument();
+    expect(screen.getByText('Quá khung giờ tiếp đón — lịch hẹn vắng mặt')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tạo lượt walk-in/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Đặt lịch mới/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
@@ -390,11 +408,148 @@ describe('ScanResultModal', () => {
     fireEvent.click(screen.getByLabelText(/Đã đối chiếu thông tin CCCD/i));
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
 
-    expect(await screen.findByText('Lịch hẹn đã được ghi nhận vắng mặt')).toBeInTheDocument();
+    expect(await screen.findByText(/Lịch hẹn đã được ghi nhận vắng mặt\./)).toBeInTheDocument();
     expect(screen.queryByText('Xác Nhận Check-in Lịch Hẹn Khám')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tạo lượt walk-in/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Đặt lịch mới/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
+  });
+
+  it('APPOINTMENT đúng giờ: chip Đúng giờ, check-in vẫn bật', () => {
+    setClock(9, 0);
+    renderModal(
+      buildAppointmentResult({
+        target: {
+          ...buildAppointmentResult().target!,
+          scheduledAt: '2026-12-01T09:00:00',
+          scheduledTimeRange: '09:00 - 09:30',
+        },
+      }),
+    );
+
+    expect(screen.getAllByText('Đúng giờ').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeInTheDocument();
+  });
+
+  it('APPOINTMENT trong [lateAfter, slotEndsAt): Đến muộn đúng X phút + hạn chót, check-in vẫn bật', () => {
+    setClock(9, 16);
+    renderModal(
+      buildAppointmentResult({
+        target: {
+          ...buildAppointmentResult().target!,
+          scheduledAt: '2026-12-01T09:00:00',
+          scheduledTimeRange: '09:00 - 09:30',
+        },
+      }),
+    );
+
+    expect(screen.getAllByText('Đến muộn 16 phút').length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/Vẫn được check-in vào khám theo lịch, GIỮ STT, mất ưu tiên giờ hẹn/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Hạn chót 09:30/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Giữ STT nhưng xếp theo giờ check-in \(09:16\), sau các lịch hẹn đúng giờ/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeInTheDocument();
+  });
+
+  it('APPOINTMENT đúng mốc lateAfter: đã tính là đến muộn', () => {
+    setClock(9, 15);
+    renderModal(
+      buildAppointmentResult({
+        target: {
+          ...buildAppointmentResult().target!,
+          scheduledAt: '2026-12-01T09:00:00',
+          scheduledTimeRange: '09:00 - 09:30',
+        },
+      }),
+    );
+
+    expect(screen.getAllByText('Đến muộn 15 phút').length).toBeGreaterThan(0);
+  });
+
+  it('APPOINTMENT >= slotEndsAt: Quá khung giờ tiếp đón, ẩn check-in, hiện walk-in/đặt lịch', () => {
+    setClock(9, 30);
+    renderModal(
+      buildAppointmentResult({
+        target: {
+          ...buildAppointmentResult().target!,
+          scheduledAt: '2026-12-01T09:00:00',
+          scheduledTimeRange: '09:00 - 09:30',
+        },
+      }),
+    );
+
+    expect(screen.getAllByText('Quá khung giờ tiếp đón').length).toBeGreaterThan(0);
+    expect(screen.getByText('Quá khung giờ tiếp đón — lịch hẹn vắng mặt')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Không check-in theo lịch được. Tạo lượt walk-in \(STT mới\) hoặc đặt lịch mới/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Check-in bệnh nhân/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tạo lượt walk-in/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đặt lịch mới/i })).toBeInTheDocument();
+  });
+
+  it('APPOINTMENT trước checkInOpensAt: Chưa tới giờ check-in, khoá nút Check-in', () => {
+    setClock(9, 0);
+    renderModal(
+      buildAppointmentResult({
+        target: {
+          ...buildAppointmentResult().target!,
+          scheduledAt: '2026-12-01T09:00:00',
+          scheduledTimeRange: '09:00 - 09:30',
+          checkInOpensAt: '2026-12-01T09:20:00',
+        },
+      }),
+    );
+
+    expect(screen.getAllByText('Chưa tới giờ check-in').length).toBeGreaterThan(0);
+    expect(screen.getByText('Check-in mở từ 09:20')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeDisabled();
+  });
+
+  it('APPOINTMENT đã tới checkInOpensAt: mở khoá check-in và vẫn hiện giờ mở', () => {
+    setClock(9, 20);
+    renderModal(
+      buildAppointmentResult({
+        target: {
+          ...buildAppointmentResult().target!,
+          scheduledAt: '2026-12-01T09:00:00',
+          scheduledTimeRange: '09:00 - 09:30',
+          checkInOpensAt: '2026-12-01T09:20:00',
+        },
+      }),
+    );
+
+    expect(screen.queryByText('Chưa tới giờ check-in')).not.toBeInTheDocument();
+    expect(screen.getByText('Check-in mở từ 09:20')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeEnabled();
+  });
+
+  it('APPOINTMENT tự cập nhật trạng thái khi giờ server đổi (tick 30s)', () => {
+    vi.useFakeTimers();
+    setClock(8, 59);
+    renderModal(
+      buildAppointmentResult({
+        target: {
+          ...buildAppointmentResult().target!,
+          scheduledAt: '2026-12-01T09:00:00',
+          scheduledTimeRange: '09:00 - 09:30',
+        },
+      }),
+    );
+
+    expect(screen.getAllByText(/Đến sớm .* phút/).length).toBeGreaterThan(0);
+
+    act(() => {
+      setClock(9, 16);
+      vi.advanceTimersByTime(30_000);
+    });
+
+    expect(screen.getAllByText('Đến muộn 16 phút').length).toBeGreaterThan(0);
   });
 
   it('APPOINTMENT PROCESSED: không còn nút check-in', () => {

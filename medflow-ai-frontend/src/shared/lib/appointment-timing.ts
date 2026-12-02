@@ -17,6 +17,8 @@ export interface AppointmentTimingSource {
   lateAfter?: string | null;
   /** Hạn chót slot do BE tính (ISO 8601); null/thiếu thì không cảnh báo. */
   slotEndsAt?: string | null;
+  /** Thời điểm mở check-in do BE tính (ISO 8601); null/thiếu thì không khoá. */
+  checkInOpensAt?: string | null;
   /** ISO đầy đủ, ví dụ `2026-12-02T09:00:00`. */
   scheduledAt?: string | null;
   /** DateOnly `yyyy-MM-dd` của ngày hẹn. */
@@ -189,6 +191,97 @@ export function resolveLateArrivalWindow(
 /** Mốc bắt đầu slot (epoch ms) để tính số phút muộn; null khi không suy được. */
 export function resolveAppointmentStartMs(source: AppointmentTimingSource): number | null {
   return resolveStart(source, parseTimeRange(source.timeRange))?.timeMs ?? null;
+}
+
+export type ArrivalTimingState = 'not-open' | 'early' | 'on-time' | 'late' | 'expired';
+
+export interface ArrivalTiming {
+  state: ArrivalTimingState;
+  /** Lệch so với giờ hẹn (phút): sớm → làm tròn lên, muộn → làm tròn xuống; 0 khi không suy được mốc. */
+  minutesFromScheduled: number;
+  /** Mốc bắt đầu slot (giờ hẹn); null khi nguồn không đủ dữ liệu. */
+  scheduledStartAt: Date | null;
+  lateAfter: Date;
+  slotEndsAt: Date;
+  /** Mốc mở check-in (BE); null khi BE không trả hoặc không parse được. */
+  checkInOpensAt: Date | null;
+}
+
+/**
+ * Phân loại tình trạng đến khám tại thời điểm `nowMs`:
+ * - now < checkInOpensAt → `not-open` (khoá check-in);
+ * - trước giờ hẹn → `early`;
+ * - [giờ hẹn, lateAfter) → `on-time`;
+ * - [lateAfter, slotEndsAt) → `late` (X = now − giờ hẹn);
+ * - >= slotEndsAt → `expired`.
+ * `nowMs` do caller truyền từ đồng hồ server (`useServerToday`), không tự lấy giờ máy.
+ */
+export function resolveArrivalTiming(
+  source: AppointmentTimingSource,
+  nowMs: number,
+): ArrivalTiming | null {
+  const window = resolveLateArrivalWindow(source);
+  if (!window) return null;
+
+  const startMs = resolveAppointmentStartMs(source);
+  const scheduledStartAt = startMs === null ? null : new Date(startMs);
+  const lateAfterMs = window.lateAfter.getTime();
+  const slotEndsAtMs = window.slotEndsAt.getTime();
+  const checkInOpensAt = parseAppointmentInstant(source.checkInOpensAt);
+
+  if (checkInOpensAt && nowMs < checkInOpensAt.getTime()) {
+    return {
+      state: 'not-open',
+      minutesFromScheduled: 0,
+      scheduledStartAt,
+      lateAfter: window.lateAfter,
+      slotEndsAt: window.slotEndsAt,
+      checkInOpensAt,
+    };
+  }
+
+  if (nowMs >= slotEndsAtMs) {
+    return {
+      state: 'expired',
+      minutesFromScheduled: startMs === null ? 0 : Math.floor((nowMs - startMs) / 60_000),
+      scheduledStartAt,
+      lateAfter: window.lateAfter,
+      slotEndsAt: window.slotEndsAt,
+      checkInOpensAt,
+    };
+  }
+
+  if (nowMs >= lateAfterMs) {
+    return {
+      state: 'late',
+      minutesFromScheduled:
+        startMs === null ? 0 : Math.max(0, Math.floor((nowMs - startMs) / 60_000)),
+      scheduledStartAt,
+      lateAfter: window.lateAfter,
+      slotEndsAt: window.slotEndsAt,
+      checkInOpensAt,
+    };
+  }
+
+  if (startMs !== null && nowMs < startMs) {
+    return {
+      state: 'early',
+      minutesFromScheduled: Math.ceil((startMs - nowMs) / 60_000),
+      scheduledStartAt,
+      lateAfter: window.lateAfter,
+      slotEndsAt: window.slotEndsAt,
+      checkInOpensAt,
+    };
+  }
+
+  return {
+    state: 'on-time',
+    minutesFromScheduled: 0,
+    scheduledStartAt,
+    lateAfter: window.lateAfter,
+    slotEndsAt: window.slotEndsAt,
+    checkInOpensAt,
+  };
 }
 
 /** `HH:mm` theo giờ local server. */

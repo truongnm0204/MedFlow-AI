@@ -1,13 +1,5 @@
 import { useState } from 'react';
-import {
-  CalendarClock,
-  CalendarPlus,
-  CheckCircle2,
-  ShieldCheck,
-  Stethoscope,
-  UserCheck,
-  UserPlus,
-} from 'lucide-react';
+import { CalendarClock, CheckCircle2, ShieldCheck, Stethoscope, UserCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { fetchReceptionAppointmentDetailApi } from '@/features/reception/api/reception.api';
@@ -23,9 +15,11 @@ import type {
 } from '@/features/reception/types/reassign-slot.types';
 import { isAppointmentNoShowError } from '@/features/reception/utils/appointment-change';
 import { useArriveReturnSchedule } from '@/features/return-schedule/hooks/use-return-schedules';
+import { useServerToday } from '@/shared/hooks/use-server-today';
+import { resolveArrivalTiming } from '@/shared/lib/appointment-timing';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
-import { getNowMs } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
+import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
@@ -112,7 +106,8 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
   const [noShowDetected, setNoShowDetected] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [now] = useState(() => getNowMs());
+  // Giờ server tự cập nhật (sync + tick 30s): mốc đúng giờ/muộn/quá giờ không bị kẹt.
+  const { now } = useServerToday();
 
   const target = result.target;
   const state = result.state;
@@ -125,6 +120,28 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
   const isAppointmentNoShow =
     isAppointment && (noShowDetected || target?.status?.trim().toUpperCase() === 'NO_SHOW');
 
+  const nowMs = now.getTime();
+  const arrivalTiming = isAppointment
+    ? resolveArrivalTiming(
+        {
+          lateAfter: target?.lateAfter,
+          slotEndsAt: target?.slotEndsAt,
+          checkInOpensAt: target?.checkInOpensAt,
+          scheduledAt: target?.scheduledAt,
+          timeRange: target?.scheduledTimeRange,
+        },
+        nowMs,
+      )
+    : null;
+  const isCheckInLocked = arrivalTiming?.state === 'not-open';
+  const isSlotExpired = isAppointmentNoShow || arrivalTiming?.state === 'expired';
+  const showArrivalStatus =
+    isAppointment &&
+    (state === 'ACTIVE' || isAppointmentNoShow) &&
+    !checkedIn &&
+    !cancelled &&
+    !slotChanged;
+
   const canArrive =
     isReturnSchedule &&
     state === 'ACTIVE' &&
@@ -132,7 +149,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
     !arrived &&
     Boolean(target?.scheduleCode);
 
-  const canCheckIn =
+  const showCheckInAction =
     isAppointment &&
     state === 'ACTIVE' &&
     result.allowedActions.includes('CHECKIN') &&
@@ -140,7 +157,9 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
     !slotChanged &&
     !cancelled &&
     !isAppointmentNoShow &&
+    !isSlotExpired &&
     Boolean(target);
+  const canCheckIn = showCheckInAction && !isCheckInLocked;
 
   const appointmentActionContext: AppointmentActionContext | null =
     target && isAppointment && (target.appointmentId || target.appointmentCode)
@@ -161,11 +180,10 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
 
   const scheduledReturnMs = toTimeMs(target?.scheduledReturnAt);
   const expectedResultMs = toTimeMs(target?.expectedResultAt);
-  const scheduledAtMs = toTimeMs(target?.scheduledAt);
-  const beforeExpected = state === 'ACTIVE' && expectedResultMs !== null && now < expectedResultMs;
+  const beforeExpected =
+    state === 'ACTIVE' && expectedResultMs !== null && nowMs < expectedResultMs;
   const beforeScheduled =
-    state === 'ACTIVE' && scheduledReturnMs !== null && now < scheduledReturnMs;
-  const beforeAppointment = state === 'ACTIVE' && scheduledAtMs !== null && now < scheduledAtMs;
+    state === 'ACTIVE' && scheduledReturnMs !== null && nowMs < scheduledReturnMs;
 
   const handleArrive = () => {
     if (!target?.scheduleCode) return;
@@ -401,25 +419,15 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                 </Alert>
               </div>
 
-              {isAppointmentNoShow && (
+              {showArrivalStatus && (
                 <div className="mt-3" role="status">
-                  <Alert tone="warning">
-                    <p className="font-semibold">Lịch hẹn đã được ghi nhận vắng mặt</p>
-                    <p className="mt-1">
-                      Không thể check-in lịch hẹn này. Tạo lượt khám walk-in nếu bệnh nhân có mặt,
-                      hoặc đặt lịch mới cho bệnh nhân.
-                    </p>
-                  </Alert>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Button type="button" size="sm" onClick={handleGoWalkIn}>
-                      <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Tạo lượt walk-in
-                    </Button>
-                    <Button type="button" variant="secondary" size="sm" onClick={handleGoBooking}>
-                      <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Đặt lịch mới
-                    </Button>
-                  </div>
+                  <ArrivalStatusPanel
+                    timing={arrivalTiming}
+                    noShow={isAppointmentNoShow}
+                    checkInAt={now}
+                    onWalkIn={handleGoWalkIn}
+                    onBookNew={handleGoBooking}
+                  />
                 </div>
               )}
 
@@ -440,19 +448,6 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                         thể xác nhận nếu bệnh nhân đã có mặt.
                       </p>
                     )}
-                  </Alert>
-                </div>
-              )}
-
-              {beforeAppointment && !isAppointmentNoShow && (
-                <div className="mt-3">
-                  <Alert tone="warning">
-                    <p className="font-semibold">Bệnh nhân đến sớm hơn lịch hẹn</p>
-                    <p className="mt-1">
-                      Giờ hẹn khám là {formatScanDateTime(target.scheduledAt)}
-                      {target.scheduledTimeRange ? ` (${target.scheduledTimeRange})` : ''} — vẫn có
-                      thể check-in nếu bệnh nhân đã có mặt.
-                    </p>
                   </Alert>
                 </div>
               )}
@@ -495,11 +490,12 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                 Bệnh nhân đã đến
               </Button>
             )}
-            {canCheckIn && (
+            {showCheckInAction && (
               <Button
                 type="button"
                 size="sm"
                 loading={detailLoading}
+                disabled={isCheckInLocked}
                 onClick={() => void handleStartCheckIn()}
               >
                 <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />

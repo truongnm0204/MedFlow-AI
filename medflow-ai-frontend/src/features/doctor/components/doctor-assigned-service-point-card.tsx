@@ -1,6 +1,7 @@
 import { FileText, History, Megaphone, Stethoscope } from 'lucide-react';
 
 import { CanAccess } from '@/features/auth/hooks/use-role-access';
+import { formatLateQueueOrderNote } from '@/shared/lib/late-recovery';
 import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -133,6 +134,10 @@ export function DoctorAssignedServicePointCard({
                 const isServingOrCalled =
                   entry.queueGroup === 'IN_PROGRESS' || entry.queueGroup === 'CALLED';
                 const isMuted = entry.queueGroup === 'SKIPPED' || entry.queueGroup === 'COMPLETED';
+                const lateOrderNote =
+                  entry.arrivalClass === 'LATE'
+                    ? formatLateQueueOrderNote(entry.checkedInAt)
+                    : null;
 
                 const rowClass = isServingOrCalled
                   ? 'bg-emerald-50/60 hover:bg-emerald-50'
@@ -182,6 +187,11 @@ export function DoctorAssignedServicePointCard({
                         <Badge tone={presenceMeta.tone}>{presenceMeta.label}</Badge>
                         <Badge tone={arrivalMeta.tone}>{arrivalMeta.label}</Badge>
                       </div>
+                      {lateOrderNote && (
+                        <div className="mt-1 text-[10px] font-semibold text-amber-700">
+                          {lateOrderNote}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 text-sub font-mono tabular-nums">
                       <div>Check-in: {entry.checkedInAt}</div>

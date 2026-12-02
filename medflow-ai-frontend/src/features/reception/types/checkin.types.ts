@@ -38,6 +38,8 @@ export interface ScheduledCheckInAppointment {
   lateAfter?: string | null;
   /** Hạn chót slot do BE trả (ReceptionAppointmentDetailDto.SlotEndsAt), ISO 8601; null khi không có slot. */
   slotEndsAt?: string | null;
+  /** Mốc mở check-in do BE trả (CheckInOpensAt), ISO 8601; thiếu → không khoá. */
+  checkInOpensAt?: string | null;
 }
 
 /**
@@ -72,6 +74,8 @@ export interface ReceptionAppointmentDetail {
   lateAfter?: string | null;
   /** `slot.ends_at` — hạn chót slot, ISO 8601; null khi không có slot. */
   slotEndsAt?: string | null;
+  /** Mốc mở check-in (BE thêm ở scanresolve-late-slots), ISO 8601; null/thiếu → không khoá. */
+  checkInOpensAt?: string | null;
 }
 
 export interface CheckInFormData {

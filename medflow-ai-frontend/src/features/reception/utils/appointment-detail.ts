@@ -59,5 +59,7 @@ export function buildScheduledCheckInFromDetail(
     // null là BE báo "không có slot" nên không được biến thành fallback.
     lateAfter: detail.lateAfter === undefined ? fallback.lateAfter : detail.lateAfter,
     slotEndsAt: detail.slotEndsAt === undefined ? fallback.slotEndsAt : detail.slotEndsAt,
+    checkInOpensAt:
+      detail.checkInOpensAt === undefined ? fallback.checkInOpensAt : detail.checkInOpensAt,
   };
 }

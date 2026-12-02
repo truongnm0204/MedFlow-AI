@@ -27,5 +27,6 @@ export function buildScheduledCheckInAppointment(
     date: formatAppointmentDateLabel(target.scheduledAt),
     scheduledAt: target.scheduledAt,
     timeRange: target.scheduledTimeRange,
+    checkInOpensAt: target.checkInOpensAt,
   });
 }

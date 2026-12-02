@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -261,6 +262,59 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
           patientName: mockAppointment.patientName,
         }),
       );
+    });
+  });
+
+  describe('CheckInModal — mốc mở check-in', () => {
+    it('trước checkInOpensAt: hiện giờ mở và khoá nút xác nhận check-in', () => {
+      render(
+        <CheckInModal
+          isOpen={true}
+          onClose={vi.fn()}
+          appointment={{ ...mockAppointment, checkInOpensAt: '2099-01-01T09:00:00' }}
+          onSubmit={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText('Check-in mở từ 09:00')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i })).toBeDisabled();
+    });
+
+    it('409 CHECKIN_TOO_EARLY: thông điệp có giờ mở check-in', async () => {
+      const config = { headers: {} } as InternalAxiosRequestConfig;
+      const response: AxiosResponse = {
+        data: { detail: 'Check-in chưa mở.', code: 'CHECKIN_TOO_EARLY' },
+        status: 409,
+        statusText: '409',
+        headers: {},
+        config,
+      };
+      const tooEarly = new AxiosError('too early', 'ERR_BAD_REQUEST', config, {}, response);
+
+      render(
+        <CheckInModal
+          isOpen={true}
+          onClose={vi.fn()}
+          appointment={{ ...mockAppointment, checkInOpensAt: '2020-01-01T09:00:00' }}
+          onSubmit={vi.fn(async () => {
+            throw tooEarly;
+          })}
+        />,
+      );
+
+      fireEvent.change(screen.getByLabelText(/Lý do đến khám hôm nay/i), {
+        target: { value: 'Tái khám định kỳ' },
+      });
+      fireEvent.click(
+        screen.getByRole('checkbox', {
+          name: /Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
+
+      expect(
+        await screen.findByText('Chưa tới giờ check-in. Vui lòng quay lại từ 09:00'),
+      ).toBeInTheDocument();
     });
   });
 

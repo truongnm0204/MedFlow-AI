@@ -1,5 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
 
+import { formatLateRecoveryNotice } from '@/shared/lib/late-recovery';
+
 import type { LateArrivalInfo } from '../utils/late-arrival';
 import { formatLateArrivalWarning } from '../utils/late-arrival';
 
@@ -22,6 +24,7 @@ export function LateArrivalWarning({ info, checked, onChange, error }: LateArriv
             Bệnh nhân vẫn được giữ số thứ tự nhưng không còn ưu tiên theo giờ hẹn. Sau hạn chót hệ
             thống ghi nhận vắng mặt.
           </p>
+          <p className="text-[11px] font-semibold text-amber-900">{formatLateRecoveryNotice()}.</p>
         </div>
       </div>
 

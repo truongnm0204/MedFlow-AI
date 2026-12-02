@@ -37,6 +37,10 @@ function mapTarget(raw: unknown): ScanResolveTarget | null {
     appointmentCode: toNullableText(source.appointmentCode),
     scheduledAt: toNullableText(source.scheduledAt),
     scheduledTimeRange: toNullableText(source.scheduledTimeRange),
+    // Vắng hẳn → giữ undefined để fallback 15 phút; null của BE là "không có slot".
+    lateAfter: 'lateAfter' in source ? toNullableText(source.lateAfter) : undefined,
+    slotEndsAt: 'slotEndsAt' in source ? toNullableText(source.slotEndsAt) : undefined,
+    checkInOpensAt: 'checkInOpensAt' in source ? toNullableText(source.checkInOpensAt) : undefined,
     serviceName: toNullableText(source.serviceName),
     roomName: toNullableText(source.roomName),
     presenceState: toNullableText(source.presenceState),

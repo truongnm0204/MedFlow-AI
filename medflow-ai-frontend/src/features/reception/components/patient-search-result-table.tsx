@@ -1,7 +1,10 @@
 import { Calendar, Clock, Eye, Phone, UserCheck } from 'lucide-react';
 
+import { useServerToday } from '@/shared/hooks/use-server-today';
+import { resolveArrivalTiming } from '@/shared/lib/appointment-timing';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { getNow } from '@/shared/lib/server-clock';
+import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
@@ -17,6 +20,10 @@ interface PatientSearchResultTableProps {
   patients: PatientSearchResultItem[];
   onSelectPatient?: (patient: PatientSearchResultItem) => void;
   onCheckInPatient?: (patient: PatientSearchResultItem) => void;
+  /** Lịch hẹn quá khung giờ: mở luồng walk-in với patientCode có sẵn. */
+  onWalkInPatient?: (patient: PatientSearchResultItem) => void;
+  /** Lịch hẹn quá khung giờ: chuyển sang luồng đặt lịch mới. */
+  onBookAppointment?: (patient: PatientSearchResultItem) => void;
 }
 
 const GENDER_LABEL: Record<string, string> = {
@@ -36,7 +43,10 @@ export function PatientSearchResultTable({
   patients,
   onSelectPatient,
   onCheckInPatient,
+  onWalkInPatient,
+  onBookAppointment,
 }: PatientSearchResultTableProps) {
+  const { now } = useServerToday();
   const currentYear = getNow().getFullYear();
   const fallbackDateLabel = formatQueueDate(getHospitalTodayIso()) ?? getHospitalTodayIso();
 
@@ -82,6 +92,22 @@ export function PatientSearchResultTable({
               const appointmentLateMinutes = patient.todayAppointment
                 ? resolveAppointmentLateMinutes(patient.todayAppointment)
                 : null;
+              const arrivalTiming = patient.todayAppointment
+                ? resolveArrivalTiming(
+                    {
+                      lateAfter: patient.todayAppointment.lateAfter,
+                      slotEndsAt: patient.todayAppointment.slotEndsAt,
+                      checkInOpensAt: patient.todayAppointment.checkInOpensAt,
+                      scheduledAt: patient.todayAppointment.scheduledAt,
+                      appointmentDate: patient.todayAppointment.appointmentDate,
+                      timeRange:
+                        patient.todayAppointment.timeRange ?? patient.todayAppointment.time,
+                    },
+                    now.getTime(),
+                  )
+                : null;
+              const isSlotExpired = arrivalTiming?.state === 'expired';
+              const isCheckInLocked = arrivalTiming?.state === 'not-open';
 
               return (
                 <tr key={patient.id} className="hover:bg-slate-50/70 transition-colors group">
@@ -148,6 +174,17 @@ export function PatientSearchResultTable({
                           {patient.todayAppointment.doctorName} ({patient.todayAppointment.roomName}
                           )
                         </div>
+                        {arrivalTiming ? (
+                          <ArrivalStatusPanel
+                            compact
+                            timing={arrivalTiming}
+                            checkInAt={now}
+                            onWalkIn={onWalkInPatient ? () => onWalkInPatient(patient) : undefined}
+                            onBookNew={
+                              onBookAppointment ? () => onBookAppointment(patient) : undefined
+                            }
+                          />
+                        ) : null}
                       </div>
                     ) : (
                       <span className="text-slate-400 text-[11px] flex items-center gap-1">
@@ -160,10 +197,11 @@ export function PatientSearchResultTable({
                   {/* Thao tác */}
                   <td className="px-5 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      {hasAppt && apptStatus === 'BOOKED' ? (
+                      {hasAppt && apptStatus === 'BOOKED' && !isSlotExpired ? (
                         <Button
                           variant="primary"
                           size="sm"
+                          disabled={isCheckInLocked}
                           onClick={() => onCheckInPatient?.(patient)}
                           className="gap-1.5"
                         >

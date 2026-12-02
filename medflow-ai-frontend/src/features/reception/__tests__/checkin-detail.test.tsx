@@ -88,6 +88,9 @@ describe('Check-in — cảnh báo đến muộn', () => {
     expect(
       screen.getByText('Đến muộn 20 phút — mất ưu tiên giờ hẹn, giữ STT, hạn chót 09:30'),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText('Giữ STT nhưng xếp theo giờ check-in (09:20), sau các lịch hẹn đúng giờ.'),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText(/Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/i));
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
