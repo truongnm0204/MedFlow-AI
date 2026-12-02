@@ -39,6 +39,10 @@ export function DiagnosticRow({ diagnostic, visitCode }: DiagnosticRowProps) {
     orderCode && hasDiagnosticResult(diagnostic.orderStatus)
       ? `/patient/diagnostic-results/${encodeURIComponent(orderCode)}`
       : null;
+  const rawSlipUrl = diagnostic.slipUrl?.trim();
+  // Chỉ nhận đường dẫn nội bộ ('/' nhưng không phải '//host'); giá trị lạ thì bỏ.
+  const slipHref =
+    rawSlipUrl && rawSlipUrl.startsWith('/') && !rawSlipUrl.startsWith('//') ? rawSlipUrl : null;
 
   return (
     <li className="flex flex-col gap-1.5 rounded-lg border border-sky-100 bg-white px-3 py-2 text-[11px] sm:flex-row sm:items-center sm:justify-between">
@@ -46,6 +50,11 @@ export function DiagnosticRow({ diagnostic, visitCode }: DiagnosticRowProps) {
         <p className="font-bold text-ink">{diagnostic.serviceName ?? 'Chỉ định cận lâm sàng'}</p>
         {orderCode || diagnostic.serviceCode ? (
           <p className="font-mono text-[10px] text-sub">{orderCode ?? diagnostic.serviceCode}</p>
+        ) : null}
+        {diagnostic.requiresFasting === true ? (
+          <p className="mt-0.5">
+            <Badge tone="amber">Cần nhịn ăn</Badge>
+          </p>
         ) : null}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sub">
           {diagnostic.roomName ? (
@@ -70,6 +79,17 @@ export function DiagnosticRow({ diagnostic, visitCode }: DiagnosticRowProps) {
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        {slipHref ? (
+          <a
+            href={slipHref}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 font-semibold text-primary hover:bg-sky-100"
+          >
+            <FileText className="h-3 w-3" aria-hidden="true" />
+            <span>Xem phiếu chỉ định</span>
+          </a>
+        ) : null}
         {resultHref ? (
           <a
             href={resultHref}

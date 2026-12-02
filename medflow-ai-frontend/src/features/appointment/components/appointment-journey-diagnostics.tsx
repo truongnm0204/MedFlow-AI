@@ -17,11 +17,19 @@ export function AppointmentJourneyDiagnostics({
   visitCode,
 }: AppointmentJourneyDiagnosticsProps) {
   const groups = groupPendingDiagnostics(diagnostics);
-  const totalAmount = diagnostics.reduce(
-    (sum, item) =>
-      typeof item.amount === 'number' && Number.isFinite(item.amount) ? sum + item.amount : sum,
-    0,
-  );
+  const totalAmount = diagnostics.reduce((sum, item) => {
+    // totalAmount là tổng BE chốt cho chỉ định; chỉ ưu tiên khi có giá trị dương.
+    if (
+      typeof item.totalAmount === 'number' &&
+      Number.isFinite(item.totalAmount) &&
+      item.totalAmount > 0
+    ) {
+      return sum + item.totalAmount;
+    }
+    return typeof item.amount === 'number' && Number.isFinite(item.amount)
+      ? sum + item.amount
+      : sum;
+  }, 0);
 
   return (
     <div className="mt-3">

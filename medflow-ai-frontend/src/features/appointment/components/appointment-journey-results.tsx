@@ -1,5 +1,6 @@
 import { ClipboardList, MapPin } from 'lucide-react';
 
+import { formatDateTime } from '@/features/payment/utils/payment-format';
 import { resultStatusLabel } from '@/shared/lib/status-label';
 
 import type {
@@ -39,10 +40,26 @@ export function AppointmentJourneyResults({
                 ? resultStatusLabel(item.resultStatus)
                 : null;
               const showStatus = statusLabel && statusLabel !== 'Không xác định';
+              const expectedLabel = formatDateTime(item.expectedAt) || 'Đang cập nhật';
+              const room = [item.roomName?.trim(), item.roomLocation?.trim()]
+                .filter((part): part is string => Boolean(part))
+                .join(' • ');
               return (
-                <li key={item.orderCode?.trim() || `${serviceName}-${index}`}>
-                  <span className="font-semibold text-ink">{serviceName}</span>
-                  {showStatus ? <span> • {statusLabel}</span> : null}
+                <li
+                  key={item.orderCode?.trim() || `${serviceName}-${index}`}
+                  className="space-y-0.5"
+                >
+                  <p>
+                    <span className="font-semibold text-ink">{serviceName}</span>
+                    {showStatus ? <span> • {statusLabel}</span> : null}
+                  </p>
+                  {room ? (
+                    <p className="flex flex-wrap items-center gap-x-1 font-normal">
+                      <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
+                      <span>{room}</span>
+                    </p>
+                  ) : null}
+                  <p className="text-[10px] font-normal text-sub">Dự kiến: {expectedLabel}</p>
                 </li>
               );
             })}

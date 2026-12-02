@@ -92,6 +92,7 @@ describe('PatientNowCard', () => {
     );
     expect(screen.getByTestId('now-room')).toHaveTextContent('Phòng Tim mạch • Tầng 2 khu B • 203');
     expect(screen.getByTestId('now-ticket')).toHaveTextContent('—');
+    expect(screen.queryByTestId('now-waiting-ahead')).toBeNull();
     expect(screen.getByTestId('now-wait-note')).toHaveTextContent('Hệ thống tự báo khi tới lượt');
     expect(screen.getByRole('link', { name: 'Quét mã QR' })).toHaveAttribute('href', '/s/SCAN-1');
     expect(await screen.findByRole('button', { name: 'Thanh toán QR' })).toBeInTheDocument();
@@ -107,5 +108,51 @@ describe('PatientNowCard', () => {
       expect(screen.queryByTestId('patient-now-card-skeleton')).not.toBeInTheDocument(),
     );
     expect(screen.queryByTestId('patient-now-card')).not.toBeInTheDocument();
+  });
+
+  it('hiện số người chờ và dùng STT từ queuePosition khi BE chưa cấp nguồn khác', async () => {
+    const appointment = {
+      ...RUNNING_APPOINTMENT,
+      journey: {
+        ...RUNNING_APPOINTMENT.journey,
+        queuePosition: {
+          ticketNo: 'A012',
+          status: 'WAITING',
+          roomName: 'Phòng Nội 102',
+          roomLocation: 'Tầng 1',
+          waitingAhead: 3,
+          servicePointId: 12,
+        },
+      },
+    } as AppointmentListItem;
+    mockApi([appointment], 0);
+    renderNowCard();
+
+    expect(await screen.findByTestId('now-waiting-ahead')).toHaveTextContent(
+      'Còn 3 người trước bạn',
+    );
+    expect(screen.getByTestId('now-ticket')).toHaveTextContent('A012');
+  });
+
+  it('báo "Đến lượt bạn" khi waitingAhead = 0', async () => {
+    const appointment = {
+      ...RUNNING_APPOINTMENT,
+      journey: {
+        ...RUNNING_APPOINTMENT.journey,
+        queuePosition: {
+          ticketNo: null,
+          status: 'CALLED',
+          roomName: null,
+          roomLocation: null,
+          waitingAhead: 0,
+          servicePointId: 12,
+        },
+      },
+    } as AppointmentListItem;
+    mockApi([appointment], 0);
+    renderNowCard();
+
+    expect(await screen.findByTestId('now-waiting-ahead')).toHaveTextContent('Đến lượt bạn');
+    expect(screen.getByTestId('now-ticket')).toHaveTextContent('—');
   });
 });
