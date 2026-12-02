@@ -351,6 +351,7 @@ public sealed class ScanCodesPostgresTests : IClassFixture<ScanCodesFreshDatabas
         var seed = await SeedAsync(db, BaseLocalTime);
         var appointmentId = await AddAppointmentAsync(db, seed, "BOOKED");
         await AddQueueGracePolicyAsync(db, seed.HospitalId, minutes: 7);
+        await AddCheckinEarlyPolicyAsync(db, seed.HospitalId, minutes: 45);
         var scanCode = await AddScanCodeAsync(
             db, seed, targetType: ScanCodeTargetTypes.Appointment, targetId: appointmentId);
         var service = new ScanResolveService(db, new MutableTimeProvider(BaseLocalTime));
@@ -366,14 +367,18 @@ public sealed class ScanCodesPostgresTests : IClassFixture<ScanCodesFreshDatabas
         Assert.NotNull(response.Target);
         Assert.Equal(startsAt.AddMinutes(7), response.Target!.LateAfter);
         Assert.Equal(appointment.Slot.EndsAt, response.Target.SlotEndsAt);
+        Assert.Equal(startsAt.AddMinutes(-45), response.Target.CheckInOpensAt);
 
-        // Đổi grace của queue policy → lateAfter đổi theo; chứng minh không hard-code 15 phút.
+        // Đổi grace + check-in early policy → các mốc đổi theo; chứng minh không hard-code.
         await AddQueueGracePolicyAsync(db, seed.HospitalId, minutes: 27);
+        await AddCheckinEarlyPolicyAsync(db, seed.HospitalId, minutes: 15);
 
         var changed = await service.ResolveAsync(seed.ReceptionUserId, scanCode.Code);
         Assert.Equal(startsAt.AddMinutes(27), changed.Target!.LateAfter);
         Assert.Equal(appointment.Slot.EndsAt, changed.Target.SlotEndsAt);
+        Assert.Equal(startsAt.AddMinutes(-15), changed.Target.CheckInOpensAt);
         Assert.NotEqual(response.Target.LateAfter, changed.Target.LateAfter);
+        Assert.NotEqual(response.Target.CheckInOpensAt, changed.Target.CheckInOpensAt);
     }
 
     [Fact]
@@ -393,6 +398,7 @@ public sealed class ScanCodesPostgresTests : IClassFixture<ScanCodesFreshDatabas
         Assert.NotNull(diagnostic.Target);
         Assert.Null(diagnostic.Target!.LateAfter);
         Assert.Null(diagnostic.Target.SlotEndsAt);
+        Assert.Null(diagnostic.Target.CheckInOpensAt);
 
         var visitCode = await AddScanCodeAsync(
             db, seed, targetType: ScanCodeTargetTypes.Visit, targetId: visitId);
@@ -401,6 +407,7 @@ public sealed class ScanCodesPostgresTests : IClassFixture<ScanCodesFreshDatabas
         Assert.NotNull(visit.Target);
         Assert.Null(visit.Target!.LateAfter);
         Assert.Null(visit.Target.SlotEndsAt);
+        Assert.Null(visit.Target.CheckInOpensAt);
     }
 
     [Fact]
@@ -897,6 +904,23 @@ public sealed class ScanCodesPostgresTests : IClassFixture<ScanCodesFreshDatabas
             HospitalId = hospitalId,
             PolicyType = QueuePolicyKeys.PolicyType,
             PolicyKey = QueuePolicyKeys.GraceMinutes,
+            PolicyValue = $"{{\"minutes\":{minutes}}}",
+            PolicyVersion = nextVersion,
+        });
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task AddCheckinEarlyPolicyAsync(MedFlowDbContext db, long hospitalId, int minutes)
+    {
+        var nextVersion = (await db.HospitalPolicies.AsNoTracking()
+            .Where(p => p.HospitalId == hospitalId && p.PolicyKey == "checkin_early_minutes")
+            .MaxAsync(p => (int?)p.PolicyVersion) ?? 0) + 1;
+
+        db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            HospitalId = hospitalId,
+            PolicyType = "APPOINTMENT",
+            PolicyKey = "checkin_early_minutes",
             PolicyValue = $"{{\"minutes\":{minutes}}}",
             PolicyVersion = nextVersion,
         });

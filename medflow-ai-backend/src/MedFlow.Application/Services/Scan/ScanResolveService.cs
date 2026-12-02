@@ -7,6 +7,7 @@ using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Payments;
+using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
@@ -48,6 +49,13 @@ public sealed class ScanResolveService : IScanResolveService
         "Phiếu chỉ định đã hoàn tất hoặc đã hủy.";
 
     public const string RevokedMessage = "Mã quét đã bị thu hồi.";
+
+    // Cùng nguồn với CheckinEarlyPolicyLoader (branch feat/checkin-early-window): APPOINTMENT/checkin_early_minutes.
+    private const string AppointmentPolicyType = "APPOINTMENT";
+    private const string CheckinEarlyMinutesPolicyKey = "checkin_early_minutes";
+    private const string PolicyMinutesProperty = "minutes";
+    private const int DefaultCheckinEarlyMinutes = 120;
+    private const int MaxCheckinEarlyMinutes = 1440;
 
     private static readonly JsonSerializerOptions AuditJsonOptions = new()
     {
@@ -237,11 +245,16 @@ public sealed class ScanResolveService : IScanResolveService
         var slot = appointment.Slot;
 
         // Hạn đến muộn dùng đúng grace của queue policy (không hard-code), cùng nguồn với check-in.
+        // Giờ mở check-in sớm dùng đúng policy APPOINTMENT/checkin_early_minutes (mặc định 120).
         DateTime? lateAfter = null;
+        DateTime? checkInOpensAt = null;
         if (slot?.StartsAt is { } slotStartsAt && hospitalId > 0)
         {
             var queuePolicy = await QueueOrderingPolicyLoader.LoadAsync(_db, hospitalId, nowUtc, ct);
             lateAfter = slotStartsAt.AddMinutes(queuePolicy.ForServicePoint(null).GraceMinutes);
+
+            var checkinEarlyMinutes = await LoadCheckinEarlyMinutesAsync(hospitalId, nowUtc, ct);
+            checkInOpensAt = slotStartsAt.AddMinutes(-checkinEarlyMinutes);
         }
 
         await WriteResolvedAuditAsync(actorUserId, hospitalId, scanCode, state, nowUtc, ipAddress, ct);
@@ -264,7 +277,8 @@ public sealed class ScanResolveService : IScanResolveService
                 ServiceName: slot?.Service?.Name,
                 RoomName: slot?.Room?.Name,
                 LateAfter: lateAfter,
-                SlotEndsAt: slot?.EndsAt),
+                SlotEndsAt: slot?.EndsAt,
+                CheckInOpensAt: checkInOpensAt),
             AllowedActions: ScanResolveStateMapper.AllowedActions(
                 ScanCodeTargetTypes.Appointment, state));
     }
@@ -507,6 +521,26 @@ public sealed class ScanResolveService : IScanResolveService
         StateMessage: RevokedMessage,
         Target: null,
         AllowedActions: ScanResolveStateMapper.AllowedActions(scanCode.TargetType, ScanResolveStates.Revoked));
+
+    private async Task<int> LoadCheckinEarlyMinutesAsync(long hospitalId, DateTime nowUtc, CancellationToken ct)
+    {
+        List<HospitalPolicy> rows;
+        try
+        {
+            rows = await HospitalPolicyStore.LoadRowsAsync(
+                _db, hospitalId, AppointmentPolicyType, tracking: false, ct);
+        }
+        catch (NotSupportedException)
+        {
+            return DefaultCheckinEarlyMinutes;
+        }
+
+        var current = HospitalPolicyStore.SelectCurrent(rows, nowUtc);
+        current.TryGetValue(CheckinEarlyMinutesPolicyKey, out var row);
+
+        var minutes = HospitalPolicyStore.ReadInt(row, PolicyMinutesProperty, DefaultCheckinEarlyMinutes);
+        return Math.Clamp(minutes, 0, MaxCheckinEarlyMinutes);
+    }
 
     private async Task<Patient?> LoadPatientAsync(long? patientId, CancellationToken ct)
         => patientId.HasValue

@@ -195,26 +195,46 @@ public sealed class ScanResolveAppointmentLateSlotTests : IDisposable
         Assert.NotNull(target.SlotEndsAt);
         Assert.Equal(SlotStartsAt.AddMinutes(9), target.LateAfter!.Value);
         Assert.Equal(SlotEndsAt, target.SlotEndsAt!.Value);
+        Assert.Equal(SlotStartsAt.AddMinutes(-45), target.CheckInOpensAt!.Value);
 
-        // Đổi grace policy → lateAfter đổi; chứng minh không hard-code 15 phút.
-        var policy = await _db.HospitalPolicies.SingleAsync(
+        // Đổi grace + check-in early policy → các mốc đổi theo; chứng minh không hard-code.
+        var grace = await _db.HospitalPolicies.SingleAsync(
             p => p.PolicyKey == QueuePolicyKeys.GraceMinutes);
-        policy.PolicyValue = "{\"minutes\":27}";
-        policy.PolicyVersion = 2;
+        grace.PolicyValue = "{\"minutes\":27}";
+        grace.PolicyVersion = 2;
+        var early = await _db.HospitalPolicies.SingleAsync(
+            p => p.PolicyKey == "checkin_early_minutes");
+        early.PolicyValue = "{\"minutes\":15}";
+        early.PolicyVersion = 2;
         await _db.SaveChangesAsync();
 
         var changed = await _sut.ResolveAsync(_receptionUserId, "AP-23456789BC");
         Assert.Equal(SlotStartsAt.AddMinutes(27), changed.Target!.LateAfter!.Value);
         Assert.Equal(SlotEndsAt, changed.Target.SlotEndsAt!.Value);
+        Assert.Equal(SlotStartsAt.AddMinutes(-15), changed.Target.CheckInOpensAt!.Value);
     }
 
     [Fact]
-    public async Task ScanResolveTargetDto_DefaultsLateFieldsToNull()
+    public async Task ResolveAppointment_WithoutCheckinEarlyPolicy_UsesDefault120Minutes()
+    {
+        var early = await _db.HospitalPolicies.SingleAsync(
+            p => p.PolicyKey == "checkin_early_minutes");
+        _db.HospitalPolicies.Remove(early);
+        await _db.SaveChangesAsync();
+
+        var response = await _sut.ResolveAsync(_receptionUserId, "AP-23456789BC");
+
+        Assert.Equal(SlotStartsAt.AddMinutes(-120), response.Target!.CheckInOpensAt!.Value);
+    }
+
+    [Fact]
+    public async Task ScanResolveTargetDto_DefaultsAppointmentWindowFieldsToNull()
     {
         var target = new ScanResolveTargetDto();
 
         Assert.Null(target.LateAfter);
         Assert.Null(target.SlotEndsAt);
+        Assert.Null(target.CheckInOpensAt);
     }
 
     private long _receptionUserId;
@@ -313,6 +333,15 @@ public sealed class ScanResolveAppointmentLateSlotTests : IDisposable
             PolicyType = QueuePolicyKeys.PolicyType,
             PolicyKey = QueuePolicyKeys.GraceMinutes,
             PolicyValue = "{\"minutes\":9}",
+            PolicyVersion = 1,
+            EffectiveFrom = BaseLocalTime.AddDays(-1),
+        });
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            HospitalId = hospital.Id,
+            PolicyType = "APPOINTMENT",
+            PolicyKey = "checkin_early_minutes",
+            PolicyValue = "{\"minutes\":45}",
             PolicyVersion = 1,
             EffectiveFrom = BaseLocalTime.AddDays(-1),
         });
