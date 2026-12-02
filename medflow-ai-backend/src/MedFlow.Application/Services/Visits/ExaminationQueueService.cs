@@ -5,6 +5,7 @@ using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Realtime;
 using MedFlow.Application.Services.Visits.Journey;
 using MedFlow.Application.Services.Visits.Queueing;
@@ -561,6 +562,10 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             dateCandidates,
             ct);
 
+        var examinationFeePaidVisitIds = await LoadExaminationFeePaidVisitIdsAsync(
+            candidateVisitIds,
+            ct);
+
         var firstTransferFromRoomByVisitId = await LoadFirstTransferOriginRoomByVisitIdAsync(
             candidateVisitIds,
             ct);
@@ -756,7 +761,8 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                     VisitStatus: journey?.VisitStatus ?? v?.Status?.Trim().ToUpperInvariant(),
                     CurrentStep: journey?.CurrentStep,
                     UnpaidAmount: unpaid?.UnpaidAmount ?? 0m,
-                    UnpaidCount: unpaid?.UnpaidCount ?? 0);
+                    UnpaidCount: unpaid?.UnpaidCount ?? 0,
+                    IsExaminationFeePaid: v is not null && examinationFeePaidVisitIds.Contains(v.Id));
 
                 rawEntries.Add((dto, q, checkedInDateTime));
                 orderingItems.Add(new QueueOrderingItem(
@@ -1626,6 +1632,88 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         }
 
         return unpaid;
+    }
+
+    private async Task<HashSet<long>> LoadExaminationFeePaidVisitIdsAsync(
+        IReadOnlyCollection<long> visitIds,
+        CancellationToken ct)
+    {
+        var paid = new HashSet<long>();
+        if (visitIds.Count == 0)
+        {
+            return paid;
+        }
+
+        List<VisitCharge> charges;
+        List<Payment> payments;
+        try
+        {
+            charges = await _db.VisitCharges.AsNoTracking()
+                .Where(c => c.VisitId != null && visitIds.Contains(c.VisitId.Value))
+                .OrderBy(c => c.Id)
+                .ToListAsync(ct);
+            payments = await _db.Payments.AsNoTracking()
+                .Where(p => p.VisitId != null && visitIds.Contains(p.VisitId.Value))
+                .OrderByDescending(p => p.Id)
+                .ToListAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit-test context without billing DbSets.
+            return paid;
+        }
+
+        var allocations = await PaymentAllocationLookup.TryLoadNoTrackingForVisitsAsync(_db, visitIds, ct);
+        var chargesByVisitId = charges
+            .Where(c => c.VisitId.HasValue)
+            .GroupBy(c => c.VisitId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var paymentsByVisitId = payments
+            .Where(p => p.VisitId.HasValue)
+            .GroupBy(p => p.VisitId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var allocationsByVisitId = allocations
+            .GroupBy(a => a.VisitId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
+        foreach (var visitId in visitIds)
+        {
+            var visitCharges = chargesByVisitId.GetValueOrDefault(visitId) ?? [];
+            var activeCharges = visitCharges
+                .Where(c => VisitBillingReadModel.Normalize(c.Status) == VisitChargeStatuses.Active)
+                .ToList();
+            var activeExamCharges = activeCharges
+                .Where(c => VisitBillingReadModel.Normalize(c.ChargeType) == VisitChargeTypes.Examination)
+                .ToList();
+            if (activeExamCharges.Count == 0)
+            {
+                continue;
+            }
+
+            var visitPayments = paymentsByVisitId.GetValueOrDefault(visitId) ?? [];
+            var visitAllocations = allocationsByVisitId.GetValueOrDefault(visitId) ?? [];
+            var (effectiveAllocations, _) =
+                PaymentAllocationLookup.BuildEffectiveAllocations(visitId, visitPayments, visitAllocations);
+
+            var settled = activeExamCharges.Any(c =>
+            {
+                var settlement = VisitBillingReadModel.Resolve(
+                    c,
+                    effectiveAllocations,
+                    activeCharges,
+                    visitPayments,
+                    nowLocal);
+                return settlement.Status is VisitJourneyDiagnosticPaymentStatuses.Paid or
+                    VisitJourneyDiagnosticPaymentStatuses.Waived;
+            });
+            if (settled)
+            {
+                paid.Add(visitId);
+            }
+        }
+
+        return paid;
     }
 
     private async Task<MedFlow.Application.Interfaces.Services.VisitChargeGateResult?> TryCheckExaminationEligibilitySafeAsync(

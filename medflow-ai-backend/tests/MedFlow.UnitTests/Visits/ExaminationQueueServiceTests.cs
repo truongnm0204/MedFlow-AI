@@ -2981,6 +2981,65 @@ public sealed class ExaminationQueueServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetExaminationQueue_IsExaminationFeePaid_TrueForSettledExamCharge_FalseWhenNoCharge()
+    {
+        var opts = new DbContextOptionsBuilder<ExaminationQueueTestDbContext>()
+            .UseInMemoryDatabase($"ExamFeePaid_{Guid.NewGuid():N}")
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .Options;
+
+        using var db = new ExaminationQueueTestDbContext(opts, enableBillingAndDiagnosticSets: true);
+        db.Hospitals.Add(new Hospital { Id = 1, HospitalCode = "H1", Name = "BV 1", IsActive = true });
+        db.Departments.Add(new Department { Id = 2, HospitalId = 1, DepartmentCode = "GI", Name = "Tiêu hóa", IsActive = true });
+        db.Specialties.Add(new Specialty { Id = 1, SpecialtyCode = "GI", Name = "Tiêu hóa", IsActive = true });
+        db.Roles.Add(new Role { Id = 3, Code = "RECEPTION", Name = "Lễ tân" });
+        db.Permissions.Add(new Permission { Id = 5, Code = "QUEUE_MANAGE" });
+        db.RolePermissions.Add(new RolePermission { RoleId = 3, PermissionId = 5 });
+        db.Users.Add(new User { Id = 5, Email = "rec@medflow.test", AccountStatus = AccountStatus.ACTIVE });
+        db.UserRoles.Add(new UserRole { UserId = 5, RoleId = 3 });
+        db.Staff.AddRange(
+            new Staff { Id = 1, HospitalId = 1, DepartmentId = 2, StaffCode = "STF-1", FullName = "BS Đức", Status = "ACTIVE" },
+            new Staff { Id = 3, UserId = 5, HospitalId = 1, DepartmentId = 2, StaffCode = "STF-3", FullName = "Lễ tân", Status = "ACTIVE" });
+        db.Doctors.Add(new Doctor { Id = 1, StaffId = 1, HospitalId = 1, DoctorCode = "DOC-1", SpecialtyId = 1, IsActive = true });
+        db.HospitalRooms.Add(new HospitalRoom { Id = 1, HospitalId = 1, DepartmentId = 2, RoomCode = "RM-001", Name = "Phòng 101", RoomType = "EXAMINATION", Capacity = 1, Status = "ACTIVE" });
+        db.QueueServicePoints.Add(new QueueServicePoint { Id = 1, HospitalId = 1, RoomId = 1, DoctorId = 1, PointType = "DOCTOR", Name = "SP 1", IsActive = true });
+        db.Services.Add(new Service { Id = 1, HospitalId = 1, DepartmentId = 2, SpecialtyId = 1, ServiceCode = "EX-01", Name = "Khám Tiêu hóa", ServiceType = "EXAMINATION", IsActive = true });
+        db.Patients.AddRange(
+            new Patient { Id = 1, PatientCode = "PAT-1", FullName = "BN Đã Đóng Phí", Status = "ACTIVE" },
+            new Patient { Id = 2, PatientCode = "PAT-2", FullName = "BN Chưa Có Phí", Status = "ACTIVE" });
+
+        var nowLocal = new DateTime(2026, 10, 22, 9, 0, 0);
+        var queueDate = new DateOnly(2026, 10, 22);
+        db.Visits.AddRange(
+            new Visit { Id = 1, VisitCode = "VIS-FEE-PAID", PatientId = 1, AssignedDoctorId = 1, ExaminationRoomId = 1, CheckedInByStaffId = 3, Status = "WAITING", CheckedInAt = nowLocal.AddMinutes(-20) },
+            new Visit { Id = 2, VisitCode = "VIS-NO-CHARGE", PatientId = 2, AssignedDoctorId = 1, ExaminationRoomId = 1, CheckedInByStaffId = 3, Status = "WAITING", CheckedInAt = nowLocal.AddMinutes(-10) });
+
+        var examCharge = VisitCharge.CreateExamination(1, 1, 200_000m, nowLocal, waived: false);
+        examCharge.Id = 101;
+        db.VisitCharges.Add(examCharge);
+        var payment = Payment.CreateForCharge(1, 101, 200_000m, nowLocal);
+        payment.Id = 201;
+        payment.PaymentCode = "MFFEE201";
+        payment.Status = "PAID";
+        payment.PaidAt = nowLocal;
+        db.Payments.Add(payment);
+
+        db.QueueEntries.AddRange(
+            new QueueEntry { Id = 1, VisitId = 1, ServicePointId = 1, CurrentServicePointId = 1, QueueDate = queueDate, QueueNumber = 1, QueueType = "EXAMINATION", Status = "WAITING", PresenceStatus = "PRESENT", ArrivalClass = "WALK_IN", ManualPriority = "NORMAL", StateVersion = 1, ArrivedAt = nowLocal.AddMinutes(-20) },
+            new QueueEntry { Id = 2, VisitId = 2, ServicePointId = 1, CurrentServicePointId = 1, QueueDate = queueDate, QueueNumber = 2, QueueType = "EXAMINATION", Status = "WAITING", PresenceStatus = "PRESENT", ArrivalClass = "WALK_IN", ManualPriority = "NORMAL", StateVersion = 1, ArrivedAt = nowLocal.AddMinutes(-10) });
+        await db.SaveChangesAsync();
+
+        var svc = new ExaminationQueueService(db, _timeProvider);
+        var board = await svc.GetExaminationQueueAsync(actorUserId: 5);
+        var entries = board.ServicePoints.SelectMany(sp => sp.Entries).ToList();
+
+        var paidEntry = Assert.Single(entries, e => e.VisitCode == "VIS-FEE-PAID");
+        Assert.True(paidEntry.IsExaminationFeePaid);
+        var missingChargeEntry = Assert.Single(entries, e => e.VisitCode == "VIS-NO-CHARGE");
+        Assert.False(missingChargeEntry.IsExaminationFeePaid);
+    }
+
+    [Fact]
     public async Task GetExaminationQueue_MultipleVisits_CallsJourneyAndUnpaidBatchOncePerRequest()
     {
         var stub = new CountingJourneyService();
