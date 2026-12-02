@@ -23,4 +23,6 @@ public sealed record ReceptionAppointmentDetailDto(
     bool RescheduleRequired,
     string? Reason = null,
     DateOnly? AppointmentDate = null,
-    DateOnly? DateOfBirth = null);
+    DateOnly? DateOfBirth = null,
+    DateTime? LateAfter = null,
+    DateTime? SlotEndsAt = null);

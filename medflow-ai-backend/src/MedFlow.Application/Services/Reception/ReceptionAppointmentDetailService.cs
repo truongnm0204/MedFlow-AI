@@ -6,6 +6,7 @@ using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Patients;
 using MedFlow.Application.Services.Visits;
+using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -137,6 +138,18 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
             normalizedStatus = AppointmentBookingRules.BookedStatus;
         }
 
+        // Hạn đến muộn dùng đúng grace của queue policy (không hard-code), cùng nguồn với check-in.
+        DateTime? lateAfter = null;
+        if (slot?.StartsAt is { } slotStartsAt && appointmentHospitalId.HasValue)
+        {
+            var queuePolicy = await QueueOrderingPolicyLoader.LoadAsync(
+                _db,
+                appointmentHospitalId.Value,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                ct);
+            lateAfter = slotStartsAt.AddMinutes(queuePolicy.ForServicePoint(null).GraceMinutes);
+        }
+
         var result = new ReceptionAppointmentDetailDto(
             AppointmentId: appointment.Id,
             AppointmentCode: appointmentCode,
@@ -155,7 +168,9 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
             RescheduleRequired: AppointmentBookingRules.RequiresReschedule(appointment.ReceptionNote),
             Reason: reason,
             AppointmentDate: appointmentDate,
-            DateOfBirth: patient.DateOfBirth);
+            DateOfBirth: patient.DateOfBirth,
+            LateAfter: lateAfter,
+            SlotEndsAt: slot?.EndsAt);
 
         _db.AuditLogs.Add(new AuditLog
         {

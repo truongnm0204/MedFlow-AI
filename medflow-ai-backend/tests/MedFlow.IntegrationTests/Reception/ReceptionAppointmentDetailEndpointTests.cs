@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.DTOs.Scan;
 using MedFlow.Application.Interfaces.Persistence;
@@ -158,6 +159,94 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
                 Assert.Equal(5L, a.ActorUserId);
                 Assert.Equal(1L, a.HospitalId);
             });
+        }
+        finally
+        {
+            if (fixture is not null)
+            {
+                await CleanupFixtureAsync(fixture, visitId: null, scanCode: null);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task GetAppointmentDetail_ReturnsLateAfterFromQueuePolicyAndSlotEndsAt()
+    {
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        Fixture? fixture = null;
+        try
+        {
+            fixture = await CreateFixtureAsync(identityVerified: true, queueGraceMinutes: 7);
+            Assert.True(fixture.CreatedPolicyId.HasValue);
+            Assert.NotNull(fixture.SlotStartsAt);
+
+            using var request = AuthedGet($"{Route}/{fixture.AppointmentCode}");
+            var response = await Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var json = await response.Content.ReadAsStringAsync();
+            using (var document = JsonDocument.Parse(json))
+            {
+                // Contract cho FE: camelCase đúng tên field mới.
+                Assert.True(document.RootElement.TryGetProperty("lateAfter", out _));
+                Assert.True(document.RootElement.TryGetProperty("slotEndsAt", out _));
+            }
+
+            var dto = JsonSerializer.Deserialize<ReceptionAppointmentDetailDto>(
+                json,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Assert.NotNull(dto);
+            Assert.Equal(fixture.SlotStartsAt.Value.AddMinutes(7), dto.LateAfter);
+            Assert.Equal(fixture.SlotEndsAt, dto.SlotEndsAt);
+
+            // Grace đổi trong policy → LateAfter đổi theo, không hard-code 15.
+            var policy = await Db.HospitalPolicies
+                .SingleAsync(p => p.Id == fixture.CreatedPolicyId.Value);
+            policy.PolicyValue = """{"minutes":23}""";
+            policy.PolicyVersion = (policy.PolicyVersion ?? 0) + 1;
+            await Db.SaveChangesAsync();
+
+            using var changedRequest = AuthedGet($"{Route}/{fixture.AppointmentCode}");
+            var changedResponse = await Client.SendAsync(changedRequest);
+            Assert.Equal(HttpStatusCode.OK, changedResponse.StatusCode);
+            var changed = await changedResponse.Content.ReadFromJsonAsync<ReceptionAppointmentDetailDto>();
+            Assert.NotNull(changed);
+            Assert.Equal(fixture.SlotStartsAt.Value.AddMinutes(23), changed.LateAfter);
+            Assert.Equal(fixture.SlotEndsAt, changed.SlotEndsAt);
+        }
+        finally
+        {
+            if (fixture is not null)
+            {
+                await CleanupFixtureAsync(fixture, visitId: null, scanCode: null);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task GetAppointmentDetail_SlotWithoutStartsAt_ReturnsNullLateAfterButSlotEndsAt()
+    {
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        Fixture? fixture = null;
+        try
+        {
+            fixture = await CreateFixtureAsync(identityVerified: true, nullSlotStartsAt: true);
+
+            using var request = AuthedGet($"{Route}/{fixture.AppointmentCode}");
+            var response = await Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var dto = await response.Content.ReadFromJsonAsync<ReceptionAppointmentDetailDto>();
+            Assert.NotNull(dto);
+            Assert.Null(dto.ScheduledAt);
+            Assert.Null(dto.LateAfter);
+            Assert.Equal(fixture.SlotEndsAt, dto.SlotEndsAt);
         }
         finally
         {
@@ -335,8 +424,11 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         long AppointmentId,
         string AppointmentCode,
         string PatientCode,
+        DateTime? SlotStartsAt,
+        DateTime SlotEndsAt,
         long? CreatedServiceId,
         long? CreatedHospitalId,
+        long? CreatedPolicyId,
         string? ScanCode);
 
     private async Task<bool> DatabaseAvailableAsync()
@@ -386,7 +478,9 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         bool identityVerified = true,
         bool otherHospital = false,
         bool forCheckIn = false,
-        bool rescheduleRequired = false)
+        bool rescheduleRequired = false,
+        int? queueGraceMinutes = null,
+        bool nullSlotStartsAt = false)
     {
         var nowLocal = AppointmentBookingRules.GetVietnamNow(TimeProvider.System);
         var today = DateOnly.FromDateTime(nowLocal);
@@ -395,10 +489,14 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
 
         long? createdServiceId = null;
         long? createdHospitalId = null;
-        var slotStartsAt = forCheckIn
-            ? nowLocal.AddMinutes(10).AddSeconds(Random.Shared.Next(0, 50))
-            : today.ToDateTime(new TimeOnly(15, 0)).AddSeconds(Random.Shared.Next(0, 50));
-        var slotEndsAt = slotStartsAt.AddMinutes(30);
+        DateTime? slotStartsAt = nullSlotStartsAt
+            ? null
+            : forCheckIn
+                ? nowLocal.AddMinutes(10).AddSeconds(Random.Shared.Next(0, 50))
+                : today.ToDateTime(new TimeOnly(15, 0)).AddSeconds(Random.Shared.Next(0, 50));
+        var slotEndsAt = nullSlotStartsAt
+            ? today.ToDateTime(new TimeOnly(15, 30))
+            : slotStartsAt!.Value.AddMinutes(30);
 
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
@@ -477,6 +575,29 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         db.Appointments.Add(appointment);
         await db.SaveChangesAsync();
 
+        long? createdPolicyId = null;
+        if (queueGraceMinutes.HasValue)
+        {
+            var maxVersion = await db.HospitalPolicies
+                .Where(p => p.HospitalId == 1
+                    && p.PolicyType == "QUEUE"
+                    && p.PolicyKey == "grace_minutes"
+                    && p.QueueServicePointId == null)
+                .MaxAsync(p => (int?)p.PolicyVersion) ?? 0;
+            var policy = new HospitalPolicy
+            {
+                HospitalId = 1,
+                QueueServicePointId = null,
+                PolicyType = "QUEUE",
+                PolicyKey = "grace_minutes",
+                PolicyValue = $$"""{"minutes":{{queueGraceMinutes.Value}}}""",
+                PolicyVersion = maxVersion + 1000,
+            };
+            db.HospitalPolicies.Add(policy);
+            await db.SaveChangesAsync();
+            createdPolicyId = policy.Id;
+        }
+
         string? scanCodeValue = null;
         if (forCheckIn)
         {
@@ -516,8 +637,11 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             AppointmentId: appointment.Id,
             AppointmentCode: appointmentCode,
             PatientCode: patientCode,
+            SlotStartsAt: slot.StartsAt,
+            SlotEndsAt: slotEndsAt,
             CreatedServiceId: createdServiceId,
             CreatedHospitalId: createdHospitalId,
+            CreatedPolicyId: createdPolicyId,
             ScanCode: scanCodeValue);
     }
 
@@ -608,6 +732,13 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         {
             db.ExaminationSlots.Remove(slot);
             await db.SaveChangesAsync();
+        }
+
+        if (fixture.CreatedPolicyId.HasValue)
+        {
+            await db.HospitalPolicies
+                .Where(p => p.Id == fixture.CreatedPolicyId.Value)
+                .ExecuteDeleteAsync();
         }
 
         if (fixture.CreatedServiceId.HasValue)
