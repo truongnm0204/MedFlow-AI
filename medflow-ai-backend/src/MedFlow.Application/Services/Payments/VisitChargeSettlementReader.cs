@@ -574,19 +574,34 @@ public sealed class VisitChargeSettlementReader : IVisitChargeSettlementReader
                 .OrderBy(c => c.Id)
                 .ToListAsync(ct);
 
+            var prescriptionItems = await _db.PrescriptionItems.AsNoTracking()
+                .Where(i => i.PrescriptionId == prescriptionId)
+                .OrderBy(i => i.Id)
+                .ToListAsync(ct);
+
             var medicineCharges = charges
                 .Where(c => IsMedicineCharge(c) && IsChargeActive(c.Status))
                 .ToList();
 
-            if (medicineCharges.Count == 0)
+            // BUG-BPH-03 / QD4: unpriced is evaluated per prescription LINE. Count-only comparisons
+            // let a second medicine line slip through free when one line has no charge at all.
+            var unpricedItems = MedicinePricingGuard.FindUnpricedItems(prescriptionItems, medicineCharges);
+            if (medicineCharges.Count == 0 ||
+                MedicinePricingGuard.HasUnpricedCharge(medicineCharges) ||
+                unpricedItems.Count > 0)
             {
-                // QD4: a prescription whose medicine lines have no price/charge is UNPRICED, never free.
+                var names = await MedicinePricingGuard.DescribeUnpricedAsync(
+                    _db,
+                    prescriptionItems,
+                    medicineCharges,
+                    ct);
                 return new VisitChargeGateResult(
                     false,
                     StatusUnpriced,
                     null,
                     null,
-                    "[MEDICINE_UNPRICED] Đơn thuốc chưa có khoản phí thuốc (thiếu giá). Không thể thu tiền hoặc phát thuốc — vui lòng bổ sung giá thuốc.");
+                    $"{MedicinePricingGuard.UnpricedPrefix} Đơn thuốc chưa có đủ giá thuốc cho: " +
+                    $"{string.Join(", ", names)}. Không thể thu tiền hoặc phát thuốc — vui lòng bổ sung giá thuốc.");
             }
 
             var payments = await _db.Payments.AsNoTracking()

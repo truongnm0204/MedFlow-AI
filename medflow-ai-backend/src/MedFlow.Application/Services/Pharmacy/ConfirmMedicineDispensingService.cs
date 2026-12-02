@@ -367,13 +367,16 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
             ? idOrCode.Trim()
             : request.PrescriptionIdOrCode?.Trim();
         var scannedCode = string.IsNullOrWhiteSpace(request.ScannedCode) ? null : request.ScannedCode.Trim();
-        if (scannedCode is not null && !string.IsNullOrWhiteSpace(pathCode) &&
-            !string.Equals(scannedCode, pathCode, StringComparison.OrdinalIgnoreCase))
+
+        // BUG-BPH-02 / owner decision: hand-over is verified by scanning the prescription code.
+        // An identifier in the path/body is NOT a substitute for an actual scan.
+        if (scannedCode is null)
         {
-            throw new ValidationException("[SCAN_CODE_MISMATCH] Mã quét không khớp với đơn thuốc đang mở.");
+            throw new ConflictException(
+                "[SCAN_CODE_REQUIRED] Vui lòng quét mã đơn thuốc cần bàn giao.");
         }
 
-        var effectiveCode = scannedCode ?? pathCode;
+        var effectiveCode = !string.IsNullOrWhiteSpace(pathCode) ? pathCode : scannedCode;
         if (string.IsNullOrWhiteSpace(effectiveCode))
         {
             throw new ValidationException("Vui lòng quét mã đơn thuốc cần bàn giao.");
@@ -385,6 +388,11 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
         var (staff, hospital) = await ValidatePharmacyStaffAccessAsync(actorUserId, nowUtc, ct);
 
         var preLockPrescription = await ResolvePrescriptionAsync(effectiveCode, hospital.Id, ct);
+        if (!ScannedCodeMatchesPrescription(preLockPrescription, scannedCode))
+        {
+            throw new ConflictException("[SCAN_CODE_MISMATCH] Mã quét không khớp với đơn thuốc đang mở.");
+        }
+
         var visitId = preLockPrescription.VisitId
             ?? throw new NotFoundException("Visit", 0);
 
@@ -973,7 +981,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                         dispensedAt = nowUtc,
                         checksConfirmed = request.ChecksConfirmed,
                         verificationMethod = "PRESCRIPTION_SCAN",
-                        scannedCode = effectiveCode,
+                        scannedCode,
                     }),
                     IpAddress = IPAddress.TryParse(ipAddress, out var confirmIp) ? confirmIp : null,
                     OccurredAt = nowUtc
@@ -1395,6 +1403,13 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
 
         return (actorStaff, hospital);
     }
+
+    private static bool ScannedCodeMatchesPrescription(Prescription prescription, string scannedCode) =>
+        string.Equals(prescription.PrescriptionCode?.Trim(), scannedCode, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(
+            prescription.Id.ToString(CultureInfo.InvariantCulture),
+            scannedCode,
+            StringComparison.OrdinalIgnoreCase);
 
     private async Task<Prescription> ResolvePrescriptionAsync(
         string idOrCode,

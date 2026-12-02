@@ -10,6 +10,7 @@ using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Infrastructure.Persistence;
 using MedFlow.IntegrationTests.Auth;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -243,8 +244,12 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
             var noChecks = await PostDispenseAsync(token, prepared, checksConfirmed: false, scannedCode: prepared.PrescriptionCode);
             Assert.Equal(HttpStatusCode.BadRequest, noChecks.StatusCode);
 
+            var missingScan = await PostDispenseAsync(token, prepared, checksConfirmed: true, scannedCode: "   ");
+            Assert.Equal(HttpStatusCode.Conflict, missingScan.StatusCode);
+            Assert.Contains("SCAN_CODE_REQUIRED", await missingScan.Content.ReadAsStringAsync());
+
             var mismatch = await PostDispenseAsync(token, prepared, checksConfirmed: true, scannedCode: "RX-SOMETHING-ELSE");
-            Assert.Equal(HttpStatusCode.BadRequest, mismatch.StatusCode);
+            Assert.Equal(HttpStatusCode.Conflict, mismatch.StatusCode);
             Assert.Contains("SCAN_CODE_MISMATCH", await mismatch.Content.ReadAsStringAsync());
 
             var notPreparedResponse = await PostDispenseAsync(token, notPrepared, checksConfirmed: true, scannedCode: notPrepared.PrescriptionCode);
@@ -277,6 +282,60 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
                 scannedCode: prepared.PrescriptionCode,
                 idempotencyKey: $"disp-{suffix}-1");
             Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+        }
+        finally
+        {
+            await CleanupAsync(scenarios);
+        }
+    }
+
+    [Fact]
+    public async Task UnpricedSecondMedicineLine_FlagsQueueAndContext_AndBlocksPrepareDispense()
+    {
+        var scenarios = new List<Scenario>();
+        try
+        {
+            var token = await CreatePharmacyTokenAsync();
+            var suffix = UniqueSuffix();
+
+            var issued = await CreateScenarioAsync(
+                $"U{suffix}I", "ISSUED", paidPortion: 100_000m, secondUnpricedItem: true);
+            var ready = await CreateScenarioAsync(
+                $"U{suffix}R", "READY", paidPortion: 100_000m, prepared: true, secondUnpricedItem: true);
+            scenarios.AddRange([issued, ready]);
+
+            var unpricedName = $"Thuốc chưa giá U{suffix}I";
+            var page = await GetQueueAsync(token, $"tab=ALL&page=1&pageSize=20&keyword=U{suffix}");
+            var issuedRow = Assert.Single(page.Items, i => i.PrescriptionId == issued.PrescriptionId);
+            Assert.Equal("UNPRICED", issuedRow.Payment.Status);
+            Assert.False(issuedRow.CanCollectPayment);
+            Assert.False(issuedRow.CanPrepare);
+            Assert.False(issuedRow.CanDispense);
+            Assert.Equal("UNPRICED_MEDICINE", issuedRow.BlockedReasonCode);
+
+            var context = await GetContextAsync(token, issued.PrescriptionCode);
+            Assert.Equal("UNPRICED", context.Payment.Status);
+            var review = Assert.Single(context.Steps, s => s.Code == "review-payment");
+            Assert.False(review.CanProceed);
+            Assert.Equal("UNPRICED_MEDICINE", review.DisabledReasonCode);
+            Assert.Contains(unpricedName, review.DisabledReason);
+            Assert.False(context.Flags.CanPrepare);
+            Assert.False(context.Flags.CanDispense);
+
+            var prepareResponse = await PostPrepareAsync(token, issued);
+            Assert.Equal(HttpStatusCode.Conflict, prepareResponse.StatusCode);
+            var prepareBody = await prepareResponse.Content.ReadAsStringAsync();
+            Assert.Contains("MEDICINE_UNPRICED", prepareBody);
+            var prepareProblem = JsonSerializer.Deserialize<ProblemDetails>(prepareBody, WebJson);
+            Assert.Contains(unpricedName, prepareProblem!.Detail);
+
+            var dispenseResponse = await PostDispenseAsync(
+                token, ready, checksConfirmed: true, scannedCode: ready.PrescriptionCode);
+            Assert.Equal(HttpStatusCode.Conflict, dispenseResponse.StatusCode);
+            var dispenseBody = await dispenseResponse.Content.ReadAsStringAsync();
+            Assert.Contains("MEDICINE_UNPRICED", dispenseBody);
+            var dispenseProblem = JsonSerializer.Deserialize<ProblemDetails>(dispenseBody, WebJson);
+            Assert.Contains($"Thuốc chưa giá U{suffix}R", dispenseProblem!.Detail);
         }
         finally
         {
@@ -441,7 +500,8 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
         bool prepared = false,
         bool dispensed = false,
         bool splitBatches = false,
-        bool includeLegacyVisitPayment = false)
+        bool includeLegacyVisitPayment = false,
+        bool secondUnpricedItem = false)
     {
         const decimal quantity = 10m;
         const decimal unitPrice = 10_000m;
@@ -474,6 +534,21 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
         };
         Db.Medicines.Add(medicine);
         await Db.SaveChangesAsync();
+
+        Medicine? secondUnpricedMedicine = null;
+        if (secondUnpricedItem)
+        {
+            secondUnpricedMedicine = new Medicine
+            {
+                HospitalId = hospitalId,
+                MedicineCode = $"MEDU{codeSuffix}",
+                Name = $"Thuốc chưa giá {codeSuffix}",
+                DispensingUnit = "viên",
+                IsActive = true,
+            };
+            Db.Medicines.Add(secondUnpricedMedicine);
+            await Db.SaveChangesAsync();
+        }
 
         if (chargeMode != "NONE")
         {
@@ -522,6 +597,20 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
         };
         Db.PrescriptionItems.Add(item);
         await Db.SaveChangesAsync();
+
+        if (secondUnpricedMedicine is not null)
+        {
+            Db.PrescriptionItems.Add(new PrescriptionItem
+            {
+                PrescriptionId = prescription.Id,
+                MedicineId = secondUnpricedMedicine.Id,
+                PrescribedQuantity = 5m,
+                SingleDoseQuantity = 1m,
+                SingleDoseUnit = "viên",
+                Instructions = "Uống theo chỉ dẫn",
+            });
+            await Db.SaveChangesAsync();
+        }
 
         long? chargeId = null;
         if (chargeMode != "NONE")
@@ -722,7 +811,8 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
             room.Id,
             quantity,
             chargeId,
-            batches.Select(b => b.Id).ToList());
+            batches.Select(b => b.Id).ToList(),
+            secondUnpricedMedicine?.Id);
     }
 
     private async Task CleanupAsync(IReadOnlyCollection<Scenario> scenarios)
@@ -775,6 +865,12 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
             await Db.MedicinePrices.Where(p => p.MedicineId == s.MedicineId).ExecuteDeleteAsync();
             await Db.MedicineBatches.Where(b => b.MedicineId == s.MedicineId).ExecuteDeleteAsync();
             await Db.Medicines.Where(m => m.Id == s.MedicineId).ExecuteDeleteAsync();
+            if (s.SecondMedicineId is long secondMedicineId)
+            {
+                await Db.MedicinePrices.Where(p => p.MedicineId == secondMedicineId).ExecuteDeleteAsync();
+                await Db.MedicineBatches.Where(b => b.MedicineId == secondMedicineId).ExecuteDeleteAsync();
+                await Db.Medicines.Where(m => m.Id == secondMedicineId).ExecuteDeleteAsync();
+            }
             await Db.Visits.Where(v => v.Id == s.VisitId).ExecuteDeleteAsync();
             await Db.HospitalRooms.Where(r => r.Id == s.RoomId).ExecuteDeleteAsync();
         }
@@ -792,5 +888,6 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
         long RoomId,
         decimal Quantity,
         long? ChargeId,
-        IReadOnlyList<long> BatchIds);
+        IReadOnlyList<long> BatchIds,
+        long? SecondMedicineId = null);
 }

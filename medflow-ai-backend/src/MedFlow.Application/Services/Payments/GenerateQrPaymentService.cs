@@ -247,6 +247,13 @@ public sealed class GenerateQrPaymentService : IGenerateQrPaymentService
 
                 var targetChargeIds = targetCharges.Select(c => c.Id).OrderBy(id => id).ToList();
 
+                // BUG-BPH-03: a QR for one priced MEDICINE line must not leave a sibling
+                // prescription line silently free.
+                await MedicinePricingGuard.EnsureSelectedMedicinePrescriptionsPricedAsync(
+                    _db,
+                    targetCharges,
+                    ct);
+
                 // Promote any explicitly selected UNDECIDED optional DiagnosticOrders -> ACCEPTED
                 if (explicitChargeIds is not null && await PromoteUndecidedOrdersAsync(targetCharges, ct))
                 {

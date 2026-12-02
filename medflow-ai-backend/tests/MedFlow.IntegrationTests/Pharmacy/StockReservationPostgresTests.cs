@@ -204,6 +204,7 @@ public sealed class StockReservationPostgresTests : AuthTestBase
                         IsIdentityVerified: true,
                         ChecksConfirmed: true,
                         IdempotencyKey: $"G3-{fx.Suffix}-CONFIRM",
+                        ScannedCode: rx.Prescription.PrescriptionCode!,
                         Items:
                         [
                             new ConfirmDispenseItemRequest(rx.ItemIds[0], fx.BatchId, 30m),

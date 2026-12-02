@@ -128,6 +128,61 @@ public sealed class MedicineChargeEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task PharmacyCash_BlockedWhenSiblingMedicineLineHasNoCharge()
+    {
+        var seed = await SeedAsync(addUnpricedSecondItem: true);
+        try
+        {
+            var request = new CollectCashPaymentRequestDto(
+                VisitChargeIds: [seed.MedicineChargeId],
+                IdempotencyKey: $"cash-unpriced-{Guid.NewGuid():N}");
+
+            var response = await SendJsonAsync(
+                HttpMethod.Post,
+                $"/api/v1/pharmacy/visits/{seed.VisitCode}/payments/cash",
+                request,
+                PharmacyToken());
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.Contains("MEDICINE_UNPRICED", body);
+            Assert.Contains(seed.UnpricedMedicineName!, body);
+            Assert.Equal(0, await Db.Payments.AsNoTracking().CountAsync(p => p.VisitId == seed.VisitId));
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
+    public async Task PharmacyQr_BlockedWhenSiblingMedicineLineHasNoCharge()
+    {
+        var seed = await SeedAsync(withQrPolicy: true, addUnpricedSecondItem: true);
+        try
+        {
+            var request = new GenerateQrPaymentRequestDto(
+                VisitChargeIds: [seed.MedicineChargeId],
+                IdempotencyKey: $"qr-unpriced-{Guid.NewGuid():N}");
+
+            var response = await SendJsonAsync(
+                HttpMethod.Post,
+                $"/api/v1/pharmacy/visits/{seed.VisitCode}/payments/qr",
+                request,
+                PharmacyToken());
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.Contains("MEDICINE_UNPRICED", body);
+            Assert.Contains(seed.UnpricedMedicineName!, body);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
     public async Task ReceptionCash_OnMedicineCharge_IsForbidden()
     {
         var seed = await SeedAsync();
@@ -427,7 +482,10 @@ public sealed class MedicineChargeEndpointTests : AuthTestBase
         string PrescriptionCode,
         long MedicineId);
 
-    private async Task<Seed> SeedAsync(bool includeExaminationCharge = false, bool withQrPolicy = false)
+    private async Task<Seed> SeedAsync(
+        bool includeExaminationCharge = false,
+        bool withQrPolicy = false,
+        bool addUnpricedSecondItem = false)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
         var paidAt = new DateTime(2026, 11, 29, 9, 0, 0);
@@ -485,6 +543,27 @@ public sealed class MedicineChargeEndpointTests : AuthTestBase
         };
         Db.PrescriptionItems.Add(item);
         await Db.SaveChangesAsync();
+
+        string? unpricedMedicineName = null;
+        if (addUnpricedSecondItem)
+        {
+            var unpricedMedicine = await Db.Medicines.AsNoTracking()
+                .Where(m => m.HospitalId == roomHospital.Value && m.Id != medicine.Id)
+                .OrderBy(m => m.Id)
+                .FirstAsync();
+            unpricedMedicineName = unpricedMedicine.Name;
+
+            Db.PrescriptionItems.Add(new PrescriptionItem
+            {
+                PrescriptionId = prescription.Id,
+                MedicineId = unpricedMedicine.Id,
+                PrescribedQuantity = 1m,
+                SingleDoseQuantity = 1m,
+                SingleDoseUnit = unpricedMedicine.DispensingUnit ?? "viên",
+                Instructions = "Uống theo chỉ dẫn",
+            });
+            await Db.SaveChangesAsync();
+        }
 
         const decimal unitPrice = 12_500m;
         const decimal quantity = 2m;
@@ -556,7 +635,8 @@ public sealed class MedicineChargeEndpointTests : AuthTestBase
             pharmacyStaffId,
             unitPrice,
             lineAmount,
-            policyId);
+            policyId,
+            unpricedMedicineName);
     }
 
     private async Task CleanupAsync(Seed seed)
@@ -612,5 +692,6 @@ public sealed class MedicineChargeEndpointTests : AuthTestBase
         long PharmacyStaffId,
         decimal MedicineUnitPrice,
         decimal LineAmount,
-        long? PolicyId);
+        long? PolicyId,
+        string? UnpricedMedicineName = null);
 }

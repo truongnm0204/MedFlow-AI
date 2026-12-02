@@ -531,7 +531,8 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
             Relationship: "Bản thân",
             IsIdentityVerified: true,
             ChecksConfirmed: true,
-            IdempotencyKey: "test-idempotency-001"
+            IdempotencyKey: "test-idempotency-001",
+            ScannedCode: "RX-2026-0001"
         );
 
         var result = await _service.ConfirmDispenseAsync(10, "RX-2026-0001", request);
@@ -599,7 +600,8 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
                     MedicineBatchId: 101,
                     DispensedQuantity: 5m, // Prescribed 20
                     ShortageReason: "Kho chỉ còn 5 viên, bệnh nhân đồng ý nhận thiếu")
-            ]);
+            ],
+            ScannedCode: "RX-2026-0001");
 
         var ex = await Assert.ThrowsAsync<ValidationException>(() =>
             _service.ConfirmDispenseAsync(10, "RX-2026-0001", request));
@@ -628,7 +630,8 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
                     MedicineBatchId: 101,
                     DispensedQuantity: 0m,
                     ShortageReason: "Hết thuốc")
-            ]);
+            ],
+            ScannedCode: "RX-2026-0001");
 
         var ex = await Assert.ThrowsAsync<ValidationException>(() =>
             _service.ConfirmDispenseAsync(10, "RX-2026-0001", request));
@@ -653,7 +656,8 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
                     PrescriptionItemId: 10,
                     MedicineBatchId: 101,
                     DispensedQuantity: 21m) // Prescribed 20
-            ]);
+            ],
+            ScannedCode: "RX-2026-0001");
 
         var ex = await Assert.ThrowsAsync<ValidationException>(() =>
             _service.ConfirmDispenseAsync(10, "RX-2026-0001", request));
@@ -675,7 +679,8 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
         var request = new ConfirmDispenseRequest(
             ReceiverName: "Nguyễn Văn An",
             IsIdentityVerified: true,
-            ChecksConfirmed: true);
+            ChecksConfirmed: true,
+            ScannedCode: "RX-2026-0001");
 
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.ConfirmDispenseAsync(10, "RX-2026-0001", request));
@@ -695,7 +700,8 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
             ReceiverName: "Nguyễn Văn An",
             IsIdentityVerified: true,
             ChecksConfirmed: true,
-            IdempotencyKey: "disp-key-existing"
+            IdempotencyKey: "disp-key-existing",
+            ScannedCode: "RX-2026-0003"
         );
 
         // Prescription 1003 already dispensed with this key
@@ -713,7 +719,8 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
             ReceiverName: "Nguyễn Văn An",
             IsIdentityVerified: true,
             ChecksConfirmed: true,
-            IdempotencyKey: "different-key-123"
+            IdempotencyKey: "different-key-123",
+            ScannedCode: "RX-2026-0003"
         );
 
         await Assert.ThrowsAsync<ConflictException>(() =>
@@ -736,14 +743,28 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ConfirmDispenseAsync_ScannedCodeMismatch_ThrowsValidationException()
+    public async Task ConfirmDispenseAsync_MissingScannedCode_ThrowsConflictException()
+    {
+        var request = new ConfirmDispenseRequest(
+            ChecksConfirmed: true,
+            ScannedCode: "   "
+        );
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.ConfirmDispenseAsync(10, "RX-2026-0001", request));
+
+        Assert.Contains("SCAN_CODE_REQUIRED", ex.Message);
+    }
+
+    [Fact]
+    public async Task ConfirmDispenseAsync_ScannedCodeMismatch_ThrowsConflictException()
     {
         var request = new ConfirmDispenseRequest(
             ChecksConfirmed: true,
             ScannedCode: "RX-OTHER-CODE"
         );
 
-        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
             _service.ConfirmDispenseAsync(10, "RX-2026-0001", request));
 
         Assert.Contains("SCAN_CODE_MISMATCH", ex.Message);
@@ -766,7 +787,8 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
     {
         var request = new ConfirmDispenseRequest(
             IsIdentityVerified: true,
-            ChecksConfirmed: true
+            ChecksConfirmed: true,
+            ScannedCode: "RX-2026-0002"
         );
 
         await Assert.ThrowsAsync<ConflictException>(() =>
@@ -782,7 +804,8 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
             Items:
             [
                 new ConfirmDispenseItemRequest(PrescriptionItemId: 10, MedicineBatchId: 103, DispensedQuantity: 20m)
-            ]
+            ],
+            ScannedCode: "RX-2026-0001"
         );
 
         await Assert.ThrowsAsync<ConflictException>(() =>
@@ -798,7 +821,8 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
             Items:
             [
                 new ConfirmDispenseItemRequest(PrescriptionItemId: 10, MedicineBatchId: 104, DispensedQuantity: 20m)
-            ]
+            ],
+            ScannedCode: "RX-2026-0001"
         );
 
         await Assert.ThrowsAsync<ConflictException>(() =>
@@ -863,7 +887,10 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
             _service.ConfirmDispenseAsync(
                 10,
                 "RX-2026-0001",
-                new ConfirmDispenseRequest(IsIdentityVerified: true, ChecksConfirmed: true)));
+                new ConfirmDispenseRequest(
+                    IsIdentityVerified: true,
+                    ChecksConfirmed: true,
+                    ScannedCode: "RX-2026-0001")));
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.GetDispensingResultAsync(10, "55"));

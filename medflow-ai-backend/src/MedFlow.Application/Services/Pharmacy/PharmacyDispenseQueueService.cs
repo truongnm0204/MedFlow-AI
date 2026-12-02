@@ -368,7 +368,7 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                     c.ChargeType != null &&
                     c.ChargeType.ToUpper() == "MEDICINE" &&
                     (c.Status == null || c.Status.ToUpper() == "ACTIVE") &&
-                    c.UnitPrice == null),
+                    (c.UnitPrice == null || c.MedicineUnitPrice == null)),
                 Total = g.Sum(c =>
                     c.ChargeType != null &&
                     c.ChargeType.ToUpper() == "MEDICINE" &&
@@ -377,10 +377,30 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                         : 0m) ?? 0m,
             });
 
+        // A prescription line is unpriced when no ACTIVE MEDICINE charge snapshots its price, either
+        // through its own item charge or through the legacy medicine-id fallback charge. Counted in
+        // the same grouped scan as the item count (no per-prescription correlated projection).
         var itemStats = _db.PrescriptionItems.AsNoTracking()
             .Where(i => i.PrescriptionId.HasValue)
             .GroupBy(i => i.PrescriptionId!.Value)
-            .Select(g => new { PrescriptionId = g.Key, ItemRowCount = g.Count() });
+            .Select(g => new
+            {
+                PrescriptionId = g.Key,
+                ItemRowCount = g.Count(),
+                UnpricedLineCount = g.Count(i =>
+                    !_db.VisitCharges.Any(c =>
+                        c.PrescriptionId == i.PrescriptionId &&
+                        c.ChargeType != null &&
+                        c.ChargeType.ToUpper() == "MEDICINE" &&
+                        (c.Status == null || c.Status.ToUpper() == "ACTIVE") &&
+                        ((c.PrescriptionItemId.HasValue && c.PrescriptionItemId == i.Id) ||
+                         (!c.PrescriptionItemId.HasValue &&
+                          c.MedicineId.HasValue &&
+                          i.MedicineId.HasValue &&
+                          c.MedicineId == i.MedicineId)) &&
+                        c.UnitPrice != null &&
+                        c.MedicineUnitPrice != null)),
+            });
 
         var query = _db.Prescriptions.AsNoTracking()
             .Join(_db.Visits.AsNoTracking(), p => p.VisitId, v => v.Id, (p, v) => new { p, v })
@@ -446,7 +466,7 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                 CreatedAt = x.p.CreatedAt,
                 ItemCount = x.itemStat.ItemRowCount,
                 ChargeCount = x.ChargeRowCount ?? 0,
-                HasUnpricedCharge = (x.ChargeUnpricedCount ?? 0) > 0,
+                HasUnpricedCharge = (x.ChargeUnpricedCount ?? 0) > 0 || x.itemStat.UnpricedLineCount > 0,
                 ChargeTotal = x.ChargeTotal ?? 0m,
                 PaidTotal = ((from charge in _db.VisitCharges.AsNoTracking()
                               join allocation in _db.PaymentAllocations.AsNoTracking()

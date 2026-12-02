@@ -1299,6 +1299,7 @@ public sealed class Phase07CrossModuleConcurrencyAndSignalRIntegrityTests
                             IsIdentityVerified: true,
                             ChecksConfirmed: true,
                             IdempotencyKey: $"sr-insufficient-{fx.Tag}",
+                            ScannedCode: rxCode,
                             Items: [new ConfirmDispenseItemRequest(rxItemId, fx.BatchId, 8m)])));
             }
             Assert.Empty(_spyPublisher.QueueEvents);
