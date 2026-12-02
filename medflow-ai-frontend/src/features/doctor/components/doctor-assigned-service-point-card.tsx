@@ -17,6 +17,7 @@ import {
   formatQueueDateLabel,
   resolveEntryQueueDate,
 } from '../utils/doctor-assigned-queue-entry';
+import { ManualCallQueueEntryControl } from './manual-call-queue-entry-control';
 import {
   ARRIVAL_CLASS_META,
   INELIGIBLE_REASON_META,
@@ -117,9 +118,7 @@ export function DoctorAssignedServicePointCard({
                 <th className="py-2.5 font-semibold">Ưu tiên</th>
                 <th className="py-2.5 font-semibold">Nhóm hàng đợi</th>
                 <th className="py-2.5 font-semibold">Trạng thái</th>
-                {(onOpenConsultation || onViewMedicalHistory || onViewJourney) && (
-                  <th className="py-2.5 font-semibold text-right">Thao tác</th>
-                )}
+                <th className="py-2.5 font-semibold text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -157,6 +156,7 @@ export function DoctorAssignedServicePointCard({
                     onClick={() => onOpenConsultation?.(entry)}
                     onKeyDown={(event) => {
                       if (event.key !== 'Enter' && event.key !== ' ') return;
+                      if (event.target !== event.currentTarget) return;
                       event.preventDefault();
                       onOpenConsultation?.(entry);
                     }}
@@ -232,71 +232,70 @@ export function DoctorAssignedServicePointCard({
                     <td className="py-3">
                       <Badge tone={entryStatus.tone}>{entryStatus.label}</Badge>
                     </td>
-                    {(onOpenConsultation || onViewMedicalHistory || onViewJourney) && (
-                      <td className="py-3 text-right">
-                        <div className="flex flex-wrap items-center justify-end gap-1.5">
-                          {onViewJourney && (
+                    <td className="py-3 text-right" onClick={(event) => event.stopPropagation()}>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <ManualCallQueueEntryControl entry={entry} />
+                        {onViewJourney && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onViewJourney(entry);
+                            }}
+                            aria-label={`Xem lộ trình lượt khám của ${entry.patientName} (${entry.visitCode})`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-canvas"
+                          >
+                            <Route className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Xem lộ trình</span>
+                          </button>
+                        )}
+                        {onOpenConsultation && (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onOpenConsultation(entry);
+                            }}
+                            aria-label={`Mở bàn khám ${entry.ticketNo}`}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                              entry.status === 'CALLED'
+                                ? 'bg-primary text-white hover:bg-primary-dark'
+                                : entry.status === 'IN_PROGRESS'
+                                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                  : 'border border-border bg-white text-navy hover:bg-canvas'
+                            }`}
+                          >
+                            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>
+                              {entry.status === 'CALLED'
+                                ? 'Bắt đầu khám'
+                                : entry.status === 'IN_PROGRESS'
+                                  ? 'Tiếp tục khám'
+                                  : 'Xem hồ sơ'}
+                            </span>
+                          </button>
+                        )}
+                        {onViewMedicalHistory && (
+                          <CanAccess
+                            allowedRoles={['DOCTOR']}
+                            requiredPermissions={['MEDICAL_RECORD_WRITE', 'PATIENT_PROFILE_READ']}
+                          >
                             <button
                               type="button"
                               onClick={(event) => {
                                 event.stopPropagation();
-                                onViewJourney(entry);
+                                onViewMedicalHistory(entry);
                               }}
-                              aria-label={`Xem lộ trình lượt khám của ${entry.patientName} (${entry.visitCode})`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-canvas"
+                              aria-label={`Xem lịch sử khám của ${entry.patientName} (${entry.visitCode})`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
                             >
-                              <Route className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Xem lộ trình</span>
+                              <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                              <span>Lịch sử khám</span>
                             </button>
-                          )}
-                          {onOpenConsultation && (
-                            <button
-                              type="button"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                onOpenConsultation(entry);
-                              }}
-                              aria-label={`Mở bàn khám ${entry.ticketNo}`}
-                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                                entry.status === 'CALLED'
-                                  ? 'bg-primary text-white hover:bg-primary-dark'
-                                  : entry.status === 'IN_PROGRESS'
-                                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                    : 'border border-border bg-white text-navy hover:bg-canvas'
-                              }`}
-                            >
-                              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>
-                                {entry.status === 'CALLED'
-                                  ? 'Bắt đầu khám'
-                                  : entry.status === 'IN_PROGRESS'
-                                    ? 'Tiếp tục khám'
-                                    : 'Xem hồ sơ'}
-                              </span>
-                            </button>
-                          )}
-                          {onViewMedicalHistory && (
-                            <CanAccess
-                              allowedRoles={['DOCTOR']}
-                              requiredPermissions={['MEDICAL_RECORD_WRITE', 'PATIENT_PROFILE_READ']}
-                            >
-                              <button
-                                type="button"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  onViewMedicalHistory(entry);
-                                }}
-                                aria-label={`Xem lịch sử khám của ${entry.patientName} (${entry.visitCode})`}
-                                className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
-                              >
-                                <History className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                                <span>Lịch sử khám</span>
-                              </button>
-                            </CanAccess>
-                          )}
-                        </div>
-                      </td>
-                    )}
+                          </CanAccess>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}

@@ -1,7 +1,14 @@
 import type { AssignedQueueType, VisitPriority } from './doctor.types';
 
 export type DoctorQueueEntryStatus =
-  'WAITING' | 'READY' | 'CALLED' | 'IN_PROGRESS' | 'RESERVED_NOT_ARRIVED' | 'COMPLETED' | 'SKIPPED';
+  | 'WAITING'
+  | 'READY'
+  | 'CALLED'
+  | 'IN_PROGRESS'
+  | 'RESERVED_NOT_ARRIVED'
+  | 'COMPLETED'
+  | 'SKIPPED'
+  | 'CANCELLED';
 
 export type DoctorQueueGroup =
   'IN_PROGRESS' | 'CALLED' | 'ELIGIBLE' | 'NOT_ELIGIBLE' | 'SKIPPED' | 'COMPLETED';
@@ -106,6 +113,29 @@ export type DoctorCallNextSelectionReason =
 
 export interface DoctorCallNextRequestPayload {
   notes?: string | null;
+}
+
+export interface CallQueueEntryRequestPayload {
+  note?: string | null;
+}
+
+/** Dạng đã chuẩn hóa phòng thủ từ `POST /queue-entries/{idOrCode}/call`. */
+export interface CallQueueEntryResultDto {
+  queueEntryId: number | null;
+  status: string;
+  ticketNo: string;
+  calledAt: string | null;
+  patient: {
+    patientId: number | null;
+    name: string | null;
+    patientCode: string | null;
+  };
+  room: {
+    name: string | null;
+    location: string | null;
+  };
+  canCall: boolean | null;
+  disabledReason: string | null;
 }
 
 export interface DoctorCallNextResponseDto {

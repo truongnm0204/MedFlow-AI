@@ -8,6 +8,7 @@ import { AppRouter } from '@/app/router/app-router';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { ACCESS_TOKEN_KEY } from '@/shared/lib/auth-storage';
 import { apiClient } from '@/shared/lib/axios';
+import { ToastViewport, useToastStore } from '@/shared/ui/toast';
 
 import { DOCTOR_ASSIGNED_QUEUE_MOCK } from '../data/doctor-assigned-queue-mock';
 import { DoctorAssignedQueuePage } from '../pages/doctor-assigned-queue-page';
@@ -26,6 +27,7 @@ function renderPage() {
       <MemoryRouter initialEntries={['/doctor/assigned-queue']}>
         <DoctorAssignedQueuePage />
         <LocationProbe />
+        <ToastViewport />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -49,10 +51,27 @@ function findRowByTicket(table: HTMLElement, ticketNo: string): HTMLElement {
   return row;
 }
 
+function findManualCallButton(table: HTMLElement, ticketNo: string): HTMLElement {
+  return within(findRowByTicket(table, ticketNo)).getByRole('button', {
+    name: new RegExp(`^Gọi bệnh nhân .+ \\(phiếu ${ticketNo}\\)$`),
+  });
+}
+
+function makeHttpError(status: number, data: Record<string, unknown>): AxiosError {
+  return new AxiosError('request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    status,
+    statusText: status === 403 ? 'Forbidden' : 'Conflict',
+    headers: {},
+    config: { headers: {} } as InternalAxiosRequestConfig,
+    data,
+  });
+}
+
 describe('DoctorAssignedQueuePage', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    useToastStore.getState().clear();
     vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
       if (url === '/doctor/assigned-queue') {
         return { data: DOCTOR_ASSIGNED_QUEUE_MOCK };
@@ -521,5 +540,186 @@ describe('DoctorAssignedQueuePage', () => {
     expect(screen.getByTestId('location-probe')).toHaveTextContent(
       /^\/doctor\/visits\/.+\/timeline$/,
     );
+  });
+
+  it('renders a manual call button on every row and only enables WAITING/READY rows', async () => {
+    renderPage();
+
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+
+    expect(findManualCallButton(table, 'A015')).toBeEnabled();
+
+    const calledButton = findManualCallButton(table, 'A013');
+    expect(calledButton).toBeDisabled();
+    expect(calledButton).toHaveAttribute('title', 'Lượt đã gọi');
+    expect(within(findRowByTicket(table, 'A013')).getByText('Lượt đã gọi')).toBeInTheDocument();
+
+    const inProgressButton = findManualCallButton(table, 'A012');
+    expect(inProgressButton).toBeDisabled();
+    expect(inProgressButton).toHaveAttribute('title', 'Đang khám');
+
+    const completedButton = findManualCallButton(table, 'A009');
+    expect(completedButton).toBeDisabled();
+    expect(completedButton).toHaveAttribute('title', 'Đã xong');
+    expect(within(findRowByTicket(table, 'A009')).getByText('Đã xong')).toBeInTheDocument();
+
+    const notArrivedButton = findManualCallButton(table, 'A018');
+    expect(notArrivedButton).toBeDisabled();
+    expect(notArrivedButton).toHaveAttribute('title', 'Chưa đến quầy');
+  });
+
+  it('disables a WAITING row only when isExaminationFeePaid is false', async () => {
+    const feeMock = {
+      ...DOCTOR_ASSIGNED_QUEUE_MOCK,
+      servicePoints: DOCTOR_ASSIGNED_QUEUE_MOCK.servicePoints.map((sp) => ({
+        ...sp,
+        entries: sp.entries.map((entry) => {
+          if (entry.ticketNo === 'A015') return { ...entry, isExaminationFeePaid: true };
+          if (entry.ticketNo === 'A016') return { ...entry, isExaminationFeePaid: true };
+          if (entry.ticketNo === 'A014') return { ...entry, isExaminationFeePaid: false };
+          return entry;
+        }),
+      })),
+    };
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/doctor/me/duty-room') return { data: null };
+      if (url === '/doctor/assigned-queue') return { data: feeMock };
+      throw new AxiosError('Unmocked endpoint', 'ERR_NETWORK');
+    });
+
+    renderPage();
+
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    expect(findManualCallButton(table, 'A015')).toBeEnabled();
+    expect(findManualCallButton(table, 'A016')).toBeEnabled();
+    expect(findManualCallButton(table, 'A017')).toBeEnabled();
+
+    const unpaidButton = findManualCallButton(table, 'A014');
+    expect(unpaidButton).toBeDisabled();
+    expect(unpaidButton).toHaveAttribute('title', 'Bệnh nhân chưa thanh toán phí khám');
+    expect(
+      within(findRowByTicket(table, 'A014')).getByText('Bệnh nhân chưa thanh toán phí khám'),
+    ).toBeInTheDocument();
+  });
+
+  it('calls POST /queue-entries/{id}/call with an optional note, shows the success toast and invalidates the queue without changing call-next', async () => {
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        queueEntryId: 15,
+        status: 'CALLED',
+        ticketNo: 'A015',
+        calledAt: '2026-11-07T08:35:00Z',
+        patient: { patientId: 15, name: 'Phạm Văn Lộc', patientCode: 'BN-2026-0215' },
+        room: { name: 'Phòng khám Nội tổng quát 102', location: 'Tầng 1' },
+        canCall: true,
+        disabledReason: null,
+      },
+    });
+    const invalidateSpy = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    fireEvent.click(findManualCallButton(table, 'A015'));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/Phạm Văn Lộc/)).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Ghi chú (tùy chọn)'), {
+      target: { value: 'Gọi sớm theo yêu cầu' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gọi' }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith('/queue-entries/dq-015/call', {
+        note: 'Gọi sớm theo yêu cầu',
+      });
+    });
+    expect(
+      await screen.findByText('Đã gọi A015 – Phòng Phòng khám Nội tổng quát 102'),
+    ).toBeInTheDocument();
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['doctor', 'assigned-queue'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['doctor', 'dashboard'] });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    expect(screen.getByRole('button', { name: 'Gọi bệnh nhân tiếp theo tại P.102' })).toBeEnabled();
+  });
+
+  it('blocks a note longer than 500 characters after trim without calling the endpoint', async () => {
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
+
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    fireEvent.click(findManualCallButton(table, 'A015'));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Ghi chú (tùy chọn)'), {
+      target: { value: 'a'.repeat(501) },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gọi' }));
+
+    expect(await screen.findByText('Ghi chú tối đa 500 ký tự.')).toBeInTheDocument();
+    expect(postSpy).not.toHaveBeenCalled();
+  });
+
+  it('maps 409 QUEUE_NOT_CALLABLE and QUEUE_EXAM_FEE_UNPAID codes to business messages', async () => {
+    vi.spyOn(apiClient, 'post')
+      .mockRejectedValueOnce(
+        makeHttpError(409, {
+          status: 409,
+          title: 'Xung đột dữ liệu',
+          code: 'QUEUE_NOT_CALLABLE',
+          detail: 'Lỗi kỹ thuật từ máy chủ',
+        }),
+      )
+      .mockRejectedValueOnce(
+        makeHttpError(409, {
+          status: 409,
+          title: 'Xung đột dữ liệu',
+          code: 'QUEUE_EXAM_FEE_UNPAID',
+          detail: 'Lỗi kỹ thuật từ máy chủ',
+        }),
+      );
+
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+
+    fireEvent.click(findManualCallButton(table, 'A015'));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Xác nhận gọi' }),
+    );
+
+    expect(
+      await screen.findByText('Lượt này không thể gọi (đã gọi/đang khám/đã xong).'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Lỗi kỹ thuật từ máy chủ')).not.toBeInTheDocument();
+
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận gọi' }),
+    );
+
+    expect(await screen.findByText('Bệnh nhân chưa thanh toán phí khám.')).toBeInTheDocument();
+  });
+
+  it('maps 403 to the doctor room ownership message', async () => {
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      makeHttpError(403, {
+        status: 403,
+        title: 'Không có quyền truy cập',
+        detail: 'Bác sĩ chỉ được gọi bệnh nhân thuộc phòng khám hoặc điểm phục vụ được phân công.',
+      }),
+    );
+
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    fireEvent.click(findManualCallButton(table, 'A015'));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Xác nhận gọi' }),
+    );
+
+    expect(await screen.findByText('Bạn không phụ trách phòng của lượt này.')).toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        'Bác sĩ chỉ được gọi bệnh nhân thuộc phòng khám hoặc điểm phục vụ được phân công.',
+      ),
+    ).not.toBeInTheDocument();
   });
 });

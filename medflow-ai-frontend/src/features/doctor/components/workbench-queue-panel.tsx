@@ -11,6 +11,7 @@ import {
   resolveExaminationFeeBadge,
 } from '../utils/doctor-assigned-queue-entry';
 import { resolvePriorityMeta } from '../utils/doctor-assigned-queue-meta';
+import { ManualCallQueueEntryControl } from './manual-call-queue-entry-control';
 
 type QueueTabId = 'in-progress' | 'waiting' | 'done';
 
@@ -121,38 +122,47 @@ export function WorkbenchQueuePanel({
               );
               return (
                 <li key={`${entry.servicePointId}:${entry.id}`}>
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    aria-label={`Chọn ca ${entry.ticketNo} của ${entry.patientName}`}
-                    onClick={() => onSelect(entry)}
-                    className={`w-full rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                  <div
+                    className={`overflow-hidden rounded-xl border transition-colors ${
                       isSelected
                         ? 'border-primary bg-primary/5 ring-1 ring-primary/20'
-                        : 'border-border bg-white hover:bg-canvas'
+                        : 'border-border bg-white'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-sm font-bold text-navy">
-                        {entry.ticketNo}
-                      </span>
-                      <Badge tone={status.tone}>{status.label}</Badge>
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      aria-label={`Chọn ca ${entry.ticketNo} của ${entry.patientName}`}
+                      onClick={() => onSelect(entry)}
+                      className="w-full px-3 py-2.5 text-left transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-sm font-bold text-navy">
+                          {entry.ticketNo}
+                        </span>
+                        <Badge tone={status.tone}>{status.label}</Badge>
+                      </div>
+                      <p className="mt-1 truncate text-xs font-bold text-ink">
+                        {entry.patientName}
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-sub">
+                        {entry.patientCode} • {entry.visitCode}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-sub">
+                        <span className="font-semibold">{entry.roomCode || '—'}</span>
+                        <span aria-hidden="true">•</span>
+                        <span>{entryTime(entry)}</span>
+                        {entry.priority !== 'NORMAL' ? (
+                          <Badge tone={priority.tone}>{priority.label}</Badge>
+                        ) : null}
+                        {!checkedIn ? <Badge tone="amber">Chưa check-in</Badge> : null}
+                        {feeBadge ? <Badge tone={feeBadge.tone}>{feeBadge.label}</Badge> : null}
+                      </div>
+                    </button>
+                    <div className="flex justify-end border-t border-border/60 px-2 py-1">
+                      <ManualCallQueueEntryControl entry={entry} />
                     </div>
-                    <p className="mt-1 truncate text-xs font-bold text-ink">{entry.patientName}</p>
-                    <p className="truncate font-mono text-[11px] text-sub">
-                      {entry.patientCode} • {entry.visitCode}
-                    </p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px] text-sub">
-                      <span className="font-semibold">{entry.roomCode || '—'}</span>
-                      <span aria-hidden="true">•</span>
-                      <span>{entryTime(entry)}</span>
-                      {entry.priority !== 'NORMAL' ? (
-                        <Badge tone={priority.tone}>{priority.label}</Badge>
-                      ) : null}
-                      {!checkedIn ? <Badge tone="amber">Chưa check-in</Badge> : null}
-                      {feeBadge ? <Badge tone={feeBadge.tone}>{feeBadge.label}</Badge> : null}
-                    </div>
-                  </button>
+                  </div>
                 </li>
               );
             })}
