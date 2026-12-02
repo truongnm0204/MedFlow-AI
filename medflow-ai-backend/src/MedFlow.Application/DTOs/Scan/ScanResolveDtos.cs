@@ -20,11 +20,16 @@ public sealed record ScanResolveResponseDto(
 /// <item>Mọi loại: <c>patientCode</c>, <c>patientName</c>, <c>status</c>, <c>statusLabel</c>.</item>
 /// <item>RETURN_SCHEDULE: <c>scheduleCode</c>, <c>visitCode</c>, <c>scheduledReturnAt</c>, <c>expectedResultAt</c>.</item>
 /// <item>APPOINTMENT: <c>appointmentId</c>, <c>appointmentCode</c>, <c>visitCode</c>, <c>scheduledAt</c>,
-/// <c>scheduledTimeRange</c>, <c>serviceName</c>, <c>roomName</c>.</item>
+/// <c>scheduledTimeRange</c>, <c>serviceName</c>, <c>roomName</c>, <c>lateAfter</c>, <c>slotEndsAt</c>.</item>
 /// <item>VISIT: <c>visitCode</c>, <c>presenceState</c>, <c>assignedDoctorDisplay</c>, <c>roomName</c>.</item>
 /// <item>DIAGNOSTIC_ORDER: <c>diagnosticOrderId</c>, <c>orderCode</c>, <c>visitCode</c>, <c>serviceName</c>,
 /// <c>servicePointName</c>, <c>roomName</c>, <c>queueTicketNo</c>.</item>
 /// </list>
+/// <para>
+/// <c>lateAfter</c> = hạn đến muộn = <c>scheduledAt</c> + grace của queue policy (cùng nguồn với check-in),
+/// <c>slotEndsAt</c> = giờ kết thúc slot nguyên bản. Cả hai chỉ có khi quét mã lịch hẹn (APPOINTMENT) và
+/// lịch hẹn có slot; các loại phiếu khác / lịch hẹn không slot trả <c>null</c>.
+/// </para>
 /// </summary>
 public sealed record ScanResolveTargetDto(
     string? ScheduleCode = null,
@@ -46,4 +51,6 @@ public sealed record ScanResolveTargetDto(
     long? DiagnosticOrderId = null,
     string? OrderCode = null,
     string? ServicePointName = null,
-    string? QueueTicketNo = null);
+    string? QueueTicketNo = null,
+    DateTime? LateAfter = null,
+    DateTime? SlotEndsAt = null);

@@ -8,6 +8,7 @@ using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Visits;
+using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
@@ -235,6 +236,14 @@ public sealed class ScanResolveService : IScanResolveService
         var state = ScanResolveStateMapper.MapAppointment(appointment, visit);
         var slot = appointment.Slot;
 
+        // Hạn đến muộn dùng đúng grace của queue policy (không hard-code), cùng nguồn với check-in.
+        DateTime? lateAfter = null;
+        if (slot?.StartsAt is { } slotStartsAt && hospitalId > 0)
+        {
+            var queuePolicy = await QueueOrderingPolicyLoader.LoadAsync(_db, hospitalId, nowUtc, ct);
+            lateAfter = slotStartsAt.AddMinutes(queuePolicy.ForServicePoint(null).GraceMinutes);
+        }
+
         await WriteResolvedAuditAsync(actorUserId, hospitalId, scanCode, state, nowUtc, ipAddress, ct);
 
         return new ScanResolveResponseDto(
@@ -253,7 +262,9 @@ public sealed class ScanResolveService : IScanResolveService
                 ScheduledAt: slot?.StartsAt,
                 ScheduledTimeRange: VisitTicketService.FormatScheduledTimeRange(slot),
                 ServiceName: slot?.Service?.Name,
-                RoomName: slot?.Room?.Name),
+                RoomName: slot?.Room?.Name,
+                LateAfter: lateAfter,
+                SlotEndsAt: slot?.EndsAt),
             AllowedActions: ScanResolveStateMapper.AllowedActions(
                 ScanCodeTargetTypes.Appointment, state));
     }
