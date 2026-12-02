@@ -19,7 +19,9 @@ import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent } from '@/shared/ui/card';
 import { Spinner } from '@/shared/ui/spinner';
 
+import { DoctorScheduleDayPanel } from '../components/doctor-schedule-day-panel';
 import { DoctorScheduleDayView } from '../components/doctor-schedule-day-view';
+import { DoctorScheduleMonthView } from '../components/doctor-schedule-month-view';
 import { DoctorScheduleWeekView } from '../components/doctor-schedule-week-view';
 import { DoctorSidebar } from '../components/doctor-sidebar';
 import { useDoctorSchedule } from '../hooks/use-doctor-schedule';
@@ -33,8 +35,9 @@ import {
   getScheduleDayOfWeek,
   startOfWeekIso,
 } from '../utils/doctor-schedule-date';
+import { addMonthsIso, formatMonthLabel, getMonthRange } from '../utils/doctor-schedule-month';
 
-type ScheduleViewMode = 'day' | 'week';
+type ScheduleViewMode = 'day' | 'week' | 'month';
 
 export function DoctorSchedulePage() {
   const navigate = useNavigate();
@@ -49,13 +52,12 @@ export function DoctorSchedulePage() {
 
   const weekStart = startOfWeekIso(activeDate);
   const weekEnd = addDaysIso(weekStart, 6);
-  const range = useMemo(
-    () =>
-      viewMode === 'week'
-        ? { fromDate: weekStart, toDate: weekEnd }
-        : { fromDate: activeDate, toDate: activeDate },
-    [viewMode, weekStart, weekEnd, activeDate],
-  );
+  const monthRange = useMemo(() => getMonthRange(activeDate), [activeDate]);
+  const range = useMemo(() => {
+    if (viewMode === 'month') return monthRange;
+    if (viewMode === 'week') return { fromDate: weekStart, toDate: weekEnd };
+    return { fromDate: activeDate, toDate: activeDate };
+  }, [viewMode, monthRange, weekStart, weekEnd, activeDate]);
 
   // Tài khoản DOCTOR xem lịch của chính mình → không gửi doctorId.
   const { data, isPending, isFetching, isError, error, refetch } = useDoctorSchedule(range);
@@ -90,24 +92,31 @@ export function DoctorSchedulePage() {
   const roomLabel =
     [data?.departmentName, data?.specialtyName].filter(Boolean).join(' • ') || 'Bác sĩ điều trị';
   const isViewingToday =
-    viewMode === 'week'
-      ? todayIso >= range.fromDate && todayIso <= range.toDate
-      : activeDate === todayIso;
+    viewMode === 'day'
+      ? activeDate === todayIso
+      : todayIso >= range.fromDate && todayIso <= range.toDate;
   const headerDateLabel =
-    viewMode === 'week'
-      ? `Tuần ${formatScheduleWeekRange(range.fromDate, range.toDate)}`
-      : activeDay
-        ? `${activeDay.dayOfWeek}, ${activeDay.dateDisplay}`
-        : formatScheduleFullDate(activeDate);
+    viewMode === 'month'
+      ? formatMonthLabel(range.fromDate)
+      : viewMode === 'week'
+        ? `Tuần ${formatScheduleWeekRange(range.fromDate, range.toDate)}`
+        : activeDay
+          ? `${activeDay.dayOfWeek}, ${activeDay.dateDisplay}`
+          : formatScheduleFullDate(activeDate);
 
-  const shiftRange = (daysToShift: number) => {
+  const shiftRange = (direction: number) => {
+    if (viewMode === 'month') {
+      setSelectedDate(addMonthsIso(activeDate, direction));
+      return;
+    }
+    const step = viewMode === 'week' ? 7 : 1;
     const base = viewMode === 'week' ? weekStart : activeDate;
-    setSelectedDate(addDaysIso(base, daysToShift));
+    setSelectedDate(addDaysIso(base, direction * step));
   };
 
   const handleSelectDay = (date: string) => {
     setSelectedDate(date);
-    setViewMode('day');
+    if (viewMode !== 'month') setViewMode('day');
   };
 
   return (
@@ -175,6 +184,7 @@ export function DoctorSchedulePage() {
                     [
                       { id: 'day', label: 'Ngày' },
                       { id: 'week', label: 'Tuần' },
+                      { id: 'month', label: 'Tháng' },
                     ] as const
                   ).map((option) => (
                     <button
@@ -195,8 +205,14 @@ export function DoctorSchedulePage() {
 
                 <button
                   type="button"
-                  onClick={() => shiftRange(viewMode === 'week' ? -7 : -1)}
-                  aria-label={viewMode === 'week' ? 'Tuần trước' : 'Ngày trước'}
+                  onClick={() => shiftRange(-1)}
+                  aria-label={
+                    viewMode === 'month'
+                      ? 'Tháng trước'
+                      : viewMode === 'week'
+                        ? 'Tuần trước'
+                        : 'Ngày trước'
+                  }
                   className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-white text-navy transition-colors hover:bg-canvas"
                 >
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -210,8 +226,14 @@ export function DoctorSchedulePage() {
                 />
                 <button
                   type="button"
-                  onClick={() => shiftRange(viewMode === 'week' ? 7 : 1)}
-                  aria-label={viewMode === 'week' ? 'Tuần sau' : 'Ngày sau'}
+                  onClick={() => shiftRange(1)}
+                  aria-label={
+                    viewMode === 'month'
+                      ? 'Tháng sau'
+                      : viewMode === 'week'
+                        ? 'Tuần sau'
+                        : 'Ngày sau'
+                  }
                   className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-white text-navy transition-colors hover:bg-canvas"
                 >
                   <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -274,6 +296,17 @@ export function DoctorSchedulePage() {
                 </button>
               </CardContent>
             </Card>
+          ) : viewMode === 'month' ? (
+            <div className="space-y-5">
+              <DoctorScheduleMonthView
+                days={days}
+                monthIso={range.fromDate}
+                todayIso={todayIso}
+                selectedDate={activeDate}
+                onSelectDate={handleSelectDay}
+              />
+              <DoctorScheduleDayPanel day={activeDay} todayIso={todayIso} now={now} />
+            </div>
           ) : viewMode === 'week' ? (
             <DoctorScheduleWeekView
               days={days}
@@ -285,13 +318,14 @@ export function DoctorSchedulePage() {
             <DoctorScheduleDayView day={activeDay} todayIso={todayIso} now={now} />
           )}
 
-          {!isPending && !isError && data && viewMode === 'day' && (
+          {!isPending && !isError && data && viewMode !== 'week' && (
             <Card>
               <CardContent className="flex flex-wrap items-center gap-2 py-3 text-[11px] text-sub">
                 <CalendarDays className="h-4 w-4 text-primary" aria-hidden="true" />
                 <span>
-                  Lịch trực lấy theo giờ bệnh viện. Mở từng ca để tải danh sách bệnh nhân đăng ký;
-                  chuyển sang <strong className="text-ink">Tuần</strong> để xem nhanh cả tuần.
+                  {viewMode === 'month'
+                    ? 'Lịch tháng lấy theo giờ bệnh viện. Số ca chia theo giờ bắt đầu ca; số bệnh nhân là tổng bookedCount các ca trong ngày. Bấm một ngày để xem ca sáng/chiều, bấm ca để tải danh sách bệnh nhân.'
+                    : 'Lịch trực lấy theo giờ bệnh viện. Mở từng ca để tải danh sách bệnh nhân đăng ký; chuyển sang Tháng để xem tổng quan theo ngày.'}
                 </span>
               </CardContent>
             </Card>
