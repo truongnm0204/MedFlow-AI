@@ -34,7 +34,7 @@ describe('doctor-assigned-queue-entry normalizer (contract A4)', () => {
 
     expect(isEntryCheckedIn(entry)).toBe(false);
     expect(entryStatusMeta(entry)).toEqual({
-      label: 'Đã giữ STT - chưa đến',
+      label: 'Đã hẹn – chưa đến quầy',
       tone: 'amber',
     });
   });
