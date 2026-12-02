@@ -99,7 +99,16 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
                 throw new ValidationException("Học hàm/học vị không hợp lệ.");
         }
 
-        var doctors = await ActiveDoctorsWithCatalogGraph()
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+        var today = nowLocal.Date;
+        var weekEnd = today.AddDays(6 - (((int)today.DayOfWeek + 6) % 7));
+        var todayEnd = today.AddDays(1);
+        var weekEndExclusive = weekEnd.AddDays(1);
+
+        // Filter + paginate on a scalar projection first, then load the catalog graph for the page
+        // only. Loading the graph for every doctor made PostgreSQL expand the cartesian product of
+        // examination_slots × doctor_service_authorizations × service_prices × hospital_rooms.
+        var filterRows = await ActiveDoctors()
             .Where(d => d.ServiceAuthorizations.Any(a =>
                 a.IsActive == true &&
                 a.Service != null &&
@@ -107,60 +116,111 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
                 a.Service.ServiceType == "EXAMINATION" &&
                 a.Service.AllowsOnlineBooking == true))
             .OrderBy(d => d.Id)
+            .Select(d => new DoctorFilterRow
+            {
+                Id = d.Id,
+                DoctorCode = d.DoctorCode,
+                StaffFullName = d.Staff != null ? d.Staff.FullName : null,
+                ProfessionalTitle = d.ProfessionalTitle,
+                SpecialtyCode = d.Specialty != null ? d.Specialty.SpecialtyCode : null,
+                SpecialtyName = d.Specialty != null ? d.Specialty.Name : null,
+                DepartmentName = d.Staff != null && d.Staff.Department != null
+                    ? d.Staff.Department.Name
+                    : null,
+                QualificationsSummary = d.QualificationsSummary,
+                // Same window as MapToSearchItem: OPEN slots with both ends set, grouped by local date.
+                HasOpenSlotToday = d.ExaminationSlots.Any(s =>
+                    s.Status.ToLower() == "open" &&
+                    s.StartsAt != null &&
+                    s.EndsAt != null &&
+                    s.StartsAt >= today &&
+                    s.StartsAt < todayEnd),
+                HasOpenSlotThisWeek = d.ExaminationSlots.Any(s =>
+                    s.Status.ToLower() == "open" &&
+                    s.StartsAt != null &&
+                    s.EndsAt != null &&
+                    s.StartsAt >= today &&
+                    s.StartsAt < weekEndExclusive),
+            })
             .ToListAsync(ct);
 
-        var nowLocal = HospitalClock.GetNow(_timeProvider);
-        var today = nowLocal.Date;
-        var weekEnd = today.AddDays(6 - (((int)today.DayOfWeek + 6) % 7));
-
-        var mapped = doctors
-            .Select(doctor =>
-            {
-                var core = BuildProfileCore(doctor, nowLocal);
-                var dto = MapToSearchItem(doctor, core, nowLocal, today, weekEnd);
-                return (Doctor: doctor, Core: core, Dto: dto);
-            })
-            .ToList();
-
-        IEnumerable<(Doctor Doctor, DoctorProfileCore Core, DoctorSearchItemDto Dto)> filtered = mapped;
+        IEnumerable<DoctorFilterView> filtered = filterRows.Select(row =>
+        {
+            var specialtyName = ResolveSpecialtyName(row.SpecialtyName);
+            var specialtyCode = row.SpecialtyCode?.Trim() ?? string.Empty;
+            var rawTitle = row.ProfessionalTitle?.Trim() ?? "BS";
+            return new DoctorFilterView(
+                Id: row.Id,
+                DoctorCode: row.DoctorCode,
+                Name: FormatDisplayName(row.StaffFullName, rawTitle),
+                Title: NormalizeAcademicTitle(rawTitle),
+                RoleTag: ResolveRoleTag(row.QualificationsSummary),
+                Specialty: ResolveDepartmentName(row.DepartmentName, specialtyName),
+                SpecialtyId: ResolveSpecialtySlug(specialtyCode),
+                SpecialtyCode: specialtyCode,
+                SpecialtyName: specialtyName,
+                HasScheduleToday: row.HasOpenSlotToday,
+                HasScheduleThisWeek: row.HasOpenSlotThisWeek);
+        });
 
         if (!string.IsNullOrEmpty(keyword))
         {
             filtered = filtered.Where(item =>
-                item.Dto.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                item.Dto.Specialty.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                item.Core.SpecialtyName.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                item.Dto.RoleTag.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                item.Dto.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
-                item.Doctor.DoctorCode.Contains(keyword, StringComparison.OrdinalIgnoreCase));
+                item.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                item.Specialty.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                item.SpecialtyName.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                item.RoleTag.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                item.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                item.DoctorCode.Contains(keyword, StringComparison.OrdinalIgnoreCase));
         }
 
         if (specialtyFilter is not null)
         {
             filtered = filtered.Where(item =>
-                string.Equals(item.Dto.SpecialtyId, specialtyFilter, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(item.Core.SpecialtyCode, specialtyFilter, StringComparison.OrdinalIgnoreCase));
+                string.Equals(item.SpecialtyId, specialtyFilter, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(item.SpecialtyCode, specialtyFilter, StringComparison.OrdinalIgnoreCase));
         }
 
         if (degreeFilter is not null)
         {
             filtered = filtered.Where(item =>
-                string.Equals(item.Dto.Title, degreeFilter, StringComparison.OrdinalIgnoreCase));
+                string.Equals(item.Title, degreeFilter, StringComparison.OrdinalIgnoreCase));
         }
 
         if (request.HasScheduleToday)
-            filtered = filtered.Where(item => item.Dto.HasScheduleToday);
+            filtered = filtered.Where(item => item.HasScheduleToday);
 
         if (request.HasScheduleThisWeek)
-            filtered = filtered.Where(item => item.Dto.HasScheduleThisWeek);
+            filtered = filtered.Where(item => item.HasScheduleThisWeek);
 
-        var filteredList = filtered.Select(item => item.Dto).ToList();
+        var filteredList = filtered.ToList();
         var total = filteredList.Count;
         var totalPages = total == 0 ? 1 : (int)Math.Ceiling((double)total / request.PageSize);
-        var pagedItems = filteredList
+        var pageIds = filteredList
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
+            .Select(item => item.Id)
             .ToList();
+
+        var pagedItems = new List<DoctorSearchItemDto>(pageIds.Count);
+        if (pageIds.Count > 0)
+        {
+            var doctors = await LoadCatalogGraphAsync(pageIds, ct);
+            var doctorsById = doctors.ToDictionary(d => d.Id);
+
+            foreach (var id in pageIds)
+            {
+                if (!doctorsById.TryGetValue(id, out var doctor))
+                    continue;
+
+                pagedItems.Add(MapToSearchItem(
+                    doctor,
+                    BuildProfileCore(doctor, nowLocal),
+                    nowLocal,
+                    today,
+                    weekEnd));
+            }
+        }
 
         return new DoctorSearchResponseDto(
             Items: pagedItems,
@@ -191,13 +251,18 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
         var isNumericId = long.TryParse(resolvedCode, NumberStyles.Integer, CultureInfo.InvariantCulture, out var numericId);
         var upperCode = resolvedCode.ToUpperInvariant();
 
-        var doctor = await ActiveDoctorsWithCatalogGraph()
-            .FirstOrDefaultAsync(
-                d =>
-                    (isNumericId && d.Id == numericId) ||
-                    d.DoctorCode.ToUpper() == upperCode ||
-                    (d.Staff != null && d.Staff.StaffCode.ToUpper() == upperCode),
-                ct);
+        var doctorId = await ActiveDoctors()
+            .Where(d =>
+                (isNumericId && d.Id == numericId) ||
+                d.DoctorCode.ToUpper() == upperCode ||
+                (d.Staff != null && d.Staff.StaffCode.ToUpper() == upperCode))
+            .Select(d => (long?)d.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (!doctorId.HasValue)
+            throw new NotFoundException("Doctor", normalized);
+
+        var doctor = (await LoadCatalogGraphAsync([doctorId.Value], ct)).FirstOrDefault();
 
         if (doctor is null)
             throw new NotFoundException("Doctor", normalized);
@@ -206,23 +271,123 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
         return MapToDetailDto(doctor, nowLocal);
     }
 
-    private IQueryable<Doctor> ActiveDoctorsWithCatalogGraph()
+    private IQueryable<Doctor> ActiveDoctors()
         => _db.Doctors
             .AsNoTracking()
-            .Include(d => d.Staff)
-                .ThenInclude(s => s!.Department)
-                    .ThenInclude(dept => dept!.HospitalRooms)
-            .Include(d => d.Specialty)
-            .Include(d => d.ServiceAuthorizations)
-                .ThenInclude(a => a.Service)
-                    .ThenInclude(svc => svc!.ServicePrices)
-            .Include(d => d.ServicePrices)
-            .Include(d => d.ExaminationSlots)
-                .ThenInclude(slot => slot.Room)
             .Where(d =>
                 d.IsActive == true &&
                 d.Staff != null &&
                 d.Staff.Status == "ACTIVE");
+
+    /// <summary>
+    /// Loads the catalog graph with one query per collection instead of a single Include graph.
+    /// A single query joined slots × authorizations × service prices × rooms at once, so
+    /// PostgreSQL expanded the cartesian product before returning a page of doctors.
+    /// </summary>
+    private async Task<List<Doctor>> LoadCatalogGraphAsync(
+        IReadOnlyCollection<long> doctorIds,
+        CancellationToken ct)
+    {
+        if (doctorIds.Count == 0)
+            return [];
+
+        var ids = doctorIds.Distinct().ToArray();
+
+        var doctors = await ActiveDoctors()
+            .Where(d => ids.Contains(d.Id))
+            .OrderBy(d => d.Id)
+            .ToListAsync(ct);
+
+        if (doctors.Count == 0)
+            return doctors;
+
+        var staffIds = doctors
+            .Where(d => d.StaffId.HasValue)
+            .Select(d => d.StaffId!.Value)
+            .Distinct()
+            .ToArray();
+        var staff = await _db.Staff
+            .AsNoTracking()
+            .Where(s => staffIds.Contains(s.Id))
+            .Include(s => s.Department)
+                .ThenInclude(dept => dept!.HospitalRooms)
+            .ToListAsync(ct);
+        var staffById = staff.ToDictionary(s => s.Id);
+
+        var specialtyIds = doctors
+            .Where(d => d.SpecialtyId.HasValue)
+            .Select(d => d.SpecialtyId!.Value)
+            .Distinct()
+            .ToArray();
+        var specialties = await _db.Specialties
+            .AsNoTracking()
+            .Where(s => specialtyIds.Contains(s.Id))
+            .ToListAsync(ct);
+        var specialtiesById = specialties.ToDictionary(s => s.Id);
+
+        var authorizations = await _db.DoctorServiceAuthorizations
+            .AsNoTracking()
+            .Where(a => ids.Contains(a.DoctorId))
+            .Include(a => a.Service)
+                .ThenInclude(svc => svc!.ServicePrices)
+            .ToListAsync(ct);
+        var authorizationsByDoctor = authorizations.ToLookup(a => a.DoctorId);
+
+        var doctorPrices = await _db.Doctors
+            .AsNoTracking()
+            .Where(d => ids.Contains(d.Id))
+            .SelectMany(d => d.ServicePrices)
+            .ToListAsync(ct);
+        var doctorPricesByDoctor = doctorPrices.ToLookup(p => p.DoctorId);
+
+        var slots = await _db.ExaminationSlots
+            .AsNoTracking()
+            .Where(s => s.DoctorId.HasValue && ids.Contains(s.DoctorId.Value))
+            .Include(s => s.Room)
+            .ToListAsync(ct);
+        var slotsByDoctor = slots.ToLookup(s => s.DoctorId!.Value);
+
+        foreach (var doctor in doctors)
+        {
+            if (doctor.StaffId.HasValue)
+                doctor.Staff = staffById.GetValueOrDefault(doctor.StaffId.Value);
+            if (doctor.SpecialtyId.HasValue)
+                doctor.Specialty = specialtiesById.GetValueOrDefault(doctor.SpecialtyId.Value);
+
+            doctor.ServiceAuthorizations = authorizationsByDoctor[doctor.Id].ToList();
+            doctor.ServicePrices = doctorPricesByDoctor[doctor.Id].ToList();
+            doctor.ExaminationSlots = slotsByDoctor[doctor.Id].ToList();
+        }
+
+        return doctors;
+    }
+
+    private sealed class DoctorFilterRow
+    {
+        public long Id { get; init; }
+        public string DoctorCode { get; init; } = string.Empty;
+        public string? StaffFullName { get; init; }
+        public string? ProfessionalTitle { get; init; }
+        public string? SpecialtyCode { get; init; }
+        public string? SpecialtyName { get; init; }
+        public string? DepartmentName { get; init; }
+        public string? QualificationsSummary { get; init; }
+        public bool HasOpenSlotToday { get; init; }
+        public bool HasOpenSlotThisWeek { get; init; }
+    }
+
+    private readonly record struct DoctorFilterView(
+        long Id,
+        string DoctorCode,
+        string Name,
+        string Title,
+        string RoleTag,
+        string Specialty,
+        string SpecialtyId,
+        string SpecialtyCode,
+        string SpecialtyName,
+        bool HasScheduleToday,
+        bool HasScheduleThisWeek);
 
     private readonly record struct DoctorProfileCore(
         string SpecialtyCode,
@@ -241,21 +406,15 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
     private static DoctorProfileCore BuildProfileCore(Doctor doctor, DateTime nowLocal)
     {
         var specialtyCode = doctor.Specialty?.SpecialtyCode?.Trim() ?? string.Empty;
-        var specialtyName = !string.IsNullOrWhiteSpace(doctor.Specialty?.Name)
-            ? doctor.Specialty!.Name.Trim()
-            : "Nội tổng quát";
+        var specialtyName = ResolveSpecialtyName(doctor.Specialty?.Name);
 
-        var departmentName = !string.IsNullOrWhiteSpace(doctor.Staff?.Department?.Name)
-            ? doctor.Staff!.Department!.Name.Trim()
-            : $"Khoa {specialtyName}";
+        var departmentName = ResolveDepartmentName(doctor.Staff?.Department?.Name, specialtyName);
 
         var rawTitle = doctor.ProfessionalTitle?.Trim() ?? "BS";
         var normalizedTitle = NormalizeAcademicTitle(rawTitle);
         var displayName = FormatDisplayName(doctor.Staff?.FullName, rawTitle);
 
-        var qualificationsSummary = !string.IsNullOrWhiteSpace(doctor.QualificationsSummary)
-            ? doctor.QualificationsSummary!.Trim()
-            : "Bác sĩ chuyên khoa";
+        var qualificationsSummary = ResolveRoleTag(doctor.QualificationsSummary);
 
         var room = ResolveDoctorRoom(doctor);
         var price = ResolveConsultationPrice(doctor, nowLocal, out var priceSource);
@@ -383,6 +542,21 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
             HasScheduleThisWeek: hasScheduleThisWeek,
             PriceFormatted: core.PriceFormatted);
     }
+
+    private static string ResolveSpecialtyName(string? specialtyName)
+        => !string.IsNullOrWhiteSpace(specialtyName)
+            ? specialtyName.Trim()
+            : "Nội tổng quát";
+
+    private static string ResolveDepartmentName(string? departmentName, string specialtyName)
+        => !string.IsNullOrWhiteSpace(departmentName)
+            ? departmentName.Trim()
+            : $"Khoa {specialtyName}";
+
+    private static string ResolveRoleTag(string? qualificationsSummary)
+        => !string.IsNullOrWhiteSpace(qualificationsSummary)
+            ? qualificationsSummary.Trim()
+            : "Bác sĩ chuyên khoa";
 
     private static string ResolveSpecialtySlug(string specialtyCode)
     {
