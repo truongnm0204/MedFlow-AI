@@ -67,7 +67,183 @@ const searchDto = {
   counts: { all: 1, hasAppointment: 0, checkedIn: 0, noAppointment: 1 },
 };
 
-function renderPage(patientSearch: typeof searchDto = searchDto) {
+const VISIT_CODE = 'VIS-WALKIN-33';
+
+const basePatientDetail = {
+  id: 21,
+  patientCode: 'BN-2024-0021',
+  fullName: 'Trần Minh Đức',
+  gender: 'MALE',
+  age: 40,
+  dateOfBirth: '1985-03-02',
+  cccd: '0010***678',
+  phone: '0912345678',
+  bhytNumber: null,
+  address: 'Hà Nội',
+  emergencyContact: null,
+  isIdentityVerified: true,
+  pastVisits: [],
+  todayAppointment: null,
+};
+
+const checkedInPatientDetail = {
+  ...basePatientDetail,
+  todayAppointment: {
+    id: 31,
+    appointmentCode: 'APT-31',
+    time: '08:00',
+    timeRange: '08:00 - 08:30',
+    doctorName: 'BS. Nguyễn Văn A',
+    department: 'Khoa Tiêu hóa',
+    roomName: 'P.101',
+    status: 'ARRIVED',
+    appointmentStatus: 'CHECKED_IN',
+    visitId: 900,
+    visitCode: VISIT_CODE,
+    visitStatus: 'CHECKED_IN',
+  },
+};
+
+const bookedPatientDetail = {
+  ...basePatientDetail,
+  todayAppointment: {
+    id: 31,
+    appointmentCode: 'APT-31',
+    time: '08:00',
+    timeRange: '08:00 - 08:30',
+    doctorName: 'BS. Nguyễn Văn A',
+    department: 'Khoa Tiêu hóa',
+    roomName: 'P.101',
+    status: 'BOOKED',
+    appointmentStatus: 'BOOKED',
+    visitId: null,
+    visitCode: null,
+    visitStatus: null,
+  },
+};
+
+const completedPatientDetail = {
+  ...basePatientDetail,
+  todayAppointment: {
+    ...checkedInPatientDetail.todayAppointment,
+    status: 'DONE',
+    appointmentStatus: 'COMPLETED',
+    visitStatus: 'COMPLETED',
+  },
+};
+
+function buildCharges(status: 'UNPAID' | 'PAID') {
+  return {
+    visitId: 900,
+    visitCode: VISIT_CODE,
+    visitStatus: 'CHECKED_IN',
+    patientId: 21,
+    charges: [
+      {
+        chargeId: 1001,
+        chargeSource: 'PERSISTED',
+        serviceId: 1,
+        serviceCode: 'DV-TH-01',
+        serviceName: 'Khám Chuyên khoa Tiêu Hóa Tự Nguyện',
+        diagnosticOrderId: null,
+        unitPrice: 220000,
+        paymentRequirement: 'REQUIRED',
+        payable: true,
+        chargeDataStatus: 'VALID',
+        chargeType: 'EXAMINATION',
+        chargeStatus: 'ACTIVE',
+        lineSettlementStatus: status,
+        baselineStatus: status,
+        paymentStatus: null,
+      },
+    ],
+    payableTotal: status === 'UNPAID' ? 220000 : 0,
+    hasUnpricedPayableCharges: false,
+    amountDue: status === 'UNPAID' ? 220000 : 0,
+    currency: 'VND',
+    recognizedPaidTotal: status === 'UNPAID' ? 0 : 220000,
+    settlementStatus: status,
+    paymentId: null,
+    paymentCode: null,
+    paymentStatus: status,
+    paymentAmount: status === 'UNPAID' ? null : 220000,
+    paymentMethod: null,
+    paidAt: null,
+    externalReference: null,
+    canPayByQr: status === 'UNPAID',
+  };
+}
+
+const activeQueueDto = {
+  queueDate: '2026-12-03',
+  facilityName: 'Bệnh viện Demo',
+  shiftLabel: 'Ca sáng',
+  generatedAtUtc: '2026-12-03T01:00:00Z',
+  stats: {
+    totalEntries: 1,
+    waitingCount: 1,
+    calledOrServingCount: 0,
+    completedCount: 0,
+    skippedCount: 0,
+    activeServicePoints: 1,
+  },
+  servicePoints: [
+    {
+      servicePointId: 'sp-1',
+      servicePointName: 'P.101',
+      roomCode: 'P.101',
+      roomName: 'P.101',
+      departmentName: 'Khoa Tiêu hóa',
+      doctorName: 'BS. Nguyễn Văn A',
+      isActive: true,
+      currentServingTicketNo: null,
+      nextTicketNo: 'A007',
+      waitingCount: 1,
+      inProgressCount: 0,
+      completedCount: 0,
+      skippedCount: 0,
+      entries: [
+        {
+          id: 'q-1',
+          queueNumber: 7,
+          ticketNo: 'A007',
+          servingOrder: 1,
+          visitCode: 'VIS-QUEUE-7',
+          patientName: 'Trần Minh Đức',
+          patientCode: 'BN-2024-0021',
+          visitType: 'WALK_IN',
+          servicePointId: 'sp-1',
+          roomCode: 'P.101',
+          roomName: 'P.101',
+          departmentName: 'Khoa Tiêu hóa',
+          doctorName: 'BS. Nguyễn Văn A',
+          status: 'WAITING',
+          priority: 'NORMAL',
+          queueType: 'EXAMINATION',
+          presenceStatus: 'PRESENT',
+          arrivalClass: 'WALK_IN',
+          scheduledAt: null,
+          checkedInAt: '2026-12-03T01:00:00',
+          calledAt: null,
+          startedAt: null,
+          blockedReason: null,
+        },
+      ],
+    },
+  ],
+};
+
+interface RenderOptions {
+  patientSearch?: typeof searchDto;
+  patientDetail?: unknown;
+  queue?: unknown;
+  charges?: unknown;
+}
+
+function renderPage(options: typeof searchDto | RenderOptions = {}) {
+  const opts: RenderOptions = 'items' in options ? { patientSearch: options } : options;
+  const patientSearch = opts.patientSearch ?? searchDto;
+
   useAuthStore.setState({
     user: {
       id: 2,
@@ -84,6 +260,11 @@ function renderPage(patientSearch: typeof searchDto = searchDto) {
   vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
     if (url === '/reception/walk-in/catalog') return { data: catalogDto } as never;
     if (url === '/reception/patients/search') return { data: patientSearch } as never;
+    if (url === '/reception/patients/21') return { data: opts.patientDetail ?? {} } as never;
+    if (url === '/reception/examination-queue') return { data: opts.queue ?? {} } as never;
+    if (typeof url === 'string' && /^\/reception\/visits\/[^/]+\/charges$/.test(url)) {
+      return { data: opts.charges ?? {} } as never;
+    }
     return { data: {} } as never;
   });
   vi.spyOn(apiClient, 'post').mockResolvedValue({
@@ -166,7 +347,7 @@ describe('WalkInVisitPage (Issue #75)', () => {
     renderPage();
 
     await screen.findByText('Trần Minh Đức');
-    fireEvent.click(screen.getByRole('button', { name: /Người khuyết tật nặng/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Người khuyết tật nặng/i }));
 
     fireEvent.change(await screen.findByLabelText(/Lý do đến khám/i), {
       target: { value: 'Khám sức khỏe cho người khuyết tật nặng.' },
@@ -373,5 +554,87 @@ describe('WalkInVisitPage (Issue #75)', () => {
     const body = vi.mocked(apiClient.post).mock.calls[0]?.[1] as Record<string, unknown>;
     expect(body).not.toHaveProperty('visitPurpose');
     expect(body).not.toHaveProperty('followUpOfVisitId');
+  });
+
+  it('hiển thị đúng loại hình vãng lai khi bệnh nhân không có lịch hẹn hôm nay', async () => {
+    renderPage();
+
+    expect(await screen.findByText(/Vãng lai trực tiếp tại quầy/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Lý do đến khám/i)).toBeInTheDocument();
+  });
+
+  it('hiển thị "Đặt lịch hẹn trước" khi lịch hẹn hôm nay đã hoàn tất', async () => {
+    renderPage({ patientDetail: completedPatientDetail });
+
+    expect(await screen.findByText(/Đặt lịch hẹn trước/i)).toBeInTheDocument();
+    expect(screen.getByText(/BS\. Nguyễn Văn A/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Lý do đến khám/i)).toBeInTheDocument();
+  });
+
+  it('không render form walk-in khi bệnh nhân đã check-in hôm nay', async () => {
+    renderPage({
+      patientDetail: checkedInPatientDetail,
+      charges: buildCharges('UNPAID'),
+    });
+
+    expect(await screen.findByTestId('walk-in-blocked-notice')).toBeInTheDocument();
+    expect(screen.getByText(/Bệnh nhân đã check-in, đang chờ khám/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Mở hàng đợi khám/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Xem kết quả tiếp nhận/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Lý do đến khám/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Tạo lượt khám & Chuyển sang phân buồng/i }),
+    ).not.toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  it('không render form walk-in khi lịch hẹn hôm nay chưa check-in và mở lối check-in', async () => {
+    renderPage({ patientDetail: bookedPatientDetail });
+
+    expect(await screen.findByTestId('walk-in-blocked-notice')).toBeInTheDocument();
+    expect(screen.getByText(/chưa check-in/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check-in theo lịch hẹn/i })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Lý do đến khám/i)).not.toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  it('ẩn khối phí khám khi phí khám đã PAID', async () => {
+    renderPage({
+      patientDetail: checkedInPatientDetail,
+      charges: buildCharges('PAID'),
+    });
+
+    expect(await screen.findByTestId('walk-in-blocked-notice')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(apiClient.get).toHaveBeenCalledWith(`/reception/visits/${VISIT_CODE}/charges`),
+    );
+    expect(screen.queryByTestId('walk-in-outstanding-fee')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Chưa thanh toán phí khám/i)).not.toBeInTheDocument();
+  });
+
+  it('hiện đúng số còn thiếu khi phí khám UNPAID', async () => {
+    renderPage({
+      patientDetail: checkedInPatientDetail,
+      charges: buildCharges('UNPAID'),
+    });
+
+    expect(await screen.findByTestId('walk-in-outstanding-fee')).toBeInTheDocument();
+    expect(await screen.findByText(/Chưa thanh toán phí khám/i)).toBeInTheDocument();
+    expect(screen.getByText('220.000 VNĐ')).toBeInTheDocument();
+  });
+
+  it('chặn tạo lượt mới khi bệnh nhân đang có lượt khám trong hàng đợi hôm nay', async () => {
+    renderPage({ queue: activeQueueDto });
+
+    expect(await screen.findByTestId('walk-in-blocked-notice')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Bệnh nhân đang có lượt khám trong hàng đợi hôm nay/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText('A007')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Lý do đến khám/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Tạo lượt khám & Chuyển sang phân buồng/i }),
+    ).not.toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
   });
 });
