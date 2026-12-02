@@ -181,7 +181,64 @@ describe('AppointmentDetailPage (SCR-APT-09 — Issue #53 & #812)', () => {
     renderAppointmentDetailPage('/appointments/apt-1013-0902');
 
     expect(await screen.findByText('Biểu Phí Niêm Yết')).toBeInTheDocument();
-    expect(screen.getByText('Giá riêng bác sĩ')).toBeInTheDocument();
+    expect(screen.getByText('Giá khám theo bác sĩ')).toBeInTheDocument();
+  });
+
+  it('hiển thị lộ trình lượt khám khi BE trả field journey', async () => {
+    const target = MOCK_APPOINTMENTS.find((a) => a.id === 'apt-1013-0902')!;
+    target.journey = {
+      visitCode: 'VIS-2026-1013-0902',
+      visitStatus: 'AWAITING_RESULTS',
+      currentStep: 'AWAITING_RESULTS',
+      nextAction: {
+        instruction: 'Quay lại phòng khám để bác sĩ đọc kết quả',
+        destinationType: 'CONSULTATION_ROOM',
+        destinationName: 'Khu khám Nội tổng quát',
+        roomCode: 'P.102',
+        roomLocation: 'Tầng 1 - Nhà A',
+      },
+      pendingDiagnostics: [
+        {
+          orderId: 601,
+          orderCode: 'DIA-202611-0601',
+          serviceId: 301,
+          serviceCode: 'CLS-XN-001',
+          serviceName: 'Xét nghiệm công thức máu',
+          roomCode: 'P.XN-201',
+          roomName: 'Quầy Xét nghiệm Huyết học',
+          roomLocation: 'Tầng 1 - Nhà C',
+          orderStatus: 'ORDERED',
+          paymentStatus: 'UNPAID',
+          paymentStatusLabel: 'Chưa thanh toán',
+          amount: 120000,
+          hasQr: false,
+        },
+      ],
+    };
+
+    renderAppointmentDetailPage('/appointments/apt-1013-0902');
+
+    expect(await screen.findByText('Lộ trình lượt khám')).toBeInTheDocument();
+    expect(screen.getByText('Chờ kết quả')).toBeInTheDocument();
+    expect(screen.getByText('Bước tiếp theo')).toBeInTheDocument();
+    expect(screen.getByText('Quay lại phòng khám để bác sĩ đọc kết quả')).toBeInTheDocument();
+    expect(screen.getByText('Khu khám Nội tổng quát')).toBeInTheDocument();
+    expect(screen.getByText('Tầng 1 - Nhà A')).toBeInTheDocument();
+    expect(screen.getByText('P.102')).toBeInTheDocument();
+    expect(screen.getByText('DIA-202611-0601')).toBeInTheDocument();
+    expect(screen.getByText('Xét nghiệm công thức máu')).toBeInTheDocument();
+    expect(screen.getByText('Quầy Xét nghiệm Huyết học')).toBeInTheDocument();
+    expect(screen.getByText('Tầng 1 - Nhà C')).toBeInTheDocument();
+    expect(screen.getByText('120.000 VNĐ')).toBeInTheDocument();
+    expect(screen.getByText('Chưa thanh toán')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Xem QR thanh toán/i })).toBeNull();
+  });
+
+  it('không render lộ trình khi BE chưa trả journey', async () => {
+    renderAppointmentDetailPage('/appointments/apt-1013-0902');
+
+    expect(await screen.findByText('Biểu Phí Niêm Yết')).toBeInTheDocument();
+    expect(screen.queryByText('Lộ trình lượt khám')).toBeNull();
   });
 
   it('displays Chưa cập nhật instead of hardcoded phone when patientPhone is missing', async () => {

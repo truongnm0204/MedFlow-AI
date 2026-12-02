@@ -14,6 +14,7 @@ import { Spinner } from '@/shared/ui/spinner';
 import { ConsultationAllowedActionsCard } from '../components/consultation-allowed-actions-card';
 import { ConsultationCompleteVisitPanel } from '../components/consultation-complete-visit-panel';
 import { ConsultationDiagnosisAndOrdersCard } from '../components/consultation-diagnosis-and-orders-card';
+import { ConsultationDiagnosticOrderPrintModal } from '../components/consultation-diagnostic-order-print-modal';
 import { ConsultationPatientHeaderCard } from '../components/consultation-patient-header-card';
 import { ConsultationQueueContextCard } from '../components/consultation-queue-context-card';
 import { ConsultationVietQrModal } from '../components/consultation-vietqr-modal';
@@ -90,6 +91,7 @@ export function DoctorConsultationWorkspacePage({
   const [selectedActionNotice, setSelectedActionNotice] = useState<string | null>(null);
   const [isClinicalFormDirty, setIsClinicalFormDirty] = useState(false);
   const [isVietQrModalOpen, setIsVietQrModalOpen] = useState(false);
+  const [isDiagnosticPrintOpen, setIsDiagnosticPrintOpen] = useState(false);
 
   const { isBlocked, confirmNavigation, cancelNavigation, guardAction } =
     useUnsavedChanges(isClinicalFormDirty);
@@ -647,6 +649,7 @@ export function DoctorConsultationWorkspacePage({
                       onSubmitDiagnosticOrder={handleCreateDiagnosticOrder}
                       onClearDiagnosticOrderSubmitError={() => setDiagnosticOrderError(null)}
                       onOpenVietQrModal={() => setIsVietQrModalOpen(true)}
+                      onPrintDiagnosticOrders={() => setIsDiagnosticPrintOpen(true)}
                       onRevalidateDiagnosticOrder={handleRevalidateDiagnosticOrder}
                       isRevalidatingDiagnosticOrder={revalidateOrderMutation.isPending}
                       coordinationPurpose={data.queue?.coordinationPurpose ?? null}
@@ -702,6 +705,14 @@ export function DoctorConsultationWorkspacePage({
           visitIdOrCode={data.visit.visitCode ?? activeIdentifier}
           patientName={data.patient.fullName}
           onClose={() => setIsVietQrModalOpen(false)}
+        />
+      )}
+
+      {data && (
+        <ConsultationDiagnosticOrderPrintModal
+          open={isDiagnosticPrintOpen}
+          visitIdOrCode={data.visit.visitCode ?? activeIdentifier}
+          onClose={() => setIsDiagnosticPrintOpen(false)}
         />
       )}
 

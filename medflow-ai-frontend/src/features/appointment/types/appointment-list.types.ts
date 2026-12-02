@@ -1,5 +1,6 @@
 import type { ServicePriceSource } from '@/shared/types/service-price.types';
 
+import type { AppointmentJourneyDto } from './appointment-journey.types';
 import type { BookingDateOption } from './slot-booking.types';
 
 export type AppointmentRecordStatus =
@@ -96,6 +97,8 @@ export interface AppointmentListItem {
   scanUrl?: string | null;
   bookedAt: string;
   availableActions?: AppointmentAvailableAction[];
+  /** BE trả field journey theo contract; thiếu field thì UI giữ nguyên. */
+  journey?: AppointmentJourneyDto | null;
 }
 
 export interface ProposedRescheduleSlotOption {

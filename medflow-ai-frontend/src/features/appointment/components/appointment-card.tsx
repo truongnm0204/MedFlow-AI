@@ -24,6 +24,7 @@ import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
 import { CANCELLED_STATUSES, COMPLETED_STATUSES } from '../data/appointment-list-mock';
 import type { AppointmentListItem } from '../types/appointment-list.types';
 import { getPriceSourceLabel } from '../utils/price-presentation';
+import { AppointmentJourneyPanel } from './appointment-journey-panel';
 import {
   formatPatientLateNotice,
   formatPatientNoShowCheckInLine,
@@ -64,6 +65,7 @@ export function AppointmentCard({
   const isLate = isAwaiting && timing.state === 'late';
   const isNoShow = isPatientNoShowDisplay(appointment.status, timing);
   const lateNotice = formatPatientLateNotice(timing);
+  const isPaid = appointment.paymentStatus === 'PAID_VIETQR';
   const isCompleted = COMPLETED_STATUSES.includes(appointment.status);
   const isCancelled = CANCELLED_STATUSES.includes(appointment.status) && !isNoShow;
   const legacyCanModify =
@@ -98,6 +100,8 @@ export function AppointmentCard({
             <span>{appointment.paymentStatusLabel}</span>
           </span>
         </div>
+
+        <AppointmentJourneyPanel journey={appointment.journey} className="mt-4" />
 
         {/* Completed Body */}
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -181,6 +185,8 @@ export function AppointmentCard({
           </div>
         </div>
 
+        <AppointmentJourneyPanel journey={appointment.journey} className="mt-4" />
+
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="lg:col-span-4">
             <p className="text-[11px] font-medium text-sub">Bác sĩ dự kiến</p>
@@ -263,6 +269,8 @@ export function AppointmentCard({
             {appointment.slotReleaseNote ?? appointment.paymentStatusLabel}
           </span>
         </div>
+
+        <AppointmentJourneyPanel journey={appointment.journey} className="mt-4" />
 
         {/* Cancelled Body */}
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -360,6 +368,8 @@ export function AppointmentCard({
           </div>
         )}
       </div>
+
+      <AppointmentJourneyPanel journey={appointment.journey} className="mt-4" />
 
       {/* Upcoming 3-Column Body */}
       <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -465,8 +475,16 @@ export function AppointmentCard({
 
           <div className="mt-4 border-t border-slate-200/70 pt-3">
             <p className="text-[11px] font-medium text-sub">Trạng thái thanh toán</p>
-            <p className="mt-0.5 flex items-center gap-1.5 text-xs font-bold text-amber-700">
-              <Hourglass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <p
+              className={`mt-0.5 flex items-center gap-1.5 text-xs font-bold ${
+                isPaid ? 'text-emerald-700' : 'text-amber-700'
+              }`}
+            >
+              {isPaid ? (
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Hourglass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
               <span>{appointment.paymentStatusLabel}</span>
             </p>
             {appointment.paymentSubNote && (

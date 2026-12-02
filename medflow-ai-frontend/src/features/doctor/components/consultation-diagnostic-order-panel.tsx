@@ -5,6 +5,7 @@ import {
   FlaskConical,
   Lock,
   Plus,
+  Printer,
   QrCode,
   RefreshCw,
   RotateCcw,
@@ -66,6 +67,7 @@ export interface ConsultationDiagnosticOrderPanelProps {
   ) => Promise<boolean | void> | boolean | void;
   onClearSubmitError?: () => void;
   onOpenVietQrModal?: () => void;
+  onPrintDiagnosticOrders?: () => void;
   onRevalidateOrder?: (
     orderIdOrCode: number | string,
     payload: RevalidateDiagnosticOrderRequest,
@@ -149,6 +151,7 @@ export function ConsultationDiagnosticOrderPanel({
   onSubmitOrder,
   onClearSubmitError,
   onOpenVietQrModal,
+  onPrintDiagnosticOrders,
   onRevalidateOrder,
   isRevalidatingOrder = false,
   coordinationPurpose = null,
@@ -362,6 +365,12 @@ export function ConsultationDiagnosticOrderPanel({
           )}
           {hasExistingOrders && pendingOrdersCount > 0 && (
             <Badge tone="amber">{pendingOrdersCount} đang chờ CLS</Badge>
+          )}
+          {onPrintDiagnosticOrders && hasExistingOrders && (
+            <Button type="button" variant="secondary" size="sm" onClick={onPrintDiagnosticOrders}>
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>In phiếu chỉ định</span>
+            </Button>
           )}
           {onOpenVietQrModal && (
             <Button type="button" variant="secondary" size="sm" onClick={onOpenVietQrModal}>

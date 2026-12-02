@@ -97,8 +97,18 @@ export function AppointmentQuickViewModal({
 
         {/* Fee & Notice */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs">
-          <div className="flex items-center gap-2 text-sub">
-            <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
+          <div
+            className={`flex items-center gap-2 ${
+              appointment.paymentStatus === 'PAID_VIETQR'
+                ? 'font-semibold text-emerald-700'
+                : 'text-sub'
+            }`}
+          >
+            {appointment.paymentStatus === 'PAID_VIETQR' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
+            )}
             <span>{appointment.paymentStatusLabel}</span>
           </div>
           <div className="font-bold text-ink">

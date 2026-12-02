@@ -8,8 +8,8 @@ export interface DoctorPricePresentation {
 }
 
 export function getPriceSourceLabel(source?: ServicePriceSource | null): string | null {
-  if (source === 'DOCTOR_SERVICE') return 'Giá riêng bác sĩ';
-  if (source === 'SERVICE_DEFAULT') return 'Giá dịch vụ mặc định';
+  if (source === 'DOCTOR_SERVICE') return 'Giá khám theo bác sĩ';
+  if (source === 'SERVICE_DEFAULT') return 'Giá niêm yết dịch vụ khám';
   return null;
 }
 

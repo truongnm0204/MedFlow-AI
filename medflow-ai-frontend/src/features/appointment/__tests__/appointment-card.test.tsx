@@ -43,7 +43,116 @@ describe('AppointmentCard (SCR-APT-08)', () => {
 
     render(<AppointmentCard appointment={appointment} onViewTicketModal={vi.fn()} />);
 
-    expect(screen.getByText('Giá riêng bác sĩ')).toBeInTheDocument();
+    expect(screen.getByText('Giá khám theo bác sĩ')).toBeInTheDocument();
+  });
+
+  it('renders paid VietQR status with success styling instead of the waiting state', () => {
+    const appointment = {
+      ...MOCK_APPOINTMENTS[0],
+      paymentStatus: 'PAID_VIETQR' as const,
+      paymentStatusLabel: 'Đã thanh toán 290.000 VNĐ qua VietQR',
+    };
+
+    render(<AppointmentCard appointment={appointment} onViewTicketModal={vi.fn()} />);
+
+    const statusRow = screen.getByText('Đã thanh toán 290.000 VNĐ qua VietQR').closest('p');
+    expect(statusRow).toHaveClass('text-emerald-700');
+    expect(statusRow).not.toHaveClass('text-amber-700');
+    expect(statusRow?.querySelector('svg')).not.toBeNull();
+  });
+
+  it('renders the visit journey only when the BE payload includes it', () => {
+    const appointment = {
+      ...MOCK_APPOINTMENTS[0],
+      journey: {
+        visitCode: 'VIS-2026-1013-0902',
+        visitStatus: 'AWAITING_RESULTS',
+        currentStep: 'CLS_IN_PROGRESS',
+        nextAction: {
+          instruction: 'Đến phòng siêu âm để thực hiện chỉ định',
+          destinationType: 'DIAGNOSTIC_ROOM',
+          destinationName: 'Khu Cận lâm sàng',
+          roomCode: 'P.SA-205',
+          roomLocation: 'Tầng 2 - Nhà B',
+        },
+        pendingDiagnostics: [
+          {
+            orderId: 501,
+            orderCode: 'DIA-202611-0501',
+            serviceId: 304,
+            serviceCode: 'CLS-SA-205',
+            serviceName: 'Siêu âm ổ bụng tổng quát',
+            roomCode: 'P.SA-205B',
+            roomName: 'Phòng Siêu âm Tổng quát 205',
+            roomLocation: 'Tầng 2 - Khu B',
+            orderStatus: 'ORDERED',
+            paymentStatus: 'PENDING',
+            paymentStatusLabel: 'Chờ thanh toán',
+            amount: 220000,
+            hasQr: true,
+          },
+        ],
+      },
+    };
+
+    const { unmount } = render(
+      <AppointmentCard appointment={appointment} onViewTicketModal={vi.fn()} />,
+    );
+
+    expect(screen.getByText('Lộ trình lượt khám')).toBeInTheDocument();
+    expect(screen.getByText('Đang làm cận lâm sàng')).toBeInTheDocument();
+    expect(screen.getByText('Bước tiếp theo')).toBeInTheDocument();
+    expect(screen.getByText('Đến phòng siêu âm để thực hiện chỉ định')).toBeInTheDocument();
+    expect(screen.getByText('Khu Cận lâm sàng')).toBeInTheDocument();
+    expect(screen.getByText('Tầng 2 - Nhà B')).toBeInTheDocument();
+    expect(screen.getByText('P.SA-205')).toBeInTheDocument();
+    expect(screen.getByText('DIA-202611-0501')).toBeInTheDocument();
+    expect(screen.getByText('Siêu âm ổ bụng tổng quát')).toBeInTheDocument();
+    expect(screen.getByText('Phòng Siêu âm Tổng quát 205')).toBeInTheDocument();
+    expect(screen.getByText('Tầng 2 - Khu B')).toBeInTheDocument();
+    expect(screen.getByText('220.000 VNĐ')).toBeInTheDocument();
+    expect(screen.getByText('Chờ thanh toán')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Xem QR thanh toán/i })).toBeInTheDocument();
+
+    unmount();
+    render(<AppointmentCard appointment={MOCK_APPOINTMENTS[0]} onViewTicketModal={vi.fn()} />);
+    expect(screen.queryByText('Lộ trình lượt khám')).toBeNull();
+  });
+
+  it('maps CANCELLED and NO_SHOW journey steps to Vietnamese labels', () => {
+    const baseJourney = {
+      visitCode: 'VIS-2026-1013-0902',
+      visitStatus: 'CANCELLED',
+      nextAction: null,
+      pendingDiagnostics: [],
+    };
+
+    const { unmount } = render(
+      <AppointmentCard
+        appointment={{
+          ...MOCK_APPOINTMENTS[0],
+          journey: { ...baseJourney, currentStep: 'CANCELLED' },
+        }}
+        onViewTicketModal={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText('Đã hủy').length).toBeGreaterThanOrEqual(1);
+
+    unmount();
+    render(
+      <AppointmentCard
+        appointment={{
+          ...MOCK_APPOINTMENTS[0],
+          journey: {
+            ...baseJourney,
+            visitStatus: 'NO_SHOW',
+            currentStep: 'NO_SHOW',
+          },
+        }}
+        onViewTicketModal={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Không đến khám')).toBeInTheDocument();
   });
 
   it('renders completed appointment card with clinical summary and VietQR payment badge', () => {
