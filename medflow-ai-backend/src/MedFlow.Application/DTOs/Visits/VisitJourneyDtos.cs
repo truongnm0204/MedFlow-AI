@@ -96,16 +96,16 @@ public sealed record VisitUnpaidSummaryDto(
 public static class VisitTimelinePhases
 {
     public const string Booked = "BOOKED";
-    public const string CheckIn = "CHECK_IN";
-    public const string WaitingConsultation = "WAITING_CONSULTATION";
-    public const string FirstConsultation = "FIRST_CONSULTATION";
+    public const string CheckIn = "CHECKED_IN";
+    public const string WaitingConsultation = "WAITING_EXAM";
+    public const string FirstConsultation = "EXAM_1";
     public const string ClsPayment = "CLS_PAYMENT";
     public const string ClsExecution = "CLS_EXECUTION";
-    public const string ClsResults = "CLS_RESULTS";
-    public const string ReturnConsultation = "RETURN_CONSULTATION";
-    public const string Conclusion = "CONCLUSION";
-    public const string MedicinePayment = "MEDICINE_PAYMENT";
-    public const string Pharmacy = "PHARMACY";
+    public const string ClsResults = "WAITING_RESULT";
+    public const string ReturnConsultation = "BACK_TO_DOCTOR";
+    public const string Conclusion = "CONCLUSION_PRESCRIBE";
+    public const string MedicinePayment = "PHARMACY_PAYMENT";
+    public const string Pharmacy = "PHARMACY_RECEIVE";
     public const string Completed = "COMPLETED";
     public const string FollowUp = "FOLLOW_UP";
 }
@@ -121,11 +121,11 @@ public static class VisitTimelineStates
 /// <summary>Trạng thái con của một chỉ định trong giai đoạn thực hiện CLS.</summary>
 public static class VisitTimelineDiagnosticSubStates
 {
-    public const string PaymentPending = "PAYMENT_PENDING";
+    public const string PaymentPending = "UNPAID";
     public const string Paid = "PAID";
     public const string Received = "RECEIVED";
     public const string InProgress = "IN_PROGRESS";
-    public const string TechnicalCompleted = "TECHNICAL_COMPLETED";
+    public const string TechnicalCompleted = "TECH_DONE";
     public const string ResultReady = "RESULT_READY";
 }
 
@@ -158,6 +158,6 @@ public sealed record VisitTimelineDto(
     long VisitId,
     string VisitCode,
     string VisitStatus,
-    string CurrentStep,
+    string? CurrentStageCode,
     DateTime GeneratedAt,
-    IReadOnlyList<VisitTimelinePhaseDto> Phases);
+    IReadOnlyList<VisitTimelinePhaseDto> Stages);

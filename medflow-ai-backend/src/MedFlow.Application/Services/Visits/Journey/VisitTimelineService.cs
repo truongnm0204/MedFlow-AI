@@ -2,6 +2,7 @@ using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -11,8 +12,9 @@ using Microsoft.EntityFrameworkCore;
 namespace MedFlow.Application.Services.Visits.Journey;
 
 /// <summary>
-/// Truy xuất timeline lượt khám sau khi kiểm tra quyền: bệnh nhân/người thân đã xác minh PHI,
-/// lễ tân cùng cơ sở, hoặc bác sĩ phụ trách lượt khám. Dữ liệu do <see cref="VisitJourneyService"/> dựng.
+/// Truy xuất timeline lượt khám sau khi kiểm tra quyền theo từng alias: canonical staff (lễ tân,
+/// bác sĩ phụ trách, CLS được phân công), alias bác sĩ, alias lễ tân, alias bệnh nhân/người thân.
+/// Dữ liệu do <see cref="VisitJourneyService"/> dựng; mọi alias trả cùng một payload.
 /// </summary>
 public sealed class VisitTimelineService : IVisitTimelineService
 {
@@ -37,13 +39,14 @@ public sealed class VisitTimelineService : IVisitTimelineService
     public async Task<VisitTimelineDto> GetVisitTimelineAsync(
         long actorUserId,
         string visitIdOrCode,
+        VisitTimelineAudience audience,
         CancellationToken ct = default)
     {
         var parsed = VisitPaymentAccess.ParseVisitIdentifier(visitIdOrCode);
         var visit = await VisitPaymentAccess.FindVisitAsync(_db, parsed, ct)
             ?? throw new NotFoundException(VisitNotFoundMessage);
 
-        await AuthorizeAsync(actorUserId, visit, ct);
+        await AuthorizeAsync(actorUserId, visit, audience, ct);
         return await _journeyService.GetTimelineAsync(visit, ct);
     }
 
@@ -71,11 +74,15 @@ public sealed class VisitTimelineService : IVisitTimelineService
                     ?? visits.FirstOrDefault()
                     ?? throw new NotFoundException(AppointmentNotFoundMessage);
 
-        await AuthorizeAsync(actorUserId, visit, ct);
+        await AuthorizeAsync(actorUserId, visit, VisitTimelineAudience.AnyAuthorized, ct);
         return await _journeyService.GetTimelineAsync(visit, ct);
     }
 
-    private async Task AuthorizeAsync(long actorUserId, Visit visit, CancellationToken ct)
+    private async Task AuthorizeAsync(
+        long actorUserId,
+        Visit visit,
+        VisitTimelineAudience audience,
+        CancellationToken ct)
     {
         await VisitPaymentAccess.RequireActiveUserAsync(_db, actorUserId, _timeProvider, ct);
         var (_, roleCodes) = await VisitPaymentAccess.LoadActorRolesAsync(_db, actorUserId, ct);
@@ -87,35 +94,66 @@ public sealed class VisitTimelineService : IVisitTimelineService
             throw new ConflictException(VisitPaymentAccess.HospitalConflictMessage);
         var visitHospitalId = hospitalIds.First();
 
-        if (roleCodes.Contains(RoleNames.Patient) && visit.PatientId.HasValue)
+        var allowed = audience switch
         {
-            // Cùng phạm vi với cổng lịch hẹn: bản thân + người thân có link còn hiệu lực.
-            var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
-            var owned = await AppointmentBookingRules.LoadOwnedPatientsAsync(
-                _db,
-                actorUserId,
-                nowLocal,
-                ct);
-            if (owned.Self.Id == visit.PatientId.Value ||
-                owned.FamilyLinks.Any(l => l.MemberPatientId == visit.PatientId.Value))
-            {
-                return;
-            }
-        }
+            VisitTimelineAudience.PatientOnly =>
+                roleCodes.Contains(RoleNames.Patient) &&
+                await IsOwnedPatientAsync(actorUserId, visit, ct),
+            VisitTimelineAudience.DoctorOnly =>
+                roleCodes.Contains(RoleNames.Doctor) &&
+                await IsAttendingDoctorAsync(actorUserId, visit, visitHospitalId, ct),
+            VisitTimelineAudience.ReceptionOnly =>
+                roleCodes.Contains(RoleNames.Reception) &&
+                await IsActiveStaffAtHospitalAsync(actorUserId, visitHospitalId, ct),
+            VisitTimelineAudience.StaffOnly =>
+                await IsAuthorizedStaffAsync(actorUserId, visit, visitHospitalId, roleCodes, ct),
+            _ =>
+                (roleCodes.Contains(RoleNames.Patient) &&
+                 await IsOwnedPatientAsync(actorUserId, visit, ct)) ||
+                await IsAuthorizedStaffAsync(actorUserId, visit, visitHospitalId, roleCodes, ct)
+        };
 
+        if (!allowed)
+            throw new ForbiddenException(ForbiddenMessage);
+    }
+
+    private async Task<bool> IsOwnedPatientAsync(long actorUserId, Visit visit, CancellationToken ct)
+    {
+        if (!visit.PatientId.HasValue)
+            return false;
+
+        // Cùng phạm vi với cổng lịch hẹn: bản thân + người thân có link còn hiệu lực.
+        var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
+        var owned = await AppointmentBookingRules.LoadOwnedPatientsAsync(
+            _db,
+            actorUserId,
+            nowLocal,
+            ct);
+        return owned.Self.Id == visit.PatientId.Value ||
+               owned.FamilyLinks.Any(l => l.MemberPatientId == visit.PatientId.Value);
+    }
+
+    private async Task<bool> IsAuthorizedStaffAsync(
+        long actorUserId,
+        Visit visit,
+        long visitHospitalId,
+        IReadOnlySet<string> roleCodes,
+        CancellationToken ct)
+    {
         if (roleCodes.Contains(RoleNames.Reception) &&
             await IsActiveStaffAtHospitalAsync(actorUserId, visitHospitalId, ct))
         {
-            return;
+            return true;
         }
 
         if (roleCodes.Contains(RoleNames.Doctor) &&
             await IsAttendingDoctorAsync(actorUserId, visit, visitHospitalId, ct))
         {
-            return;
+            return true;
         }
 
-        throw new ForbiddenException(ForbiddenMessage);
+        return roleCodes.Contains(RoleNames.DiagnosticStaff) &&
+               await IsScopedDiagnosticStaffAsync(actorUserId, visit, visitHospitalId, ct);
     }
 
     private async Task<bool> IsActiveStaffAtHospitalAsync(
@@ -174,5 +212,43 @@ public sealed class VisitTimelineService : IVisitTimelineService
         {
             return false;
         }
+    }
+
+    private async Task<bool> IsScopedDiagnosticStaffAsync(
+        long actorUserId,
+        Visit visit,
+        long visitHospitalId,
+        CancellationToken ct)
+    {
+        var staff = await _db.Staff.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.UserId == actorUserId, ct);
+        if (staff is null ||
+            !string.Equals(staff.Status?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase) ||
+            staff.HospitalId != visitHospitalId ||
+            !await _db.Hospitals.AsNoTracking()
+                .AnyAsync(h => h.Id == visitHospitalId && h.IsActive == true, ct))
+        {
+            return false;
+        }
+
+        var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
+        var scope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
+        if (!scope.IsAssigned && !scope.IsUnrestricted)
+            return false;
+
+        var orderPointIds = await _db.DiagnosticOrders.AsNoTracking()
+            .Where(o => o.VisitId == visit.Id)
+            .Select(o => o.AssignedServicePointId)
+            .ToListAsync(ct);
+        if (orderPointIds.Any(scope.Allows))
+            return true;
+
+        var queuePointIds = await _db.QueueEntries.AsNoTracking()
+            .Where(q => q.VisitId == visit.Id &&
+                        q.QueueType != null &&
+                        q.QueueType.ToUpper() == "DIAGNOSTIC")
+            .Select(q => q.CurrentServicePointId ?? q.ServicePointId)
+            .ToListAsync(ct);
+        return queuePointIds.Any(scope.Allows);
     }
 }

@@ -198,6 +198,13 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.NotNull(journey);
         Assert.Equal(VisitJourneySteps.Completed, journey!.CurrentStep);
         Assert.Null(journey.NextAction);
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+        Assert.Equal(VisitTimelinePhases.Completed, timeline.CurrentStageCode);
+        Assert.Equal(
+            VisitTimelineStates.Done,
+            timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Completed).State);
+        Assert.DoesNotContain(timeline.Stages, p => p.State == VisitTimelineStates.Current);
     }
 
     [Fact]
@@ -258,7 +265,7 @@ public sealed class VisitJourneyServiceTests : IDisposable
 
         var timeline = await CreateSut().GetTimelineAsync(visit);
 
-        Assert.Equal(VisitJourneySteps.ClsInProgress, timeline.CurrentStep);
+        Assert.Equal(VisitTimelinePhases.ClsExecution, timeline.CurrentStageCode);
         Assert.Equal(
             [
                 VisitTimelinePhases.Booked,
@@ -274,13 +281,13 @@ public sealed class VisitJourneyServiceTests : IDisposable
                 VisitTimelinePhases.Pharmacy,
                 VisitTimelinePhases.Completed
             ],
-            timeline.Phases.Select(p => p.Code));
+            timeline.Stages.Select(p => p.Code));
 
-        var clsPayment = timeline.Phases.Single(p => p.Code == VisitTimelinePhases.ClsPayment);
+        var clsPayment = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsPayment);
         Assert.Equal(VisitTimelineStates.Done, clsPayment.State);
         Assert.Equal(new DateTime(2026, 11, 2, 8, 10, 0), clsPayment.CompletedAt);
 
-        var execution = timeline.Phases.Single(p => p.Code == VisitTimelinePhases.ClsExecution);
+        var execution = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsExecution);
         Assert.Equal(VisitTimelineStates.Current, execution.State);
         var item = Assert.Single(execution.Diagnostics);
         Assert.Equal(order.Id, item.OrderId);
@@ -292,11 +299,11 @@ public sealed class VisitJourneyServiceTests : IDisposable
 
         Assert.Equal(
             VisitTimelineStates.Skipped,
-            timeline.Phases.Single(p => p.Code == VisitTimelinePhases.MedicinePayment).State);
+            timeline.Stages.Single(p => p.Code == VisitTimelinePhases.MedicinePayment).State);
         Assert.Equal(
             VisitTimelineStates.Skipped,
-            timeline.Phases.Single(p => p.Code == VisitTimelinePhases.Pharmacy).State);
-        Assert.DoesNotContain(timeline.Phases, p => p.Code == VisitTimelinePhases.FollowUp);
+            timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Pharmacy).State);
+        Assert.DoesNotContain(timeline.Stages, p => p.Code == VisitTimelinePhases.FollowUp);
     }
 
     [Fact]
@@ -308,15 +315,15 @@ public sealed class VisitJourneyServiceTests : IDisposable
 
         var timeline = await CreateSut().GetTimelineAsync(visit);
 
-        Assert.Equal(VisitJourneySteps.WaitingConsultation, timeline.CurrentStep);
+        Assert.Equal(VisitTimelinePhases.WaitingConsultation, timeline.CurrentStageCode);
         Assert.Equal(
             VisitTimelineStates.Current,
-            timeline.Phases.Single(p => p.Code == VisitTimelinePhases.WaitingConsultation).State);
+            timeline.Stages.Single(p => p.Code == VisitTimelinePhases.WaitingConsultation).State);
         Assert.Equal(
             VisitTimelineStates.Skipped,
-            timeline.Phases.Single(p => p.Code == VisitTimelinePhases.Booked).State);
+            timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Booked).State);
         Assert.All(
-            timeline.Phases.Where(p => p.Code is
+            timeline.Stages.Where(p => p.Code is
                 VisitTimelinePhases.ClsPayment or
                 VisitTimelinePhases.ClsExecution or
                 VisitTimelinePhases.ClsResults or

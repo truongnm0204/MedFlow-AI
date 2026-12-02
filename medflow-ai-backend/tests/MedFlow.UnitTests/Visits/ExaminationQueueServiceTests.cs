@@ -3029,9 +3029,9 @@ public sealed class ExaminationQueueServiceTests : IDisposable
                 VisitId: visit.Id,
                 VisitCode: visit.VisitCode ?? string.Empty,
                 VisitStatus: visit.Status ?? string.Empty,
-                CurrentStep: VisitJourneySteps.InConsultation,
+                CurrentStageCode: VisitTimelinePhases.FirstConsultation,
                 GeneratedAt: DateTime.MinValue,
-                Phases: []));
+                Stages: []));
 
         public Task<IReadOnlyDictionary<long, VisitUnpaidSummaryDto>> GetUnpaidSummariesAsync(
             IReadOnlyCollection<long> visitIds,

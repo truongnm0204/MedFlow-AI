@@ -423,9 +423,13 @@ public sealed partial class VisitJourneyService
             VisitId: visit.Id,
             VisitCode: string.IsNullOrWhiteSpace(visit.VisitCode) ? $"#{visit.Id}" : visit.VisitCode!.Trim(),
             VisitStatus: journey.VisitStatus,
-            CurrentStep: journey.CurrentStep,
+            CurrentStageCode: isCompletedJourney
+                ? VisitTimelinePhases.Completed
+                : currentIndex.HasValue && currentIndex.Value < phases.Count
+                    ? phases[currentIndex.Value].Code
+                    : null,
             GeneratedAt: nowLocal,
-            Phases: result);
+            Stages: result);
     }
 
     private static List<VisitTimelineDiagnosticDto> BuildTimelineDiagnostics(

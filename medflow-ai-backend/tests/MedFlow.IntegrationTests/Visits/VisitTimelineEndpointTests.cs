@@ -46,10 +46,12 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
         try
         {
             var patient = await LoginAsync("patient01@medflow.test", "Demo@12345");
-            var timeline = await GetTimelineAsync("/api/v1/visits/" + seed.VisitCode + "/timeline", patient.AccessToken);
+            var timeline = await GetTimelineAsync(
+                "/api/v1/patients/me/visits/" + seed.VisitCode + "/timeline",
+                patient.AccessToken);
 
             Assert.Equal(seed.VisitId, timeline.VisitId);
-            Assert.Equal(VisitJourneySteps.ClsPaymentPending, timeline.CurrentStep);
+            Assert.Equal(VisitTimelinePhases.ClsPayment, timeline.CurrentStageCode);
             Assert.Equal(
                 [
                     VisitTimelinePhases.Booked,
@@ -65,19 +67,19 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
                     VisitTimelinePhases.Pharmacy,
                     VisitTimelinePhases.Completed
                 ],
-                timeline.Phases.Select(p => p.Code));
+                timeline.Stages.Select(p => p.Code));
 
             Assert.Equal(
                 VisitTimelineStates.Current,
-                timeline.Phases.Single(p => p.Code == VisitTimelinePhases.ClsPayment).State);
+                timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsPayment).State);
             Assert.Equal(
                 VisitTimelineStates.Skipped,
-                timeline.Phases.Single(p => p.Code == VisitTimelinePhases.MedicinePayment).State);
+                timeline.Stages.Single(p => p.Code == VisitTimelinePhases.MedicinePayment).State);
             Assert.Equal(
                 VisitTimelineStates.Skipped,
-                timeline.Phases.Single(p => p.Code == VisitTimelinePhases.Pharmacy).State);
+                timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Pharmacy).State);
 
-            var execution = timeline.Phases.Single(p => p.Code == VisitTimelinePhases.ClsExecution);
+            var execution = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsExecution);
             var item = Assert.Single(execution.Diagnostics);
             Assert.Equal(seed.OrderId, item.OrderId);
             Assert.Equal(VisitTimelineDiagnosticSubStates.PaymentPending, item.SubState);
@@ -89,25 +91,53 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
                 "/api/v1/appointments/" + seed.AppointmentCode + "/timeline",
                 patient.AccessToken);
             Assert.Equal(timeline.VisitId, alias.VisitId);
-            Assert.Equal(timeline.CurrentStep, alias.CurrentStep);
+            Assert.Equal(timeline.CurrentStageCode, alias.CurrentStageCode);
 
             var reception = await LoginAsync("reception01@medflow.test", "Demo@12345");
             var receptionTimeline = await GetTimelineAsync(
-                "/api/v1/visits/" + seed.VisitCode + "/timeline",
+                "/api/v1/reception/visits/" + seed.VisitCode + "/timeline",
                 reception.AccessToken);
             Assert.Equal(seed.VisitId, receptionTimeline.VisitId);
+            var canonicalReception = await GetTimelineAsync(
+                "/api/v1/visits/" + seed.VisitCode + "/timeline",
+                reception.AccessToken);
+            Assert.Equal(seed.VisitId, canonicalReception.VisitId);
 
             var attendingDoctor = await LoginAsync("doctor01@medflow.test", "Demo@12345");
             var doctorTimeline = await GetTimelineAsync(
-                "/api/v1/visits/" + seed.VisitCode + "/timeline",
+                "/api/v1/doctor/visits/" + seed.VisitCode + "/timeline",
                 attendingDoctor.AccessToken);
             Assert.Equal(seed.VisitId, doctorTimeline.VisitId);
+            var canonicalDoctor = await GetTimelineAsync(
+                "/api/v1/visits/" + seed.VisitCode + "/timeline",
+                attendingDoctor.AccessToken);
+            Assert.Equal(seed.VisitId, canonicalDoctor.VisitId);
+
+            var diagnosticStaff = await LoginAsync("diagnostic_staff01@medflow.test", "Demo@12345");
+            var clsTimeline = await GetTimelineAsync(
+                "/api/v1/visits/" + seed.VisitCode + "/timeline",
+                diagnosticStaff.AccessToken);
+            Assert.Equal(seed.VisitId, clsTimeline.VisitId);
+
+            var otherDiagnosticStaff = await LoginAsync("diagnostic_staff02@medflow.test", "Demo@12345");
+            await AssertForbiddenAsync("/api/v1/visits/" + seed.VisitCode + "/timeline", otherDiagnosticStaff.AccessToken);
 
             var otherDoctor = await LoginAsync("doctor02@medflow.test", "Demo@12345");
-            await AssertForbiddenAsync("/api/v1/visits/" + seed.VisitCode + "/timeline", otherDoctor.AccessToken);
+            await AssertForbiddenAsync(
+                "/api/v1/doctor/visits/" + seed.VisitCode + "/timeline",
+                otherDoctor.AccessToken);
+            await AssertForbiddenAsync(
+                "/api/v1/reception/visits/" + seed.VisitCode + "/timeline",
+                otherDoctor.AccessToken);
 
             var otherPatient = await LoginAsync("patient02@medflow.test", "Demo@12345");
-            await AssertForbiddenAsync("/api/v1/visits/" + seed.VisitCode + "/timeline", otherPatient.AccessToken);
+            await AssertForbiddenAsync(
+                "/api/v1/patients/me/visits/" + seed.VisitCode + "/timeline",
+                otherPatient.AccessToken);
+            await AssertForbiddenAsync("/api/v1/visits/" + seed.VisitCode + "/timeline", patient.AccessToken);
+            await AssertForbiddenAsync(
+                "/api/v1/patients/me/visits/" + seed.VisitCode + "/timeline",
+                reception.AccessToken);
         }
         finally
         {
@@ -197,7 +227,7 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
         {
             var patient = await LoginAsync("patient01@medflow.test", "Demo@12345");
             var timeline = await GetTimelineAsync(
-                "/api/v1/visits/" + seed.VisitCode + "/timeline",
+                "/api/v1/patients/me/visits/" + seed.VisitCode + "/timeline",
                 patient.AccessToken);
             Assert.Equal(seed.VisitId, timeline.VisitId);
 
@@ -230,17 +260,19 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
         try
         {
             var patient = await LoginAsync("patient01@medflow.test", "Demo@12345");
-            var timeline = await GetTimelineAsync("/api/v1/visits/" + seed.VisitCode + "/timeline", patient.AccessToken);
+            var timeline = await GetTimelineAsync(
+                "/api/v1/patients/me/visits/" + seed.VisitCode + "/timeline",
+                patient.AccessToken);
 
-            Assert.Equal(VisitJourneySteps.WaitingConsultation, timeline.CurrentStep);
+            Assert.Equal(VisitTimelinePhases.WaitingConsultation, timeline.CurrentStageCode);
             Assert.Equal(
                 VisitTimelineStates.Done,
-                timeline.Phases.Single(p => p.Code == VisitTimelinePhases.Booked).State);
+                timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Booked).State);
             Assert.Equal(
                 VisitTimelineStates.Current,
-                timeline.Phases.Single(p => p.Code == VisitTimelinePhases.WaitingConsultation).State);
+                timeline.Stages.Single(p => p.Code == VisitTimelinePhases.WaitingConsultation).State);
             Assert.All(
-                timeline.Phases.Where(p => p.Code is
+                timeline.Stages.Where(p => p.Code is
                     VisitTimelinePhases.ClsPayment or
                     VisitTimelinePhases.ClsExecution or
                     VisitTimelinePhases.ClsResults or
@@ -252,7 +284,7 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
                     Assert.Equal(VisitTimelineStates.Skipped, p.State);
                     Assert.Empty(p.Diagnostics);
                 });
-            Assert.DoesNotContain(timeline.Phases, p => p.Code == VisitTimelinePhases.FollowUp);
+            Assert.DoesNotContain(timeline.Stages, p => p.Code == VisitTimelinePhases.FollowUp);
         }
         finally
         {
@@ -275,23 +307,25 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
         try
         {
             var patient = await LoginAsync("patient01@medflow.test", "Demo@12345");
-            var timeline = await GetTimelineAsync("/api/v1/visits/" + seed.VisitCode + "/timeline", patient.AccessToken);
+            var timeline = await GetTimelineAsync(
+                "/api/v1/patients/me/visits/" + seed.VisitCode + "/timeline",
+                patient.AccessToken);
 
-            Assert.Equal(VisitJourneySteps.ReturnConsultation, timeline.CurrentStep);
+            Assert.Equal(VisitTimelinePhases.ReturnConsultation, timeline.CurrentStageCode);
             Assert.Equal(
                 VisitTimelineStates.Done,
-                timeline.Phases.Single(p => p.Code == VisitTimelinePhases.ClsPayment).State);
+                timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsPayment).State);
             Assert.Equal(
                 VisitTimelineStates.Done,
-                timeline.Phases.Single(p => p.Code == VisitTimelinePhases.ClsExecution).State);
+                timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsExecution).State);
             var item = Assert.Single(
-                timeline.Phases.Single(p => p.Code == VisitTimelinePhases.ClsExecution).Diagnostics);
+                timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsExecution).Diagnostics);
             Assert.Equal(VisitTimelineDiagnosticSubStates.ResultReady, item.SubState);
             Assert.Equal("Có kết quả", item.SubStateLabel);
             Assert.NotNull(item.CompletedAt);
             Assert.Equal(
                 VisitTimelineStates.Current,
-                timeline.Phases.Single(p => p.Code == VisitTimelinePhases.ReturnConsultation).State);
+                timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ReturnConsultation).State);
         }
         finally
         {
