@@ -336,6 +336,13 @@ export function AppointmentListPage() {
                     onCancelRequest={handleCancelRequest}
                     onRebookSpecialty={handleRebookSpecialty}
                     onBookNew={() => navigate('/booking')}
+                    onViewJourney={(item) => {
+                      const visitIdOrCode = item.journey?.visitCode ?? item.visitCode ?? '';
+                      if (!visitIdOrCode.trim()) return;
+                      navigate(
+                        `/patient/visits/${encodeURIComponent(visitIdOrCode.trim())}/timeline`,
+                      );
+                    }}
                   />
                 ))}
               </div>

@@ -537,6 +537,13 @@ const MyVisitsPage = withRouteSuspense(
     })),
   ),
 );
+const VisitJourneyDetailPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/appointment/pages/visit-journey-detail-page').then((m) => ({
+      default: m.VisitJourneyDetailPage,
+    })),
+  ),
+);
 const PatientPaymentDetailPage = withRouteSuspense(
   lazy(() =>
     import('@/features/payment/pages/patient-payment-detail-page').then((m) => ({
@@ -789,6 +796,16 @@ function AppRoutes() {
           <RequireAuth>
             <RequirePatientPortal>
               <MyVisitsPage />
+            </RequirePatientPortal>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/patient/visits/:visitIdOrCode/timeline"
+        element={
+          <RequireAuth>
+            <RequirePatientPortal>
+              <VisitJourneyDetailPage />
             </RequirePatientPortal>
           </RequireAuth>
         }

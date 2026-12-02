@@ -8,24 +8,8 @@ import {
   paymentStatusLabel as paymentStatusLabelFromCode,
 } from '@/features/payment/utils/payment-format';
 
-import type {
-  AppointmentJourneyDto,
-  AppointmentJourneyStep,
-} from '../types/appointment-journey.types';
-
-const STEP_LABELS: Record<AppointmentJourneyStep, string> = {
-  WAITING_CONSULTATION: 'Chờ khám',
-  IN_CONSULTATION: 'Đang khám',
-  CLS_PAYMENT_PENDING: 'Chờ thanh toán CLS',
-  CLS_IN_PROGRESS: 'Đang làm cận lâm sàng',
-  AWAITING_RESULTS: 'Chờ kết quả',
-  RETURN_CONSULTATION: 'Quay lại phòng khám',
-  PRESCRIPTION_PAYMENT_PENDING: 'Chờ thanh toán đơn thuốc',
-  PHARMACY: 'Nhận thuốc tại nhà thuốc',
-  COMPLETED: 'Hoàn tất lượt khám',
-  CANCELLED: 'Đã hủy',
-  NO_SHOW: 'Không đến khám',
-};
+import type { AppointmentJourneyDto } from '../types/appointment-journey.types';
+import { appointmentJourneyStepLabel } from '../utils/appointment-journey-label';
 
 const PAYMENT_TONE_BY_STATUS: Record<string, { tone: 'emerald' | 'amber' | 'rose' | 'slate' }> = {
   PAID: { tone: 'emerald' },
@@ -40,17 +24,21 @@ const PAYMENT_TONE_BY_STATUS: Record<string, { tone: 'emerald' | 'amber' | 'rose
 interface AppointmentJourneyPanelProps {
   journey?: AppointmentJourneyDto | null;
   className?: string;
+  onViewJourney?: () => void;
 }
 
 /**
  * Chỉ render khi BE trả `journey`. Không có dữ liệu → không render gì để giữ nguyên UI hiện tại.
  */
-export function AppointmentJourneyPanel({ journey, className = '' }: AppointmentJourneyPanelProps) {
+export function AppointmentJourneyPanel({
+  journey,
+  className = '',
+  onViewJourney,
+}: AppointmentJourneyPanelProps) {
   if (!journey) return null;
 
   const pendingDiagnostics = journey.pendingDiagnostics ?? [];
-  const stepLabel =
-    STEP_LABELS[journey.currentStep as AppointmentJourneyStep] ?? journey.currentStep;
+  const stepLabel = appointmentJourneyStepLabel(journey.currentStep) ?? journey.currentStep;
   const paymentHref = `/payments/visits/${encodeURIComponent(journey.visitCode)}`;
 
   return (
@@ -174,6 +162,19 @@ export function AppointmentJourneyPanel({ journey, className = '' }: Appointment
           </ul>
         )}
       </div>
+
+      {onViewJourney ? (
+        <div className="mt-3 flex justify-end border-t border-sky-100 pt-3">
+          <button
+            type="button"
+            onClick={onViewJourney}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-sky-50"
+          >
+            <span>Xem lộ trình</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }

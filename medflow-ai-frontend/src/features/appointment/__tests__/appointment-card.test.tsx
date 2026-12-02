@@ -100,7 +100,7 @@ describe('AppointmentCard (SCR-APT-08)', () => {
     );
 
     expect(screen.getByText('Lộ trình lượt khám')).toBeInTheDocument();
-    expect(screen.getByText('Đang làm cận lâm sàng')).toBeInTheDocument();
+    expect(screen.getAllByText('Đang làm cận lâm sàng').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Bước tiếp theo')).toBeInTheDocument();
     expect(screen.getByText('Đến phòng siêu âm để thực hiện chỉ định')).toBeInTheDocument();
     expect(screen.getByText('Khu Cận lâm sàng')).toBeInTheDocument();
@@ -152,7 +152,38 @@ describe('AppointmentCard (SCR-APT-08)', () => {
         onViewTicketModal={vi.fn()}
       />,
     );
-    expect(screen.getByText('Không đến khám')).toBeInTheDocument();
+    expect(screen.getAllByText('Không đến khám').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('uses the visit journey label as the card header instead of the appointment CHECKED_IN label', () => {
+    const onViewJourney = vi.fn();
+    const appointment = {
+      ...MOCK_APPOINTMENTS[0],
+      status: 'CHECKED_IN' as const,
+      statusBannerLabel: 'Đã check-in – đang chờ khám',
+      visitCode: 'VIS-2026-1013-0902',
+      journey: {
+        visitCode: 'VIS-2026-1013-0902',
+        visitStatus: 'CLS_IN_PROGRESS',
+        currentStep: 'CLS_IN_PROGRESS' as const,
+        nextAction: null,
+        pendingDiagnostics: [],
+      },
+    };
+
+    render(
+      <AppointmentCard
+        appointment={appointment}
+        onViewTicketModal={vi.fn()}
+        onViewJourney={onViewJourney}
+      />,
+    );
+
+    expect(screen.queryByText('Đã check-in – đang chờ khám')).toBeNull();
+    expect(screen.getAllByText('Đang làm cận lâm sàng').length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole('button', { name: /Xem lộ trình/i }));
+    expect(onViewJourney).toHaveBeenCalledWith(appointment);
   });
 
   it('renders completed appointment card with clinical summary and VietQR payment badge', () => {
