@@ -272,8 +272,7 @@ export function ConsultationDiagnosticOrderPrintModal({
                               ] ?? 'slate'
                             }
                           >
-                            {order.paymentStatusLabel ||
-                              paymentStatusLabel(order.paymentStatus)}
+                            {order.paymentStatusLabel || paymentStatusLabel(order.paymentStatus)}
                           </Badge>
                           {order.paymentCode ? (
                             <div className="mt-1 font-mono text-[10px] text-sub">
@@ -375,9 +374,7 @@ export function ConsultationDiagnosticOrderPrintModal({
                     {slip.payment.bankBin ? (
                       <div>
                         <dt className="text-sub">Ngân hàng (BIN)</dt>
-                        <dd className="font-mono font-semibold text-ink">
-                          {slip.payment.bankBin}
-                        </dd>
+                        <dd className="font-mono font-semibold text-ink">{slip.payment.bankBin}</dd>
                       </div>
                     ) : null}
                     {slip.payment.accountNumber ? (

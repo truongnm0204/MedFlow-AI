@@ -16,31 +16,45 @@ const diagnosticOrders = workspace.clinicalContext.diagnosticOrders ?? [];
 const DIAGNOSTIC_REQUEST_SLIP_MOCK: DiagnosticRequestSlipDto = {
   visitId: workspace.visit.visitId,
   visitCode: workspace.visit.visitCode,
-  patient: {
-    patientCode: workspace.patient.patientCode,
-    fullName: workspace.patient.fullName,
-    dateOfBirth: '1986-08-15',
-    gender: 'MALE',
-  },
-  doctor: {
-    doctorCode: workspace.visit.assignedDoctorCode,
-    fullName: 'Nguyễn Văn Hùng',
-    professionalTitle: 'BS.CKII',
-  },
+  patientId: workspace.patient.patientId,
+  patientCode: workspace.patient.patientCode,
+  patientName: workspace.patient.fullName,
+  patientDateOfBirth: '1986-08-15',
+  patientGender: 'MALE',
+  assignedDoctorDisplay: 'BS.CKII Nguyễn Văn Hùng',
+  generatedAtUtc: '2026-11-07T02:35:00Z',
   orders: [
     {
-      service: 'Siêu âm ổ bụng tổng quát',
-      room: 'Phòng Siêu âm Tổng quát 205',
+      orderId: 501,
+      orderCode: 'DIA-202611-0501',
+      sequenceNo: 1,
+      serviceId: 304,
+      serviceCode: 'CLS-SA-205',
+      serviceName: 'Siêu âm ổ bụng tổng quát',
+      diagnosticGroup: 'IMAGING',
+      roomCode: 'P.SA-205',
+      roomName: 'Phòng Siêu âm Tổng quát 205',
+      roomLocation: 'Tầng 2 - Khu B',
       amount: 220000,
       paymentStatus: 'PENDING',
+      paymentStatusLabel: 'Chờ thanh toán',
       hasQr: true,
       paymentCode: 'PAY-ORDER-1',
     },
     {
-      service: 'Tổng phân tích tế bào máu ngoại vi (CBC)',
-      room: null,
+      orderId: 502,
+      orderCode: 'DIA-202611-0502',
+      sequenceNo: 2,
+      serviceId: 301,
+      serviceCode: 'CLS-XN-001',
+      serviceName: 'Tổng phân tích tế bào máu ngoại vi (CBC)',
+      diagnosticGroup: 'LABORATORY',
+      roomCode: null,
+      roomName: null,
+      roomLocation: null,
       amount: 120000,
       paymentStatus: 'PAID',
+      paymentStatusLabel: 'Đã thanh toán',
       hasQr: false,
       paymentCode: null,
     },
@@ -50,6 +64,7 @@ const DIAGNOSTIC_REQUEST_SLIP_MOCK: DiagnosticRequestSlipDto = {
     paidAmount: 120000,
     amountDue: 220000,
     status: 'PENDING',
+    statusLabel: 'Chờ thanh toán',
     paymentCode: 'PAY-VISIT-1',
     qrPayload: '00020101021238570010A000000727',
     bankBin: '970422',
@@ -105,11 +120,13 @@ describe('ConsultationDiagnosticOrderPrintModal', () => {
     expect(await screen.findByTestId('consultation-diagnostic-request-slip')).toBeInTheDocument();
     expect(getSpy).toHaveBeenCalledWith('/visits/VIS-2026-0217/diagnostic-request-slip');
     expect(
-      screen.getAllByText(DIAGNOSTIC_REQUEST_SLIP_MOCK.patient.fullName).length,
+      screen.getAllByText(DIAGNOSTIC_REQUEST_SLIP_MOCK.patientName!).length,
     ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('BS.CKII Nguyễn Văn Hùng')).toBeInTheDocument();
+    expect(screen.getByText(/Tạo lúc:/)).toBeInTheDocument();
     expect(screen.getByText('Siêu âm ổ bụng tổng quát')).toBeInTheDocument();
     expect(screen.getAllByText('Phòng Siêu âm Tổng quát 205').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Tầng 2 - Khu B')).toBeInTheDocument();
     expect(screen.getAllByText('220.000 VNĐ').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('120.000 VNĐ').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('340.000 VNĐ')).toBeInTheDocument();
