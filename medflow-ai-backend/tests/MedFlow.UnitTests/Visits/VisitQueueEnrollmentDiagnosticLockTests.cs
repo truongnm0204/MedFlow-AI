@@ -409,6 +409,14 @@ public sealed class VisitQueueEnrollmentDiagnosticLockTests : IDisposable
             bool legacyReadinessOverride = false,
             long? legacySourceQueueEntryId = null)
             => throw new NotSupportedException();
+
+        public Task<VisitQueueEnrollmentTicketDto> ConfirmVisitPresenceAsync(
+            long actorUserId,
+            string visitIdOrCode,
+            ConfirmVisitPresenceRequestDto? request = null,
+            string? ipAddress = null,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
     }
 
     private sealed class EnrollmentTestDbContext : DbContext, IApplicationDbContext

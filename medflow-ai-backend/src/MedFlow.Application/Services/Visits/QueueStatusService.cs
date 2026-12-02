@@ -161,7 +161,7 @@ public sealed class QueueStatusService : IQueueStatusService
         var history = await LoadStatusHistoryAsync(queueEntry.Id, ct);
         var queueNumber = queueEntry.QueueNumber is > 0 ? queueEntry.QueueNumber.Value : 1;
         var originRoomCode = await ResolveOriginTicketRoomCodeAsync(queueEntry, context.Room?.RoomCode, ct);
-        var ticketNo = FormatTicketNo(queueNumber, originRoomCode);
+        var ticketNo = FormatQueueTicketNo(queueEntry, context.Visit, queueNumber, originRoomCode);
 
         return new QueueEntryStatusDetailDto(
             QueueEntryId: queueEntry.Id,
@@ -353,6 +353,13 @@ public sealed class QueueStatusService : IQueueStatusService
                         "Chưa thể chuyển trạng thái lượt khám lại vì kết quả cận lâm sàng bắt buộc chưa sẵn sàng.");
                 }
             }
+        }
+
+        if (targetStatus is "CALLED" or "IN_PROGRESS" &&
+            ClinicalQueueRules.IsAwaitingPresenceConfirmation(queueEntry))
+        {
+            throw new ConflictException(
+                "[PATIENT_NOT_PRESENT] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.");
         }
 
         if (targetStatus is "CALLED" or "IN_PROGRESS")
@@ -593,6 +600,12 @@ public sealed class QueueStatusService : IQueueStatusService
                 $"[{QueueNotCallableErrorCode}] Chỉ có thể gọi bệnh nhân cho hàng đợi khám lâm sàng.");
         }
 
+        if (ClinicalQueueRules.IsAwaitingPresenceConfirmation(queueEntry))
+        {
+            throw new ConflictException(
+                "[PATIENT_NOT_PRESENT] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.");
+        }
+
         if (visit is null)
         {
             throw new ConflictException(
@@ -657,7 +670,7 @@ public sealed class QueueStatusService : IQueueStatusService
 
         var queueNumber = queueEntry.QueueNumber is > 0 ? queueEntry.QueueNumber.Value : 1;
         var originRoomCode = await ResolveOriginTicketRoomCodeAsync(queueEntry, context.Room?.RoomCode, ct);
-        var ticketNo = FormatTicketNo(queueNumber, originRoomCode);
+        var ticketNo = FormatQueueTicketNo(queueEntry, visit, queueNumber, originRoomCode);
 
         return new CallQueueEntryResponseDto(
             QueueEntryId: queueEntry.Id,
@@ -881,7 +894,7 @@ public sealed class QueueStatusService : IQueueStatusService
 
         var queueNumber = queueEntry.QueueNumber is > 0 ? queueEntry.QueueNumber.Value : 1;
         var originRoomCode = await ResolveOriginTicketRoomCodeAsync(queueEntry, context.Room?.RoomCode, ct);
-        var ticketNo = FormatTicketNo(queueNumber, originRoomCode);
+        var ticketNo = FormatQueueTicketNo(queueEntry, visit, queueNumber, originRoomCode);
         var visitCode = visit is not null
             ? (string.IsNullOrWhiteSpace(visit.VisitCode) ? $"VIS-{visit.Id:D4}" : visit.VisitCode)
             : null;
@@ -1405,7 +1418,7 @@ public sealed class QueueStatusService : IQueueStatusService
         var statusHistory = await LoadStatusHistoryAsync(queueEntry.Id, ct);
         var queueNumber = queueEntry.QueueNumber is > 0 ? queueEntry.QueueNumber.Value : 1;
         var originRoomCode = await ResolveOriginTicketRoomCodeAsync(queueEntry, context.Room?.RoomCode, ct);
-        var ticketNo = FormatTicketNo(queueNumber, originRoomCode);
+        var ticketNo = FormatQueueTicketNo(queueEntry, visit, queueNumber, originRoomCode);
 
         return new UpdateQueueStatusResponseDto(
             QueueEntryId: queueEntry.Id,
@@ -2661,6 +2674,16 @@ public sealed class QueueStatusService : IQueueStatusService
 
         return result;
     }
+
+    private static string FormatQueueTicketNo(
+        QueueEntry queueEntry,
+        Visit? visit,
+        int queueNumber,
+        string? roomCode)
+        => ClinicalQueueRules.ResolveQueueType(queueEntry.QueueType, visit?.Status) ==
+           ClinicalQueueRules.QueueTypeReturnConsultation
+            ? $"R{queueNumber:D3}"
+            : FormatTicketNo(queueNumber, roomCode);
 
     private static string FormatTicketNo(int queueNumber, string? roomCode)
     {

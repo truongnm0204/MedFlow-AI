@@ -319,6 +319,11 @@ public sealed partial class ExaminationQueueService
             existingReturnEntry.QueueType = ClinicalQueueRules.QueueTypeReturnConsultation;
             existingReturnEntry.Status = targetStatus;
             existingReturnEntry.PresenceStatus = presenceStatus;
+            if (presenceStatus == "PRESENT")
+            {
+                existingReturnEntry.PresenceConfirmedAt ??= board.NowLocal;
+            }
+
             existingReturnEntry.ArrivedAt = request.ConfirmPresent
                 ? (existingReturnEntry.ArrivedAt ?? board.NowLocal)
                 : existingReturnEntry.ArrivedAt;
@@ -398,6 +403,7 @@ public sealed partial class ExaminationQueueService
                 Status = targetStatus,
                 ScheduledAt = null,
                 PresenceStatus = presenceStatus,
+                PresenceConfirmedAt = presenceStatus == "PRESENT" ? board.NowLocal : null,
                 ArrivedAt = request.ConfirmPresent ? board.NowLocal : null,
                 ArrivalClass = "WALK_IN",
                 ManualPriority = inheritedPriority,

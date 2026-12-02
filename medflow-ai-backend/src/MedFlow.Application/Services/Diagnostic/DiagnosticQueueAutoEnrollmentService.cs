@@ -615,6 +615,7 @@ public sealed class DiagnosticQueueAutoEnrollmentService : IDiagnosticQueueAutoE
                 ArrivalClass = "WALK_IN",
                 ManualPriority = ClinicalQueueRules.NormalizeStoredPriority(referenceClinical?.ManualPriority),
                 IdempotencyKey = BuildIdempotencyKey(order.Id, todayLocal),
+                Source = QueueEntrySources.AutoCls,
                 StateVersion = 1,
             };
 

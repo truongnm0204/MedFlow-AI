@@ -1719,6 +1719,22 @@ public sealed class StageE1PostStageDHardeningPostgresTests : IClassFixture<Test
 
         if (string.Equals(currentVisit.Status, "RETURN_CONSULTATION", StringComparison.OrdinalIgnoreCase))
         {
+            // P2 mục A: AUTO_RETURN tickets are not callable until reception/nurse confirms presence.
+            Db.ChangeTracker.Clear();
+            var returnEntry = await Db.QueueEntries.AsNoTracking()
+                .Where(q => q.VisitId == currentVisit.Id && q.QueueType == "RETURN_CONSULTATION" && q.CompletedAt == null)
+                .OrderByDescending(q => q.Id)
+                .FirstOrDefaultAsync();
+            if (returnEntry is not null && returnEntry.PresenceConfirmedAt is null)
+            {
+                var presenceRes = await _client.SendAsync(AuthedPostJson(
+                    $"/api/v1/reception/visits/{visitCode}/presence",
+                    new { method = "QR" },
+                    fx.Reception1UserId,
+                    RoleNames.Reception));
+                Assert.Equal(HttpStatusCode.OK, presenceRes.StatusCode);
+            }
+
             var callNextRes = await _client.SendAsync(AuthedPostJson(
                 $"/api/v1/queue/service-points/{examSpId}/call-next",
                 new { notes = "Gọi bệnh nhân vào phòng khám kết luận Stage E1" },

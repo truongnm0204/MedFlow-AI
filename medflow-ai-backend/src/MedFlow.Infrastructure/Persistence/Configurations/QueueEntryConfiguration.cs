@@ -105,6 +105,19 @@ public class QueueEntryConfiguration : IEntityTypeConfiguration<QueueEntry>
         builder.Property(q => q.PrescriptionId)
             .HasColumnName("prescription_id");
 
+        builder.Property(q => q.Source)
+            .HasColumnName("source")
+            .HasMaxLength(16)
+            .HasDefaultValue("MANUAL")
+            .IsRequired();
+
+        builder.Property(q => q.PresenceConfirmedAt)
+            .HasColumnName("presence_confirmed_at")
+            .HasColumnType("timestamp without time zone");
+
+        builder.HasIndex(q => new { q.QueueType, q.Status, q.PresenceConfirmedAt })
+            .HasDatabaseName("ix_queue_entries_type_status_presence_confirmed");
+
         builder.HasIndex(q => q.DiagnosticOrderId)
             .HasDatabaseName("ix_queue_entries_diagnostic_order_id");
 

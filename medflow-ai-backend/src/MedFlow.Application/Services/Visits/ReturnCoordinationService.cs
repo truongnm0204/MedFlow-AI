@@ -32,6 +32,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
     public const string VisitDoctorAssignedAuditAction = "VISIT_DOCTOR_ASSIGNED";
     public const string HospitalAdminExceptionAuditAction = "HOSPITAL_ADMIN_RETURN_COORDINATION_EXCEPTION";
     public const string ClinicalReviewCoordinatedAuditAction = "VISIT_CLINICAL_REVIEW_COORDINATED";
+    public const string QueuePresenceConfirmedAuditAction = "QUEUE_PRESENCE_CONFIRMED";
 
     public const string ReturnReceptionRequiredMessage =
         "[RETURN_ENROLLMENT_RECEPTION_REQUIRED] Chỉ Quầy Tiếp Đón (Reception) mới được phép điều phối bác sĩ và cấp số khám kết luận.";
@@ -705,6 +706,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                     }
 
                     ticket.PresenceStatus = "PRESENT";
+                    ticket.PresenceConfirmedAt ??= nowLocal;
                     ticket.CoordinationPurpose = purpose;
 
                     if (scopedKey is not null)
@@ -748,11 +750,13 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                         CoordinationPurpose = purpose,
                         Status = "READY",
                         PresenceStatus = "PRESENT",
+                        PresenceConfirmedAt = nowLocal,
                         ArrivedAt = nowLocal,
                         ReadyAt = nowLocal,
                         ArrivalClass = "WALK_IN",
                         ManualPriority = ClinicalQueueRules.NormalizeStoredPriority(referenceClinical?.ManualPriority),
                         IdempotencyKey = scopedKey,
+                        Source = QueueEntrySources.Manual,
                         StateVersion = 1,
                     };
 
@@ -1001,6 +1005,148 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
         return response;
     }
 
+
+    public async Task<VisitQueueEnrollmentTicketDto> ConfirmVisitPresenceAsync(
+        long actorUserId,
+        string visitIdOrCode,
+        ConfirmVisitPresenceRequestDto? request = null,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        request ??= new ConfirmVisitPresenceRequestDto();
+        var method = request.Method?.Trim().ToUpperInvariant();
+        if (method is not ("QR" or "NURSE"))
+        {
+            throw new ValidationException("Phương thức xác nhận có mặt chỉ chấp nhận 'QR' hoặc 'NURSE'.");
+        }
+
+        var note = ValidateOptionalText(request.Note, "Ghi chú xác nhận có mặt", 500);
+
+        await VisitPaymentAccess.RequireActiveUserAsync(_db, actorUserId, _timeProvider, ct);
+        var (_, roleCodes) = await VisitPaymentAccess.LoadActorRolesAsync(_db, actorUserId, ct);
+        var canConfirm = roleCodes.Contains(RoleNames.Reception) ||
+                         roleCodes.Contains(RoleNames.ClinicalNurse) ||
+                         roleCodes.Contains(RoleNames.HospitalAdmin);
+        if (!canConfirm)
+        {
+            throw new ForbiddenException(
+                "Chỉ lễ tân, điều dưỡng hoặc quản trị bệnh viện được xác nhận bệnh nhân có mặt tại phòng khám.");
+        }
+
+        var parsed = VisitPaymentAccess.ParseVisitIdentifier(visitIdOrCode);
+        var preVisit = await VisitPaymentAccess.FindVisitAsync(_db, parsed, ct)
+            ?? throw new NotFoundException(VisitPaymentAccess.VisitNotFoundMessage);
+        var hospitalId = await ResolveSingleHospitalIdAsync(preVisit, ct);
+        await RequireActiveHospitalStaffAsync(actorUserId, hospitalId, ct);
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+        var todayLocal = DateOnly.FromDateTime(nowLocal);
+
+        QueueEntry? entry;
+        await using (var tx = await _db.BeginTransactionAsync(ct))
+        {
+            if (preVisit.PatientId is > 0)
+            {
+                await _db.TryLockPatientForUpdateAsync(preVisit.PatientId.Value, ct);
+            }
+
+            if (preVisit.ExaminationRoomId is > 0)
+            {
+                await _db.TryLockRoomForUpdateAsync(preVisit.ExaminationRoomId.Value, ct);
+            }
+
+            await _db.TryLockVisitForUpdateAsync(preVisit.Id, ct);
+
+            if (_db is DbContext trackerCtx)
+            {
+                trackerCtx.ChangeTracker.Clear();
+            }
+
+            var visit = await _db.Visits.FirstOrDefaultAsync(v => v.Id == preVisit.Id, ct)
+                ?? throw new NotFoundException(VisitPaymentAccess.VisitNotFoundMessage);
+            if (TerminalVisitStatuses.Contains(AppointmentBookingRules.NormalizeStatusKey(visit.Status)))
+            {
+                throw new ConflictException(
+                    "[VISIT_NOT_RESUMABLE] Lượt khám đã kết thúc, không thể xác nhận có mặt.");
+            }
+
+            entry = await _db.QueueEntries
+                .Where(q =>
+                    q.VisitId == visit.Id &&
+                    q.QueueDate == todayLocal &&
+                    q.QueueType != null &&
+                    q.QueueType.ToUpper() == ClinicalQueueRules.QueueTypeReturnConsultation &&
+                    !q.CompletedAt.HasValue &&
+                    (q.Status != null &&
+                     (q.Status.ToUpper() == "WAITING" ||
+                      q.Status.ToUpper() == "READY" ||
+                      q.Status.ToUpper() == "CALLED")))
+                .OrderByDescending(q => q.Id)
+                .FirstOrDefaultAsync(ct)
+                ?? throw new ConflictException(
+                    "[RETURN_QUEUE_NOT_FOUND] Lượt khám chưa có phiếu quay lại bác sĩ đang chờ để xác nhận có mặt.");
+
+            await _db.TryLockQueueEntryForUpdateAsync(entry.Id, ct);
+
+            VisitPresenceEvaluator.StampPresentToday(visit, todayLocal, nowLocal);
+            entry.PresenceStatus = "PRESENT";
+            entry.PresenceConfirmedAt = nowLocal;
+            entry.ArrivedAt ??= nowLocal;
+            entry.StateVersion = (entry.StateVersion is > 0 ? entry.StateVersion.Value : 1) + 1;
+
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = hospitalId,
+                Action = QueuePresenceConfirmedAuditAction,
+                EntityType = "QUEUE_ENTRY",
+                EntityId = entry.Id.ToString(CultureInfo.InvariantCulture),
+                Reason = note ?? "Xác nhận bệnh nhân có mặt tại phòng khám.",
+                ChangeData = JsonSerializer.Serialize(new
+                {
+                    queueEntryId = entry.Id,
+                    visitId = visit.Id,
+                    visitCode = visit.VisitCode,
+                    method,
+                    note,
+                    presenceStatus = entry.PresenceStatus,
+                    presenceConfirmedAt = entry.PresenceConfirmedAt,
+                    presenceSessionNo = visit.PresenceSessionNo,
+                    stateVersion = entry.StateVersion,
+                }, AuditJsonOptions),
+                IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+                OccurredAt = nowUtc,
+            });
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        var servicePointsById = await _db.QueueServicePoints.AsNoTracking()
+            .Where(sp => hospitalId == null || sp.HospitalId == hospitalId)
+            .ToDictionaryAsync(sp => sp.Id, ct);
+        var roomsById = await _db.HospitalRooms.AsNoTracking()
+            .Where(r => hospitalId == null || r.HospitalId == hospitalId)
+            .ToDictionaryAsync(r => r.Id, ct);
+
+        var ticket = VisitQueueEnrollmentService.MapTicketDto(
+            entry,
+            servicePointsById,
+            roomsById,
+            isIdempotentReplay: false,
+            timeProvider: _timeProvider);
+
+        await _realtimePublisher.TryPublishQueueChangedSafeAsync(
+            new QueueChangedNotification(
+                HospitalId: hospitalId ?? 0,
+                ServicePointId: entry.CurrentServicePointId ?? entry.ServicePointId,
+                RoomId: preVisit.ExaminationRoomId,
+                AppointmentId: preVisit.AppointmentId),
+            ct);
+
+        return ticket;
+    }
 
     private async Task<bool> ComputeReturnReadinessAsync(
         Visit visit,

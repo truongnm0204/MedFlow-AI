@@ -1766,6 +1766,13 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         IReadOnlyDictionary<long, ServicePointBucket> bucketsByRoomId,
         IReadOnlyDictionary<long, long> firstTransferFromRoomByVisitId)
     {
+        if (queueEntry is not null &&
+            ClinicalQueueRules.ResolveQueueType(queueEntry.QueueType, visit?.Status) ==
+            ClinicalQueueRules.QueueTypeReturnConsultation)
+        {
+            return 'R';
+        }
+
         if (queueEntry?.ServicePointId is long originSpId &&
             bucketsByRawSpId.TryGetValue(originSpId, out var originSpBucket))
         {

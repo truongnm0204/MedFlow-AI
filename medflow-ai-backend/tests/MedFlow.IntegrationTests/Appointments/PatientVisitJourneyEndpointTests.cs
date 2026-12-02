@@ -177,7 +177,7 @@ public sealed class PatientVisitJourneyEndpointTests : AuthTestBase
             Assert.Equal(seed.OrderId, pending.OrderId);
             Assert.False(pending.IsFinalized);
             Assert.NotNull(journey.ReturnQueue);
-            Assert.Equal("C007", journey.ReturnQueue!.TicketNo);
+            Assert.Equal("R007", journey.ReturnQueue!.TicketNo);
             Assert.Equal("WAITING", journey.ReturnQueue.Status);
             Assert.Equal(returnQueue.Id, journey.ReturnQueue.QueueEntryId);
             Assert.Equal(expectedRoomName, journey.ReturnQueue.RoomName);
