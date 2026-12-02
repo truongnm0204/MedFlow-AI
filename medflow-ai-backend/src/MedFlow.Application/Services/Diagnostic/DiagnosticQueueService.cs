@@ -1405,9 +1405,8 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                             : (q.QueueType != null && q.QueueType.ToUpper() == "DIAGNOSTIC")))
                     .MaxAsync(q => (int?)q.QueueNumber, ct);
 
-                var nextQueueNumber = targetCandidate.QueueNumber > 0
-                    ? targetCandidate.QueueNumber
-                    : (maxQueueNumber ?? 0) + 1;
+                // Candidate chưa có queue entry thật: luôn cấp số mới theo điểm phục vụ + ngày.
+                var nextQueueNumber = (maxQueueNumber ?? 0) + 1;
 
                 trackedQueueEntry = new QueueEntry
                 {
@@ -2809,8 +2808,11 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             (result.FinalizedAt.HasValue || resultStatus is "FINALIZED" or "VERIFIED" or "COMPLETED");
 
         var queueEntryId = qe?.Id ?? 0;
-        var queueNumber = qe?.QueueNumber ?? (int)(order?.Id ?? 1);
-        var ticketNo = $"C{queueNumber:D3}";
+        // Chỉ định chưa có lượt xếp hàng thì chưa có số thứ tự; không dùng id chỉ định làm số.
+        var queueNumber = qe?.QueueNumber ?? 0;
+        var ticketNo = qe?.QueueNumber is int persistedQueueNumber && persistedQueueNumber > 0
+            ? $"C{persistedQueueNumber:D3}"
+            : null;
         var queueDate = qe?.QueueDate
             ?? (order?.ConfirmedAt.HasValue == true ? DateOnly.FromDateTime(order.ConfirmedAt.Value) : (DateOnly?)null)
             ?? (order?.OrderedAt.HasValue == true ? DateOnly.FromDateTime(order.OrderedAt.Value) : (DateOnly?)null)
@@ -3760,7 +3762,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         {
             var kw = filter.Keyword;
             query = query.Where(e =>
-                e.TicketNo.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                (e.TicketNo is not null && e.TicketNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 e.FormattedQueueEntryId.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                 (e.OrderCode is not null && e.OrderCode.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 e.PatientName.Contains(kw, StringComparison.OrdinalIgnoreCase) ||

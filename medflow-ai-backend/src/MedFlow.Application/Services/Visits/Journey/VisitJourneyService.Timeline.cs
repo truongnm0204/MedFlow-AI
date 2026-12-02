@@ -286,7 +286,7 @@ public sealed partial class VisitJourneyService
                     ? null
                     : allResultsFinalized
                         ? "Đã có đủ kết quả cận lâm sàng."
-                        : $"{resultItems.Count(IsResultFinalized)}/{diagnosticOrders.Count} kết quả đã hoàn tất.",
+                        : BuildPendingResultsNote(journey.PendingResults, resultItems.Count(IsResultFinalized), diagnosticOrders.Count),
                 Diagnostics: []),
             new(
                 VisitTimelinePhases.ReturnConsultation,
@@ -516,7 +516,27 @@ public sealed partial class VisitJourneyService
             return false;
 
         var status = VisitBillingReadModel.Normalize(result.Status);
-        return result.FinalizedAt.HasValue || status is "FINALIZED" or "VERIFIED" or "COMPLETED";
+        return result.FinalizedAt.HasValue || status is "FINAL" or "FINALIZED" or "COMPLETED" or "VERIFIED";
+    }
+
+    private static string BuildPendingResultsNote(
+        IReadOnlyList<VisitJourneyPendingResultDto> pendingResults,
+        int finalizedCount,
+        int orderCount)
+    {
+        var progress = $"{finalizedCount}/{orderCount} kết quả đã hoàn tất.";
+        if (pendingResults.Count == 0)
+            return progress;
+
+        var names = string.Join(
+            ", ",
+            pendingResults
+                .Select(p => p.ServiceName)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+        return string.IsNullOrWhiteSpace(names)
+            ? $"{progress} Còn chờ {pendingResults.Count} kết quả bắt buộc."
+            : $"{progress} Còn chờ: {names}.";
     }
 
     private static string DiagnosticSubStateLabel(string subState) => subState switch

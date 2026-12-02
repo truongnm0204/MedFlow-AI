@@ -3017,7 +3017,9 @@ public sealed class ExaminationQueueServiceTests : IDisposable
                     VisitStatus: v.Status ?? string.Empty,
                     CurrentStep: VisitJourneySteps.InConsultation,
                     NextAction: null,
-                    PendingDiagnostics: []));
+                    PendingDiagnostics: [],
+                    PendingResults: [],
+                    ReturnQueue: null));
             return Task.FromResult(result);
         }
 

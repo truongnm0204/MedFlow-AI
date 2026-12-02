@@ -1398,6 +1398,114 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
         Assert.Contains("chỉ định", startError.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task GetDiagnosticQueueAsync_OrderWithoutQueueEntry_DoesNotFabricateTicketOrQueueNumber()
+    {
+        _dbContext.Patients.Add(new Patient
+        {
+            Id = 9004,
+            PatientCode = "TEST-P-9004",
+            FullName = "Bệnh nhân chưa xếp hàng",
+            Status = "ACTIVE",
+        });
+        _dbContext.Visits.Add(new Visit
+        {
+            Id = 9004,
+            VisitCode = "TEST-V-9004",
+            PatientId = 9004,
+            Status = "AWAITING_DIAGNOSTIC",
+            ExaminationRoomId = 104,
+            CheckedInAt = FixedNowUtc.AddMinutes(-20),
+        });
+        _dbContext.DiagnosticOrders.Add(new DiagnosticOrder
+        {
+            Id = 9401,
+            OrderCode = "TEST-DO-9401",
+            VisitId = 9004,
+            OrderingDoctorId = 1,
+            ServiceId = 6,
+            AssignedServicePointId = 502,
+            RequiredForConclusion = true,
+            Priority = "NORMAL",
+            Status = "CONFIRMED",
+            ConfirmedAt = FixedNowUtc.AddMinutes(-15),
+            OrderedAt = FixedNowUtc.AddMinutes(-16),
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var board = await _service.GetDiagnosticQueueAsync(7, new GetDiagnosticQueueRequest(QueueDate: "2026-10-20"));
+
+        var item = Assert.Single(board.Entries, e => e.OrderId == 9401);
+        Assert.Equal(0, item.QueueEntryId);
+        Assert.Equal(0, item.QueueNumber);
+        Assert.Null(item.TicketNo);
+    }
+
+    [Fact]
+    public async Task UpdateDiagnosticQueueEntryStatusAsync_CreatesEntriesWithSequentialPointNumbers_NotOrderIds()
+    {
+        AddConfirmedOrderWithoutQueueEntry(9005, 9501);
+        AddConfirmedOrderWithoutQueueEntry(9006, 9502);
+        await _dbContext.SaveChangesAsync();
+
+        var first = await _service.UpdateDiagnosticQueueEntryStatusAsync(
+            7,
+            "do-9501",
+            new UpdateDiagnosticQueueStatusRequest(TargetStatus: "READY"));
+        var second = await _service.UpdateDiagnosticQueueEntryStatusAsync(
+            7,
+            "do-9502",
+            new UpdateDiagnosticQueueStatusRequest(TargetStatus: "READY"));
+
+        // Point 502 on 2026-10-20 already has queue number 2: next numbers are 3 and 4,
+        // never the diagnostic order ids (9501/9502).
+        Assert.Equal(3, first.QueueNumber);
+        Assert.Equal("C003", first.TicketNo);
+        Assert.Equal(4, second.QueueNumber);
+        Assert.Equal("C004", second.TicketNo);
+
+        var persistedNumbers = await _dbContext.QueueEntries
+            .Where(q => q.DiagnosticOrderId == 9501 || q.DiagnosticOrderId == 9502)
+            .OrderBy(q => q.DiagnosticOrderId)
+            .Select(q => q.QueueNumber)
+            .ToListAsync();
+        Assert.Equal([3, 4], persistedNumbers);
+    }
+
+    private void AddConfirmedOrderWithoutQueueEntry(long visitId, long orderId)
+    {
+        _dbContext.Patients.Add(new Patient
+        {
+            Id = visitId,
+            PatientCode = $"TEST-P-{visitId}",
+            FullName = $"Bệnh nhân {visitId}",
+            Status = "ACTIVE",
+        });
+        _dbContext.Visits.Add(new Visit
+        {
+            Id = visitId,
+            VisitCode = $"TEST-V-{visitId}",
+            PatientId = visitId,
+            Status = "AWAITING_DIAGNOSTIC",
+            ExaminationRoomId = 104,
+            CheckedInAt = FixedNowUtc.AddMinutes(-15),
+        });
+        _dbContext.DiagnosticOrders.Add(new DiagnosticOrder
+        {
+            Id = orderId,
+            OrderCode = $"TEST-DO-{orderId}",
+            VisitId = visitId,
+            OrderingDoctorId = 1,
+            ServiceId = 6,
+            AssignedServicePointId = 502,
+            RequiredForConclusion = true,
+            Priority = "NORMAL",
+            Status = "CONFIRMED",
+            ConfirmedAt = FixedNowUtc.AddMinutes(-10),
+            OrderedAt = FixedNowUtc.AddMinutes(-11),
+        });
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(201)]

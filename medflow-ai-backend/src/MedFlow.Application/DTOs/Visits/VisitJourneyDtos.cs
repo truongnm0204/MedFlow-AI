@@ -80,12 +80,30 @@ public sealed record VisitJourneyNextActionDto(
     string? RoomCode,
     string? RoomLocation);
 
+/// <summary>Chỉ định bắt buộc chưa có kết quả chốt; dùng cho lộ trình khi bệnh nhân chờ kết quả.</summary>
+public sealed record VisitJourneyPendingResultDto(
+    long OrderId,
+    string? OrderCode,
+    string ServiceName,
+    string ResultStatus,
+    bool IsFinalized);
+
+/// <summary>Lượt quay lại bác sĩ (RETURN_CONSULTATION) đang hoạt động của lượt khám, nếu đã được lễ tân tạo.</summary>
+public sealed record VisitJourneyReturnQueueDto(
+    string? TicketNo,
+    string Status,
+    string? RoomName,
+    string? RoomLocation,
+    long QueueEntryId);
+
 public sealed record VisitJourneyDto(
     string VisitCode,
     string VisitStatus,
     string CurrentStep,
     VisitJourneyNextActionDto? NextAction,
-    IReadOnlyList<VisitJourneyDiagnosticItemDto> PendingDiagnostics);
+    IReadOnlyList<VisitJourneyDiagnosticItemDto> PendingDiagnostics,
+    IReadOnlyList<VisitJourneyPendingResultDto> PendingResults,
+    VisitJourneyReturnQueueDto? ReturnQueue);
 
 /// <summary>Tổng hợp khoản chưa thanh toán của một lượt khám cho hàng đợi lễ tân.</summary>
 public sealed record VisitUnpaidSummaryDto(
