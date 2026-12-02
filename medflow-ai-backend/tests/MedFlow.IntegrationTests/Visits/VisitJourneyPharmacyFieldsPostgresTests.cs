@@ -167,6 +167,11 @@ public sealed class VisitJourneyPharmacyFieldsPostgresTests : AuthTestBase
             Assert.Equal("P007", journey.Pharmacy.TicketNo);
             Assert.Equal("WAITING", journey.Pharmacy.QueueStatus);
             Assert.NotNull(journey.Pharmacy.Counter);
+            Assert.NotNull(journey.PharmacyQueue);
+            Assert.Equal(VisitJourneyPharmacyStates.Ready, journey.PharmacyQueue!.State);
+            Assert.Equal("P007", journey.PharmacyQueue.TicketNo);
+            Assert.Equal("WAITING", journey.PharmacyQueue.QueueStatus);
+            Assert.Equal(journey.Pharmacy.Counter!.Name, journey.PharmacyQueue.ServicePointName);
             Assert.NotNull(journey.PharmacyCounter);
         }
         finally
@@ -284,6 +289,7 @@ public sealed class VisitJourneyPharmacyFieldsPostgresTests : AuthTestBase
             Assert.NotNull(journey);
             Assert.Null(journey!.Prescription);
             Assert.Null(journey.Pharmacy);
+            Assert.Null(journey.PharmacyQueue);
             Assert.Null(journey.PharmacyCounter);
             Assert.Empty(journey.UnpricedItems!);
         }

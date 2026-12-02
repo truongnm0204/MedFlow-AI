@@ -166,6 +166,16 @@ public sealed record VisitJourneyPharmacyDto(
     string? QueueStatus,
     VisitJourneyCounterDto? Counter);
 
+/// <summary>Trạng thái quầy thuốc theo hợp đồng cổng BN (pharmacyQueue).</summary>
+public sealed record VisitJourneyPharmacyQueueDto(
+    string State,
+    string? TicketNo,
+    string? QueueStatus,
+    string? ServicePointName,
+    string? RoomLocation,
+    DateTime? ReadyAt,
+    DateTime? DispensedAt);
+
 /// <summary>Dòng thuốc chưa có giá/khoản phí để bệnh nhân biết tên thuốc còn thiếu giá.</summary>
 public sealed record VisitJourneyUnpricedItemDto(string MedicineName);
 
@@ -184,7 +194,8 @@ public sealed record VisitJourneyDto(
     VisitJourneyPrescriptionDto? Prescription = null,
     VisitJourneyPharmacyDto? Pharmacy = null,
     VisitJourneyCounterDto? PharmacyCounter = null,
-    IReadOnlyList<VisitJourneyUnpricedItemDto>? UnpricedItems = null);
+    IReadOnlyList<VisitJourneyUnpricedItemDto>? UnpricedItems = null,
+    VisitJourneyPharmacyQueueDto? PharmacyQueue = null);
 
 /// <summary>Tổng hợp khoản chưa thanh toán của một lượt khám cho hàng đợi lễ tân.</summary>
 public sealed record VisitUnpaidSummaryDto(

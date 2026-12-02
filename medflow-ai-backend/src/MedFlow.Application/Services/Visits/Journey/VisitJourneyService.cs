@@ -640,7 +640,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             ? null
             : ResolvePharmacyCounter(visit, batch);
         var prescription = BuildPrescriptionDto(activePrescription, medicineCharges, batch);
-        var pharmacy = BuildPharmacyDto(activePrescription, queues, pharmacyCounter, batch);
+        var (pharmacy, pharmacyQueue) = BuildPharmacyDtos(activePrescription, queues, pharmacyCounter, batch);
         var unpricedItems = BuildUnpricedItems(activePrescription, medicineCharges, batch);
 
         return new VisitJourneyDto(
@@ -658,7 +658,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             Prescription: prescription,
             Pharmacy: pharmacy,
             PharmacyCounter: pharmacyCounter,
-            UnpricedItems: unpricedItems);
+            UnpricedItems: unpricedItems,
+            PharmacyQueue: pharmacyQueue);
     }
 
     private static bool HasAllRequiredResultsFinalized(
@@ -1351,14 +1352,14 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             CanDeclinePickup: canDeclinePickup);
     }
 
-    private static VisitJourneyPharmacyDto? BuildPharmacyDto(
+    private static (VisitJourneyPharmacyDto? Pharmacy, VisitJourneyPharmacyQueueDto? Queue) BuildPharmacyDtos(
         Prescription? prescription,
         IReadOnlyList<QueueEntry> queues,
         VisitJourneyCounterDto? counter,
         JourneyBatch batch)
     {
         if (prescription is null || !IsHospitalPharmacyFulfillment(prescription.FulfillmentChoice))
-            return null;
+            return (null, null);
 
         var prescriptionStatus = VisitBillingReadModel.Normalize(prescription.Status);
         var dispenses = batch.DispensesByPrescriptionId.GetValueOrDefault(prescription.Id) ?? [];
@@ -1407,13 +1408,33 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             ? $"P{pharmacyQueue.QueueNumber.Value.ToString("D3", CultureInfo.InvariantCulture)}"
             : null;
 
-        return new VisitJourneyPharmacyDto(
+        var queueStatus = string.IsNullOrWhiteSpace(pharmacyQueue?.Status)
+            ? null
+            : pharmacyQueue!.Status!.Trim();
+
+        var pharmacy = new VisitJourneyPharmacyDto(
             TicketNo: ticketNo,
             State: state,
-            QueueStatus: string.IsNullOrWhiteSpace(pharmacyQueue?.Status)
-                ? null
-                : pharmacyQueue!.Status!.Trim(),
+            QueueStatus: queueStatus,
             Counter: counter);
+
+        // Contract cổng BN: pharmacyQueue (additive; FE đọc field này).
+        var roomLocation = string.Join(
+            ", ",
+            new[] { counter?.Floor, counter?.Zone }
+                .Where(part => !string.IsNullOrWhiteSpace(part))
+                .Select(part => part!.Trim()));
+
+        var pharmacyQueueDto = new VisitJourneyPharmacyQueueDto(
+            State: state,
+            TicketNo: ticketNo,
+            QueueStatus: queueStatus,
+            ServicePointName: counter?.Name,
+            RoomLocation: string.IsNullOrWhiteSpace(roomLocation) ? null : roomLocation,
+            ReadyAt: latestDispense?.PreparedAt,
+            DispensedAt: latestDispense?.DispensedAt);
+
+        return (pharmacy, pharmacyQueueDto);
     }
 
     private static IReadOnlyList<VisitJourneyUnpricedItemDto> BuildUnpricedItems(
