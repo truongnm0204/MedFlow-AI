@@ -601,6 +601,21 @@ public sealed class HospitalAdminDashboardServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetDashboardAsync_SystemAdminWithAssignedHospital_ReturnsOnlyAssignedHospitalData()
+    {
+        var result = await _service.GetDashboardAsync(13, new GetHospitalAdminDashboardRequest());
+
+        Assert.Equal(13, result.AdminProfile.UserId);
+        Assert.Contains("SYSTEM_ADMIN", result.AdminProfile.Roles);
+        Assert.Equal(1, result.AdminProfile.HospitalId);
+        Assert.Equal("CS-HN-01", result.AdminProfile.HospitalCode);
+        Assert.Equal(2, result.Stats.ActiveDepartments);
+        Assert.Equal(3, result.Stats.TotalDepartments);
+        Assert.DoesNotContain(result.Worklist, w =>
+            w.Code == "DEP-201" || w.Code == "PK-201" || w.Code == "DOC-0201" || w.Code == "EX-2-01");
+    }
+
+    [Fact]
     public async Task GetDashboardAsync_RestrictedPermissions_ReturnsOnlyPermittedQuickActions()
     {
         var configPermissions = _dbContext.RolePermissions
@@ -714,12 +729,22 @@ public sealed class HospitalAdminDashboardServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(13)] // SYSTEM_ADMIN only
     [InlineData(21)] // DOCTOR only
     public async Task GetDashboardAsync_NonHospitalAdminUser_ThrowsForbiddenException(long actorUserId)
     {
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.GetDashboardAsync(actorUserId, new GetHospitalAdminDashboardRequest()));
+    }
+
+    [Fact]
+    public async Task GetDashboardAsync_SystemAdminWithoutHospitalAssignment_ThrowsForbiddenException()
+    {
+        var staff = await _dbContext.Staff.FirstAsync(s => s.UserId == 13);
+        staff.HospitalId = null;
+        await _dbContext.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _service.GetDashboardAsync(13, new GetHospitalAdminDashboardRequest()));
     }
 
     [Theory]

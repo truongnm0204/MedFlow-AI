@@ -280,6 +280,15 @@ export function DiagnosticStaffAssignmentPage() {
           assignment={editing}
           staffOptions={staffOptions.options}
           servicePointOptions={servicePointOptions.options}
+          optionsLoading={staffOptions.isPending || servicePointOptions.isPending}
+          optionsError={
+            staffOptions.isError || servicePointOptions.isError
+              ? getErrorMessage(
+                  staffOptions.error ?? servicePointOptions.error,
+                  'Không thể tải danh sách nhân viên CLS và điểm dịch vụ.',
+                )
+              : null
+          }
           isSubmitting={isSubmitting}
           serverError={actionError}
           onClose={closeForm}
