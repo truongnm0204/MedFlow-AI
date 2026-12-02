@@ -804,7 +804,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
                                     "[CLINICAL_HANDOFF_REQUIRED] Phiên khám lâm sàng của bệnh nhân vẫn đang mở. Bác sĩ cần kết thúc hoặc bàn giao phiên khám trước khi tạo lượt thực hiện cận lâm sàng.");
                             }
 
-                            await MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(
+                            await MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
                                 _db,
                                 visit.PatientId,
                                 hospitalId,

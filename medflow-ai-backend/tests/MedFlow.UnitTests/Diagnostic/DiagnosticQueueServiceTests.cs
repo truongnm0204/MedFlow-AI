@@ -1346,7 +1346,12 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
                 "13",
                 new UpdateDiagnosticQueueStatusRequest(TargetStatus: "CALLED")));
 
-        Assert.Contains("PATIENT_BUSY_AT_ANOTHER_POINT", error.Message, StringComparison.Ordinal);
+        // QĐ5 guard reports the patient-level active-queue code; legacy busy-point callers may still
+        // surface PATIENT_BUSY_AT_ANOTHER_POINT. Both denote the same simultaneous-service conflict.
+        Assert.True(
+            error.Message.Contains("ACTIVE_QUEUE_ALREADY_EXISTS", StringComparison.Ordinal) ||
+            error.Message.Contains("PATIENT_BUSY_AT_ANOTHER_POINT", StringComparison.Ordinal),
+            error.Message);
     }
 
     [Fact]

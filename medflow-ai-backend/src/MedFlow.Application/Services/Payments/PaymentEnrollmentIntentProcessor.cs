@@ -593,7 +593,7 @@ public sealed class PaymentEnrollmentIntentProcessor : IPaymentEnrollmentIntentP
                     dbCtx.ChangeTracker.Clear();
                 }
 
-                // Unique index ux_queue_entries_one_active_post_exam_per_visit or idempotency_key hit concurrently -> mark SKIPPED or return existing!
+                // Unique index ux_queue_entries_one_active_diagnostic_per_order or idempotency_key hit concurrently -> mark SKIPPED or return existing!
                 return await HandleUniqueRaceAfterRollbackAsync(preIntent.Id, paymentId, hospitalId, nowUtc, ipAddress, ct);
             }
             catch

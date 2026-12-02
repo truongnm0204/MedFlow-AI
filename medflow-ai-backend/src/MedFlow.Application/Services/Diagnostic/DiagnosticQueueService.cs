@@ -1312,9 +1312,10 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
 
         long? preLockPatientId = null;
         if (targetCandidate.VisitId > 0 &&
-            (targetCandidate.QueueEntryId <= 0 || previousStatus is "SKIPPED" or "DEFERRED") &&
             targetStatus is "WAITING" or "READY" or "CALLED" or "IN_PROGRESS")
         {
+            // QĐ5 applies to existing tickets too: calling/starting a second point must see that the
+            // patient is already IN_PROGRESS elsewhere (previously only new-ticket paths resolved it).
             preLockPatientId = await _db.Visits
                 .AsNoTracking()
                 .Where(v => v.Id == targetCandidate.VisitId)
@@ -1385,9 +1386,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     throw new NotFoundException("DiagnosticQueueEntry", targetCandidate.Id);
                 }
 
-                if (targetStatus is "WAITING" or "READY" or "CALLED" or "IN_PROGRESS")
+                if (targetStatus is "CALLED" or "IN_PROGRESS")
                 {
-                    await MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(
+                    await MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
                         _db,
                         preLockPatientId,
                         staffAccess.Hospital.Id,
@@ -1439,10 +1440,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     trackedQueueEntry.DiagnosticOrderId ??= trackedOrder.Id;
                 }
 
-                if (!MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.IsActiveServingQueueEntry(trackedQueueEntry) &&
-                    targetStatus is "WAITING" or "READY" or "CALLED" or "IN_PROGRESS")
+                if (targetStatus is "CALLED" or "IN_PROGRESS")
                 {
-                    await MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(
+                    await MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
                         _db,
                         preLockPatientId,
                         staffAccess.Hospital.Id,

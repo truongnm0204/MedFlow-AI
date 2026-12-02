@@ -551,7 +551,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                     throw new ConflictException(ClinicalHandoffRequiredMessage);
                 }
 
-                await PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(
+                await PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
                     _db,
                     lockedVisit.PatientId,
                     hospitalId,
@@ -902,7 +902,7 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                     throw new ConflictException(ClinicalHandoffRequiredMessage);
                 }
 
-                await PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(
+                await PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
                     _db,
                     lockedVisit.PatientId,
                     hospitalId,
@@ -1384,10 +1384,9 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                     throw new ConflictException("[STATE_VERSION_MISMATCH] Dữ liệu hàng đợi nhà thuốc đã thay đổi, vui lòng tải lại.");
                 }
 
-                if (!PatientSingleActiveQueueGuard.IsActiveServingQueueEntry(lockedEntry) &&
-                    targetStatus is "READY" or "CALLED" or "IN_PROGRESS")
+                if (targetStatus is "CALLED" or "IN_PROGRESS")
                 {
-                    await PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(
+                    await PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
                         _db,
                         lockedVisit.PatientId,
                         hospitalId,

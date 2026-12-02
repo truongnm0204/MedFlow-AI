@@ -573,7 +573,7 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
                             "[CLINICAL_HANDOFF_REQUIRED] Phiên khám lâm sàng của bệnh nhân vẫn đang mở. Bác sĩ cần kết thúc hoặc bàn giao phiên khám trước khi tiếp nhận vào hàng đợi cận lâm sàng.");
                     }
 
-                    await MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(
+                    await MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
                         _db,
                         visit.PatientId,
                         hospitalId,
@@ -638,9 +638,11 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
                 else
                 {
                     previousQueueStatus = NormalizeQueueStatus(linkedQueueEntry.Status);
+                    // Receiving a second order only creates/refreshes its own WAITING ticket; QĐ5 is enforced
+                    // when the ticket is called/started, not when it is received.
                     if (!MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.IsActiveServingQueueEntry(linkedQueueEntry))
                     {
-                        await MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(
+                        await MedFlow.Application.Services.Visits.PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
                             _db,
                             visit.PatientId,
                             hospitalId,

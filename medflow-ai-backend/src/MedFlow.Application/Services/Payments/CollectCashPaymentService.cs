@@ -7,6 +7,7 @@ using MedFlow.Application.DTOs.Payments;
 using MedFlow.Application.DTOs.Realtime;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Pharmacy;
 using MedFlow.Application.Services.Realtime;
 using MedFlow.Application.Services.Visits.Queueing;
@@ -39,6 +40,7 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
     private readonly IPaymentEnrollmentIntentProcessor _intentProcessor;
     private readonly IPharmacyAutoEnrollmentService _pharmacyAutoEnrollment;
     private readonly IExaminationQueueAutoEnroller _examinationQueueAutoEnroller;
+    private readonly IDiagnosticQueueAutoEnrollmentService _diagnosticQueueAutoEnrollment;
 
     public CollectCashPaymentService(
         IApplicationDbContext db,
@@ -46,7 +48,8 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
         IRealtimeNotificationPublisher? realtimePublisher = null,
         IPaymentEnrollmentIntentProcessor? intentProcessor = null,
         IPharmacyAutoEnrollmentService? pharmacyAutoEnrollment = null,
-        IExaminationQueueAutoEnroller? examinationQueueAutoEnroller = null)
+        IExaminationQueueAutoEnroller? examinationQueueAutoEnroller = null,
+        IDiagnosticQueueAutoEnrollmentService? diagnosticQueueAutoEnrollment = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -57,6 +60,8 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
             ?? new PharmacyAutoEnrollmentService(db, _timeProvider, realtimePublisher: _realtimePublisher);
         _examinationQueueAutoEnroller = examinationQueueAutoEnroller
             ?? new ExaminationQueueAutoEnroller(db, _timeProvider, realtimePublisher: _realtimePublisher);
+        _diagnosticQueueAutoEnrollment = diagnosticQueueAutoEnrollment
+            ?? new DiagnosticQueueAutoEnrollmentService(db, _timeProvider, realtimePublisher: _realtimePublisher);
     }
 
     public async Task<CollectCashPaymentResponseDto> CollectAsync(
@@ -106,6 +111,7 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
         var visitId = visit.Id;
         CollectCashPaymentResponseDto response;
         long? settledPaymentIdForEnrollment = null;
+        long? settledPaymentIdForDiagnosticQueue = null;
         long? settledPaymentIdForPharmacyQueue = null;
         long? settledPaymentIdForExaminationQueue = null;
         var shouldPublishRealtime = false;
@@ -345,6 +351,11 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
                     settledPaymentIdForEnrollment = cashPayment.Id;
                 }
 
+                if (selectedCharges.Any(c => c.DiagnosticOrderId is > 0))
+                {
+                    settledPaymentIdForDiagnosticQueue = cashPayment.Id;
+                }
+
                 _db.AuditLogs.Add(new AuditLog
                 {
                     ActorUserId = actorUserId,
@@ -445,6 +456,11 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
             response = await AttachPostCommitEnrollmentSafeAsync(response, settledPaymentId, ipAddress, ct);
         }
 
+        if (settledPaymentIdForDiagnosticQueue is long settledDiagnosticPaymentId)
+        {
+            await TryRunAutoDiagnosticQueueSafeAsync(settledDiagnosticPaymentId, ipAddress, ct);
+        }
+
         if (settledPaymentIdForPharmacyQueue is long settledPaymentIdForPharmacy)
         {
             await TryRunAutoPharmacySafeAsync(settledPaymentIdForPharmacy, ipAddress, ct);
@@ -482,6 +498,21 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
         catch
         {
             // Cấp STT khám sau thanh toán KHÔNG được làm hỏng giao dịch PAID đã commit.
+        }
+    }
+
+    private async Task TryRunAutoDiagnosticQueueSafeAsync(
+        long paymentId,
+        string? ipAddress,
+        CancellationToken ct)
+    {
+        try
+        {
+            await _diagnosticQueueAutoEnrollment.ProcessPostPaymentAsync(paymentId, ipAddress, ct);
+        }
+        catch
+        {
+            // Cấp STT cận lâm sàng sau thanh toán KHÔNG được làm hỏng giao dịch PAID đã commit.
         }
     }
 
