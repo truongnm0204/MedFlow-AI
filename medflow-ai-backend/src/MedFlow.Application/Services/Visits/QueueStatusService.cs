@@ -30,6 +30,7 @@ public sealed class QueueStatusService : IQueueStatusService
     public const string QueueCalledManualReason = "manual early call";
     public const string QueueNotCallableErrorCode = "QUEUE_NOT_CALLABLE";
     public const string QueueExamFeeUnpaidErrorCode = "QUEUE_EXAM_FEE_UNPAID";
+    public const string QueuePresenceRequiredErrorCode = "QUEUE_PRESENCE_REQUIRED";
     public const string ExaminationChargeRefundPendingAction = "EXAMINATION_CHARGE_REFUND_PENDING";
     public const string QueueEntryEntityType = "QUEUE_ENTRY";
 
@@ -359,7 +360,7 @@ public sealed class QueueStatusService : IQueueStatusService
             ClinicalQueueRules.IsAwaitingPresenceConfirmation(queueEntry))
         {
             throw new ConflictException(
-                "[PATIENT_NOT_PRESENT] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.");
+                $"[{QueuePresenceRequiredErrorCode}] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.");
         }
 
         if (targetStatus is "CALLED" or "IN_PROGRESS")
@@ -603,7 +604,7 @@ public sealed class QueueStatusService : IQueueStatusService
         if (ClinicalQueueRules.IsAwaitingPresenceConfirmation(queueEntry))
         {
             throw new ConflictException(
-                "[PATIENT_NOT_PRESENT] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.");
+                $"[{QueuePresenceRequiredErrorCode}] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.");
         }
 
         if (visit is null)

@@ -2,6 +2,7 @@ using System.Data;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Diagnostic;
 using MedFlow.Application.DTOs.Visits;
@@ -141,9 +142,27 @@ public sealed class ReturnAutoEnrollmentPostgresTests : AuthTestBase
             $"/api/v1/queue/service-points/{fx.ExamServicePointId}/call-next",
             token,
             new CallNextPatientRequest()));
-        Assert.Equal(HttpStatusCode.OK, before.StatusCode);
-        var beforeDto = (await before.Content.ReadFromJsonAsync<CallNextPatientResponseDto>())!;
-        Assert.Null(beforeDto.CalledEntry);
+        Assert.Equal(HttpStatusCode.Conflict, before.StatusCode);
+        using (var problem = JsonDocument.Parse(await before.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(
+                QueueStatusService.QueuePresenceRequiredErrorCode,
+                problem.RootElement.GetProperty("code").GetString());
+        }
+
+        // Gọi đích danh entry chưa xác nhận cũng trả cùng mã lỗi.
+        var callSingle = await Client.SendAsync(Authed(
+            HttpMethod.Post,
+            $"/api/v1/queue-entries/{entry.Id}/call",
+            token,
+            new { note = (string?)null }));
+        Assert.Equal(HttpStatusCode.Conflict, callSingle.StatusCode);
+        using (var problem = JsonDocument.Parse(await callSingle.Content.ReadAsStringAsync()))
+        {
+            Assert.Equal(
+                QueueStatusService.QueuePresenceRequiredErrorCode,
+                problem.RootElement.GetProperty("code").GetString());
+        }
 
         var seededVisitCode = (await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == seeded.VisitId)).VisitCode;
 
