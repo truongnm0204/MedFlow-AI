@@ -13,7 +13,6 @@ import {
   resolveAppointmentLateMinutes,
   resolveEntryDateLabel,
 } from '../utils/queue-datetime';
-import { filterActiveQueueEntries, sortQueueEntriesByCheckedInAt } from '../utils/queue-ordering';
 
 interface QueuePreviewTableProps {
   /** Entries của trang hiện tại do server trả về. */
@@ -67,8 +66,8 @@ export function QueuePreviewTable({
   const safePage = Math.min(Math.max(currentPage, 1), totalPages);
   const fallbackDateLabel =
     formatQueueDate(queueDate) ?? formatQueueDate(getHospitalTodayIso()) ?? '—';
-  // Dashboard chỉ hiển thị lượt đang xử lý, xếp theo giờ check-in thực tế.
-  const visibleEntries = sortQueueEntriesByCheckedInAt(filterActiveQueueEntries(entries));
+  // Server đã lọc activeOnly và sắp theo giờ check-in; FE giữ nguyên thứ tự trang.
+  const visibleEntries = entries;
 
   return (
     <div>

@@ -90,6 +90,21 @@ function buildServicePoint(
   };
 }
 
+const DEPARTMENT_IDS: Record<string, number> = {
+  'Khoa Nội tổng quát': 1,
+  'Khoa Tim mạch': 2,
+};
+
+const WALK_IN_CATALOG = {
+  hospitalId: 1,
+  hospitalName: 'Bệnh viện MedFlow',
+  departments: [
+    { id: 1, code: 'NOI', name: 'Khoa Nội tổng quát', location: 'Tầng 1', services: [] },
+    { id: 2, code: 'TIM', name: 'Khoa Tim mạch', location: 'Tầng 2', services: [] },
+  ],
+  symptomOptions: [],
+};
+
 const ALL_SERVICE_POINTS: ServicePointQueueDto[] = [
   buildServicePoint(
     'sp-1',
@@ -127,6 +142,12 @@ function filterResponse(params: Record<string, unknown> = {}): ExaminationQueueR
     servicePoints = servicePoints.filter((sp) => sp.servicePointId === params.servicePointId);
   }
 
+  if (params.departmentId) {
+    servicePoints = servicePoints.filter(
+      (sp) => DEPARTMENT_IDS[sp.departmentName] === Number(params.departmentId),
+    );
+  }
+
   if (keyword) {
     servicePoints = servicePoints
       .map((sp) => ({
@@ -160,6 +181,43 @@ function filterResponse(params: Record<string, unknown> = {}): ExaminationQueueR
   };
 }
 
+function buildRoomSummary(params: Record<string, unknown> = {}) {
+  const points = params.departmentId
+    ? ALL_SERVICE_POINTS.filter(
+        (sp) => DEPARTMENT_IDS[sp.departmentName] === Number(params.departmentId),
+      )
+    : ALL_SERVICE_POINTS;
+
+  return {
+    queueDate: String(params.date ?? getHospitalTodayIso()),
+    generatedAtUtc: '2026-12-02T01:00:00Z',
+    totalRooms: points.length,
+    activeRooms: points.length,
+    suspendedRooms: 0,
+    waitingCount: points.reduce((acc, sp) => acc + sp.waitingCount, 0),
+    inProgressCount: points.reduce((acc, sp) => acc + sp.inProgressCount, 0),
+    completedCount: points.reduce((acc, sp) => acc + sp.completedCount, 0),
+    rooms: points.map((sp) => ({
+      servicePointId: sp.servicePointId,
+      roomId: null,
+      roomCode: sp.roomCode,
+      roomName: sp.roomName,
+      departmentName: sp.departmentName,
+      doctorName: sp.doctorName,
+      isActive: sp.isActive,
+      status: sp.isActive ? 'ACTIVE' : 'SUSPENDED',
+      currentPatientName: null,
+      currentTicketNo: sp.currentServingTicketNo,
+      nextPatientName: sp.entries[0]?.patientName ?? null,
+      nextTicketNo: sp.nextTicketNo,
+      waitingCount: sp.waitingCount,
+      inProgressCount: sp.inProgressCount,
+      completedCount: sp.completedCount,
+      skippedCount: sp.skippedCount,
+    })),
+  };
+}
+
 let getSpy: MockInstance;
 
 function renderPage() {
@@ -179,11 +237,17 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
     localStorage.clear();
 
     getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
-      if (url !== '/reception/examination-queue') {
-        throw new Error(`Unexpected GET ${url}`);
-      }
       const params = (config as { params?: Record<string, unknown> } | undefined)?.params ?? {};
-      return { data: filterResponse(params) } as never;
+      if (url === '/reception/examination-queue') {
+        return { data: filterResponse(params) } as never;
+      }
+      if (url === '/reception/room-summary') {
+        return { data: buildRoomSummary(params) } as never;
+      }
+      if (url === '/reception/walk-in/catalog') {
+        return { data: WALK_IN_CATALOG } as never;
+      }
+      throw new Error(`Unexpected GET ${url}`);
     });
 
     useAuthStore.setState({
@@ -206,22 +270,34 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
     const grid = await screen.findByLabelText('Lưới phòng khám theo khoa');
     expect(within(grid).getByText('Phòng khám Nội 1')).toBeInTheDocument();
     expect(within(grid).getByText('Phòng khám Tim mạch 1')).toBeInTheDocument();
+    await screen.findByRole('option', { name: 'Khoa Tim mạch' });
 
     fireEvent.change(screen.getByLabelText('Lọc theo khoa'), {
-      target: { value: 'Khoa Tim mạch' },
+      target: { value: '2' },
     });
 
-    expect(within(grid).getByText('Phòng khám Tim mạch 1')).toBeInTheDocument();
-    expect(within(grid).queryByText('Phòng khám Nội 1')).not.toBeInTheDocument();
-    expect(localStorage.getItem(DEPARTMENT_STORAGE_KEY)).toBe('Khoa Tim mạch');
+    await waitFor(() => {
+      expect(within(grid).getByText('Phòng khám Tim mạch 1')).toBeInTheDocument();
+      expect(within(grid).queryByText('Phòng khám Nội 1')).not.toBeInTheDocument();
+    });
+    expect(localStorage.getItem(DEPARTMENT_STORAGE_KEY)).toBe('2');
+    expect(getSpy).toHaveBeenCalledWith('/reception/examination-queue', {
+      params: {
+        date: getHospitalTodayIso(),
+        page: 1,
+        pageSize: 20,
+        departmentId: 2,
+      },
+    });
+    expect(getSpy).toHaveBeenCalledWith('/reception/room-summary', {
+      params: { date: getHospitalTodayIso(), departmentId: 2 },
+    });
 
     unmount();
     renderPage();
 
     await waitFor(() => {
-      expect((screen.getByLabelText('Lọc theo khoa') as HTMLSelectElement).value).toBe(
-        'Khoa Tim mạch',
-      );
+      expect((screen.getByLabelText('Lọc theo khoa') as HTMLSelectElement).value).toBe('2');
     });
   });
 
@@ -236,8 +312,9 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
     renderPage();
 
     await screen.findByLabelText('Lưới phòng khám theo khoa');
+    await screen.findByRole('option', { name: 'Khoa Tim mạch' });
     fireEvent.change(screen.getByLabelText('Lọc theo khoa'), {
-      target: { value: 'Khoa Tim mạch' },
+      target: { value: '2' },
     });
 
     expect(screen.getByLabelText('Lọc theo khoa')).toBeInTheDocument();
@@ -247,7 +324,7 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getByText('Bệnh nhân P101')).toBeInTheDocument();
+      expect(screen.getAllByText('Bệnh nhân P101').length).toBeGreaterThan(0);
     });
 
     fireEvent.click(
@@ -265,8 +342,10 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
       });
     });
 
-    expect(await screen.findByText('Bệnh nhân P103')).toBeInTheDocument();
-    expect(screen.queryByText('Bệnh nhân P101')).not.toBeInTheDocument();
+    expect((await screen.findAllByText('Bệnh nhân P103')).length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole('button', { name: 'In phiếu khám cho Bệnh nhân P101' }),
+    ).not.toBeInTheDocument();
 
     expect(
       screen.getByRole('button', { name: 'In phiếu khám cho Bệnh nhân P103' }),
@@ -299,7 +378,7 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getByText('Bệnh nhân P103')).toBeInTheDocument();
+      expect(screen.getAllByText('Bệnh nhân P103').length).toBeGreaterThan(0);
     });
 
     fireEvent.click(
@@ -307,7 +386,9 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
     );
 
     await waitFor(() => {
-      expect(screen.queryByText('Bệnh nhân P101')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'In phiếu khám cho Bệnh nhân P101' }),
+      ).not.toBeInTheDocument();
     });
 
     fireEvent.change(screen.getByLabelText('Tìm kiếm trong hàng đợi khám'), {
@@ -325,6 +406,8 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
       });
     });
 
-    expect(await screen.findByText('Bệnh nhân P101')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'In phiếu khám cho Bệnh nhân P101' }),
+    ).toBeInTheDocument();
   });
 });

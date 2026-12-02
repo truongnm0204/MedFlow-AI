@@ -188,6 +188,24 @@ describe('Reception pagination', () => {
     });
 
     const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url === '/reception/room-summary') {
+        return {
+          data: {
+            queueDate: getHospitalTodayIso(),
+            generatedAtUtc: '2026-11-09T01:00:00Z',
+            totalRooms: 0,
+            activeRooms: 0,
+            suspendedRooms: 0,
+            waitingCount: 0,
+            inProgressCount: 0,
+            completedCount: 0,
+            rooms: [],
+          },
+        } as never;
+      }
+      if (url === '/reception/walk-in/catalog') {
+        return { data: { departments: [], symptomOptions: [] } } as never;
+      }
       if (url !== '/reception/examination-queue') {
         throw new Error(`Unexpected GET ${url}`);
       }

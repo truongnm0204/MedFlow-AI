@@ -14,7 +14,11 @@ import type {
 } from '../types/checkin.types';
 import type { PatientSearchResultItem } from '../types/patient-search.types';
 import { isElevatedPriority, isPriorityCode } from '@/shared/lib/priority';
-import type { ReceptionStats } from '../types/reception.types';
+import type {
+  ReceptionStats,
+  ReceptionUpcomingAppointment,
+  ReceptionUpcomingAppointmentsResponse,
+} from '../types/reception.types';
 import type {
   ClinicalPriority,
   CreatedWalkInVisitResult,
@@ -179,6 +183,27 @@ export async function fetchReceptionDashboardSummary(): Promise<ReceptionStats |
     '/reception/dashboard-summary',
   );
   return mapDashboardSummary(data);
+}
+
+/** Lịch hẹn sắp tới (mặc định 7 ngày, server đã sắp theo scheduledAt tăng dần). */
+export async function fetchReceptionUpcomingAppointments(
+  days?: number,
+): Promise<ReceptionUpcomingAppointmentsResponse> {
+  const { data } = days
+    ? await apiClient.get<ReceptionUpcomingAppointmentsResponse>(
+        '/reception/upcoming-appointments',
+        { params: { days } },
+      )
+    : await apiClient.get<ReceptionUpcomingAppointmentsResponse>(
+        '/reception/upcoming-appointments',
+      );
+  return {
+    ...data,
+    items: (data.items ?? []).map((item): ReceptionUpcomingAppointment => ({
+      ...item,
+      status: APPOINTMENT_STATUS_MAP[item.status?.toUpperCase()] ?? item.status ?? '',
+    })),
+  };
 }
 
 // --- Check-in --------------------------------------------------------------

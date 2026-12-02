@@ -162,6 +162,32 @@ describe('View Check-in Result Components (Issue #73)', () => {
             },
           } as never;
         }
+        if (url === '/reception/upcoming-appointments') {
+          return {
+            data: {
+              generatedAt: '2026-12-02T01:00:00Z',
+              from: '2026-12-02T00:00:00',
+              to: '2026-12-09T00:00:00',
+              days: 7,
+              total: 1,
+              items: [
+                {
+                  appointmentId: 12,
+                  appointmentCode: 'APT-2024-0012',
+                  patientId: 1,
+                  patientCode: 'BN-2024-0018',
+                  patientName: 'Đỗ Gia Huy',
+                  phone: '0912345678',
+                  scheduledAt: '2026-12-02T09:15:00+07:00',
+                  doctorName: 'BS. CKII Trần Khánh',
+                  departmentName: 'Nội tổng quát',
+                  roomName: 'P.102',
+                  status: 'CHECKED_IN',
+                },
+              ],
+            },
+          } as never;
+        }
         if (typeof url === 'string' && url.endsWith('/check-in-result')) {
           return {
             data: {

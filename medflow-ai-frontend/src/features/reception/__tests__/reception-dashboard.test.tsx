@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 import { AppRouter } from '@/app/router/app-router';
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -31,11 +31,25 @@ function renderPage() {
   );
 }
 
+let getSpy: MockInstance;
+
 describe('ReceptionDashboardPage', () => {
   beforeEach(() => {
-    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+    getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
       if (url === '/reception/examination-queue') {
         return { data: buildMockExaminationQueueResponse() };
+      }
+      if (url === '/reception/upcoming-appointments') {
+        return {
+          data: {
+            generatedAt: '2026-12-02T01:00:00Z',
+            from: '2026-12-02T00:00:00',
+            to: '2026-12-09T00:00:00',
+            days: 7,
+            total: 0,
+            items: [],
+          },
+        };
       }
       if (url === '/reception/dashboard-summary') {
         return {
@@ -119,6 +133,10 @@ describe('ReceptionDashboardPage', () => {
     expect(screen.getAllByText('Tổng quan quầy tiếp đón').length).toBeGreaterThan(0);
     expect(screen.getByText('Chờ check-in')).toBeInTheDocument();
     expect(screen.getByText('Đang trong hàng đợi')).toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith('/reception/examination-queue', {
+      params: { page: 1, pageSize: 10, activeOnly: true, sort: 'checkin' },
+    });
+    expect(getSpy).toHaveBeenCalledWith('/reception/upcoming-appointments');
     // "Đang khám" xuất hiện ở cả stat card và queue status badge.
     expect(screen.getAllByText('Đang khám').length).toBeGreaterThan(0);
     expect(screen.getByText('Hoàn tất hôm nay')).toBeInTheDocument();
@@ -151,6 +169,18 @@ describe('ReceptionDashboardPage', () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
       if (url === '/reception/examination-queue') {
         return { data: buildMockExaminationQueueResponse() };
+      }
+      if (url === '/reception/upcoming-appointments') {
+        return {
+          data: {
+            generatedAt: '2026-12-02T01:00:00Z',
+            from: '2026-12-02T00:00:00',
+            to: '2026-12-09T00:00:00',
+            days: 7,
+            total: 0,
+            items: [],
+          },
+        };
       }
       if (url === '/reception/dashboard-summary') {
         throw new Error('Backend unavailable');

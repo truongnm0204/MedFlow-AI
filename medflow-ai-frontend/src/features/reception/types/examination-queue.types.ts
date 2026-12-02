@@ -113,6 +113,9 @@ export interface ExaminationQueueResponseDto {
   pageSize: number;
 }
 
+export type ExaminationQueueStateFilter = 'active' | 'all';
+export type ExaminationQueueSortOption = 'checkin' | 'default';
+
 export interface ExaminationQueueQueryParams {
   /** Ngày hàng đợi (yyyy-MM-dd), mặc định hôm nay theo giờ server. */
   date?: string;
@@ -127,6 +130,53 @@ export interface ExaminationQueueQueryParams {
   queueType?: ExaminationQueueTypeFilter;
   keyword?: string;
   arrivalClass?: QueueArrivalClassFilter;
+  /** Lọc khoa phòng ở server (id số). */
+  departmentId?: number;
+  /** Chỉ giữ lượt đang xử lý (WAITING/READY/CALLED/IN_PROGRESS). */
+  activeOnly?: boolean;
+  state?: ExaminationQueueStateFilter;
+  /** `checkin`: sắp theo giờ check-in tăng dần; `default`: thứ tự phục vụ. */
+  sort?: ExaminationQueueSortOption;
+  orderBy?: ExaminationQueueSortOption;
+}
+
+export interface RoomSummaryQueryParams {
+  /** Ngày hàng đợi (yyyy-MM-dd), mặc định hôm nay theo giờ server. */
+  date?: string;
+  /** Bí danh cũ của `date`. */
+  queueDate?: string;
+  departmentId?: number;
+}
+
+export interface RoomSummaryItemDto {
+  servicePointId: string;
+  roomId: number | null;
+  roomCode: string;
+  roomName: string;
+  departmentName: string;
+  doctorName: string;
+  isActive: boolean;
+  status: string;
+  currentPatientName: string | null;
+  currentTicketNo: string | null;
+  nextPatientName: string | null;
+  nextTicketNo: string | null;
+  waitingCount: number;
+  inProgressCount: number;
+  completedCount: number;
+  skippedCount: number;
+}
+
+export interface RoomSummaryResponseDto {
+  queueDate: string;
+  generatedAtUtc: string;
+  totalRooms: number;
+  activeRooms: number;
+  suspendedRooms: number;
+  waitingCount: number;
+  inProgressCount: number;
+  completedCount: number;
+  rooms: RoomSummaryItemDto[];
 }
 
 export interface ProtectedAppointmentSummaryDto {

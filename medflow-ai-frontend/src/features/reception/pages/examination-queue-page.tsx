@@ -58,8 +58,12 @@ import { ReturnCoordinationModal } from '../components/return-coordination-modal
 import { TransferVisitRoomModal } from '../components/transfer-visit-room-modal';
 import { UpdateQueueStatusModal } from '../components/update-queue-status-modal';
 import { ReturnToDoctorQueueModal } from '../components/return-to-doctor-queue-modal';
-import { usePatientDetail } from '../hooks/use-reception-api';
-import { useCallNextEligiblePatient, useExaminationQueue } from '../hooks/use-examination-queue';
+import { usePatientDetail, useWalkInCatalog } from '../hooks/use-reception-api';
+import {
+  useCallNextEligiblePatient,
+  useExaminationQueue,
+  useReceptionRoomSummary,
+} from '../hooks/use-examination-queue';
 import {
   examinationQueueFilterSchema,
   type ExaminationQueueFilterFormValues,
@@ -203,6 +207,22 @@ export function ExaminationQueuePage() {
   const patientDetailQuery = usePatientDetail(selectedPatientCode);
   const selectedPatient = patientDetailQuery.data ?? null;
 
+  // Danh mục khoa kèm id để lọc server (examination-queue + room-summary).
+  const catalogQuery = useWalkInCatalog();
+  const departmentOptions = useMemo(
+    () =>
+      (catalogQuery.data?.departments ?? []).map((dept) => ({
+        id: dept.id,
+        name: dept.name,
+      })),
+    [catalogQuery.data?.departments],
+  );
+  const effectiveDepartmentId = useMemo(
+    () =>
+      departmentOptions.some((option) => option.id === department) ? department : ALL_DEPARTMENTS,
+    [department, departmentOptions],
+  );
+
   const queueQueryParams = useMemo<ExaminationQueueQueryParams>(() => {
     const params: ExaminationQueueQueryParams = {
       date: appliedFilters.queueDate,
@@ -229,17 +249,22 @@ export function ExaminationQueuePage() {
     if (keyword) {
       params.keyword = keyword;
     }
+    if (effectiveDepartmentId !== ALL_DEPARTMENTS) {
+      params.departmentId = Number(effectiveDepartmentId);
+    }
     return params;
-  }, [appliedFilters, page, pageSize]);
+  }, [appliedFilters, page, pageSize, effectiveDepartmentId]);
 
   const { data, isPending, isError, error, refetch } = useExaminationQueue(queueQueryParams);
 
   const isSearchingAllRooms = appliedFilters.keyword.trim().length > 0;
-  // Khi đã chọn 1 phòng, response chính chỉ còn phòng đó; query phụ giữ danh bạ đủ phòng cho lưới thẻ.
-  const roomDirectoryQuery = useExaminationQueue(
-    { date: appliedFilters.queueDate, page: 1, pageSize: DEFAULT_QUEUE_PAGE_SIZE },
-    appliedFilters.servicePointId !== 'ALL' && !isSearchingAllRooms,
-  );
+  // Lưới thẻ phòng lấy từ endpoint tổng hợp server theo cùng ngày + khoa.
+  const roomSummaryQuery = useReceptionRoomSummary({
+    date: appliedFilters.queueDate,
+    ...(effectiveDepartmentId !== ALL_DEPARTMENTS
+      ? { departmentId: Number(effectiveDepartmentId) }
+      : {}),
+  });
 
   // Dọn các bản ghi override lạc hậu trên bảng khi có snapshot mới từ server (giữ nguyên toàn bộ modal/form đang mở #825).
   const lastGeneratedAtRef = useRef<string | undefined>(undefined);
@@ -286,7 +311,14 @@ export function ExaminationQueuePage() {
     const selectedServicePoint = servicePoints.find(
       (sp) => sp.servicePointId === appliedFilters.servicePointId,
     );
-    if (selectedServicePoint && selectedServicePoint.departmentName !== nextDepartment) {
+    const nextDepartmentName = departmentOptions.find(
+      (option) => option.id === nextDepartment,
+    )?.name;
+    if (
+      selectedServicePoint &&
+      nextDepartmentName &&
+      selectedServicePoint.departmentName !== nextDepartmentName
+    ) {
       handleFilterChange({ servicePointId: ALL_DEPARTMENTS });
     }
   };
@@ -324,37 +356,7 @@ export function ExaminationQueuePage() {
     });
   }, [data, appliedFilters.queueDate, entryOverridesByServicePoint, statusOverrides]);
 
-  const directoryServicePoints = useMemo<ServicePointQueueDto[]>(() => {
-    if (appliedFilters.servicePointId !== 'ALL' && !isSearchingAllRooms) {
-      return roomDirectoryQuery.data?.servicePoints ?? servicePoints;
-    }
-    return servicePoints;
-  }, [
-    appliedFilters.servicePointId,
-    isSearchingAllRooms,
-    roomDirectoryQuery.data?.servicePoints,
-    servicePoints,
-  ]);
-
-  const departmentOptions = useMemo(
-    () =>
-      Array.from(
-        new Set(directoryServicePoints.map((sp) => sp.departmentName).filter(Boolean)),
-      ).sort((first, second) => first.localeCompare(second, 'vi')),
-    [directoryServicePoints],
-  );
-
-  const effectiveDepartment = departmentOptions.includes(department) ? department : ALL_DEPARTMENTS;
-
-  const roomGridServicePoints = useMemo(
-    // BE contract hiện chưa có filter `department`; lọc client trên danh bạ servicePoints.
-    // Khi BE bổ sung param khoa, thay lọc này bằng query server (giữ nguyên lưới thẻ phòng).
-    () =>
-      effectiveDepartment === ALL_DEPARTMENTS
-        ? directoryServicePoints
-        : directoryServicePoints.filter((sp) => sp.departmentName === effectiveDepartment),
-    [directoryServicePoints, effectiveDepartment],
-  );
+  const roomGridRooms = roomSummaryQuery.data?.rooms ?? [];
 
   const effectiveStats = data?.stats ?? null;
 
@@ -634,66 +636,18 @@ export function ExaminationQueuePage() {
   }, [servicePoints, appliedFilters.servicePointId]);
 
   const visibleServicePoints = useMemo<ServicePointQueueDto[]>(() => {
-    const kw = appliedFilters.keyword.trim().toLowerCase();
-    const hasEntryFilter =
-      appliedFilters.status !== 'ALL' ||
-      appliedFilters.priority !== 'ALL' ||
-      appliedFilters.queueType !== 'ALL' ||
-      appliedFilters.visitType !== 'ALL' ||
-      appliedFilters.arrivalClass !== 'ALL' ||
-      kw.length > 0;
+    // Server đã áp status/priority/queueType/visitType/keyword/khoa và phân trang.
+    // arrivalClass chưa có trong contract examination-queue nên vẫn lọc tại client (không sắp lại).
+    if (appliedFilters.arrivalClass === 'ALL') {
+      return servicePoints;
+    }
     return servicePoints
-      .filter(
-        (sp) =>
-          isSearchingAllRooms ||
-          appliedFilters.servicePointId === 'ALL' ||
-          sp.servicePointId === appliedFilters.servicePointId,
-      )
-      .map((sp) => {
-        const overrideKey = `${appliedFilters.queueDate}:${sp.servicePointId}`;
-        const hasBackendOrderOverride = overrideKey in entryOverridesByServicePoint;
-        const matchingEntries = sp.entries.filter((entry) => {
-          if (appliedFilters.status !== 'ALL' && entry.status !== appliedFilters.status) {
-            return false;
-          }
-          if (appliedFilters.priority !== 'ALL' && entry.priority !== appliedFilters.priority) {
-            return false;
-          }
-          if (appliedFilters.queueType !== 'ALL' && entry.queueType !== appliedFilters.queueType) {
-            return false;
-          }
-          if (appliedFilters.visitType !== 'ALL' && entry.visitType !== appliedFilters.visitType) {
-            return false;
-          }
-          if (
-            appliedFilters.arrivalClass !== 'ALL' &&
-            entry.arrivalClass !== appliedFilters.arrivalClass
-          ) {
-            return false;
-          }
-          if (kw) {
-            const matchesKeyword =
-              entry.ticketNo.toLowerCase().includes(kw) ||
-              entry.patientName.toLowerCase().includes(kw) ||
-              entry.patientCode.toLowerCase().includes(kw) ||
-              entry.visitCode.toLowerCase().includes(kw) ||
-              entry.roomCode.toLowerCase().includes(kw);
-            if (!matchesKeyword) return false;
-          }
-          return true;
-        });
-        const filteredEntries = hasBackendOrderOverride
-          ? matchingEntries
-          : [...matchingEntries].sort(
-              (a, b) => a.servingOrder - b.servingOrder || a.queueNumber - b.queueNumber,
-            );
-        return {
-          ...sp,
-          entries: filteredEntries,
-        };
-      })
-      .filter((sp) => sp.entries.length > 0 || !hasEntryFilter);
-  }, [servicePoints, appliedFilters, entryOverridesByServicePoint, isSearchingAllRooms]);
+      .map((sp) => ({
+        ...sp,
+        entries: sp.entries.filter((entry) => entry.arrivalClass === appliedFilters.arrivalClass),
+      }))
+      .filter((sp) => sp.entries.length > 0);
+  }, [servicePoints, appliedFilters.arrivalClass]);
 
   const totalMatchingEntries = useMemo(
     () => visibleServicePoints.reduce((acc, sp) => acc + sp.entries.length, 0),
@@ -854,7 +808,7 @@ export function ExaminationQueuePage() {
 
                 <ExaminationQueueFilterBar
                   filters={filters}
-                  department={effectiveDepartment}
+                  department={effectiveDepartmentId}
                   departmentOptions={departmentOptions}
                   servicePointOptions={servicePointOptions}
                   statusCounts={statusCounts}
@@ -874,16 +828,16 @@ export function ExaminationQueuePage() {
                           : 'Bấm thẻ phòng để mở hàng đợi của phòng đó.'}
                       </div>
                     </div>
-                    <Badge tone="sky">{roomGridServicePoints.length} phòng</Badge>
+                    <Badge tone="sky">{roomGridRooms.length} phòng</Badge>
                   </div>
                   <ExaminationQueueRoomGrid
-                    servicePoints={roomGridServicePoints}
+                    rooms={roomGridRooms}
                     selectedServicePointId={
                       isSearchingAllRooms ? 'ALL' : appliedFilters.servicePointId
                     }
-                    onOpenRoom={(servicePoint) =>
+                    onOpenRoom={(room) =>
                       handleFilterChange({
-                        servicePointId: servicePoint.servicePointId,
+                        servicePointId: room.servicePointId,
                         keyword: '',
                       })
                     }

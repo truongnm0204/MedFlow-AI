@@ -2,23 +2,23 @@ import { AlertTriangle, Clock3, Megaphone, Stethoscope, Users } from 'lucide-rea
 
 import { Badge } from '@/shared/ui/badge';
 
-import type { ServicePointQueueDto } from '../types/examination-queue.types';
+import type { RoomSummaryItemDto } from '../types/examination-queue.types';
 
 /** Ngưỡng cảnh báo phòng đông: số lượt đang chờ tại phòng. */
 export const QUEUE_ROOM_CROWDED_WAITING_THRESHOLD = 8;
 
 export interface ExaminationQueueRoomGridProps {
-  servicePoints: ServicePointQueueDto[];
+  rooms: RoomSummaryItemDto[];
   selectedServicePointId: string;
-  onOpenRoom: (servicePoint: ServicePointQueueDto) => void;
+  onOpenRoom: (room: RoomSummaryItemDto) => void;
 }
 
 export function ExaminationQueueRoomGrid({
-  servicePoints,
+  rooms,
   selectedServicePointId,
   onOpenRoom,
 }: ExaminationQueueRoomGridProps) {
-  if (servicePoints.length === 0) {
+  if (rooms.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-border bg-white px-4 py-8 text-center text-xs text-sub">
         Không có phòng khám nào thuộc khoa đang chọn.
@@ -28,17 +28,17 @@ export function ExaminationQueueRoomGrid({
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {servicePoints.map((servicePoint) => {
-        const isSelected = servicePoint.servicePointId === selectedServicePointId;
-        const isCrowded = servicePoint.waitingCount >= QUEUE_ROOM_CROWDED_WAITING_THRESHOLD;
+      {rooms.map((room) => {
+        const isSelected = room.servicePointId === selectedServicePointId;
+        const isCrowded = room.waitingCount >= QUEUE_ROOM_CROWDED_WAITING_THRESHOLD;
 
         return (
           <button
-            key={servicePoint.servicePointId}
+            key={room.servicePointId}
             type="button"
-            onClick={() => onOpenRoom(servicePoint)}
+            onClick={() => onOpenRoom(room)}
             aria-pressed={isSelected}
-            aria-label={`Mở hàng đợi phòng ${servicePoint.roomCode} — ${servicePoint.roomName}`}
+            aria-label={`Mở hàng đợi phòng ${room.roomCode} — ${room.roomName}`}
             className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
               isSelected
                 ? 'border-primary ring-1 ring-primary/30'
@@ -49,19 +49,19 @@ export function ExaminationQueueRoomGrid({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-lg bg-primary/10 px-2 py-1 font-mono text-[11px] font-extrabold text-primary">
-                    {servicePoint.roomCode}
+                    {room.roomCode}
                   </span>
-                  <span className="truncate text-sm font-bold text-navy">
-                    {servicePoint.roomName}
-                  </span>
+                  <span className="truncate text-sm font-bold text-navy">{room.roomName}</span>
                 </div>
                 <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-sub">
                   <Stethoscope className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="truncate">{servicePoint.doctorName}</span>
+                  <span className="truncate">
+                    {room.doctorName} • {room.departmentName}
+                  </span>
                 </div>
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                {!servicePoint.isActive && (
+                {!room.isActive && (
                   <Badge tone="rose">
                     <AlertTriangle className="mr-1 h-3 w-3" aria-hidden="true" />
                     Tạm ngưng
@@ -83,7 +83,10 @@ export function ExaminationQueueRoomGrid({
                   Đang phục vụ
                 </div>
                 <div className="mt-0.5 font-mono text-sm font-extrabold text-emerald-700">
-                  {servicePoint.currentServingTicketNo ?? 'Chưa gọi'}
+                  {room.currentTicketNo ?? 'Chưa gọi'}
+                </div>
+                <div className="truncate text-[10px] text-sub">
+                  {room.currentPatientName ?? '—'}
                 </div>
               </div>
               <div>
@@ -92,14 +95,15 @@ export function ExaminationQueueRoomGrid({
                   Kế tiếp
                 </div>
                 <div className="mt-0.5 font-mono text-sm font-bold text-navy">
-                  {servicePoint.nextTicketNo ?? '—'}
+                  {room.nextTicketNo ?? '—'}
                 </div>
+                <div className="truncate text-[10px] text-sub">{room.nextPatientName ?? '—'}</div>
               </div>
             </div>
 
             <div className="mt-2.5 text-[11px] font-medium text-sub">
-              {servicePoint.waitingCount} chờ • {servicePoint.inProgressCount} đang khám •{' '}
-              {servicePoint.completedCount} xong
+              {room.waitingCount} chờ • {room.inProgressCount} đang khám • {room.completedCount}{' '}
+              xong
             </div>
           </button>
         );

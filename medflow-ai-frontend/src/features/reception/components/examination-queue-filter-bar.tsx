@@ -18,7 +18,7 @@ export interface ExaminationQueueFilterBarProps {
   filters: ExaminationQueueFilterFormValues;
   defaultQueueDate?: string;
   department: string;
-  departmentOptions: string[];
+  departmentOptions: Array<{ id: string; name: string }>;
   servicePointOptions: Array<{ id: string; label: string; roomCode: string; count: number }>;
   statusCounts: Record<ExaminationQueueStatusFilter, number>;
   validationError: string | null;
@@ -97,8 +97,8 @@ export function ExaminationQueueFilterBar({
           >
             <option value="ALL">Tất cả khoa</option>
             {departmentOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
+              <option key={option.id} value={option.id}>
+                {option.name}
               </option>
             ))}
           </select>

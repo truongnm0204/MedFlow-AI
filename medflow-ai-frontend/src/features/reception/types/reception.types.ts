@@ -49,6 +49,30 @@ export interface TodayAppointment {
   status: 'BOOKED' | 'CHECKED_IN' | 'CANCELLED' | 'NO_SHOW';
 }
 
+export interface ReceptionUpcomingAppointment {
+  appointmentId: number;
+  appointmentCode: string | null;
+  patientId: number;
+  patientCode: string;
+  patientName: string;
+  phone: string | null;
+  scheduledAt: string | null;
+  doctorName: string | null;
+  departmentName: string | null;
+  roomName: string | null;
+  /** Đã chuẩn hoá về BOOKED/CHECKED_IN/IN_CONSULTATION/CANCELLED khi API trả alias. */
+  status: string;
+}
+
+export interface ReceptionUpcomingAppointmentsResponse {
+  generatedAt: string;
+  from: string;
+  to: string;
+  days: number;
+  total: number;
+  items: ReceptionUpcomingAppointment[];
+}
+
 export interface QuickAction {
   id: string;
   label: string;
