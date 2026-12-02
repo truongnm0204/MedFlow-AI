@@ -7,6 +7,7 @@ using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Capacity;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Application.Services.Visits.Queueing;
@@ -82,15 +83,18 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
+    private readonly IDoctorCapacityGuard? _capacityGuard;
 
     public CreateWalkInVisitService(
         IApplicationDbContext db,
         TimeProvider? timeProvider = null,
-        IRealtimeNotificationPublisher? realtimePublisher = null)
+        IRealtimeNotificationPublisher? realtimePublisher = null,
+        IDoctorCapacityGuard? capacityGuard = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _realtimePublisher = realtimePublisher ?? MedFlow.Application.Services.Realtime.NullRealtimeNotificationPublisher.Instance;
+        _capacityGuard = capacityGuard;
     }
 
     public async Task<CreateWalkInVisitResponseDto> CreateWalkInVisitAsync(
@@ -373,6 +377,11 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
                  !string.Equals(latestDoctor.Staff.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase)))
             {
                 throw new ConflictException("Bác sĩ được chọn hiện đang tạm ngưng hoạt động.");
+            }
+
+            if (_capacityGuard is not null)
+            {
+                await _capacityGuard.EnsureWithinAsync(latestDoctor.Id, nowLocal, ct: ct);
             }
         }
 

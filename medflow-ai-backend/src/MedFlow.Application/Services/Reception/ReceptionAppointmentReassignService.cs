@@ -3,6 +3,7 @@ using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Capacity;
 using MedFlow.Application.Services.ExaminationSlots;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Entities;
@@ -30,13 +31,16 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly IDoctorCapacityGuard? _capacityGuard;
 
     public ReceptionAppointmentReassignService(
         IApplicationDbContext db,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IDoctorCapacityGuard? capacityGuard = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _capacityGuard = capacityGuard;
     }
 
     public async Task<IReadOnlyList<ReceptionAlternativeSlotDto>> GetAlternativeSlotsAsync(
@@ -314,6 +318,17 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                     throw new ConflictException(
                         $"[REASSIGN_SLOT_FULL] Khung giờ SLT-{lockedTarget.Id:D3} đã đủ chỗ ({occupied}/{capacity}). Vui lòng chọn khung giờ khác.");
                 }
+            }
+
+            if (_capacityGuard is not null &&
+                lockedTarget.DoctorId is long capacityDoctorId &&
+                lockedTarget.StartsAt is DateTime capacityStartsAt)
+            {
+                await _capacityGuard.EnsureWithinAsync(
+                    capacityDoctorId,
+                    capacityStartsAt,
+                    excludeAppointmentId: lockedSource.Id,
+                    ct: ct);
             }
 
             var replacement = await AppointmentReassignCore.PrepareMoveToSlotAsync(

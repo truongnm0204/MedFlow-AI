@@ -5,6 +5,7 @@ using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Capacity;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Reception;
 using MedFlow.Application.Services.Visits.Queueing;
@@ -56,17 +57,20 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
     private readonly TimeProvider _timeProvider;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
     private readonly IRealtimeAccessRevoker _accessRevoker;
+    private readonly IDoctorCapacityGuard? _capacityGuard;
 
     public VisitDoctorAssignmentService(
         IApplicationDbContext db,
         TimeProvider? timeProvider = null,
         IRealtimeNotificationPublisher? realtimePublisher = null,
-        IRealtimeAccessRevoker? accessRevoker = null)
+        IRealtimeAccessRevoker? accessRevoker = null,
+        IDoctorCapacityGuard? capacityGuard = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _realtimePublisher = realtimePublisher ?? MedFlow.Application.Services.Realtime.NullRealtimeNotificationPublisher.Instance;
         _accessRevoker = accessRevoker ?? MedFlow.Application.Services.Realtime.NullRealtimeAccessRevoker.Instance;
+        _capacityGuard = capacityGuard;
     }
 
     public Task<AssignDoctorToVisitResponseDto> AssignDoctorAsync(
@@ -871,6 +875,17 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
         var previousSpId = existingQueueEntry?.CurrentServicePointId ?? existingQueueEntry?.ServicePointId;
         var doctorChanged = previousDoctorId.HasValue && previousDoctorId.Value != targetDoctor.Id;
         var roomChanged = effectiveRoom is not null && previousRoomId.HasValue && previousRoomId.Value != effectiveRoom.Id;
+
+        if (_capacityGuard is not null)
+        {
+            var capacityScheduledAt = appointment?.Slot?.StartsAt ?? visit.CheckedInAt ?? nowLocal;
+            await _capacityGuard.EnsureWithinAsync(
+                targetDoctor.Id,
+                capacityScheduledAt,
+                excludeAppointmentId: visit.AppointmentId,
+                excludeVisitId: visit.Id,
+                ct: ct);
+        }
 
         visit.AssignedDoctorId = targetDoctor.Id;
         if (doctorChanged)

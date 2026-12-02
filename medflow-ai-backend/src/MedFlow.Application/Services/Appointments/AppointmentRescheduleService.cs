@@ -5,6 +5,7 @@ using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Notifications;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Capacity;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,7 @@ public sealed class AppointmentRescheduleService : IAppointmentRescheduleService
     private readonly IAppointmentDetailService _detailService;
     private readonly TimeProvider _timeProvider;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
+    private readonly IDoctorCapacityGuard? _capacityGuard;
 
     public AppointmentRescheduleService(
         IApplicationDbContext db,
@@ -31,7 +33,8 @@ public sealed class AppointmentRescheduleService : IAppointmentRescheduleService
         IAuditLogger audit,
         IAppointmentDetailService detailService,
         TimeProvider timeProvider,
-        IRealtimeNotificationPublisher? realtimePublisher = null)
+        IRealtimeNotificationPublisher? realtimePublisher = null,
+        IDoctorCapacityGuard? capacityGuard = null)
     {
         _db = db;
         _policyService = policyService;
@@ -40,6 +43,7 @@ public sealed class AppointmentRescheduleService : IAppointmentRescheduleService
         _detailService = detailService;
         _timeProvider = timeProvider;
         _realtimePublisher = realtimePublisher ?? MedFlow.Application.Services.Realtime.NullRealtimeNotificationPublisher.Instance;
+        _capacityGuard = capacityGuard;
     }
 
     public async Task<AppointmentDetailDto> RescheduleAsync(
@@ -414,6 +418,17 @@ public sealed class AppointmentRescheduleService : IAppointmentRescheduleService
                 policy,
                 tracked.Id,
                 ct);
+
+            if (_capacityGuard is not null &&
+                lockedTarget.DoctorId is long capacityDoctorId &&
+                lockedTarget.StartsAt is DateTime capacityStartsAt)
+            {
+                await _capacityGuard.EnsureWithinAsync(
+                    capacityDoctorId,
+                    capacityStartsAt,
+                    excludeAppointmentId: tracked.Id,
+                    ct: ct);
+            }
 
             var reservedQueueIds = await _db.QueueEntries
                 .AsNoTracking()
