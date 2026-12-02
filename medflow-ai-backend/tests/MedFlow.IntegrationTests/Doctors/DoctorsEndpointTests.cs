@@ -47,11 +47,13 @@ public sealed class DoctorsEndpointTests : IClassFixture<TestWebAppFactory>
         });
     }
 
+    // B3: DOC-002 is ThS.BS. Doctor+service price = round(220_000 × 1.10 / 10_000) × 10_000
+    // = 240_000, clamped inside the seeded 150_000–330_000 frame (no clamp needed).
     [Theory]
     [InlineData("1", "DOC-001", "Phòng 101 - Tầng 1, Khu Demo", 200_000)]
-    [InlineData("DOC-002", "DOC-002", "Phòng 201 - Tầng 1, Khu Demo", 220_000)]
+    [InlineData("DOC-002", "DOC-002", "Phòng 201 - Tầng 1, Khu Demo", 240_000)]
     [InlineData("doc-01", "DOC-001", "Phòng 101 - Tầng 1, Khu Demo", 200_000)]
-    [InlineData("doc-02", "DOC-002", "Phòng 201 - Tầng 1, Khu Demo", 220_000)]
+    [InlineData("doc-02", "DOC-002", "Phòng 201 - Tầng 1, Khu Demo", 240_000)]
     [InlineData("STF-001", "DOC-001", "Phòng 101 - Tầng 1, Khu Demo", 200_000)]
     public async Task GetDoctorByIdOrCode_ResolvesByIdDoctorCodeStaffCodeOrLegacySlug(
         string idOrCode,
@@ -158,7 +160,8 @@ public sealed class DoctorsEndpointTests : IClassFixture<TestWebAppFactory>
         Assert.DoesNotContain("1", ids);
 
         var doc2 = Assert.Single(dto.Items, x => x.Id == "2");
-        Assert.Equal(220_000m, doc2.Price);
+        // B3 doctor-price resolution: ThS.BS DOC-002 = 220_000 × 1.10 rounded to 10_000 = 240_000.
+        Assert.Equal(240_000m, doc2.Price);
         Assert.Equal("Phòng 201 - Tầng 1, Khu Demo", doc2.Room);
     }
 

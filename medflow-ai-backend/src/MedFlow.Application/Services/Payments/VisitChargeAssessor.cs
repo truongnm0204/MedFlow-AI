@@ -888,6 +888,14 @@ internal static class VisitChargeAssessor
             return null;
 
         var service = await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == serviceId, ct);
+
+        // Confirmed snapshot wins: post-booking settlement must not re-resolve the current schedule.
+        var confirmedAmount = visit.ConfirmedPriceAmount ?? appointment.QuotedPriceAmount;
+        if (confirmedAmount.HasValue)
+        {
+            return new ScheduledPrice(serviceId, service?.ServiceCode, service?.Name, confirmedAmount.Value);
+        }
+
         var reference = visit.CheckedInAt ?? AppointmentBookingRules.GetVietnamNow(time);
         var amounts = await db.ServicePrices.AsNoTracking()
             .Where(p =>

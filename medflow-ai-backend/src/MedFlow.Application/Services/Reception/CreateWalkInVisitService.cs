@@ -9,6 +9,7 @@ using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Capacity;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Pricing;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
@@ -328,11 +329,14 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
             }
         }
 
-        var servicePrice = await ResolveValidatedEffectiveServicePriceAsync(
-            service.Id,
+        // Walk-in price snapshot rule: by service → service default; by requested doctor → doctor+service.
+        var examQuote = await ResolveWalkInQuoteAsync(
+            service,
             effectiveHospitalId,
+            doctor?.Id,
             nowLocal,
             ct);
+        var servicePrice = examQuote.Amount;
         var priceFormatted = FormatVndPrice(servicePrice);
         var paymentStatus = servicePrice > 0m ? "PENDING" : "WAIVED";
 
@@ -469,11 +473,13 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
                 "Bệnh nhân đã có lịch hẹn khám trong ngày hôm nay tại cơ sở y tế này. Vui lòng thực hiện check-in theo lịch hẹn.");
         }
 
-        servicePrice = await ResolveValidatedEffectiveServicePriceAsync(
-            service.Id,
+        examQuote = await ResolveWalkInQuoteAsync(
+            service,
             effectiveHospitalId,
+            doctor?.Id,
             nowLocal,
             ct);
+        servicePrice = examQuote.Amount;
         priceFormatted = FormatVndPrice(servicePrice);
         paymentStatus = servicePrice > 0m ? "PENDING" : "WAIVED";
 
@@ -502,6 +508,11 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
             LastPresentDate = today,
             PresenceState = VisitPresenceStates.Present,
             PresenceSessionNo = 1,
+            ConfirmedPriceAmount = examQuote.Amount,
+            ConfirmedPriceSource = examQuote.Source,
+            ConfirmedPriceVersion = examQuote.Version,
+            ConfirmedPriceDoctorId = examQuote.DoctorId,
+            ConfirmedPriceAt = examQuote.ResolvedAt,
         };
 
         _db.Visits.Add(visit);
@@ -547,7 +558,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
 
         _db.QueueEntries.Add(queueEntry);
 
-        var examCharge = TryAddExaminationCharge(visit.Id, service.Id, servicePrice, nowLocal);
+        var examCharge = TryAddExaminationCharge(visit.Id, service.Id, examQuote, nowLocal);
         await _db.SaveChangesAsync(ct);
 
         if (servicePrice > 0m &&
@@ -583,6 +594,8 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
             serviceName = service.Name,
             servicePrice,
             priceFormatted,
+            priceSource = examQuote.Source,
+            priceVersion = examQuote.Version,
             paymentMethod = normalizedPaymentMethod,
             paymentStatus,
             doctorId = assignedDoctorId,
@@ -908,6 +921,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
         var payment = await TryLoadLatestPaymentAsync(visit.Id, examCharge?.Id, ct);
         decimal? servicePrice = examCharge?.UnitPrice
             ?? payment?.Amount
+            ?? visit.ConfirmedPriceAmount
             ?? auditMetadata.ServicePrice
             ?? await TryResolveEffectiveServicePriceAsync(
                 service.Id,
@@ -1794,50 +1808,26 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
         return result;
     }
 
-    private async Task<decimal> ResolveValidatedEffectiveServicePriceAsync(
-        long serviceId,
+    private async Task<ExaminationPriceQuote> ResolveWalkInQuoteAsync(
+        Service service,
         long expectedHospitalId,
+        long? requestedDoctorId,
         DateTime referenceLocalTime,
         CancellationToken ct)
     {
-        var belongsToHospital = await _db.Services
-            .AsNoTracking()
-            .AnyAsync(
-                s => s.Id == serviceId &&
-                     s.HospitalId == expectedHospitalId &&
-                     s.IsActive != false,
-                ct);
-        if (!belongsToHospital)
+        if (service.IsActive == false ||
+            !service.HospitalId.HasValue ||
+            service.HospitalId.Value != expectedHospitalId)
         {
             throw new ConflictException(UnpricedWalkInServiceMessage);
         }
 
-        var matchingRows = await _db.ServicePrices
-            .AsNoTracking()
-            .Where(p =>
-                p.ServiceId == serviceId &&
-                (p.EffectiveFrom == null || p.EffectiveFrom <= referenceLocalTime) &&
-                (p.EffectiveTo == null || p.EffectiveTo > referenceLocalTime))
-            .OrderByDescending(p => p.EffectiveFrom ?? DateTime.MinValue)
-            .ThenByDescending(p => p.Id)
-            .ToListAsync(ct);
-
-        if (matchingRows.Count == 0 || matchingRows.Any(p => !p.PriceAmount.HasValue))
-        {
-            throw new ConflictException(UnpricedWalkInServiceMessage);
-        }
-
-        if (matchingRows.Any(p => p.PriceAmount!.Value < 0m))
-        {
-            throw new ConflictException("Bảng giá dịch vụ khám có đơn giá âm không hợp lệ.");
-        }
-
-        if (matchingRows.Count > 1)
-        {
-            throw new ConflictException("Dịch vụ khám đang có nhiều mức giá chồng lấn hiệu lực chưa rõ ràng.");
-        }
-
-        return matchingRows[0].PriceAmount!.Value;
+        return await ExaminationPriceResolver.ResolveCurrentOrThrowAsync(
+            _db,
+            service.Id,
+            requestedDoctorId,
+            referenceLocalTime,
+            ct);
     }
 
     private async Task<decimal?> TryResolveEffectiveServicePriceAsync(
@@ -1913,12 +1903,20 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
     private VisitCharge? TryAddExaminationCharge(
         long visitId,
         long serviceId,
-        decimal unitPrice,
+        ExaminationPriceQuote quote,
         DateTime nowLocal)
     {
         try
         {
-            var charge = VisitCharge.CreateExamination(visitId, serviceId, unitPrice, nowLocal);
+            var charge = VisitCharge.CreateExamination(
+                visitId,
+                serviceId,
+                quote.Amount,
+                nowLocal,
+                priceSource: quote.Source,
+                priceVersion: quote.Version,
+                priceDoctorId: quote.DoctorId,
+                priceConfirmedAt: quote.ResolvedAt);
             _db.VisitCharges.Add(charge);
             return charge;
         }

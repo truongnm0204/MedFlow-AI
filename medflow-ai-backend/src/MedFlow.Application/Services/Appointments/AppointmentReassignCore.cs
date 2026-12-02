@@ -3,6 +3,8 @@ using System.Net;
 using System.Text.Json;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Notifications;
+using MedFlow.Application.Services.Pricing;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -61,7 +63,55 @@ internal static class AppointmentReassignCore
             ReceptionNote = null,
             RootAppointmentId = source.RootAppointmentId ?? source.Id,
             RescheduledFromAppointmentId = source.Id,
+            QuotedPriceMode = source.QuotedPriceMode,
+            QuotedPriceAmount = source.QuotedPriceAmount,
+            QuotedPriceSource = source.QuotedPriceSource,
+            QuotedPriceVersion = source.QuotedPriceVersion,
+            QuotedPriceDoctorId = source.QuotedPriceDoctorId,
+            QuotedPriceAt = source.QuotedPriceAt,
         };
+
+        // Reception/admin reassignment is HOSPITAL-driven coordination:
+        // - service-mode booking keeps its confirmed service price (owner rule 3);
+        // - doctor-mode booking never increases; it only reduces when the new doctor is cheaper.
+        if (target.ServiceId is long targetServiceId)
+        {
+            var newQuote = await ExaminationPriceResolver.TryResolveCurrentAsync(
+                db,
+                targetServiceId,
+                target.DoctorId,
+                nowLocal,
+                ct);
+
+            if (newQuote is not null)
+            {
+                var serviceMode = string.Equals(
+                    source.QuotedPriceMode,
+                    ExaminationPriceModes.Service,
+                    StringComparison.OrdinalIgnoreCase);
+
+                if (!serviceMode && source.QuotedPriceAmount is decimal confirmedAmount &&
+                    newQuote.Amount < confirmedAmount)
+                {
+                    replacement.QuotedPriceAmount = newQuote.Amount;
+                    replacement.QuotedPriceSource = newQuote.Source;
+                    replacement.QuotedPriceVersion = newQuote.Version;
+                    replacement.QuotedPriceDoctorId = newQuote.DoctorId;
+                    replacement.QuotedPriceAt = newQuote.ResolvedAt;
+                }
+                else if (!source.QuotedPriceAmount.HasValue)
+                {
+                    replacement.QuotedPriceAmount = newQuote.Amount;
+                    replacement.QuotedPriceSource = newQuote.Source;
+                    replacement.QuotedPriceVersion = newQuote.Version;
+                    replacement.QuotedPriceDoctorId = newQuote.DoctorId;
+                    replacement.QuotedPriceAt = newQuote.ResolvedAt;
+                    replacement.QuotedPriceMode = target.DoctorId.HasValue
+                        ? ExaminationPriceModes.Doctor
+                        : ExaminationPriceModes.Service;
+                }
+            }
+        }
 
         source.Status = AppointmentBookingRules.CancelledStatus;
         source.CancellationReason = reason;

@@ -5,4 +5,5 @@ public sealed record ReviewFeeSummaryDto(
     IReadOnlyList<ReviewFeeLineItemDto> Items,
     decimal TotalAmount,
     string TotalDisclaimer,
-    string PaymentMethodNote);
+    string PaymentMethodNote,
+    string? PriceSource = null);

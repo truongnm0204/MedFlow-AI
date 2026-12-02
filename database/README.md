@@ -50,7 +50,8 @@ database/
 │   ├── 040_payment_exceptions.sql                 # Issue #872 G4: payment_exceptions OPEN/RESOLVED + manual refund evidence + PAYMENT_EXCEPTION_RESOLVE grant (all environments)
 │   ├── 041_visit_administrative_checkout.sql      # Issue #876 G4: visits.administrative_* lifecycle + VISIT_ADMIN_CHECKOUT grant (all environments)
 │   ├── 042_visit_return_schedules_and_queue_day_close.sql # G5 #873/#874: visit_return_schedules (expected_result_at vs scheduled_return_at, 7-day Incomplete marker), VISIT_RETURN_SCHEDULE permission, queue day-close index
-│   └── 052_checkin_early_window_policy.sql        # reception scheduled check-in early window: APPOINTMENT/checkin_early_minutes default 120 minutes
+│   ├── 052_checkin_early_window_policy.sql        # reception scheduled check-in early window: APPOINTMENT/checkin_early_minutes default 120 minutes
+│   └── 053_examination_price_frame_and_doctor_prices.sql # B3 #98: examination_price_ranges (per service min/max), doctor_service_prices, confirmed-price snapshots on appointments/visits/visit_charges + seeded frame/doctor prices by academic title
 ├── scripts/
 │   ├── preflight_023_audit.sql                    # read-only preflight audit for Migration 023
 │   ├── preflight_024_audit.sql                    # read-only preflight audit for Migration 024

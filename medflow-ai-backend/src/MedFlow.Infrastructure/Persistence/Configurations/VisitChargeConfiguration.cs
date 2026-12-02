@@ -67,6 +67,21 @@ public class VisitChargeConfiguration : IEntityTypeConfiguration<VisitCharge>
             .HasColumnName("cancelled_at")
             .HasColumnType("timestamp without time zone");
 
+        builder.Property(c => c.PriceSource)
+            .HasColumnName("price_source")
+            .HasMaxLength(24);
+
+        builder.Property(c => c.PriceVersion)
+            .HasColumnName("price_version")
+            .HasMaxLength(80);
+
+        builder.Property(c => c.PriceDoctorId)
+            .HasColumnName("price_doctor_id");
+
+        builder.Property(c => c.PriceConfirmedAt)
+            .HasColumnName("price_confirmed_at")
+            .HasColumnType("timestamp without time zone");
+
         builder.HasIndex(c => c.VisitId)
             .HasDatabaseName("uq_visit_charges_active_exam_per_visit")
             .IsUnique()

@@ -10,6 +10,7 @@ using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Capacity;
 using MedFlow.Application.Services.Notifications;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Pricing;
 using MedFlow.Application.Services.Services;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Entities;
@@ -278,6 +279,17 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
                 await _capacityGuard.EnsureWithinAsync(capacityDoctorId, capacityStartsAt, ct: ct);
             }
 
+            // B3 owner rules: confirm price at booking.
+            // - booking by service → service default (a later hospital doctor assignment keeps it)
+            // - booking by doctor → doctor+service price, falling back to service default
+            var pricingDoctorId = selection.IsDoctorMode ? slot.DoctorId : null;
+            var quote = await ExaminationPriceResolver.TryResolveCurrentAsync(
+                _db,
+                slot.ServiceId ?? selection.ServiceId,
+                pricingDoctorId,
+                selection.NowLocal,
+                ct);
+
             appointment = new Appointment
             {
                 PatientId = selection.PatientId,
@@ -288,7 +300,15 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
                 BookedAt = selection.NowLocal,
                 ReasonForVisit = selection.SymptomNote,
                 IdempotencyKey = null,
-                ReceptionNote = null
+                ReceptionNote = null,
+                QuotedPriceAmount = quote?.Amount,
+                QuotedPriceSource = quote?.Source,
+                QuotedPriceMode = selection.IsDoctorMode
+                    ? MedFlow.Domain.Constants.ExaminationPriceModes.Doctor
+                    : MedFlow.Domain.Constants.ExaminationPriceModes.Service,
+                QuotedPriceVersion = quote?.Version,
+                QuotedPriceDoctorId = quote?.DoctorId,
+                QuotedPriceAt = quote?.ResolvedAt,
             };
             _db.Appointments.Add(appointment);
             await _db.SaveChangesAsync(ct);
@@ -301,7 +321,17 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
                 "APPOINTMENT_BOOK",
                 "APPOINTMENT",
                 appointmentIdStr,
-                new { appointment.AppointmentCode, SlotId = slot.Id, PatientId = selection.PatientId },
+                new
+                {
+                    appointment.AppointmentCode,
+                    SlotId = slot.Id,
+                    PatientId = selection.PatientId,
+                    quotedPriceAmount = quote?.Amount,
+                    quotedPriceSource = quote?.Source,
+                    quotedPriceMode = appointment.QuotedPriceMode,
+                    quotedPriceVersion = quote?.Version,
+                    quotedPriceDoctorId = quote?.DoctorId,
+                },
                 ipAddress);
 
             var authorizedEmail = await AppointmentNotificationComposer.ResolveAuthorizedRecipientEmailAsync(
@@ -359,7 +389,9 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
             AppointmentId: appointmentIdStr,
             AppointmentCode: appointment.AppointmentCode,
             QueueNumber: queueNumber,
-            Status: AppointmentBookingRules.BookedStatus);
+            Status: AppointmentBookingRules.BookedStatus,
+            PriceSource: appointment.QuotedPriceSource,
+            ConfirmedPriceAmount: appointment.QuotedPriceAmount);
     }
 
     public async Task<AppointmentReviewPreviewResponse> PreviewAsync(
@@ -429,6 +461,14 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
             relationship = link.Relationship;
         }
 
+        var pricingDoctorId = selection.IsDoctorMode ? selection.Slot.DoctorId : null;
+        var quote = await ExaminationPriceResolver.TryResolveCurrentAsync(
+            _db,
+            selection.ServiceId,
+            pricingDoctorId,
+            selection.NowLocal,
+            ct);
+
         return AppointmentReviewPreviewMapper.Map(
             patient,
             relationship,
@@ -443,7 +483,9 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
             room,
             selection.Policy,
             selection.Today,
-            selection.HasExplicitSlotId);
+            selection.HasExplicitSlotId,
+            quote?.Source,
+            quote?.Amount);
     }
 
     internal static IQueryable<ExaminationSlot> IncludeResourceGraph(IQueryable<ExaminationSlot> query)

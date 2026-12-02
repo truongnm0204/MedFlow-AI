@@ -5,6 +5,7 @@ using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Services;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Pricing;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -479,6 +480,13 @@ public sealed class ServicePriceAdminService : IServicePriceAdminService
                     closedPriceIds.Add(existing.Id);
                 }
             }
+
+            // Owner rule B3: the service default price must stay inside the configured frame.
+            var activeRange = await ExaminationPriceResolver.TryGetActiveRangeAsync(_db, service.Id, effectiveFrom, ct);
+            ExaminationPriceResolver.EnsureWithinRange(
+                priceAmount,
+                activeRange,
+                ExaminationPriceResolver.ServicePriceOutsideRangeMessage);
 
             var newPrice = new ServicePrice
             {

@@ -19,4 +19,6 @@ public class Service
     public Department? Department { get; set; }
     public Specialty? Specialty { get; set; }
     public ICollection<ServicePrice> ServicePrices { get; set; } = new List<ServicePrice>();
+    public ICollection<ExaminationPriceRange> PriceRanges { get; set; } = new List<ExaminationPriceRange>();
+    public ICollection<DoctorServicePrice> DoctorServicePrices { get; set; } = new List<DoctorServicePrice>();
 }

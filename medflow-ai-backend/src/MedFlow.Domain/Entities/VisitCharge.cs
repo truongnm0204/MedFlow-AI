@@ -38,12 +38,27 @@ public class VisitCharge
     public DateTime? CreatedAt { get; set; }
     public DateTime? CancelledAt { get; set; }
 
+    /// <summary>SERVICE_DEFAULT or DOCTOR_SERVICE for an examination charge snapshot.</summary>
+    public string? PriceSource { get; set; }
+
+    /// <summary>Price schedule version at the moment the examination charge was created.</summary>
+    public string? PriceVersion { get; set; }
+
+    /// <summary>Doctor whose price was confirmed; NULL when the service default applies.</summary>
+    public long? PriceDoctorId { get; set; }
+
+    public DateTime? PriceConfirmedAt { get; set; }
+
     public static VisitCharge CreateExamination(
         long visitId,
         long serviceId,
         decimal unitPrice,
         DateTime createdAtLocal,
-        bool waived = false)
+        bool waived = false,
+        string? priceSource = null,
+        string? priceVersion = null,
+        long? priceDoctorId = null,
+        DateTime? priceConfirmedAt = null)
     {
         if (visitId <= 0)
             throw new ArgumentOutOfRangeException(nameof(visitId));
@@ -62,6 +77,10 @@ public class VisitCharge
             PaymentRequirement = (waived || unitPrice == 0m) ? "WAIVED" : "REQUIRED",
             Status = VisitChargeStatuses.Active,
             CreatedAt = createdAtLocal,
+            PriceSource = priceSource,
+            PriceVersion = priceVersion,
+            PriceDoctorId = priceDoctorId,
+            PriceConfirmedAt = priceConfirmedAt,
         };
     }
 

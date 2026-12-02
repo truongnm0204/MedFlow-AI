@@ -20,4 +20,5 @@ public sealed record DoctorDetailDto(
     string Biography,
     IReadOnlyList<string> Hashtags,
     IReadOnlyList<DoctorWeeklyScheduleDayDto> WeeklySchedule,
-    string PriceFormatted = "Chưa cập nhật");
+    string PriceFormatted = "Chưa cập nhật",
+    string? PriceSource = null);

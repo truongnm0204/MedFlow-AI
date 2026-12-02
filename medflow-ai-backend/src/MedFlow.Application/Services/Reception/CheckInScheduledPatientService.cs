@@ -7,6 +7,7 @@ using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Pricing;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
@@ -312,11 +313,8 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             throw new ConflictException("Lịch hẹn chưa gắn dịch vụ khám hợp lệ để lập khoản thu tiếp đón.");
         }
 
-        var examPriceAmount = await ResolveValidatedEffectiveServicePriceAsync(
-            slot.ServiceId.Value,
-            effectiveHospitalId,
-            nowLocal,
-            ct);
+        var examQuote = await ResolveConfirmedPriceAsync(appointment, slot, nowLocal, ct);
+        var examPriceAmount = examQuote.Amount;
 
         var policySet = await QueueOrderingPolicyLoader.LoadAsync(_db, effectiveHospitalId, nowUtc, ct);
         var orderingPolicy = policySet.ForServicePoint(servicePoint?.Id);
@@ -419,12 +417,9 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             excludeAppointmentId: appointment.Id,
             ct: ct);
 
-        var recheckedPriceAmount = await ResolveValidatedEffectiveServicePriceAsync(
-            slot.ServiceId.Value,
-            effectiveHospitalId,
-            nowLocal,
-            ct);
-        examPriceAmount = recheckedPriceAmount;
+        // Post-booking contract: read the CONFIRMED snapshot, never re-resolve the current schedule.
+        examQuote = await ResolveConfirmedPriceAsync(latestAppt, slot, nowLocal, ct);
+        examPriceAmount = examQuote.Amount;
 
         var previousAppointmentStatus = appointment.Status ?? AppointmentBookingRules.BookedStatus;
         appointment.Status = AppointmentBookingRules.CheckedInStatus;
@@ -459,6 +454,11 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             LastPresentDate = today,
             PresenceState = VisitPresenceStates.Present,
             PresenceSessionNo = 1,
+            ConfirmedPriceAmount = examQuote.Amount,
+            ConfirmedPriceSource = examQuote.Source,
+            ConfirmedPriceVersion = examQuote.Version,
+            ConfirmedPriceDoctorId = examQuote.DoctorId,
+            ConfirmedPriceAt = examQuote.ResolvedAt,
         };
 
         _db.Visits.Add(visit);
@@ -506,7 +506,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             graceMinutes,
             ct);
 
-        TryAddExaminationCharge(visit.Id, slot.ServiceId.Value, examPriceAmount, nowLocal);
+        TryAddExaminationCharge(visit.Id, slot.ServiceId.Value, examQuote, nowLocal);
 
         var queueNumber = queueEntry.QueueNumber ?? 1;
         var ticketNo = $"A{queueNumber:D3}";
@@ -545,6 +545,9 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             isIdentityVerified = true,
             isInsuranceVerified = request.IsInsuranceVerified == true,
             notes = trimmedNotes,
+            examinationPrice = examQuote.Amount,
+            priceSource = examQuote.Source,
+            priceVersion = examQuote.Version,
         });
 
         _db.AuditLogs.Add(new AuditLog
@@ -1219,60 +1222,59 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
         return createdEntry;
     }
 
-    private async Task<decimal> ResolveValidatedEffectiveServicePriceAsync(
-        long serviceId,
-        long expectedHospitalId,
-        DateTime referenceLocalTime,
+    private async Task<ExaminationPriceQuote> ResolveConfirmedPriceAsync(
+        Appointment appointment,
+        ExaminationSlot slot,
+        DateTime nowLocal,
         CancellationToken ct)
     {
-        var service = await _db.Services
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Id == serviceId, ct);
-
-        if (service is null ||
-            service.IsActive == false ||
-            (service.HospitalId.HasValue && service.HospitalId.Value != expectedHospitalId))
+        if (appointment.QuotedPriceAmount is decimal confirmedAmount)
         {
-            throw new ConflictException("Dịch vụ khám của lịch hẹn không khả dụng hoặc không thuộc cơ sở y tế tiếp nhận.");
+            return new ExaminationPriceQuote(
+                confirmedAmount,
+                string.IsNullOrWhiteSpace(appointment.QuotedPriceSource)
+                    ? ExaminationPriceSources.ServiceDefault
+                    : appointment.QuotedPriceSource,
+                appointment.QuotedPriceVersion ?? string.Empty,
+                appointment.QuotedPriceAt ?? nowLocal,
+                appointment.QuotedPriceDoctorId,
+                null,
+                null);
         }
 
-        var matchingRows = await _db.ServicePrices
-            .AsNoTracking()
-            .Where(p =>
-                p.ServiceId == serviceId &&
-                (p.EffectiveFrom == null || p.EffectiveFrom <= referenceLocalTime) &&
-                (p.EffectiveTo == null || p.EffectiveTo > referenceLocalTime))
-            .OrderByDescending(p => p.EffectiveFrom ?? DateTime.MinValue)
-            .ThenByDescending(p => p.Id)
-            .ToListAsync(ct);
+        // Legacy appointment without a B3 snapshot: keep the historical service-default semantics.
+        var pricingDoctorId = string.Equals(
+            appointment.QuotedPriceMode,
+            ExaminationPriceModes.Doctor,
+            StringComparison.OrdinalIgnoreCase)
+            ? slot.DoctorId
+            : null;
 
-        if (matchingRows.Count == 0 || matchingRows.Any(p => !p.PriceAmount.HasValue))
-        {
-            throw new ConflictException(CreateWalkInVisitService.UnpricedWalkInServiceMessage);
-        }
-
-        if (matchingRows.Any(p => p.PriceAmount!.Value < 0m))
-        {
-            throw new ConflictException("Bảng giá dịch vụ khám có đơn giá âm không hợp lệ.");
-        }
-
-        if (matchingRows.Count > 1)
-        {
-            throw new ConflictException("Dịch vụ khám đang có nhiều mức giá chồng lấn hiệu lực chưa rõ ràng.");
-        }
-
-        return matchingRows[0].PriceAmount!.Value;
+        return await ExaminationPriceResolver.ResolveCurrentOrThrowAsync(
+            _db,
+            slot.ServiceId!.Value,
+            pricingDoctorId,
+            nowLocal,
+            ct);
     }
 
     private void TryAddExaminationCharge(
         long visitId,
         long serviceId,
-        decimal unitPrice,
+        ExaminationPriceQuote quote,
         DateTime nowLocal)
     {
         try
         {
-            _db.VisitCharges.Add(VisitCharge.CreateExamination(visitId, serviceId, unitPrice, nowLocal));
+            _db.VisitCharges.Add(VisitCharge.CreateExamination(
+                visitId,
+                serviceId,
+                quote.Amount,
+                nowLocal,
+                priceSource: quote.Source,
+                priceVersion: quote.Version,
+                priceDoctorId: quote.DoctorId,
+                priceConfirmedAt: quote.ResolvedAt));
         }
         catch (NotSupportedException)
         {

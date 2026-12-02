@@ -9,4 +9,5 @@ public sealed record BookingServiceInfoDto(
     int DurationMinutes,
     string DurationDescription,
     decimal Price,
-    string OnlineBadgeLabel);
+    string OnlineBadgeLabel,
+    string? PriceSource = null);

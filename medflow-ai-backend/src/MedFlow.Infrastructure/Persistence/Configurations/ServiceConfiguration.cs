@@ -74,5 +74,15 @@ public class ServiceConfiguration : IEntityTypeConfiguration<Service>
             .WithOne(p => p.Service)
             .HasForeignKey(p => p.ServiceId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(s => s.PriceRanges)
+            .WithOne(r => r.Service)
+            .HasForeignKey(r => r.ServiceId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(s => s.DoctorServicePrices)
+            .WithOne(p => p.Service)
+            .HasForeignKey(p => p.ServiceId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

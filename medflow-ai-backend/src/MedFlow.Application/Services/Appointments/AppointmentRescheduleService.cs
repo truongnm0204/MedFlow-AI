@@ -6,6 +6,8 @@ using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Notifications;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Capacity;
+using MedFlow.Application.Services.Pricing;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -470,6 +472,29 @@ public sealed class AppointmentRescheduleService : IAppointmentRescheduleService
                 RootAppointmentId = replacementRootId,
                 RescheduledFromAppointmentId = tracked.Id,
             };
+
+            // Patient-initiated reschedule confirms the price of the newly selected doctor/service.
+            if (lockedTarget.ServiceId is long pricingServiceId)
+            {
+                var rescheduleQuote = await ExaminationPriceResolver.TryResolveCurrentAsync(
+                    _db,
+                    pricingServiceId,
+                    lockedTarget.DoctorId,
+                    nowLocal,
+                    ct);
+
+                if (rescheduleQuote is not null)
+                {
+                    newAppointment.QuotedPriceAmount = rescheduleQuote.Amount;
+                    newAppointment.QuotedPriceSource = rescheduleQuote.Source;
+                    newAppointment.QuotedPriceMode = lockedTarget.DoctorId.HasValue
+                        ? ExaminationPriceModes.Doctor
+                        : ExaminationPriceModes.Service;
+                    newAppointment.QuotedPriceVersion = rescheduleQuote.Version;
+                    newAppointment.QuotedPriceDoctorId = rescheduleQuote.DoctorId;
+                    newAppointment.QuotedPriceAt = rescheduleQuote.ResolvedAt;
+                }
+            }
 
             _db.Appointments.Add(newAppointment);
             await _db.SaveChangesAsync(ct);

@@ -27,7 +27,9 @@ internal static class AppointmentReviewPreviewMapper
         HospitalRoom? room,
         AppointmentPolicyDto policy,
         DateOnly today,
-        bool hasExplicitSlotId = false)
+        bool hasExplicitSlotId = false,
+        string? priceSource = null,
+        decimal? resolvedPrice = null)
     {
         var start = slot.StartsAt!.Value;
         var end = slot.EndsAt!.Value;
@@ -59,7 +61,7 @@ internal static class AppointmentReviewPreviewMapper
             checkInDeadlineTime,
             allocatedRoomTitle,
             shortRoomNumber);
-        var feeSummary = BuildFeeSummary(service, doctor);
+        var feeSummary = BuildFeeSummary(service, doctor, resolvedPrice, priceSource);
 
         var receptionPolicy = new ReviewReceptionPolicyDto(
             BadgeLabel: "Chính xác theo phút",
@@ -248,9 +250,11 @@ internal static class AppointmentReviewPreviewMapper
 
     private static ReviewFeeSummaryDto BuildFeeSummary(
         ExaminationServiceDto service,
-        DoctorDetailDto? doctor)
+        DoctorDetailDto? doctor,
+        decimal? resolvedPrice,
+        string? priceSource)
     {
-        var price = service.Price > 0 ? service.Price : doctor?.Price ?? 0m;
+        var price = resolvedPrice ?? (service.Price > 0 ? service.Price : doctor?.Price ?? 0m);
         var mainTitle = !string.IsNullOrWhiteSpace(doctor?.Title)
             ? $"{service.Name} ({doctor.Title.Trim()})"
             : service.Name;
@@ -278,6 +282,7 @@ internal static class AppointmentReviewPreviewMapper
             Items: items,
             TotalAmount: price,
             TotalDisclaimer: "Chưa bao gồm xét nghiệm hoặc chẩn đoán hình ảnh chuyên sâu (nếu có chỉ định từ bác sĩ)",
-            PaymentMethodNote: "Quý khách có thể quét mã VietQR động bảo mật ngay sau khi xác nhận trên hệ thống hoặc thanh toán trực tiếp bằng tiền mặt / quẹt thẻ POS tại Quầy Tiếp đón khi đến viện.");
+            PaymentMethodNote: "Quý khách có thể quét mã VietQR động bảo mật ngay sau khi xác nhận trên hệ thống hoặc thanh toán trực tiếp bằng tiền mặt / quẹt thẻ POS tại Quầy Tiếp đón khi đến viện.",
+            PriceSource: priceSource);
     }
 }

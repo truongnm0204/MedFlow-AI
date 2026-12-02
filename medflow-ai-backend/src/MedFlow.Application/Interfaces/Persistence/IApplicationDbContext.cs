@@ -25,6 +25,8 @@ public interface IApplicationDbContext
     DbSet<Specialty> Specialties { get; }
     DbSet<Service> Services { get; }
     DbSet<ServicePrice> ServicePrices { get; }
+    DbSet<ExaminationPriceRange> ExaminationPriceRanges => throw new NotSupportedException("ExaminationPriceRanges DbSet is not configured in this test context.");
+    DbSet<DoctorServicePrice> DoctorServicePrices => throw new NotSupportedException("DoctorServicePrices DbSet is not configured in this test context.");
     DbSet<HospitalPolicy> HospitalPolicies { get; }
     DbSet<DoctorCapacitySetting> DoctorCapacitySettings => throw new NotSupportedException("DoctorCapacitySettings DbSet is not configured in this test context.");
     DbSet<Appointment> Appointments { get; }
