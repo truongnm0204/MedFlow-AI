@@ -117,6 +117,7 @@ public static class DependencyInjection
         services.AddScoped<IReceptionPatientDetailService, ReceptionPatientDetailService>();
         services.AddScoped<IReceptionAppointmentDetailService, ReceptionAppointmentDetailService>();
         services.AddScoped<IReceptionAppointmentReassignService, ReceptionAppointmentReassignService>();
+        services.AddScoped<IReceptionDoctorDispatchService, ReceptionDoctorDispatchService>();
         services.AddScoped<ICreatePatientAtReceptionService, CreatePatientAtReceptionService>();
         services.AddScoped<IUpdatePatientAtReceptionService, UpdatePatientAtReceptionService>();
         services.AddScoped<ICheckInScheduledPatientService, CheckInScheduledPatientService>();
