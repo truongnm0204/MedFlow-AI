@@ -135,13 +135,13 @@ describe('DoctorAssignedQueuePage', () => {
     expect(within(table).getByRole('columnheader', { name: 'Ngày' })).toBeInTheDocument();
   });
 
-  it('labels a RESERVED_NOT_ARRIVED entry as "Đã giữ STT - chưa đến" instead of "Chờ gọi"', async () => {
+  it('labels a RESERVED_NOT_ARRIVED entry as "Đã hẹn – chưa đến quầy" instead of "Chờ gọi"', async () => {
     renderPage();
 
     const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
     const notCheckedInRow = findRowByTicket(table, 'A018');
 
-    expect(within(notCheckedInRow).getByText('Đã giữ STT - chưa đến')).toBeInTheDocument();
+    expect(within(notCheckedInRow).getByText('Đã hẹn – chưa đến quầy')).toBeInTheDocument();
     expect(within(notCheckedInRow).queryByText('Chờ gọi')).not.toBeInTheDocument();
     expect(within(findRowByTicket(table, 'A014')).getByText('Chờ gọi')).toBeInTheDocument();
   });

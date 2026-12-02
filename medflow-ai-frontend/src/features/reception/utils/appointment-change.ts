@@ -100,6 +100,12 @@ export function applyReassignResultToCheckIn(
         : Number.NaN;
 
   const responseStartTime = formatAlternativeSlotTime(result.startsAt);
+  const nextTimeRange = result.timeRange ?? result.slot.timeRange;
+  const nextScheduledAt = result.startsAt ?? result.slot.startsAt ?? null;
+  const nextAppointmentDate =
+    nextScheduledAt && /^\d{4}-\d{2}-\d{2}/.test(nextScheduledAt)
+      ? nextScheduledAt.slice(0, 10)
+      : appointment.appointmentDate;
 
   return {
     ...appointment,
@@ -115,7 +121,10 @@ export function applyReassignResultToCheckIn(
       result.roomCode ??
       result.slot.roomCode ??
       appointment.roomName,
-    time: result.timeRange ?? responseStartTime ?? result.slot.timeRange,
+    time: nextTimeRange ?? responseStartTime,
+    timeRange: nextTimeRange,
+    scheduledAt: nextScheduledAt ?? appointment.scheduledAt,
+    appointmentDate: nextAppointmentDate,
     status: 'BOOKED',
     rescheduleRequired: false,
   };
