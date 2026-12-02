@@ -128,6 +128,20 @@ export function paymentLabel(status: string | null | undefined): string {
   return PAYMENT_LABELS[status as PaymentStatus] ?? status;
 }
 
+/**
+ * Nhãn tổng hợp cho payment status của khoản phí/chỉ định (gồm cả line-settlement như WAIVED).
+ * Dùng cho journey cổng BN và phiếu chỉ định CLS.
+ */
+export function paymentStatusLabel(status: string | null | undefined): string {
+  if (!status?.trim()) return 'Chưa thanh toán';
+  const normalized = status.trim().toUpperCase();
+  return (
+    LINE_SETTLEMENT_LABELS[normalized as LineSettlementStatus] ??
+    PAYMENT_LABELS[normalized as PaymentStatus] ??
+    status
+  );
+}
+
 export function chargeStatusLabel(status: ChargeDataStatus): string {
   return CHARGE_STATUS_LABELS[status] ?? '';
 }

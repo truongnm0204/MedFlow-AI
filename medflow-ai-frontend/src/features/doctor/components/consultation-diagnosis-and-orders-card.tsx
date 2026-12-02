@@ -38,6 +38,7 @@ export interface ConsultationDiagnosisAndOrdersCardProps {
   ) => Promise<boolean | void> | boolean | void;
   onClearDiagnosticOrderSubmitError?: () => void;
   onOpenVietQrModal?: () => void;
+  onPrintDiagnosticOrders?: () => void;
   onRevalidateDiagnosticOrder?: (
     orderIdOrCode: number | string,
     payload: RevalidateDiagnosticOrderRequest,
@@ -71,6 +72,7 @@ export function ConsultationDiagnosisAndOrdersCard({
   onSubmitDiagnosticOrder,
   onClearDiagnosticOrderSubmitError,
   onOpenVietQrModal,
+  onPrintDiagnosticOrders,
   onRevalidateDiagnosticOrder,
   isRevalidatingDiagnosticOrder = false,
   coordinationPurpose = null,
@@ -232,6 +234,7 @@ export function ConsultationDiagnosisAndOrdersCard({
           onSubmitOrder={onSubmitDiagnosticOrder}
           onClearSubmitError={onClearDiagnosticOrderSubmitError}
           onOpenVietQrModal={onOpenVietQrModal}
+          onPrintDiagnosticOrders={onPrintDiagnosticOrders}
           onRevalidateOrder={onRevalidateDiagnosticOrder}
           isRevalidatingOrder={isRevalidatingDiagnosticOrder}
           coordinationPurpose={coordinationPurpose}

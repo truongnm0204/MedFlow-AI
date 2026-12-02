@@ -33,6 +33,7 @@ import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
 import { toast } from '@/shared/ui/toast';
 
 import { AppointmentCancelModal } from '../components/appointment-cancel-modal';
+import { AppointmentJourneyPanel } from '../components/appointment-journey-panel';
 import { AppointmentQuickViewModal } from '../components/appointment-quick-view-modal';
 import { AppointmentRescheduleModal } from '../components/appointment-reschedule-modal';
 import { CANCELLED_STATUSES, COMPLETED_STATUSES } from '../data/appointment-list-mock';
@@ -468,6 +469,8 @@ export function AppointmentDetailPage() {
                   )}
                 </div>
               </section>
+
+              <AppointmentJourneyPanel journey={appointment.journey} />
 
               {/* 2-Column Main Detail Grid (8 Cols Left + 4 Cols Right) */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

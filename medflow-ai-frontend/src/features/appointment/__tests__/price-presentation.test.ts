@@ -6,14 +6,14 @@ describe('doctor price presentation', () => {
   it('uses the resolved price and labels doctor-specific pricing', () => {
     expect(resolveDoctorPricePresentation(350000, 'ignored', 'DOCTOR_SERVICE')).toEqual({
       display: '350.000 VNĐ',
-      sourceLabel: 'Giá riêng bác sĩ',
+      sourceLabel: 'Giá khám theo bác sĩ',
     });
   });
 
   it('labels service-default pricing without inventing a source when missing', () => {
     expect(resolveDoctorPricePresentation(250000, undefined, 'SERVICE_DEFAULT')).toEqual({
       display: '250.000 VNĐ',
-      sourceLabel: 'Giá dịch vụ mặc định',
+      sourceLabel: 'Giá niêm yết dịch vụ khám',
     });
     expect(resolveDoctorPricePresentation(250000, undefined, null).sourceLabel).toBeNull();
     expect(getPriceSourceLabel(undefined)).toBeNull();
