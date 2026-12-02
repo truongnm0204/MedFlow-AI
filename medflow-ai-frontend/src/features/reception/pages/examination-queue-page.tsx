@@ -327,7 +327,7 @@ export function ExaminationQueuePage() {
         return next;
       });
       setUpdateNotice(
-        `Đã áp dụng mức ưu tiên ${EXAMINATION_QUEUE_PRIORITY_META[result.priority].label} cho phiếu ${result.ticketNo} (${priorityTarget.patientName}). Thứ tự phục vụ đã được hệ thống tính lại, giữ nguyên số phiếu #${result.queueNumber}.`,
+        `Đã áp dụng mức ưu tiên ${EXAMINATION_QUEUE_PRIORITY_META[result.priority]?.label ?? result.priority} cho phiếu ${result.ticketNo} (${priorityTarget.patientName}). Thứ tự phục vụ đã được hệ thống tính lại, giữ nguyên số phiếu #${result.queueNumber}.`,
       );
     }
     setPriorityTarget(null);
@@ -360,7 +360,7 @@ export function ExaminationQueuePage() {
         `Đã đánh dấu Qua lượt cho phiếu ${result.ticketNo} (${result.patientName}) — Thứ tự hiển thị: #${result.servingOrder}, giữ nguyên số phiếu #${result.queueNumber}.`,
       );
     } else {
-      const arrivalLabel = ARRIVAL_CLASS_META[result.arrivalClass].label;
+      const arrivalLabel = ARRIVAL_CLASS_META[result.arrivalClass]?.label ?? result.arrivalClass;
       const protectionNote =
         !result.isAppointmentProtected && result.arrivalClass === 'LATE'
           ? ' (mất bảo vệ giờ hẹn cũ)'
@@ -1010,7 +1010,7 @@ export function ExaminationQueuePage() {
                 },
               }));
               setUpdateNotice(
-                `Đã cập nhật trạng thái phiếu ${result.ticketNo} (${result.patientName}) từ ${STATUS_LABEL[result.previousStatus]} sang ${STATUS_LABEL[result.currentStatus]}.`,
+                `Đã cập nhật trạng thái phiếu ${result.ticketNo} (${result.patientName}) từ ${STATUS_LABEL[result.previousStatus] ?? result.previousStatus} sang ${STATUS_LABEL[result.currentStatus] ?? result.currentStatus}.`,
               );
               setUpdatingQueueTarget(null);
             }}

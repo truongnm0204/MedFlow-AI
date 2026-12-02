@@ -1,4 +1,4 @@
-import { PRIORITY_SORT_RANK } from '../types/priority';
+import { PRIORITY_SORT_RANK } from '@/shared/lib/priority';
 import type {
   EarlyArrivalBackfillRequestPayload,
   EarlyArrivalBackfillResponseDto,

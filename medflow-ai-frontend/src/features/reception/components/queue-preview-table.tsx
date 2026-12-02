@@ -4,7 +4,7 @@ import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { Badge } from '@/shared/ui/badge';
 import { Pagination } from '@/shared/ui/pagination';
 
-import { PRIORITY_LABELS } from '../types/priority';
+import { PRIORITY_LABELS } from '@/shared/lib/priority';
 import type { QueueEntry, QueueStatus } from '../types/reception.types';
 import {
   formatQueueDate,
@@ -37,6 +37,7 @@ const STATUS_META: Record<
   WAITING: { label: 'Đang chờ', tone: 'amber' },
   CALLED: { label: 'Đã gọi', tone: 'sky' },
   IN_PROGRESS: { label: 'Đang khám', tone: 'emerald' },
+  RESERVED_NOT_ARRIVED: { label: 'Đã hẹn – chưa đến quầy', tone: 'amber' },
   DONE: { label: 'Xong', tone: 'slate' },
   SKIPPED: { label: 'Bỏ lượt', tone: 'rose' },
 };
@@ -85,115 +86,128 @@ export function QueuePreviewTable({
             </tr>
           </thead>
           <tbody>
-            {entries.map((entry) => (
-              <tr
-                key={entry.id}
-                className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
-              >
-                <td className="py-2.5 pr-3 font-mono font-bold text-slate-800">{entry.ticketNo}</td>
-                <td className="py-2.5 pr-3">
-                  <button
-                    type="button"
-                    onClick={() => onSelectPatient?.(entry.patientCode)}
-                    aria-label={`Xem chi tiết bệnh nhân ${entry.patientName}`}
-                    className="font-semibold text-navy hover:text-primary hover:underline text-left"
-                  >
-                    {entry.patientName}
-                  </button>
-                  <div className="text-[10px] text-slate-400 font-mono">{entry.patientCode}</div>
-                </td>
-                <td className="py-2.5 pr-3">
-                  <Badge tone={entry.visitType === 'WALK_IN' ? 'rose' : 'sky'}>
-                    {entry.visitType === 'WALK_IN' ? 'Walk-in' : 'Hẹn trước'}
-                  </Badge>
-                </td>
-                <td className="py-2.5 pr-3 font-mono text-slate-600">{entry.room}</td>
-                <td className="py-2.5 pr-3 tabular-nums text-slate-600">
-                  <div>{entry.checkedInAt}</div>
-                  <div className="text-[10px] font-mono text-slate-400">
-                    {resolveEntryDateLabel(entry, fallbackDateLabel)}
-                  </div>
-                </td>
-                <td className="py-2.5 pr-3 text-slate-500">{PRIORITY_LABEL[entry.priority]}</td>
-                <td className="py-2.5 pr-3">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <Badge tone={STATUS_META[entry.status].tone}>
-                      {STATUS_META[entry.status].label}
+            {entries.map((entry) => {
+              const statusMeta = STATUS_META[entry.status] ?? {
+                label: entry.status,
+                tone: 'slate' as const,
+              };
+              return (
+                <tr
+                  key={entry.id}
+                  className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
+                >
+                  <td className="py-2.5 pr-3 font-mono font-bold text-slate-800">
+                    {entry.ticketNo}
+                  </td>
+                  <td className="py-2.5 pr-3">
+                    <button
+                      type="button"
+                      onClick={() => onSelectPatient?.(entry.patientCode)}
+                      aria-label={`Xem chi tiết bệnh nhân ${entry.patientName}`}
+                      className="font-semibold text-navy hover:text-primary hover:underline text-left"
+                    >
+                      {entry.patientName}
+                    </button>
+                    <div className="text-[10px] text-slate-400 font-mono">{entry.patientCode}</div>
+                  </td>
+                  <td className="py-2.5 pr-3">
+                    <Badge tone={entry.visitType === 'WALK_IN' ? 'rose' : 'sky'}>
+                      {entry.visitType === 'WALK_IN' ? 'Walk-in' : 'Hẹn trước'}
                     </Badge>
-                    {isAppointmentLate(entry) && <Badge tone="amber">Đến muộn</Badge>}
-                    {isAppointmentLate(entry) &&
-                      (resolveAppointmentLateMinutes(entry) ?? 0) > 0 && (
-                        <span className="text-[10px] font-semibold text-amber-700">
-                          {resolveAppointmentLateMinutes(entry)} phút
-                        </span>
-                      )}
-                  </div>
-                </td>
-                <td className="py-2.5 text-right">
-                  <button
-                    type="button"
-                    onClick={() => onPrintTicket?.(entry)}
-                    aria-label={`In phiếu khám cho ${entry.patientName}`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-navy transition-colors hover:border-primary hover:bg-canvas hover:text-primary"
-                  >
-                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>In phiếu</span>
-                  </button>
-                </td>
-                {(onTransferRoom || onAssignRoom || onCollectCash || onRecordDiagnosticDecline) && (
-                  <td className="py-2.5 text-right">
-                    <div className="inline-flex items-center justify-end gap-1.5">
-                      {onCollectCash && (
-                        <button
-                          type="button"
-                          disabled={entry.status === 'DONE'}
-                          onClick={() => onCollectCash(entry)}
-                          aria-label={`Thu tiền mặt cho ${entry.patientName}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <Banknote className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Thu tiền</span>
-                        </button>
-                      )}
-                      {onAssignRoom && (
-                        <button
-                          type="button"
-                          disabled={entry.status === 'IN_PROGRESS' || entry.status === 'DONE'}
-                          onClick={() => onAssignRoom(entry)}
-                          aria-label={`Phân buồng khám cho ${entry.patientName}`}
-                          className="rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Phân phòng
-                        </button>
-                      )}
-                      {onTransferRoom && (
-                        <button
-                          type="button"
-                          disabled={entry.status === 'IN_PROGRESS' || entry.status === 'DONE'}
-                          onClick={() => onTransferRoom(entry)}
-                          aria-label={`Chuyển phòng khám cho ${entry.patientName}`}
-                          className="rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Chuyển phòng
-                        </button>
-                      )}
-                      {onRecordDiagnosticDecline && (
-                        <button
-                          type="button"
-                          disabled={entry.status === 'DONE' || entry.status === 'SKIPPED'}
-                          onClick={() => onRecordDiagnosticDecline(entry)}
-                          aria-label={`Ghi nhận từ chối chỉ định CLS cho ${entry.patientName}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <FileX2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Từ chối CLS</span>
-                        </button>
-                      )}
+                  </td>
+                  <td className="py-2.5 pr-3 font-mono text-slate-600">{entry.room}</td>
+                  <td className="py-2.5 pr-3 tabular-nums text-slate-600">
+                    <div>{entry.checkedInAt}</div>
+                    <div className="text-[10px] font-mono text-slate-400">
+                      {resolveEntryDateLabel(entry, fallbackDateLabel)}
                     </div>
                   </td>
-                )}
-              </tr>
-            ))}
+                  <td className="py-2.5 pr-3 text-slate-500">
+                    {entry.priority === 'NORMAL'
+                      ? ''
+                      : (PRIORITY_LABEL[entry.priority] ?? entry.priority)}
+                  </td>
+                  <td className="py-2.5 pr-3">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                      {isAppointmentLate(entry) && <Badge tone="amber">Đến muộn</Badge>}
+                      {isAppointmentLate(entry) &&
+                        (resolveAppointmentLateMinutes(entry) ?? 0) > 0 && (
+                          <span className="text-[10px] font-semibold text-amber-700">
+                            {resolveAppointmentLateMinutes(entry)} phút
+                          </span>
+                        )}
+                    </div>
+                  </td>
+                  <td className="py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => onPrintTicket?.(entry)}
+                      aria-label={`In phiếu khám cho ${entry.patientName}`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-navy transition-colors hover:border-primary hover:bg-canvas hover:text-primary"
+                    >
+                      <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>In phiếu</span>
+                    </button>
+                  </td>
+                  {(onTransferRoom ||
+                    onAssignRoom ||
+                    onCollectCash ||
+                    onRecordDiagnosticDecline) && (
+                    <td className="py-2.5 text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {onCollectCash && (
+                          <button
+                            type="button"
+                            disabled={entry.status === 'DONE'}
+                            onClick={() => onCollectCash(entry)}
+                            aria-label={`Thu tiền mặt cho ${entry.patientName}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Banknote className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Thu tiền</span>
+                          </button>
+                        )}
+                        {onAssignRoom && (
+                          <button
+                            type="button"
+                            disabled={entry.status === 'IN_PROGRESS' || entry.status === 'DONE'}
+                            onClick={() => onAssignRoom(entry)}
+                            aria-label={`Phân buồng khám cho ${entry.patientName}`}
+                            className="rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Phân phòng
+                          </button>
+                        )}
+                        {onTransferRoom && (
+                          <button
+                            type="button"
+                            disabled={entry.status === 'IN_PROGRESS' || entry.status === 'DONE'}
+                            onClick={() => onTransferRoom(entry)}
+                            aria-label={`Chuyển phòng khám cho ${entry.patientName}`}
+                            className="rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Chuyển phòng
+                          </button>
+                        )}
+                        {onRecordDiagnosticDecline && (
+                          <button
+                            type="button"
+                            disabled={entry.status === 'DONE' || entry.status === 'SKIPPED'}
+                            onClick={() => onRecordDiagnosticDecline(entry)}
+                            aria-label={`Ghi nhận từ chối chỉ định CLS cho ${entry.patientName}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <FileX2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Từ chối CLS</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

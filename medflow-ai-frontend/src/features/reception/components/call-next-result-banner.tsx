@@ -2,7 +2,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 
 import type { CallNextPatientResponseDto } from '../types/examination-queue.types';
-import { CALL_NEXT_SELECTION_REASON_META } from './examination-queue-service-point-card';
+import { resolveCallNextSelectionReasonMeta } from './examination-queue-service-point-card';
 
 export interface CallNextResultBannerProps {
   result: CallNextPatientResponseDto | null;
@@ -20,6 +20,10 @@ export function CallNextResultBanner({
   if (!error && !result) {
     return null;
   }
+
+  const selectionReasonMeta = result?.selectionReason
+    ? resolveCallNextSelectionReasonMeta(result.selectionReason)
+    : null;
 
   return (
     <div className="space-y-3">
@@ -48,9 +52,9 @@ export function CallNextResultBanner({
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge tone="emerald">Đã gọi bệnh nhân</Badge>
-                    {result.selectionReason && (
-                      <Badge tone={CALL_NEXT_SELECTION_REASON_META[result.selectionReason].tone}>
-                        Lý do chọn: {CALL_NEXT_SELECTION_REASON_META[result.selectionReason].label}
+                    {result.selectionReason && selectionReasonMeta && (
+                      <Badge tone={selectionReasonMeta.tone}>
+                        Lý do chọn: {selectionReasonMeta.label}
                       </Badge>
                     )}
                   </div>
@@ -68,8 +72,8 @@ export function CallNextResultBanner({
                       <span className="font-mono font-bold">
                         #{result.calledEntry.servingOrder}
                       </span>
-                      {result.selectionReason
-                        ? ` — ${CALL_NEXT_SELECTION_REASON_META[result.selectionReason].description}`
+                      {result.selectionReason && selectionReasonMeta
+                        ? ` — ${selectionReasonMeta.description}`
                         : ''}
                     </div>
                   )}

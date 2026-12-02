@@ -47,6 +47,45 @@ export function isPriorityCode(value: string): value is PriorityCode {
   return (PRIORITY_VALUES as readonly string[]).includes(value);
 }
 
+/** Tone badge dùng chung cho mọi màn hình hiển thị mức ưu tiên tiếp nhận. */
+export type PriorityTone = 'slate' | 'amber' | 'sky' | 'emerald' | 'rose';
+
+export const PRIORITY_TONES: Readonly<Record<PriorityCode, PriorityTone>> = {
+  NORMAL: 'slate',
+  ELDERLY: 'amber',
+  PREGNANT: 'sky',
+  CHILD_UNDER_6: 'sky',
+  DISABLED_SEVERE: 'rose',
+  DISABLED_VERY_SEVERE: 'rose',
+  MERITORIOUS: 'emerald',
+};
+
+/** Chuẩn hóa mã máy đọc; giá trị lạ giữ nguyên để hiển thị thô thay vì crash. */
+export function normalizePriorityCode(value: string | null | undefined): string {
+  return (value ?? '').trim().toUpperCase().replace(/[- ]/g, '_');
+}
+
+/**
+ * Nhãn ưu tiên an toàn: mã đã biết -> nhãn tiếng Việt, mã lạ -> chính mã thô.
+ */
+export function priorityLabelOrRaw(value: string | null | undefined): string {
+  const key = normalizePriorityCode(value);
+  if (!key) return 'Không xác định';
+  return isPriorityCode(key) ? PRIORITY_LABELS[key] : (value?.trim() ?? key);
+}
+
+/** Badge ưu tiên an toàn cho dữ liệu Backend có thể chứa mã mới/chưa map. */
+export function resolvePriorityBadge(value: string | null | undefined): {
+  label: string;
+  tone: PriorityTone;
+} {
+  const key = normalizePriorityCode(value);
+  if (isPriorityCode(key)) {
+    return { label: PRIORITY_LABELS[key], tone: PRIORITY_TONES[key] };
+  }
+  return { label: priorityLabelOrRaw(value), tone: 'slate' };
+}
+
 /** Thứ tự phục vụ: nhóm ưu tiên (0) trước nhóm thường (1). */
 export const PRIORITY_SORT_RANK: Readonly<Record<PriorityCode, number>> = {
   NORMAL: 1,

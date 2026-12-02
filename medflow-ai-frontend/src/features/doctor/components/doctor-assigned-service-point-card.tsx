@@ -19,8 +19,9 @@ import {
   ARRIVAL_CLASS_META,
   INELIGIBLE_REASON_META,
   PRESENCE_META,
-  PRIORITY_META,
   QUEUE_GROUP_META,
+  resolvePriorityMeta,
+  resolveQueueBadge,
 } from '../utils/doctor-assigned-queue-meta';
 
 interface DoctorAssignedServicePointCardProps {
@@ -118,13 +119,15 @@ export function DoctorAssignedServicePointCard({
             </thead>
             <tbody className="divide-y divide-border">
               {servicePoint.entries.map((entry) => {
-                const groupMeta = entry.queueGroup ? QUEUE_GROUP_META[entry.queueGroup] : null;
-                const reasonMeta = entry.ineligibleReason
-                  ? INELIGIBLE_REASON_META[entry.ineligibleReason]
+                const groupMeta = entry.queueGroup
+                  ? resolveQueueBadge(QUEUE_GROUP_META, entry.queueGroup)
                   : null;
-                const priorityMeta = PRIORITY_META[entry.priority];
-                const presenceMeta = PRESENCE_META[entry.presenceStatus];
-                const arrivalMeta = ARRIVAL_CLASS_META[entry.arrivalClass];
+                const reasonMeta = entry.ineligibleReason
+                  ? resolveQueueBadge(INELIGIBLE_REASON_META, entry.ineligibleReason)
+                  : null;
+                const priorityMeta = resolvePriorityMeta(entry.priority);
+                const presenceMeta = resolveQueueBadge(PRESENCE_META, entry.presenceStatus);
+                const arrivalMeta = resolveQueueBadge(ARRIVAL_CLASS_META, entry.arrivalClass);
                 const entryStatus = entryStatusMeta(entry);
                 const entryQueueDate = resolveEntryQueueDate(entry, fallbackQueueDate);
                 const isServingOrCalled =

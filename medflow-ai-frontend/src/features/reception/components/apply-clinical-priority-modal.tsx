@@ -20,7 +20,7 @@ import type {
   ExaminationQueueEntryDto,
   ExaminationQueuePriority,
 } from '../types/examination-queue.types';
-import { PRIORITY_LABELS, PRIORITY_VALUES } from '../types/priority';
+import { PRIORITY_LABELS, PRIORITY_VALUES } from '@/shared/lib/priority';
 import type {
   UpdateQueuePriorityRequestPayload,
   UpdateQueuePriorityResponseDto,
@@ -64,7 +64,10 @@ export function ApplyClinicalPriorityModal({
     return null;
   }
 
-  const currentPriorityMeta = EXAMINATION_QUEUE_PRIORITY_META[entry.priority];
+  const currentPriorityMeta = EXAMINATION_QUEUE_PRIORITY_META[entry.priority] ?? {
+    label: entry.priority,
+    tone: 'slate' as const,
+  };
 
   function handleSelectPriority(nextPriority: ExaminationQueuePriority) {
     setValues((prev) => ({

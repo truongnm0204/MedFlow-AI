@@ -1,7 +1,7 @@
 export type ExaminationQueueStatus =
   'WAITING' | 'READY' | 'CALLED' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
 
-import { PRIORITY_FILTER_VALUES, PRIORITY_VALUES, type PriorityCode } from './priority';
+import { PRIORITY_FILTER_VALUES, PRIORITY_VALUES, type PriorityCode } from '@/shared/lib/priority';
 
 export type ExaminationQueuePriority = PriorityCode;
 

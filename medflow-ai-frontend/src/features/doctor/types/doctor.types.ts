@@ -1,10 +1,18 @@
 // Types cho màn Doctor Dashboard (M1 Role Landing — mock data, chưa có backend API).
 // Khi M2/M3 bổ sung endpoint Visit/Queue/Consultation/Diagnostic, các shape này sẽ ánh xạ sang DTO.
 
-export type AssignedQueueStatus =
-  'WAITING' | 'CALLED' | 'IN_CONSULTATION' | 'AWAITING_RESULTS' | 'COMPLETED';
+import type { PriorityCode } from '@/shared/lib/priority';
 
-export type VisitPriority = 'NORMAL' | 'ELDERLY' | 'PREGNANT';
+export type AssignedQueueStatus =
+  | 'WAITING'
+  | 'CALLED'
+  | 'IN_CONSULTATION'
+  | 'RESERVED_NOT_ARRIVED'
+  | 'AWAITING_RESULTS'
+  | 'COMPLETED';
+
+/** Dùng chung 7 mức ưu tiên tiếp nhận (contract A2) thay vì bản sao 3 giá trị cũ. */
+export type VisitPriority = PriorityCode;
 
 export type AssignedQueueType = 'EXAMINATION' | 'RETURN_CONSULTATION';
 

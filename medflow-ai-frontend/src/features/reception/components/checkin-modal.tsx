@@ -6,7 +6,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
 import { checkInSchema } from '../schemas/checkin.schema';
-import { isChildUnderSix } from '../types/priority';
+import { isChildUnderSix } from '@/shared/lib/priority';
 import type {
   CheckInFormData,
   CheckInSuccessResult,

@@ -1,5 +1,8 @@
+import { PRIORITY_LABELS as CLINICAL_PRIORITY_LABELS } from './priority';
+
 const QUEUE_STATUS_LABELS: Record<string, string> = {
   RESERVED: 'Đã giữ chỗ',
+  RESERVED_NOT_ARRIVED: 'Đã hẹn – chưa đến quầy',
   WAITING: 'Chờ tiếp nhận',
   READY: 'Sẵn sàng',
   CALLED: 'Đã gọi vào phòng',
@@ -44,11 +47,9 @@ const VISIT_STATUS_LABELS: Record<string, string> = {
 };
 
 const PRIORITY_LABELS: Record<string, string> = {
-  NORMAL: 'Bình thường',
+  ...CLINICAL_PRIORITY_LABELS,
   URGENT: 'Khẩn',
   STAT: 'Cấp cứu',
-  ELDERLY: 'Người cao tuổi',
-  PREGNANT: 'Phụ nữ mang thai',
 };
 
 const QUEUE_TYPE_LABELS: Record<string, string> = {

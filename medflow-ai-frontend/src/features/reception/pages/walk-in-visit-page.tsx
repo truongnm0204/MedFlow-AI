@@ -21,7 +21,7 @@ import {
   useWalkInCatalog,
 } from '../hooks/use-reception-api';
 import { walkInVisitSchema } from '../schemas/walk-in-visit.schema';
-import { isChildUnderSix } from '../types/priority';
+import { isChildUnderSix } from '@/shared/lib/priority';
 import type {
   ClinicalPriority,
   CreatedWalkInVisitResult,

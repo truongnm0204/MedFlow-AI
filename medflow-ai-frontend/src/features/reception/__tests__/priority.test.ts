@@ -8,7 +8,7 @@ import {
   isElevatedPriority,
   PRIORITY_LABELS,
   PRIORITY_VALUES,
-} from '../types/priority';
+} from '@/shared/lib/priority';
 
 afterEach(() => {
   vi.restoreAllMocks();

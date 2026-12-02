@@ -1,3 +1,5 @@
+import { PRIORITY_LABELS, PRIORITY_TONES } from '@/shared/lib/priority';
+
 import type {
   DoctorAssignedQueueStatsDto,
   DoctorCallNextSelectionReason,
@@ -34,10 +36,52 @@ export const INELIGIBLE_REASON_META: Record<
 };
 
 export const PRIORITY_META: Record<VisitPriority, { label: string; tone: DoctorQueueBadgeTone }> = {
-  NORMAL: { label: 'Bình thường', tone: 'slate' },
-  ELDERLY: { label: 'Người cao tuổi', tone: 'amber' },
-  PREGNANT: { label: 'Thai phụ', tone: 'sky' },
+  NORMAL: { label: PRIORITY_LABELS.NORMAL, tone: PRIORITY_TONES.NORMAL },
+  ELDERLY: { label: PRIORITY_LABELS.ELDERLY, tone: PRIORITY_TONES.ELDERLY },
+  PREGNANT: { label: PRIORITY_LABELS.PREGNANT, tone: PRIORITY_TONES.PREGNANT },
+  CHILD_UNDER_6: { label: PRIORITY_LABELS.CHILD_UNDER_6, tone: PRIORITY_TONES.CHILD_UNDER_6 },
+  DISABLED_SEVERE: {
+    label: PRIORITY_LABELS.DISABLED_SEVERE,
+    tone: PRIORITY_TONES.DISABLED_SEVERE,
+  },
+  DISABLED_VERY_SEVERE: {
+    label: PRIORITY_LABELS.DISABLED_VERY_SEVERE,
+    tone: PRIORITY_TONES.DISABLED_VERY_SEVERE,
+  },
+  MERITORIOUS: { label: PRIORITY_LABELS.MERITORIOUS, tone: PRIORITY_TONES.MERITORIOUS },
 };
+
+/**
+ * Lookup meta an toàn: giá trị lạ hiển thị mã thô với tone trung tính thay vì crash.
+ */
+export function resolveQueueBadge<T extends string>(
+  map: Record<T, { label: string; tone: DoctorQueueBadgeTone }>,
+  value: T | string | null | undefined,
+): { label: string; tone: DoctorQueueBadgeTone } {
+  if (!value) return { label: 'Không xác định', tone: 'slate' };
+  return map[value as T] ?? { label: value, tone: 'slate' };
+}
+
+export function resolvePriorityMeta(priority: string | null | undefined): {
+  label: string;
+  tone: DoctorQueueBadgeTone;
+} {
+  return resolveQueueBadge(PRIORITY_META, priority);
+}
+
+export function resolveSelectionReasonMeta(reason: string | null | undefined): {
+  label: string;
+  description: string;
+  tone: DoctorQueueBadgeTone;
+} {
+  return (
+    CALL_NEXT_SELECTION_REASON_META[reason as DoctorCallNextSelectionReason] ?? {
+      label: reason ?? 'Không xác định',
+      description: '',
+      tone: 'slate',
+    }
+  );
+}
 
 export const PRESENCE_META: Record<
   DoctorQueuePresenceStatus,

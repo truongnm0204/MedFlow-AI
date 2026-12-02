@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isPriorityCode } from '@/shared/lib/priority';
+
 export const RECEPTION_NOTE_PRESETS = [
   'Bệnh nhân đã có mặt tại điểm dịch vụ, đối chiếu đúng họ tên & mã BN, sẵn sàng vào hàng đợi.',
   'Đã kiểm tra điều kiện nhịn ăn / chuẩn bị trước kỹ thuật đạt yêu cầu, chuyển sang trạng thái sẵn sàng.',
@@ -26,10 +28,7 @@ export const diagnosticManualPrioritySchema = z
   .string()
   .trim()
   .transform((value) => value.toUpperCase())
-  .refine(
-    (value) => value === 'NORMAL' || value === 'ELDERLY' || value === 'PREGNANT',
-    'Mức độ ưu tiên lâm sàng không hợp lệ.',
-  );
+  .refine(isPriorityCode, 'Mức độ ưu tiên lâm sàng không hợp lệ.');
 
 export const receiveDiagnosticPatientSchema = z.object({
   isPatientPresent: z

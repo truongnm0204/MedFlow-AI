@@ -70,7 +70,10 @@ export function FefoBatchSelectorCard({
           const isOverrideLocked =
             batch.isFefoRecommended !== true && !canOverrideFefo && !isSelected;
           const isDisabled = isBlocked || isOverrideLocked;
-          const meta = STATUS_META[batch.status];
+          const meta = STATUS_META[batch.status] ?? {
+            label: batch.status,
+            tone: 'slate' as const,
+          };
 
           return (
             <button

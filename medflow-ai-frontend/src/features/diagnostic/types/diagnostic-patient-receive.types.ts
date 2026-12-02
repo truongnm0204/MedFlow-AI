@@ -1,3 +1,5 @@
+import type { PriorityCode } from '@/shared/lib/priority';
+
 import type {
   DiagnosticOrderClinicalSummaryDto,
   DiagnosticOrderPatientSummaryDto,
@@ -10,7 +12,7 @@ import type {
   DiagnosticPriority,
   DiagnosticStaffProfile,
 } from './diagnostic.types';
-export type DiagnosticClinicalPriority = 'NORMAL' | 'ELDERLY' | 'PREGNANT';
+export type DiagnosticClinicalPriority = PriorityCode;
 
 export type DiagnosticPatientReceiveStatusFilter = 'ALL' | DiagnosticOrderStatus;
 export type DiagnosticPatientReceiveQueueStatusFilter = 'ALL' | DiagnosticQueueStatus;
