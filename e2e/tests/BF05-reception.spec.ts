@@ -149,6 +149,28 @@ test.describe('BF-05 — reception & queue', () => {
     pool = createE2EPool();
     api = await playwrightRequest.newContext({ baseURL: API_URL });
 
+    // Room-scoped CLS (migration 055/056): the seeded demo staff are assigned to selected
+    // service points, while this spec drives one staff account through orders at several
+    // points. Assign both E2E CLS accounts to every active DIAGNOSTIC point for this lane.
+    await pool.query(
+      `INSERT INTO diagnostic_staff_assignments
+         (staff_id, service_point_id, hospital_id, effective_from, effective_to, is_active, reason, created_at)
+       SELECT s.id, sp.id, sp.hospital_id, DATE '2026-01-01', NULL, TRUE,
+              'E2E fixture: full CLS room scope', now()
+         FROM users u
+         JOIN staff s ON s.user_id = u.id AND s.hospital_id IS NOT NULL
+         JOIN queue_service_points sp
+           ON sp.hospital_id = s.hospital_id
+          AND sp.is_active IS TRUE
+          AND upper(btrim(coalesce(sp.point_type, ''))) = 'DIAGNOSTIC'
+        WHERE lower(btrim(u.email)) IN ('diagnostic_staff01@medflow.test', 'diagnostic_staff02@medflow.test')
+          AND NOT EXISTS (
+            SELECT 1 FROM diagnostic_staff_assignments a
+             WHERE a.staff_id = s.id
+               AND a.service_point_id = sp.id
+               AND a.is_active)`,
+    );
+
     // Walk-in registration and check-in are refused outside 07:30-11:30 / 13:30-16:30.
     const clock = await setDemoClock(CLOCK);
     if (clock.status !== 200) {
@@ -975,6 +997,23 @@ test.describe('BF-05 — reception & queue', () => {
       `INSERT INTO queue_service_points (id, hospital_id, room_id, service_id, point_type, name, is_active)
        VALUES ($1, 1, 7, NULL, 'DIAGNOSTIC', $2, TRUE)`,
       [id, `E2E BF-05 dùng chung ${RUN_TAG}`],
+    );
+    // Room-scoped CLS: the new point must be assigned to the E2E CLS staff, otherwise receive/
+    // start fail closed with a 403 and the reassignment criterion cannot be driven.
+    await pool.query(
+      `INSERT INTO diagnostic_staff_assignments
+         (staff_id, service_point_id, hospital_id, effective_from, effective_to, is_active, reason, created_at)
+       SELECT s.id, $1, 1, DATE '2026-01-01', NULL, TRUE,
+              'E2E fixture: BF-05 shared CLS point', now()
+         FROM users u
+         JOIN staff s ON s.user_id = u.id AND s.hospital_id IS NOT NULL
+        WHERE lower(btrim(u.email)) IN ('diagnostic_staff01@medflow.test', 'diagnostic_staff02@medflow.test')
+          AND NOT EXISTS (
+            SELECT 1 FROM diagnostic_staff_assignments a
+             WHERE a.staff_id = s.id
+               AND a.service_point_id = $1
+               AND a.is_active)`,
+      [id],
     );
     createdServicePointIds.push(id);
     return id;

@@ -216,6 +216,28 @@ test.describe('BF-04 — payment (criteria 23-30)', () => {
     pool = createE2EPool();
     api = await playwrightRequest.newContext({ baseURL: API_URL });
 
+    // Room-scoped CLS (migration 055/056): the seeded demo staff are assigned to selected
+    // service points, while this spec drives one staff account through orders at several
+    // points. Assign both E2E CLS accounts to every active DIAGNOSTIC point for this lane.
+    await pool.query(
+      `INSERT INTO diagnostic_staff_assignments
+         (staff_id, service_point_id, hospital_id, effective_from, effective_to, is_active, reason, created_at)
+       SELECT s.id, sp.id, sp.hospital_id, DATE '2026-01-01', NULL, TRUE,
+              'E2E fixture: full CLS room scope', now()
+         FROM users u
+         JOIN staff s ON s.user_id = u.id AND s.hospital_id IS NOT NULL
+         JOIN queue_service_points sp
+           ON sp.hospital_id = s.hospital_id
+          AND sp.is_active IS TRUE
+          AND upper(btrim(coalesce(sp.point_type, ''))) = 'DIAGNOSTIC'
+        WHERE lower(btrim(u.email)) IN ('diagnostic_staff01@medflow.test', 'diagnostic_staff02@medflow.test')
+          AND NOT EXISTS (
+            SELECT 1 FROM diagnostic_staff_assignments a
+             WHERE a.staff_id = s.id
+               AND a.service_point_id = sp.id
+               AND a.is_active)`,
+    );
+
     // Walk-in registration/queue work only inside reception hours (07:30-11:30 / 13:30-16:30).
     await setDemoClock(WALK_IN_CLOCK);
 
