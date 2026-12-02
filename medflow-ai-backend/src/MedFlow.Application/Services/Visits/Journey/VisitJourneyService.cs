@@ -206,6 +206,20 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             .OrderByDescending(a => a.Id)
             .ToListAsync(ct);
 
+        var walkInPaymentMethodByVisitId = new Dictionary<long, string?>();
+        try
+        {
+            var walkInAudits = await VisitWalkInAudits.LoadManyAsync(_db, visitIds, ct);
+            walkInPaymentMethodByVisitId = walkInAudits.ToDictionary(
+                pair => pair.Key,
+                pair => VisitWalkInAudits.NormalizePaymentMethod(
+                    pair.Value.FirstOrDefault()?.PaymentMethod));
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit-test context without AuditLogs DbSet.
+        }
+
         var prescriptions = await _db.Prescriptions.AsNoTracking()
             .Where(p => p.VisitId != null && visitIds.Contains(p.VisitId.Value))
             .OrderBy(p => p.Id)
@@ -537,7 +551,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             ReturnSchedules: returnSchedules,
             DoctorsById: doctorsById,
             QueuePositionCandidates: queuePositionCandidates,
-            DateOfBirthByVisitId: dateOfBirthByVisitId);
+            DateOfBirthByVisitId: dateOfBirthByVisitId,
+            WalkInPaymentMethodByVisitId: walkInPaymentMethodByVisitId);
     }
 
     private VisitJourneyDto Build(Visit visit, JourneyBatch batch, DateTime nowLocal)
@@ -655,6 +670,17 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         var prescription = BuildPrescriptionDto(activePrescription, medicineCharges, batch);
         var (pharmacy, pharmacyQueue) = BuildPharmacyDtos(activePrescription, queues, pharmacyCounter, batch);
         var unpricedItems = BuildUnpricedItems(activePrescription, medicineCharges, batch);
+        var payment = BuildPayment(
+            visit,
+            visitCode,
+            activeCharges,
+            orders,
+            payments,
+            effectiveAllocations,
+            activePrescription,
+            unpricedItems,
+            batch,
+            nowLocal);
 
         return new VisitJourneyDto(
             VisitCode: visitCode,
@@ -672,7 +698,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             Pharmacy: pharmacy,
             PharmacyCounter: pharmacyCounter,
             UnpricedItems: unpricedItems,
-            PharmacyQueue: pharmacyQueue);
+            PharmacyQueue: pharmacyQueue,
+            Payment: payment);
     }
 
     private static bool HasAllRequiredResultsFinalized(
@@ -1514,6 +1541,359 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         return result;
     }
 
+    private static VisitJourneyPaymentDto? BuildPayment(
+        Visit visit,
+        string visitCode,
+        IReadOnlyList<VisitCharge> activeCharges,
+        IReadOnlyList<DiagnosticOrder> orders,
+        IReadOnlyList<Payment> payments,
+        IReadOnlyList<EffectiveChargeAllocation> effectiveAllocations,
+        Prescription? activePrescription,
+        IReadOnlyList<VisitJourneyUnpricedItemDto> unpricedItems,
+        JourneyBatch batch,
+        DateTime nowLocal)
+    {
+        var visitBlocked = VisitBillingReadModel.Normalize(visit.Status) is "CANCELLED" or "NO_SHOW";
+        batch.WalkInPaymentMethodByVisitId.TryGetValue(visit.Id, out var walkInPaymentMethod);
+
+        var outstanding = new List<OutstandingCharge>();
+        foreach (var charge in activeCharges)
+        {
+            var chargeType = ResolveJourneyChargeType(charge);
+            if (chargeType == VisitChargeTypes.Medicine &&
+                activePrescription is not null &&
+                charge.PrescriptionId != activePrescription.Id)
+            {
+                continue;
+            }
+
+            var amount = charge.UnitPrice ?? 0m;
+            if (amount <= 0m ||
+                VisitBillingReadModel.Normalize(charge.PaymentRequirement) == "WAIVED")
+            {
+                continue;
+            }
+
+            var settlement = VisitBillingReadModel.Resolve(
+                charge,
+                effectiveAllocations,
+                activeCharges,
+                payments,
+                nowLocal);
+            if (settlement.Status is VisitJourneyDiagnosticPaymentStatuses.Cancelled or
+                VisitJourneyDiagnosticPaymentStatuses.Waived)
+            {
+                continue;
+            }
+
+            var paid = ResolveChargePaidAmount(charge, effectiveAllocations, activeCharges, payments);
+            var amountOutstanding = Math.Max(0m, amount - paid);
+            if (amountOutstanding <= 0m)
+                continue;
+
+            outstanding.Add(new OutstandingCharge(
+                charge,
+                chargeType,
+                amount,
+                paid,
+                amountOutstanding,
+                settlement));
+        }
+
+        var examinationOutstanding = outstanding
+            .Where(c => c.ChargeType == VisitChargeTypes.Examination)
+            .ToList();
+        var diagnosticOutstanding = outstanding
+            .Where(c => c.ChargeType == VisitChargeTypes.Diagnostic)
+            .ToList();
+        var medicineOutstanding = outstanding
+            .Where(c => c.ChargeType == VisitChargeTypes.Medicine)
+            .ToList();
+        var medicinePending = activePrescription is not null &&
+                              IsHospitalPharmacyFulfillment(activePrescription.FulfillmentChoice) &&
+                              (medicineOutstanding.Count > 0 || unpricedItems.Count > 0);
+
+        string? stage = examinationOutstanding.Count > 0
+            ? VisitJourneyPaymentStages.Examination
+            : diagnosticOutstanding.Count > 0
+                ? VisitJourneyPaymentStages.Diagnostic
+                : medicinePending
+                    ? VisitJourneyPaymentStages.Medicine
+                    : null;
+
+        IReadOnlyList<OutstandingCharge> stageCharges = stage switch
+        {
+            VisitJourneyPaymentStages.Examination => examinationOutstanding,
+            VisitJourneyPaymentStages.Diagnostic => diagnosticOutstanding,
+            VisitJourneyPaymentStages.Medicine => medicineOutstanding,
+            _ => outstanding,
+        };
+
+        if (stage is null && outstanding.Count == 0 && !medicinePending)
+            return null;
+
+        var charges = new List<VisitJourneyPaymentChargeDto>(stageCharges.Count);
+        foreach (var item in stageCharges)
+        {
+            charges.Add(new VisitJourneyPaymentChargeDto(
+                ChargeId: item.Charge.Id,
+                ChargeType: item.ChargeType,
+                ServiceName: ResolveJourneyChargeServiceName(item.Charge, item.ChargeType, orders, batch),
+                Amount: item.Amount,
+                PaidAmount: item.PaidAmount,
+                OutstandingAmount: item.OutstandingAmount,
+                Status: ResolveJourneyPaymentChargeStatus(item),
+                CanPayByQr: CanPayChargeByQr(item, orders, visitBlocked, walkInPaymentMethod)));
+        }
+
+        var qrAvailable = charges.Any(c => c.CanPayByQr);
+        var reason = qrAvailable
+            ? null
+            : BuildJourneyPaymentReason(
+                stage,
+                stageCharges,
+                unpricedItems,
+                orders,
+                visitBlocked,
+                walkInPaymentMethod);
+
+        return new VisitJourneyPaymentDto(
+            Stage: stage,
+            Charges: charges,
+            TotalAmount: charges.Sum(c => c.Amount),
+            PaidAmount: charges.Sum(c => c.PaidAmount),
+            OutstandingAmount: charges.Sum(c => c.OutstandingAmount),
+            QrAvailable: qrAvailable,
+            QrEndpoint: $"/api/v1/visits/{Uri.EscapeDataString(visitCode)}/payments/qr",
+            Reason: reason);
+    }
+
+    private static string ResolveJourneyChargeType(VisitCharge charge)
+    {
+        var chargeType = VisitBillingReadModel.Normalize(charge.ChargeType);
+        if (chargeType == VisitChargeTypes.Medicine)
+            return VisitChargeTypes.Medicine;
+        if (chargeType == VisitChargeTypes.Diagnostic)
+            return VisitChargeTypes.Diagnostic;
+        if (chargeType == VisitChargeTypes.Examination)
+            return VisitChargeTypes.Examination;
+
+        return charge.DiagnosticOrderId.HasValue
+            ? VisitChargeTypes.Diagnostic
+            : VisitChargeTypes.Examination;
+    }
+
+    private static decimal ResolveChargePaidAmount(
+        VisitCharge charge,
+        IReadOnlyList<EffectiveChargeAllocation> effectiveAllocations,
+        IReadOnlyList<VisitCharge> activeCharges,
+        IReadOnlyList<Payment> payments)
+    {
+        var amount = charge.UnitPrice ?? 0m;
+        var chargeAllocations = effectiveAllocations
+            .Where(a => a.VisitChargeId == charge.Id)
+            .ToList();
+        var paidAllocations = chargeAllocations
+            .Where(a =>
+                VisitBillingReadModel.Normalize(a.Status) == PaymentAllocationStatuses.Paid ||
+                VisitBillingReadModel.Normalize(a.Payment?.Status) == PaymentStatuses.Paid)
+            .GroupBy(
+                a => string.IsNullOrWhiteSpace(a.Payment?.PaymentCode)
+                    ? $"id:{a.PaymentId}"
+                    : $"code:{a.Payment!.PaymentCode}",
+                StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(a => a.AllocationId ?? a.PaymentId).First())
+            .ToList();
+        if (paidAllocations.Count > 0)
+        {
+            var paidFromAllocations = paidAllocations.Sum(a => a.AllocatedAmount ?? amount);
+            return Math.Clamp(paidFromAllocations, 0m, amount);
+        }
+
+        var directPaid = payments
+            .Where(p =>
+                p.VisitChargeId == charge.Id &&
+                VisitBillingReadModel.Normalize(p.Status) == PaymentStatuses.Paid)
+            .GroupBy(DedupePaymentKey, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(p => p.Id).First())
+            .ToList();
+        if (directPaid.Count > 0)
+        {
+            var paidFromPayments = directPaid.Sum(p => p.Amount ?? amount);
+            return Math.Clamp(paidFromPayments, 0m, amount);
+        }
+
+        // Legacy pre-charge payment: one PAID payment for the whole visit, no VisitChargeId.
+        if (activeCharges.Count == 1 &&
+            activeCharges[0].Id == charge.Id &&
+            chargeAllocations.Count == 0)
+        {
+            var legacyPaid = payments
+                .Where(p =>
+                    !p.VisitChargeId.HasValue &&
+                    VisitBillingReadModel.Normalize(p.Status) == PaymentStatuses.Paid &&
+                    p.Amount == amount)
+                .OrderByDescending(p => p.PaidAt)
+                .ThenByDescending(p => p.Id)
+                .FirstOrDefault();
+            if (legacyPaid is not null)
+                return amount;
+        }
+
+        return 0m;
+    }
+
+    private static string DedupePaymentKey(Payment payment)
+    {
+        if (!string.IsNullOrWhiteSpace(payment.PaymentCode))
+            return "code:" + payment.PaymentCode.Trim();
+        if (!string.IsNullOrWhiteSpace(payment.ExternalReference))
+            return "ref:" + payment.ExternalReference.Trim();
+        return "id:" + payment.Id.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static string ResolveJourneyPaymentChargeStatus(OutstandingCharge item)
+    {
+        if (item.Settlement.Status == VisitJourneyDiagnosticPaymentStatuses.Cancelled)
+            return VisitJourneyPaymentStatuses.Cancelled;
+        if (item.Settlement.Status == VisitJourneyDiagnosticPaymentStatuses.Waived)
+            return VisitJourneyPaymentStatuses.Waived;
+        if (item.Settlement.Status == VisitJourneyDiagnosticPaymentStatuses.PaymentPending)
+            return VisitJourneyPaymentStatuses.PaymentPending;
+        if (item.PaidAmount > 0m)
+            return VisitJourneyPaymentStatuses.Partial;
+        return VisitJourneyPaymentStatuses.Unpaid;
+    }
+
+    private static bool CanPayChargeByQr(
+        OutstandingCharge item,
+        IReadOnlyList<DiagnosticOrder> orders,
+        bool visitBlocked,
+        string? walkInPaymentMethod)
+    {
+        if (visitBlocked)
+            return false;
+
+        // D1 / ADR-0063: medicine money is collected at the pharmacy counter by pharmacy staff.
+        // The patient portal cannot mint a QR for a MEDICINE charge through the shared endpoint.
+        if (item.ChargeType == VisitChargeTypes.Medicine)
+            return false;
+
+        if (item.Settlement.Status is not (VisitJourneyDiagnosticPaymentStatuses.Unpaid or
+            VisitJourneyDiagnosticPaymentStatuses.PaymentPending))
+        {
+            return false;
+        }
+
+        if (item.ChargeType == VisitChargeTypes.Examination &&
+            string.Equals(walkInPaymentMethod, "CASHIER", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return item.ChargeType != VisitChargeTypes.Diagnostic ||
+               IsDiagnosticChargePayableByQr(item.Charge, orders);
+    }
+
+    private static bool IsDiagnosticChargePayableByQr(
+        VisitCharge charge,
+        IReadOnlyList<DiagnosticOrder> orders)
+    {
+        if (!charge.DiagnosticOrderId.HasValue)
+            return true;
+
+        var order = orders.FirstOrDefault(o => o.Id == charge.DiagnosticOrderId.Value);
+        if (order is null || VisitBillingReadModel.Normalize(order.Status) == "CANCELLED")
+            return false;
+
+        return VisitBillingReadModel.Normalize(order.SelectionStatus) is not
+            (DiagnosticSelectionStatuses.Declined or
+             DiagnosticSelectionStatuses.SkippedAfterPaid or
+             DiagnosticSelectionStatuses.ReviewRequired);
+    }
+
+    private static string? ResolveJourneyChargeServiceName(
+        VisitCharge charge,
+        string chargeType,
+        IReadOnlyList<DiagnosticOrder> orders,
+        JourneyBatch batch)
+    {
+        if (chargeType == VisitChargeTypes.Medicine)
+        {
+            if (charge.MedicineId is long medicineId &&
+                batch.MedicinesById.TryGetValue(medicineId, out var medicine))
+            {
+                return FormatMedicineName(medicine);
+            }
+
+            return "Thuốc kê đơn";
+        }
+
+        if (charge.ServiceId is long serviceId &&
+            batch.ServicesById.TryGetValue(serviceId, out var service) &&
+            !string.IsNullOrWhiteSpace(service.Name))
+        {
+            return service.Name.Trim();
+        }
+
+        if (charge.DiagnosticOrderId is long orderId)
+        {
+            var order = orders.FirstOrDefault(o => o.Id == orderId);
+            if (order?.ServiceId is long orderServiceId &&
+                batch.ServicesById.TryGetValue(orderServiceId, out var orderService) &&
+                !string.IsNullOrWhiteSpace(orderService.Name))
+            {
+                return orderService.Name.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    private static string BuildJourneyPaymentReason(
+        string? stage,
+        IReadOnlyList<OutstandingCharge> stageCharges,
+        IReadOnlyList<VisitJourneyUnpricedItemDto> unpricedItems,
+        IReadOnlyList<DiagnosticOrder> orders,
+        bool visitBlocked,
+        string? walkInPaymentMethod)
+    {
+        if (visitBlocked)
+            return "Lượt khám đã hủy hoặc không đến, không thể thanh toán.";
+
+        if (stage == VisitJourneyPaymentStages.Medicine)
+        {
+            return unpricedItems.Count > 0
+                ? "Đơn thuốc chưa có đủ giá thuốc, chưa thể thanh toán."
+                : "Tiền thuốc được thanh toán tại quầy thuốc bệnh viện (tiền mặt hoặc VietQR do dược sĩ tạo).";
+        }
+
+        if (stageCharges.Count == 0)
+            return "Chưa có khoản phí cần thanh toán.";
+
+        if (stage == VisitJourneyPaymentStages.Examination &&
+            string.Equals(walkInPaymentMethod, "CASHIER", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Phí khám được thu tại quầy lễ tân.";
+        }
+
+        if (stage == VisitJourneyPaymentStages.Diagnostic &&
+            stageCharges.Any(c => !IsDiagnosticChargePayableByQr(c.Charge, orders)))
+        {
+            return "Chỉ định cận lâm sàng đã hủy hoặc đang chờ xem xét, chưa thể thanh toán QR.";
+        }
+
+        return "Chưa thể tạo mã QR cho khoản phí này.";
+    }
+
+    private sealed record OutstandingCharge(
+        VisitCharge Charge,
+        string ChargeType,
+        decimal Amount,
+        decimal PaidAmount,
+        decimal OutstandingAmount,
+        VisitBillingReadModel.ChargeSettlement Settlement);
+
     private static VisitCharge? ResolveMedicineCharge(
         PrescriptionItem item,
         IReadOnlyList<VisitCharge> medicineCharges)
@@ -1744,5 +2124,6 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         IReadOnlyList<VisitReturnSchedule> ReturnSchedules,
         IReadOnlyDictionary<long, Doctor> DoctorsById,
         IReadOnlyList<QueueEntry> QueuePositionCandidates,
-        IReadOnlyDictionary<long, DateOnly?> DateOfBirthByVisitId);
+        IReadOnlyDictionary<long, DateOnly?> DateOfBirthByVisitId,
+        IReadOnlyDictionary<long, string?> WalkInPaymentMethodByVisitId);
 }
