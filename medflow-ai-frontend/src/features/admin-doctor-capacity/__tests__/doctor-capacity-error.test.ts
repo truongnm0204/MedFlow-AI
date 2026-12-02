@@ -25,18 +25,22 @@ function makeConflictError(data: unknown): AxiosError {
 }
 
 describe('resolveDoctorCapacityError', () => {
-  it('maps DOCTOR_DAILY_CAPACITY_REACHED to a clear Vietnamese message', () => {
+  it('shows the BE detail (used/limit) minus the code prefix', () => {
     const error = makeConflictError({
       status: 409,
-      title: 'Conflict',
+      title: 'Xung đột dữ liệu',
+      detail:
+        '[DOCTOR_DAILY_CAPACITY_REACHED] Bác sĩ đã đạt giới hạn 2 bệnh nhân/ngày (2/2). Vui lòng chọn ngày hoặc bác sĩ khác.',
       code: 'DOCTOR_DAILY_CAPACITY_REACHED',
     });
 
     expect(getDoctorCapacityErrorCode(error)).toBe('DOCTOR_DAILY_CAPACITY_REACHED');
-    expect(resolveDoctorCapacityError(error)).toContain('giới hạn BN trong ngày');
+    expect(resolveDoctorCapacityError(error)).toBe(
+      'Bác sĩ đã đạt giới hạn 2 bệnh nhân/ngày (2/2). Vui lòng chọn ngày hoặc bác sĩ khác.',
+    );
   });
 
-  it('maps DOCTOR_SHIFT_CAPACITY_REACHED to a clear Vietnamese message', () => {
+  it('falls back to a clear Vietnamese message when BE has no detail', () => {
     const error = makeConflictError({ code: 'DOCTOR_SHIFT_CAPACITY_REACHED' });
 
     expect(resolveDoctorCapacityError(error)).toContain('giới hạn BN trong ca');
