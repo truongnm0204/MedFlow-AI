@@ -1,4 +1,5 @@
 import { ClipboardList, Info } from 'lucide-react';
+import { useState } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Badge } from '@/shared/ui/badge';
@@ -9,11 +10,13 @@ import { DispenseOrderDrawer } from '../components/dispense-order-drawer';
 import { DispenseQueuePanel } from '../components/dispense-queue-panel';
 import { DispenseReceiptModal } from '../components/dispense-receipt-modal';
 import { DispenseStepper } from '../components/dispense-stepper';
+import { NotCollectedModal } from '../components/not-collected-modal';
 import { PharmacySidebar } from '../components/pharmacy-sidebar';
 import { PharmacyWorkbenchHeader } from '../components/pharmacy-workbench-header';
 import { useDispenseWorkbenchController } from '../hooks/use-dispense-workbench-controller';
 import { totalPendingDispenseOrders } from '../hooks/use-dispense-workbench';
-import { paymentLabel, paymentTone } from '../dispense-workbench.logic';
+import { useMarkPrescriptionNotCollected } from '../hooks/use-mark-not-collected';
+import { canMarkNotCollected, paymentLabel, paymentTone } from '../dispense-workbench.logic';
 import { StepConfirmDispense } from '../steps/step-confirm-dispense';
 import { StepPrepareFefo } from '../steps/step-prepare-fefo';
 import { StepReviewPayment } from '../steps/step-review-payment';
@@ -27,6 +30,10 @@ export function DispenseWorkbenchPage() {
   const queueError = c.queue.isError
     ? getErrorMessage(c.queue.error, 'Không thể tải hàng đợi đơn cấp phát.')
     : undefined;
+  const [notCollectedOpen, setNotCollectedOpen] = useState(false);
+  const notCollectedMutation = useMarkPrescriptionNotCollected('pharmacy');
+  const notCollectedCode = c.context?.prescriptionCode || c.selectedItem?.prescriptionCode || '';
+  const allowNotCollected = Boolean(notCollectedCode) && canMarkNotCollected(c.context?.status);
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
@@ -186,8 +193,39 @@ export function DispenseWorkbenchPage() {
         item={c.selectedItem}
         context={c.context}
         prepare={c.prepareView}
+        canMarkNotCollected={allowNotCollected}
+        onMarkNotCollected={() => {
+          notCollectedMutation.reset();
+          setNotCollectedOpen(true);
+        }}
         onClose={() => c.setDrawerOpen(false)}
       />
+
+      {notCollectedOpen ? (
+        <NotCollectedModal
+          open
+          prescriptionCode={notCollectedCode}
+          isSubmitting={notCollectedMutation.isPending}
+          errorMessage={notCollectedMutation.error ? notCollectedMutation.error.message : null}
+          onClose={() => {
+            setNotCollectedOpen(false);
+            notCollectedMutation.reset();
+          }}
+          onSubmit={(reason, note) => {
+            if (!notCollectedCode || notCollectedMutation.isPending) return;
+            notCollectedMutation.mutate(
+              { idOrCode: notCollectedCode, payload: { reason, note } },
+              {
+                onSuccess: () => {
+                  setNotCollectedOpen(false);
+                  c.setDrawerOpen(false);
+                  c.refresh();
+                },
+              },
+            );
+          }}
+        />
+      ) : null}
 
       <DispenseReceiptModal receipt={c.receipt} onClose={() => c.setReceipt(null)} />
     </div>

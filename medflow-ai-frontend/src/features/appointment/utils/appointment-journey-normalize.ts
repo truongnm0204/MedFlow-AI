@@ -1,8 +1,18 @@
 import type {
   AppointmentJourneyDto,
   AppointmentJourneyPendingResultDto,
+  AppointmentJourneyPharmacyQueueDto,
+  AppointmentJourneyPharmacyQueueState,
   AppointmentJourneyReturnQueueDto,
 } from '../types/appointment-journey.types';
+
+const PHARMACY_QUEUE_STATES: AppointmentJourneyPharmacyQueueState[] = [
+  'WAITING_PAYMENT',
+  'PREPARING',
+  'READY',
+  'DISPENSED',
+  'NOT_COLLECTED',
+];
 
 /** 4 call site cần cùng quy tắc trim + rỗng→null. */
 function stringOrNull(value: unknown): string | null {
@@ -19,6 +29,27 @@ function normalizePendingResult(value: unknown): AppointmentJourneyPendingResult
     serviceName: stringOrNull(record.serviceName),
     resultStatus: stringOrNull(record.resultStatus),
     isFinalized: record.isFinalized === true,
+  };
+}
+
+function normalizePharmacyQueue(value: unknown): AppointmentJourneyPharmacyQueueDto | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  const rawState = stringOrNull(record.state)?.toUpperCase();
+  if (
+    !rawState ||
+    !PHARMACY_QUEUE_STATES.includes(rawState as AppointmentJourneyPharmacyQueueState)
+  ) {
+    return null;
+  }
+  return {
+    state: rawState as AppointmentJourneyPharmacyQueueState,
+    ticketNo: stringOrNull(record.ticketNo),
+    queueStatus: stringOrNull(record.queueStatus),
+    servicePointName: stringOrNull(record.servicePointName),
+    roomLocation: stringOrNull(record.roomLocation),
+    readyAt: stringOrNull(record.readyAt),
+    dispensedAt: stringOrNull(record.dispensedAt),
   };
 }
 
@@ -52,5 +83,6 @@ export function normalizeAppointmentJourney(journey: AppointmentJourneyDto): App
     ...journey,
     pendingResults,
     returnQueue: normalizeReturnQueue(journey.returnQueue),
+    pharmacyQueue: normalizePharmacyQueue(journey.pharmacyQueue),
   };
 }

@@ -11,7 +11,9 @@ import {
 import type { AppointmentJourneyDto } from '../types/appointment-journey.types';
 import { appointmentJourneyStepLabel } from '../utils/appointment-journey-label';
 import { normalizeAppointmentJourney } from '../utils/appointment-journey-normalize';
+import { AppointmentJourneyPharmacy } from './appointment-journey-pharmacy';
 import { AppointmentJourneyResults } from './appointment-journey-results';
+import { AppointmentPharmacyNotCollected } from './appointment-pharmacy-not-collected';
 
 const PAYMENT_TONE_BY_STATUS: Record<string, { tone: 'emerald' | 'amber' | 'rose' | 'slate' }> = {
   PAID: { tone: 'emerald' },
@@ -42,6 +44,9 @@ export function AppointmentJourneyPanel({
   const normalizedJourney = normalizeAppointmentJourney(journey);
   const { visitCode, visitStatus, nextAction, currentStep } = normalizedJourney;
   const pendingDiagnostics = normalizedJourney.pendingDiagnostics ?? [];
+  const pharmacyQueue = normalizedJourney.pharmacyQueue ?? null;
+  const canDeclinePharmacy =
+    pharmacyQueue?.state === 'PREPARING' || pharmacyQueue?.state === 'READY';
   const pendingResults = (normalizedJourney.pendingResults ?? []).filter(
     (item) => item.isFinalized !== true,
   );
@@ -90,6 +95,9 @@ export function AppointmentJourneyPanel({
           </div>
         ) : null}
       </div>
+
+      {pharmacyQueue ? <AppointmentJourneyPharmacy pharmacyQueue={pharmacyQueue} /> : null}
+      {canDeclinePharmacy ? <AppointmentPharmacyNotCollected visitCode={visitCode} /> : null}
 
       <AppointmentJourneyResults
         pendingResults={pendingResults}

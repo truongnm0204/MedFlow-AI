@@ -63,6 +63,8 @@ export interface DispenseQueueResult {
   totalCount: number;
 }
 
+export type DispenseQueueSort = 'ticket' | 'prescribed';
+
 export interface DispenseQueueQueryParams {
   tab: DispenseQueueTab;
   date?: string;
@@ -70,6 +72,8 @@ export interface DispenseQueueQueryParams {
   page?: number;
   pageSize?: number;
   paymentStatus?: DispensePaymentFilter;
+  /** Server mặc định sắp theo STT tăng dần; `prescribed` sắp theo giờ kê đơn. */
+  sort?: DispenseQueueSort;
 }
 
 export interface DispenseReservation {

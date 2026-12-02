@@ -140,4 +140,38 @@ describe('AppointmentJourneyPanel — kết quả CLS & lượt quay lại', () 
     expect(screen.getByText('Quay lại phòng bác sĩ 102')).toBeInTheDocument();
     expect(screen.queryByTestId('journey-return-queue')).toBeNull();
   });
+
+  it('render khối nhà thuốc WAITING_PAYMENT từ payload additive', () => {
+    render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          pharmacyQueue: {
+            state: 'WAITING_PAYMENT',
+            ticketNo: null,
+            roomLocation: 'Tầng 2 - Khu C',
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('journey-pharmacy')).toHaveTextContent(
+      'Có đơn thuốc — đến quầy nhà thuốc Tầng 2 - Khu C để thanh toán',
+    );
+    expect(screen.getByTestId('journey-pharmacy')).not.toHaveTextContent('STT');
+  });
+
+  it('payload cũ thiếu pharmacyQueue vẫn giữ nextAction và không render khối nhà thuốc', () => {
+    render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          nextAction: { instruction: 'Đến quầy thuốc theo hướng dẫn' },
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Đến quầy thuốc theo hướng dẫn')).toBeInTheDocument();
+    expect(screen.queryByTestId('journey-pharmacy')).toBeNull();
+  });
 });

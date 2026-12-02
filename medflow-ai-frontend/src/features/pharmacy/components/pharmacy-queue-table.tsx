@@ -48,7 +48,8 @@ export function PharmacyQueueTable({
       <table className="w-full text-left text-xs">
         <thead>
           <tr className="border-b border-border font-mono text-[10px] tracking-wider uppercase text-sub">
-            <th className="py-2.5 pr-3">Mã đơn / STT</th>
+            <th className="py-2.5 pr-3">Mã đơn</th>
+            <th className="py-2.5 pr-3">STT</th>
             <th className="py-2.5 pr-3">Bệnh nhân</th>
             <th className="py-2.5 pr-3">Bác sĩ / Khoa</th>
             <th className="py-2.5 pr-3">Lô FEFO / TT</th>
@@ -81,9 +82,10 @@ export function PharmacyQueueTable({
                   <div className="font-mono text-xs font-bold text-primary">
                     {entry.prescriptionCode}
                   </div>
-                  <div className="font-mono text-[10px] text-sub">
-                    #{entry.ticketNo} • {entry.prescribedAt}
-                  </div>
+                  <div className="font-mono text-[10px] text-sub">{entry.prescribedAt}</div>
+                </td>
+                <td className="py-3 pr-3 whitespace-nowrap">
+                  <span className="font-mono text-xs font-bold text-ink">{entry.ticketNo}</span>
                 </td>
                 <td className="py-3 pr-3">
                   <div className="font-semibold text-ink">{entry.patientName}</div>

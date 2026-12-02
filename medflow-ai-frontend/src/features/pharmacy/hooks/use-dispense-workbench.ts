@@ -19,6 +19,7 @@ export function dispenseQueueQueryKey(params: DispenseQueueQueryParams) {
       page: params.page ?? 1,
       pageSize: params.pageSize ?? 10,
       paymentStatus: params.paymentStatus ?? 'ALL',
+      sort: params.sort ?? 'ticket',
     },
   ] as const;
 }

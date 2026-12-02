@@ -19,6 +19,7 @@ export async function fetchDispenseQueue(
     paymentStatus: params.paymentStatus ?? 'ALL',
     page: params.page ?? 1,
     pageSize: params.pageSize ?? 10,
+    sort: params.sort ?? 'ticket',
   };
   if (params.date?.trim()) requestParams.date = params.date.trim();
   if (params.keyword?.trim()) requestParams.keyword = params.keyword.trim();

@@ -139,3 +139,9 @@ export function findNextOrderCode(items: DispenseQueueItem[], currentCode: strin
   const next = items.find((item) => item.prescriptionCode !== currentCode);
   return next?.prescriptionCode ?? null;
 }
+
+/** Chỉ đơn đã/đang soạn mới được đóng với lý do không lấy thuốc tại viện. */
+export function canMarkNotCollected(status: string | null | undefined): boolean {
+  const normalized = status?.trim().toUpperCase();
+  return normalized === 'PREPARING' || normalized === 'READY';
+}
