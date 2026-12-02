@@ -3,6 +3,7 @@ import { WorkbenchQueueAdminDialogHost } from './workbench-queue-admin-dialog-ho
 import { WorkbenchQueueDialogHost } from './workbench-queue-dialog-host';
 import { WorkbenchSearchModal } from './workbench-search-modal';
 import { WorkbenchSelectionDrawer } from './workbench-selection-drawer';
+import type { CheckInSuccessResult } from '../../types/checkin.types';
 import type {
   WorkbenchDialog,
   WorkbenchSecondaryAction,
@@ -22,6 +23,8 @@ interface WorkbenchOverlaysProps {
   onNotice: (message: string) => void;
   onError: (message: string) => void;
   onOpenRecovery: (visitCode: string) => void;
+  onOpenCheckInResult: (result: CheckInSuccessResult, appointmentIdOrCode: string) => void;
+  onGoToRouting: (result: CheckInSuccessResult) => void;
   searchOpen: boolean;
   onCloseSearch: () => void;
   onWalkIn: (patientCode?: string) => void;
@@ -40,6 +43,8 @@ export function WorkbenchOverlays({
   onNotice,
   onError,
   onOpenRecovery,
+  onOpenCheckInResult,
+  onGoToRouting,
   searchOpen,
   onCloseSearch,
   onWalkIn,
@@ -61,6 +66,8 @@ export function WorkbenchOverlays({
         onNotice={onNotice}
         onError={onError}
         onOpenRecovery={onOpenRecovery}
+        onOpenCheckInResult={onOpenCheckInResult}
+        onGoToRouting={onGoToRouting}
       />
       <WorkbenchQueueDialogHost
         dialog={dialog}
@@ -82,6 +89,7 @@ export function WorkbenchOverlays({
           onNotice={onNotice}
           onWalkIn={onWalkIn}
           onBookAppointment={onBookAppointment}
+          onOpenCheckInResult={onOpenCheckInResult}
         />
       ) : null}
     </>

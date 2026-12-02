@@ -1,4 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 import {
   ArrowRight,
@@ -231,6 +232,8 @@ interface CheckInResultModalProps {
   withExamFee?: boolean;
   /** Có mã lịch hẹn thì refetch check-in result sau khi thu phí để nhận STT mới. */
   appointmentIdOrCode?: string | null;
+  /** Có handler thì hiện nút Điều phối bác sĩ, khoá đến khi phí khám đã thanh toán. */
+  onGoToRouting?: (result: CheckInSuccessResult) => void;
 }
 
 export function CheckInResultModal({
@@ -241,6 +244,7 @@ export function CheckInResultModal({
   onViewJourney,
   withExamFee = false,
   appointmentIdOrCode,
+  onGoToRouting,
 }: CheckInResultModalProps) {
   // Kết quả refetch chỉ dùng khi prop `result` gốc chưa đổi — tránh effect đồng bộ state.
   const [refetched, setRefetched] = useState<{
@@ -248,6 +252,15 @@ export function CheckInResultModal({
     value: CheckInSuccessResult;
   } | null>(null);
   const currentResult = refetched?.base === result ? refetched.value : result;
+  const [feeGate, setFeeGate] = useState<{ ready: boolean; reason: string | null }>({
+    ready: false,
+    reason: 'Đang kiểm tra phí khám...',
+  });
+  const handleFeeGateChange = useCallback((ready: boolean, reason: string | null) => {
+    setFeeGate((prev) =>
+      prev.ready === ready && prev.reason === reason ? prev : { ready, reason },
+    );
+  }, []);
 
   // Bước thu phí đã invalidate ['visit-charges'] + ['appointments']; ở đây chỉ cần refetch result.
   const handleFeePaid = useCallback(() => {
@@ -260,7 +273,7 @@ export function CheckInResultModal({
 
   if (!isOpen || !currentResult) return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -316,14 +329,40 @@ export function CheckInResultModal({
                   patientCode={currentResult.patientCode}
                   isExaminationFeePaid={currentResult.isExaminationFeePaid}
                   examinationFee={currentResult.examinationFee}
-                  onGateChange={() => undefined}
+                  onGateChange={handleFeeGateChange}
                   onPaid={handleFeePaid}
                 />
               ) : undefined
             }
           />
+          {withExamFee && onGoToRouting ? (
+            <div className="mt-4 flex flex-col items-center gap-1">
+              <Button
+                size="sm"
+                data-testid="checkin-result-routing"
+                disabled={!feeGate.ready}
+                title={!feeGate.ready ? (feeGate.reason ?? 'Chưa thanh toán phí khám') : undefined}
+                onClick={() => {
+                  if (!feeGate.ready) return;
+                  onGoToRouting(currentResult);
+                }}
+              >
+                Điều phối bác sĩ
+              </Button>
+              {!feeGate.ready ? (
+                <p
+                  data-testid="checkin-result-routing-disabled-reason"
+                  role="status"
+                  className="text-[11px] font-semibold text-amber-700"
+                >
+                  {feeGate.reason ?? 'Chưa thanh toán phí khám'}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
