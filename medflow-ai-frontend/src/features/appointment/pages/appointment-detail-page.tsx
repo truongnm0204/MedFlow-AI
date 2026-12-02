@@ -26,7 +26,9 @@ import {
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
 import { useServerToday } from '@/shared/hooks/use-server-today';
+import { resolveArrivalTiming } from '@/shared/lib/appointment-timing';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
 import { toast } from '@/shared/ui/toast';
 
 import { AppointmentCancelModal } from '../components/appointment-cancel-modal';
@@ -80,9 +82,10 @@ export function AppointmentDetailPage() {
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
   const isCompleted = appointment ? COMPLETED_STATUSES.includes(appointment.status) : false;
-  const timing = appointment
-    ? resolvePatientAppointmentTimeState(toAppointmentTimingSource(appointment), now)
-    : null;
+  const timingSource = appointment ? toAppointmentTimingSource(appointment) : null;
+  const timing = timingSource ? resolvePatientAppointmentTimeState(timingSource, now) : null;
+  const arrivalTiming = timingSource ? resolveArrivalTiming(timingSource, now.getTime()) : null;
+  const isCheckInLocked = arrivalTiming?.state === 'not-open';
   const isAwaiting = appointment ? isPatientAwaitingStatus(appointment.status) : false;
   const isLate = isAwaiting && timing?.state === 'late';
   const isNoShow =
@@ -681,6 +684,10 @@ export function AppointmentDetailPage() {
 
                 {/* RIGHT COLUMN (lg:col-span-4) */}
                 <div className="space-y-6 lg:col-span-4">
+                  {isCheckInLocked && arrivalTiming ? (
+                    <ArrivalStatusPanel timing={arrivalTiming} />
+                  ) : null}
+
                   {/* Card 3: Dark Sky Queue Number & Check-in Card (Figma 17:1340) */}
                   <section
                     aria-label="Số thứ tự giữ trước và Check-in"
@@ -729,8 +736,14 @@ export function AppointmentDetailPage() {
                           <button
                             type="button"
                             onClick={() => setIsPrintModalOpen(true)}
+                            disabled={isCheckInLocked}
                             aria-label="Mở mã QR và phiếu hẹn khám"
-                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy font-mono text-xs font-extrabold text-white transition-opacity hover:opacity-90"
+                            title={
+                              isCheckInLocked
+                                ? 'Chưa tới giờ check-in'
+                                : 'Mở mã QR và phiếu hẹn khám'
+                            }
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy font-mono text-xs font-extrabold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             <QrCode className="h-5 w-5" aria-hidden="true" />
                           </button>

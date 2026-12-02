@@ -18,7 +18,7 @@ describe('appointment-list.api (pure HTTP)', () => {
     localStorage.setItem(ACCESS_TOKEN_KEY, 'test-jwt-token');
 
     const backendPayload: AppointmentListResponse = {
-      items: [MOCK_APPOINTMENTS[0]],
+      items: [{ ...MOCK_APPOINTMENTS[0]!, checkInOpensAt: '2026-10-13T07:00:00' }],
       total: 1,
       page: 1,
       pageSize: 10,
@@ -53,6 +53,7 @@ describe('appointment-list.api (pure HTTP)', () => {
       },
     });
     expect(result).toEqual(backendPayload);
+    expect(result.items[0]?.checkInOpensAt).toBe('2026-10-13T07:00:00');
   });
 
   it('preserves empty backend response without injecting mock appointments', async () => {

@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 
 import { useServerToday } from '@/shared/hooks/use-server-today';
+import { resolveArrivalTiming } from '@/shared/lib/appointment-timing';
+import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
 
 import { CANCELLED_STATUSES, COMPLETED_STATUSES } from '../data/appointment-list-mock';
 import type { AppointmentListItem } from '../types/appointment-list.types';
@@ -53,7 +55,10 @@ export function AppointmentCard({
   onBookNew,
 }: AppointmentCardProps) {
   const { now } = useServerToday();
-  const timing = resolvePatientAppointmentTimeState(toAppointmentTimingSource(appointment), now);
+  const timingSource = toAppointmentTimingSource(appointment);
+  const timing = resolvePatientAppointmentTimeState(timingSource, now);
+  const arrivalTiming = resolveArrivalTiming(timingSource, now.getTime());
+  const isCheckInLocked = arrivalTiming?.state === 'not-open';
   const isAwaiting = isPatientAwaitingStatus(appointment.status);
   const isLate = isAwaiting && timing.state === 'late';
   const isNoShow = isPatientNoShowDisplay(appointment.status, timing);
@@ -408,6 +413,10 @@ export function AppointmentCard({
               </div>
             )
           )}
+
+          {isCheckInLocked && arrivalTiming ? (
+            <ArrivalStatusPanel compact timing={arrivalTiming} />
+          ) : null}
         </div>
 
         {/* Column 2: Patient, Doctor & Service */}
