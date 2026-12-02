@@ -106,6 +106,7 @@ interface DiagnosticOrderConfirmFormProps {
   order: DiagnosticOrderReviewItemDto;
   availableServicePoints: DiagnosticServicePointOptionDto[];
   canSubmitConfirm: boolean;
+  disabledReason?: string | null;
   isSubmitting: boolean;
   onConfirmOrder: (orderCode: string, payload: ConfirmDiagnosticOrderRequest) => void;
 }
@@ -114,6 +115,7 @@ function DiagnosticOrderConfirmForm({
   order,
   availableServicePoints,
   canSubmitConfirm,
+  disabledReason,
   isSubmitting,
   onConfirmOrder,
 }: DiagnosticOrderConfirmFormProps) {
@@ -324,10 +326,21 @@ function DiagnosticOrderConfirmForm({
           className="w-full"
           loading={isSubmitting}
           disabled={!canSubmitConfirm || isSubmitting}
+          title={!canSubmitConfirm ? (disabledReason ?? undefined) : undefined}
+          aria-describedby={!canSubmitConfirm ? 'order-confirm-disabled-reason' : undefined}
         >
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           <span>Xác nhận chỉ định & Xếp hàng đợi</span>
         </Button>
+        {!canSubmitConfirm && (
+          <p
+            id="order-confirm-disabled-reason"
+            data-testid="order-confirm-disabled-reason"
+            className="mt-1.5 text-[11px] font-medium text-rose-700"
+          >
+            {disabledReason || 'Chưa đủ điều kiện xác nhận chỉ định cận lâm sàng.'}
+          </p>
+        )}
       </div>
     </form>
   );
@@ -366,6 +379,20 @@ export function DiagnosticOrderReviewDetailPanel({
 
   const isPendingOrder = order.status === 'ORDERED';
   const canSubmitConfirm = isPendingOrder && order.canConfirm && hasConfirmPermission;
+  const missingConfirmCriteria = ELIGIBILITY_CRITERIA.filter(
+    (criterion) => !order.eligibility[criterion.key],
+  ).map((criterion) => criterion.label);
+  const confirmDisabledReason = canSubmitConfirm
+    ? null
+    : [
+        order.disabledReason?.trim() ||
+          (missingConfirmCriteria.length > 0
+            ? `Chưa đủ điều kiện xác nhận: ${missingConfirmCriteria.join('; ')}`
+            : 'Chưa đủ điều kiện xác nhận'),
+        !hasConfirmPermission ? 'Tài khoản chưa được cấp quyền xác nhận chỉ định CLS.' : null,
+      ]
+        .filter(Boolean)
+        .join(' ');
   const isBeingPerformed = order.status === 'IN_PROGRESS';
   const canReassign = hasConfirmPermission && order.status === 'CONFIRMED';
   const reassignDisabledReason = isBeingPerformed
@@ -649,13 +676,15 @@ export function DiagnosticOrderReviewDetailPanel({
             })}
           </ul>
 
-          {!order.canConfirm && order.disabledReason && (
+          {!order.canConfirm && (
             <Alert tone="warning">
               <div className="flex items-start gap-2" data-testid="order-disabled-reason">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div>
                   <div className="font-bold">Không thể xác nhận phiếu chỉ định này</div>
-                  <div className="mt-0.5 text-xs">{order.disabledReason}</div>
+                  <div className="mt-0.5 text-xs">
+                    {order.disabledReason?.trim() || confirmDisabledReason}
+                  </div>
                 </div>
               </div>
             </Alert>
@@ -686,6 +715,7 @@ export function DiagnosticOrderReviewDetailPanel({
             order={order}
             availableServicePoints={availableServicePoints}
             canSubmitConfirm={canSubmitConfirm}
+            disabledReason={confirmDisabledReason}
             isSubmitting={isSubmitting}
             onConfirmOrder={onConfirmOrder}
           />

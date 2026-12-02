@@ -241,9 +241,12 @@ export function DiagnosticOrderReviewTable({
                   <div className="flex flex-col items-start gap-1">
                     <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
                     {item.status === 'ORDERED' && !item.canConfirm && (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-600">
-                        <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>Chưa đủ ĐK xác nhận</span>
+                      <span
+                        className="inline-flex items-start gap-1 text-[10px] font-semibold text-rose-600"
+                        title={item.disabledReason ?? undefined}
+                      >
+                        <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{item.disabledReason?.trim() || 'Chưa đủ ĐK xác nhận'}</span>
                       </span>
                     )}
                     {item.status === 'ORDERED' && item.canConfirm && (

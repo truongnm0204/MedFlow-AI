@@ -316,6 +316,23 @@ export function DiagnosticExecutionDetailPanel({
   const normalizedStatus = order.status.toUpperCase();
   const normalizedQueueStatus = (order.queueStatus ?? 'WAITING').toUpperCase();
   const canSubmit = order.canUpdateStatus && hasUpdatePermission && !isBusy;
+  const isExecutionLocked = !order.canUpdateStatus || !hasUpdatePermission;
+  const missingExecutionCriteria = EXECUTION_ELIGIBILITY_CRITERIA.filter(
+    (criterion) => !order.eligibility[criterion.key],
+  ).map((criterion) => criterion.label);
+  const executionDisabledReason = isExecutionLocked
+    ? [
+        order.disabledReason?.trim() ||
+          (missingExecutionCriteria.length > 0
+            ? `Chưa đủ điều kiện cập nhật thực hiện: ${missingExecutionCriteria.join('; ')}`
+            : 'Chưa đủ điều kiện cập nhật thực hiện'),
+        !hasUpdatePermission
+          ? 'Tài khoản chưa được cấp quyền cập nhật trạng thái thực hiện kỹ thuật.'
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : null;
   const history = detail?.executionHistory ?? [];
   const context = clinicalContext ?? detail?.clinicalContext ?? null;
 
@@ -526,7 +543,7 @@ export function DiagnosticExecutionDetailPanel({
             })}
           </ul>
 
-          {!order.canUpdateStatus && order.disabledReason && (
+          {!order.canUpdateStatus && (
             <Alert tone="warning">
               <div className="flex items-start gap-2" data-testid="execution-disabled-reason">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -534,7 +551,9 @@ export function DiagnosticExecutionDetailPanel({
                   <div className="font-bold">
                     Không thể cập nhật trạng thái thực hiện cho phiếu này
                   </div>
-                  <div className="mt-0.5 text-xs">{order.disabledReason}</div>
+                  <div className="mt-0.5 text-xs">
+                    {order.disabledReason?.trim() || executionDisabledReason}
+                  </div>
                 </div>
               </div>
             </Alert>
@@ -668,6 +687,16 @@ export function DiagnosticExecutionDetailPanel({
           className="space-y-2"
           data-testid="execution-actions"
         >
+          {executionDisabledReason && (
+            <p
+              id="execution-actions-disabled-reason"
+              data-testid="execution-actions-disabled-reason"
+              className="text-[11px] font-medium text-rose-700"
+            >
+              {executionDisabledReason}
+            </p>
+          )}
+
           {order.canStartExecution && (
             <Button
               type="button"
@@ -675,6 +704,12 @@ export function DiagnosticExecutionDetailPanel({
               loading={isBusy}
               disabled={!canSubmit}
               onClick={handleStart}
+              title={!canSubmit && executionDisabledReason ? executionDisabledReason : undefined}
+              aria-describedby={
+                !canSubmit && executionDisabledReason
+                  ? 'execution-actions-disabled-reason'
+                  : undefined
+              }
               data-testid="execution-start-button"
             >
               <Play className="h-4 w-4" aria-hidden="true" />
@@ -689,6 +724,12 @@ export function DiagnosticExecutionDetailPanel({
               loading={isBusy}
               disabled={!canSubmit}
               onClick={handleComplete}
+              title={!canSubmit && executionDisabledReason ? executionDisabledReason : undefined}
+              aria-describedby={
+                !canSubmit && executionDisabledReason
+                  ? 'execution-actions-disabled-reason'
+                  : undefined
+              }
               data-testid="execution-complete-button"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -703,6 +744,14 @@ export function DiagnosticExecutionDetailPanel({
                   type="button"
                   disabled={!canSubmit}
                   onClick={() => setActiveForm('pause')}
+                  title={
+                    !canSubmit && executionDisabledReason ? executionDisabledReason : undefined
+                  }
+                  aria-describedby={
+                    !canSubmit && executionDisabledReason
+                      ? 'execution-actions-disabled-reason'
+                      : undefined
+                  }
                   data-testid="execution-pause-button"
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-60"
                 >
@@ -715,6 +764,14 @@ export function DiagnosticExecutionDetailPanel({
                   type="button"
                   disabled={!canSubmit}
                   onClick={() => setActiveForm('cancel')}
+                  title={
+                    !canSubmit && executionDisabledReason ? executionDisabledReason : undefined
+                  }
+                  aria-describedby={
+                    !canSubmit && executionDisabledReason
+                      ? 'execution-actions-disabled-reason'
+                      : undefined
+                  }
                   data-testid="execution-cancel-button"
                   className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800 transition-colors hover:bg-rose-100 disabled:opacity-60"
                 >

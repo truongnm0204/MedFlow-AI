@@ -187,6 +187,7 @@ export interface DiagnosticQueueEntryItemDto {
   resultStatus: string;
   allowedTargetStatuses: string[];
   canReceive: boolean;
+  disabledReason?: string | null;
   canCall: boolean;
   canStart: boolean;
   canComplete: boolean;

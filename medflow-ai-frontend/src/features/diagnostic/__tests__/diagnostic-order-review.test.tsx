@@ -308,6 +308,7 @@ describe('DiagnosticOrderReviewPage (UC39)', () => {
     renderPage();
 
     const ineligibleRow = await screen.findByTestId('review-order-row-DIA-202610-0048');
+    expect(ineligibleRow).toHaveTextContent("Phòng thực hiện cận lâm sàng 'P.MRI-207'");
     fireEvent.click(ineligibleRow);
 
     const disabledReason = await screen.findByTestId('order-disabled-reason');
@@ -319,6 +320,13 @@ describe('DiagnosticOrderReviewPage (UC39)', () => {
       name: /Xác nhận chỉ định & Xếp hàng đợi/i,
     });
     expect(submitButton).toBeDisabled();
+    expect(submitButton).toHaveAttribute(
+      'title',
+      expect.stringContaining("Phòng thực hiện cận lâm sàng 'P.MRI-207'"),
+    );
+    expect(await screen.findByTestId('order-confirm-disabled-reason')).toHaveTextContent(
+      "Phòng thực hiện cận lâm sàng 'P.MRI-207'",
+    );
 
     // Now test when staff lacks confirmation permissions
     useAuthStore.setState({
@@ -339,6 +347,18 @@ describe('DiagnosticOrderReviewPage (UC39)', () => {
     fireEvent.click(eligibleRow);
 
     expect(await screen.findByTestId('missing-confirm-permission-alert')).toHaveTextContent(
+      'Tài khoản chưa được cấp quyền xác nhận chỉ định CLS',
+    );
+
+    const permissionBlockedButton = screen.getByRole('button', {
+      name: /Xác nhận chỉ định & Xếp hàng đợi/i,
+    });
+    expect(permissionBlockedButton).toBeDisabled();
+    expect(permissionBlockedButton).toHaveAttribute(
+      'title',
+      expect.stringContaining('Tài khoản chưa được cấp quyền xác nhận chỉ định CLS'),
+    );
+    expect(await screen.findByTestId('order-confirm-disabled-reason')).toHaveTextContent(
       'Tài khoản chưa được cấp quyền xác nhận chỉ định CLS',
     );
     expect(
@@ -460,5 +480,52 @@ describe('DiagnosticOrderReviewPage (UC39)', () => {
       </QueryClientProvider>,
     );
     expect(screen.getByTestId('location-probe')).toHaveTextContent('/doctor');
+  });
+
+  it('hien fallback theo tieu chi thieu khi BE khong tra disabledReason', async () => {
+    const baseDetail = resolveMockDiagnosticOrderReviewDetail('DIA-202610-0044');
+    const blockedDetail = {
+      ...baseDetail,
+      order: {
+        ...baseDetail.order,
+        canConfirm: false,
+        disabledReason: null,
+        eligibility: {
+          ...baseDetail.order.eligibility,
+          canConfirm: false,
+          disabledReason: null,
+          isOrderPendingConfirmation: false,
+        },
+      },
+    };
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url === '/diagnostic/orders/review') {
+        return {
+          data: resolveMockDiagnosticOrdersForReview(
+            config?.params as GetDiagnosticOrdersForReviewParams | undefined,
+          ),
+        };
+      }
+      if (typeof url === 'string' && url.endsWith('/review')) {
+        return { data: blockedDetail };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    renderPage();
+
+    await screen.findByTestId('review-order-row-DIA-202610-0044');
+    const submitButton = await screen.findByRole('button', {
+      name: /Xác nhận chỉ định & Xếp hàng đợi/i,
+    });
+    expect(submitButton).toBeDisabled();
+    expect(submitButton).toHaveAttribute(
+      'title',
+      expect.stringContaining('Phiếu chỉ định ở trạng thái chờ xác nhận'),
+    );
+    expect(await screen.findByTestId('order-confirm-disabled-reason')).toHaveTextContent(
+      'Phiếu chỉ định ở trạng thái chờ xác nhận',
+    );
   });
 });

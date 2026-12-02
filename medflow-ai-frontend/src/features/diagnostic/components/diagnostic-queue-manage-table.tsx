@@ -139,6 +139,14 @@ export function DiagnosticQueueManageTable({
               label: entry.categoryLabel || entry.category,
               tone: 'sky' as const,
             };
+            const callDisabledReason = entry.allowedActions?.find(
+              (action) => action.id === 'call' && !action.enabled,
+            )?.disabledReason;
+            const lockedReason =
+              callDisabledReason?.trim() ||
+              (entry.blockedReason ? blockedReasonLabel(entry.blockedReason) : null) ||
+              entry.ineligibleReason?.trim() ||
+              null;
 
             return (
               <tr
@@ -221,9 +229,12 @@ export function DiagnosticQueueManageTable({
                     <span>{entry.estimatedWaitLabel}</span>
                     <span className="font-mono">• v{entry.stateVersion}</span>
                   </div>
-                  {entry.blockedReason && (
-                    <div className="mt-1 text-[10px] font-medium text-rose-700 line-clamp-1">
-                      Lý do: {blockedReasonLabel(entry.blockedReason)}
+                  {lockedReason && (
+                    <div
+                      className="mt-1 text-[10px] font-medium text-rose-700 line-clamp-2"
+                      title={lockedReason}
+                    >
+                      Lý do: {lockedReason}
                     </div>
                   )}
                 </td>
