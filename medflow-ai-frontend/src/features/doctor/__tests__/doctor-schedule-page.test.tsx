@@ -7,6 +7,7 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 
 import * as doctorScheduleApi from '../api/doctor-schedule.api';
+import { buildDoctorScheduleMock } from '../data/doctor-schedule-mock';
 import { DoctorSchedulePage } from '../pages/doctor-schedule-page';
 import { formatScheduleFullDate } from '../utils/doctor-schedule-date';
 
@@ -21,6 +22,12 @@ function renderPage() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+function mockScheduleFromRequest() {
+  return vi
+    .spyOn(doctorScheduleApi, 'fetchDoctorSchedule')
+    .mockImplementation(async ({ fromDate, toDate }) => buildDoctorScheduleMock(fromDate, toDate));
 }
 
 describe('DoctorSchedulePage', () => {
@@ -40,22 +47,40 @@ describe('DoctorSchedulePage', () => {
       refreshToken: 'rtok',
       isAuthenticated: true,
     });
+  });
+
+  it('renders a clear error state and no fake patients when the schedule endpoint fails', async () => {
     vi.spyOn(doctorScheduleApi, 'fetchDoctorSchedule').mockRejectedValue(
       new Error('404 Not Found'),
     );
-  });
 
-  it('renders today schedule shifts and patient arrival statuses from the provisional fallback', async () => {
     renderPage();
 
     expect(screen.getByRole('heading', { name: 'Lịch làm việc bác sĩ' })).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText(/GET \/doctor\/me\/schedule/)).toBeInTheDocument();
+      expect(screen.getByText('Chưa kết nối dữ liệu lịch làm việc')).toBeInTheDocument();
     });
 
+    expect(screen.getByText(/GET \/doctor\/me\/schedule/)).toBeInTheDocument();
+    expect(screen.getByText('404 Not Found')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+    expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByText(/dữ liệu mẫu/)).not.toBeInTheDocument();
+  });
+
+  it('renders today schedule shifts and patient arrival statuses from API data', async () => {
+    const fetchSpy = mockScheduleFromRequest();
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
+    });
+
+    const todayIso = getHospitalTodayIso();
+    expect(fetchSpy).toHaveBeenCalledWith({ fromDate: todayIso, toDate: todayIso });
     expect(screen.getAllByText('Ca sáng').length).toBeGreaterThan(0);
-    expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
     expect(screen.getByText('BN-2026-0102')).toBeInTheDocument();
     expect(screen.getByText('08:00')).toBeInTheDocument();
     expect(screen.getAllByText('Đã đến').length).toBeGreaterThan(0);
@@ -65,6 +90,7 @@ describe('DoctorSchedulePage', () => {
   });
 
   it('switches to week view and opens the selected day detail', async () => {
+    mockScheduleFromRequest();
     renderPage();
     await waitFor(() => {
       expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
@@ -86,7 +112,8 @@ describe('DoctorSchedulePage', () => {
     expect(screen.getByRole('button', { name: 'Ngày' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('shows an empty state when the selected day has no shifts', async () => {
+  it('keeps the no-shift empty state separate from the load error state', async () => {
+    mockScheduleFromRequest();
     renderPage();
     await waitFor(() => {
       expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
@@ -100,6 +127,7 @@ describe('DoctorSchedulePage', () => {
       expect(screen.getByText('Chưa có ca trực nào trong ngày này')).toBeInTheDocument();
     });
     expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+    expect(screen.queryByText('Chưa kết nối dữ liệu lịch làm việc')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Hôm nay' }));
     await waitFor(() => {

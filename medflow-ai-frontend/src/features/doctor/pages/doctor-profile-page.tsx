@@ -9,14 +9,13 @@ import {
   Phone,
   RefreshCw,
   Stethoscope,
+  WifiOff,
 } from 'lucide-react';
-import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
-import { Alert } from '@/shared/ui/alert';
 import { Avatar } from '@/shared/ui/avatar';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -25,9 +24,7 @@ import { Spinner } from '@/shared/ui/spinner';
 
 import { DoctorSidebar } from '../components/doctor-sidebar';
 import { DOCTOR_WORKBENCH_META } from '../data/doctor-mock-data';
-import { DOCTOR_PROFILE_MOCK } from '../data/doctor-schedule-mock';
 import { useDoctorProfile } from '../hooks/use-doctor-schedule';
-import type { DoctorProfileDto } from '../types/doctor-schedule.types';
 
 function InfoRow({
   label,
@@ -51,25 +48,15 @@ export function DoctorProfilePage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
-  const { data, isPending, isFetching, isError, error, refetch } = useDoctorProfile();
+  const { data: profile, isPending, isFetching, isError, error, refetch } = useDoctorProfile();
 
-  const fallbackProfile = useMemo<DoctorProfileDto>(
-    () => ({
-      ...DOCTOR_PROFILE_MOCK,
-      fullName: user?.fullName?.trim() || DOCTOR_PROFILE_MOCK.fullName,
-      email: user?.email || DOCTOR_PROFILE_MOCK.email,
-      staffCode: user?.staffCode ?? DOCTOR_PROFILE_MOCK.staffCode,
-    }),
-    [user],
-  );
-  const profile = data ?? fallbackProfile;
-  const isProvisionalFallback = !data && isError;
-  const displayName = profile.fullName.trim() || DOCTOR_WORKBENCH_META.defaultDoctorName;
-  const roomLabel = `${profile.roomCode ?? DOCTOR_WORKBENCH_META.roomCode} • ${
-    profile.departmentName ?? DOCTOR_WORKBENCH_META.departmentName
-  }`;
-  const roomDisplay = [profile.roomCode, profile.roomName].filter(Boolean).join(' – ');
-  const doctorCode = profile.doctorCode ?? profile.staffCode;
+  const displayName =
+    profile?.fullName?.trim() || user?.fullName?.trim() || DOCTOR_WORKBENCH_META.defaultDoctorName;
+  const roomLabel = `${
+    profile?.roomCode ?? DOCTOR_WORKBENCH_META.roomCode
+  } • ${profile?.departmentName ?? DOCTOR_WORKBENCH_META.departmentName}`;
+  const roomDisplay = [profile?.roomCode, profile?.roomName].filter(Boolean).join(' – ');
+  const doctorCode = profile?.doctorCode ?? profile?.staffCode;
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
@@ -125,29 +112,6 @@ export function DoctorProfilePage() {
         </header>
 
         <main className="flex-1 space-y-5 overflow-y-auto p-6">
-          {isProvisionalFallback && (
-            <Alert tone="info">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  API hồ sơ <code className="font-mono">GET /doctor/me/profile</code> chưa sẵn sàng
-                  — đang hiển thị hồ sơ mẫu tạm thời (PROVISIONAL).
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void refetch()}
-                  className="rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-800 transition-colors hover:bg-sky-100"
-                >
-                  Thử lại
-                </button>
-              </div>
-              {isError && (
-                <div className="mt-1 text-[10px] text-sky-700/80">
-                  {getErrorMessage(error, 'Không thể tải hồ sơ bác sĩ.')}
-                </div>
-              )}
-            </Alert>
-          )}
-
           {isPending ? (
             <div
               role="status"
@@ -156,6 +120,33 @@ export function DoctorProfilePage() {
               <Spinner className="h-6 w-6 text-primary" />
               <div className="text-xs font-medium text-sub">Đang tải hồ sơ bác sĩ...</div>
             </div>
+          ) : isError || !profile ? (
+            <Card>
+              <CardContent
+                role="alert"
+                className="flex flex-col items-center justify-center gap-2 py-14 text-center"
+              >
+                <WifiOff className="h-8 w-8 text-rose-500" aria-hidden="true" />
+                <div className="text-sm font-bold text-navy">Chưa có dữ liệu hồ sơ bác sĩ</div>
+                <div className="max-w-xl text-xs text-sub">
+                  Chưa kết nối được <code className="font-mono">GET /doctor/me/profile</code>. Màn
+                  hình không hiển thị hồ sơ thay thế để tránh nhầm với dữ liệu thật.
+                </div>
+                {isError && (
+                  <div className="text-[11px] text-rose-600">
+                    {getErrorMessage(error, 'Không thể tải hồ sơ bác sĩ.')}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Thử lại
+                </button>
+              </CardContent>
+            </Card>
           ) : (
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
               <div className="space-y-5 xl:col-span-2">

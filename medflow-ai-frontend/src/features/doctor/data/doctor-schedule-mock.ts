@@ -2,7 +2,6 @@ import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { getNow } from '@/shared/lib/server-clock';
 
 import type {
-  DoctorProfileDto,
   DoctorScheduleDayDto,
   DoctorScheduleResponseDto,
   DoctorScheduleShiftDto,
@@ -10,7 +9,7 @@ import type {
 import { diffIsoDays, enumerateIsoDates } from '../utils/doctor-schedule-date';
 import { DOCTOR_WORKBENCH_META } from './doctor-mock-data';
 
-// Mock tạm cho UI-first F-B4 — thay bằng dữ liệu `GET /doctor/me/schedule` khi BE ship.
+// Mock CHỈ dùng cho test UI. Màn hình thật không fallback mock khi API lỗi/chưa có.
 
 const TODAY_MORNING_SHIFTS: DoctorScheduleShiftDto[] = [
   {
@@ -197,8 +196,7 @@ function buildShiftsForDate(date: string, today: string): DoctorScheduleShiftDto
 }
 
 /**
- * Sinh lịch mẫu bám theo "hôm nay" của server clock để màn hình có dữ liệu
- * ngay cả khi BE chưa ship endpoint. Ngày ngoài các mốc mẫu trả về ca rỗng.
+ * Sinh lịch mẫu cho test UI. Ngày ngoài các mốc mẫu trả về ca rỗng.
  */
 export function buildDoctorScheduleMock(
   fromDate: string = getHospitalTodayIso(),
@@ -218,22 +216,3 @@ export function buildDoctorScheduleMock(
     days,
   };
 }
-
-export const DOCTOR_PROFILE_MOCK: DoctorProfileDto = {
-  userId: 3,
-  doctorId: 1,
-  doctorCode: 'DOC-001',
-  staffCode: 'STF-001',
-  fullName: DOCTOR_WORKBENCH_META.defaultDoctorName,
-  professionalTitle: 'BS.CKII',
-  specialtyName: 'Nội tổng quát',
-  departmentName: DOCTOR_WORKBENCH_META.departmentName,
-  roomCode: DOCTOR_WORKBENCH_META.roomCode,
-  roomName: 'Phòng khám Nội tổng quát 102',
-  phone: '0909 123 456',
-  email: 'doctor01@medflow.test',
-  licenseNumber: 'DEMO-CCHN-001',
-  hospitalName: DOCTOR_WORKBENCH_META.facilityName,
-  yearsOfExperience: 12,
-  bio: 'Phụ trách khám và điều trị nội tổng quát, tư vấn bệnh mạn tính ngoại trú.',
-};

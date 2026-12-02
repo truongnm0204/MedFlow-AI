@@ -86,26 +86,22 @@ describe('DoctorProfilePage', () => {
     expect(screen.queryByText(/chưa sẵn sàng/)).not.toBeInTheDocument();
   });
 
-  it('falls back to the mock profile and warns when the provisional endpoint is unavailable', async () => {
+  it('shows an error state without fallback profile data when the provisional endpoint is unavailable', async () => {
     vi.spyOn(doctorScheduleApi, 'fetchDoctorProfile').mockRejectedValue(new Error('404 Not Found'));
-    useAuthStore.setState({
-      user: {
-        id: 21,
-        email: 'bs.fallback@medflow.test',
-        fullName: 'BS. Hồ Sơ Mẫu',
-        roles: ['DOCTOR'],
-        patientCode: null,
-        staffCode: 'STF-FB',
-      },
-    });
 
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getAllByText(/GET \/doctor\/me\/profile/).length).toBeGreaterThan(0);
+      expect(screen.getByText('Chưa có dữ liệu hồ sơ bác sĩ')).toBeInTheDocument();
     });
-    expect(screen.getAllByText('BS. Hồ Sơ Mẫu').length).toBeGreaterThan(0);
-    expect(screen.getByText('bs.fallback@medflow.test')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Chỉnh sửa hồ sơ/ })).toBeDisabled();
+    expect(screen.getByText(/GET \/doctor\/me\/profile/)).toBeInTheDocument();
+    expect(screen.getByText('404 Not Found')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+
+    // Không được hiển thị hồ sơ mock/thay thế như dữ liệu thật.
+    expect(screen.queryByText('DEMO-CCHN-001')).not.toBeInTheDocument();
+    expect(screen.queryByText('0909 123 456')).not.toBeInTheDocument();
+    expect(screen.queryByText('Chỉ đọc')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Chỉnh sửa hồ sơ/ })).not.toBeInTheDocument();
   });
 });

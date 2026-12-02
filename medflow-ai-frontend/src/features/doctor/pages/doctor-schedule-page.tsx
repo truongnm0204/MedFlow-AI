@@ -5,6 +5,7 @@ import {
   ChevronRight,
   RefreshCw,
   RotateCcw,
+  WifiOff,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -14,7 +15,6 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
-import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent } from '@/shared/ui/card';
 import { Spinner } from '@/shared/ui/spinner';
@@ -23,7 +23,6 @@ import { DoctorScheduleDayView } from '../components/doctor-schedule-day-view';
 import { DoctorScheduleWeekView } from '../components/doctor-schedule-week-view';
 import { DoctorSidebar } from '../components/doctor-sidebar';
 import { DOCTOR_WORKBENCH_META } from '../data/doctor-mock-data';
-import { buildDoctorScheduleMock } from '../data/doctor-schedule-mock';
 import { useDoctorSchedule } from '../hooks/use-doctor-schedule';
 import type { DoctorScheduleDayDto } from '../types/doctor-schedule.types';
 import {
@@ -58,19 +57,14 @@ export function DoctorSchedulePage() {
   );
 
   const { data, isPending, isFetching, isError, error, refetch } = useDoctorSchedule(range);
-  const fallback = useMemo(
-    () => buildDoctorScheduleMock(range.fromDate, range.toDate),
-    [range.fromDate, range.toDate],
-  );
-  const schedule = data ?? fallback;
-  const isProvisionalFallback = !data && isError;
 
   const days = useMemo<DoctorScheduleDayDto[]>(() => {
-    const byDate = new Map(schedule.days.map((day) => [day.date, day]));
+    if (!data) return [];
+    const byDate = new Map(data.days.map((day) => [day.date, day]));
     return enumerateIsoDates(range.fromDate, range.toDate).map(
       (date) => byDate.get(date) ?? { date, shifts: [] },
     );
-  }, [schedule.days, range.fromDate, range.toDate]);
+  }, [data, range.fromDate, range.toDate]);
 
   const activeDay = days.find((day) => day.date === activeDate);
   const totalShifts = days.reduce((total, day) => total + day.shifts.length, 0);
@@ -80,10 +74,7 @@ export function DoctorSchedulePage() {
     0,
   );
 
-  const doctorDisplayName =
-    user?.fullName?.trim() ||
-    schedule.doctorName?.trim() ||
-    DOCTOR_WORKBENCH_META.defaultDoctorName;
+  const doctorDisplayName = user?.fullName?.trim() || DOCTOR_WORKBENCH_META.defaultDoctorName;
   const roomLabel = `${DOCTOR_WORKBENCH_META.roomCode} • ${DOCTOR_WORKBENCH_META.departmentName}`;
   const isViewingToday =
     viewMode === 'week'
@@ -222,35 +213,14 @@ export function DoctorSchedulePage() {
 
               <div className="flex items-center gap-2">
                 <Badge tone="slate">{headerDateLabel}</Badge>
-                <Badge tone="sky">
-                  {totalShifts} ca • {totalPatients} bệnh nhân
-                </Badge>
+                {data && (
+                  <Badge tone="sky">
+                    {totalShifts} ca • {totalPatients} bệnh nhân
+                  </Badge>
+                )}
               </div>
             </CardContent>
           </Card>
-
-          {isProvisionalFallback && (
-            <Alert tone="info">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  API lịch trực <code className="font-mono">GET /doctor/me/schedule</code> chưa sẵn
-                  sàng — đang hiển thị dữ liệu mẫu tạm thời (PROVISIONAL).
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void refetch()}
-                  className="rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-800 transition-colors hover:bg-sky-100"
-                >
-                  Thử lại
-                </button>
-              </div>
-              {isError && (
-                <div className="mt-1 text-[10px] text-sky-700/80">
-                  {getErrorMessage(error, 'Không thể tải lịch trực.')}
-                </div>
-              )}
-            </Alert>
-          )}
 
           {isPending ? (
             <div
@@ -260,6 +230,35 @@ export function DoctorSchedulePage() {
               <Spinner className="h-6 w-6 text-primary" />
               <div className="text-xs font-medium text-sub">Đang tải lịch làm việc...</div>
             </div>
+          ) : isError || !data ? (
+            <Card>
+              <CardContent
+                role="alert"
+                className="flex flex-col items-center justify-center gap-2 py-14 text-center"
+              >
+                <WifiOff className="h-8 w-8 text-rose-500" aria-hidden="true" />
+                <div className="text-sm font-bold text-navy">
+                  Chưa kết nối dữ liệu lịch làm việc
+                </div>
+                <div className="max-w-xl text-xs text-sub">
+                  Không tải được <code className="font-mono">GET /doctor/me/schedule</code>. Màn
+                  hình không hiển thị dữ liệu thay thế để tránh nhầm với lịch thật.
+                </div>
+                {isError && (
+                  <div className="text-[11px] text-rose-600">
+                    {getErrorMessage(error, 'Không thể tải lịch trực.')}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Thử lại
+                </button>
+              </CardContent>
+            </Card>
           ) : viewMode === 'week' ? (
             <DoctorScheduleWeekView
               days={days}
@@ -271,7 +270,7 @@ export function DoctorSchedulePage() {
             <DoctorScheduleDayView day={activeDay} todayIso={todayIso} now={now} />
           )}
 
-          {!isPending && viewMode === 'day' && (
+          {!isPending && !isError && data && viewMode === 'day' && (
             <Card>
               <CardContent className="flex flex-wrap items-center gap-2 py-3 text-[11px] text-sub">
                 <CalendarDays className="h-4 w-4 text-primary" aria-hidden="true" />
