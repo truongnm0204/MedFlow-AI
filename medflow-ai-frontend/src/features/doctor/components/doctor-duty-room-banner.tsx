@@ -13,7 +13,7 @@ interface DoctorDutyRoomBannerProps {
 }
 
 /**
- * Header phòng đang trực. PROVISIONAL contract — owner chốt 02/12.
+ * Header phòng đang trực. Contract đã merge ở backend (BE 3d32f40).
  * `null` = ngoài ca trực (không phải lỗi); lỗi mạng hiển thị lỗi thật.
  */
 export function DoctorDutyRoomBanner({ query, className = '' }: DoctorDutyRoomBannerProps) {

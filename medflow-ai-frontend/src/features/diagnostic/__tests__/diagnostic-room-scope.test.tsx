@@ -20,8 +20,8 @@ const ASSIGNED = {
   roomCode: 'XN-101',
   roomName: 'Phòng XN 101',
   roomLocation: 'Tầng 2',
-  effectiveFrom: '2026-12-01T00:00:00Z',
-  effectiveTo: '2026-12-31T00:00:00Z',
+  effectiveFrom: '2026-12-01',
+  effectiveTo: '2026-12-31',
 };
 
 const UNASSIGNED = {
@@ -57,7 +57,7 @@ function mockAssignment(request: () => Promise<{ data: unknown }>) {
   });
 }
 
-describe('DiagnosticRoomScope — phạm vi phòng CLS (PROVISIONAL)', () => {
+describe('DiagnosticRoomScope — phạm vi phòng CLS (merged contract)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();

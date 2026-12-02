@@ -4,7 +4,7 @@ import { fetchMyDoctorDutyRoomApi } from '../api/doctor-duty-room.api';
 
 /**
  * Nguồn duy nhất cho "phòng đang trực" của bác sĩ.
- * PROVISIONAL contract — owner chốt 02/12; endpoint backend chưa merge.
+ * Contract đã merge ở backend (BE 3d32f40).
  */
 export function useMyDoctorDutyRoom() {
   return useQuery({

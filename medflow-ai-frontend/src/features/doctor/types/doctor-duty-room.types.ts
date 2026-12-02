@@ -1,6 +1,6 @@
 /**
- * PROVISIONAL contract — owner chốt 02/12.
- * `GET /doctor/me/duty-room` chưa merge ở backend; `null` nghĩa là ngoài ca trực.
+ * Contract đã merge ở backend (BE 3d32f40): `GET /doctor/me/duty-room`.
+ * `null` nghĩa là ngoài ca trực.
  */
 export interface DoctorDutyRoom {
   roomId: number | null;

@@ -4,7 +4,7 @@ import { fetchMyDiagnosticAssignmentApi } from '../api/diagnostic-room-scope.api
 
 /**
  * Nguồn duy nhất cho "phòng CLS đang phụ trách" của nhân viên cận lâm sàng.
- * PROVISIONAL contract — owner chốt 02/12; endpoint backend chưa merge.
+ * Contract đã merge ở backend (BE 3d32f40).
  */
 export function useMyDiagnosticAssignment() {
   return useQuery({

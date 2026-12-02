@@ -11,8 +11,8 @@ import type {
 const BASE_PATH = '/admin/diagnostic-staff-assignments';
 
 /**
- * PROVISIONAL contract — owner chốt 02/12.
- * Endpoint admin chưa merge. Không phân trang client vì BE chưa trả page.
+ * Contract đã merge ở backend (BE 3d32f40).
+ * Endpoint trả `{ items, total }` không phân trang.
  */
 export async function fetchDiagnosticStaffAssignmentsApi(
   filters: DiagnosticStaffAssignmentFilters = {},

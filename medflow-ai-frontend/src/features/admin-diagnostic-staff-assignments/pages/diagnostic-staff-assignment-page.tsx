@@ -26,8 +26,8 @@ import type {
 } from '../types/diagnostic-staff-assignment.types';
 
 /**
- * PROVISIONAL contract — owner chốt 02/12.
- * Màn quản trị gán nhân viên CLS ↔ phòng/dịch vụ. BE chưa trả page nên không phân trang client.
+ * Contract đã merge ở backend (BE 3d32f40).
+ * Màn quản trị gán nhân viên CLS ↔ phòng/dịch vụ; danh sách không phân trang theo contract.
  */
 export function DiagnosticStaffAssignmentPage() {
   const [servicePointFilter, setServicePointFilter] = useState('');
@@ -87,6 +87,18 @@ export function DiagnosticStaffAssignmentPage() {
     }
   };
 
+  const handleToggleActive = async (assignment: DiagnosticStaffAssignment) => {
+    setActionError(null);
+    try {
+      await updateMutation.mutateAsync({
+        assignmentId: assignment.assignmentId,
+        payload: { isActive: !assignment.isActive },
+      });
+    } catch (error) {
+      setActionError(getErrorMessage(error, 'Không thể đổi trạng thái phân công phòng CLS.'));
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleting) return;
     setActionError(null);
@@ -109,7 +121,7 @@ export function DiagnosticStaffAssignmentPage() {
             <h1 className="text-2xl font-bold text-navy">Phân công phòng CLS</h1>
             <p className="mt-1 text-sm text-sub">
               Gán nhân viên cận lâm sàng vào điểm dịch vụ/phòng theo khoảng hiệu lực. Danh sách
-              không phân trang vì backend chưa trả page.
+              không phân trang theo contract.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -243,9 +255,10 @@ export function DiagnosticStaffAssignmentPage() {
           >
             Đang tải danh sách phân công phòng CLS...
           </div>
-        ) : (
+        ) : listQuery.isError ? null : (
           <AssignmentTable
             items={items}
+            isUpdating={updateMutation.isPending}
             onEdit={(assignment) => {
               setActionError(null);
               setEditing(assignment);
@@ -255,6 +268,7 @@ export function DiagnosticStaffAssignmentPage() {
               setActionError(null);
               setDeleting(assignment);
             }}
+            onToggleActive={(assignment) => void handleToggleActive(assignment)}
           />
         )}
       </main>

@@ -29,7 +29,7 @@ function mockDutyRoom(response: unknown) {
   });
 }
 
-describe('DoctorDutyRoom — phòng đang trực (PROVISIONAL)', () => {
+describe('DoctorDutyRoom — phòng đang trực (merged contract)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();

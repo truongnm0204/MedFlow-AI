@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,7 +29,7 @@ interface AssignmentRow {
   roomCode: string | null;
   roomName: string | null;
   effectiveFrom: string;
-  effectiveTo: string;
+  effectiveTo: string | null;
   reason: string | null;
   isActive: boolean;
 }
@@ -71,16 +72,16 @@ function makeAssignment(overrides: Partial<AssignmentRow> = {}): AssignmentRow {
     servicePointName: 'Bàn lấy máu 1',
     roomCode: 'XN-101',
     roomName: 'Phòng XN 101',
-    effectiveFrom: '2026-12-01T08:00',
-    effectiveTo: '2026-12-31T17:00',
+    effectiveFrom: '2026-12-01',
+    effectiveTo: '2026-12-31',
     reason: 'Ca sáng',
     isActive: true,
     ...overrides,
   };
 }
 
-function createApiHarness() {
-  let assignments: AssignmentRow[] = [makeAssignment()];
+function createApiHarness(initial: AssignmentRow[] = [makeAssignment()]) {
+  let assignments: AssignmentRow[] = initial;
 
   const getMock = vi.mocked(apiClient.get);
   const postMock = vi.mocked(apiClient.post);
@@ -123,7 +124,7 @@ function createApiHarness() {
       staffId: number;
       servicePointId: number;
       effectiveFrom: string;
-      effectiveTo: string;
+      effectiveTo: string | null;
       reason: string | null;
     };
     const created = makeAssignment({
@@ -140,10 +141,25 @@ function createApiHarness() {
 
   putMock.mockImplementation(async (url, body) => {
     const id = Number(String(url).split('/').pop());
-    const payload = body as { effectiveTo: string | null; reason: string | null };
+    const payload = body as {
+      staffId?: number;
+      servicePointId?: number;
+      effectiveFrom?: string;
+      effectiveTo?: string | null;
+      reason?: string | null;
+      isActive?: boolean;
+    };
     assignments = assignments.map((item) =>
       item.assignmentId === id
-        ? { ...item, effectiveTo: payload.effectiveTo ?? item.effectiveTo, reason: payload.reason }
+        ? {
+            ...item,
+            staffId: payload.staffId ?? item.staffId,
+            servicePointId: payload.servicePointId ?? item.servicePointId,
+            effectiveFrom: payload.effectiveFrom ?? item.effectiveFrom,
+            effectiveTo: payload.effectiveTo === undefined ? item.effectiveTo : payload.effectiveTo,
+            reason: payload.reason === undefined ? item.reason : payload.reason,
+            isActive: payload.isActive ?? item.isActive,
+          }
         : item,
     );
     return { data: assignments.find((item) => item.assignmentId === id) };
@@ -171,7 +187,7 @@ function renderPage() {
   );
 }
 
-describe('DiagnosticStaffAssignmentPage (PROVISIONAL admin contract)', () => {
+describe('DiagnosticStaffAssignmentPage (merged admin contract)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
@@ -214,10 +230,10 @@ describe('DiagnosticStaffAssignmentPage (PROVISIONAL admin contract)', () => {
       target: { value: '11' },
     });
     fireEvent.change(screen.getByLabelText('Hiệu lực từ'), {
-      target: { value: '2026-12-05T08:00' },
+      target: { value: '2026-12-05' },
     });
     fireEvent.change(screen.getByLabelText('Hiệu lực đến'), {
-      target: { value: '2026-12-01T17:00' },
+      target: { value: '2026-12-01' },
     });
     fireEvent.change(screen.getByLabelText('Lý do (tùy chọn)'), {
       target: { value: 'Ca sáng' },
@@ -226,12 +242,12 @@ describe('DiagnosticStaffAssignmentPage (PROVISIONAL admin contract)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Lưu phân công' }));
 
     expect(
-      await screen.findByText('Thời điểm kết thúc phải sau hoặc bằng thời điểm bắt đầu.'),
+      await screen.findByText('Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.'),
     ).toBeInTheDocument();
     expect(postMock).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText('Hiệu lực đến'), {
-      target: { value: '2026-12-31T17:00' },
+      target: { value: '2026-12-31' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu phân công' }));
 
@@ -239,8 +255,8 @@ describe('DiagnosticStaffAssignmentPage (PROVISIONAL admin contract)', () => {
       expect(postMock).toHaveBeenCalledWith('/admin/diagnostic-staff-assignments', {
         staffId: 101,
         servicePointId: 11,
-        effectiveFrom: '2026-12-05T08:00',
-        effectiveTo: '2026-12-31T17:00',
+        effectiveFrom: '2026-12-05',
+        effectiveTo: '2026-12-31',
         reason: 'Ca sáng',
       });
     });
@@ -251,7 +267,7 @@ describe('DiagnosticStaffAssignmentPage (PROVISIONAL admin contract)', () => {
     });
   });
 
-  it('cập nhật phân công: PUT effectiveTo/reason và làm mới list', async () => {
+  it('cập nhật phân công: cho sửa nhân viên/điểm/ngày/isActive và PUT đủ trường', async () => {
     const { putMock } = createApiHarness();
 
     renderPage();
@@ -260,8 +276,14 @@ describe('DiagnosticStaffAssignmentPage (PROVISIONAL admin contract)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sửa phân công/ }));
     await screen.findByRole('heading', { name: 'Cập nhật phân công' });
 
+    expect(screen.getByLabelText('Nhân viên CLS')).not.toBeDisabled();
+    expect(screen.getByLabelText('Điểm dịch vụ / phòng CLS')).not.toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('Hiệu lực từ'), {
+      target: { value: '2026-12-02' },
+    });
     fireEvent.change(screen.getByLabelText('Hiệu lực đến'), {
-      target: { value: '2027-01-31T17:00' },
+      target: { value: '2027-01-31' },
     });
     fireEvent.change(screen.getByLabelText('Lý do (tùy chọn)'), {
       target: { value: 'Gia hạn phân công' },
@@ -270,11 +292,93 @@ describe('DiagnosticStaffAssignmentPage (PROVISIONAL admin contract)', () => {
 
     await waitFor(() => {
       expect(putMock).toHaveBeenCalledWith('/admin/diagnostic-staff-assignments/1', {
-        effectiveTo: '2027-01-31T17:00',
+        staffId: 101,
+        servicePointId: 11,
+        effectiveFrom: '2026-12-02',
+        effectiveTo: '2027-01-31',
         reason: 'Gia hạn phân công',
+        isActive: true,
       });
     });
     expect(await screen.findByText('Gia hạn phân công')).toBeInTheDocument();
+  });
+
+  it('effectiveTo null hiển thị "Không thời hạn"', async () => {
+    const { getMock } = createApiHarness([makeAssignment({ effectiveTo: null })]);
+
+    renderPage();
+
+    expect(await screen.findByText('Không thời hạn')).toBeInTheDocument();
+    expect(screen.queryByText(/^đến /)).not.toBeInTheDocument();
+    expect(getMock).toHaveBeenCalled();
+  });
+
+  it('tắt isActive gọi PUT {isActive} và cập nhật badge', async () => {
+    const { putMock } = createApiHarness();
+
+    renderPage();
+    await screen.findByText('STF-101');
+
+    fireEvent.click(screen.getByRole('button', { name: /Tắt hiệu lực/ }));
+
+    await waitFor(() => {
+      expect(putMock).toHaveBeenCalledWith('/admin/diagnostic-staff-assignments/1', {
+        isActive: false,
+      });
+    });
+    expect(await screen.findByText('Ngừng hiệu lực')).toBeInTheDocument();
+  });
+
+  it('list trả 404: hiện banner lỗi + Thử lại, không báo danh sách rỗng', async () => {
+    const { getMock } = createApiHarness();
+    const notFound = new AxiosError(
+      'Request failed with status code 404',
+      'ERR_BAD_REQUEST',
+      undefined,
+      undefined,
+      {
+        status: 404,
+        statusText: 'Not Found',
+        headers: {},
+        config: { headers: {} } as InternalAxiosRequestConfig,
+        data: undefined,
+      },
+    );
+    getMock.mockImplementation(async (url) => {
+      if (url === '/admin/diagnostic-staff-assignments') throw notFound;
+      if (url === '/admin/diagnostic-services') {
+        return {
+          data: {
+            hospitalId: 1,
+            hospitalCode: 'HOS-001',
+            hospitalName: 'Bệnh viện MedFlow',
+            data: [SERVICE_DTO],
+            total: 1,
+            page: 1,
+            pageSize: 100,
+            totalPages: 1,
+            metrics: {},
+          },
+        };
+      }
+      if (url === '/admin/staff') {
+        return {
+          data: {
+            data: [STAFF_DTO],
+            metrics: { total: 1, active: 1, locked: 0, disabled: 0 },
+            totalPages: 1,
+          },
+        };
+      }
+      throw new Error(`Unmocked GET ${String(url)}`);
+    });
+
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+    expect(
+      screen.queryByText('Chưa có phân công phòng CLS phù hợp với bộ lọc.'),
+    ).not.toBeInTheDocument();
   });
 
   it('bỏ gán: confirm rồi DELETE và làm mới list', async () => {

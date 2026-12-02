@@ -1,4 +1,4 @@
-import { CalendarClock, Pencil, Trash2 } from 'lucide-react';
+import { CalendarClock, Pencil, Power, Trash2 } from 'lucide-react';
 
 import { Badge } from '@/shared/ui/badge';
 
@@ -6,24 +6,25 @@ import type { DiagnosticStaffAssignment } from '../types/diagnostic-staff-assign
 
 interface AssignmentTableProps {
   items: DiagnosticStaffAssignment[];
+  isUpdating?: boolean;
   onEdit: (assignment: DiagnosticStaffAssignment) => void;
   onDelete: (assignment: DiagnosticStaffAssignment) => void;
+  onToggleActive: (assignment: DiagnosticStaffAssignment) => void;
 }
 
-function formatDateTime(value: string | null): string {
-  if (!value) return '—';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return parsed.toLocaleString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+/** DateOnly (`YYYY-MM-DD`) — định dạng thủ công để không lệch ngày theo timezone. */
+function formatDateOnly(value: string): string {
+  const [year, month, day] = value.slice(0, 10).split('-');
+  return year && month && day ? `${day}/${month}/${year}` : value;
 }
 
-export function AssignmentTable({ items, onEdit, onDelete }: AssignmentTableProps) {
+export function AssignmentTable({
+  items,
+  isUpdating = false,
+  onEdit,
+  onDelete,
+  onToggleActive,
+}: AssignmentTableProps) {
   return (
     <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-2xs">
       <div className="overflow-x-auto">
@@ -89,9 +90,13 @@ export function AssignmentTable({ items, onEdit, onDelete }: AssignmentTableProp
                   <td className="px-5 py-4 text-sub">
                     <div className="flex items-center gap-1.5">
                       <CalendarClock aria-hidden="true" className="h-3.5 w-3.5" />
-                      <span>{formatDateTime(item.effectiveFrom)}</span>
+                      <span>{formatDateOnly(item.effectiveFrom)}</span>
                     </div>
-                    <div className="mt-0.5">đến {formatDateTime(item.effectiveTo)}</div>
+                    <div className="mt-0.5">
+                      {item.effectiveTo
+                        ? `đến ${formatDateOnly(item.effectiveTo)}`
+                        : 'Không thời hạn'}
+                    </div>
                   </td>
                   <td className="max-w-[220px] px-5 py-4 text-sub">{item.reason ?? '—'}</td>
                   <td className="px-5 py-4">
@@ -109,6 +114,16 @@ export function AssignmentTable({ items, onEdit, onDelete }: AssignmentTableProp
                       >
                         <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
                         Sửa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleActive(item)}
+                        disabled={isUpdating}
+                        aria-label={`${item.isActive ? 'Tắt hiệu lực' : 'Bật hiệu lực'} ${item.staffName} - ${item.servicePointName}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-sub transition-colors hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <Power aria-hidden="true" className="h-3.5 w-3.5" />
+                        {item.isActive ? 'Tắt hiệu lực' : 'Bật hiệu lực'}
                       </button>
                       <button
                         type="button"
