@@ -176,6 +176,24 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
             Db.QueueServicePoints.Add(sharedLabSp);
             await Db.SaveChangesAsync();
 
+            // Room-scoped CLS fail-closed: the dynamic same-room point created mid-test must be
+            // assigned too, otherwise the Lab technician cannot confirm/receive its rerouted order.
+            var diag1StaffId = await Db.Staff.AsNoTracking()
+                .Where(s => s.UserId == fx.DiagStaff1UserId)
+                .Select(s => s.Id)
+                .SingleAsync();
+            Db.DiagnosticStaffAssignments.Add(new DiagnosticStaffAssignment
+            {
+                StaffId = diag1StaffId,
+                ServicePointId = sharedLabSp.Id,
+                HospitalId = fx.HospitalId,
+                EffectiveFrom = new DateOnly(2026, 10, 1),
+                IsActive = true,
+                Reason = "Test fixture CLS room scope (dynamic point)",
+                CreatedAt = new DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Unspecified),
+            });
+            await Db.SaveChangesAsync();
+
             // DR-10: Even when sharedLabSp is active, passing explicit incompatible ImagingSpId fails 409 [INCOMPATIBLE_DIAGNOSTIC_SERVICE_POINT]!
             var dr10Res = await _client.SendAsync(AuthedPostJson(
                 $"/api/v1/reception/visits/{visit.VisitCode}/resume",
@@ -312,6 +330,9 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(q => q.ServicePointId, fx.LabSpId)
                     .SetProperty(q => q.CurrentServicePointId, fx.LabSpId));
+            await Db.DiagnosticStaffAssignments
+                .Where(a => a.ServicePointId == sharedLabSp.Id)
+                .ExecuteDeleteAsync();
             await Db.QueueServicePoints
                 .Where(sp => sp.Id == crossDeptSharedSp.Id || sp.Id == roomlessLabSp.Id || sp.Id == sharedLabSp.Id)
                 .ExecuteDeleteAsync();
@@ -526,6 +547,7 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
                 ServiceId = fx.VerifyLabServiceId,
                 OrderCode = $"DIA-C42-{fx.Suffix}",
                 Status = "COMPLETED",
+                AssignedServicePointId = fx.VerifyLabSpId,
                 SelectionStatus = DiagnosticSelectionStatuses.Accepted,
                 RequiredForConclusion = false,
                 OrderedAt = new DateTime(2026, 11, 10, 9, 5, 0, DateTimeKind.Unspecified),
@@ -2114,6 +2136,16 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
         Db.Patients.Add(patient);
         await Db.SaveChangesAsync();
 
+        // Room-scoped CLS fail-closed: assign each CLS technician to the diagnostic points
+        // matching their department (lab+verification, imaging).
+        Db.DiagnosticStaffAssignments.AddRange(
+            new DiagnosticStaffAssignment { StaffId = diag1Staff.Id, ServicePointId = labSp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(seedBaseTime), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = seedBaseTime },
+            new DiagnosticStaffAssignment { StaffId = diag1Staff.Id, ServicePointId = verifyLabSp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(seedBaseTime), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = seedBaseTime },
+            new DiagnosticStaffAssignment { StaffId = diag2Staff.Id, ServicePointId = labSp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(seedBaseTime), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = seedBaseTime },
+            new DiagnosticStaffAssignment { StaffId = diag2Staff.Id, ServicePointId = verifyLabSp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(seedBaseTime), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = seedBaseTime },
+            new DiagnosticStaffAssignment { StaffId = diagImgStaff.Id, ServicePointId = imgSp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(seedBaseTime), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = seedBaseTime });
+        await Db.SaveChangesAsync();
+
         return new Pr857Fixture(
             Suffix: suffix,
             HospitalId: hospital.Id,
@@ -2319,6 +2351,7 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
 
         await Db.MedicineBatches.Where(mb => mb.MedicineId == fx.MedicineId).ExecuteDeleteAsync();
         await Db.Medicines.Where(m => m.Id == fx.MedicineId).ExecuteDeleteAsync();
+        await Db.DiagnosticStaffAssignments.Where(a => fx.AllStaffIds.Contains(a.StaffId)).ExecuteDeleteAsync();
         await Db.QueueServicePoints.Where(sp => allHospitalSpIds.Contains(sp.Id)).ExecuteDeleteAsync();
         await Db.DoctorServiceAuthorizations.Where(a => a.DoctorId == fx.Doctor1Id || a.DoctorId == fx.Doctor2Id).ExecuteDeleteAsync();
         await Db.ServicePrices.Where(sp => sp.ServiceId.HasValue && fx.AllServiceIds.Contains(sp.ServiceId.Value)).ExecuteDeleteAsync();

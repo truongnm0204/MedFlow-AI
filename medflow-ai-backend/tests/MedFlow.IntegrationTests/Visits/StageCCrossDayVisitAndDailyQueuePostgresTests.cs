@@ -3140,6 +3140,33 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
         Db.Patients.AddRange(patient, otherPatient);
         await Db.SaveChangesAsync();
 
+        // Room-scoped CLS fail-closed: both CLS staff must be assigned to every diagnostic
+        // service point used by this fixture (lab, imaging, and two-person verification).
+        var fixtureDiagnosticSpIds = new[] { labSp.Id, imgSp.Id, verLabSp.Id };
+        Db.DiagnosticStaffAssignments.AddRange(
+            fixtureDiagnosticSpIds.Select(spId => new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = spId,
+                HospitalId = hospital.Id,
+                EffectiveFrom = DateOnly.FromDateTime(seedBaseTime),
+                IsActive = true,
+                Reason = "Test fixture CLS room scope",
+                CreatedAt = seedBaseTime,
+            }));
+        Db.DiagnosticStaffAssignments.AddRange(
+            fixtureDiagnosticSpIds.Select(spId => new DiagnosticStaffAssignment
+            {
+                StaffId = diag2Staff.Id,
+                ServicePointId = spId,
+                HospitalId = hospital.Id,
+                EffectiveFrom = DateOnly.FromDateTime(seedBaseTime),
+                IsActive = true,
+                Reason = "Test fixture CLS room scope",
+                CreatedAt = seedBaseTime,
+            }));
+        await Db.SaveChangesAsync();
+
         return new StageCFixture(
             Suffix: suffix,
             HospitalId: hospital.Id,
@@ -3350,6 +3377,7 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
         await Db.PatientFamilyLinks.Where(l =>
             patientIds.Contains(l.OwnerPatientId) || patientIds.Contains(l.MemberPatientId)).ExecuteDeleteAsync();
 
+        await Db.DiagnosticStaffAssignments.Where(a => fx.AllStaffIds.Contains(a.StaffId)).ExecuteDeleteAsync();
         await Db.QueueServicePoints.Where(sp => fx.AllSpIds.Contains(sp.Id)).ExecuteDeleteAsync();
         await Db.DoctorServiceAuthorizations.Where(a => a.DoctorId == fx.Doctor1Id || a.DoctorId == fx.Doctor2Id).ExecuteDeleteAsync();
         await Db.ServicePrices.Where(sp => sp.ServiceId.HasValue && fx.AllServiceIds.Contains(sp.ServiceId.Value)).ExecuteDeleteAsync();
