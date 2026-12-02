@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Clock, Info } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { useEffect, useMemo, useState } from 'react';
+import { type FieldErrors, useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -12,8 +12,10 @@ import { loadAdminDraft, removeAdminDraft, saveAdminDraft } from '@/shared/lib/a
 import { ServiceCreateActionBar } from '../components/service-create-action-bar';
 import { ServiceCreateForm } from '../components/service-create-form';
 import { ServiceCreateSidebar } from '../components/service-create-sidebar';
-import { DEPARTMENTS } from '../data/examination-services-data';
-import { useCreateExaminationServiceMutation } from '../hooks/use-examination-services';
+import {
+  useCreateExaminationServiceMutation,
+  useServiceDepartments,
+} from '../hooks/use-examination-services';
 import {
   examinationServiceSchema,
   type ExaminationServiceFormValues,
@@ -24,7 +26,7 @@ const EMPTY_SERVICE_FORM_VALUES: ExaminationServiceFormValues = {
   code: '',
   name: '',
   category: 'Khám Lâm sàng',
-  department: DEPARTMENTS[0],
+  department: '',
   description: '',
   onlineBooking: true,
   status: 'ACTIVE',
@@ -37,6 +39,11 @@ export function ExaminationServiceCreatePage() {
   const saveDraft = useExaminationServiceStore((state) => state.saveDraft);
   const clearDraft = useExaminationServiceStore((state) => state.clearDraft);
   const createServiceMutation = useCreateExaminationServiceMutation();
+  const { data: apiDepartments = [], isPending: isLoadingDepartments } = useServiceDepartments();
+  const activeDepartments = useMemo(
+    () => apiDepartments.filter((dept) => dept.isActive),
+    [apiDepartments],
+  );
 
   const [message, setMessage] = useState<string | null>(null);
   const [isDraftSaved, setIsDraftSaved] = useState(false);
@@ -123,11 +130,28 @@ export function ExaminationServiceCreatePage() {
     setTimeout(() => setMessage(null), 3000);
   };
 
+  const handleInvalid = (fieldErrors: FieldErrors<ExaminationServiceFormValues>) => {
+    const firstError = Object.values(fieldErrors).find((item) => item?.message);
+    setMessage(
+      firstError?.message
+        ? `Không thể tạo dịch vụ: ${firstError.message}`
+        : 'Vui lòng kiểm tra lại các trường bắt buộc trước khi tạo dịch vụ.',
+    );
+  };
+
   const handleCreate = async (values: ExaminationServiceFormValues) => {
     setMessage(null);
+    const matchedDept = activeDepartments.find((dept) => dept.name === values.department);
+    if (activeDepartments.length > 0 && !matchedDept) {
+      setMessage('Khoa chuyên môn không tồn tại trong danh mục DB. Vui lòng chọn lại.');
+      return;
+    }
     const rawSnapshot = structuredClone(getValues());
     try {
-      await createServiceMutation.mutateAsync(values);
+      await createServiceMutation.mutateAsync({
+        values,
+        departmentId: matchedDept?.id ?? null,
+      });
       const editedDuringSubmit = JSON.stringify(getValues()) !== JSON.stringify(rawSnapshot);
       clearDraft();
       removeAdminDraft('examination-service-create', { userId: user?.id ?? null });
@@ -152,7 +176,7 @@ export function ExaminationServiceCreatePage() {
         { label: 'Thêm mới Dịch vụ Khám' },
       ]}
     >
-      <form onSubmit={handleSubmit(handleCreate)} noValidate>
+      <form onSubmit={handleSubmit(handleCreate, handleInvalid)} noValidate>
         <main className="px-6 pb-28 pt-6">
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-3">
@@ -214,6 +238,8 @@ export function ExaminationServiceCreatePage() {
               onlineBooking={onlineBooking}
               onOnlineBookingChange={(val) => setValue('onlineBooking', val, { shouldDirty: true })}
               descriptionLength={description.length}
+              departments={activeDepartments}
+              isLoadingDepartments={isLoadingDepartments}
             />
 
             <ServiceCreateSidebar />

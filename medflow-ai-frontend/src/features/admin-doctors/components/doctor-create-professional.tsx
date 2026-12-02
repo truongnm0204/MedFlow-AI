@@ -4,6 +4,7 @@ import type { FieldErrors, UseFormRegister } from 'react-hook-form';
 import { formControlClass as doctorControlClass } from '@/shared/components/form/form-primitives';
 
 import { DEGREES } from '../data/doctor-demo-data';
+import type { AdminDoctorSpecialtyOption } from '../api/doctor-admin.api';
 import type { DoctorFormValues } from '../schemas/doctor.schema';
 import type { WorkHistoryEntry } from '../types/doctor.types';
 import { DoctorCard, DoctorField } from './doctor-form-primitives';
@@ -14,9 +15,16 @@ interface Props {
   history: WorkHistoryEntry[];
   onHistoryChange: (history: WorkHistoryEntry[]) => void;
   biographyLength: number;
+  specialties?: AdminDoctorSpecialtyOption[];
+  isLoadingSpecialties?: boolean;
 }
 
-export function DoctorCreateCredentials({ register, errors }: Pick<Props, 'register' | 'errors'>) {
+export function DoctorCreateCredentials({
+  register,
+  errors,
+  specialties = [],
+  isLoadingSpecialties = false,
+}: Pick<Props, 'register' | 'errors' | 'specialties' | 'isLoadingSpecialties'>) {
   return (
     <DoctorCard title="3. TRÌNH ĐỘ & CHỨNG CHỈ HÀNH NGHỀ (CCHN)" note="Pháp lý Y tế">
       <div className="grid grid-cols-[1fr_120px] gap-4">
@@ -40,10 +48,19 @@ export function DoctorCreateCredentials({ register, errors }: Pick<Props, 'regis
         <DoctorField
           label="Chuyên khoa Chuyên sâu"
           required
-          hint="Từ khóa hiển thị trên bộ lọc tìm kiếm của Cổng Bệnh nhân."
+          hint="Chọn chuyên khoa khớp với danh mục DB để đồng bộ lịch khám."
           error={errors.specialty?.message}
         >
-          <input className={doctorControlClass} {...register('specialty')} />
+          <select className={doctorControlClass} {...register('specialty')}>
+            <option value="">
+              {isLoadingSpecialties ? 'Đang tải chuyên khoa...' : 'Chọn chuyên khoa'}
+            </option>
+            {specialties.map((item) => (
+              <option key={item.id} value={item.name}>
+                {item.name}
+              </option>
+            ))}
+          </select>
         </DoctorField>
         <DoctorField label="Số Chứng chỉ Hành nghề CCHN" required error={errors.license?.message}>
           <div className="flex gap-2">

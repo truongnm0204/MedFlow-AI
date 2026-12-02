@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AxiosResponse } from 'axios';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient } from '@/shared/lib/axios';
@@ -38,12 +38,21 @@ const SAMPLE_DEPARTMENTS = [
   },
 ];
 
+function DepartmentEditRouteStub() {
+  const { id } = useParams<{ id: string }>();
+  return <div>Chi tiết khoa phòng: {id}</div>;
+}
+
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <DepartmentListPage />
+      <MemoryRouter initialEntries={['/admin/departments']}>
+        <Routes>
+          <Route path="/admin/departments" element={<DepartmentListPage />} />
+          <Route path="/admin/departments/new" element={<div>Trang Thêm khoa</div>} />
+          <Route path="/admin/departments/:id/edit" element={<DepartmentEditRouteStub />} />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -132,5 +141,20 @@ describe('DepartmentListPage (SCR-ADM-DEP-01 real API)', () => {
         expect.objectContaining({ isActive: true }),
       );
     });
+  });
+
+  it('navigates to /admin/departments/new on Thêm khoa click and /admin/departments/:id/edit on Xem chi tiết click', async () => {
+    const first = renderPage();
+    await screen.findByText('Khoa Nội Tiêu hóa');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm khoa' }));
+    expect(screen.getByText('Trang Thêm khoa')).toBeInTheDocument();
+    first.unmount();
+
+    renderPage();
+    await screen.findByText('Khoa Nội Tiêu hóa');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Khoa Nội Tiêu hóa' }));
+    expect(screen.getByText('Chi tiết khoa phòng: DEP-001')).toBeInTheDocument();
   });
 });

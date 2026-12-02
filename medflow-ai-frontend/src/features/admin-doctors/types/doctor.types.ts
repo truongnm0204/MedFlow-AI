@@ -12,6 +12,7 @@ export interface Doctor {
   specialty: string;
   department: string;
   license: string;
+  defaultRoomId?: number | null;
   room: string;
   phone: string;
   experience: number;

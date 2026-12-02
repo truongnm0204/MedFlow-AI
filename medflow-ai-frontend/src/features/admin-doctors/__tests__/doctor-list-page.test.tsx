@@ -68,9 +68,19 @@ describe('DoctorListPage (SCR-ADM-DOC-01 & SCR-ADM-DOC-05 real API)', () => {
     vi.clearAllMocks();
     doctorsDb = JSON.parse(JSON.stringify(INITIAL_API_DOCTORS));
 
-    vi.mocked(apiClient.get).mockImplementation(async () => ({
-      data: { data: doctorsDb, total: doctorsDb.length },
-    }));
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (String(url).includes('/admin/departments')) {
+        return {
+          data: {
+            data: [
+              { id: 1, code: 'GI', name: 'Khoa Nội Tiêu hóa', isActive: true },
+              { id: 2, code: 'CARD', name: 'Khoa Tim mạch', isActive: true },
+            ],
+          },
+        };
+      }
+      return { data: { data: doctorsDb, total: doctorsDb.length } };
+    });
 
     vi.mocked(apiClient.patch).mockImplementation(async (url) => {
       const parts = String(url).split('/');

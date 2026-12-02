@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Info, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { type FieldErrors, useForm, useWatch } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { formControlClass as doctorControlClass } from '@/shared/components/form/form-primitives';
@@ -12,21 +12,54 @@ import type { AdminDoctorRecord } from '../api/doctor-admin.api';
 import { DoctorDeactivateModal } from '../components/doctor-deactivate-modal';
 import { DoctorEditFooter, DoctorEditHeader } from '../components/doctor-edit-chrome';
 import { DoctorField } from '../components/doctor-form-primitives';
-import { DEGREES, DEPARTMENTS } from '../data/doctor-demo-data';
-import { useAdminDoctors, useUpdateAdminDoctorMutation } from '../hooks/use-admin-doctors';
-import { doctorSchema, type DoctorFormValues } from '../schemas/doctor.schema';
+import { DEGREES } from '../data/doctor-demo-data';
+import {
+  useAdminDoctors,
+  useDoctorDepartments,
+  useDoctorRooms,
+  useDoctorSpecialties,
+  useUpdateAdminDoctorMutation,
+} from '../hooks/use-admin-doctors';
+import { doctorEditSchema, type DoctorFormValues } from '../schemas/doctor.schema';
 
 function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
   const navigate = useNavigate();
   const updateMutation = useUpdateAdminDoctorMutation();
+  const { data: apiDepartments = [], isPending: isLoadingDepartments } = useDoctorDepartments();
+  const { data: apiRooms = [], isPending: isLoadingRooms } = useDoctorRooms();
+  const { data: apiSpecialties = [], isPending: isLoadingSpecialties } = useDoctorSpecialties();
   const [message, setMessage] = useState('');
   const [showDeactivateModal, setShowDeactivateModal] = useState(false);
 
+  const initialRoom = doctor.room === 'Chưa phân buồng' ? '' : doctor.room;
+
   const departmentOptions = useMemo(() => {
-    const set = new Set<string>(DEPARTMENTS);
-    if (doctor.department) set.add(doctor.department);
+    const set = new Set<string>(
+      apiDepartments.filter((item) => item.isActive).map((item) => item.name),
+    );
+    if (doctor.department && (isLoadingDepartments || !set.has(doctor.department))) {
+      set.add(doctor.department);
+    }
     return Array.from(set);
-  }, [doctor.department]);
+  }, [apiDepartments, doctor.department, isLoadingDepartments]);
+
+  const roomOptions = useMemo(() => {
+    const set = new Set<string>(
+      apiRooms.filter((item) => item.status === 'ACTIVE').map((item) => item.label),
+    );
+    if (initialRoom && (isLoadingRooms || !set.has(initialRoom))) {
+      set.add(initialRoom);
+    }
+    return Array.from(set);
+  }, [apiRooms, initialRoom, isLoadingRooms]);
+
+  const specialtyOptions = useMemo(() => {
+    const set = new Set<string>(apiSpecialties.map((item) => item.name));
+    if (doctor.specialty && (isLoadingSpecialties || !set.has(doctor.specialty))) {
+      set.add(doctor.specialty);
+    }
+    return Array.from(set);
+  }, [apiSpecialties, doctor.specialty, isLoadingSpecialties]);
 
   const degreeOptions = useMemo(() => {
     const set = new Set<string>(DEGREES);
@@ -43,8 +76,11 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
     control,
     formState: { errors, isDirty },
   } = useForm<DoctorFormValues>({
-    resolver: zodResolver(doctorSchema),
-    defaultValues: doctor,
+    resolver: zodResolver(doctorEditSchema),
+    defaultValues: {
+      ...doctor,
+      room: initialRoom,
+    },
   });
   const { isBlocked, confirmNavigation, cancelNavigation, allowNavigation, guardAction } =
     useUnsavedChanges(isDirty);
@@ -69,13 +105,29 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
     return () => window.removeEventListener('keydown', handleKeys);
   }, [guardAction, navigate]);
 
+  const handleInvalid = (fieldErrors: FieldErrors<DoctorFormValues>) => {
+    const firstError = Object.values(fieldErrors).find((item) => item?.message);
+    setMessage(
+      firstError?.message
+        ? `Không thể lưu hồ sơ: ${firstError.message}`
+        : 'Vui lòng kiểm tra lại các thông tin bắt buộc trước khi lưu.',
+    );
+  };
+
   const save = async (values: DoctorFormValues) => {
     setMessage('');
+    const matchedRoom = apiRooms.find(
+      (item) => item.label === values.room || item.roomCode === values.room,
+    );
     const rawSnapshot = structuredClone(getValues());
     try {
       await updateMutation.mutateAsync({
         idOrCode: doctor.backendId || doctor.id,
-        doctor: { ...doctor, ...values },
+        doctor: {
+          ...doctor,
+          ...values,
+          defaultRoomId: matchedRoom?.id ?? doctor.defaultRoomId ?? null,
+        },
       });
       const editedDuringSubmit = JSON.stringify(getValues()) !== JSON.stringify(rawSnapshot);
       reset(rawSnapshot, { keepValues: true });
@@ -102,7 +154,7 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="doctor-edit-title"
-        onSubmit={handleSubmit(save)}
+        onSubmit={handleSubmit(save, handleInvalid)}
         noValidate
         className="my-auto flex max-h-[calc(100vh-24px)] w-full max-w-[896px] flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl"
       >
@@ -124,7 +176,11 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
             </p>
           )}
           <div className="grid gap-x-5 gap-y-4 px-6 py-5 sm:grid-cols-2">
-            <DoctorField label="Liên kết Tài khoản Nhân sự (SSO Staff ID)" required>
+            <DoctorField
+              label="Liên kết Tài khoản Nhân sự (SSO Staff ID)"
+              required
+              error={errors.staffId?.message}
+            >
               <div className="flex gap-2">
                 <input
                   readOnly
@@ -154,7 +210,8 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
             <DoctorField
               label="Mã Bác sĩ (Practitioner ID)"
               required
-              hint="Định danh chuẩn quốc tế Practitioner/DOC-0142."
+              hint="Định danh chuẩn quốc tế Practitioner (VD: DOC-001, DOC-0142)."
+              error={errors.id?.message}
             >
               <input
                 readOnly
@@ -179,7 +236,16 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
               hint="Tự động gán mã buồng khi lên ca làm việc tại lịch phân công."
               error={errors.room?.message}
             >
-              <input className={doctorControlClass} {...register('room')} />
+              <select className={doctorControlClass} {...register('room')}>
+                <option value="">
+                  {isLoadingRooms ? 'Đang tải buồng khám...' : '-- Chọn buồng khám --'}
+                </option>
+                {roomOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
             </DoctorField>
             <DoctorField label="Học hàm / Học vị đào tạo" required error={errors.degree?.message}>
               <select className={doctorControlClass} {...register('degree')}>
@@ -188,15 +254,28 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
                 ))}
               </select>
             </DoctorField>
-            <DoctorField label="Điện thoại công vụ / Bàn khám">
-              <input className={doctorControlClass} {...register('phone')} />
+            <DoctorField label="Điện thoại công vụ / Bàn khám" error={errors.phone?.message}>
+              <input
+                placeholder="02438258899"
+                className={doctorControlClass}
+                {...register('phone')}
+              />
             </DoctorField>
             <DoctorField
               label="Chuyên khoa chuyên sâu chính"
               required
               error={errors.specialty?.message}
             >
-              <input className={doctorControlClass} {...register('specialty')} />
+              <select className={doctorControlClass} {...register('specialty')}>
+                <option value="">
+                  {isLoadingSpecialties ? 'Đang tải chuyên khoa...' : '-- Chọn chuyên khoa --'}
+                </option>
+                {specialtyOptions.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
             </DoctorField>
             <label
               className={`flex items-center justify-between gap-2 rounded-lg border px-3 text-[11px] ${

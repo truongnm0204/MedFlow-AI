@@ -33,6 +33,18 @@ public sealed class AdminDoctorsController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>GET /api/v1/admin/doctors/specialties — Lấy danh mục chuyên khoa đang hoạt động từ DB.</summary>
+    [HttpGet("specialties")]
+    [ProducesResponseType<IReadOnlyList<DoctorSpecialtyOptionDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<DoctorSpecialtyOptionDto>>> GetSpecialties(
+        CancellationToken ct)
+    {
+        var result = await _doctorAdminService.GetSpecialtyOptionsAsync(GetRequiredUserId(), ct);
+        return Ok(result);
+    }
+
     /// <summary>POST /api/v1/admin/doctors — Tạo mới hồ sơ bác sĩ dựa trên nhân sự (Staff) hợp lệ.</summary>
     [HttpPost]
     [ProducesResponseType<DoctorAdminListItemDto>(StatusCodes.Status201Created)]

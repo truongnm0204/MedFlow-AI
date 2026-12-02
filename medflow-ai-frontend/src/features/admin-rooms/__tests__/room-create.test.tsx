@@ -47,6 +47,14 @@ describe('RoomCreatePage (SCR-ADM-ROOM-02 real API)', () => {
             isActive: true,
             status: 'ACTIVE',
           },
+          {
+            id: 14,
+            code: 'DEPT-PED',
+            name: 'Khoa Nhi',
+            facility: 'MedFlow Cơ sở 1',
+            isActive: true,
+            status: 'ACTIVE',
+          },
         ],
       },
     });
@@ -65,11 +73,16 @@ describe('RoomCreatePage (SCR-ADM-ROOM-02 real API)', () => {
     });
   });
 
-  it('renders title and updates live preview while typing', () => {
+  it('renders title, loads DB departments without hardcoded options, and updates live preview', async () => {
     renderPage();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Khai báo buồng khám' }),
     ).toBeInTheDocument();
+
+    expect(await screen.findByRole('option', { name: 'Khoa Nhi' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: 'Khoa Chẩn đoán hình ảnh' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Mã phòng *'), { target: { value: 'RM-202' } });
     fireEvent.change(screen.getByLabelText('Khoa phụ trách *'), {

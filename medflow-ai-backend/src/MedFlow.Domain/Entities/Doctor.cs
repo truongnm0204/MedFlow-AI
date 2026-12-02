@@ -14,6 +14,8 @@ public class Doctor
     public string? LicenseNumber { get; set; }
     public string? ProfessionalBio { get; set; }
     public string? QualificationsSummary { get; set; }
+    public long? DefaultRoomId { get; set; }
+    public string? WorkPhone { get; set; }
 
     public Staff? Staff { get; set; }
     public Specialty? Specialty { get; set; }

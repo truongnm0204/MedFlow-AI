@@ -26,5 +26,7 @@ public sealed record CreateDoctorRequest(
     string? Phone = null,
     bool? IsActive = null,
     bool? Active = null,
-    string? Status = null
+    string? Status = null,
+    long? DefaultRoomId = null,
+    string? Room = null
 );

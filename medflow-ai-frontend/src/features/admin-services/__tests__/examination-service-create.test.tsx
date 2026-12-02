@@ -9,6 +9,7 @@ import { useExaminationServiceStore } from '../store/examination-service.store';
 
 vi.mock('@/shared/lib/axios', () => ({
   apiClient: {
+    get: vi.fn(),
     post: vi.fn(),
   },
 }));
@@ -20,13 +21,21 @@ describe('ExaminationServiceCreatePage (SCR-ADM-ESV-02 real API, no 300k prefill
       services: [],
       draft: null,
     });
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: {
+        data: [
+          { id: 1, code: 'OPD', name: 'Khoa Khám bệnh', isActive: true, status: 'ACTIVE' },
+          { id: 2, code: 'GI', name: 'Khoa Tiêu hóa', isActive: true, status: 'ACTIVE' },
+        ],
+      },
+    });
     vi.mocked(apiClient.post).mockResolvedValue({
       data: {
         id: 99,
-        serviceCode: 'EX-9-99',
+        serviceCode: 'EX-GI-03',
         name: 'Khám Nội Chuyên Sâu',
         category: 'Khám Lâm sàng',
-        departmentName: 'Khoa Khám bệnh',
+        departmentName: 'Khoa Tiêu hóa',
         price: 0,
         allowsOnlineBooking: true,
         isActive: true,
@@ -75,29 +84,45 @@ describe('ExaminationServiceCreatePage (SCR-ADM-ESV-02 real API, no 300k prefill
     fireEvent.click(screen.getByRole('button', { name: /Tạo dịch vụ nháp/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Mã dịch vụ theo chuẩn EX-x-xx/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Mã dịch vụ theo chuẩn HIS gồm chữ in hoa, số và dấu gạch ngang (VD: EX-GI-03 hoặc EX-2-09)',
+        ),
+      ).toBeInTheDocument();
       expect(screen.getByText(/Tên dịch vụ phải có ít nhất 3 ký tự/i)).toBeInTheDocument();
+      expect(screen.getByText(/Vui lòng chọn khoa chuyên môn quản lý/i)).toBeInTheDocument();
     });
     expect(apiClient.post).not.toHaveBeenCalled();
   });
 
-  it('submits POST /admin/examination-services without hardcoded 300000 price and surfaces backend conflict error', async () => {
+  it('submits POST /admin/examination-services with DB department and surfaces backend conflict error', async () => {
     const first = renderComponent();
+    expect(await screen.findByRole('option', { name: 'Khoa Tiêu hóa' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: 'Khoa Nội Tiêu hóa - Gan Mật (Dept. Gastro)' }),
+    ).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByPlaceholderText('EX-2-09'), { target: { value: 'EX-9-99' } });
+    fireEvent.change(screen.getByPlaceholderText('EX-2-09'), { target: { value: 'EX-GI-03' } });
     fireEvent.change(
       screen.getByPlaceholderText('Khám Chuyên khoa Nội Tiêu hóa & Gan Mật Chuyên sâu'),
       { target: { value: 'Khám Nội Chuyên Sâu' } },
     );
+    fireEvent.change(screen.getByLabelText(/Khoa chuyên môn quản lý/i), {
+      target: { value: 'Khoa Tiêu hóa' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /Lưu bản nháp/i }));
-    expect(useExaminationServiceStore.getState().draft?.code).toBe('EX-9-99');
+    expect(useExaminationServiceStore.getState().draft?.code).toBe('EX-GI-03');
 
     fireEvent.click(screen.getByRole('button', { name: /Tạo dịch vụ nháp/i }));
 
     await waitFor(() => {
       expect(apiClient.post).toHaveBeenCalledWith(
         '/admin/examination-services',
-        expect.not.objectContaining({ price: 300000 }),
+        expect.objectContaining({
+          serviceCode: 'EX-GI-03',
+          departmentId: 2,
+          department: 'Khoa Tiêu hóa',
+        }),
       );
       expect(screen.getByText('Danh mục Dịch vụ Page Mock')).toBeInTheDocument();
     });
@@ -109,11 +134,15 @@ describe('ExaminationServiceCreatePage (SCR-ADM-ESV-02 real API, no 300k prefill
       new Error('Mã dịch vụ "EX-1-01" đã tồn tại trong danh mục.'),
     );
     renderComponent();
+    await screen.findByRole('option', { name: 'Khoa Khám bệnh' });
     fireEvent.change(screen.getByPlaceholderText('EX-2-09'), { target: { value: 'EX-1-01' } });
     fireEvent.change(
       screen.getByPlaceholderText('Khám Chuyên khoa Nội Tiêu hóa & Gan Mật Chuyên sâu'),
       { target: { value: 'Khám Nội Tổng quát' } },
     );
+    fireEvent.change(screen.getByLabelText(/Khoa chuyên môn quản lý/i), {
+      target: { value: 'Khoa Khám bệnh' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /Tạo dịch vụ nháp/i }));
 
     await waitFor(() => {

@@ -29,6 +29,11 @@ const MOCK_API_DOCTORS = [
     profileImageUrl: '/assets/admin-doctors/list-02.png',
     professionalBio: 'Bác sĩ chuyên khoa tiêu hóa',
     qualificationsSummary: 'Khám Nội\n---\n2015: ĐHY Hà Nội',
+    defaultRoomId: 101,
+    defaultRoomCode: 'RM-001',
+    defaultRoomName: 'Khám Tiêu hóa 101',
+    room: 'RM-001 (Khám Tiêu hóa 101)',
+    phone: '02438250142',
     hasPendingAppointments: true,
     pendingAppointmentsCount: 6,
   },
@@ -43,6 +48,42 @@ const MOCK_API_DOCTORS = [
     departmentName: 'Khoa Tim mạch',
     licenseNumber: '008900/BYT-CCHN',
     yearsOfExperience: 18,
+    defaultRoomId: 102,
+    room: 'RM-002 (Khám Tim mạch 201)',
+    isActive: true,
+    hasPendingAppointments: false,
+    pendingAppointmentsCount: 0,
+  },
+  {
+    id: 1,
+    doctorCode: 'DOC-001',
+    staffCode: 'STF-001',
+    fullName: 'BS Nguyễn Minh Đức',
+    email: '',
+    degree: 'BS.CKI',
+    specialtyName: 'Tiêu hóa',
+    departmentName: 'Khoa Tiêu hóa',
+    licenseNumber: 'DEMO-CCHN-001',
+    yearsOfExperience: 9,
+    defaultRoomId: 101,
+    room: 'RM-001 (Khám Tiêu hóa 101)',
+    isActive: true,
+    hasPendingAppointments: false,
+    pendingAppointmentsCount: 0,
+  },
+  {
+    id: 99,
+    doctorCode: 'BAD',
+    staffCode: 'STF-099',
+    fullName: 'BS Lỗi Mã',
+    email: 'bad@medflow.test',
+    degree: 'BS.CKI',
+    specialtyName: 'Nội tổng hợp',
+    departmentName: 'Khoa Nội',
+    licenseNumber: 'DEMO-CCHN-099',
+    yearsOfExperience: 3,
+    defaultRoomId: 101,
+    room: 'RM-001 (Khám Tiêu hóa 101)',
     isActive: true,
     hasPendingAppointments: false,
     pendingAppointmentsCount: 0,
@@ -52,8 +93,52 @@ const MOCK_API_DOCTORS = [
 describe('DoctorEditModal (SCR-ADM-DOC-03 real API)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(apiClient.get).mockResolvedValue({
-      data: { data: MOCK_API_DOCTORS },
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (String(url).includes('/admin/departments')) {
+        return {
+          data: {
+            data: [
+              { id: 1, code: 'GI', name: 'Khoa Nội Tiêu hóa', isActive: true },
+              { id: 2, code: 'CARD', name: 'Khoa Tim mạch', isActive: true },
+              { id: 3, code: 'TH', name: 'Khoa Tiêu hóa', isActive: true },
+            ],
+          },
+        };
+      }
+      if (String(url).includes('/admin/rooms')) {
+        return {
+          data: {
+            data: [
+              {
+                id: 101,
+                roomCode: 'RM-001',
+                name: 'Khám Tiêu hóa 101',
+                departmentName: 'Khoa Nội Tiêu hóa',
+                status: 'ACTIVE',
+                isActive: true,
+              },
+              {
+                id: 102,
+                roomCode: 'RM-002',
+                name: 'Khám Tim mạch 201',
+                departmentName: 'Khoa Tim mạch',
+                status: 'ACTIVE',
+                isActive: true,
+              },
+            ],
+          },
+        };
+      }
+      if (String(url).includes('/admin/doctors/specialties')) {
+        return {
+          data: [
+            { id: 1, code: 'GI', name: 'Nội Tiêu hóa' },
+            { id: 2, code: 'CARD', name: 'Tim mạch can thiệp' },
+            { id: 3, code: 'TH', name: 'Tiêu hóa' },
+          ],
+        };
+      }
+      return { data: { data: MOCK_API_DOCTORS } };
     });
     vi.mocked(apiClient.put).mockImplementation(async (_url, body) => ({
       data: {
@@ -104,6 +189,12 @@ describe('DoctorEditModal (SCR-ADM-DOC-03 real API)', () => {
     fireEvent.change(screen.getByLabelText(/Họ và tên Bác sĩ/), {
       target: { value: 'BS. CKI Lê Hoàng Minh (Cập nhật)' },
     });
+    fireEvent.change(screen.getByLabelText(/Buồng khám chỉ định mặc định/), {
+      target: { value: 'RM-002 (Khám Tim mạch 201)' },
+    });
+    fireEvent.change(screen.getByLabelText(/Điện thoại công vụ \/ Bàn khám/), {
+      target: { value: '0988777666' },
+    });
     fireEvent.click(screen.getByRole('button', { name: /Lưu hồ sơ Bác sĩ/ }));
 
     await waitFor(() => {
@@ -111,11 +202,15 @@ describe('DoctorEditModal (SCR-ADM-DOC-03 real API)', () => {
         '/admin/doctors/142',
         expect.objectContaining({
           name: 'BS. CKI Lê Hoàng Minh (Cập nhật)',
+          defaultRoomId: 102,
+          room: 'RM-002 (Khám Tim mạch 201)',
+          phone: '0988777666',
           isActive: true,
         }),
       );
       expect(screen.getByText('Danh sách Bác sĩ')).toBeInTheDocument();
     });
+    expect(screen.queryByRole('option', { name: 'Khoa CĐHA & Thăm dò' })).not.toBeInTheDocument();
   });
 
   it('guards deactivation when pendingAppointmentsCount > 0 and allows when 0', async () => {
@@ -142,5 +237,40 @@ describe('DoctorEditModal (SCR-ADM-DOC-03 real API)', () => {
         expect.objectContaining({ isActive: false }),
       );
     });
+  });
+
+  it('allows saving a DB-seeded doctor with 3-digit DOC-001 code and empty email', async () => {
+    renderModal('DOC-001');
+    expect(await screen.findByDisplayValue('BS Nguyễn Minh Đức')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Họ và tên Bác sĩ/), {
+      target: { value: 'BS Nguyễn Minh Đức (Đã sửa)' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu hồ sơ Bác sĩ/ }));
+
+    await waitFor(() => {
+      expect(apiClient.put).toHaveBeenCalledWith(
+        '/admin/doctors/1',
+        expect.objectContaining({
+          name: 'BS Nguyễn Minh Đức (Đã sửa)',
+        }),
+      );
+      expect(screen.getByText('Danh sách Bác sĩ')).toBeInTheDocument();
+    });
+  });
+
+  it('surfaces validation errors on readonly id field and status banner instead of failing silently', async () => {
+    renderModal('BAD');
+    expect(await screen.findByDisplayValue('BS Lỗi Mã')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Lưu hồ sơ Bác sĩ/ }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Không thể lưu hồ sơ: Mã bác sĩ phải có dạng DOC-001 hoặc DOC-0000',
+      );
+    });
+    expect(screen.getByText('Mã bác sĩ phải có dạng DOC-001 hoặc DOC-0000')).toBeInTheDocument();
+    expect(apiClient.put).not.toHaveBeenCalled();
   });
 });

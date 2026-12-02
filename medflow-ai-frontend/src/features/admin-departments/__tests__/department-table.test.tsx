@@ -122,4 +122,23 @@ describe('DepartmentTable', () => {
 
     expect(screen.getByText('Không tìm thấy khoa phòng phù hợp')).toBeInTheDocument();
   });
+
+  it('calls onViewDetail when clicking Xem chi tiết button', () => {
+    const onViewDetail = vi.fn();
+    render(
+      <MemoryRouter>
+        <DepartmentTable
+          departments={mockDepartments}
+          totalCount={mockDepartments.length}
+          page={1}
+          pageSize={10}
+          onPageChange={vi.fn()}
+          onViewDetail={onViewDetail}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem chi tiết Khoa Nội Tiêu hóa' }));
+    expect(onViewDetail).toHaveBeenCalledWith(mockDepartments[0]);
+  });
 });

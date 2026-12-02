@@ -1,10 +1,11 @@
 import { Download, Plus, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
-import { type RefObject } from 'react';
+import { type RefObject, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Button } from '@/shared/ui/button';
 
-import { CATEGORIES, DEPARTMENTS } from '../data/examination-services-data';
+import { CATEGORIES } from '../data/examination-services-data';
+import { useServiceDepartments } from '../hooks/use-examination-services';
 import { useExaminationServiceStore } from '../store/examination-service.store';
 import type { ExaminationService } from '../types/examination-service.types';
 
@@ -15,6 +16,17 @@ interface ServiceFiltersProps {
 }
 
 export function ServiceFilters({ searchRef, onExportCsv, filteredServices }: ServiceFiltersProps) {
+  const services = useExaminationServiceStore((state) => state.services);
+  const { data: apiDepartments = [] } = useServiceDepartments();
+  const departmentOptions = useMemo(() => {
+    const set = new Set<string>(apiDepartments.map((dept) => dept.name));
+    for (const service of services) {
+      if (service.department && service.department !== 'Chưa phân khoa') {
+        set.add(service.department);
+      }
+    }
+    return Array.from(set);
+  }, [apiDepartments, services]);
   const searchQuery = useExaminationServiceStore((state) => state.searchQuery);
   const categoryFilter = useExaminationServiceStore((state) => state.categoryFilter);
   const departmentFilter = useExaminationServiceStore((state) => state.departmentFilter);
@@ -85,7 +97,7 @@ export function ServiceFilters({ searchRef, onExportCsv, filteredServices }: Ser
             className="rounded-lg border border-border bg-white px-3 py-2 text-xs text-ink shadow-xs outline-none focus:border-primary"
           >
             <option value="">Khoa: Tất cả khoa phòng</option>
-            {DEPARTMENTS.map((dept) => (
+            {departmentOptions.map((dept) => (
               <option key={dept} value={dept}>
                 {dept}
               </option>

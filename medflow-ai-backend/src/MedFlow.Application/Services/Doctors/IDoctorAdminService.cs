@@ -9,6 +9,10 @@ public interface IDoctorAdminService
         GetDoctorListAdminRequest request,
         CancellationToken ct = default);
 
+    Task<IReadOnlyList<DoctorSpecialtyOptionDto>> GetSpecialtyOptionsAsync(
+        long actorUserId,
+        CancellationToken ct = default);
+
     Task<DoctorAdminListItemDto> CreateDoctorAsync(
         long actorUserId,
         CreateDoctorRequest request,

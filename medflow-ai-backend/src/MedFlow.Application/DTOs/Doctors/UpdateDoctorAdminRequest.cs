@@ -18,5 +18,8 @@ public sealed record UpdateDoctorAdminRequest(
     string? ProfessionalBio = null,
     string? Biography = null,
     string? QualificationsSummary = null,
-    string? Reason = null
+    string? Reason = null,
+    long? DefaultRoomId = null,
+    string? Room = null,
+    string? Phone = null
 );
