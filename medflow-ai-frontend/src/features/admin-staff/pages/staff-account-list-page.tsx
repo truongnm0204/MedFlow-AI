@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { useAdminDepartments } from '@/features/admin-departments/hooks/use-departments';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
 import { Alert, Button } from '@/shared/ui';
@@ -64,10 +65,26 @@ export function StaffAccountListPage() {
   const isReadOnlyAdmin = Boolean(user) && !canManageStaff;
 
   const { data, isLoading, isError, error, refetch } = useAdminStaffAccounts();
+  const { data: apiDepartments = [] } = useAdminDepartments();
   const deactivateMutation = useDeactivateStaffAccountMutation();
 
   const accounts = data?.items ?? EMPTY_STAFF_ACCOUNTS;
   const metrics = data?.metrics ?? EMPTY_METRICS;
+
+  const departments = useMemo(() => {
+    const set = new Set<string>();
+    for (const dept of apiDepartments) {
+      if (dept.name && dept.status === 'ACTIVE') {
+        set.add(dept.name);
+      }
+    }
+    for (const account of accounts) {
+      if (account.department && account.department !== 'Chưa phân khoa') {
+        set.add(account.department);
+      }
+    }
+    return Array.from(set);
+  }, [apiDepartments, accounts]);
 
   const [filters, setFilters] = useState<StaffAccountFilters>({
     query: '',
@@ -161,6 +178,7 @@ export function StaffAccountListPage() {
         <StaffAccountMetricsCards metrics={metrics} />
         <StaffAccountFilterBar
           filters={filters}
+          departments={departments}
           onChange={updateFilters}
           onExport={() => downloadCsv(filtered)}
           onAdd={canManageStaff ? () => navigate('/admin/staff/new') : undefined}
