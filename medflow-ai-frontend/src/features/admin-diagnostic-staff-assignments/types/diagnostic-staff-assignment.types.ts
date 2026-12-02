@@ -1,7 +1,7 @@
 /**
- * PROVISIONAL contract — owner chốt 02/12.
- * Endpoint `/admin/diagnostic-staff-assignments` chưa merge ở backend. FE chỉ hiển thị đúng
- * dữ liệu server trả; lỗi mạng/empty là trạng thái thật, không dùng mock.
+ * Contract đã merge ở backend (BE 3d32f40).
+ * Endpoint `/admin/diagnostic-staff-assignments` trả dữ liệu thật; ngày là DateOnly dạng
+ * `YYYY-MM-DD`, `effectiveTo` null nghĩa là không thời hạn. Không dùng mock/fallback.
  */
 export interface DiagnosticStaffAssignment {
   assignmentId: number;
@@ -14,7 +14,7 @@ export interface DiagnosticStaffAssignment {
   roomCode: string | null;
   roomName: string | null;
   effectiveFrom: string;
-  effectiveTo: string;
+  effectiveTo: string | null;
   reason: string | null;
   isActive: boolean;
 }
@@ -34,14 +34,22 @@ export interface DiagnosticStaffAssignmentFilters {
 export interface CreateDiagnosticStaffAssignmentPayload {
   staffId: number;
   servicePointId: number;
+  /** DateOnly dạng YYYY-MM-DD. */
   effectiveFrom: string;
-  effectiveTo: string;
-  reason: string | null;
+  /** DateOnly dạng YYYY-MM-DD; null/undefined = không thời hạn. */
+  effectiveTo?: string | null;
+  reason?: string | null;
 }
 
 export interface UpdateDiagnosticStaffAssignmentPayload {
-  effectiveTo: string | null;
-  reason: string | null;
+  staffId?: number;
+  servicePointId?: number;
+  /** DateOnly dạng YYYY-MM-DD. */
+  effectiveFrom?: string;
+  /** DateOnly dạng YYYY-MM-DD. */
+  effectiveTo?: string | null;
+  reason?: string | null;
+  isActive?: boolean;
 }
 
 export interface AssignmentOption {

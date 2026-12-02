@@ -12,9 +12,9 @@ interface DiagnosticRoomScopeBannerProps {
 }
 
 /**
- * Header phạm vi phòng CLS. PROVISIONAL contract — owner chốt 02/12.
+ * Header phạm vi phòng CLS. Contract đã merge ở backend (BE 3d32f40).
  * - isAssigned=false: báo chưa được phân công + danh sách rỗng, không hiện dữ liệu toàn khoa.
- * - Lỗi mạng/endpoint chưa merge: báo lỗi thật, không bịa phòng.
+ * - Lỗi mạng/404: báo lỗi thật, không bịa phòng.
  */
 export function DiagnosticRoomScopeBanner({
   query,

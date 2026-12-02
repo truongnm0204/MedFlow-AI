@@ -31,6 +31,7 @@ interface FormState {
   effectiveFrom: string;
   effectiveTo: string;
   reason: string;
+  isActive: boolean;
 }
 
 const inputClass =
@@ -38,10 +39,7 @@ const inputClass =
 const labelClass = 'text-xs font-semibold uppercase tracking-wide text-slate-700';
 const errorClass = 'text-xs text-danger';
 
-function toDateTimeInputValue(value: string | null | undefined): string {
-  if (!value) return '';
-  return value.length >= 16 ? value.slice(0, 16) : value;
-}
+type TextField = 'staffId' | 'servicePointId' | 'effectiveFrom' | 'effectiveTo' | 'reason';
 
 export function AssignmentFormModal({
   mode,
@@ -58,13 +56,14 @@ export function AssignmentFormModal({
   const [state, setState] = useState<FormState>(() => ({
     staffId: assignment ? String(assignment.staffId) : '',
     servicePointId: assignment ? String(assignment.servicePointId) : '',
-    effectiveFrom: toDateTimeInputValue(assignment?.effectiveFrom),
-    effectiveTo: toDateTimeInputValue(assignment?.effectiveTo),
+    effectiveFrom: assignment?.effectiveFrom.slice(0, 10) ?? '',
+    effectiveTo: assignment?.effectiveTo?.slice(0, 10) ?? '',
     reason: assignment?.reason ?? '',
+    isActive: assignment?.isActive ?? true,
   }));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const updateField = (field: keyof FormState, value: string) => {
+  const updateField = (field: TextField, value: string) => {
     setState((prev) => ({ ...prev, [field]: value }));
     setFieldErrors((prev) => {
       if (!prev[field]) return prev;
@@ -93,16 +92,19 @@ export function AssignmentFormModal({
         staffId: parsed.data.staffId,
         servicePointId: parsed.data.servicePointId,
         effectiveFrom: parsed.data.effectiveFrom,
-        effectiveTo: parsed.data.effectiveTo,
+        effectiveTo: parsed.data.effectiveTo || null,
         reason: parsed.data.reason.trim() || null,
       });
       return;
     }
 
     const parsed = updateDiagnosticStaffAssignmentSchema.safeParse({
-      effectiveFrom: assignment?.effectiveFrom ?? '',
+      staffId: state.staffId,
+      servicePointId: state.servicePointId,
+      effectiveFrom: state.effectiveFrom,
       effectiveTo: state.effectiveTo,
       reason: state.reason,
+      isActive: state.isActive,
     });
     if (!parsed.success) {
       const nextErrors: Record<string, string> = {};
@@ -114,8 +116,12 @@ export function AssignmentFormModal({
       return;
     }
     onUpdate({
+      staffId: parsed.data.staffId,
+      servicePointId: parsed.data.servicePointId,
+      effectiveFrom: parsed.data.effectiveFrom,
       effectiveTo: parsed.data.effectiveTo || null,
       reason: parsed.data.reason.trim() || null,
+      isActive: parsed.data.isActive,
     });
   };
 
@@ -129,7 +135,7 @@ export function AssignmentFormModal({
             {title}
           </h2>
           <p className="mt-1 text-xs text-sub">
-            Hợp đồng API đang ở trạng thái tạm thời (PROVISIONAL) — dữ liệu lấy trực tiếp từ server.
+            Dữ liệu lấy trực tiếp từ server; ngày hiệu lực gửi dạng YYYY-MM-DD.
           </p>
         </div>
 
@@ -152,7 +158,6 @@ export function AssignmentFormModal({
                 id="assignment-staff"
                 value={state.staffId}
                 onChange={(event) => updateField('staffId', event.target.value)}
-                disabled={mode === 'edit'}
                 className={inputClass}
               >
                 <option value="">Chọn nhân viên</option>
@@ -173,7 +178,6 @@ export function AssignmentFormModal({
                 id="assignment-service-point"
                 value={state.servicePointId}
                 onChange={(event) => updateField('servicePointId', event.target.value)}
-                disabled={mode === 'edit'}
                 className={inputClass}
               >
                 <option value="">Chọn điểm dịch vụ</option>
@@ -194,10 +198,9 @@ export function AssignmentFormModal({
               </label>
               <input
                 id="assignment-effective-from"
-                type="datetime-local"
+                type="date"
                 value={state.effectiveFrom}
                 onChange={(event) => updateField('effectiveFrom', event.target.value)}
-                disabled={mode === 'edit'}
                 className={inputClass}
               />
               {fieldErrors.effectiveFrom ? (
@@ -211,7 +214,7 @@ export function AssignmentFormModal({
               </label>
               <input
                 id="assignment-effective-to"
-                type="datetime-local"
+                type="date"
                 value={state.effectiveTo}
                 onChange={(event) => updateField('effectiveTo', event.target.value)}
                 className={inputClass}
@@ -221,6 +224,20 @@ export function AssignmentFormModal({
               ) : null}
             </div>
           </div>
+
+          {mode === 'edit' ? (
+            <label className="flex items-center gap-2 text-sm font-medium text-ink">
+              <input
+                type="checkbox"
+                checked={state.isActive}
+                onChange={(event) =>
+                  setState((prev) => ({ ...prev, isActive: event.target.checked }))
+                }
+                className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+              />
+              Đang hiệu lực
+            </label>
+          ) : null}
 
           <div className="space-y-1">
             <label htmlFor="assignment-reason" className={labelClass}>
