@@ -158,7 +158,7 @@ public sealed class ReceptionPatientSearchServiceTests : IDisposable
     {
         _db.Departments.Add(new Department { Id = 1, HospitalId = 1, DepartmentCode = "GI", Name = "Khoa Tiêu hóa", IsActive = true });
         _db.HospitalRooms.Add(new HospitalRoom { Id = 1, HospitalId = 1, DepartmentId = 1, RoomCode = "P101", Name = "Phòng 101", RoomType = "EXAM", Status = "ACTIVE" });
-        _db.Staff.Add(new Staff { Id = 1, StaffCode = "ST1", FullName = "BS. Trần Minh", HospitalId = 1, DepartmentId = 1 });
+        _db.Staff.Add(new Staff { Id = 1, StaffCode = "ST1", FullName = "BS. Trần Minh", HospitalId = 1, DepartmentId = 1, Status = "ACTIVE" });
         _db.Doctors.Add(new Doctor { Id = 1, StaffId = 1, HospitalId = 1, DoctorCode = "DOC1" });
         _db.Services.Add(new Service { Id = 1, DepartmentId = 1 });
 
@@ -393,6 +393,94 @@ public sealed class ReceptionPatientSearchServiceTests : IDisposable
         Assert.Equal(1, summary.InConsultation);
         Assert.Equal(2, summary.CompletedToday);
         Assert.Equal(summary, searchRes.DashboardSummary);
+    }
+
+    [Fact]
+    public async Task GetUpcomingAppointmentsAsync_SortsByScheduledAtAsc_AndScopesHospitalAndWindow()
+    {
+        var options = new DbContextOptionsBuilder<SearchTestDbContext>()
+            .UseInMemoryDatabase($"upcoming-{Guid.NewGuid():N}")
+            .Options;
+        using var db = new SearchTestDbContext(options);
+
+        db.Hospitals.AddRange(
+            new Hospital { Id = 1, HospitalCode = "H1", Name = "Cơ sở 1", IsActive = true },
+            new Hospital { Id = 2, HospitalCode = "H2", Name = "Cơ sở 2", IsActive = true });
+        db.Departments.AddRange(
+            new Department { Id = 1, HospitalId = 1, DepartmentCode = "D1", Name = "Khoa Tiêu hóa", IsActive = true },
+            new Department { Id = 2, HospitalId = 2, DepartmentCode = "D2", Name = "Khoa Tim mạch", IsActive = true });
+        db.HospitalRooms.AddRange(
+            new HospitalRoom { Id = 101, HospitalId = 1, DepartmentId = 1, RoomCode = "P101", Name = "Phòng 101", Status = "ACTIVE" },
+            new HospitalRoom { Id = 201, HospitalId = 2, DepartmentId = 2, RoomCode = "P201", Name = "Phòng 201", Status = "ACTIVE" });
+        db.Services.AddRange(
+            new Service { Id = 1, HospitalId = 1, DepartmentId = 1, ServiceCode = "S1", Name = "Khám 1", IsActive = true },
+            new Service { Id = 2, HospitalId = 2, DepartmentId = 2, ServiceCode = "S2", Name = "Khám 2", IsActive = true });
+
+        db.Roles.AddRange(
+            new Role { Id = 1, Code = RoleNames.Reception, Name = "Tiếp đón" },
+            new Role { Id = 2, Code = RoleNames.Patient, Name = "Bệnh nhân" });
+        db.Permissions.Add(new Permission { Id = 1, Code = PermissionCodes.PatientCheckin });
+        db.RolePermissions.Add(new RolePermission { RoleId = 1, PermissionId = 1 });
+
+        db.Users.AddRange(
+            new User { Id = 50, Email = "rec@h1.test", AccountStatus = AccountStatus.ACTIVE },
+            new User { Id = 60, Email = "rec@h2.test", AccountStatus = AccountStatus.ACTIVE },
+            new User { Id = 70, Email = "pat@h1.test", AccountStatus = AccountStatus.ACTIVE });
+        db.UserRoles.AddRange(
+            new UserRole { UserId = 50, RoleId = 1 },
+            new UserRole { UserId = 60, RoleId = 1 },
+            new UserRole { UserId = 70, RoleId = 2 });
+        db.Staff.AddRange(
+            new Staff { Id = 1, StaffCode = "ST1", FullName = "BS. Trần Minh", HospitalId = 1, DepartmentId = 1, Status = "ACTIVE" },
+            new Staff { Id = 2, StaffCode = "ST2", FullName = "Lễ tân H1", HospitalId = 1, DepartmentId = 1, UserId = 50, Status = "ACTIVE" },
+            new Staff { Id = 3, StaffCode = "ST3", FullName = "Lễ tân H2", HospitalId = 2, DepartmentId = 2, UserId = 60, Status = "ACTIVE" });
+        db.Doctors.Add(new Doctor { Id = 1, StaffId = 1, HospitalId = 1, DoctorCode = "DOC1" });
+
+        db.Patients.AddRange(
+            new Patient { Id = 1, PatientCode = "PAT-0001", FullName = "Nguyễn An", Phone = "0912345678" },
+            new Patient { Id = 2, PatientCode = "PAT-0002", FullName = "Lê Bình" },
+            new Patient { Id = 3, PatientCode = "PAT-0003", FullName = "Phạm Chi" },
+            new Patient { Id = 4, PatientCode = "PAT-0004", FullName = "Võ Dũng" },
+            new Patient { Id = 5, PatientCode = "PAT-0005", FullName = "Hoàng Em" });
+
+        db.ExaminationSlots.AddRange(
+            new ExaminationSlot { Id = 10, ServiceId = 1, DoctorId = 1, RoomId = 101, StartsAt = Today.AddHours(8), EndsAt = Today.AddHours(8.5), Status = "OPEN" },
+            new ExaminationSlot { Id = 11, ServiceId = 1, DoctorId = 1, RoomId = 101, StartsAt = Today.AddHours(9), EndsAt = Today.AddHours(9.5), Status = "OPEN" },
+            new ExaminationSlot { Id = 12, ServiceId = 1, DoctorId = 1, RoomId = 101, StartsAt = Today.AddDays(1).AddHours(8), EndsAt = Today.AddDays(1).AddHours(8.5), Status = "OPEN" },
+            new ExaminationSlot { Id = 13, ServiceId = 2, RoomId = 201, StartsAt = Today.AddHours(8), EndsAt = Today.AddHours(8.5), Status = "OPEN" });
+
+        db.Appointments.AddRange(
+            new Appointment { Id = 1, AppointmentCode = "APT-1", PatientId = 1, SlotId = 10, Status = "BOOKED" },
+            new Appointment { Id = 2, AppointmentCode = "APT-2", PatientId = 2, SlotId = 11, Status = "CHECKED_IN" },
+            new Appointment { Id = 3, AppointmentCode = "APT-3", PatientId = 3, SlotId = 12, Status = "CONFIRMED" },
+            new Appointment { Id = 4, AppointmentCode = "APT-4", PatientId = 4, SlotId = 10, Status = "CANCELLED" },
+            new Appointment { Id = 5, AppointmentCode = "APT-5", PatientId = 5, SlotId = 13, Status = "BOOKED" });
+        await db.SaveChangesAsync();
+
+        var sut = new ReceptionPatientSearchService(db, new FixedTimeProvider(FixedUtcNow));
+
+        var result = await sut.GetUpcomingAppointmentsAsync(50);
+
+        Assert.Equal(7, result.Days);
+        Assert.Equal(Today, result.From);
+        Assert.Equal(3, result.Total);
+        Assert.Equal([1L, 2L, 3L], result.Items.Select(i => i.AppointmentId).ToArray());
+        Assert.Equal(
+            [Today.AddHours(8), Today.AddHours(9), Today.AddDays(1).AddHours(8)],
+            result.Items.Select(i => i.ScheduledAt!.Value).ToArray());
+        Assert.Equal("BS. Trần Minh", result.Items[0].DoctorName);
+        Assert.Equal("Khoa Tiêu hóa", result.Items[0].DepartmentName);
+        Assert.Equal("Phòng 101", result.Items[0].RoomName);
+        Assert.Equal("0912345678", result.Items[0].Phone);
+        Assert.DoesNotContain(result.Items, i => i.PatientId == 5);
+
+        var oneDay = await sut.GetUpcomingAppointmentsAsync(50, days: 1);
+        Assert.Equal(2, oneDay.Total);
+        Assert.Equal([1L, 2L], oneDay.Items.Select(i => i.AppointmentId).ToArray());
+
+        await Assert.ThrowsAsync<ValidationException>(() => sut.GetUpcomingAppointmentsAsync(50, days: 0));
+        await Assert.ThrowsAsync<ValidationException>(() => sut.GetUpcomingAppointmentsAsync(50, days: 31));
+        await Assert.ThrowsAsync<ForbiddenException>(() => sut.GetUpcomingAppointmentsAsync(70));
     }
 
     [Fact]

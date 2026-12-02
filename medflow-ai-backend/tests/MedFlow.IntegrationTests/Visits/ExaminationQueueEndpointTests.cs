@@ -395,6 +395,12 @@ public sealed class ExaminationQueueEndpointTests : AuthTestBase
                 PageSize: request?.PageSize ?? 20));
         }
 
+        public Task<RoomSummaryResponseDto> GetRoomSummaryAsync(
+            long actorUserId,
+            GetRoomSummaryRequest? request = null,
+            CancellationToken ct = default)
+            => throw new NotSupportedException();
+
         public Task<EarlyArrivalBackfillResponseDto> ApplyEarlyArrivalBackfillAsync(
             long actorUserId,
             string idOrCode,

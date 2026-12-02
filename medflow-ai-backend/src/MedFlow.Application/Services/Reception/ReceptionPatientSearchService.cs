@@ -23,6 +23,8 @@ public sealed class ReceptionPatientSearchService : IReceptionPatientSearchServi
     private const string TabNoAppointment = "NO_APPOINTMENT";
     private const int MaxQueryLength = 100;
     private const int MaxPageSize = 100;
+    private const int DefaultUpcomingDays = 7;
+    private const int MaxUpcomingDays = 30;
     private const string CompletedStatus = "COMPLETED";
     private const string NotUpdated = "Chưa cập nhật";
 
@@ -76,6 +78,95 @@ public sealed class ReceptionPatientSearchService : IReceptionPatientSearchServi
         var todayEnd = todayStart.AddDays(1);
 
         return await ComputeDashboardSummaryCoreAsync(scopedHospitalId, todayStart, todayEnd, ct);
+    }
+
+    public async Task<ReceptionUpcomingAppointmentsResponseDto> GetUpcomingAppointmentsAsync(
+        long actorUserId,
+        int? days = null,
+        CancellationToken ct = default)
+    {
+        if (actorUserId <= 0)
+            throw new UnauthorizedAccessException("Thông tin định danh người dùng không hợp lệ.");
+
+        var requestedDays = days ?? DefaultUpcomingDays;
+        if (requestedDays < 1 || requestedDays > MaxUpcomingDays)
+            throw new ValidationException($"Số ngày xem lịch hẹn phải nằm trong khoảng 1 đến {MaxUpcomingDays}.");
+
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        var hospitalId = await EnsureReceptionAccessAndResolveHospitalIdAsync(actorUserId, nowUtc, ct);
+
+        var today = HospitalClock.GetToday(_timeProvider);
+        var from = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        var to = from.AddDays(requestedDays);
+
+        if (hospitalId is not > 0)
+        {
+            return new ReceptionUpcomingAppointmentsResponseDto(
+                GeneratedAt: nowUtc,
+                From: from,
+                To: to,
+                Days: requestedDays,
+                Total: 0,
+                Items: []);
+        }
+
+        var scopedHospitalId = hospitalId.Value;
+        var appointments = await _db.Appointments
+            .AsNoTracking()
+            .Include(a => a.Patient)
+            .Include(a => a.Slot!).ThenInclude(s => s.Doctor!).ThenInclude(d => d.Staff)
+            .Include(a => a.Slot!).ThenInclude(s => s.Room!).ThenInclude(r => r.Department)
+            .Include(a => a.Slot!).ThenInclude(s => s.Service!).ThenInclude(sv => sv.Department)
+            .Where(a =>
+                a.PatientId != null &&
+                a.Slot != null &&
+                a.Slot.StartsAt >= from &&
+                a.Slot.StartsAt < to &&
+                (a.Status == null ||
+                 (a.Status != AppointmentBookingRules.CancelledStatus &&
+                  a.Status != AppointmentBookingRules.NoShowStatus)) &&
+                ((a.Slot.Service != null && a.Slot.Service.HospitalId == scopedHospitalId) ||
+                 (a.Slot.Room != null && a.Slot.Room.HospitalId == scopedHospitalId) ||
+                 (a.Slot.Doctor != null &&
+                  (a.Slot.Doctor.HospitalId == scopedHospitalId ||
+                   (a.Slot.Doctor.HospitalId == null &&
+                    a.Slot.Doctor.Staff != null &&
+                    a.Slot.Doctor.Staff.HospitalId == scopedHospitalId)))))
+            .OrderBy(a => a.Slot!.StartsAt)
+            .ThenBy(a => a.Id)
+            .ToListAsync(ct);
+
+        var items = appointments.Select(a =>
+        {
+            var patientId = a.PatientId!.Value;
+            var slot = a.Slot!;
+            return new ReceptionUpcomingAppointmentDto(
+                AppointmentId: a.Id,
+                AppointmentCode: a.AppointmentCode,
+                PatientId: patientId,
+                PatientCode: string.IsNullOrWhiteSpace(a.Patient?.PatientCode)
+                    ? $"PAT-{patientId:D4}"
+                    : a.Patient!.PatientCode.Trim(),
+                PatientName: string.IsNullOrWhiteSpace(a.Patient?.FullName)
+                    ? $"Bệnh nhân #{patientId}"
+                    : a.Patient!.FullName.Trim(),
+                Phone: a.Patient?.Phone,
+                ScheduledAt: slot.StartsAt,
+                DoctorName: slot.Doctor?.Staff?.FullName?.Trim() ?? NotUpdated,
+                DepartmentName: slot.Room?.Department?.Name?.Trim()
+                    ?? slot.Service?.Department?.Name?.Trim()
+                    ?? NotUpdated,
+                RoomName: string.IsNullOrWhiteSpace(slot.Room?.Name) ? NotUpdated : slot.Room!.Name.Trim(),
+                Status: a.Status ?? string.Empty);
+        }).ToList();
+
+        return new ReceptionUpcomingAppointmentsResponseDto(
+            GeneratedAt: nowUtc,
+            From: from,
+            To: to,
+            Days: requestedDays,
+            Total: items.Count,
+            Items: items);
     }
 
     public async Task<SearchPatientsResponseDto> SearchPatientsAsync(

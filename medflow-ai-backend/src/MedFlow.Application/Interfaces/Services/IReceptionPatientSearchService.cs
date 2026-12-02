@@ -13,4 +13,16 @@ public interface IReceptionPatientSearchService
         long actorUserId,
         CancellationToken ct = default)
         => Task.FromResult(new ReceptionDashboardSummaryDto(0, 0, 0, 0));
+
+    Task<ReceptionUpcomingAppointmentsResponseDto> GetUpcomingAppointmentsAsync(
+        long actorUserId,
+        int? days = null,
+        CancellationToken ct = default)
+        => Task.FromResult(new ReceptionUpcomingAppointmentsResponseDto(
+            DateTime.UtcNow,
+            DateTime.UtcNow,
+            DateTime.UtcNow,
+            days ?? 7,
+            0,
+            []));
 }
