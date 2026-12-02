@@ -4,11 +4,9 @@ import {
   CalendarDays,
   ChevronsLeft,
   ChevronsRight,
-  FileText,
-  Layers,
+  FolderOpen,
   LayoutDashboard,
-  Microscope,
-  Pill,
+  Stethoscope,
   UserRound,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -40,16 +38,16 @@ const DOCTOR_NAV_ITEMS: DoctorNavItem[] = [
     icon: LayoutDashboard,
   },
   {
+    id: 'workbench',
+    label: 'Bàn khám',
+    href: '/doctor/workbench',
+    icon: Stethoscope,
+  },
+  {
     id: 'schedule',
     label: 'Lịch làm việc',
     href: '/doctor/schedule',
     icon: CalendarDays,
-  },
-  {
-    id: 'assigned-queue',
-    label: 'Hàng đợi phân công',
-    href: '/doctor/assigned-queue',
-    icon: Layers,
   },
   {
     id: 'kpi',
@@ -58,22 +56,10 @@ const DOCTOR_NAV_ITEMS: DoctorNavItem[] = [
     icon: BarChart3,
   },
   {
-    id: 'consultation',
-    label: 'Khám lâm sàng & EMR',
-    href: '/doctor/consultation',
-    icon: FileText,
-  },
-  {
-    id: 'diagnostics',
-    label: 'Chỉ định & Kết quả CLS',
-    href: '/doctor/diagnostic-results',
-    icon: Microscope,
-  },
-  {
-    id: 'prescriptions',
-    label: 'Kê đơn thuốc điện tử',
-    href: '/doctor/prescriptions/new',
-    icon: Pill,
+    id: 'medical-history',
+    label: 'Hồ sơ bệnh án',
+    href: '/doctor/medical-history',
+    icon: FolderOpen,
   },
   {
     id: 'profile',

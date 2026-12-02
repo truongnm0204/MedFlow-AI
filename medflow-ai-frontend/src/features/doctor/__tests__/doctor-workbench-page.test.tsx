@@ -1,0 +1,193 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { AxiosError } from 'axios';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AppRouter } from '@/app/router/app-router';
+import { useAuthStore } from '@/features/auth/store/auth.store';
+import { ACCESS_TOKEN_KEY } from '@/shared/lib/auth-storage';
+import { apiClient } from '@/shared/lib/axios';
+
+import {
+  CONSULTATION_WORKSPACE_CALLED_MOCK,
+  resolveMockConsultationWorkspace,
+} from '../data/consultation-workspace-mock';
+import { DOCTOR_ASSIGNED_QUEUE_MOCK } from '../data/doctor-assigned-queue-mock';
+import { DoctorWorkbenchPage } from '../pages/doctor-workbench-page';
+
+const TIMELINE_MOCK = {
+  visitCode: 'VIS-2026-0212',
+  visitStatus: 'IN_PROGRESS',
+  stages: [
+    { code: 'CHECKED_IN', label: 'Check-in', state: 'DONE' },
+    { code: 'EXAM_1', label: 'Khám lần 1', state: 'CURRENT' },
+    { code: 'CONCLUSION_PRESCRIBE', label: 'Kết luận', state: 'UPCOMING' },
+  ],
+  isTerminal: false,
+};
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location-probe">{location.pathname + location.search}</div>;
+}
+
+function authenticateAsDoctor() {
+  localStorage.setItem(ACCESS_TOKEN_KEY, 'jwt-doctor');
+  useAuthStore.setState({
+    user: {
+      id: 12,
+      email: 'doctor01@medflow.test',
+      fullName: 'BS. CKII Nguyễn Văn Hùng',
+      roles: ['DOCTOR'],
+      patientCode: null,
+    },
+    accessToken: 'jwt-doctor',
+    refreshToken: 'rtok-doctor',
+    isAuthenticated: true,
+  });
+}
+
+function mockWorkbenchApi(overrides?: (url: string) => unknown) {
+  return vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+    const raw = String(url);
+    const override = overrides?.(raw);
+    if (override !== undefined) return { data: override };
+    if (raw === '/doctor/assigned-queue') return { data: DOCTOR_ASSIGNED_QUEUE_MOCK };
+    if (raw.startsWith('/doctor/visits/') && raw.endsWith('/timeline')) {
+      return { data: TIMELINE_MOCK };
+    }
+    if (raw.startsWith('/doctor/consultation/')) {
+      const code = decodeURIComponent(raw.split('/').pop() ?? '');
+      return { data: resolveMockConsultationWorkspace(code) };
+    }
+    throw new AxiosError('Unmocked endpoint', 'ERR_NETWORK');
+  });
+}
+
+function renderWorkbench() {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/doctor/workbench']}>
+        <Routes>
+          <Route path="/doctor/workbench" element={<DoctorWorkbenchPage />} />
+          <Route
+            path="/doctor/visits/:visitIdOrCode/medical-history"
+            element={<div>history</div>}
+          />
+        </Routes>
+        <LocationProbe />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('DoctorWorkbenchPage (U1)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    useAuthStore.setState({
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      isAuthenticated: false,
+    });
+    authenticateAsDoctor();
+  });
+
+  it('marks exactly one step as current and shows the selected patient', async () => {
+    mockWorkbenchApi();
+    renderWorkbench();
+
+    expect(await screen.findByRole('heading', { name: 'Nguyễn Văn An' })).toBeInTheDocument();
+    const currentSteps = document.querySelectorAll('[aria-current="step"]');
+    expect(currentSteps).toHaveLength(1);
+    expect(currentSteps[0]).toHaveTextContent(/Khám|Chỉ định CLS|Chờ kết quả|Kết luận|Ký/);
+  });
+
+  it('shows the BE disabled reason on the primary action', async () => {
+    const blockedCalled = structuredClone(CONSULTATION_WORKSPACE_CALLED_MOCK);
+    blockedCalled.allowedActions = blockedCalled.allowedActions.map((action) =>
+      action.id === 'open-consultation'
+        ? { ...action, enabled: false, disabledReason: 'Phòng đang bận' }
+        : action,
+    );
+    mockWorkbenchApi((url) =>
+      url === '/doctor/consultation/VIS-2026-0213' ? blockedCalled : undefined,
+    );
+    renderWorkbench();
+
+    await screen.findByRole('heading', { name: 'Nguyễn Văn An' });
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn ca A013 của Trần Thị Bích' }));
+
+    expect(await screen.findByRole('heading', { name: 'Trần Thị Bích' })).toBeInTheDocument();
+    expect(await screen.findByTestId('next-action-disabled-reason')).toHaveTextContent(
+      'Phòng đang bận',
+    );
+  });
+
+  it('changes the case panel without changing the route', async () => {
+    mockWorkbenchApi();
+    renderWorkbench();
+
+    await screen.findByRole('heading', { name: 'Nguyễn Văn An' });
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn ca A013 của Trần Thị Bích' }));
+
+    expect(await screen.findByRole('heading', { name: 'Trần Thị Bích' })).toBeInTheDocument();
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/doctor/workbench');
+  });
+
+  it('keeps secondary actions in the Khác menu with a generic reason when no API exists', async () => {
+    mockWorkbenchApi();
+    renderWorkbench();
+
+    await screen.findByRole('heading', { name: 'Nguyễn Văn An' });
+    fireEvent.click(screen.getByRole('button', { name: 'Khác' }));
+
+    expect(screen.getByRole('menuitem', { name: 'Qua lượt' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: 'Chuyển phòng' })).toBeDisabled();
+    expect(
+      screen.getByText(/Chưa có dữ liệu để thực hiện cho các thao tác chưa có API/),
+    ).toBeInTheDocument();
+  });
+
+  it('opens the patient drawer with the journey strip and full timeline link', async () => {
+    mockWorkbenchApi();
+    renderWorkbench();
+
+    await screen.findByRole('heading', { name: 'Nguyễn Văn An' });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem lộ trình' }));
+
+    const drawer = await screen.findByTestId('patient-drawer');
+    expect(await within(drawer).findByTestId('patient-journey-strip')).toBeInTheDocument();
+    expect(within(drawer).getByRole('link', { name: /Mở lộ trình đầy đủ/ })).toHaveAttribute(
+      'href',
+      '/doctor/visits/VIS-2026-0212/timeline',
+    );
+  });
+
+  it('redirects the old consultation route to the workbench and keeps the visit query', async () => {
+    mockWorkbenchApi();
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/doctor/consultation/VIS-2026-0212?from=old']}>
+          <AppRouter />
+          <LocationProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-probe')).toHaveTextContent(
+        '/doctor/workbench?visit=VIS-2026-0212&from=old',
+      );
+    });
+    expect(await screen.findByRole('heading', { name: 'Bàn khám bác sĩ' })).toBeInTheDocument();
+  });
+});
