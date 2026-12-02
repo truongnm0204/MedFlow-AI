@@ -41,6 +41,28 @@ describe('buildScheduledCheckInFromDetail', () => {
     expect(scheduled.date).toContain('02/12/2026');
   });
 
+  it('map lateAfter/slotEndsAt ISO từ DTO; null giữ null, field thiếu giữ undefined', () => {
+    const withServerWindow = buildScheduledCheckInFromDetail({
+      ...DETAIL,
+      lateAfter: '2026-12-02T09:10:00+07:00',
+      slotEndsAt: '2026-12-02T09:30:00+07:00',
+    });
+    expect(withServerWindow.lateAfter).toBe('2026-12-02T09:10:00+07:00');
+    expect(withServerWindow.slotEndsAt).toBe('2026-12-02T09:30:00+07:00');
+
+    const noSlot = buildScheduledCheckInFromDetail({
+      ...DETAIL,
+      lateAfter: null,
+      slotEndsAt: null,
+    });
+    expect(noSlot.lateAfter).toBeNull();
+    expect(noSlot.slotEndsAt).toBeNull();
+
+    const legacy = buildScheduledCheckInFromDetail(DETAIL);
+    expect(legacy.lateAfter).toBeUndefined();
+    expect(legacy.slotEndsAt).toBeUndefined();
+  });
+
   it('reason rỗng/null không prefill; identityCard null thành chuỗi rỗng', () => {
     const scheduled = buildScheduledCheckInFromDetail({
       ...DETAIL,

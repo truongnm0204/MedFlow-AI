@@ -3,15 +3,21 @@ import { getNow } from '@/shared/lib/server-clock';
 /**
  * Cảnh báo đến muộn khi check-in lịch hẹn.
  *
- * TẠM TÍNH, chờ BE trả `lateAfter`/`slotEndsAt` trong ReceptionAppointmentDetailDto:
- * - `lateAfter` = `scheduledAt` + 15 phút (hết ân hạn).
- * - `slotEndsAt` = giờ CUỐI của `timeRange` gắn vào `appointmentDate` (không cộng thêm).
- * Khi BE expose field thật, chỉ thay phần dựng cửa sổ trong file này.
+ * Nguồn chính là `lateAfter`/`slotEndsAt` do backend tính theo queue policy
+ * (`ReceptionAppointmentDetailDto`): FE chỉ parse ISO 8601 rồi so với giờ server,
+ * không tự áp ân hạn. `null` nghĩa là lịch không có slot → không cảnh báo.
+ *
+ * FALLBACK: DTO cũ không trả trường (undefined) nhưng có `scheduledAt`/`timeRange`
+ * thì dựng lại cửa sổ theo ân hạn 15 phút như trước A3b, tránh mất cảnh báo.
  */
 
-export const LATE_GRACE_MINUTES = 15;
+const FALLBACK_LATE_GRACE_MINUTES = 15;
 
 export interface AppointmentTimingSource {
+  /** Hết ân hạn đến muộn do BE tính (ISO 8601); null/thiếu thì không cảnh báo. */
+  lateAfter?: string | null;
+  /** Hạn chót slot do BE tính (ISO 8601); null/thiếu thì không cảnh báo. */
+  slotEndsAt?: string | null;
   /** ISO đầy đủ, ví dụ `2026-12-02T09:00:00`. */
   scheduledAt?: string | null;
   /** DateOnly `yyyy-MM-dd` của ngày hẹn. */
@@ -28,9 +34,9 @@ export interface ParsedTimeRange {
 }
 
 export interface LateArrivalWindow {
-  /** Hết ân hạn 15 phút tính từ giờ bắt đầu slot. */
+  /** Hết ân hạn đến muộn — lấy trực tiếp từ BE, giữ làm Date để so sánh. */
   lateAfter: Date;
-  /** Hạn chót check-in = giờ kết thúc slot. */
+  /** Hạn chót check-in = `slot.ends_at` do BE trả. */
   slotEndsAt: Date;
 }
 
@@ -80,6 +86,13 @@ export function parseTimeRange(value?: string | null): ParsedTimeRange | null {
   const startLabel = `${String(start.hours).padStart(2, '0')}:${String(start.minutes).padStart(2, '0')}`;
   const endLabel = `${String(end.hours).padStart(2, '0')}:${String(end.minutes).padStart(2, '0')}`;
   return { start: startLabel, end: endLabel, startMinutes, endMinutes };
+}
+
+/** Parse ISO 8601 (có hoặc không kèm offset) thành Date; null khi rỗng/hỏng. */
+function parseIsoInstant(value?: string | null): Date | null {
+  if (!value) return null;
+  const timeMs = Date.parse(value);
+  return Number.isNaN(timeMs) ? null : new Date(timeMs);
 }
 
 function parseDateParts(value?: string | null): DateParts | null {
@@ -155,11 +168,12 @@ function resolveStart(source: AppointmentTimingSource, range: ParsedTimeRange): 
   };
 }
 
-/** Cửa sổ đến muộn của lịch hẹn; null khi thiếu `timeRange` hoặc mốc ngày/giờ để tính. */
-export function resolveLateArrivalWindow(
-  source: AppointmentTimingSource,
-  graceMinutes: number = LATE_GRACE_MINUTES,
-): LateArrivalWindow | null {
+/**
+ * FALLBACK cho DTO cũ/nguồn chưa map `lateAfter`/`slotEndsAt`: dựng lại cửa sổ từ
+ * `scheduledAt` + `timeRange` với ân hạn 15 phút như trước A3b. Không chạy khi BE
+ * đã trả trường (kể cả null — null là "không có slot").
+ */
+function resolveFallbackWindow(source: AppointmentTimingSource): LateArrivalWindow | null {
   const range = parseTimeRange(source.timeRange);
   if (!range) return null;
 
@@ -168,9 +182,27 @@ export function resolveLateArrivalWindow(
 
   const slotDate = parseDateParts(source.appointmentDate) ?? start.dateParts;
   return {
-    lateAfter: new Date(start.timeMs + graceMinutes * 60_000),
+    lateAfter: new Date(start.timeMs + FALLBACK_LATE_GRACE_MINUTES * 60_000),
     slotEndsAt: buildLocalDate(slotDate, range.endMinutes),
   };
+}
+
+/**
+ * Cửa sổ đến muộn của lịch hẹn.
+ * - BE có trả trường → dùng đúng `lateAfter`/`slotEndsAt` (kể cả chỉ một field null → null).
+ * - Trường vắng hẳn (DTO cũ) → fallback tính thủ công khi đủ dữ liệu.
+ */
+export function resolveLateArrivalWindow(
+  source: AppointmentTimingSource,
+): LateArrivalWindow | null {
+  const hasServerFields = source.lateAfter !== undefined || source.slotEndsAt !== undefined;
+  if (hasServerFields) {
+    const lateAfter = parseIsoInstant(source.lateAfter);
+    const slotEndsAt = parseIsoInstant(source.slotEndsAt);
+    if (!lateAfter || !slotEndsAt) return null;
+    return { lateAfter, slotEndsAt };
+  }
+  return resolveFallbackWindow(source);
 }
 
 /** Trạng thái đến muộn tại thời điểm `now` (mặc định giờ server qua `getNow()`). */

@@ -89,6 +89,8 @@ export function CheckInModal({
   const activeAppointment = effectiveAppointment;
   const needsSlotAction = conflictMessage !== null || activeAppointment.rescheduleRequired === true;
   const lateArrival = resolveLateArrival({
+    lateAfter: activeAppointment.lateAfter,
+    slotEndsAt: activeAppointment.slotEndsAt,
     scheduledAt: activeAppointment.scheduledAt,
     appointmentDate: activeAppointment.appointmentDate,
     timeRange: activeAppointment.timeRange,

@@ -125,6 +125,9 @@ export function applyReassignResultToCheckIn(
     timeRange: nextTimeRange,
     scheduledAt: nextScheduledAt ?? appointment.scheduledAt,
     appointmentDate: nextAppointmentDate,
+    // Slot mới chưa có cửa sổ muộn từ BE — xoá giá trị cũ để không cảnh báo sai.
+    lateAfter: undefined,
+    slotEndsAt: undefined,
     status: 'BOOKED',
     rescheduleRequired: false,
   };

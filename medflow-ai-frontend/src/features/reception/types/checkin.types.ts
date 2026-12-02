@@ -34,6 +34,10 @@ export interface ScheduledCheckInAppointment {
   scheduledAt?: string | null;
   /** Khung giờ `HH:mm - HH:mm` (ReceptionAppointmentDetailDto.TimeRange). */
   timeRange?: string | null;
+  /** Hết ân hạn đến muộn do BE tính (ReceptionAppointmentDetailDto.LateAfter), ISO 8601; null khi không có slot. */
+  lateAfter?: string | null;
+  /** Hạn chót slot do BE trả (ReceptionAppointmentDetailDto.SlotEndsAt), ISO 8601; null khi không có slot. */
+  slotEndsAt?: string | null;
 }
 
 /**
@@ -64,6 +68,10 @@ export interface ReceptionAppointmentDetail {
   appointmentDate?: string | null;
   /** Ngày sinh `yyyy-MM-dd` để đối chiếu giấy tờ. */
   dateOfBirth?: string | null;
+  /** Hết ân hạn đến muộn do BE tính theo queue policy, ISO 8601; null khi không có slot. */
+  lateAfter?: string | null;
+  /** `slot.ends_at` — hạn chót slot, ISO 8601; null khi không có slot. */
+  slotEndsAt?: string | null;
 }
 
 export interface CheckInFormData {
