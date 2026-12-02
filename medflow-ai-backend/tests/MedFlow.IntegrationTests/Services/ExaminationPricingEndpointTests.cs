@@ -301,8 +301,10 @@ public sealed class ExaminationPricingEndpointTests : AuthTestBase
             var expensivePatient = await AssignDoctorAsync(visitId!.Value, expensiveDoctorId!.Value, "PATIENT");
             Assert.Equal(HttpStatusCode.OK, expensivePatient.StatusCode);
             Assert.Equal(550_000m, (await Db.Visits.AsNoTracking().FirstAsync(v => v.Id == visitId!.Value)).ConfirmedPriceAmount);
-            Assert.Equal(550_000m, (await Db.Payments.AsNoTracking()
-                .FirstAsync(p => p.VisitId == visitId!.Value && p.Status == "PENDING")).Amount);
+            Assert.False(await Db.Payments.AsNoTracking()
+                .AnyAsync(p => p.VisitId == visitId!.Value && p.Status == "PENDING"));
+            Assert.True(await Db.Payments.AsNoTracking()
+                .AnyAsync(p => p.VisitId == visitId!.Value && p.Status == "CANCELLED"));
 
             // Once paid, a cheaper reassignment would require a refund -> clearly blocked.
             await MarkVisitPaidAsync(visitId!.Value, 550_000m);
@@ -504,23 +506,24 @@ public sealed class ExaminationPricingEndpointTests : AuthTestBase
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
 
-        var payment = await db.Payments
-            .Where(p => p.VisitId == visitId && p.Status == "PENDING")
-            .OrderByDescending(p => p.Id)
+        var charge = await db.VisitCharges
+            .Where(c => c.VisitId == visitId && c.ChargeType == "EXAMINATION" && c.Status == "ACTIVE")
+            .OrderByDescending(c => c.Id)
             .FirstAsync();
-        payment.Status = "PAID";
-        payment.Amount = amount;
-        payment.PaidAt = DateTime.SpecifyKind(new DateTime(2026, 12, 2, 9, 30, 0), DateTimeKind.Unspecified);
 
-        var allocations = await db.PaymentAllocations
-            .Where(a => a.VisitId == visitId && a.PaymentId == payment.Id)
-            .ToListAsync();
-        foreach (var allocation in allocations)
-        {
-            allocation.Status = "PAID";
-            allocation.AllocatedAmount = amount;
-        }
+        var paidAt = DateTime.SpecifyKind(new DateTime(2026, 12, 2, 9, 30, 0), DateTimeKind.Unspecified);
+        var payment = Payment.CreateForCharge(visitId, charge.Id, amount, paidAt, "PAID");
+        payment.PaidAt = paidAt;
+        db.Payments.Add(payment);
+        await db.SaveChangesAsync();
 
+        db.PaymentAllocations.Add(PaymentAllocation.Create(
+            payment.Id,
+            charge.Id,
+            visitId,
+            amount,
+            "PAID",
+            paidAt));
         await db.SaveChangesAsync();
     }
 

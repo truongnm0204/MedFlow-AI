@@ -1649,18 +1649,14 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
                 examCharge.PriceConfirmedAt = nowLocal;
             }
 
+            // Price changed: any pending QR was generated for the old amount and may already be on
+            // screen. Cancel it so reception regenerates a QR from the confirmed charge instead of
+            // letting the patient pay a stale amount.
             foreach (var payment in payments.Where(p =>
                          string.Equals(p.Status?.Trim(), MedFlow.Application.Services.Payments.PaymentStatuses.Pending, StringComparison.OrdinalIgnoreCase) &&
                          (examCharge is null || !p.VisitChargeId.HasValue || p.VisitChargeId == examCharge.Id)))
             {
-                if (targetAmount == 0m)
-                {
-                    payment.Status = MedFlow.Application.Services.Payments.PaymentStatuses.Cancelled;
-                }
-                else
-                {
-                    payment.Amount = targetAmount;
-                }
+                payment.Status = MedFlow.Application.Services.Payments.PaymentStatuses.Cancelled;
             }
 
             try
@@ -1674,14 +1670,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
 
                 foreach (var allocation in pendingAllocations)
                 {
-                    if (targetAmount == 0m)
-                    {
-                        allocation.Status = PaymentAllocationStatuses.Cancelled;
-                    }
-                    else
-                    {
-                        allocation.AllocatedAmount = targetAmount;
-                    }
+                    allocation.Status = PaymentAllocationStatuses.Cancelled;
                 }
             }
             catch (NotSupportedException)
