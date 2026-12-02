@@ -95,10 +95,12 @@ export function PatientNowCard() {
       ? Math.max(0, charges.amountDue ?? charges.payableTotal ?? 0)
       : 0;
   const examFee = resolveExaminationFee(charges, chargesQuery.isError);
-  // Bước chờ phí khám: ưu tiên tiền phí khám; chưa có thì giữ số còn nợ từ charges.
+  // Bước chờ phí khám: số CÒN THIẾU (amountDue) trước, thiếu mới dùng tiền phí khám.
   const payableAmount =
     step === 'EXAM_PAYMENT_PENDING' && examFee.kind === 'unpaid'
-      ? Math.max(outstanding, examFee.amount)
+      ? outstanding > 0
+        ? outstanding
+        : examFee.amount
       : outstanding;
   // Thiếu dữ liệu phí khám thì báo rõ, không mở khoá/không bịa số tiền.
   const examFeeUnknown =
