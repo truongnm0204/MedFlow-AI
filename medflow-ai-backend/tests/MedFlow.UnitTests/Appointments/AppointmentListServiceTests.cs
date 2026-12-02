@@ -214,6 +214,33 @@ public sealed class AppointmentListServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetMyAppointmentsAsync_CheckInOpensAt_UsesCheckinEarlyPolicyAndReactsToPolicyChange()
+    {
+        var sut = CreateSut();
+
+        var before = await sut.GetMyAppointmentsAsync(1, new GetMyAppointmentsRequest());
+        var defaultPolicy = Assert.Single(before.Items, i => i.AppointmentCode == "APT-202611-0102");
+        Assert.Equal(new DateTime(2026, 11, 3, 9, 0, 0), defaultPolicy.ScheduledAt);
+        Assert.Equal(new DateTime(2026, 11, 3, 7, 0, 0), defaultPolicy.CheckInOpensAt);
+
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 9101,
+            HospitalId = 1,
+            PolicyType = "APPOINTMENT",
+            PolicyKey = "checkin_early_minutes",
+            PolicyValue = "{\"minutes\":45}",
+            PolicyVersion = 2,
+            EffectiveFrom = new DateTime(2026, 1, 1),
+        });
+        await _db.SaveChangesAsync();
+
+        var changed = await sut.GetMyAppointmentsAsync(1, new GetMyAppointmentsRequest());
+        var item = Assert.Single(changed.Items, i => i.AppointmentCode == "APT-202611-0102");
+        Assert.Equal(new DateTime(2026, 11, 3, 8, 15, 0), item.CheckInOpensAt);
+    }
+
+    [Fact]
     public async Task GetMyAppointmentsAsync_WithSlotButUnknownHospital_KeepsTimesAndNullLateAfter()
     {
         _db.ExaminationSlots.Add(new ExaminationSlot
@@ -246,5 +273,6 @@ public sealed class AppointmentListServiceTests : IDisposable
         Assert.Equal(new DateTime(2026, 11, 5, 10, 0, 0), item.ScheduledAt);
         Assert.Equal(new DateTime(2026, 11, 5, 10, 30, 0), item.SlotEndsAt);
         Assert.Null(item.LateAfter);
+        Assert.Null(item.CheckInOpensAt);
     }
 }

@@ -5,6 +5,7 @@ using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Visits;
+using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -399,6 +400,13 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
         var canViewQueue = hasMedicalRecordWrite || hasQueueManage || hasPrescriptionIssue;
         var canViewDiagnostics = hasDiagnosticOrder;
 
+        // Grace của queue policy dùng cho arrival class; nạp một lần cho cả dashboard.
+        var arrivalGraceMinutes = canViewQueue
+            ? (await QueueOrderingPolicyLoader.LoadAsync(_db, hospitalId, nowUtc, ct))
+                .ForServicePoint(null)
+                .GraceMinutes
+            : 0;
+
         var fullAssignedQueue = canViewQueue
             ? BuildAssignedQueue(
                 scopedVisits,
@@ -407,7 +415,8 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                 servicesById,
                 patientsById,
                 scopedQueueEntries,
-                today)
+                today,
+                arrivalGraceMinutes)
             : [];
 
         var diagnosticServices = services
@@ -721,7 +730,8 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
         IReadOnlyDictionary<long, Service> servicesById,
         IReadOnlyDictionary<long, Patient> patientsById,
         IReadOnlyList<QueueEntry> scopedQueueEntries,
-        DateOnly today)
+        DateOnly today,
+        int arrivalGraceMinutes)
     {
         var entries = new List<(AssignedPatientEntryDto Dto, int TierOrder)>();
         var appointmentsById = scopedAppointments.ToDictionary(a => a.Id);
@@ -835,6 +845,13 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                 ? ClinicalQueueRules.GetWaitingTier(priority, visit.AppointmentId.HasValue, examQueue?.ArrivalClass)
                 : 0;
 
+            var arrivalClass = ResolveArrivalClass(
+                examQueue?.ArrivalClass,
+                visit.AppointmentId.HasValue,
+                examQueue?.ScheduledAt ?? linkedSlot?.StartsAt,
+                visit.CheckedInAt ?? examQueue?.ArrivedAt,
+                arrivalGraceMinutes);
+
             entries.Add((
                 new AssignedPatientEntryDto(
                     Id: $"vis-{visit.Id}",
@@ -848,7 +865,9 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                     Date: todayKey,
                     Priority: priority,
                     QueueType: queueType,
-                    Status: status),
+                    Status: status,
+                    ArrivalClass: arrivalClass,
+                    CheckedInAt: visit.CheckedInAt),
                 tierOrder));
         }
 
@@ -920,6 +939,13 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                 ? ClinicalQueueRules.GetWaitingTier(priority, isScheduled: true, examQueue?.ArrivalClass)
                 : 0;
 
+            var arrivalClass = ResolveArrivalClass(
+                examQueue?.ArrivalClass,
+                isScheduled: true,
+                examQueue?.ScheduledAt ?? slot?.StartsAt,
+                examQueue?.ArrivedAt,
+                arrivalGraceMinutes);
+
             entries.Add((
                 new AssignedPatientEntryDto(
                     Id: $"apt-{appt.Id}",
@@ -933,7 +959,9 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                     Date: todayKey,
                     Priority: priority,
                     QueueType: queueType,
-                    Status: status),
+                    Status: status,
+                    ArrivalClass: arrivalClass,
+                    CheckedInAt: null),
                 tierOrder));
         }
 
@@ -943,6 +971,29 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
             .ThenBy(e => e.Dto.QueueNo, StringComparer.Ordinal)
             .Select(e => e.Dto)
             .ToList();
+    }
+
+    /// <summary>
+    /// Arrival class hiển thị trên dashboard: ưu tiên giá trị đã lưu của queue entry (cùng giá trị
+    /// ExaminationQueue trả), chỉ phân loại lại khi entry chưa có — dùng chung QueueArrivalClassifier
+    /// với check-in nên không lệch logic.
+    /// </summary>
+    private static string ResolveArrivalClass(
+        string? storedArrivalClass,
+        bool isScheduled,
+        DateTime? scheduledAt,
+        DateTime? arrivedAt,
+        int graceMinutes)
+    {
+        if (!string.IsNullOrWhiteSpace(storedArrivalClass))
+            return storedArrivalClass.Trim();
+
+        return QueueArrivalClassifier.Classify(
+            isScheduled,
+            scheduledAt,
+            arrivedAt,
+            graceMinutes,
+            "ON_TIME_OR_GRACE");
     }
 
     private static bool IsExaminationQueue(string? queueType)

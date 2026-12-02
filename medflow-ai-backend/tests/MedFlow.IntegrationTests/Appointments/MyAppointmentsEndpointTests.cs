@@ -9,6 +9,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MedFlow.IntegrationTests.Appointments;
 
+[CollectionDefinition("ArrivalFieldsSerial", DisableParallelization = true)]
+public sealed class ArrivalFieldsSerialCollection
+{
+}
+
+[Collection("ArrivalFieldsSerial")]
 public sealed class MyAppointmentsEndpointTests : AuthTestBase
 {
     private const string Endpoint = "/api/v1/appointments/me";
@@ -342,6 +348,117 @@ public sealed class MyAppointmentsEndpointTests : AuthTestBase
             await Db.Appointments.Where(a => a.Id == appointment.Id).ExecuteDeleteAsync();
             await Db.ExaminationSlots.Where(s => s.Id == slot.Id).ExecuteDeleteAsync();
             await Db.HospitalPolicies.Where(p => p.Id == graceOverride.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task GetMyAppointments_CheckInOpensAt_TracksCheckinEarlyPolicyValue()
+    {
+        var vnNow = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
+        var startsAt = DateOnly.FromDateTime(vnNow).AddDays(2)
+            .ToDateTime(new TimeOnly(12, 7), DateTimeKind.Unspecified)
+            .AddMilliseconds(Guid.NewGuid().ToByteArray()[0]);
+        var endsAt = startsAt.AddMinutes(30);
+        var apptCode = $"APT-COA-{Guid.NewGuid():N}"[..30];
+
+        ExaminationSlot? slot = null;
+        Appointment? appointment = null;
+        HospitalPolicy? policy45 = null;
+        HospitalPolicy? policy15 = null;
+        try
+        {
+            slot = new ExaminationSlot
+            {
+                ServiceId = 1,
+                DoctorId = 1,
+                RoomId = 1,
+                StartsAt = startsAt,
+                EndsAt = endsAt,
+                Capacity = 2,
+                Status = "OPEN",
+            };
+            Db.ExaminationSlots.Add(slot);
+            await Db.SaveChangesAsync();
+
+            appointment = new Appointment
+            {
+                PatientId = 1,
+                SlotId = slot.Id,
+                AppointmentCode = apptCode,
+                BookingChannel = "ONLINE",
+                Status = "BOOKED",
+                BookedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified),
+            };
+            Db.Appointments.Add(appointment);
+
+            policy45 = new HospitalPolicy
+            {
+                HospitalId = 1,
+                PolicyType = "APPOINTMENT",
+                PolicyKey = "checkin_early_minutes",
+                PolicyValue = "{\"minutes\":45}",
+                PolicyVersion = 424245,
+                EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            };
+            Db.HospitalPolicies.Add(policy45);
+            await Db.SaveChangesAsync();
+
+            var tokens = await LoginAsync("patient01@medflow.test", "Demo@12345");
+
+            using var firstRequest = new HttpRequestMessage(HttpMethod.Get, $"{Endpoint}?tab=UPCOMING&pageSize=50");
+            firstRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            var firstResponse = await Client.SendAsync(firstRequest);
+
+            Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+            var firstDto = await firstResponse.Content.ReadFromJsonAsync<AppointmentListResponse>();
+            Assert.NotNull(firstDto);
+            var firstItem = Assert.Single(firstDto.Items, i => i.AppointmentCode == apptCode);
+            Assert.Equal(startsAt, firstItem.ScheduledAt);
+            Assert.Equal(startsAt.AddMinutes(-45), firstItem.CheckInOpensAt);
+
+            policy15 = new HospitalPolicy
+            {
+                HospitalId = 1,
+                PolicyType = "APPOINTMENT",
+                PolicyKey = "checkin_early_minutes",
+                PolicyValue = "{\"minutes\":15}",
+                PolicyVersion = 424246,
+                EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            };
+            Db.HospitalPolicies.Add(policy15);
+            await Db.SaveChangesAsync();
+
+            using var changedRequest = new HttpRequestMessage(HttpMethod.Get, $"{Endpoint}?tab=UPCOMING&pageSize=50");
+            changedRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            var changedResponse = await Client.SendAsync(changedRequest);
+
+            Assert.Equal(HttpStatusCode.OK, changedResponse.StatusCode);
+            var changedDto = await changedResponse.Content.ReadFromJsonAsync<AppointmentListResponse>();
+            Assert.NotNull(changedDto);
+            var changedItem = Assert.Single(changedDto.Items, i => i.AppointmentCode == apptCode);
+            Assert.Equal(startsAt.AddMinutes(-15), changedItem.CheckInOpensAt);
+        }
+        finally
+        {
+            if (appointment is not null)
+            {
+                await Db.Appointments.Where(a => a.Id == appointment.Id).ExecuteDeleteAsync();
+            }
+
+            if (slot is not null)
+            {
+                await Db.ExaminationSlots.Where(s => s.Id == slot.Id).ExecuteDeleteAsync();
+            }
+
+            if (policy45 is not null)
+            {
+                await Db.HospitalPolicies.Where(p => p.Id == policy45.Id).ExecuteDeleteAsync();
+            }
+
+            if (policy15 is not null)
+            {
+                await Db.HospitalPolicies.Where(p => p.Id == policy15.Id).ExecuteDeleteAsync();
+            }
         }
     }
 }

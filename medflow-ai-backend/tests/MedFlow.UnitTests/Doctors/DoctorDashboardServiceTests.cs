@@ -667,6 +667,15 @@ public sealed class DoctorDashboardServiceTests : IDisposable
         Assert.Contains(result.AssignedQueue, q => q.QueueNo == "B006" && q.Status == "AWAITING_RESULTS");
         Assert.Contains(result.AssignedQueue, q => q.QueueNo == "B004" && q.Status == "COMPLETED");
 
+        // Arrival class/checked-in: B009 check-in 08:18 vs slot 07:30 + grace 15 → LATE; B005 walk-in.
+        var lateEntry = Assert.Single(result.AssignedQueue, q => q.QueueNo == "B009");
+        Assert.Equal("LATE", lateEntry.ArrivalClass);
+        Assert.Equal(new DateTime(2026, 4, 20, 8, 18, 0), lateEntry.CheckedInAt);
+
+        var walkInEntry = Assert.Single(result.AssignedQueue, q => q.QueueNo == "B005");
+        Assert.Equal("WALK_IN", walkInEntry.ArrivalClass);
+        Assert.Equal(new DateTime(2026, 4, 20, 8, 25, 0), walkInEntry.CheckedInAt);
+
         // Pending diagnostics
         Assert.Equal(2, result.PendingDiagnostics.Count);
         Assert.Contains(result.PendingDiagnostics, d => d.OrderCode == "CLS-0901" && d.Status == "RESULT_READY");
@@ -677,6 +686,53 @@ public sealed class DoctorDashboardServiceTests : IDisposable
         Assert.Equal(
             ["UC30", "UC33", "UC34", "UC37"],
             result.QuickActions.Select(a => a.UcCode).ToArray());
+    }
+
+    [Fact]
+    public async Task GetDashboardAsync_AssignedQueue_PrefersStoredArrivalClassOverRecompute()
+    {
+        var queue = await _dbContext.QueueEntries.SingleAsync(q => q.Id == 801);
+        queue.ArrivalClass = "EARLY";
+        await _dbContext.SaveChangesAsync();
+
+        var result = await _service.GetDashboardAsync(3, new GetDoctorDashboardRequest());
+
+        var entry = Assert.Single(result.AssignedQueue, q => q.QueueNo == "B008");
+        Assert.Equal("EARLY", entry.ArrivalClass);
+        Assert.Equal(new DateTime(2026, 4, 20, 8, 10, 0), entry.CheckedInAt);
+    }
+
+    [Fact]
+    public async Task GetDashboardAsync_UnarrivedAppointment_FallsBackToOnTimeAndNullCheckedInAt()
+    {
+        _dbContext.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 3,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 101,
+            StartsAt = new DateTime(2026, 4, 20, 10, 0, 0),
+            EndsAt = new DateTime(2026, 4, 20, 10, 30, 0),
+            Capacity = 2,
+            Status = "OPEN",
+        });
+        _dbContext.Appointments.Add(new Appointment
+        {
+            Id = 503,
+            AppointmentCode = "APT-503",
+            PatientId = 101,
+            SlotId = 3,
+            ReasonForVisit = "Khám định kỳ",
+            Status = "BOOKED",
+            BookedAt = new DateTime(2026, 4, 19, 9, 0, 0),
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var result = await _service.GetDashboardAsync(3, new GetDoctorDashboardRequest());
+
+        var entry = Assert.Single(result.AssignedQueue, q => q.Id == "apt-503");
+        Assert.Equal("ON_TIME_OR_GRACE", entry.ArrivalClass);
+        Assert.Null(entry.CheckedInAt);
     }
 
     [Fact]
