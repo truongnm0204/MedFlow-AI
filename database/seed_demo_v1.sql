@@ -578,7 +578,9 @@ INSERT INTO _pat VALUES
   (27,'Lê Thị Cúc','1975-03-07','FEMALE','0901000027',NULL,NULL),
   (28,'Phạm Văn Đức','1982-04-08','MALE','0901000028',NULL,NULL),
   (29,'Hoàng Thị Yến','1988-05-09','FEMALE','0901000029',NULL,NULL),
-  (30,'Đặng Văn Lâm','1979-06-10','MALE','0901000030',NULL,NULL);
+  (30,'Đặng Văn Lâm','1979-06-10','MALE','0901000030',NULL,NULL),
+  (31,'Vũ Minh Khang','1991-07-11','MALE','0901000031',NULL,NULL),
+  (32,'Trần Bảo Ngọc','1996-02-19','FEMALE','0901000032',NULL,NULL);
 
 INSERT INTO "patients" ("user_id", "patient_code", "full_name", "date_of_birth", "gender",
                         "phone", "email", "identification_hash", "status", "address",
@@ -665,6 +667,72 @@ FROM _cases c
 JOIN _pat p ON p."no" = c."no"
 JOIN _svc s ON s."code" = c."service_code"
 JOIN "patients" pa ON pa."patient_code" = 'PAT-D' || LPAD(c."no"::text, 2, '0')
+JOIN "doctors" d ON d."hospital_id" IN (SELECT "id" FROM _h) AND d."doctor_code" = c."doctor_code"
+JOIN "services" sv ON sv."hospital_id" IN (SELECT "id" FROM _h) AND sv."service_code" = c."service_code"
+JOIN "examination_slots" sl ON sl."doctor_id" = d."id" AND sl."service_id" = sv."id" AND sl."starts_at" = c."starts_at";
+
+-- ---------------------------------------------------------------------------
+-- 11b. Two same-day check-in cases (PAT-D31, PAT-D32) — appointment only:
+--      no visit and no queue entry, so the reception desk can exercise UC24
+--      check-in + examination-fee collection immediately after seeding.
+--      Starts are now()+15 / now()+30 minutes. If that would cross midnight
+--      the start is clamped to 23:50 on the same day, because
+--      CheckinScheduleRule rejects a slot from another day before it ever
+--      looks at the early window (and a next-day slot could never be checked in).
+--      PAT-D31 is a counter booking, still UNPAID (no payment row).
+--      PAT-D32 was paid online, represented exactly like group C above:
+--      appointment status CONFIRMED. payments.visit_id is NOT NULL in this
+--      schema, so a payments row cannot exist before check-in creates the visit.
+-- ---------------------------------------------------------------------------
+DROP TABLE IF EXISTS _checkin_cases;
+CREATE TEMP TABLE _checkin_cases (
+    "no" int PRIMARY KEY,
+    "appointment_code" text NOT NULL,
+    "doctor_code" text NOT NULL,
+    "service_code" text NOT NULL,
+    "room_code" text NOT NULL,
+    "starts_at" timestamp NOT NULL,
+    "status" text NOT NULL,
+    "idempotency_key" text NOT NULL,
+    "reason" text NOT NULL
+) ON COMMIT DROP;
+INSERT INTO _checkin_cases ("no", "appointment_code", "doctor_code", "service_code",
+                            "room_code", "starts_at", "status", "idempotency_key", "reason")
+SELECT v."no", v."appointment_code", v."doctor_code", v."service_code", v."room_code",
+       CASE
+           WHEN CURRENT_DATE + LOCALTIME + (v."offset_minutes" * INTERVAL '1 minute')
+                >= CURRENT_DATE + INTERVAL '1 day'
+               THEN CURRENT_DATE + TIME '23:50'
+           ELSE CURRENT_DATE + LOCALTIME + (v."offset_minutes" * INTERVAL '1 minute')
+       END,
+       v."status", v."idempotency_key", v."reason"
+FROM (VALUES
+        (31, 'APT-D31', 'DOC-D001', 'EX-CARD-01', 'A201', 15, 'BOOKED',
+         'seed-demo-apt-31', 'Tái khám tim mạch - chưa thanh toán (demo check-in)'),
+        (32, 'APT-D32', 'DOC-D002', 'EX-CARD-02', 'A202', 30, 'CONFIRMED',
+         'seed-demo-apt-32', 'Tái khám tim mạch - đã thanh toán online (demo check-in)')
+     ) v("no", "appointment_code", "doctor_code", "service_code", "room_code",
+         "offset_minutes", "status", "idempotency_key", "reason");
+
+INSERT INTO "examination_slots" ("service_id", "doctor_id", "room_id", "starts_at", "ends_at", "capacity", "status")
+SELECT sv."id", d."id", r."id", c."starts_at", c."starts_at" + INTERVAL '30 minutes', 3, 'OPEN'
+FROM _checkin_cases c
+JOIN "doctors" d ON d."hospital_id" IN (SELECT "id" FROM _h) AND d."doctor_code" = c."doctor_code"
+JOIN "services" sv ON sv."hospital_id" IN (SELECT "id" FROM _h) AND sv."service_code" = c."service_code"
+JOIN "hospital_rooms" r ON r."hospital_id" IN (SELECT "id" FROM _h) AND r."room_code" = c."room_code";
+
+INSERT INTO "appointments" ("appointment_code", "patient_id", "slot_id", "booking_channel",
+                            "idempotency_key", "reception_note", "status", "booked_by_user_id",
+                            "booked_at", "reason_for_visit", "quoted_price_amount",
+                            "quoted_price_source", "quoted_price_mode", "quoted_price_version", "quoted_price_at")
+SELECT c."appointment_code", pa."id", sl."id", 'COUNTER',
+       c."idempotency_key", NULL, c."status",
+       (SELECT u."id" FROM "users" u WHERE u."email" = 'reception01@medflow.test'),
+       now() - INTERVAL '2 hours', c."reason", s."price",
+       'SERVICE_DEFAULT', 'SERVICE', 'DEMO-PRICE-V1', now() - INTERVAL '2 hours'
+FROM _checkin_cases c
+JOIN "patients" pa ON pa."patient_code" = 'PAT-D' || c."no"
+JOIN _svc s ON s."code" = c."service_code"
 JOIN "doctors" d ON d."hospital_id" IN (SELECT "id" FROM _h) AND d."doctor_code" = c."doctor_code"
 JOIN "services" sv ON sv."hospital_id" IN (SELECT "id" FROM _h) AND sv."service_code" = c."service_code"
 JOIN "examination_slots" sl ON sl."doctor_id" = d."id" AND sl."service_id" = sv."id" AND sl."starts_at" = c."starts_at";
@@ -1002,4 +1070,14 @@ COMMIT;
 
 -- Post-run sanity (optional):
 -- SELECT count(*) FILTER (WHERE doctor_code LIKE 'DOC-D%') FROM doctors;   -- 20
--- SELECT count(*) FILTER (WHERE patient_code LIKE 'PAT-D%') FROM patients; -- 30
+-- SELECT count(*) FILTER (WHERE patient_code LIKE 'PAT-D%') FROM patients; -- 32
+-- SELECT count(*) FILTER (WHERE appointment_code LIKE 'APT-D%') FROM appointments; -- 26
+--
+-- Demo accounts: every account uses password Demo@12345. Reception desk
+-- (check-in + examination fee): reception01@medflow.test / reception02@medflow.test.
+--
+-- Today's live check-in cases (appointment only — no visit, no queue entry;
+-- the reception desk checks them in live):
+--   PAT-D31 | BS Nguyễn Minh Đức (DOC-D001) | phòng A201 | now()+15 phút | UNPAID (chưa có payment)
+--   PAT-D32 | BS Trần Thu Hà     (DOC-D002) | phòng A202 | now()+30 phút | CONFIRMED (đã thanh toán online)
+-- Both clamp to 23:50 on the same day when now()+offset would cross midnight.
