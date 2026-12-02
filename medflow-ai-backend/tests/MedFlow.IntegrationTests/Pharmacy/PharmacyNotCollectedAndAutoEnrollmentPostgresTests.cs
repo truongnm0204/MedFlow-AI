@@ -72,7 +72,7 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
             scenario = await CreateScenarioAsync($"A{UniqueSuffix()}", "ISSUED");
             var token = await CreateTokenAsync(PharmacyUserId, "pharmacy_staff01@medflow.test", RoleNames.PharmacyStaff);
             var maxBefore = await Db.QueueEntries.AsNoTracking()
-                .Where(q => q.ServicePointId == 11 && q.QueueDate == TodayLocal)
+                .Where(q => q.ServicePointId == scenario.PointId && q.QueueDate == TodayLocal)
                 .MaxAsync(q => (int?)q.QueueNumber) ?? 0;
 
             using var request = AuthedRequest(HttpMethod.Post,
@@ -91,7 +91,7 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
             var entry = await Db.QueueEntries.AsNoTracking()
                 .SingleAsync(q => q.VisitId == scenario.VisitId && q.QueueType == "PHARMACY");
             Assert.Equal(scenario.PrescriptionId, entry.PrescriptionId);
-            Assert.Equal(11, entry.ServicePointId);
+            Assert.Equal(scenario.PointId, entry.ServicePointId);
             Assert.Equal(TodayLocal, entry.QueueDate);
             Assert.Equal(maxBefore + 1, entry.QueueNumber);
             Assert.Equal("WAITING", entry.Status);
@@ -99,12 +99,12 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
 
             var paid = await Db.Payments.AsNoTracking()
                 .SingleAsync(p => p.VisitId == scenario.VisitId && p.PaymentMethod == PaymentMethods.Cash);
-            var enqueuedAudit = await Db.AuditLogs.AsNoTracking()
-                .CountAsync(a =>
-                    a.Action == PharmacyAutoEnrollmentService.AutoEnqueuedAuditAction &&
-                    a.ChangeData != null &&
-                    a.ChangeData.Contains(paid.Id.ToString()));
-            Assert.Equal(1, enqueuedAudit);
+            var enqueuedAudits = await Db.AuditLogs.AsNoTracking()
+                .Where(a => a.Action == PharmacyAutoEnrollmentService.AutoEnqueuedAuditAction)
+                .Select(a => a.ChangeData)
+                .ToListAsync();
+            Assert.Single(enqueuedAudits, payload =>
+                payload is not null && payload.Contains(paid.Id.ToString()));
 
             var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == scenario.VisitId);
             var journeyService = _scope.ServiceProvider.GetRequiredService<IVisitJourneyService>();
@@ -165,15 +165,17 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
             Db.ChangeTracker.Clear();
             Assert.False(await Db.QueueEntries.AsNoTracking().AnyAsync(q => q.VisitId == partial.VisitId));
             Assert.False(await Db.QueueEntries.AsNoTracking().AnyAsync(q => q.VisitId == unpriced.VisitId));
+            var skippedAudits = await Db.AuditLogs.AsNoTracking()
+                .Where(a => a.Action == PharmacyAutoEnrollmentService.AutoSkippedAuditAction)
+                .Select(a => a.ChangeData)
+                .ToListAsync();
             Assert.Equal(
                 2,
-                await Db.AuditLogs.AsNoTracking()
-                    .CountAsync(a =>
-                        a.Action == PharmacyAutoEnrollmentService.AutoSkippedAuditAction &&
-                        a.ChangeData != null &&
-                        (a.ChangeData.Contains(partial.PrescriptionId.ToString()) ||
-                         a.ChangeData.Contains(unpriced.PrescriptionId.ToString())) &&
-                        a.ChangeData.Contains(PharmacyAutoEnrollmentService.OutcomeSkippedPrescriptionNotPaid)));
+                skippedAudits.Count(payload =>
+                    payload is not null &&
+                    (payload.Contains(partial.PrescriptionId.ToString()) ||
+                     payload.Contains(unpriced.PrescriptionId.ToString())) &&
+                    payload.Contains(PharmacyAutoEnrollmentService.OutcomeSkippedPrescriptionNotPaid)));
         }
         finally
         {
@@ -470,7 +472,7 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
                 Amount = paidAmount,
                 Status = PaymentStatuses.Paid,
                 PaymentScope = PaymentScopes.Allocated,
-                PaymentMethod = PaymentMethods.Cash,
+                PaymentMethod = PaymentMethods.VietQr,
                 IdempotencyKey = $"npay-{tag}",
                 PaidAt = _nowLocal,
                 CreatedAt = _nowLocal,
@@ -500,10 +502,12 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
             await Db.SaveChangesAsync();
         }
 
+        var (pharmacyPointId, temporaryRoomId) = await EnsurePharmacyPointAsync(tag);
+
         if (addWaitingQueue)
         {
             var maxQueue = await Db.QueueEntries.AsNoTracking()
-                .Where(q => q.ServicePointId == 11 && q.QueueDate == TodayLocal)
+                .Where(q => q.ServicePointId == pharmacyPointId && q.QueueDate == TodayLocal)
                 .MaxAsync(q => (int?)q.QueueNumber) ?? 0;
             Db.QueueEntries.Add(new QueueEntry
             {
@@ -514,8 +518,8 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
                 QueueNumber = maxQueue + 1,
                 Status = "WAITING",
                 PresenceStatus = "PRESENT",
-                ServicePointId = 11,
-                CurrentServicePointId = 11,
+                ServicePointId = pharmacyPointId,
+                CurrentServicePointId = pharmacyPointId,
                 StateVersion = 1,
             });
             await Db.SaveChangesAsync();
@@ -528,7 +532,9 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
             prescription.Id,
             prescription.PrescriptionCode!,
             charge?.Id ?? 0,
-            medicine.Id);
+            medicine.Id,
+            pharmacyPointId,
+            temporaryRoomId);
     }
 
     private async Task CleanupAsync(Scenario scenario)
@@ -545,6 +551,36 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
             .Where(m => m.MedicineCode != null && m.MedicineCode.EndsWith(scenario.Tag))
             .ExecuteDeleteAsync();
         await Db.Visits.Where(v => v.Id == scenario.VisitId).ExecuteDeleteAsync();
+        await Db.QueueServicePoints.Where(sp => sp.Id == scenario.PointId).ExecuteDeleteAsync();
+        await Db.HospitalRooms.Where(r => r.Id == scenario.RoomId).ExecuteDeleteAsync();
+    }
+
+    private async Task<(long PointId, long RoomId)> EnsurePharmacyPointAsync(string tag)
+    {
+        var room = new HospitalRoom
+        {
+            HospitalId = 1,
+            DepartmentId = 5,
+            RoomCode = $"PHR{tag}",
+            Name = $"Quầy thuốc test {tag}",
+            RoomType = "PHARMACY",
+            Location = "Tầng 1, Khu Dược",
+            Status = "ACTIVE",
+        };
+        Db.HospitalRooms.Add(room);
+        await Db.SaveChangesAsync();
+
+        var point = new QueueServicePoint
+        {
+            HospitalId = 1,
+            RoomId = room.Id,
+            PointType = "PHARMACY",
+            Name = $"Quầy thuốc test {tag}",
+            IsActive = true,
+        };
+        Db.QueueServicePoints.Add(point);
+        await Db.SaveChangesAsync();
+        return (point.Id, room.Id);
     }
 
     private async Task<string> CreateTokenAsync(long userId, string email, string role)
@@ -578,5 +614,7 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
         long PrescriptionId,
         string PrescriptionCode,
         long ChargeId,
-        long MedicineId);
+        long MedicineId,
+        long PointId,
+        long RoomId);
 }
