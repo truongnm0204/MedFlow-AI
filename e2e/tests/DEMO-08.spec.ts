@@ -463,6 +463,10 @@ test.describe('DEMO-08 — policy configuration', () => {
     await dialog
       .getByRole('checkbox', { name: /Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/ })
       .check();
+    // A3b: late arrival requires an explicit confirmation checkbox before submit.
+    await dialog
+      .getByRole('checkbox', { name: /Tôi xác nhận bệnh nhân đến muộn/ })
+      .check();
 
     const checkInResponse = page.waitForResponse(
       (res) =>
