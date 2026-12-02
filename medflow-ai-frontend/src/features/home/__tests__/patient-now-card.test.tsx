@@ -1,0 +1,111 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { AppointmentListItem } from '@/features/appointment/types/appointment-list.types';
+import { apiClient } from '@/shared/lib/axios';
+
+import { PatientNowCard } from '../components/patient-now-card';
+
+const RUNNING_APPOINTMENT = {
+  id: 'apt-1',
+  appointmentCode: 'APT-1',
+  visitId: 9,
+  visitCode: 'VIS-1',
+  status: 'CHECKED_IN',
+  queueNumber: null,
+  scanCode: 'SCAN-1',
+  journey: {
+    visitCode: 'VIS-1',
+    visitStatus: 'AWAITING_RESULTS',
+    currentStep: 'AWAITING_RESULTS',
+    nextAction: {
+      instruction: 'Đến phòng khám Tim mạch nhận kết quả',
+      destinationName: 'Phòng Tim mạch',
+      roomLocation: 'Tầng 2 khu B',
+      roomCode: '203',
+    },
+  },
+} as unknown as AppointmentListItem;
+
+function renderNowCard() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>
+        <PatientNowCard />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function mockApi(items: AppointmentListItem[], amountDue: number) {
+  return vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+    if (url === '/appointments/me') {
+      return { data: { items, total: items.length, page: 1, pageSize: 10, totalPages: 1 } };
+    }
+    if (typeof url === 'string' && url.endsWith('/timeline')) {
+      return {
+        data: {
+          visitCode: 'VIS-1',
+          stages: [
+            { code: 'CHECK_IN', label: 'Tiếp nhận', state: 'DONE' },
+            {
+              code: 'AWAITING_RESULTS',
+              label: 'Chờ kết quả',
+              state: 'CURRENT',
+              location: 'Khu Cận lâm sàng',
+            },
+          ],
+        },
+      };
+    }
+    if (typeof url === 'string' && url.endsWith('/charges')) {
+      return {
+        data: {
+          charges: [],
+          settlementStatus: amountDue > 0 ? 'UNPAID' : 'PAID',
+          amountDue,
+          payableTotal: amountDue,
+        },
+      };
+    }
+    throw new Error(`Unexpected request: ${String(url)}`);
+  });
+}
+
+describe('PatientNowCard', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('hiện việc cần làm, phòng, STT "—" khi BE chưa cấp và nút QR khi còn nợ', async () => {
+    mockApi([RUNNING_APPOINTMENT], 250000);
+    renderNowCard();
+
+    expect(await screen.findByTestId('patient-now-card')).toBeInTheDocument();
+    expect(screen.getByTestId('now-instruction')).toHaveTextContent(
+      'Đến phòng khám Tim mạch nhận kết quả',
+    );
+    expect(screen.getByTestId('now-room')).toHaveTextContent('Phòng Tim mạch • Tầng 2 khu B • 203');
+    expect(screen.getByTestId('now-ticket')).toHaveTextContent('—');
+    expect(screen.getByTestId('now-wait-note')).toHaveTextContent('Hệ thống tự báo khi tới lượt');
+    expect(screen.getByRole('link', { name: 'Quét mã QR' })).toHaveAttribute('href', '/s/SCAN-1');
+    expect(await screen.findByRole('button', { name: 'Thanh toán QR' })).toBeInTheDocument();
+    expect(screen.getByText(/250\.000/)).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledWith('/patients/me/visits/VIS-1/timeline');
+  });
+
+  it('ẩn hoàn toàn khi bệnh nhân không có lượt đang chạy', async () => {
+    mockApi([], 0);
+    renderNowCard();
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('patient-now-card-skeleton')).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByTestId('patient-now-card')).not.toBeInTheDocument();
+  });
+});

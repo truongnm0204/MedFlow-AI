@@ -1064,6 +1064,17 @@ function AppRoutes() {
           </RequireAuth>
         }
       />
+      {/* Dải lộ trình của KTV CLS/dược dùng alias staff; chỉ 2 vai này được mở route. */}
+      <Route
+        path="/visits/:visitIdOrCode/timeline"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['DIAGNOSTIC_STAFF', 'PHARMACY_STAFF']}>
+              <VisitJourneyDetailPage audience="staff" />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
       <Route
         path="/doctor/consultation"
         element={
