@@ -12,7 +12,8 @@ namespace MedFlow.API.Controllers;
 [Authorize(Roles = RoleNames.PharmacyStaff)]
 public sealed class PharmacyPrescriptionsController(
     IPrescriptionSearchService service,
-    IConfirmMedicineDispensingService dispensingService) : ControllerBase
+    IConfirmMedicineDispensingService dispensingService,
+    IPrescriptionNotCollectedService notCollectedService) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<PrescriptionSearchResponseDto>(StatusCodes.Status200OK)]
@@ -84,6 +85,24 @@ public sealed class PharmacyPrescriptionsController(
     public async Task<ActionResult<DispensingResultDetailDto>> GetDispensingResult(
         string idOrCode, CancellationToken ct)
         => Ok(await dispensingService.GetDispensingResultAsync(GetUserId(), idOrCode, ct, GetIp()));
+
+    /// <summary>
+    /// POST /api/v1/pharmacy/prescriptions/{idOrCode}/not-collected — Dược sĩ ghi nhận bệnh nhân
+    /// không lấy thuốc tại viện; đơn chuyển NOT_COLLECTED và queue PHARMACY đang mở chuyển SKIPPED.
+    /// </summary>
+    [HttpPost("{idOrCode}/not-collected")]
+    [ProducesResponseType<PrescriptionNotCollectedResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PrescriptionNotCollectedResponseDto>> MarkNotCollected(
+        string idOrCode,
+        [FromBody] MarkPrescriptionNotCollectedRequest request,
+        CancellationToken ct)
+        => Ok(await notCollectedService.MarkByPharmacyAsync(GetUserId(), idOrCode, request, GetIp(), ct));
+
     private string? GetIp() =>
         HttpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
         ?? HttpContext.Connection.RemoteIpAddress?.ToString();

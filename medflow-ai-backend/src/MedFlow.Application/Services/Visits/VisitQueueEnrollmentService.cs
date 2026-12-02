@@ -1773,12 +1773,13 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
         return eligible[0];
     }
 
-    private static QueueServicePoint? ResolveOperationalPharmacyServicePoint(
+    internal static QueueServicePoint? ResolveOperationalPharmacyServicePoint(
         IEnumerable<QueueServicePoint> hospitalServicePoints,
         IReadOnlyDictionary<long, HospitalRoom> roomsById,
         IReadOnlyDictionary<long, Department> departmentsById,
         long hospitalId,
-        long? requestedServicePointId)
+        long? requestedServicePointId,
+        long? preferredPointId = null)
     {
         bool IsOperationalPharmacyPoint(QueueServicePoint? sp)
         {
@@ -1828,7 +1829,8 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
         }
 
         return hospitalServicePoints
-            .OrderBy(sp => sp.Id)
+            .OrderBy(sp => preferredPointId.HasValue && sp.Id == preferredPointId.Value ? 0 : 1)
+            .ThenBy(sp => sp.Id)
             .FirstOrDefault(IsOperationalPharmacyPoint);
     }
 

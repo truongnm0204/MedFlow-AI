@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using MedFlow.Application.DTOs.Patients;
+using MedFlow.Application.DTOs.Pharmacy;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
@@ -21,6 +22,7 @@ public sealed class PatientsController : ControllerBase
     private readonly IPatientVisitListService _visitListService;
     private readonly IPatientMedicalRecordService _medicalRecordService;
     private readonly IPatientHomeService _patientHomeService;
+    private readonly IPrescriptionNotCollectedService _prescriptionNotCollectedService;
 
     public PatientsController(
         IPatientProfileService profileService,
@@ -30,7 +32,8 @@ public sealed class PatientsController : ControllerBase
         IPatientPrescriptionService prescriptionService,
         IPatientVisitListService visitListService,
         IPatientMedicalRecordService medicalRecordService,
-        IPatientHomeService patientHomeService)
+        IPatientHomeService patientHomeService,
+        IPrescriptionNotCollectedService prescriptionNotCollectedService)
     {
         _profileService = profileService;
         _familyProfileService = familyProfileService;
@@ -40,6 +43,7 @@ public sealed class PatientsController : ControllerBase
         _visitListService = visitListService;
         _medicalRecordService = medicalRecordService;
         _patientHomeService = patientHomeService;
+        _prescriptionNotCollectedService = prescriptionNotCollectedService;
     }
 
     /// <summary>GET /api/v1/patients/me/home — Tổng quan trang chủ bệnh nhân (số liệu + lịch hẹn sắp tới).</summary>
@@ -238,6 +242,28 @@ public sealed class PatientsController : ControllerBase
         string idOrCode,
         CancellationToken ct)
         => Ok(await _prescriptionService.GetMyPrescriptionAsync(GetUserId(), idOrCode, ct, GetIp()));
+
+    /// <summary>
+    /// POST /api/v1/patients/me/prescriptions/{idOrCode}/not-collected — Bệnh nhân/người thân đánh dấu
+    /// không lấy thuốc tại viện. Đơn chuyển NOT_COLLECTED và queue PHARMACY đang mở chuyển SKIPPED.
+    /// </summary>
+    [HttpPost("me/prescriptions/{idOrCode}/not-collected")]
+    [ProducesResponseType<PrescriptionNotCollectedResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<PrescriptionNotCollectedResponseDto>> MarkMyPrescriptionNotCollected(
+        string idOrCode,
+        [FromBody] MarkPrescriptionNotCollectedRequest request,
+        CancellationToken ct)
+        => Ok(await _prescriptionNotCollectedService.MarkByPatientAsync(
+            GetUserId(),
+            idOrCode,
+            request,
+            GetIp(),
+            ct));
 
     /// <summary>GET /api/v1/patients/me/medical-records — Xem danh sách hồ sơ bệnh án điện tử đã hoàn tất của bệnh nhân và người thân được xác minh PHI.</summary>
     [HttpGet("me/medical-records")]
