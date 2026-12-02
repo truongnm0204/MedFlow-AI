@@ -586,6 +586,139 @@ public sealed class ExaminationQueueServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetExaminationQueueAsync_DepartmentFilterAndActiveOnlyScopeEntriesAndTotals()
+    {
+        var byDepartment = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(DepartmentId: 2));
+        Assert.Equal(4, byDepartment.Total);
+        Assert.Equal(2, byDepartment.ServicePoints.Count);
+        Assert.DoesNotContain(byDepartment.ServicePoints, sp => sp.RoomCode == "RM-003");
+
+        var otherDepartment = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(DepartmentId: 3));
+        var singleRoom = Assert.Single(otherDepartment.ServicePoints);
+        Assert.Equal("RM-003", singleRoom.RoomCode);
+        Assert.Equal(1, otherDepartment.Total);
+
+        var activeOnly = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(ActiveOnly: true));
+        Assert.Equal(4, activeOnly.Total);
+        Assert.Equal(4, activeOnly.Stats.TotalEntries);
+        Assert.Equal(0, activeOnly.Stats.CompletedCount);
+        Assert.All(
+            activeOnly.ServicePoints.SelectMany(sp => sp.Entries),
+            entry => Assert.Contains(entry.Status, new[] { "WAITING", "READY", "CALLED", "IN_PROGRESS" }));
+        Assert.Equal(3, activeOnly.ServicePoints.Single(sp => sp.ServicePointId == "sp-1").Entries.Count);
+
+        var activeByStateAlias = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(State: "active"));
+        Assert.Equal(activeOnly.Total, activeByStateAlias.Total);
+
+        var activeInDepartment = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(DepartmentId: 2, ActiveOnly: true));
+        var activeRoom = Assert.Single(activeInDepartment.ServicePoints);
+        Assert.Equal("sp-1", activeRoom.ServicePointId);
+        Assert.Equal(3, activeInDepartment.Total);
+        Assert.Equal(3, activeRoom.Entries.Count);
+    }
+
+    [Fact]
+    public async Task GetExaminationQueueAsync_SortByCheckInAscending_LeavesDefaultOrderUntouched()
+    {
+        var defaultResult = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(ServicePointId: "sp-1"));
+        Assert.Equal(
+            ["A003", "A002", "A004", "A001"],
+            defaultResult.ServicePoints.SelectMany(sp => sp.Entries).Select(e => e.TicketNo).ToArray());
+
+        var sorted = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(ServicePointId: "sp-1", Sort: "checkin"));
+        var sortedEntries = sorted.ServicePoints.SelectMany(sp => sp.Entries).ToList();
+        Assert.Equal(["A001", "A002", "A003", "A004"], sortedEntries.Select(e => e.TicketNo).ToArray());
+        Assert.Equal([1, 2, 3, 4], sortedEntries.Select(e => e.ServingOrder).ToArray());
+        Assert.Equal(4, sorted.Total);
+
+        var orderByAlias = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(ServicePointId: "sp-1", OrderBy: "check-in"));
+        Assert.Equal(
+            ["A001", "A002", "A003", "A004"],
+            orderByAlias.ServicePoints.SelectMany(sp => sp.Entries).Select(e => e.TicketNo).ToArray());
+
+        var firstPage = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(Sort: "checkin", Page: 1, PageSize: 2));
+        Assert.Equal(5, firstPage.Total);
+        Assert.Equal(
+            ["A001", "A002"],
+            firstPage.ServicePoints.SelectMany(sp => sp.Entries).Select(e => e.TicketNo).ToArray());
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.GetExaminationQueueAsync(
+                actorUserId: 5,
+                new GetExaminationQueueRequest(Sort: "random")));
+    }
+
+    [Fact]
+    public async Task GetRoomSummaryAsync_ReturnsPerRoomCountsCurrentNextAndSuspendedRooms()
+    {
+        var room2 = await _db.HospitalRooms.SingleAsync(r => r.Id == 2);
+        room2.Status = "SUSPENDED";
+        await _db.SaveChangesAsync();
+
+        var summary = await _service.GetRoomSummaryAsync(actorUserId: 5);
+
+        Assert.Equal("2026-10-22", summary.QueueDate);
+        Assert.Equal(3, summary.TotalRooms);
+        Assert.Equal(2, summary.ActiveRooms);
+        Assert.Equal(1, summary.SuspendedRooms);
+        Assert.Equal(2, summary.WaitingCount);
+        Assert.Equal(2, summary.InProgressCount);
+        Assert.Equal(1, summary.CompletedCount);
+
+        var room1 = Assert.Single(summary.Rooms, r => r.RoomCode == "RM-001");
+        Assert.True(room1.IsActive);
+        Assert.Equal("ACTIVE", room1.Status);
+        Assert.Equal("Khoa Tiêu hóa", room1.DepartmentName);
+        Assert.Equal("BS.CKI BS Nguyễn Minh Đức", room1.DoctorName);
+        Assert.Equal("Trần Thị Bình", room1.CurrentPatientName);
+        Assert.Equal("A003", room1.CurrentTicketNo);
+        Assert.Equal("Nguyễn Văn An", room1.NextPatientName);
+        Assert.Equal("A002", room1.NextTicketNo);
+        Assert.Equal(2, room1.WaitingCount);
+        Assert.Equal(1, room1.InProgressCount);
+        Assert.Equal(1, room1.CompletedCount);
+        Assert.Equal(0, room1.SkippedCount);
+
+        var room2Summary = Assert.Single(summary.Rooms, r => r.RoomCode == "RM-002");
+        Assert.False(room2Summary.IsActive);
+        Assert.Equal("SUSPENDED", room2Summary.Status);
+        Assert.Null(room2Summary.CurrentPatientName);
+        Assert.Null(room2Summary.NextPatientName);
+        Assert.Equal(0, room2Summary.WaitingCount);
+
+        var byDepartment = await _service.GetRoomSummaryAsync(
+            actorUserId: 5,
+            new GetRoomSummaryRequest(DepartmentId: 3));
+        var onlyRoom = Assert.Single(byDepartment.Rooms);
+        Assert.Equal("RM-003", onlyRoom.RoomCode);
+        Assert.Equal("Hoàng Quốc Bảo", onlyRoom.CurrentPatientName);
+
+        var byDate = await _service.GetRoomSummaryAsync(
+            actorUserId: 5,
+            new GetRoomSummaryRequest(Date: "2026-10-23"));
+        Assert.Equal("2026-10-23", byDate.QueueDate);
+        Assert.All(byDate.Rooms, r => Assert.Equal(0, r.WaitingCount + r.InProgressCount + r.CompletedCount));
+    }
+
+    [Fact]
     public async Task GetExaminationQueueAsync_WhenQueueServicePointsNotSupported_FallsBackToExaminationRooms()
     {
         await using var fallbackDb = new ExaminationQueueTestDbContext(_dbOptions, throwOnQueueServicePoints: true);

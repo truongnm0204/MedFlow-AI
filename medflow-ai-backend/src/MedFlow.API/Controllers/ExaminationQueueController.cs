@@ -22,6 +22,9 @@ public sealed class ExaminationQueueController : ControllerBase
     /// GET /api/v1/reception/examination-queue — Hiển thị hàng đợi khám bệnh theo điểm dịch vụ / buồng khám cùng trạng thái và thứ tự phục vụ hiện tại (UC28).
     /// Query: <c>date</c> (yyyy-MM-dd, mặc định hôm nay theo giờ server), <c>page</c> (mặc định 1), <c>pageSize</c> (mặc định 20, tối đa 100).
     /// <c>queueDate</c> vẫn được chấp nhận như bí danh cũ của <c>date</c>.
+    /// Lọc thêm: <c>departmentId</c> (khoa phòng), <c>activeOnly=true</c> hoặc <c>state=active</c>
+    /// (chỉ WAITING/READY/CALLED/IN_PROGRESS). Sắp xếp dashboard: <c>sort=checkin</c> hoặc
+    /// <c>orderBy=checkin</c> (giờ check-in tăng dần); mặc định giữ nguyên thứ tự phục vụ.
     /// </summary>
     [HttpGet("/api/v1/reception/examination-queue")]
     [HttpGet("/api/v1/examination-queue")]
@@ -39,6 +42,22 @@ public sealed class ExaminationQueueController : ControllerBase
         var result = await _examinationQueueService.GetExaminationQueueAsync(GetUserId(), request, ct);
         return Ok(result);
     }
+
+    /// <summary>
+    /// GET /api/v1/reception/room-summary — Tóm tắt theo từng phòng khám cho lưới thẻ phòng trên dashboard tiếp đón:
+    /// bác sĩ phụ trách, bệnh nhân đang khám, bệnh nhân kế tiếp, đếm waiting/inProgress/completed và phòng tạm ngưng.
+    /// Query: <c>date</c> (yyyy-MM-dd, mặc định hôm nay), <c>departmentId</c> (tùy chọn).
+    /// </summary>
+    [HttpGet("/api/v1/reception/room-summary")]
+    [ProducesResponseType<RoomSummaryResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<RoomSummaryResponseDto>> GetRoomSummary(
+        [FromQuery] GetRoomSummaryRequest request,
+        CancellationToken ct)
+        => Ok(await _examinationQueueService.GetRoomSummaryAsync(GetUserId(), request, ct));
 
     /// <summary>
     /// POST /api/v1/reception/queue-entries/{idOrCode}/early-arrival-backfill — Điều phối bệnh nhân đến sớm / Safe Backfill hoặc giữ chờ khung giờ hẹn (UC28 / M2-044).

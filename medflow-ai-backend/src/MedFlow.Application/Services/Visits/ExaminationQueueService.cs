@@ -52,6 +52,14 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         "WALK_IN",
     };
 
+    private static readonly HashSet<string> ActiveQueueStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "WAITING",
+        "READY",
+        "CALLED",
+        "IN_PROGRESS",
+    };
+
     private static readonly HashSet<string> ExcludedPointTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "DIAGNOSTIC",
@@ -116,6 +124,9 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         var normalizedQueueTypeFilter = NormalizeAndValidateQueueTypeFilter(request.QueueType);
         var normalizedVisitTypeFilter = NormalizeAndValidateVisitTypeFilter(request.VisitType);
         var normalizedKeyword = NormalizeAndValidateKeyword(request.Keyword);
+        var normalizedDepartmentFilter = NormalizeAndValidateDepartmentFilter(request.DepartmentId);
+        var activeOnly = ResolveActiveOnly(request.ActiveOnly, request.State);
+        var sortByCheckIn = ResolveSortByCheckIn(request.Sort, request.OrderBy);
 
         var board = await BuildQueueBoardAsync(actorUserId, explicitQueueDate, ct);
 
@@ -138,25 +149,46 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             normalizedPriorityFilter is not null ||
             normalizedQueueTypeFilter is not null ||
             normalizedVisitTypeFilter is not null ||
-            normalizedKeyword is not null;
+            normalizedKeyword is not null ||
+            activeOnly;
 
-        var matchedBuckets = FilterBoardBuckets(board.Buckets, normalizedServicePointFilter);
+        var matchedBuckets = FilterBoardBuckets(
+            board.Buckets,
+            normalizedServicePointFilter,
+            normalizedDepartmentFilter);
         var servicePointDtos = new List<ServicePointQueueDto>(matchedBuckets.Count);
+        var checkInSortTimeById = board.Buckets
+            .SelectMany(b => b.Entries)
+            .GroupBy(e => e.Dto.Id)
+            .ToDictionary(g => g.Key, g => g.First().CheckedInSortTime);
 
         foreach (var boardBucket in matchedBuckets)
         {
             var bucket = boardBucket.Bucket;
 
             var sortedFullBucket = boardBucket.Entries.Select(e => e.Dto).ToList();
-            var filteredEntries = sortedFullBucket
+            var filteredBoardEntries = boardBucket.Entries
                 .Where(e => MatchesEntryFilters(
-                    e,
+                    e.Dto,
                     normalizedStatusFilter,
                     normalizedPriorityFilter,
                     normalizedQueueTypeFilter,
                     normalizedVisitTypeFilter,
-                    normalizedKeyword))
-                .Select((e, index) => e with { ServingOrder = index + 1 })
+                    normalizedKeyword,
+                    activeOnly))
+                .ToList();
+
+            if (sortByCheckIn)
+            {
+                filteredBoardEntries = filteredBoardEntries
+                    .OrderBy(e => e.CheckedInSortTime ?? DateTime.MaxValue)
+                    .ThenBy(e => e.Dto.QueueNumber)
+                    .ThenBy(e => e.Dto.Id, StringComparer.Ordinal)
+                    .ToList();
+            }
+
+            var filteredEntries = filteredBoardEntries
+                .Select((e, index) => e.Dto with { ServingOrder = index + 1 })
                 .ToList();
 
             if (hasEntryLevelFilters && filteredEntries.Count == 0)
@@ -225,6 +257,14 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             .SelectMany(sp => sp.Entries)
             .ToList();
 
+        var orderedReturnedEntries = sortByCheckIn
+            ? allReturnedEntries
+                .OrderBy(e => checkInSortTimeById.GetValueOrDefault(e.Id, DateTime.MaxValue))
+                .ThenBy(e => e.TicketNo, StringComparer.Ordinal)
+                .ThenBy(e => e.Id, StringComparer.Ordinal)
+                .ToList()
+            : allReturnedEntries;
+
         var stats = new ExaminationQueueStatsDto(
             TotalEntries: allReturnedEntries.Count,
             WaitingCount: allReturnedEntries.Count(e => e.Status is "WAITING" or "READY"),
@@ -237,7 +277,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             AwaitingResultsOrReturnCount: board.AwaitingResultsOrReturnCount,
             CompletedVisitsToday: board.CompletedVisitsToday);
 
-        var pageEntries = allReturnedEntries
+        var pageEntries = orderedReturnedEntries
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToList();
@@ -574,7 +614,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                 .DefaultIfEmpty(0)
                 .Max() + 1;
 
-            var rawEntries = new List<(ExaminationQueueEntryDto Dto, QueueEntry? QueueEntry)>(rawBucketItems.Count);
+            var rawEntries = new List<(ExaminationQueueEntryDto Dto, QueueEntry? QueueEntry, DateTime? CheckedInSortTime)>(rawBucketItems.Count);
             var orderingItems = new List<QueueOrderingItem>(rawBucketItems.Count);
 
             foreach (var item in rawBucketItems
@@ -689,7 +729,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                     BackfillReason: q?.BackfillReason,
                     BackfillUpdatedAt: q?.BackfilledAt?.ToString("HH:mm", CultureInfo.InvariantCulture));
 
-                rawEntries.Add((dto, q));
+                rawEntries.Add((dto, q, checkedInDateTime));
                 orderingItems.Add(new QueueOrderingItem(
                     Status: status,
                     Priority: priority,
@@ -721,7 +761,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             foreach (var idx in orderingResult.OrderedIndices)
             {
                 var eval = orderingResult.Evaluations[idx];
-                var (rawDto, rawQueueEntry) = rawEntries[idx];
+                var (rawDto, rawQueueEntry, checkedInSortTime) = rawEntries[idx];
                 var evaluatedDto = rawDto with
                 {
                     ServingOrder = eval.ServingOrder,
@@ -734,7 +774,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                     IneligibleReason = eval.IneligibleReason,
                 };
 
-                boardEntries.Add(new QueueBoardEntry(evaluatedDto, rawQueueEntry, eval));
+                boardEntries.Add(new QueueBoardEntry(evaluatedDto, rawQueueEntry, eval, checkedInSortTime));
             }
 
             boardBuckets.Add(new QueueBoardBucket(bucket, bucketPolicy, boardEntries));
@@ -1018,6 +1058,62 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         return trimmed;
     }
 
+    private static long? NormalizeAndValidateDepartmentFilter(long? departmentId)
+    {
+        if (!departmentId.HasValue)
+        {
+            return null;
+        }
+
+        if (departmentId.Value <= 0)
+        {
+            throw new ValidationException("Khoa phòng lọc không hợp lệ.");
+        }
+
+        return departmentId.Value;
+    }
+
+    private static bool ResolveActiveOnly(bool activeOnly, string? state)
+    {
+        if (string.IsNullOrWhiteSpace(state))
+        {
+            return activeOnly;
+        }
+
+        var normalized = AppointmentBookingRules.NormalizeStatusKey(state);
+        return normalized switch
+        {
+            "ACTIVE" => true,
+            "ALL" => activeOnly,
+            _ => throw new ValidationException("Tham số state không hợp lệ. Giá trị hợp lệ: active, all."),
+        };
+    }
+
+    private static bool ResolveSortByCheckIn(string? sort, string? orderBy)
+    {
+        var normalizedSort = NormalizeSortOption(sort, "sort");
+        var normalizedOrderBy = NormalizeSortOption(orderBy, "orderBy");
+
+        return normalizedSort == "CHECKIN" || normalizedOrderBy == "CHECKIN";
+    }
+
+    private static string? NormalizeSortOption(string? value, string parameterName)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var normalized = AppointmentBookingRules.NormalizeStatusKey(value).Replace('-', '_');
+        return normalized switch
+        {
+            "CHECKIN" or "CHECK_IN" => "CHECKIN",
+            "DEFAULT" or "SERVING" or "QUEUE" => "DEFAULT",
+            _ => throw new ValidationException(
+                $"Tham số {parameterName} không hợp lệ. Giá trị hợp lệ: checkin."),
+        };
+    }
+
     private async Task<Hospital> EnsureQueueViewerAccessAndResolveHospitalAsync(
         long actorUserId,
         DateTime nowUtc,
@@ -1279,6 +1375,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                 RawServicePointId: sp.Id,
                 RoomId: room?.Id ?? sp.RoomId,
                 DoctorId: doctor?.Id ?? sp.DoctorId,
+                DepartmentId: department?.Id,
                 ServicePointName: servicePointName,
                 RoomCode: roomCode,
                 RoomName: roomName,
@@ -1337,6 +1434,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                 RawServicePointId: null,
                 RoomId: room.Id,
                 DoctorId: doctor?.Id,
+                DepartmentId: department?.Id,
                 ServicePointName: $"Điểm khám {roomName}",
                 RoomCode: roomCode,
                 RoomName: roomName,
@@ -2108,14 +2206,19 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
 
     private static IReadOnlyList<QueueBoardBucket> FilterBoardBuckets(
         IReadOnlyList<QueueBoardBucket> buckets,
-        string? normalizedFilter)
+        string? normalizedFilter,
+        long? departmentId = null)
     {
+        var scoped = departmentId.HasValue
+            ? buckets.Where(b => b.Bucket.DepartmentId == departmentId.Value).ToList()
+            : buckets.ToList();
+
         if (normalizedFilter is null)
         {
-            return buckets;
+            return scoped;
         }
 
-        var primaryMatches = buckets
+        var primaryMatches = scoped
             .Where(b => MatchesPrimaryServicePointFilter(b.Bucket, normalizedFilter))
             .ToList();
         if (primaryMatches.Count > 0)
@@ -2123,7 +2226,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             return primaryMatches;
         }
 
-        return buckets
+        return scoped
             .Where(b => MatchesRoomIdFallbackFilter(b.Bucket, normalizedFilter))
             .ToList();
     }
@@ -2183,8 +2286,14 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         string? normalizedPriorityFilter,
         string? normalizedQueueTypeFilter,
         string? normalizedVisitTypeFilter,
-        string? normalizedKeyword)
+        string? normalizedKeyword,
+        bool activeOnly = false)
     {
+        if (activeOnly && !ActiveQueueStatuses.Contains(entry.Status))
+        {
+            return false;
+        }
+
         if (normalizedStatusFilter is not null &&
             !string.Equals(entry.Status, normalizedStatusFilter, StringComparison.OrdinalIgnoreCase))
         {
@@ -2259,6 +2368,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         long? RawServicePointId,
         long? RoomId,
         long? DoctorId,
+        long? DepartmentId,
         string ServicePointName,
         string RoomCode,
         string RoomName,
@@ -2298,5 +2408,6 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
     private sealed record QueueBoardEntry(
         ExaminationQueueEntryDto Dto,
         QueueEntry? QueueEntry,
-        QueueEntryEvaluation Evaluation);
+        QueueEntryEvaluation Evaluation,
+        DateTime? CheckedInSortTime = null);
 }

@@ -44,6 +44,18 @@ public sealed class ReceptionPatientSearchEndpointTests : AuthTestBase
             long actorUserId,
             CancellationToken ct = default)
             => Task.FromResult(new ReceptionDashboardSummaryDto(3, 2, 1, 4));
+
+        public Task<ReceptionUpcomingAppointmentsResponseDto> GetUpcomingAppointmentsAsync(
+            long actorUserId,
+            int? days = null,
+            CancellationToken ct = default)
+            => Task.FromResult(new ReceptionUpcomingAppointmentsResponseDto(
+                DateTime.UtcNow,
+                DateTime.UtcNow,
+                DateTime.UtcNow.AddDays(days ?? 7),
+                days ?? 7,
+                0,
+                []));
     }
 
     private HttpClient CreateStubbedClient() =>

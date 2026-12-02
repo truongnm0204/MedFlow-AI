@@ -10,4 +10,9 @@ public sealed record GetExaminationQueueRequest(
     string? QueueType = null,
     string? Date = null,
     int Page = 1,
-    int PageSize = 20);
+    int PageSize = 20,
+    long? DepartmentId = null,
+    bool ActiveOnly = false,
+    string? State = null,
+    string? Sort = null,
+    string? OrderBy = null);
