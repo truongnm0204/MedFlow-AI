@@ -333,6 +333,14 @@ export function ExaminationQueueServicePointCard({
                   : null;
                 const isServingOrCalled =
                   entry.status === 'IN_PROGRESS' || entry.status === 'CALLED';
+                // null/thiếu chưa xác nhận được phí khám -> chặn, không coi là "không chặn".
+                const examinationFeeBlockedLabel =
+                  entry.isExaminationFeePaid === true
+                    ? null
+                    : entry.isExaminationFeePaid === false
+                      ? 'Chưa trả phí khám'
+                      : 'Chưa có dữ liệu phí khám';
+                const examinationFeeBlocked = examinationFeeBlockedLabel !== null;
                 const stepLabel = resolveVisitStepLabel(entry.currentStep);
                 const visitStatusText = entry.visitStatus
                   ? visitStatusLabel(entry.visitStatus)
@@ -423,7 +431,9 @@ export function ExaminationQueueServicePointCard({
                     <td className="py-3">
                       <div className="flex flex-wrap items-center gap-1">
                         <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-                        {entry.blockedReason === 'UNPAID_EXAMINATION_FEE' ? (
+                        {examinationFeeBlocked ? (
+                          <Badge tone="rose">{examinationFeeBlockedLabel}</Badge>
+                        ) : entry.blockedReason === 'UNPAID_EXAMINATION_FEE' ? (
                           <Badge tone="rose">Chưa thanh toán phí khám</Badge>
                         ) : (
                           ineligibleMeta && (
@@ -484,6 +494,12 @@ export function ExaminationQueueServicePointCard({
                                   <Button
                                     variant="secondary"
                                     size="sm"
+                                    disabled={examinationFeeBlocked}
+                                    title={
+                                      examinationFeeBlocked
+                                        ? `${examinationFeeBlockedLabel} — không thể chuyển sang Chờ khám`
+                                        : undefined
+                                    }
                                     onClick={() => onOpenEarlyArrivalBackfill(entry, servicePoint)}
                                     aria-label={`Xử lý đến sớm hoặc Safe Backfill cho ${entry.patientName}`}
                                   >
@@ -558,7 +574,12 @@ export function ExaminationQueueServicePointCard({
                                 <Button
                                   variant="primary"
                                   size="sm"
-                                  disabled={entry.status === 'COMPLETED'}
+                                  disabled={entry.status === 'COMPLETED' || examinationFeeBlocked}
+                                  title={
+                                    examinationFeeBlocked
+                                      ? `${examinationFeeBlockedLabel} — không thể chuyển sang Chờ khám`
+                                      : undefined
+                                  }
                                   aria-label={`Cập nhật trạng thái hàng đợi cho ${entry.patientName}`}
                                   onClick={() => onUpdateStatus(entry)}
                                 >

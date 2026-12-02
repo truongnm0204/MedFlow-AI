@@ -60,7 +60,12 @@ export interface WorkbenchException {
 
 export type WorkbenchDialog =
   | { kind: 'checkin'; appointment: ScheduledCheckInAppointment }
-  | { kind: 'checkin-result'; result: CheckInSuccessResult }
+  | {
+      kind: 'checkin-result';
+      result: CheckInSuccessResult;
+      /** Mã lịch hẹn để refetch kết quả check-in sau khi thu phí khám. */
+      appointmentIdOrCode?: string;
+    }
   | {
       kind: 'queue-status';
       entry: ExaminationQueueEntryDto;

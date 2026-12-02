@@ -5,6 +5,7 @@ import type { AppointmentJourneyStep } from '../types/appointment-journey.types'
  * Dùng chung cho thẻ lịch hẹn và khối lộ trình để nhãn đầu thẻ khớp khối lộ trình.
  */
 export const APPOINTMENT_JOURNEY_STEP_LABELS: Record<AppointmentJourneyStep, string> = {
+  EXAM_PAYMENT_PENDING: 'Chờ thanh toán phí khám',
   WAITING_CONSULTATION: 'Chờ khám',
   IN_CONSULTATION: 'Đang khám',
   CLS_PAYMENT_PENDING: 'Chờ thanh toán CLS',
@@ -21,5 +22,6 @@ export const APPOINTMENT_JOURNEY_STEP_LABELS: Record<AppointmentJourneyStep, str
 export function appointmentJourneyStepLabel(step?: string | null): string | null {
   const normalized = step?.trim().toUpperCase();
   if (!normalized) return null;
-  return APPOINTMENT_JOURNEY_STEP_LABELS[normalized as AppointmentJourneyStep] ?? normalized;
+  // Mã lạ không hiện raw code ra cổng bệnh nhân.
+  return APPOINTMENT_JOURNEY_STEP_LABELS[normalized as AppointmentJourneyStep] ?? 'Đang cập nhật';
 }

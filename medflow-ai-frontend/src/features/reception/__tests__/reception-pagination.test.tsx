@@ -185,6 +185,7 @@ describe('Reception pagination', () => {
       calledAt: null,
       startedAt: null,
       blockedReason: null,
+      isExaminationFeePaid: true,
     });
 
     const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {

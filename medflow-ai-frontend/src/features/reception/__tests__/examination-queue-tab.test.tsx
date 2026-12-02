@@ -55,6 +55,7 @@ function buildEntry(
     calledAt: null,
     startedAt: null,
     blockedReason: null,
+    isExaminationFeePaid: true,
   };
 }
 
@@ -607,6 +608,59 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
       delete entry.visitStatus;
       delete entry.unpaidCount;
       delete entry.unpaidAmount;
+    }
+  });
+
+  it('isExaminationFeePaid=false -> badge "Chưa trả phí khám" và khoá chuyển Chờ khám', async () => {
+    const entry = ALL_SERVICE_POINTS[0]!.entries[0]!;
+    entry.isExaminationFeePaid = false;
+
+    try {
+      renderPage();
+
+      expect(await screen.findByText('Chưa trả phí khám')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Cập nhật trạng thái hàng đợi cho Bệnh nhân P101' }),
+      ).toBeDisabled();
+      expect(
+        screen.getByRole('button', { name: /Xử lý đến sớm hoặc Safe Backfill cho Bệnh nhân P101/ }),
+      ).toBeDisabled();
+    } finally {
+      delete entry.isExaminationFeePaid;
+    }
+  });
+
+  it('isExaminationFeePaid=true -> không chặn chuyển Chờ khám', async () => {
+    const entry = ALL_SERVICE_POINTS[0]!.entries[0]!;
+    entry.isExaminationFeePaid = true;
+
+    try {
+      renderPage();
+
+      await screen.findAllByText('Bệnh nhân P101');
+      expect(
+        screen.getByRole('button', { name: 'Cập nhật trạng thái hàng đợi cho Bệnh nhân P101' }),
+      ).toBeEnabled();
+      expect(screen.queryByText('Chưa trả phí khám')).toBeNull();
+    } finally {
+      delete entry.isExaminationFeePaid;
+    }
+  });
+
+  it('isExaminationFeePaid=null -> chặn kèm lý do "Chưa có dữ liệu phí khám"', async () => {
+    const entry = ALL_SERVICE_POINTS[0]!.entries[0]!;
+    entry.isExaminationFeePaid = null;
+
+    try {
+      renderPage();
+
+      await screen.findAllByText('Bệnh nhân P101');
+      expect(screen.getByText('Chưa có dữ liệu phí khám')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Cập nhật trạng thái hàng đợi cho Bệnh nhân P101' }),
+      ).toBeDisabled();
+    } finally {
+      entry.isExaminationFeePaid = true;
     }
   });
 

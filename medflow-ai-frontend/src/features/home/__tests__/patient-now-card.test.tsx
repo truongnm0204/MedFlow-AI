@@ -42,7 +42,7 @@ function renderNowCard() {
   );
 }
 
-function mockApi(items: AppointmentListItem[], amountDue: number) {
+function mockApi(items: AppointmentListItem[], amountDue: number, charges: unknown[] = []) {
   return vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
     if (url === '/appointments/me') {
       return { data: { items, total: items.length, page: 1, pageSize: 10, totalPages: 1 } };
@@ -66,8 +66,8 @@ function mockApi(items: AppointmentListItem[], amountDue: number) {
     if (typeof url === 'string' && url.endsWith('/charges')) {
       return {
         data: {
-          charges: [],
-          settlementStatus: amountDue > 0 ? 'UNPAID' : 'PAID',
+          charges,
+          settlementStatus: amountDue > 0 || charges.length > 0 ? 'UNPAID' : 'PAID',
           amountDue,
           payableTotal: amountDue,
         },
@@ -132,6 +132,61 @@ describe('PatientNowCard', () => {
       'Còn 3 người trước bạn',
     );
     expect(screen.getByTestId('now-ticket')).toHaveTextContent('A012');
+  });
+
+  it('EXAM_PAYMENT_PENDING: dòng chờ, STT "—" và QR đúng tiền phí khám từ charges', async () => {
+    const appointment = {
+      ...RUNNING_APPOINTMENT,
+      queueNumber: null,
+      journey: {
+        visitCode: 'VIS-1',
+        visitStatus: 'CHECKED_IN',
+        currentStep: 'EXAM_PAYMENT_PENDING',
+        nextAction: {
+          instruction: 'Thanh toán phí khám 200.000 VNĐ tại quầy lễ tân',
+          destinationType: 'CASHIER',
+        },
+      },
+    } as AppointmentListItem;
+    mockApi([appointment], 0, [
+      {
+        chargeId: 1001,
+        chargeType: 'EXAMINATION',
+        unitPrice: 200000,
+        lineSettlementStatus: 'UNPAID',
+        baselineStatus: 'UNPAID',
+        chargeStatus: 'ACTIVE',
+      },
+    ]);
+    renderNowCard();
+
+    expect(await screen.findByTestId('now-instruction')).toHaveTextContent(
+      'Thanh toán phí khám 200.000 VNĐ tại quầy lễ tân',
+    );
+    expect(screen.getByTestId('now-ticket')).toHaveTextContent('—');
+    expect(screen.getByTestId('now-wait-note')).toHaveTextContent('Hệ thống tự báo khi tới lượt');
+    expect(await screen.findByRole('button', { name: 'Thanh toán QR' })).toBeInTheDocument();
+    expect(screen.getByText(/Còn 200\.000 VNĐ chưa thanh toán/)).toBeInTheDocument();
+  });
+
+  it('EXAM_PAYMENT_PENDING thiếu dòng EXAMINATION -> báo thiếu dữ liệu, không hiện QR', async () => {
+    const appointment = {
+      ...RUNNING_APPOINTMENT,
+      journey: {
+        visitCode: 'VIS-1',
+        visitStatus: 'CHECKED_IN',
+        currentStep: 'EXAM_PAYMENT_PENDING',
+        nextAction: { instruction: 'Thanh toán phí khám tại quầy lễ tân' },
+      },
+    } as AppointmentListItem;
+    mockApi([appointment], 0);
+    renderNowCard();
+
+    expect(await screen.findByTestId('now-exam-fee-unknown')).toHaveTextContent(
+      'Chưa có dữ liệu phí khám',
+    );
+    expect(screen.queryByRole('button', { name: 'Thanh toán QR' })).toBeNull();
+    expect(screen.getByTestId('now-ticket')).toHaveTextContent('—');
   });
 
   it('báo "Đến lượt bạn" khi waitingAhead = 0', async () => {

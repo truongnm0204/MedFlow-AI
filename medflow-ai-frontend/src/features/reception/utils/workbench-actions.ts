@@ -30,6 +30,12 @@ const INELIGIBLE_LABEL: Record<string, string> = {
 };
 
 function queueEntryDisabledReason(entry: ExaminationQueueEntryDto): string | null {
+  // Chỉ mở khi BE xác nhận đã trả/waived; null/thiếu không được coi là "không chặn".
+  if (entry.isExaminationFeePaid !== true) {
+    return entry.isExaminationFeePaid === false
+      ? 'Bệnh nhân chưa trả phí khám — không thể gọi khám.'
+      : 'Chưa có dữ liệu phí khám — không thể gọi khám.';
+  }
   if (entry.blockedReason) return blockedReasonLabel(entry.blockedReason);
   if (entry.holdReason) return entry.holdReason;
   if (entry.ineligibleReason)

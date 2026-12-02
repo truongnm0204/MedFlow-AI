@@ -53,6 +53,7 @@ export const TIMELINE_CLUSTER_BY_ID: Record<TimelineClusterId, TimelineClusterDe
 const CLUSTER_BY_STAGE_CODE: Record<string, TimelineClusterId> = {
   BOOKED: 'INTAKE',
   CHECKED_IN: 'INTAKE',
+  EXAM_PAYMENT_PENDING: 'INTAKE',
   WAITING_EXAM: 'INTAKE',
   EXAM_1: 'CONSULT',
   BACK_TO_DOCTOR: 'CONSULT',
@@ -70,6 +71,7 @@ const CLUSTER_BY_STAGE_CODE: Record<string, TimelineClusterId> = {
 const SHORT_LABEL_BY_STAGE_CODE: Record<string, string> = {
   BOOKED: 'Đặt lịch',
   CHECKED_IN: 'Check-in',
+  EXAM_PAYMENT_PENDING: 'Trả phí khám',
   WAITING_EXAM: 'Chờ khám',
   EXAM_1: 'Khám lần 1',
   CLS_PAYMENT: 'TT CLS',
