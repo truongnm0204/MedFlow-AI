@@ -7,7 +7,9 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { apiClient } from '@/shared/lib/axios';
 
 import { DiagnosticResultApprovalBlock } from '../components/diagnostic-result-approval-block';
+import { DiagnosticResultEntryDetailPanel } from '../components/diagnostic-result-entry-detail-panel';
 import { WorkbenchVerifyList } from '../components/workbench/workbench-verify-list';
+import { DIAGNOSTIC_RESULT_ENTRY_ITEMS_MOCK } from '../data/diagnostic-result-entry-mock';
 import type {
   DiagnosticResultApprovalItemDto,
   DiagnosticResultApprovalStatusDto,
@@ -299,6 +301,63 @@ describe('DiagnosticResultApprovalBlock (P2-E)', () => {
       />,
     );
 
+    expect(screen.queryByTestId('result-approval-block')).not.toBeInTheDocument();
+    expect(getSpy).not.toHaveBeenCalled();
+  });
+
+  it('an nut chot ket qua legacy va hien huong dan khi dich vu bat buoc duyet 2 nguoi', async () => {
+    const baseOrder = DIAGNOSTIC_RESULT_ENTRY_ITEMS_MOCK.find(
+      (item) => item.orderCode === 'DIA-202610-0046',
+    );
+    expect(baseOrder).toBeDefined();
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildStatus() });
+
+    renderWithQueryClient(
+      <DiagnosticResultEntryDetailPanel
+        order={{
+          ...baseOrder!,
+          requiresTwoPersonApproval: true,
+          approvalProgress: { required: 2, done: 0, canApprove: true },
+        }}
+        clinicalContext={null}
+        versions={baseOrder!.versions}
+        statusHistory={[]}
+        hasResultWritePermission
+        isSubmitting={false}
+        onEnterResult={vi.fn()}
+        onUpdateResult={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId('result-approval-block')).toBeInTheDocument();
+    expect(screen.queryByTestId('result-finalize-button')).not.toBeInTheDocument();
+    expect(screen.getByTestId('two-person-approval-hint')).toHaveTextContent(
+      'Dịch vụ bắt buộc duyệt 2 người — dùng nút Duyệt/Chốt',
+    );
+  });
+
+  it('giu nguyen nut chot ket qua legacy voi dich vu 1 nguoi', () => {
+    const baseOrder = DIAGNOSTIC_RESULT_ENTRY_ITEMS_MOCK.find(
+      (item) => item.orderCode === 'DIA-202610-0046',
+    );
+    expect(baseOrder).toBeDefined();
+    const getSpy = vi.spyOn(apiClient, 'get');
+
+    renderWithQueryClient(
+      <DiagnosticResultEntryDetailPanel
+        order={{ ...baseOrder!, requiresTwoPersonApproval: false }}
+        clinicalContext={null}
+        versions={baseOrder!.versions}
+        statusHistory={[]}
+        hasResultWritePermission
+        isSubmitting={false}
+        onEnterResult={vi.fn()}
+        onUpdateResult={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('result-finalize-button')).toBeInTheDocument();
+    expect(screen.queryByTestId('two-person-approval-hint')).not.toBeInTheDocument();
     expect(screen.queryByTestId('result-approval-block')).not.toBeInTheDocument();
     expect(getSpy).not.toHaveBeenCalled();
   });

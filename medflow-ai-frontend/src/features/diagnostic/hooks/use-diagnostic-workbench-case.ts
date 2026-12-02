@@ -14,6 +14,7 @@ import {
   pickWorkbenchPrimary,
   resolveWorkbenchDisabledReason,
 } from '../lib/diagnostic-workbench';
+import { requiresTwoPersonApproval } from '../lib/diagnostic-result-approval';
 import { buildWorkbenchCaseView } from '../lib/diagnostic-workbench-case';
 import { resolveQueueEntryServicePointId } from '../lib/diagnostic-my-room-queue';
 import type {
@@ -129,6 +130,14 @@ export function useDiagnosticWorkbenchCase({
     if (!primary) return;
     if (primary.kind === 'result' || primary.kind === 'verify') {
       document.getElementById('workbench-result-panel')?.scrollIntoView({ behavior: 'smooth' });
+      if (primary.kind === 'verify' && requiresTwoPersonApproval(activeOrder ?? {})) {
+        const approvalButton = document.querySelector<HTMLElement>(
+          '[data-testid="result-approval-primary-button"]',
+        );
+        approvalButton?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        approvalButton?.focus();
+        return;
+      }
       const normalized = (activeOrder?.resultStatus ?? '').trim().toUpperCase();
       const selector =
         primary.kind === 'result'
