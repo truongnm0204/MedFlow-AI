@@ -97,7 +97,45 @@ describe('PatientNowCard', () => {
     expect(screen.getByRole('link', { name: 'Quét mã QR' })).toHaveAttribute('href', '/s/SCAN-1');
     expect(await screen.findByRole('button', { name: 'Thanh toán QR' })).toBeInTheDocument();
     expect(screen.getByText(/250\.000/)).toBeInTheDocument();
+    expect(screen.queryByTestId('journey-payment')).toBeNull();
     expect(apiClient.get).toHaveBeenCalledWith('/patients/me/visits/VIS-1/timeline');
+  });
+
+  it('journey.payment có dữ liệu: hiện khối thanh toán mới và không lặp nút QR cũ', async () => {
+    const appointment = {
+      ...RUNNING_APPOINTMENT,
+      journey: {
+        ...RUNNING_APPOINTMENT.journey,
+        payment: {
+          stage: 'EXAM',
+          charges: [
+            {
+              chargeId: 7,
+              chargeType: 'EXAMINATION',
+              serviceName: 'Phí khám',
+              amount: 150000,
+              paidAmount: 0,
+              outstandingAmount: 150000,
+              status: 'UNPAID',
+              canPayByQr: true,
+            },
+          ],
+          totalAmount: 150000,
+          paidAmount: 0,
+          outstandingAmount: 150000,
+          qrAvailable: true,
+          qrEndpoint: '/api/v1/visits/VIS-1/payments/qr',
+          reason: null,
+        },
+      },
+    } as AppointmentListItem;
+    mockApi([appointment], 150000);
+    renderNowCard();
+
+    expect(await screen.findByTestId('journey-payment')).toHaveTextContent(
+      'Cần thanh toán phí khám',
+    );
+    expect(screen.getAllByRole('button', { name: 'Thanh toán QR' })).toHaveLength(1);
   });
 
   it('ẩn hoàn toàn khi bệnh nhân không có lượt đang chạy', async () => {

@@ -104,6 +104,38 @@ export interface AppointmentJourneyPharmacyQueueDto {
   dispensedAt?: string | null;
 }
 
+/** Giai đoạn cần thu tiền hiện tại; null = BE không gắn giai đoạn (hiển thị viện phí chung). */
+export type AppointmentJourneyPaymentStage = 'EXAM' | 'CLS' | 'MEDICINE';
+
+/** Một khoản phí trong khối payment của journey (BE đã tính outstandingAmount). */
+export interface AppointmentJourneyPaymentChargeDto {
+  chargeId: number;
+  chargeType: string;
+  serviceName: string | null;
+  amount: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  status: string;
+  canPayByQr: boolean;
+}
+
+/**
+ * Khối thanh toán của journey. BE trả null khi không còn gì phải trả.
+ * FE chỉ đọc các tổng do BE tính, không tự cộng lại từ charges.
+ */
+export interface AppointmentJourneyPaymentDto {
+  stage: AppointmentJourneyPaymentStage | null;
+  charges: AppointmentJourneyPaymentChargeDto[];
+  totalAmount: number;
+  paidAmount: number;
+  outstandingAmount: number;
+  qrAvailable: boolean;
+  /** Ví dụ `/api/v1/visits/{visitCode}/payments/qr` — chỉ để tham chiếu, FE dùng API hiện có. */
+  qrEndpoint: string;
+  /** Lý do không thanh toán QR được; null khi qrAvailable hoặc BE không giải thích. */
+  reason: string | null;
+}
+
 export interface AppointmentJourneyDto {
   visitCode: string;
   visitStatus: string;
@@ -122,4 +154,6 @@ export interface AppointmentJourneyDto {
   followUp?: AppointmentJourneyFollowUpDto | null;
   /** ADDITIVE: id hồ sơ bệnh án EMR gắn lượt khám; null = chưa có. */
   medicalRecordId?: number | null;
+  /** ADDITIVE: khối thanh toán BE tính sẵn; null/thiếu = không còn gì phải trả. */
+  payment?: AppointmentJourneyPaymentDto | null;
 }

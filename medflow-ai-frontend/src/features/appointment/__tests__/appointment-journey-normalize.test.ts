@@ -131,4 +131,80 @@ describe('normalizeAppointmentJourney — additive fields', () => {
     expect(result.followUp).toBeNull();
     expect(result.medicalRecordId).toBeNull();
   });
+
+  it('payment: đọc đúng tổng BE, stage lạ -> null và bỏ khoản phí rác', () => {
+    const rawPayload = {
+      ...BASE_JOURNEY,
+      payment: {
+        stage: 'SOME_FUTURE_STAGE',
+        charges: [
+          {
+            chargeId: 11,
+            chargeType: 'DIAGNOSTIC',
+            serviceName: 'Xét nghiệm máu',
+            amount: 200000,
+            paidAmount: 50000,
+            outstandingAmount: 150000,
+            status: 'PARTIAL',
+            canPayByQr: true,
+          },
+          { chargeId: '12', chargeType: 'DIAGNOSTIC' },
+          { chargeId: 13, serviceName: 'Thiếu chargeType' },
+          'rác',
+        ],
+        totalAmount: 200000,
+        paidAmount: 50000,
+        outstandingAmount: 150000,
+        qrAvailable: 'yes',
+        qrEndpoint: '/api/v1/visits/VIS-1/payments/qr',
+        reason: 42,
+      },
+    } as unknown as AppointmentJourneyDto;
+
+    const result = normalizeAppointmentJourney(rawPayload);
+
+    expect(result.payment).toEqual({
+      stage: null,
+      charges: [
+        {
+          chargeId: 11,
+          chargeType: 'DIAGNOSTIC',
+          serviceName: 'Xét nghiệm máu',
+          amount: 200000,
+          paidAmount: 50000,
+          outstandingAmount: 150000,
+          status: 'PARTIAL',
+          canPayByQr: true,
+        },
+      ],
+      totalAmount: 200000,
+      paidAmount: 50000,
+      outstandingAmount: 150000,
+      qrAvailable: false,
+      qrEndpoint: '/api/v1/visits/VIS-1/payments/qr',
+      reason: null,
+    });
+  });
+
+  it('payment thiếu/sai kiểu -> null hoặc mảng rỗng, không crash', () => {
+    const missing = normalizeAppointmentJourney(BASE_JOURNEY);
+    expect(missing.payment).toBeNull();
+
+    const garbage = normalizeAppointmentJourney({
+      ...BASE_JOURNEY,
+      payment: 'rác',
+    } as unknown as AppointmentJourneyDto);
+    expect(garbage.payment).toBeNull();
+
+    const emptyObject = normalizeAppointmentJourney({
+      ...BASE_JOURNEY,
+      payment: {},
+    } as unknown as AppointmentJourneyDto);
+    expect(emptyObject.payment).toMatchObject({
+      stage: null,
+      charges: [],
+      outstandingAmount: 0,
+      qrAvailable: false,
+    });
+  });
 });

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -367,5 +368,56 @@ describe('AppointmentJourneyPanel — kết quả CLS & lượt quay lại', () 
 
     rerender(<AppointmentJourneyPanel journey={BASE_JOURNEY} />);
     expect(screen.queryByTestId('journey-follow-up')).toBeNull();
+  });
+
+  it('payment null: không render khối thanh toán', () => {
+    render(<AppointmentJourneyPanel journey={BASE_JOURNEY} />);
+    expect(screen.queryByTestId('journey-payment')).toBeNull();
+  });
+
+  it('journey.payment có dữ liệu: hiện khối thanh toán thay cho tổng CLS cũ', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AppointmentJourneyPanel
+          journey={{
+            ...BASE_JOURNEY,
+            pendingDiagnostics: [
+              {
+                orderCode: 'DIA-701',
+                serviceName: 'Siêu âm ổ bụng',
+                orderStatus: 'ORDERED',
+                paymentStatus: 'UNPAID',
+                amount: 120000,
+              },
+            ],
+            payment: {
+              stage: 'CLS',
+              charges: [
+                {
+                  chargeId: 701,
+                  chargeType: 'DIAGNOSTIC',
+                  serviceName: 'Siêu âm ổ bụng',
+                  amount: 120000,
+                  paidAmount: 0,
+                  outstandingAmount: 120000,
+                  status: 'UNPAID',
+                  canPayByQr: true,
+                },
+              ],
+              totalAmount: 120000,
+              paidAmount: 0,
+              outstandingAmount: 120000,
+              qrAvailable: true,
+              qrEndpoint: '/api/v1/visits/VIS-2026-1202-001/payments/qr',
+              reason: null,
+            },
+          }}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId('journey-payment')).toHaveTextContent('Cần thanh toán cận lâm sàng');
+    expect(screen.queryByTestId('journey-diagnostics-total')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { BellRing, MapPin, QrCode, Route, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { AppointmentJourneyPaymentBlock } from '@/features/appointment/components/appointment-journey-payment';
 import { useAppointmentListQuery } from '@/features/appointment/hooks/use-appointment-list';
 import { useVisitTimelineQuery } from '@/features/appointment/hooks/use-visit-timeline';
 import type { AppointmentListFilterParams } from '@/features/appointment/types/appointment-list.types';
@@ -29,6 +30,8 @@ export function PatientNowCard() {
 
   const appointment = pickRunningAppointment(appointmentsQuery.data?.items);
   const journey = appointment?.journey ? normalizeAppointmentJourney(appointment.journey) : null;
+  // payment có dữ liệu -> khối thanh toán mới sở hữu CTA; bỏ suy số tiền từ charges.
+  const payment = journey?.payment ?? null;
   const visitCode =
     appointment?.visitCode?.trim() ||
     (appointment?.visitId != null ? String(appointment.visitId) : '');
@@ -104,6 +107,7 @@ export function PatientNowCard() {
       : outstanding;
   // Thiếu dữ liệu phí khám thì báo rõ, không mở khoá/không bịa số tiền.
   const examFeeUnknown =
+    !payment &&
     step === 'EXAM_PAYMENT_PENDING' &&
     (chargesQuery.isError || (charges != null && examFee.kind === 'unknown'));
   const isWaiting = Boolean(WAITING_STEPS[step]);
@@ -179,11 +183,13 @@ export function PatientNowCard() {
         </div>
       </div>
 
+      {payment ? <AppointmentJourneyPaymentBlock payment={payment} visitCode={visitCode} /> : null}
+
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         {scanHref ? (
           <NextActionButton label="Quét mã QR" href={scanHref} size="lg" tone="primary" />
         ) : null}
-        {payableAmount > 0 ? (
+        {!payment && payableAmount > 0 ? (
           <NextActionButton
             label="Thanh toán QR"
             description={`Còn ${formatVnd(payableAmount)} chưa thanh toán`}
@@ -210,16 +216,18 @@ export function PatientNowCard() {
         Quét mã QR in trên phiếu khi đến phòng khám để được gọi đúng lượt.
       </p>
 
-      <PaymentQrModal
-        open={paymentOpen}
-        amount={payableAmount}
-        visitIdOrCode={visitCode || null}
-        onClose={() => setPaymentOpen(false)}
-        onPaid={() => {
-          void queryClient.invalidateQueries({ queryKey: ['visit-charges', visitCode] });
-          void queryClient.invalidateQueries({ queryKey: ['appointments'] });
-        }}
-      />
+      {!payment ? (
+        <PaymentQrModal
+          open={paymentOpen}
+          amount={payableAmount}
+          visitIdOrCode={visitCode || null}
+          onClose={() => setPaymentOpen(false)}
+          onPaid={() => {
+            void queryClient.invalidateQueries({ queryKey: ['visit-charges', visitCode] });
+            void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+          }}
+        />
+      ) : null}
     </section>
   );
 }
