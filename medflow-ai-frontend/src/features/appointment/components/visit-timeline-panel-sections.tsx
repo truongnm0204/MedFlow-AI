@@ -9,7 +9,6 @@ import type {
 } from '../types/visit-timeline.types';
 import { formatTimelineTime } from '../utils/visit-timeline-format';
 import type { TimelineCluster } from '../utils/visit-timeline-groups';
-import type { TimelineSelection } from './visit-timeline-detail-panel';
 
 const STATE_LABEL: Record<VisitTimelineStageState, string> = {
   DONE: 'Đã hoàn tất',
@@ -24,12 +23,6 @@ const STATE_TONE: Record<VisitTimelineStageState, 'emerald' | 'sky' | 'slate' | 
   UPCOMING: 'slate',
   SKIPPED: 'amber',
 };
-
-export function timelineSelectionTitle(selection: TimelineSelection): string {
-  if (selection.type === 'stage') return selection.stage.label;
-  if (selection.type === 'cluster') return selection.cluster.label;
-  return `Bỏ qua ${selection.stages.length} bước`;
-}
 
 export function StageDetail({ stage }: { stage: VisitTimelineStageDto }) {
   const started = formatTimelineTime(stage.startedAt);

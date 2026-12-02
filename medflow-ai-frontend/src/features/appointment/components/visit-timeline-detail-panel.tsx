@@ -4,17 +4,18 @@ import { X } from 'lucide-react';
 
 import type { VisitTimelineStageDto } from '../types/visit-timeline.types';
 import type { TimelineCluster } from '../utils/visit-timeline-groups';
-import {
-  ClusterDetail,
-  SkippedDetail,
-  StageDetail,
-  timelineSelectionTitle,
-} from './visit-timeline-panel-sections';
+import { ClusterDetail, SkippedDetail, StageDetail } from './visit-timeline-panel-sections';
 
 export type TimelineSelection =
   | { type: 'stage'; stage: VisitTimelineStageDto }
   | { type: 'cluster'; cluster: TimelineCluster }
   | { type: 'skipped'; stages: VisitTimelineStageDto[] };
+
+function selectionTitle(selection: TimelineSelection): string {
+  if (selection.type === 'stage') return selection.stage.label;
+  if (selection.type === 'cluster') return selection.cluster.label;
+  return `Bỏ qua ${selection.stages.length} bước`;
+}
 
 interface VisitTimelineDetailPanelProps {
   selection: TimelineSelection | null;
@@ -64,7 +65,7 @@ export function VisitTimelineDetailPanel({
               id="visit-timeline-panel-title"
               className="mt-0.5 text-base font-extrabold leading-6 text-ink"
             >
-              {timelineSelectionTitle(selection)}
+              {selectionTitle(selection)}
             </h2>
           </div>
           <button

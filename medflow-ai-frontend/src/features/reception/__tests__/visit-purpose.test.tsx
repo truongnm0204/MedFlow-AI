@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -83,13 +84,16 @@ describe('Visit purpose on reception visit creation', () => {
       nextStepInstructions: [],
     });
 
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
-      <CheckInModal
-        isOpen={true}
-        onClose={vi.fn()}
-        appointment={mockAppointment}
-        onSubmit={onSubmit}
-      />,
+      <QueryClientProvider client={queryClient}>
+        <CheckInModal
+          isOpen={true}
+          onClose={vi.fn()}
+          appointment={mockAppointment}
+          onSubmit={onSubmit}
+        />
+      </QueryClientProvider>,
     );
 
     fillRequiredCheckInFields();

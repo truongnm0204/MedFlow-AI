@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import {
   ArrowRight,
   CheckCircle2,
@@ -16,6 +18,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
 import type { CheckInPriority, CheckInSuccessResult } from '../types/checkin.types';
+import { CheckInExamFeeStep } from './checkin-exam-fee-step';
 import { PRIORITY_LABELS } from '@/shared/lib/priority';
 
 const PRIORITY_BADGE_CONFIG: Record<
@@ -37,6 +40,8 @@ interface CheckInResultContentProps {
   onPrint?: () => void;
   /** Mở lộ trình lượt khám — do trang cha quyết định điều hướng theo vai trò. */
   onViewJourney?: () => void;
+  /** Chèn bước thu phí khám ngay sau khi check-in, trước các nút hành động. */
+  beforeActions?: ReactNode;
 }
 
 export function CheckInResultContent({
@@ -44,6 +49,7 @@ export function CheckInResultContent({
   onClose,
   onPrint = () => window.print(),
   onViewJourney,
+  beforeActions,
 }: CheckInResultContentProps) {
   const priorityConfig = result.priority
     ? PRIORITY_BADGE_CONFIG[result.priority]
@@ -178,6 +184,8 @@ export function CheckInResultContent({
         </ol>
       </div>
 
+      {beforeActions}
+
       {/* Action Buttons */}
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
         {onViewJourney ? (
@@ -205,6 +213,8 @@ interface CheckInResultModalProps {
   result: CheckInSuccessResult | null;
   onPrint?: () => void;
   onViewJourney?: (result: CheckInSuccessResult) => void;
+  /** Hiện bước thu phí khám thật khi mở lại kết quả check-in (dashboard/workbench). */
+  withExamFee?: boolean;
 }
 
 export function CheckInResultModal({
@@ -213,6 +223,7 @@ export function CheckInResultModal({
   result,
   onPrint,
   onViewJourney,
+  withExamFee = false,
 }: CheckInResultModalProps) {
   if (!isOpen || !result) return null;
 
@@ -264,6 +275,16 @@ export function CheckInResultModal({
             onClose={onClose}
             onPrint={onPrint}
             onViewJourney={onViewJourney ? () => onViewJourney(result) : undefined}
+            beforeActions={
+              withExamFee ? (
+                <CheckInExamFeeStep
+                  visitIdOrCode={result.visitCode ?? result.visitId}
+                  patientName={result.patientName}
+                  patientCode={result.patientCode}
+                  onGateChange={() => undefined}
+                />
+              ) : undefined
+            }
           />
         </div>
       </div>

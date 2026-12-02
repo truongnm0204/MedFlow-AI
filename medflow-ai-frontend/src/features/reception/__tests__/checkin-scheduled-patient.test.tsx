@@ -140,13 +140,16 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
         nextStepInstructions: [],
       }));
 
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(
-        <CheckInModal
-          isOpen={true}
-          onClose={vi.fn()}
-          appointment={mockAppointment}
-          onSubmit={handleSubmit}
-        />,
+        <QueryClientProvider client={queryClient}>
+          <CheckInModal
+            isOpen={true}
+            onClose={vi.fn()}
+            appointment={mockAppointment}
+            onSubmit={handleSubmit}
+          />
+        </QueryClientProvider>,
       );
 
       fireEvent.click(screen.getByRole('button', { name: /Người khuyết tật nặng/i }));
@@ -206,29 +209,32 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
 
     it('submits successfully when form is valid and displays ticket result', async () => {
       const handleSuccess = vi.fn();
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       render(
-        <CheckInModal
-          isOpen={true}
-          onClose={vi.fn()}
-          appointment={mockAppointment}
-          onSubmit={async () => ({
-            visitId: '12',
-            visitCode: 'VIS-TEST-0012',
-            ticketNo: 'A018',
-            patientName: mockAppointment.patientName,
-            patientCode: mockAppointment.patientCode,
-            roomName: mockAppointment.roomName,
-            departmentName: mockAppointment.department,
-            doctorName: mockAppointment.doctorName,
-            checkedInAt: '09:20',
-            priority: 'NORMAL',
-            queueNumber: 18,
-            waitingCountBefore: 3,
-            estimatedWaitMinutes: 15,
-            nextStepInstructions: [],
-          })}
-          onSuccess={handleSuccess}
-        />,
+        <QueryClientProvider client={queryClient}>
+          <CheckInModal
+            isOpen={true}
+            onClose={vi.fn()}
+            appointment={mockAppointment}
+            onSubmit={async () => ({
+              visitId: '12',
+              visitCode: 'VIS-TEST-0012',
+              ticketNo: 'A018',
+              patientName: mockAppointment.patientName,
+              patientCode: mockAppointment.patientCode,
+              roomName: mockAppointment.roomName,
+              departmentName: mockAppointment.department,
+              doctorName: mockAppointment.doctorName,
+              checkedInAt: '09:20',
+              priority: 'NORMAL',
+              queueNumber: 18,
+              waitingCountBefore: 3,
+              estimatedWaitMinutes: 15,
+              nextStepInstructions: [],
+            })}
+            onSuccess={handleSuccess}
+          />
+        </QueryClientProvider>,
       );
 
       // Fill reason

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CalendarClock, CheckCircle2, Sparkles, UserCheck, X, XCircle } from 'lucide-react';
 
 import { formatCheckInOpenLabel, isCheckInWindowLocked } from '@/shared/lib/late-recovery';
@@ -22,6 +22,7 @@ import {
 import { resolveLateArrival } from '../utils/late-arrival';
 import { CancelConfirmModal } from './cancel-confirm-modal';
 import { CheckInAppointmentSummary } from './checkin-appointment-summary';
+import { CheckInExamFeeStep } from './checkin-exam-fee-step';
 import { CheckInResultContent } from './checkin-result-modal';
 import { CheckInFormSection } from './checkin-form-section';
 import { LateArrivalWarning } from './late-arrival-warning';
@@ -71,6 +72,15 @@ export function CheckInModal({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successResult, setSuccessResult] = useState<CheckInSuccessResult | null>(null);
+  const [examFeeGate, setExamFeeGate] = useState<{ ready: boolean; reason: string | null }>({
+    ready: false,
+    reason: 'Đang kiểm tra phí khám...',
+  });
+  const handleExamFeeGate = useCallback((ready: boolean, reason: string | null) => {
+    setExamFeeGate((prev) =>
+      prev.ready === ready && prev.reason === reason ? prev : { ready, reason },
+    );
+  }, []);
   /** Lịch hẹn hiệu lực trong form — đổi ca xong thay thế tại chỗ để check-in lại ngay. */
   const [effectiveAppointment, setEffectiveAppointment] =
     useState<ScheduledCheckInAppointment | null>(appointment);
@@ -87,6 +97,7 @@ export function CheckInModal({
     setReassignNotice(null);
     setReassignOpen(false);
     setCancelOpen(false);
+    setExamFeeGate({ ready: false, reason: 'Đang kiểm tra phí khám...' });
   }, [appointment]);
 
   if (!isOpen || !effectiveAppointment) return null;
@@ -143,6 +154,7 @@ export function CheckInModal({
 
     try {
       const result = await onSubmit(formData);
+      setExamFeeGate({ ready: false, reason: 'Đang kiểm tra phí khám...' });
       setSuccessResult(result);
       onSuccess?.(result);
     } catch (error) {
@@ -178,6 +190,7 @@ export function CheckInModal({
     setReassignNotice(null);
     setReassignOpen(false);
     setCancelOpen(false);
+    setExamFeeGate({ ready: false, reason: 'Đang kiểm tra phí khám...' });
     setEffectiveAppointment(appointment);
     onClose();
   };
@@ -232,12 +245,41 @@ export function CheckInModal({
                 result={successResult}
                 onClose={handleClose}
                 onViewJourney={onViewJourney ? () => onViewJourney(successResult) : undefined}
+                beforeActions={
+                  <CheckInExamFeeStep
+                    visitIdOrCode={successResult.visitCode ?? successResult.visitId}
+                    patientName={successResult.patientName}
+                    patientCode={successResult.patientCode}
+                    onGateChange={handleExamFeeGate}
+                  />
+                }
               />
               {onGoToRouting ? (
-                <div className="flex justify-end">
-                  <Button size="sm" onClick={() => onGoToRouting(successResult)}>
+                <div className="flex flex-col items-end gap-1">
+                  <Button
+                    size="sm"
+                    disabled={!examFeeGate.ready}
+                    title={
+                      !examFeeGate.ready
+                        ? (examFeeGate.reason ?? 'Chưa thanh toán phí khám')
+                        : undefined
+                    }
+                    onClick={() => {
+                      if (!examFeeGate.ready) return;
+                      onGoToRouting(successResult);
+                    }}
+                  >
                     Điều phối bác sĩ
                   </Button>
+                  {!examFeeGate.ready ? (
+                    <p
+                      data-testid="checkin-routing-disabled-reason"
+                      role="status"
+                      className="text-[11px] font-semibold text-amber-700"
+                    >
+                      {examFeeGate.reason ?? 'Chưa thanh toán phí khám'}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
             </div>
