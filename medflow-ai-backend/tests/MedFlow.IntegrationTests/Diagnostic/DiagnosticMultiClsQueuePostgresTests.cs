@@ -277,6 +277,84 @@ public sealed class DiagnosticMultiClsQueuePostgresTests : AuthTestBase
         Assert.Contains("ux_queue_entries_one_active_pharmacy_per_visit", names);
     }
 
+    [Fact]
+    public async Task PaymentWhileDoctorSessionOpen_SkipsHandoff_ThenCloseSessionEnqueuesEveryPaidOrder()
+    {
+        // Ca P0 (VIS-D02): bác sĩ còn phiên khám IN_PROGRESS, lễ tân thu CLS -> enrollment bị chặn
+        // CLINICAL_HANDOFF_REQUIRED; sau khi kết thúc phiên, hook close phải cấp đủ entry cho MỌI
+        // chỉ định đã trả (không phụ thuộc intent đã terminal).
+        var fx = await CreateFixtureAsync(orderCount: 2);
+        var payment = await AddPaidPaymentAsync(fx.VisitId, fx.OrderCharges.Select(c => c.ChargeId).ToList());
+
+        var examPoint = await Db.QueueServicePoints.AsNoTracking()
+            .Where(sp => sp.HospitalId == fx.HospitalId && sp.PointType == "DIAGNOSTIC")
+            .OrderBy(sp => sp.Id)
+            .FirstAsync();
+        var examEntry = new QueueEntry
+        {
+            VisitId = fx.VisitId,
+            QueueType = "EXAMINATION",
+            ServicePointId = examPoint.Id,
+            CurrentServicePointId = examPoint.Id,
+            QueueDate = HospitalClock.GetToday(TimeProvider.System),
+            QueueNumber = 900,
+            Status = "IN_PROGRESS",
+            PresenceStatus = "PRESENT",
+            StateVersion = 1,
+        };
+        Db.QueueEntries.Add(examEntry);
+        var visit = await Db.Visits.FirstAsync(v => v.Id == fx.VisitId);
+        visit.Status = "IN_PROGRESS";
+        await Db.SaveChangesAsync();
+
+        var blocked = await AutoEnrollAsync(payment.Id);
+        Assert.NotNull(blocked);
+        Assert.Equal(0, blocked!.Enqueued);
+        Assert.Contains(
+            blocked.Items,
+            i => string.Equals(
+                i.OutcomeCode,
+                DiagnosticQueueAutoEnrollmentService.OutcomeSkippedClinicalSessionOpen,
+                StringComparison.OrdinalIgnoreCase));
+
+        Db.ChangeTracker.Clear();
+        Assert.False(await Db.QueueEntries.AsNoTracking()
+            .AnyAsync(q => q.VisitId == fx.VisitId && q.QueueType == "DIAGNOSTIC"));
+
+        // Kết thúc phiên khám: entry khám COMPLETED, visit sang chờ kết quả; hook close chạy enrollment.
+        var trackedExam = await Db.QueueEntries.FirstAsync(q => q.Id == examEntry.Id);
+        trackedExam.Status = "COMPLETED";
+        trackedExam.CompletedAt = HospitalClock.GetNow(TimeProvider.System);
+        var trackedVisit = await Db.Visits.FirstAsync(v => v.Id == fx.VisitId);
+        trackedVisit.Status = "AWAITING_RESULTS";
+        await Db.SaveChangesAsync();
+
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var svc = scope.ServiceProvider.GetRequiredService<IDiagnosticQueueAutoEnrollmentService>();
+            var afterClose = await svc.EnsureSettledOrdersEnqueuedAsync(fx.VisitId);
+            Assert.NotNull(afterClose);
+            Assert.Equal(2, afterClose!.Enqueued);
+        }
+
+        Db.ChangeTracker.Clear();
+        var entries = await Db.QueueEntries.AsNoTracking()
+            .Where(q => q.VisitId == fx.VisitId && q.QueueType == "DIAGNOSTIC")
+            .ToListAsync();
+        Assert.Equal(2, entries.Count);
+        Assert.All(entries, e => Assert.Equal("WAITING", e.Status));
+
+        // Replay sau khi đóng phiên không tạo trùng.
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var svc = scope.ServiceProvider.GetRequiredService<IDiagnosticQueueAutoEnrollmentService>();
+            await svc.EnsureSettledOrdersEnqueuedAsync(fx.VisitId);
+        }
+
+        Assert.Equal(2, await Db.QueueEntries.AsNoTracking()
+            .CountAsync(q => q.VisitId == fx.VisitId && q.QueueType == "DIAGNOSTIC"));
+    }
+
     private async Task<DiagnosticAutoEnrollmentResultDto?> AutoEnrollAsync(long paymentId)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
