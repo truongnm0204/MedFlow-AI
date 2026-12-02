@@ -1,11 +1,9 @@
 import { Banknote, DoorOpen, FileCheck2, Megaphone, Stethoscope, XCircle } from 'lucide-react';
-import { useState } from 'react';
 
 import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
-import { Pagination } from '@/shared/ui/pagination';
 
 import { PRIORITY_LABELS } from '../types/priority';
 import type {
@@ -21,7 +19,6 @@ import type {
 } from '../types/examination-queue.types';
 import { CANCELLABLE_QUEUE_STATUSES } from '../types/queue-status-update.types';
 import {
-  formatQueueDate,
   isEntryLate,
   resolveEntryDateLabel,
   resolveEntryLateMinutes,
@@ -29,10 +26,6 @@ import {
 
 export interface ExaminationQueueServicePointCardProps {
   servicePoint: ServicePointQueueDto;
-  /** Ngày hàng đợi đang xem — fallback khi entry chưa có field ngày (contract A4 chưa final). */
-  queueDate?: string;
-  /** Client-side page size; API A4 chưa có tham số phân trang hàng đợi. */
-  pageSize?: number;
   canManageQueue: boolean;
   onSelectPatient: (patientCode: string) => void;
   onOpenEarlyArrivalBackfill?: (
@@ -151,8 +144,6 @@ export const CALL_NEXT_SELECTION_REASON_META: Record<
 
 export function ExaminationQueueServicePointCard({
   servicePoint,
-  queueDate,
-  pageSize = 10,
   canManageQueue,
   onSelectPatient,
   onOpenEarlyArrivalBackfill,
@@ -167,12 +158,6 @@ export function ExaminationQueueServicePointCard({
   onCheckOut,
   isCallingNext,
 }: ExaminationQueueServicePointCardProps) {
-  const [page, setPage] = useState(1);
-  const totalPages = Math.max(1, Math.ceil(servicePoint.entries.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const visibleEntries = servicePoint.entries.slice((safePage - 1) * pageSize, safePage * pageSize);
-  const fallbackDateLabel = formatQueueDate(queueDate);
-
   return (
     <Card>
       <CardHeader className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -246,7 +231,7 @@ export function ExaminationQueueServicePointCard({
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {visibleEntries.map((entry) => {
+              {servicePoint.entries.map((entry) => {
                 const statusMeta = EXAMINATION_QUEUE_STATUS_META[entry.status];
                 const priorityMeta = EXAMINATION_QUEUE_PRIORITY_META[entry.priority];
                 const presenceMeta = PRESENCE_STATUS_META[entry.presenceStatus];
@@ -287,7 +272,7 @@ export function ExaminationQueueServicePointCard({
                       </button>
                     </td>
                     <td className="py-3 whitespace-nowrap font-mono text-sub tabular-nums">
-                      {resolveEntryDateLabel(entry, fallbackDateLabel)}
+                      {resolveEntryDateLabel(entry)}
                     </td>
                     <td className="py-3">
                       <div className="flex flex-wrap items-center gap-1">
@@ -504,17 +489,6 @@ export function ExaminationQueueServicePointCard({
             </tbody>
           </table>
         </div>
-        {servicePoint.entries.length > pageSize && (
-          <Pagination
-            totalItems={servicePoint.entries.length}
-            currentPage={safePage}
-            pageSize={pageSize}
-            onPageChange={setPage}
-            itemLabel="lượt"
-            pageSizeOptions={[10, 20, 50]}
-            className="rounded-b-xl border-x-0 border-b-0 px-0"
-          />
-        )}
       </CardContent>
     </Card>
   );

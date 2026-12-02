@@ -1,6 +1,8 @@
 import type { ExaminationQueueEntryDto } from '../types/examination-queue.types';
 
 export interface QueueDateSource {
+  /** Ngày hàng đợi BE trả trực tiếp trên từng entry. */
+  date?: string | null;
   appointmentDate?: string | null;
   queueDate?: string | null;
   scheduledAt?: string | null;
@@ -24,14 +26,14 @@ export function formatQueueDate(value?: string | null): string | null {
 
 /**
  * Ngày của một dòng hàng đợi.
- * Contract A4 dự kiến trả `appointmentDate`/`queueDate`; DTO hiện tại chỉ có `scheduledAt`
- * nên fallback lần lượt về ngày hàng đợi đang xem (`fallbackDisplay`).
+ * Ưu tiên `date` BE trả trực tiếp trên entry; các field cũ chỉ còn để phòng dữ liệu legacy.
  */
 export function resolveEntryDateLabel(
   entry: QueueDateSource,
   fallbackDisplay?: string | null,
 ): string {
   return (
+    formatQueueDate(entry.date) ??
     formatQueueDate(entry.appointmentDate) ??
     formatQueueDate(entry.queueDate) ??
     formatQueueDate(entry.scheduledAt) ??

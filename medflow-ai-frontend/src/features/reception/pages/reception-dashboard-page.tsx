@@ -69,6 +69,7 @@ const APPOINTMENT_STATUS_LABEL: Record<
 };
 
 const APPOINTMENT_PAGE_SIZE = 5;
+const QUEUE_PREVIEW_PAGE_SIZE = 10;
 
 const QUEUE_STATUS_MAP: Record<string, QueueStatus> = {
   WAITING: 'WAITING',
@@ -83,6 +84,7 @@ const QUEUE_STATUS_MAP: Record<string, QueueStatus> = {
 
 function toQueueEntry(entry: {
   id: string;
+  date?: string | null;
   visitCode: string;
   ticketNo: string;
   patientName: string;
@@ -113,6 +115,7 @@ function toQueueEntry(entry: {
     departmentName: entry.departmentName,
     status: QUEUE_STATUS_MAP[entry.status?.toUpperCase() ?? ''] ?? 'WAITING',
     checkedInAt: entry.checkedInAt,
+    date: entry.date ?? null,
     appointmentDate: entry.appointmentDate ?? null,
     queueDate: entry.queueDate ?? null,
     scheduledAt: entry.scheduledAt ?? null,
@@ -139,12 +142,13 @@ export function ReceptionDashboardPage() {
   const [isCrossDayResumeOpen, setIsCrossDayResumeOpen] = useState(false);
   const { todayLabel, shift } = useServerToday();
   const [appointmentPage, setAppointmentPage] = useState(1);
+  const [queuePage, setQueuePage] = useState(1);
   const summaryQuery = useReceptionDashboardSummary();
   const searchQuery = useReceptionPatientSearch('', 'ALL', 1, 100);
   const checkInMutation = useCheckInMutation();
   const createPatientMutation = useCreatePatientMutation();
   const updatePatientMutation = useUpdatePatientMutation();
-  const queueQuery = useExaminationQueue();
+  const queueQuery = useExaminationQueue({ page: queuePage, pageSize: QUEUE_PREVIEW_PAGE_SIZE });
   const [selectedCheckIn, setSelectedCheckIn] = useState<ScheduledCheckInAppointment | null>(null);
   const [resultError, setResultError] = useState<string | null>(null);
   const [selectedCheckInResult, setSelectedCheckInResult] = useState<CheckInSuccessResult | null>(
@@ -335,7 +339,8 @@ export function ReceptionDashboardPage() {
                 <div>
                   <div className="text-sm font-bold text-slate-900">Hàng đợi hiện tại</div>
                   <div className="text-[11px] text-slate-500">
-                    {queueEntries.length} lượt • cập nhật theo thời gian thực
+                    {queueQuery.data?.total ?? queueEntries.length} lượt • cập nhật theo thời gian
+                    thực
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -353,6 +358,10 @@ export function ReceptionDashboardPage() {
                 <QueuePreviewTable
                   entries={queueEntries}
                   queueDate={queueQuery.data?.queueDate}
+                  totalItems={queueQuery.data?.total ?? 0}
+                  currentPage={queueQuery.data?.page ?? queuePage}
+                  pageSize={queueQuery.data?.pageSize ?? QUEUE_PREVIEW_PAGE_SIZE}
+                  onPageChange={setQueuePage}
                   onSelectPatient={setSelectedPatientCode}
                   onAssignRoom={
                     canAssignVisit

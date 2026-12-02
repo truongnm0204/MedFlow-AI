@@ -31,6 +31,8 @@ export type ReturnToDoctorModalMode = 'CREATE_RETURN' | 'ACTIVATE_RETURN';
 
 export interface ExaminationQueueEntryDto {
   id: string;
+  /** Ngày hàng đợi của lượt (yyyy-MM-dd), BE luôn trả cùng entry. */
+  date?: string | null;
   queueNumber: number;
   ticketNo: string;
   servingOrder: number;
@@ -104,15 +106,25 @@ export interface ExaminationQueueResponseDto {
   shiftLabel: string;
   generatedAtUtc: string;
   stats: ExaminationQueueStatsDto;
+  /** servicePoints[].entries chỉ là trang hiện tại; total/stats mô tả toàn tập đã lọc. */
   servicePoints: ServicePointQueueDto[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface ExaminationQueueQueryParams {
+  /** Ngày hàng đợi (yyyy-MM-dd), mặc định hôm nay theo giờ server. */
+  date?: string;
+  /** Bí danh cũ của `date`; không truyền đồng thời cả hai. */
   queueDate?: string;
+  page?: number;
+  pageSize?: number;
   servicePointId?: string;
   status?: ExaminationQueueStatusFilter;
   priority?: ExaminationQueuePriorityFilter;
   visitType?: ExaminationVisitTypeFilter;
+  queueType?: ExaminationQueueTypeFilter;
   keyword?: string;
   arrivalClass?: QueueArrivalClassFilter;
 }

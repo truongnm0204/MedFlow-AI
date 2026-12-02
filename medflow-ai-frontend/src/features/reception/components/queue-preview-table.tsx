@@ -1,5 +1,4 @@
 import { Banknote, FileX2, Printer } from 'lucide-react';
-import { useState } from 'react';
 
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { Badge } from '@/shared/ui/badge';
@@ -15,10 +14,14 @@ import {
 } from '../utils/queue-datetime';
 
 interface QueuePreviewTableProps {
+  /** Entries của trang hiện tại do server trả về. */
   entries: QueueEntry[];
   /** Ngày hàng đợi đang xem — fallback khi entry chưa có field ngày. */
   queueDate?: string;
-  pageSize?: number;
+  totalItems: number;
+  currentPage: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
   onSelectPatient?: (patientCode: string) => void;
   onTransferRoom?: (entry: QueueEntry) => void;
   onPrintTicket?: (entry: QueueEntry) => void;
@@ -46,7 +49,10 @@ const PRIORITY_LABEL: Record<QueueEntry['priority'], string> = {
 export function QueuePreviewTable({
   entries,
   queueDate,
-  pageSize = 10,
+  totalItems,
+  currentPage,
+  pageSize,
+  onPageChange,
   onSelectPatient,
   onTransferRoom,
   onPrintTicket,
@@ -54,10 +60,8 @@ export function QueuePreviewTable({
   onCollectCash,
   onRecordDiagnosticDecline,
 }: QueuePreviewTableProps) {
-  const [page, setPage] = useState(1);
-  const totalPages = Math.max(1, Math.ceil(entries.length / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const visibleEntries = entries.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const safePage = Math.min(Math.max(currentPage, 1), totalPages);
   const fallbackDateLabel =
     formatQueueDate(queueDate) ?? formatQueueDate(getHospitalTodayIso()) ?? '—';
 
@@ -81,7 +85,7 @@ export function QueuePreviewTable({
             </tr>
           </thead>
           <tbody>
-            {visibleEntries.map((entry) => (
+            {entries.map((entry) => (
               <tr
                 key={entry.id}
                 className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
@@ -193,14 +197,13 @@ export function QueuePreviewTable({
           </tbody>
         </table>
       </div>
-      {entries.length > 0 ? (
+      {totalItems > 0 ? (
         <Pagination
-          totalItems={entries.length}
+          totalItems={totalItems}
           currentPage={safePage}
           pageSize={pageSize}
-          onPageChange={setPage}
+          onPageChange={onPageChange}
           itemLabel="lượt"
-          pageSizeOptions={[10, 20, 50]}
         />
       ) : null}
     </div>

@@ -217,6 +217,9 @@ describe('Queue Realtime Sync & Dirty-Form Preservation (#831 + #825)', () => {
         skippedCount: 0,
         activeServicePoints: 1,
       },
+      total: 2,
+      page: 1,
+      pageSize: 20,
       servicePoints: [
         {
           servicePointId: 'sp-11',
