@@ -1095,6 +1095,9 @@ public sealed class Phase07CrossModuleConcurrencyAndSignalRIntegrityTests
                     OrderedAt = nowLocal.AddMinutes(-15),
                     RequiredForConclusion = true,
                     SelectionStatus = DiagnosticSelectionStatuses.Accepted,
+                    // Room-scoped CLS: pin the order to the assigned diagnostic point so the
+                    // in-room business gate (busy ticket) surfaces ConflictException, not Forbidden.
+                    AssignedServicePointId = fx.DiagServicePointId,
                 };
                 var ord2 = new DiagnosticOrder
                 {
@@ -1106,6 +1109,7 @@ public sealed class Phase07CrossModuleConcurrencyAndSignalRIntegrityTests
                     OrderedAt = nowLocal.AddMinutes(-15),
                     RequiredForConclusion = true,
                     SelectionStatus = DiagnosticSelectionStatuses.Accepted,
+                    AssignedServicePointId = fx.DiagServicePoint2Id,
                 };
                 db.DiagnosticOrders.AddRange(ord1, ord2);
                 await db.SaveChangesAsync();
@@ -1660,6 +1664,31 @@ public sealed class Phase07CrossModuleConcurrencyAndSignalRIntegrityTests
 
         var batch = new MedicineBatch { MedicineId = medicine.Id, BatchNumber = $"LOTC-{tag}", ExpiryDate = today.AddMonths(6), QuantityOnHand = batchStock, IsBlocked = false };
         db.MedicineBatches.Add(batch);
+        await db.SaveChangesAsync();
+
+        // Room-scoped CLS fail-closed: the fixture's CLS technician must be assigned to both
+        // diagnostic service points so in-room business gates surface ConflictException, not Forbidden.
+        db.DiagnosticStaffAssignments.AddRange(
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diagStaff.Id,
+                ServicePointId = diagSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = today,
+                IsActive = true,
+                Reason = "Phase07 test scope",
+                CreatedAt = seedBaseTime,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diagStaff.Id,
+                ServicePointId = diagSp2.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = today,
+                IsActive = true,
+                Reason = "Phase07 test scope",
+                CreatedAt = seedBaseTime,
+            });
         await db.SaveChangesAsync();
 
         var policySvc = scope.ServiceProvider.GetRequiredService<IAppointmentPolicyService>();
@@ -2236,6 +2265,7 @@ public sealed class Phase07CrossModuleConcurrencyAndSignalRIntegrityTests
             await db.ExaminationSlots.Where(s => fx.CreatedSlotIds.Contains(s.Id)).ExecuteDeleteAsync();
         }
 
+        await db.DiagnosticStaffAssignments.Where(a => spIds.Contains(a.ServicePointId)).ExecuteDeleteAsync();
         await db.QueueServicePoints.Where(sp => spIds.Contains(sp.Id)).ExecuteDeleteAsync();
         await db.DoctorServiceAuthorizations
             .Where(a => a.DoctorId == fx.Doctor1Id || a.DoctorId == fx.Doctor2Id)
