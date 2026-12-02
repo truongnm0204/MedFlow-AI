@@ -1,3 +1,5 @@
+using MedFlow.Application.DTOs.Visits;
+
 namespace MedFlow.Application.DTOs.Appointments;
 
 public sealed record AppointmentDetailDto(
@@ -57,4 +59,5 @@ public sealed record AppointmentDetailDto(
     DateTime? LateAfter = null,
     DateTime? SlotEndsAt = null,
     DateTime? CheckInOpensAt = null,
-    string? PriceSource = null);
+    string? PriceSource = null,
+    VisitJourneyDto? Journey = null);

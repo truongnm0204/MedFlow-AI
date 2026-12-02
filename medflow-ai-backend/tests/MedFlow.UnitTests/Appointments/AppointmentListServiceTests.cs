@@ -1,6 +1,8 @@
 using MedFlow.Application.DTOs.Appointments;
+using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Visits.Journey;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 namespace MedFlow.UnitTests.Appointments;
@@ -17,7 +19,10 @@ public sealed class AppointmentListServiceTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     private AppointmentListService CreateSut()
-        => new(_db, new AppointmentReadTestDb.FixedTimeProvider(AppointmentReadTestDb.DefaultUtcNow));
+        => new(
+            _db,
+            new AppointmentReadTestDb.FixedTimeProvider(AppointmentReadTestDb.DefaultUtcNow),
+            new VisitJourneyService(_db, new AppointmentReadTestDb.FixedTimeProvider(AppointmentReadTestDb.DefaultUtcNow)));
 
     [Fact]
     public async Task GetMyAppointmentsAsync_ReturnsOnlySelfAndActiveMember_WithCorrectMemberCounts()
@@ -91,6 +96,9 @@ public sealed class AppointmentListServiceTests : IDisposable
         Assert.Equal("PAID_VIETQR", completed.PaymentStatus);
         Assert.Equal("Đã thanh toán 290.000 VNĐ qua VietQR", completed.PaymentStatusLabel);
         Assert.Null(completed.PaymentSubNote);
+        Assert.NotNull(completed.Journey);
+        Assert.Equal(VisitJourneySteps.Completed, completed.Journey!.CurrentStep);
+        Assert.Equal("VIS-202610-0101", completed.Journey.VisitCode);
 
         var cancelled = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202610-0104");
         Assert.Equal("REFUNDED_OR_FREE", cancelled.PaymentStatus);
@@ -98,6 +106,7 @@ public sealed class AppointmentListServiceTests : IDisposable
         Assert.Null(cancelled.PaymentSubNote);
 
         var upcoming = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202611-0102");
+        Assert.Null(upcoming.Journey);
         Assert.Equal("UNPAID_AT_COUNTER", upcoming.PaymentStatus);
         Assert.Equal("Chờ thanh toán tại quầy", upcoming.PaymentStatusLabel);
         Assert.Equal("Hoặc quét VietQR tự động khi check-in tại viện.", upcoming.PaymentSubNote);

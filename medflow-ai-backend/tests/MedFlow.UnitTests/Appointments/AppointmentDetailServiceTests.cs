@@ -1,6 +1,8 @@
 using MedFlow.Application.DTOs.Policies;
+using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Visits.Journey;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 
@@ -59,7 +61,8 @@ public sealed class AppointmentDetailServiceTests : IDisposable
         => new(
             _db,
             policyService ?? new StubPolicyService(),
-            new AppointmentReadTestDb.FixedTimeProvider(AppointmentReadTestDb.DefaultUtcNow));
+            new AppointmentReadTestDb.FixedTimeProvider(AppointmentReadTestDb.DefaultUtcNow),
+            new VisitJourneyService(_db, new AppointmentReadTestDb.FixedTimeProvider(AppointmentReadTestDb.DefaultUtcNow)));
 
     [Fact]
     public async Task GetMyAppointmentDetailAsync_ByNumericId_UpcomingSelfConfirmed_ReturnsPhiComputedQueueAndAllUpcomingActions()
@@ -71,6 +74,7 @@ public sealed class AppointmentDetailServiceTests : IDisposable
         Assert.Equal("103", detail.Id);
         Assert.Equal("APT-202611-0103", detail.AppointmentCode);
         Assert.Equal("CONFIRMED", detail.Status);
+        Assert.Null(detail.Journey);
         Assert.Equal("001", detail.QueueNumber);
         Assert.Equal("Bản thân", detail.PatientRelationshipLabel);
         Assert.Equal("0912345678", detail.PatientPhone);
@@ -109,6 +113,8 @@ public sealed class AppointmentDetailServiceTests : IDisposable
         Assert.Equal("COMPLETED", detail.Status);
         Assert.Equal("PAID_VIETQR", detail.PaymentStatus);
         Assert.Null(detail.QueueNumber);
+        Assert.NotNull(detail.Journey);
+        Assert.Equal(VisitJourneySteps.Completed, detail.Journey!.CurrentStep);
         Assert.Equal(["PRINT_SLIP", "REBOOK"], detail.AvailableActions);
     }
 
