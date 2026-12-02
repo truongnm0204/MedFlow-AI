@@ -120,27 +120,48 @@ describe('DiagnosticDashboardPage', () => {
   });
 
   it('goi truc tiep GET /diagnostic/dashboard/summary khi co token va dong bo staffProfile tu BE', async () => {
-    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
-      data: {
-        ...DIAGNOSTIC_DASHBOARD_MOCK,
-        facilityName: 'Bệnh viện Đa khoa Trung tâm MedFlow',
-        facilityCode: 'HOS-DEMO-01',
+    const dashboardPayload = {
+      ...DIAGNOSTIC_DASHBOARD_MOCK,
+      facilityName: 'Bệnh viện Đa khoa Trung tâm MedFlow',
+      facilityCode: 'HOS-DEMO-01',
+      departmentName: 'Khoa Chẩn đoán Hình ảnh & Xét nghiệm',
+      staffProfile: {
+        userId: 7,
+        email: 'diagnostic_staff01@medflow.test',
+        fullName: 'KTV. Lê Minh Châu',
+        staffCode: 'STF-007',
+        hospitalId: 1,
+        hospitalCode: 'HOS-DEMO-01',
+        hospitalName: 'Bệnh viện Đa khoa Trung tâm MedFlow',
+        departmentId: 1,
         departmentName: 'Khoa Chẩn đoán Hình ảnh & Xét nghiệm',
-        staffProfile: {
-          userId: 7,
-          email: 'diagnostic_staff01@medflow.test',
-          fullName: 'KTV. Lê Minh Châu',
-          staffCode: 'STF-007',
-          hospitalId: 1,
-          hospitalCode: 'HOS-DEMO-01',
-          hospitalName: 'Bệnh viện Đa khoa Trung tâm MedFlow',
-          departmentId: 1,
-          departmentName: 'Khoa Chẩn đoán Hình ảnh & Xét nghiệm',
-          roles: ['DIAGNOSTIC_STAFF'],
-          permissions: ['DIAGNOSTIC_RESULT_WRITE', 'QUEUE_MANAGE'],
-        },
-        generatedAtUtc: '2026-04-20T09:00:00Z',
+        roles: ['DIAGNOSTIC_STAFF'],
+        permissions: ['DIAGNOSTIC_RESULT_WRITE', 'QUEUE_MANAGE'],
       },
+      generatedAtUtc: '2026-04-20T09:00:00Z',
+    };
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/diagnostic/me/assignment') {
+        return {
+          data: {
+            assignmentId: 1,
+            isAssigned: true,
+            servicePointId: 1,
+            servicePointCode: 'SP-01',
+            servicePointName: 'Phòng Xét nghiệm 1',
+            roomId: 1,
+            roomCode: 'XN-101',
+            roomName: 'Phòng XN 101',
+            roomLocation: 'Tầng 2',
+            effectiveFrom: '2026-04-20T00:00:00Z',
+            effectiveTo: '2026-12-31T00:00:00Z',
+          },
+        };
+      }
+      if (url === '/diagnostic/dashboard/summary') {
+        return { data: dashboardPayload };
+      }
+      throw new Error(`Unmocked endpoint: ${String(url)}`);
     });
 
     useAuthStore.getState().setAuth({

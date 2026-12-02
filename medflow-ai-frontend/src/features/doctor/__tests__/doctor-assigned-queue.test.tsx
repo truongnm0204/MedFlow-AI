@@ -57,6 +57,9 @@ describe('DoctorAssignedQueuePage', () => {
       if (url === '/doctor/assigned-queue') {
         return { data: DOCTOR_ASSIGNED_QUEUE_MOCK };
       }
+      if (url === '/doctor/me/duty-room') {
+        return { data: null };
+      }
       throw new AxiosError('Unmocked endpoint', 'ERR_NETWORK');
     });
     useAuthStore.setState({
@@ -129,7 +132,11 @@ describe('DoctorAssignedQueuePage', () => {
         ),
       })),
     };
-    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: mockWithEntryDate });
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/doctor/me/duty-room') return { data: null };
+      if (url === '/doctor/assigned-queue') return { data: mockWithEntryDate };
+      throw new AxiosError('Unmocked endpoint', 'ERR_NETWORK');
+    });
 
     renderPage();
 
@@ -205,9 +212,11 @@ describe('DoctorAssignedQueuePage', () => {
       isAuthenticated: true,
     });
 
-    const getSpy = vi
-      .spyOn(apiClient, 'get')
-      .mockResolvedValue({ data: DOCTOR_ASSIGNED_QUEUE_MOCK });
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/doctor/me/duty-room') return { data: null };
+      if (url === '/doctor/assigned-queue') return { data: DOCTOR_ASSIGNED_QUEUE_MOCK };
+      throw new AxiosError('Unmocked endpoint', 'ERR_NETWORK');
+    });
 
     renderPage();
 
@@ -228,20 +237,23 @@ describe('DoctorAssignedQueuePage', () => {
 
   it('shows empty assignment state when doctor has no assigned service points on the selected date', async () => {
     localStorage.setItem(ACCESS_TOKEN_KEY, 'jwt-doctor');
-    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
-      data: {
-        ...DOCTOR_ASSIGNED_QUEUE_MOCK,
-        servicePoints: [],
-        stats: {
-          totalEntries: 0,
-          inProgressCount: 0,
-          calledCount: 0,
-          eligibleCount: 0,
-          notEligibleCount: 0,
-          skippedCount: 0,
-          completedCount: 0,
-        },
+    const emptyQueue = {
+      ...DOCTOR_ASSIGNED_QUEUE_MOCK,
+      servicePoints: [],
+      stats: {
+        totalEntries: 0,
+        inProgressCount: 0,
+        calledCount: 0,
+        eligibleCount: 0,
+        notEligibleCount: 0,
+        skippedCount: 0,
+        completedCount: 0,
       },
+    };
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/doctor/me/duty-room') return { data: null };
+      if (url === '/doctor/assigned-queue') return { data: emptyQueue };
+      throw new AxiosError('Unmocked endpoint', 'ERR_NETWORK');
     });
 
     renderPage();
@@ -264,9 +276,16 @@ describe('DoctorAssignedQueuePage', () => {
       data: { detail: 'Không tìm thấy hồ sơ bác sĩ' },
     });
 
-    vi.spyOn(apiClient, 'get')
-      .mockRejectedValueOnce(notFoundError)
-      .mockResolvedValueOnce({ data: DOCTOR_ASSIGNED_QUEUE_MOCK });
+    let assignedQueueCalls = 0;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/doctor/me/duty-room') return { data: null };
+      if (url === '/doctor/assigned-queue') {
+        assignedQueueCalls += 1;
+        if (assignedQueueCalls === 1) throw notFoundError;
+        return { data: DOCTOR_ASSIGNED_QUEUE_MOCK };
+      }
+      throw new AxiosError('Unmocked endpoint', 'ERR_NETWORK');
+    });
 
     renderPage();
 

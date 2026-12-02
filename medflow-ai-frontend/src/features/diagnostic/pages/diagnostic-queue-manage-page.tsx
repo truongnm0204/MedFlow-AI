@@ -18,6 +18,7 @@ import {
 } from '../components/diagnostic-queue-manage-table';
 import { DiagnosticQueueServicePointCards } from '../components/diagnostic-queue-service-point-cards';
 import { DiagnosticQueueStatCards } from '../components/diagnostic-queue-stat-cards';
+import { DiagnosticRoomScopeBanner } from '../components/diagnostic-room-scope-banner';
 import { DiagnosticSidebar } from '../components/diagnostic-sidebar';
 import {
   useCallDiagnosticQueueEntry,
@@ -32,6 +33,7 @@ import {
   useStartDiagnosticQueueExecution,
   useUpdateDiagnosticQueueStatus,
 } from '../hooks/use-diagnostic-queue';
+import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
 import {
   DEFAULT_DIAGNOSTIC_QUEUE_FILTERS,
   diagnosticQueueFilterSchema,
@@ -100,7 +102,9 @@ export function DiagnosticQueueManagePage() {
     [validatedFilters],
   );
 
-  const boardQuery = useDiagnosticQueueBoard(queryParams, true);
+  const assignmentQuery = useMyDiagnosticAssignment();
+  const isUnassigned = assignmentQuery.data?.isAssigned === false;
+  const boardQuery = useDiagnosticQueueBoard(queryParams, !isUnassigned);
 
   const callNextMutation = useCallNextDiagnosticPatient();
   const markReadyMutation = useMarkDiagnosticQueueReady();
@@ -124,12 +128,14 @@ export function DiagnosticQueueManagePage() {
     updateStatusMutation.isPending;
 
   const entries = useMemo(
-    () => boardQuery.data?.entries ?? boardQuery.data?.items ?? [],
-    [boardQuery.data?.entries, boardQuery.data?.items],
+    () => (isUnassigned ? [] : (boardQuery.data?.entries ?? boardQuery.data?.items ?? [])),
+    [isUnassigned, boardQuery.data?.entries, boardQuery.data?.items],
   );
-  const stats = boardQuery.data?.stats ?? DEFAULT_STATS;
-  const servicePoints = boardQuery.data?.servicePoints ?? [];
-  const availableServicePoints = boardQuery.data?.availableServicePoints ?? [];
+  const stats = isUnassigned ? DEFAULT_STATS : (boardQuery.data?.stats ?? DEFAULT_STATS);
+  const servicePoints = isUnassigned ? [] : (boardQuery.data?.servicePoints ?? []);
+  const availableServicePoints = isUnassigned
+    ? []
+    : (boardQuery.data?.availableServicePoints ?? []);
 
   const resolvedEntryKey = useMemo(() => {
     const manualOrRoute = selectedEntryKey ?? entryIdOrCode?.trim() ?? null;
@@ -160,7 +166,10 @@ export function DiagnosticQueueManagePage() {
     return firstActive.formattedQueueEntryId;
   }, [entries, selectedEntryKey, entryIdOrCode]);
 
-  const detailQuery = useDiagnosticQueueEntryDetail(resolvedEntryKey, Boolean(resolvedEntryKey));
+  const detailQuery = useDiagnosticQueueEntryDetail(
+    resolvedEntryKey,
+    !isUnassigned && Boolean(resolvedEntryKey),
+  );
 
   const activeEntry: DiagnosticQueueEntryItemDto | null = useMemo(() => {
     const normalized = resolvedEntryKey?.toUpperCase();
@@ -421,6 +430,8 @@ export function DiagnosticQueueManagePage() {
         </header>
 
         <main className="flex-1 space-y-5 overflow-y-auto p-6">
+          <DiagnosticRoomScopeBanner query={assignmentQuery} />
+
           {/* Board Load Error Banner */}
           {boardQuery.isError && (
             <Alert tone="error">

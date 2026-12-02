@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { DiagnosticOrderReviewDetailPanel } from '../components/diagnostic-order-review-detail-panel';
 import { DiagnosticOrderReviewStatCards } from '../components/diagnostic-order-review-stat-cards';
 import { DiagnosticOrderReviewTable } from '../components/diagnostic-order-review-table';
+import { DiagnosticRoomScopeBanner } from '../components/diagnostic-room-scope-banner';
 import { DiagnosticSidebar } from '../components/diagnostic-sidebar';
 import {
   useConfirmDiagnosticOrder,
@@ -19,7 +20,9 @@ import {
   useDiagnosticOrderReviewDetail,
   useDiagnosticOrdersForReview,
 } from '../hooks/use-diagnostic-order-review';
+import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
 import { confirmDiagnosticOrdersBatchSchema } from '../schemas/diagnostic-order-review.schema';
+import type { DiagnosticOrderReviewSummaryStatsDto } from '../types/diagnostic-order-review.types';
 import type {
   ConfirmDiagnosticOrderRequest,
   ConfirmDiagnosticOrderResponseDto,
@@ -34,6 +37,16 @@ const CONFIRM_REQUIRED_PERMISSIONS = [
   'DIAGNOSTIC_RESULT_WRITE',
   'DIAGNOSTIC_ORDER',
 ];
+
+const EMPTY_REVIEW_SUMMARY: DiagnosticOrderReviewSummaryStatsDto = {
+  totalOrders: 0,
+  pendingConfirmationCount: 0,
+  confirmedCount: 0,
+  inProgressCount: 0,
+  completedCount: 0,
+  cancelledCount: 0,
+  urgentOrStatPendingCount: 0,
+};
 
 export function DiagnosticOrderReviewPage() {
   const { orderIdOrCode } = useParams<{ orderIdOrCode?: string }>();
@@ -64,21 +77,20 @@ export function DiagnosticOrderReviewPage() {
     [statusFilter, categoryFilter, priorityFilter, pendingOnly, keyword],
   );
 
-  const listQuery = useDiagnosticOrdersForReview(queryParams, true);
+  const assignmentQuery = useMyDiagnosticAssignment();
+  const isUnassigned = assignmentQuery.data?.isAssigned === false;
+  const listQuery = useDiagnosticOrdersForReview(queryParams, !isUnassigned);
   const confirmSingleMutation = useConfirmDiagnosticOrder();
   const confirmBatchMutation = useConfirmDiagnosticOrdersBatch();
 
-  const items = useMemo(() => listQuery.data?.items ?? [], [listQuery.data?.items]);
-  const summary = listQuery.data?.summary ?? {
-    totalOrders: 0,
-    pendingConfirmationCount: 0,
-    confirmedCount: 0,
-    inProgressCount: 0,
-    completedCount: 0,
-    cancelledCount: 0,
-    urgentOrStatPendingCount: 0,
-  };
-  const availableServicePoints = listQuery.data?.availableServicePoints ?? [];
+  const items = useMemo(
+    () => (isUnassigned ? [] : (listQuery.data?.items ?? [])),
+    [isUnassigned, listQuery.data?.items],
+  );
+  const summary = isUnassigned
+    ? EMPTY_REVIEW_SUMMARY
+    : (listQuery.data?.summary ?? EMPTY_REVIEW_SUMMARY);
+  const availableServicePoints = isUnassigned ? [] : (listQuery.data?.availableServicePoints ?? []);
 
   const resolvedOrderCode = useMemo(() => {
     const manualOrRouteCode = selectedOrderCode ?? orderIdOrCode?.trim() ?? null;
@@ -105,7 +117,10 @@ export function DiagnosticOrderReviewPage() {
     return firstPending.orderCode;
   }, [items, selectedOrderCode, orderIdOrCode]);
 
-  const detailQuery = useDiagnosticOrderReviewDetail(resolvedOrderCode, Boolean(resolvedOrderCode));
+  const detailQuery = useDiagnosticOrderReviewDetail(
+    resolvedOrderCode,
+    !isUnassigned && Boolean(resolvedOrderCode),
+  );
 
   const activeOrder: DiagnosticOrderReviewItemDto | null = useMemo(() => {
     const fromList = items.find(
@@ -304,6 +319,8 @@ export function DiagnosticOrderReviewPage() {
         </header>
 
         <main className="flex-1 space-y-5 overflow-y-auto p-6">
+          <DiagnosticRoomScopeBanner query={assignmentQuery} />
+
           {/* Load Error Banner */}
           {listQuery.isError && (
             <Alert tone="error">

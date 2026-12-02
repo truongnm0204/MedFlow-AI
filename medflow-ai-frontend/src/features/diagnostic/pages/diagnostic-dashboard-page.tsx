@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
 import { DiagnosticQueueTable } from '../components/diagnostic-queue-table';
 import { DiagnosticQuickActions } from '../components/diagnostic-quick-actions';
+import { DiagnosticRoomScopeBanner } from '../components/diagnostic-room-scope-banner';
 import { DiagnosticSidebar } from '../components/diagnostic-sidebar';
 import { DiagnosticStatCards } from '../components/diagnostic-stat-cards';
 import {
@@ -19,8 +20,23 @@ import {
   PENDING_RESULTS_MOCK,
 } from '../data/diagnostic-mock-data';
 import { useDiagnosticDashboard } from '../hooks/use-diagnostic-dashboard';
-import type { DiagnosticCategory, PendingResultEntry } from '../types/diagnostic.types';
+import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
+import type {
+  DiagnosticCategory,
+  DiagnosticQueueEntry,
+  DiagnosticStats,
+  PendingResultEntry,
+} from '../types/diagnostic.types';
 import { ScanPanel } from '@/features/scan/components/scan-panel';
+
+const EMPTY_STATS: DiagnosticStats = {
+  pendingOrders: 0,
+  inQueue: 0,
+  inExecution: 0,
+  completedToday: 0,
+};
+const EMPTY_QUEUE: DiagnosticQueueEntry[] = [];
+const EMPTY_PENDING_RESULTS: PendingResultEntry[] = [];
 
 const RESULT_STATUS_LABEL: Record<
   PendingResultEntry['status'],
@@ -43,14 +59,18 @@ export function DiagnosticDashboardPage() {
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
   const { data, isError, error, refetch } = useDiagnosticDashboard(true);
+  const assignmentQuery = useMyDiagnosticAssignment();
   const { todayLabel, shift } = useServerToday();
   const [selectedActionLabel, setSelectedActionLabel] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'ALL' | DiagnosticCategory>('ALL');
 
-  const stats = data?.stats ?? DIAGNOSTIC_STATS_MOCK;
-  const queue = data?.queue ?? DIAGNOSTIC_QUEUE_MOCK;
-  const pendingResults = data?.pendingResults ?? PENDING_RESULTS_MOCK;
+  const isUnassigned = assignmentQuery.data?.isAssigned === false;
+  const stats = isUnassigned ? EMPTY_STATS : (data?.stats ?? DIAGNOSTIC_STATS_MOCK);
+  const queue = isUnassigned ? EMPTY_QUEUE : (data?.queue ?? DIAGNOSTIC_QUEUE_MOCK);
+  const pendingResults = isUnassigned
+    ? EMPTY_PENDING_RESULTS
+    : (data?.pendingResults ?? PENDING_RESULTS_MOCK);
   const quickActions = data?.quickActions ?? DIAGNOSTIC_QUICK_ACTIONS_MOCK;
 
   const staffDisplayName =
@@ -138,6 +158,8 @@ export function DiagnosticDashboardPage() {
         </header>
 
         <main className="flex-1 p-6 space-y-6 overflow-y-auto">
+          <DiagnosticRoomScopeBanner query={assignmentQuery} />
+
           {isError && (
             <Alert tone="error">
               <div className="flex flex-wrap items-center justify-between gap-3">
