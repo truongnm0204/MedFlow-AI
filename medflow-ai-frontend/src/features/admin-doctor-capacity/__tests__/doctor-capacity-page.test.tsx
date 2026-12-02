@@ -1,6 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
-import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,31 +14,30 @@ vi.mock('@/shared/lib/axios', () => ({
   },
 }));
 
-const DOCTOR_DTO = {
-  id: 42,
+const LIST_ITEM = {
+  doctorId: 42,
   doctorCode: 'DOC-0042',
-  fullName: 'BS. CKI Nguyễn Văn A',
-  departmentName: 'Khoa Nội',
-  isActive: true,
+  doctorName: 'BS. CKI Nguyễn Văn A',
+  hospitalId: 1,
+  dailyPatientLimit: null,
+  shiftPatientLimit: null,
+  version: null,
+  effectiveFrom: null,
+  todayDailyUsed: null,
+  todayShiftUsed: null,
+  todayShiftCode: null,
 };
 
-function makeNotFoundError(): AxiosError {
-  const config = { headers: {} } as InternalAxiosRequestConfig;
-  const response: AxiosResponse = {
-    data: { status: 404, title: 'Not Found' },
-    status: 404,
-    statusText: 'Not Found',
-    headers: {},
-    config,
-  };
-  return new AxiosError(
-    'Request failed with status code 404',
-    'ERR_BAD_REQUEST',
-    config,
-    {},
-    response,
-  );
-}
+const DETAIL = {
+  ...LIST_ITEM,
+  dailyPatientLimit: 40,
+  shiftPatientLimit: null,
+  version: 1,
+  effectiveFrom: '2026-12-02T08:00:00',
+  todayDailyUsed: 3,
+  todayShiftUsed: 1,
+  todayShiftCode: 'MORNING',
+};
 
 function renderPage() {
   const queryClient = new QueryClient({
@@ -62,10 +60,13 @@ describe('DoctorCapacityPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(apiClient.get).mockImplementation(async (url) => {
-      if (String(url) === '/admin/doctors') {
-        return { data: { data: [DOCTOR_DTO], total: 1 } };
+      if (String(url) === '/admin/doctor-capacities') {
+        return { data: { items: [LIST_ITEM] } };
       }
-      throw makeNotFoundError();
+      if (String(url) === '/admin/doctors/42/capacity') {
+        return { data: DETAIL };
+      }
+      throw new Error(`Unexpected GET ${String(url)}`);
     });
   });
 
@@ -73,11 +74,24 @@ describe('DoctorCapacityPage', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders an empty state when the doctor has no capacity configuration', async () => {
+  it('loads the list, preloads the requested doctor and shows today usage', async () => {
     renderPage();
 
-    expect(await screen.findByText('Chưa có cấu hình công suất')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Thiết lập công suất' })).toBeInTheDocument();
+    expect(await screen.findByText('Đã dùng hôm nay')).toBeInTheDocument();
+    expect(screen.getByText('Đã dùng ca hiện tại')).toBeInTheDocument();
+    expect(screen.getByText('Ca sáng')).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
+    expect(screen.getByText('1')).toBeInTheDocument();
+
+    expect(apiClient.get).toHaveBeenCalledWith('/admin/doctor-capacities');
     expect(apiClient.get).toHaveBeenCalledWith('/admin/doctors/42/capacity');
+  });
+
+  it('renders unlimited limits as "Không giới hạn" in the configuration list', async () => {
+    renderPage();
+
+    const unlimitedCells = await screen.findAllByText('Không giới hạn');
+    expect(unlimitedCells.length).toBeGreaterThan(0);
+    expect(screen.getByText('DOC-0042')).toBeInTheDocument();
   });
 });

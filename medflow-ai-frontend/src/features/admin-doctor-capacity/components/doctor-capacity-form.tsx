@@ -11,6 +11,12 @@ import {
   type DoctorCapacityFormValues,
 } from '../schemas/doctor-capacity.schema';
 
+/** Ô nhập trống -> `null` (không giới hạn); còn lại đổi sang số để schema kiểm tra. */
+const emptyToNull = (value: unknown): number | null => {
+  if (value === '' || value === null || value === undefined) return null;
+  return typeof value === 'number' ? value : Number(value);
+};
+
 export interface DoctorCapacityFormProps {
   doctorName: string;
   initialValues?: DoctorCapacityFormValues;
@@ -33,11 +39,11 @@ export function DoctorCapacityForm({
     formState: { errors },
   } = useForm<DoctorCapacityFormValues>({
     resolver: zodResolver(doctorCapacitySchema),
-    defaultValues: initialValues ?? {},
+    defaultValues: initialValues ?? { dailyPatientLimit: null, shiftPatientLimit: null },
   });
 
   useEffect(() => {
-    reset(initialValues ?? {});
+    reset(initialValues ?? { dailyPatientLimit: null, shiftPatientLimit: null });
   }, [initialValues, reset]);
 
   return (
@@ -45,16 +51,15 @@ export function DoctorCapacityForm({
       <div>
         <h2 className="text-sm font-bold text-ink">Giới hạn công suất</h2>
         <p className="mt-0.5 text-xs text-sub">
-          Áp dụng cho <span className="font-semibold text-ink">{doctorName}</span>. Giới hạn theo ca
-          không được vượt giới hạn theo ngày.
+          Áp dụng cho <span className="font-semibold text-ink">{doctorName}</span>. Để trống một ô
+          nghĩa là không giới hạn theo chiều đó.
         </p>
       </div>
 
       <div className="grid gap-5 md:grid-cols-2">
         <FormField
           label="Số bệnh nhân tối đa mỗi ngày"
-          required
-          topNote="Số nguyên dương"
+          topNote="Để trống = không giới hạn"
           hint="Tổng số bệnh nhân bác sĩ được nhận trong một ngày làm việc."
           error={errors.dailyPatientLimit?.message}
         >
@@ -64,9 +69,10 @@ export function DoctorCapacityForm({
               type="number"
               step={1}
               min={1}
+              placeholder="Không giới hạn"
               className={`${formControlClass} !mt-0 pr-20 font-mono font-semibold`}
               aria-invalid={Boolean(errors.dailyPatientLimit)}
-              {...register('dailyPatientLimit', { valueAsNumber: true })}
+              {...register('dailyPatientLimit', { setValueAs: emptyToNull })}
             />
             <span className="pointer-events-none absolute right-3 text-[11px] font-medium text-sub">
               BN/ngày
@@ -76,9 +82,8 @@ export function DoctorCapacityForm({
 
         <FormField
           label="Số bệnh nhân tối đa mỗi ca"
-          required
-          topNote="Số nguyên dương"
-          hint="Tổng số bệnh nhân bác sĩ được nhận trong một ca khám."
+          topNote="Để trống = không giới hạn"
+          hint="Tổng số bệnh nhân bác sĩ được nhận trong một ca khám (sáng/chiều)."
           error={errors.shiftPatientLimit?.message}
         >
           <div className="relative mt-1.5 flex items-center">
@@ -87,9 +92,10 @@ export function DoctorCapacityForm({
               type="number"
               step={1}
               min={1}
+              placeholder="Không giới hạn"
               className={`${formControlClass} !mt-0 pr-20 font-mono font-semibold`}
               aria-invalid={Boolean(errors.shiftPatientLimit)}
-              {...register('shiftPatientLimit', { valueAsNumber: true })}
+              {...register('shiftPatientLimit', { setValueAs: emptyToNull })}
             />
             <span className="pointer-events-none absolute right-3 text-[11px] font-medium text-sub">
               BN/ca

@@ -1,14 +1,19 @@
-/** PROVISIONAL: contract BE chưa chốt; xem `api/capacity.api.ts`. */
+/**
+ * Cấu hình công suất bác sĩ theo contract BE (`/api/v1/admin/...`).
+ * `null` ở giới hạn = không giới hạn.
+ */
 export interface DoctorCapacityConfig {
   doctorId: string;
-  dailyPatientLimit: number;
-  shiftPatientLimit: number;
+  doctorCode: string | null;
+  doctorName: string | null;
+  dailyPatientLimit: number | null;
+  shiftPatientLimit: number | null;
+  todayDailyUsed: number | null;
+  todayShiftUsed: number | null;
+  todayShiftCode: string | null;
+  version: number | null;
+  effectiveFrom: string | null;
 }
 
-/** Lựa chọn bác sĩ cho màn cấu hình — `id` là id backend dùng trên endpoint. */
-export interface DoctorCapacityDoctorOption {
-  id: string;
-  code: string;
-  name: string;
-  department: string;
-}
+/** Một dòng trong danh sách cấu hình (`GET /admin/doctor-capacities`). */
+export type DoctorCapacityListItem = DoctorCapacityConfig;

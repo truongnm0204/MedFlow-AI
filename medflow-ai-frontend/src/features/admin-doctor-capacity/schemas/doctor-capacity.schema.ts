@@ -1,19 +1,27 @@
 import { z } from 'zod';
 
-const positiveIntegerField = (label: string) =>
+/** Ô nhập trống = không giới hạn (`null`); khi có nhập phải là số nguyên dương. */
+const optionalPositiveIntegerField = (label: string) =>
   z
-    .number({ message: `${label} là bắt buộc.` })
-    .int(`${label} phải là số nguyên.`)
-    .positive(`${label} phải là số nguyên dương.`);
+    .number({ message: `${label} phải là số nguyên dương hoặc để trống.` })
+    .int(`${label} phải là số nguyên dương hoặc để trống.`)
+    .positive(`${label} phải là số nguyên dương hoặc để trống.`)
+    .nullable();
 
 export const doctorCapacitySchema = z
   .object({
-    dailyPatientLimit: positiveIntegerField('Số bệnh nhân tối đa mỗi ngày'),
-    shiftPatientLimit: positiveIntegerField('Số bệnh nhân tối đa mỗi ca'),
+    dailyPatientLimit: optionalPositiveIntegerField('Số bệnh nhân tối đa mỗi ngày'),
+    shiftPatientLimit: optionalPositiveIntegerField('Số bệnh nhân tối đa mỗi ca'),
   })
-  .refine((values) => values.shiftPatientLimit <= values.dailyPatientLimit, {
-    message: 'Số bệnh nhân tối đa mỗi ca không được vượt quá giới hạn mỗi ngày.',
-    path: ['shiftPatientLimit'],
-  });
+  .refine(
+    (values) =>
+      values.dailyPatientLimit === null ||
+      values.shiftPatientLimit === null ||
+      values.shiftPatientLimit <= values.dailyPatientLimit,
+    {
+      message: 'Số bệnh nhân tối đa mỗi ca không được vượt quá giới hạn mỗi ngày.',
+      path: ['shiftPatientLimit'],
+    },
+  );
 
 export type DoctorCapacityFormValues = z.infer<typeof doctorCapacitySchema>;

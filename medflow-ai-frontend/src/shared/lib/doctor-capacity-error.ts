@@ -15,18 +15,39 @@ export const DOCTOR_CAPACITY_ERROR_MESSAGES: Readonly<Record<string, string>> = 
 const problemDetailsSchema = z.object({
   code: z.string().optional(),
   errorCode: z.string().optional(),
+  detail: z.string().optional(),
 });
 
-export function getDoctorCapacityErrorCode(error: unknown): string | null {
+function readProblemDetails(error: unknown) {
   if (!axios.isAxiosError(error)) return null;
   const parsed = problemDetailsSchema.safeParse(error.response?.data);
-  if (!parsed.success) return null;
-  return parsed.data.code?.trim() || parsed.data.errorCode?.trim() || null;
+  return parsed.success ? parsed.data : null;
 }
 
-/** Trả message tiếng Việt theo `code`, hoặc `null` khi không phải lỗi công suất bác sĩ. */
+export function getDoctorCapacityErrorCode(error: unknown): string | null {
+  const details = readProblemDetails(error);
+  if (!details) return null;
+  return details.code?.trim() || details.errorCode?.trim() || null;
+}
+
+/**
+ * Ưu tiên `detail` tiếng Việt của BE (đã kèm số đã dùng/giới hạn);
+ * fallback message theo code khi BE không gửi detail.
+ */
 export function resolveDoctorCapacityError(error: unknown): string | null {
-  const code = getDoctorCapacityErrorCode(error);
+  const details = readProblemDetails(error);
+  if (!details) return null;
+
+  const code = details.code?.trim() || details.errorCode?.trim();
   if (!code) return null;
-  return DOCTOR_CAPACITY_ERROR_MESSAGES[code] ?? null;
+
+  const fallback = DOCTOR_CAPACITY_ERROR_MESSAGES[code];
+  if (!fallback) return null;
+
+  const detail = details.detail?.trim();
+  if (!detail) return fallback;
+
+  // BE giữ tiền tố "[CODE]" trong detail; bỏ đúng tiền tố đã biết để chỉ hiện message.
+  const prefix = `[${code}]`;
+  return detail.startsWith(prefix) ? detail.slice(prefix.length).trim() : detail;
 }
