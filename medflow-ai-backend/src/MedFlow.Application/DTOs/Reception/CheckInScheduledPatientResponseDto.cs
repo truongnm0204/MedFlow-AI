@@ -4,10 +4,10 @@ public sealed record CheckInScheduledPatientResponseDto(
     long VisitId,
     string VisitCode,
     string TicketCode,
-    string TicketNo,
+    string? TicketNo,
     long QueueEntryId,
-    int QueueNumber,
-    string QueueNumberFormatted,
+    int? QueueNumber,
+    string? QueueNumberFormatted,
     string QueueStatus,
     string PresenceStatus,
     string ArrivalClass,
@@ -48,4 +48,13 @@ public sealed record CheckInScheduledPatientResponseDto(
     string? CheckedInByStaffName,
     IReadOnlyList<string> NextStepInstructions,
     string VisitPurpose,
-    long? FollowUpOfVisitId);
+    long? FollowUpOfVisitId,
+    bool IsExaminationFeePaid = false,
+    CheckInExaminationFeeDto? ExaminationFee = null);
+
+/// <summary>Khoản phí khám của lượt vừa check-in; FE hiển thị số còn thiếu và phát QR/tiền mặt.</summary>
+public sealed record CheckInExaminationFeeDto(
+    long? ChargeId,
+    decimal Amount,
+    string Currency,
+    decimal OutstandingAmount);

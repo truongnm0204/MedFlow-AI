@@ -1,8 +1,12 @@
 # 0024 — Check-in Scheduled Patient & View Check-in Result Contract (`UC24` / Issues `#72` & `#74` / `M2-020` & `M2-022`)
 
 - Ngay: 2026-04-19
-- Trang thai: accepted
+- Trang thai: accepted (queue activation partially superseded by ADR-0073)
 - Lane: high-risk
+
+> **Cập nhật 2026-12-03 (item 215)** — Mục 4 (Transactional State Transition, Queue Activation) thay đổi:
+> check-in chỉ đặt `Visit.Status = "WAITING"` và kích hoạt/cấp STT entry `EXAMINATION` khi phí khám đã đủ
+> (PAID/WAIVED). Chưa đủ phí ⇒ visit `CHECKED_IN`, không STT; xem ADR-0073.
 
 ## Context
 

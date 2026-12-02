@@ -607,6 +607,7 @@ public sealed partial class VisitJourneyService
     {
         var code = currentStep switch
         {
+            VisitJourneySteps.CheckInPaymentPending => VisitTimelinePhases.CheckIn,
             VisitJourneySteps.WaitingConsultation => VisitTimelinePhases.WaitingConsultation,
             VisitJourneySteps.InConsultation => VisitTimelinePhases.FirstConsultation,
             VisitJourneySteps.ClsPaymentPending => VisitTimelinePhases.ClsPayment,
