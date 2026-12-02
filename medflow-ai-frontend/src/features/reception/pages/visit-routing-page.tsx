@@ -1,5 +1,5 @@
 import { ArrowLeft } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { Alert } from '@/shared/ui/alert';
 
@@ -8,8 +8,14 @@ import { ReceptionSidebar } from '../components/reception-sidebar';
 
 export function VisitRoutingPage() {
   const navigate = useNavigate();
+  const { visitIdOrCode } = useParams<{ visitIdOrCode?: string }>();
   const [searchParams] = useSearchParams();
-  const visitId = searchParams.get('visitId')?.trim() ?? '';
+  const visitId = (
+    visitIdOrCode ??
+    searchParams.get('visitId') ??
+    searchParams.get('visitCode') ??
+    ''
+  ).trim();
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">

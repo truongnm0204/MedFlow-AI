@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { RefreshCw, Search, Stethoscope, Users } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Search, Stethoscope, Users } from 'lucide-react';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { getPriceSourceLabel } from '@/features/appointment/utils/price-presentation';
 import { useServerToday } from '@/shared/hooks/use-server-today';
 import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
@@ -14,13 +15,19 @@ import { Pagination } from '@/shared/ui/pagination';
 import { Spinner } from '@/shared/ui/spinner';
 
 import { DispatchDoctorCard } from './dispatch-doctor-card';
+import { resolveAssignDoctorError } from '../api/reception.api';
 import {
   DOCTOR_DISPATCH_QUERY_ROOT,
   useDoctorDispatch,
   useServiceDoctorDispatch,
 } from '../hooks/use-doctor-dispatch';
-import { useAssignDoctorMutation } from '../hooks/use-reception-api';
+import {
+  useAssignableDoctors,
+  useAssignDoctorMutation,
+  useReceptionVisitCharges,
+} from '../hooks/use-reception-api';
 import { useExaminationTicket } from '../hooks/use-visit-ticket';
+import type { DoctorChangeSource } from '../types/assign-doctor.types';
 import type {
   DispatchMode,
   DispatchServiceSummary,
@@ -29,8 +36,10 @@ import type {
 } from '../types/doctor-dispatch.types';
 import {
   DISPATCH_PAGE_SIZE_OPTIONS,
+  formatDispatchMoney,
   formatHospitalDateTimeInput,
   normalizeScheduledAtParam,
+  priceSourceLabel,
 } from '../utils/doctor-dispatch';
 
 interface DispatchFilters {
@@ -72,11 +81,33 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [selectedDoctorId, setSelectedDoctorId] = useState<number | null>(null);
+  const [changeSource, setChangeSource] = useState<DoctorChangeSource>('HOSPITAL');
+  const [reason, setReason] = useState('');
+  const [patientPriceConfirmed, setPatientPriceConfirmed] = useState(false);
+  const [priceBeforeAssignment, setPriceBeforeAssignment] = useState<number | null>(null);
 
-  const needsVisitSeed = Boolean(
-    visitId && (!applied.serviceIdOrCode || (mode === 'DOCTOR' && !applied.doctorIdOrCode)),
+  const visitContextQuery = useAssignableDoctors(visitId);
+  const chargesQuery = useReceptionVisitCharges(visitId);
+  const visitContext = visitContextQuery.data;
+  const currentDoctorId = visitContext?.currentDoctorId ?? null;
+  const isReassign = Boolean(currentDoctorId);
+  const hasPendingQr = chargesQuery.data?.activePendingQrPaymentId != null;
+  const confirmedExamCharge = chargesQuery.data?.charges?.find(
+    (charge) =>
+      (charge.chargeType ?? 'EXAMINATION') === 'EXAMINATION' &&
+      (charge.chargeStatus ?? 'ACTIVE') === 'ACTIVE',
   );
-  const ticketQuery = useExaminationTicket(needsVisitSeed ? visitId : null);
+  const currentConfirmedPrice =
+    confirmedExamCharge?.unitPrice ?? visitContext?.patient.price ?? null;
+  const contextDoctor = currentDoctorId ?? '';
+  const contextService =
+    visitContext?.patient.serviceId != null ? String(visitContext.patient.serviceId) : '';
+
+  const missingForMode = Boolean(
+    !(applied.serviceIdOrCode || contextService) ||
+    (mode === 'DOCTOR' && !(applied.doctorIdOrCode || contextDoctor)),
+  );
+  const ticketQuery = useExaminationTicket(visitId && missingForMode ? visitId : null);
   const ticket = ticketQuery.data;
   const ticketDoctor = ticket
     ? ticket.doctorId
@@ -89,17 +120,17 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
       : (ticket.serviceCode ?? '')
     : '';
 
-  // Seed missing context from the visit ticket without writing state during an effect.
+  // Seed missing context from the visit/ticket without writing state during an effect.
   const effectiveFilters = useMemo<DispatchFilters>(
     () => ({
       ...applied,
-      doctorIdOrCode: applied.doctorIdOrCode || ticketDoctor,
-      serviceIdOrCode: applied.serviceIdOrCode || ticketService,
+      doctorIdOrCode: applied.doctorIdOrCode || contextDoctor || ticketDoctor,
+      serviceIdOrCode: applied.serviceIdOrCode || contextService || ticketService,
     }),
-    [applied, ticketDoctor, ticketService],
+    [applied, contextDoctor, contextService, ticketDoctor, ticketService],
   );
-  const displayedDoctor = filters.doctorIdOrCode || ticketDoctor;
-  const displayedService = filters.serviceIdOrCode || ticketService;
+  const displayedDoctor = filters.doctorIdOrCode || contextDoctor || ticketDoctor;
+  const displayedService = filters.serviceIdOrCode || contextService || ticketService;
 
   const scheduledAt = normalizeScheduledAtParam(effectiveFilters.scheduledAt);
   const doctorRef = effectiveFilters.doctorIdOrCode.trim();
@@ -158,17 +189,30 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   const handleModeChange = (nextMode: DispatchMode) => {
     setMode(nextMode);
     setSelectedDoctorId(null);
+    setPatientPriceConfirmed(false);
     setPage(1);
+  };
+
+  const handleSelectDoctor = (doctorId: number) => {
+    setSelectedDoctorId(doctorId);
+    setPatientPriceConfirmed(false);
   };
 
   const handleConfirm = () => {
     if (!visitId || !selectedDoctor || isRegisteredDefault) return;
+    if (isReassign && changeSource === 'PATIENT' && !patientPriceConfirmed) return;
+    setPriceBeforeAssignment(currentConfirmedPrice);
     assignDoctor.mutate(
-      { visitId, doctorId: String(selectedDoctor.doctorId), roomName: '' },
+      {
+        visitId,
+        doctorId: String(selectedDoctor.doctorId),
+        roomName: '',
+        changeSource: isReassign ? changeSource : 'HOSPITAL',
+        reason: isReassign ? reason.trim() || undefined : undefined,
+      },
       {
         onSuccess: () => {
           void queryClient.invalidateQueries({ queryKey: DOCTOR_DISPATCH_QUERY_ROOT });
-          void queryClient.invalidateQueries({ queryKey: ['reception', 'visit', visitId] });
           void queryClient.invalidateQueries({ queryKey: ['reception', 'visit-ticket'] });
         },
       },
@@ -177,11 +221,25 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
 
   const isReadyForDoctorMode = Boolean(doctorRef && serviceRef && scheduledAt);
   const isReadyForServiceMode = Boolean(serviceRef && scheduledAt);
+  const needsPatientConfirmation = isReassign && changeSource === 'PATIENT';
   const canConfirm =
     Boolean(visitId && selectedDoctor) &&
     !isRegisteredDefault &&
     !assignDoctor.isPending &&
-    selectedDoctor?.isEligible !== false;
+    selectedDoctor?.isEligible !== false &&
+    (!needsPatientConfirmation || patientPriceConfirmed);
+
+  const assigned = assignDoctor.data;
+  const priceDelta =
+    assigned?.confirmedPriceAmount != null && priceBeforeAssignment != null
+      ? assigned.confirmedPriceAmount - priceBeforeAssignment
+      : null;
+  const priceChanged = priceDelta != null && priceDelta !== 0;
+  const selectedPrice = selectedDoctor?.estimatedPrice?.amount ?? null;
+  const selectedPriceDelta =
+    selectedPrice != null && currentConfirmedPrice != null
+      ? selectedPrice - currentConfirmedPrice
+      : null;
 
   return (
     <div className="space-y-4">
@@ -287,6 +345,38 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
           </div>
         </form>
 
+        {visitContext ? (
+          <div
+            aria-label="Thông tin lượt khám"
+            className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border border-border bg-canvas px-3 py-2 text-[11px] text-sub"
+          >
+            <span>
+              Bệnh nhân: <strong className="text-ink">{visitContext.patient.fullName}</strong> (
+              {visitContext.patient.patientCode})
+            </span>
+            <span>
+              Dịch vụ: <strong className="text-ink">{visitContext.patient.serviceName}</strong>
+            </span>
+            <span>
+              BS hiện tại:{' '}
+              <strong className="text-ink">
+                {visitContext.currentDoctorName ?? 'Chưa phân bổ'}
+              </strong>
+            </span>
+            {currentConfirmedPrice != null ? (
+              <span>
+                Giá hiện tại:{' '}
+                <strong className="text-ink">{formatDispatchMoney(currentConfirmedPrice)}</strong>
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+        {visitContextQuery.isError ? (
+          <Alert tone="warning" className="mt-3">
+            Không tải được ngữ cảnh lượt khám: {getErrorMessage(visitContextQuery.error)}.
+          </Alert>
+        ) : null}
+
         {ticketQuery.data ? (
           <p className="mt-3 text-[11px] text-sub">
             Đã nạp bối cảnh từ phiếu khám <strong>{ticketQuery.data.visitCode}</strong>.
@@ -309,7 +399,7 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
           isFetching={doctorQuery.isFetching}
           data={doctorData}
           selectedDoctorId={selectedDoctorId}
-          onSelect={setSelectedDoctorId}
+          onSelect={handleSelectDoctor}
           onRetry={() => void doctorQuery.refetch()}
         />
       ) : (
@@ -323,7 +413,7 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
           page={page}
           pageSize={pageSize}
           selectedDoctorId={selectedDoctorId}
-          onSelect={setSelectedDoctorId}
+          onSelect={handleSelectDoctor}
           onPageChange={(nextPage) => {
             setSelectedDoctorId(null);
             setPage(nextPage);
@@ -337,40 +427,192 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
         />
       )}
 
+      {isReassign ? (
+        <section
+          aria-label="Nguồn đổi bác sĩ"
+          className="space-y-3 rounded-2xl border border-border bg-white p-5"
+        >
+          <h3 className="text-sm font-bold text-navy">Nguồn đổi bác sĩ</h3>
+          <div
+            role="radiogroup"
+            aria-label="Nguồn đổi bác sĩ"
+            className="grid gap-2 sm:grid-cols-2"
+          >
+            <label
+              className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-xs ${
+                changeSource === 'HOSPITAL'
+                  ? 'border-primary bg-primary/5'
+                  : 'border-border bg-white'
+              }`}
+            >
+              <input
+                type="radio"
+                name="changeSource"
+                value="HOSPITAL"
+                checked={changeSource === 'HOSPITAL'}
+                onChange={() => {
+                  setChangeSource('HOSPITAL');
+                  setPatientPriceConfirmed(false);
+                }}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+              />
+              <span>
+                <span className="block font-bold text-ink">Bệnh viện điều phối</span>
+                <span className="text-sub">
+                  Không thu thêm; nếu bác sĩ mới rẻ hơn thì giảm theo giá mới.
+                </span>
+              </span>
+            </label>
+            <label
+              className={`flex cursor-pointer items-start gap-2 rounded-xl border p-3 text-xs ${
+                changeSource === 'PATIENT'
+                  ? 'border-primary bg-primary/5'
+                  : 'border-border bg-white'
+              }`}
+            >
+              <input
+                type="radio"
+                name="changeSource"
+                value="PATIENT"
+                checked={changeSource === 'PATIENT'}
+                onChange={() => setChangeSource('PATIENT')}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+              />
+              <span>
+                <span className="block font-bold text-ink">Bệnh nhân yêu cầu</span>
+                <span className="text-sub">
+                  Áp dụng giá của bác sĩ mới; phải xác nhận mức giá với bệnh nhân.
+                </span>
+              </span>
+            </label>
+          </div>
+
+          {needsPatientConfirmation ? (
+            <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+              <input
+                type="checkbox"
+                checked={patientPriceConfirmed}
+                onChange={(event) => setPatientPriceConfirmed(event.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                aria-label="Xác nhận giá khám mới với bệnh nhân"
+              />
+              <span>
+                Tôi đã thông báo và bệnh nhân đồng ý mức giá khám của bác sĩ mới. Nếu giao dịch đã
+                thanh toán và giá thay đổi, hệ thống sẽ chặn (chưa hỗ trợ hoàn tiền).
+              </span>
+            </label>
+          ) : null}
+
+          {hasPendingQr ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Lượt khám đang có QR chờ thanh toán. Nếu giá khám thay đổi, QR này sẽ bị huỷ — vui
+                lòng tạo lại QR sau khi đổi giá.
+              </span>
+            </div>
+          ) : null}
+
+          <div>
+            <label htmlFor="reassign-doctor-reason" className="text-xs font-semibold text-navy">
+              Lý do đổi bác sĩ (tùy chọn)
+            </label>
+            <textarea
+              id="reassign-doctor-reason"
+              rows={2}
+              maxLength={500}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              placeholder="Ví dụ: Bác sĩ nghỉ trực, bệnh nhân yêu cầu đổi bác sĩ..."
+              className="mt-1 w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink outline-none focus:border-primary focus:bg-white"
+            />
+          </div>
+        </section>
+      ) : null}
+
       {assignDoctor.isError ? (
         <Alert tone="error">
-          {resolveDoctorCapacityError(assignDoctor.error) ?? getErrorMessage(assignDoctor.error)}
+          {resolveDoctorCapacityError(assignDoctor.error) ??
+            resolveAssignDoctorError(assignDoctor.error)}
         </Alert>
       ) : null}
 
-      {assignDoctor.data ? (
+      {assigned ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+          className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
         >
-          <span>
-            Đã phân bổ {assignDoctor.data.doctorName}
-            {assignDoctor.data.roomName ? ` — ${assignDoctor.data.roomName}` : ''}
-          </span>
-          {visitId ? (
-            <Button
-              size="sm"
-              onClick={() =>
-                navigate(`/reception/assign-room?visitId=${encodeURIComponent(visitId)}`)
-              }
-            >
-              Gán buồng khám
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Đã {assigned.previousDoctorId ? 'đổi' : 'phân bổ'} {assigned.assignedDoctorName}
+              {assigned.roomName ? ` — ${assigned.roomName}` : ''}
+            </span>
+            {visitId ? (
+              <Button
+                size="sm"
+                onClick={() =>
+                  navigate(`/reception/assign-room?visitId=${encodeURIComponent(visitId)}`)
+                }
+              >
+                Gán buồng khám
+              </Button>
+            ) : null}
+          </div>
+          {priceDelta != null && priceBeforeAssignment != null ? (
+            <p className="text-xs">
+              Giá khám: {formatDispatchMoney(priceBeforeAssignment)} →{' '}
+              <strong>{formatDispatchMoney(assigned.confirmedPriceAmount ?? 0)}</strong>
+              {priceChanged ? (
+                <span className="ml-1 font-semibold">
+                  (chênh {priceDelta > 0 ? '+' : ''}
+                  {formatDispatchMoney(priceDelta)})
+                </span>
+              ) : (
+                <span className="ml-1">(không đổi)</span>
+              )}
+              {getPriceSourceLabel(assigned.priceSource)
+                ? ` • ${getPriceSourceLabel(assigned.priceSource)}`
+                : ''}
+            </p>
           ) : null}
         </div>
       ) : null}
 
+      {assigned && priceChanged ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Giá khám đã thay đổi sau khi đổi bác sĩ. Mọi QR thanh toán đang chờ của lượt khám đã bị
+            huỷ — vui lòng tạo lại QR theo giá mới trước khi bệnh nhân thanh toán.
+          </span>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-white p-4">
-        <div className="text-sm text-sub" data-testid="dispatch-selection">
+        <div className="space-y-1 text-sm text-sub" data-testid="dispatch-selection">
           {selectedDoctor ? (
             <>
-              Đang chọn: <strong className="text-navy">{selectedDoctor.doctorName}</strong>
-              {isRegisteredDefault ? ' (bác sĩ đã đăng ký — mặc định)' : ' (thay đổi thủ công)'}
+              <div>
+                Đang chọn: <strong className="text-navy">{selectedDoctor.doctorName}</strong>
+                {isRegisteredDefault ? ' (bác sĩ đã đăng ký — mặc định)' : ' (thay đổi thủ công)'}
+              </div>
+              {selectedDoctor.estimatedPrice ? (
+                <div className="text-[11px]">
+                  Giá dự kiến: {formatDispatchMoney(selectedDoctor.estimatedPrice.amount)}
+                  {priceSourceLabel(selectedDoctor.estimatedPrice.priceSource)
+                    ? ` • ${priceSourceLabel(selectedDoctor.estimatedPrice.priceSource)}`
+                    : ''}
+                  {selectedPriceDelta != null && selectedPriceDelta !== 0
+                    ? ` • chênh ${selectedPriceDelta > 0 ? '+' : ''}${formatDispatchMoney(selectedPriceDelta)}`
+                    : ''}
+                </div>
+              ) : null}
             </>
           ) : (
             'Chưa chọn bác sĩ'
@@ -383,7 +625,7 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
             </span>
           ) : null}
           <Button onClick={handleConfirm} disabled={!canConfirm} loading={assignDoctor.isPending}>
-            Xác nhận phân/đổi bác sĩ
+            {isReassign ? 'Xác nhận đổi bác sĩ' : 'Xác nhận phân/đổi bác sĩ'}
           </Button>
         </div>
       </div>
