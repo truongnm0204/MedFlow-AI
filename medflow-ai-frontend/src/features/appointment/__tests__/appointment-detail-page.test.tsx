@@ -36,6 +36,8 @@ describe('AppointmentDetailPage (SCR-APT-09 — Issue #53 & #812)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     resetMockAppointments();
+    // Giờ server cố định 13/10/2026 08:30 → lịch 09:00 - 09:30 chưa quá hạn.
+    vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 9, 13, 8, 30).getTime());
 
     vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
       if (url === '/appointments/available-slots') {

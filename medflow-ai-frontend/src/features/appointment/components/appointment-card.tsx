@@ -1,7 +1,9 @@
 import {
+  AlertTriangle,
   ArrowRight,
   Building2,
   Calendar,
+  CalendarPlus,
   CheckCircle2,
   Clock,
   FileText,
@@ -10,12 +12,25 @@ import {
   QrCode,
   ReceiptText,
   RotateCcw,
+  UserX,
   X,
   XCircle,
 } from 'lucide-react';
 
+import { useServerToday } from '@/shared/hooks/use-server-today';
+
 import { CANCELLED_STATUSES, COMPLETED_STATUSES } from '../data/appointment-list-mock';
 import type { AppointmentListItem } from '../types/appointment-list.types';
+import {
+  formatPatientLateNotice,
+  isPatientAwaitingStatus,
+  isPatientNoShowDisplay,
+  PATIENT_LATE_LABEL,
+  PATIENT_NO_SHOW_LABEL,
+  PATIENT_NO_SHOW_NOTE,
+  resolvePatientAppointmentTimeState,
+  toAppointmentTimingSource,
+} from '../utils/patient-appointment-time-state';
 
 interface AppointmentCardProps {
   appointment: AppointmentListItem;
@@ -24,6 +39,7 @@ interface AppointmentCardProps {
   onReschedule?: (appointment: AppointmentListItem) => void;
   onCancelRequest?: (appointment: AppointmentListItem) => void;
   onRebookSpecialty?: (appointment: AppointmentListItem) => void;
+  onBookNew?: (appointment: AppointmentListItem) => void;
 }
 
 export function AppointmentCard({
@@ -33,17 +49,23 @@ export function AppointmentCard({
   onReschedule,
   onCancelRequest,
   onRebookSpecialty,
+  onBookNew,
 }: AppointmentCardProps) {
+  const { now } = useServerToday();
+  const timing = resolvePatientAppointmentTimeState(toAppointmentTimingSource(appointment), now);
+  const isAwaiting = isPatientAwaitingStatus(appointment.status);
+  const isLate = isAwaiting && timing.state === 'late';
+  const isNoShow = isPatientNoShowDisplay(appointment.status, timing);
+  const lateNotice = formatPatientLateNotice(timing);
   const isCompleted = COMPLETED_STATUSES.includes(appointment.status);
-  const isOverdue = appointment.statusBannerLabel.includes('QUÁ HẠN');
-  const isCancelled = CANCELLED_STATUSES.includes(appointment.status) || isOverdue;
+  const isCancelled = CANCELLED_STATUSES.includes(appointment.status) && !isNoShow;
   const legacyCanModify =
-    ['BOOKED', 'CONFIRMED', 'PENDING'].includes(appointment.status) && !isOverdue;
+    ['BOOKED', 'CONFIRMED', 'PENDING'].includes(appointment.status) && !isNoShow && !isCompleted;
   const canCancel = Array.isArray(appointment.availableActions)
-    ? appointment.availableActions.includes('CANCEL')
+    ? !isNoShow && appointment.availableActions.includes('CANCEL')
     : legacyCanModify;
   const canReschedule = Array.isArray(appointment.availableActions)
-    ? appointment.availableActions.includes('RESCHEDULE')
+    ? !isNoShow && appointment.availableActions.includes('RESCHEDULE')
     : legacyCanModify;
   if (isCompleted) {
     return (
@@ -131,6 +153,81 @@ export function AppointmentCard({
     );
   }
 
+  if (isNoShow) {
+    return (
+      <article
+        aria-label={`Lịch hẹn ${appointment.appointmentCode}`}
+        className="rounded-2xl border border-border bg-white p-5 shadow-xs transition-shadow hover:shadow-sm"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-0.5 text-[11px] font-bold text-rose-700">
+              <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{PATIENT_NO_SHOW_LABEL}</span>
+            </span>
+            <span className="font-mono text-sm font-bold text-sub">
+              #{appointment.appointmentCode}
+            </span>
+            <span className="text-xs text-sub">
+              • Ngày hẹn: {appointment.scheduledDateBadge} ({appointment.scheduledTimeRange})
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <p className="text-[11px] font-medium text-sub">Bác sĩ dự kiến</p>
+            <p className="mt-0.5 text-sm font-bold text-ink">{appointment.doctorName}</p>
+            <p className="mt-0.5 text-xs text-sub">
+              {appointment.specialtyName} • Người khám: {appointment.patientName}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-rose-100 bg-rose-50/60 p-3 lg:col-span-8">
+            <p className="flex items-center gap-1.5 text-xs font-bold text-rose-800">
+              <Info className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
+              <span>{PATIENT_NO_SHOW_NOTE}</span>
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-sub">
+              Khung giờ tiếp đón của lịch hẹn này đã kết thúc. Vui lòng đặt lịch khám mới để được
+              phục vụ.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3.5 flex items-center justify-end gap-2 pt-1">
+          {onViewDetail && (
+            <button
+              type="button"
+              onClick={() => onViewDetail(appointment)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-white px-3.5 py-2 text-xs font-bold text-sub transition-colors hover:bg-canvas hover:text-ink"
+            >
+              <span>Chi tiết lịch hẹn</span>
+            </button>
+          )}
+          {onBookNew && (
+            <button
+              type="button"
+              onClick={() => onBookNew(appointment)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-primary-dark"
+            >
+              <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Đặt lịch mới</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onViewTicketModal(appointment)}
+            className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-primary transition-colors hover:bg-sky-50"
+          >
+            <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Xem chi tiết phiếu hẹn &amp; Mã QR</span>
+          </button>
+        </div>
+      </article>
+    );
+  }
+
   if (isCancelled) {
     return (
       <article
@@ -210,15 +307,27 @@ export function AppointmentCard({
       aria-label={`Lịch hẹn ${appointment.appointmentCode}`}
       className="relative overflow-hidden rounded-2xl border border-sky-200 bg-white p-6 pl-7 shadow-sm"
     >
-      {/* Left Sky Brand Accent Bar */}
-      <div className="absolute inset-y-0 left-0 w-1.5 bg-primary" aria-hidden="true" />
+      {/* Left Brand Accent Bar — amber khi đã quá giờ hẹn */}
+      <div
+        className={`absolute inset-y-0 left-0 w-1.5 ${isLate ? 'bg-amber-500' : 'bg-primary'}`}
+        aria-hidden="true"
+      />
 
       {/* Upcoming Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-700">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span>{appointment.statusBannerLabel}</span>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${
+              isLate
+                ? 'border-amber-200 bg-amber-50 text-amber-700'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${isLate ? 'bg-amber-500' : 'bg-emerald-500'}`}
+              aria-hidden="true"
+            />
+            <span>{isLate ? PATIENT_LATE_LABEL : appointment.statusBannerLabel}</span>
           </span>
           <span className="font-mono text-base font-bold text-ink">
             #{appointment.appointmentCode}
@@ -268,16 +377,30 @@ export function AppointmentCard({
             </div>
           </div>
 
-          {appointment.checkInDeadlineTime && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-200/90 bg-amber-50/80 p-3 text-xs leading-relaxed text-amber-900">
-              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
-              <p>
-                Vui lòng có mặt lúc{' '}
-                <strong className="font-bold">{appointment.checkInDeadlineTime}</strong> tại{' '}
-                {appointment.checkInCounterLabel ?? 'Quầy Tiếp đón Tầng 1 - Nhà A'} để nhận diện và
-                in phiếu vào buồng khám.
-              </p>
+          {isLate && lateNotice ? (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-xl border border-amber-200/90 bg-amber-50/80 p-3 text-xs leading-relaxed text-amber-900"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600"
+                aria-hidden="true"
+              />
+              <p>{lateNotice}</p>
             </div>
+          ) : (
+            !isLate &&
+            appointment.checkInDeadlineTime && (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-200/90 bg-amber-50/80 p-3 text-xs leading-relaxed text-amber-900">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                <p>
+                  Vui lòng có mặt lúc{' '}
+                  <strong className="font-bold">{appointment.checkInDeadlineTime}</strong> tại{' '}
+                  {appointment.checkInCounterLabel ?? 'Quầy Tiếp đón Tầng 1 - Nhà A'} để nhận diện
+                  và in phiếu vào buồng khám.
+                </p>
+              </div>
+            )
           )}
         </div>
 
