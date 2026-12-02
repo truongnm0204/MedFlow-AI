@@ -816,6 +816,142 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.False(journey.Prescription.PaymentPending);
     }
 
+    [Fact]
+    public async Task GetJourneyAsync_UnpaidExamination_ReturnsPaymentExamStageWithQr()
+    {
+        var visit = AddVisit(930, "VIS-JNY-930", "CHECKED_IN");
+        AddCharge(visit.Id, VisitChargeTypes.Examination, 150_000m, diagnosticOrderId: null);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var payment = Assert.IsType<VisitJourneyPaymentDto>(journey!.Payment);
+        Assert.Equal(VisitJourneyPaymentStages.Examination, payment.Stage);
+        var charge = Assert.Single(payment.Charges);
+        Assert.Equal(VisitChargeTypes.Examination, charge.ChargeType);
+        Assert.Equal(150_000m, charge.Amount);
+        Assert.Equal(0m, charge.PaidAmount);
+        Assert.Equal(150_000m, charge.OutstandingAmount);
+        Assert.Equal(VisitJourneyPaymentStatuses.Unpaid, charge.Status);
+        Assert.True(charge.CanPayByQr);
+        Assert.Equal(150_000m, payment.TotalAmount);
+        Assert.Equal(0m, payment.PaidAmount);
+        Assert.Equal(150_000m, payment.OutstandingAmount);
+        Assert.True(payment.QrAvailable);
+        Assert.Equal($"/api/v1/visits/{journey.VisitCode}/payments/qr", payment.QrEndpoint);
+        Assert.Null(payment.Reason);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_OneOfTwoClsPaid_OutstandingOnlyRemainingChargeAndQrAvailable()
+    {
+        var visit = AddVisit(931, "VIS-JNY-931", "AWAITING_DIAGNOSTIC");
+        var paidOrder = AddOrder(visit.Id, 5, "ORDERED");
+        var unpaidOrder = AddOrder(visit.Id, 5, "ORDERED");
+        var paidCharge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 120_000m, paidOrder.Id);
+        var unpaidCharge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 80_000m, unpaidOrder.Id);
+        AddPaidPayment(visit.Id, paidCharge.Id, 120_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var payment = Assert.IsType<VisitJourneyPaymentDto>(journey!.Payment);
+        Assert.Equal(VisitJourneyPaymentStages.Diagnostic, payment.Stage);
+        var charge = Assert.Single(payment.Charges);
+        Assert.Equal(unpaidCharge.Id, charge.ChargeId);
+        Assert.Equal(80_000m, charge.OutstandingAmount);
+        Assert.Equal(80_000m, payment.OutstandingAmount);
+        Assert.True(payment.QrAvailable);
+        Assert.True(charge.CanPayByQr);
+        Assert.Null(payment.Reason);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_AllChargesPaid_PaymentIsNull()
+    {
+        var visit = AddVisit(932, "VIS-JNY-932", "AWAITING_RESULTS");
+        var order = AddOrder(visit.Id, 5, "COMPLETED");
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 180_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 180_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Null(journey!.Payment);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_UnpricedMedicine_QrUnavailableWithReason()
+    {
+        var visit = AddVisit(933, "VIS-JNY-933", "COMPLETED");
+        var prescription = AddPrescription(visit.Id, "ISSUED");
+        var medicine = AddMedicine(95, "Thuốc thiếu giá");
+        AddPrescriptionItem(9331, prescription.Id, medicine.Id, quantity: 2m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var payment = Assert.IsType<VisitJourneyPaymentDto>(journey!.Payment);
+        Assert.Equal(VisitJourneyPaymentStages.Medicine, payment.Stage);
+        Assert.Empty(payment.Charges);
+        Assert.Equal(0m, payment.OutstandingAmount);
+        Assert.False(payment.QrAvailable);
+        Assert.Contains("giá thuốc", payment.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_PricedMedicineUnpaid_CounterOnlyQrUnavailableWithReason()
+    {
+        var visit = AddVisit(934, "VIS-JNY-934", "COMPLETED");
+        var prescription = AddPrescription(visit.Id, "ISSUED");
+        var medicine = AddMedicine(96, "Paracetamol 500mg");
+        AddPrescriptionItem(9341, prescription.Id, medicine.Id, quantity: 2m);
+        var charge = AddCharge(
+            visit.Id,
+            VisitChargeTypes.Medicine,
+            50_000m,
+            diagnosticOrderId: null,
+            prescriptionId: prescription.Id,
+            prescriptionItemId: 9341,
+            medicineId: medicine.Id);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var payment = Assert.IsType<VisitJourneyPaymentDto>(journey!.Payment);
+        Assert.Equal(VisitJourneyPaymentStages.Medicine, payment.Stage);
+        var chargeDto = Assert.Single(payment.Charges);
+        Assert.Equal(charge.Id, chargeDto.ChargeId);
+        Assert.Equal(50_000m, chargeDto.OutstandingAmount);
+        Assert.False(chargeDto.CanPayByQr);
+        Assert.False(payment.QrAvailable);
+        Assert.Contains("quầy thuốc", payment.Reason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_ActivePendingQr_StatusPaymentPendingAndQrAvailable()
+    {
+        var visit = AddVisit(935, "VIS-JNY-935", "CHECKED_IN");
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Examination, 150_000m, diagnosticOrderId: null);
+        AddPendingQrPayment(visit.Id, charge.Id, 150_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var payment = Assert.IsType<VisitJourneyPaymentDto>(journey!.Payment);
+        var chargeDto = Assert.Single(payment.Charges);
+        Assert.Equal(VisitJourneyPaymentStatuses.PaymentPending, chargeDto.Status);
+        Assert.True(chargeDto.CanPayByQr);
+        Assert.True(payment.QrAvailable);
+        Assert.Equal(150_000m, payment.OutstandingAmount);
+    }
+
     private Visit AddVisit(long id, string code, string status)
     {
         var visit = new Visit
