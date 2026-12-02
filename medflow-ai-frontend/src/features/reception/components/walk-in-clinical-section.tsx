@@ -48,6 +48,10 @@ interface WalkInClinicalSectionProps {
   onToggleSymptom: (symptom: string) => void;
   symptomOptions: string[];
   errors: Record<string, string>;
+  /** Loại hình tiếp nhận suy ra từ dữ liệu lịch hẹn, không hardcode. */
+  receptionType?: 'WALK_IN' | 'SCHEDULED';
+  appointmentTime?: string | null;
+  appointmentDoctorName?: string | null;
 }
 
 export function WalkInClinicalSection({
@@ -69,6 +73,9 @@ export function WalkInClinicalSection({
   onToggleSymptom,
   symptomOptions,
   errors,
+  receptionType = 'WALK_IN',
+  appointmentTime,
+  appointmentDoctorName,
 }: WalkInClinicalSectionProps) {
   const [receptionTimeLabel] = useState(() => {
     const now = getNow();
@@ -95,7 +102,9 @@ export function WalkInClinicalSection({
           <span>Thông tin ca khám vãng lai & Triệu chứng ban đầu</span>
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
-          Tiếp nhận bệnh nhân đến trực tiếp tại quầy chưa có lịch hẹn trực tuyến
+          {receptionType === 'SCHEDULED'
+            ? 'Bệnh nhân có lịch hẹn trong ngày — đối chiếu thông tin trước khi tiếp nhận'
+            : 'Tiếp nhận bệnh nhân đến trực tiếp tại quầy chưa có lịch hẹn trực tuyến'}
         </p>
       </div>
 
@@ -107,9 +116,20 @@ export function WalkInClinicalSection({
         </div>
         <div>
           <span className="text-slate-500">Loại hình tiếp nhận:</span>
-          <div className="font-bold text-rose-700 mt-0.5">
-            ● Vãng lai trực tiếp tại quầy (Không có lịch hẹn trước)
-          </div>
+          {receptionType === 'SCHEDULED' ? (
+            <>
+              <div className="font-bold text-sky-700 mt-0.5">● Đặt lịch hẹn trước</div>
+              {appointmentTime || appointmentDoctorName ? (
+                <div className="mt-0.5 text-[11px] font-medium text-slate-500">
+                  {[appointmentTime, appointmentDoctorName].filter(Boolean).join(' • ')}
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <div className="font-bold text-rose-700 mt-0.5">
+              ● Vãng lai trực tiếp tại quầy (Không có lịch hẹn trước)
+            </div>
+          )}
         </div>
       </div>
 

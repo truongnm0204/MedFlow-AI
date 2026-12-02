@@ -702,7 +702,10 @@ interface TodayAppointmentDetailDto {
   department: string;
   roomName: string;
   status: string;
+  appointmentStatus?: string | null;
+  visitId?: number | null;
   visitCode: string | null;
+  visitStatus?: string | null;
 }
 
 interface PastVisitSummaryDto {
@@ -780,10 +783,17 @@ function mapPatientDetail(data: PatientDetailResponseDto): PatientDetail {
       ? {
           appointmentId: data.todayAppointment.id,
           appointmentCode: data.todayAppointment.appointmentCode,
+          time: data.todayAppointment.time,
           timeRange: data.todayAppointment.timeRange || data.todayAppointment.time,
           doctorName: data.todayAppointment.doctorName,
+          department: data.todayAppointment.department,
           room: data.todayAppointment.roomName,
           status: mapTodayAppointmentStatus(data.todayAppointment.status),
+          appointmentStatus:
+            data.todayAppointment.appointmentStatus ?? data.todayAppointment.status ?? null,
+          visitId: data.todayAppointment.visitId ?? null,
+          visitCode: data.todayAppointment.visitCode ?? null,
+          visitStatus: data.todayAppointment.visitStatus ?? null,
         }
       : null,
     pastVisits: (data.pastVisits ?? []).map((v) => ({

@@ -20,10 +20,17 @@ export interface PastVisitSummary {
 export interface PatientTodayAppointment {
   appointmentId?: number;
   appointmentCode?: string;
+  time?: string;
   timeRange: string; // "09:00 - 09:30"
   doctorName: string;
+  department?: string | null;
   room: string;
   status: TodayAppointmentStatus;
+  /** Trạng thái thô của lịch hẹn (BOOKED/CHECKED_IN/IN_PROGRESS/COMPLETED...). */
+  appointmentStatus?: string | null;
+  visitId?: number | null;
+  visitCode?: string | null;
+  visitStatus?: string | null;
   /** Ngày hẹn (ISO) — backend detail chỉ trả lịch trong hôm nay nên có thể thiếu. */
   date?: string | null;
   /** Có khi backend trả dịch vụ; luồng đổi ca dùng backend tự lọc cùng dịch vụ. */
