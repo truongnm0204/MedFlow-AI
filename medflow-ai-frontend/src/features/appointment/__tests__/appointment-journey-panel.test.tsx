@@ -241,4 +241,131 @@ describe('AppointmentJourneyPanel — kết quả CLS & lượt quay lại', () 
     expect(screen.getByText('Đến quầy thuốc theo hướng dẫn')).toBeInTheDocument();
     expect(screen.queryByTestId('journey-pharmacy')).toBeNull();
   });
+
+  it('hiện badge nhịn ăn, ưu tiên totalAmount và chỉ link phiếu chỉ định khi path nội bộ', () => {
+    render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          pendingDiagnostics: [
+            {
+              orderCode: 'DIA-801',
+              serviceName: 'Xét nghiệm máu',
+              orderStatus: 'ORDERED',
+              paymentStatus: 'UNPAID',
+              amount: 100000,
+              totalAmount: 150000,
+              requiresFasting: true,
+              slipUrl: '/patient/slips/DIA-801',
+            },
+            {
+              orderCode: 'DIA-802',
+              serviceName: 'Siêu âm ổ bụng',
+              orderStatus: 'ORDERED',
+              paymentStatus: 'UNPAID',
+              amount: 50000,
+              totalAmount: null,
+              requiresFasting: null,
+              slipUrl: 'https://example.com/slip',
+            },
+            {
+              orderCode: 'DIA-803',
+              serviceName: 'Điện tim',
+              orderStatus: 'ORDERED',
+              paymentStatus: 'UNPAID',
+              slipUrl: '//example.com/slip',
+            },
+          ],
+        }}
+      />,
+    );
+
+    // 150.000 (totalAmount) + 50.000 (fallback amount) — không cộng amount 100.000.
+    expect(screen.getByTestId('journey-diagnostics-total')).toHaveTextContent('200.000 VNĐ');
+    expect(screen.getAllByText('Cần nhịn ăn')).toHaveLength(1);
+
+    const slipLinks = screen.getAllByRole('link', { name: /Xem phiếu chỉ định/i });
+    expect(slipLinks).toHaveLength(1);
+    expect(slipLinks[0]).toHaveAttribute('href', '/patient/slips/DIA-801');
+    expect(slipLinks[0]).toHaveAttribute('target', '_blank');
+  });
+
+  it('hiện phòng, vị trí và giờ dự kiến của kết quả; null thì "Đang cập nhật"', () => {
+    const expectedAt = new Date(2026, 11, 3, 9, 30).toISOString();
+    render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          pendingResults: [
+            {
+              orderCode: 'DIA-901',
+              serviceName: 'X-quang ngực',
+              roomName: 'Phòng X-quang',
+              roomLocation: 'Tầng 1 - Khu B',
+              expectedAt,
+            },
+            {
+              orderCode: 'DIA-902',
+              serviceName: 'Siêu âm tim',
+              roomName: null,
+              roomLocation: null,
+              expectedAt: null,
+            },
+          ],
+          returnQueue: null,
+        }}
+      />,
+    );
+
+    const block = screen.getByTestId('journey-pending-results');
+    expect(block).toHaveTextContent('Phòng X-quang • Tầng 1 - Khu B');
+    expect(block).toHaveTextContent('Dự kiến: 09:30 03/12/2026');
+    expect(block).toHaveTextContent('Dự kiến: Đang cập nhật');
+  });
+
+  it('render hẹn tái khám, nút đặt lịch và link hồ sơ bệnh án khi có dữ liệu', () => {
+    render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          followUp: {
+            date: '2026-12-10',
+            doctorName: 'BS. An',
+            bookingUrl: '/appointments/book',
+          },
+          medicalRecordId: 321,
+        }}
+      />,
+    );
+
+    const block = screen.getByTestId('journey-follow-up');
+    expect(block).toHaveTextContent('Hẹn tái khám 10/12/2026');
+    expect(block).toHaveTextContent('BS. An');
+    expect(screen.getByRole('link', { name: 'Đặt lịch' })).toHaveAttribute(
+      'href',
+      '/appointments/book',
+    );
+    expect(screen.getByRole('link', { name: 'Xem hồ sơ bệnh án' })).toHaveAttribute(
+      'href',
+      '/patient/emr/321',
+    );
+  });
+
+  it('bỏ nút đặt lịch khi bookingUrl sai contract và ẩn khối khi không có followUp/medicalRecordId', () => {
+    const { rerender } = render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          followUp: { date: '2026-12-10', doctorName: null, bookingUrl: 'javascript:alert(1)' },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('journey-follow-up')).toHaveTextContent('Hẹn tái khám');
+    expect(screen.queryByRole('link', { name: 'Đặt lịch' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Xem hồ sơ bệnh án' })).toBeNull();
+
+    rerender(<AppointmentJourneyPanel journey={BASE_JOURNEY} />);
+    expect(screen.queryByTestId('journey-follow-up')).toBeNull();
+  });
 });

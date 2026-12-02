@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+
+import type { AppointmentJourneyDto } from '../types/appointment-journey.types';
+import { normalizeAppointmentJourney } from '../utils/appointment-journey-normalize';
+
+const BASE_JOURNEY: AppointmentJourneyDto = {
+  visitCode: 'VIS-2026-1202-001',
+  visitStatus: 'WAITING_CONSULTATION',
+  currentStep: 'WAITING_CONSULTATION',
+};
+
+describe('normalizeAppointmentJourney — additive fields', () => {
+  it('giữ nguyên payload đầy đủ gồm queuePosition, diagnostics, results, followUp', () => {
+    const result = normalizeAppointmentJourney({
+      ...BASE_JOURNEY,
+      queuePosition: {
+        ticketNo: 'A012',
+        status: 'WAITING',
+        roomName: 'Phòng khám Nội 102',
+        roomLocation: 'Tầng 1 - Khu A',
+        waitingAhead: 3,
+        servicePointId: 12,
+      },
+      pendingDiagnostics: [
+        {
+          orderCode: 'DIA-801',
+          serviceName: 'Xét nghiệm máu',
+          requiresFasting: true,
+          totalAmount: 150000,
+          slipUrl: '/patient/slips/DIA-801',
+        },
+      ],
+      pendingResults: [
+        {
+          orderCode: 'DIA-901',
+          serviceName: 'X-quang ngực',
+          roomName: 'Phòng X-quang',
+          roomLocation: 'Tầng 1',
+          expectedAt: '2026-12-03T02:00:00Z',
+        },
+      ],
+      followUp: { date: '2026-12-10', doctorName: 'BS. An', bookingUrl: '/appointments/book' },
+      medicalRecordId: 99,
+    });
+
+    expect(result.queuePosition).toEqual({
+      ticketNo: 'A012',
+      status: 'WAITING',
+      roomName: 'Phòng khám Nội 102',
+      roomLocation: 'Tầng 1 - Khu A',
+      waitingAhead: 3,
+      servicePointId: 12,
+    });
+    expect(result.pendingDiagnostics?.[0]).toMatchObject({
+      requiresFasting: true,
+      totalAmount: 150000,
+      slipUrl: '/patient/slips/DIA-801',
+    });
+    expect(result.pendingResults?.[0]).toMatchObject({
+      roomName: 'Phòng X-quang',
+      roomLocation: 'Tầng 1',
+      expectedAt: '2026-12-03T02:00:00Z',
+    });
+    expect(result.followUp).toEqual({
+      date: '2026-12-10',
+      doctorName: 'BS. An',
+      bookingUrl: '/appointments/book',
+    });
+    expect(result.medicalRecordId).toBe(99);
+  });
+
+  it('payload cũ thiếu field additive vẫn chạy và trả null', () => {
+    const result = normalizeAppointmentJourney(BASE_JOURNEY);
+
+    expect(result.queuePosition).toBeNull();
+    expect(result.followUp).toBeNull();
+    expect(result.medicalRecordId).toBeNull();
+    expect(result.pendingDiagnostics).toBeNull();
+    expect(result.pendingResults).toBeNull();
+  });
+
+  it('field sai kiểu hoặc null trả null thay vì bịa dữ liệu', () => {
+    const rawPayload: unknown = {
+      ...BASE_JOURNEY,
+      queuePosition: {
+        ticketNo: 123,
+        status: 'WAITING',
+        roomName: null,
+        roomLocation: undefined,
+        waitingAhead: '3',
+        servicePointId: '12',
+      },
+      pendingDiagnostics: [
+        {
+          orderCode: 'DIA-801',
+          requiresFasting: 'yes',
+          totalAmount: '150000',
+          slipUrl: 42,
+        },
+        'rác',
+      ],
+      pendingResults: [
+        { orderCode: 'DIA-901', roomName: 5, roomLocation: null, expectedAt: 123 },
+        null,
+      ],
+      followUp: { date: '10/12/2026', doctorName: 9, bookingUrl: 7 },
+      medicalRecordId: '99',
+    };
+    const result = normalizeAppointmentJourney(rawPayload as AppointmentJourneyDto);
+
+    expect(result.queuePosition).toEqual({
+      ticketNo: null,
+      status: 'WAITING',
+      roomName: null,
+      roomLocation: null,
+      waitingAhead: null,
+      servicePointId: null,
+    });
+    expect(result.pendingDiagnostics).toHaveLength(1);
+    expect(result.pendingDiagnostics?.[0]).toMatchObject({
+      requiresFasting: null,
+      totalAmount: null,
+      slipUrl: null,
+    });
+    expect(result.pendingResults).toHaveLength(1);
+    expect(result.pendingResults?.[0]).toMatchObject({
+      roomName: null,
+      roomLocation: null,
+      expectedAt: null,
+    });
+    expect(result.followUp).toBeNull();
+    expect(result.medicalRecordId).toBeNull();
+  });
+});

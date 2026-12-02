@@ -67,12 +67,26 @@ export function PatientNowCard() {
       : currentStage?.location?.trim() || '—';
 
   // STT chỉ lấy từ BE: lượt quay lại có returnQueue.ticketNo; lượt chờ khám dùng queueNumber.
+  // queuePosition.ticketNo là nguồn hợp lệ cuối cùng khi 2 nguồn trên chưa cấp.
   // Các bước CLS/nhà thuốc chưa có STT trong payload → "—", không suy từ id.
   const examTicket =
     step === 'WAITING_CONSULTATION' || step === 'IN_CONSULTATION'
       ? appointment.queueNumber?.trim()
       : '';
-  const ticket = journey.returnQueue?.ticketNo?.trim() || examTicket || '—';
+  const ticket =
+    journey.returnQueue?.ticketNo?.trim() ||
+    examTicket ||
+    journey.queuePosition?.ticketNo?.trim() ||
+    '—';
+
+  // waitingAhead là số nguyên do BE tính; null/thiếu thì ẩn, không tự đoán.
+  const waitingAhead = journey.queuePosition?.waitingAhead;
+  const waitingAheadText =
+    typeof waitingAhead === 'number' && Number.isFinite(waitingAhead)
+      ? waitingAhead > 0
+        ? `Còn ${waitingAhead} người trước bạn`
+        : 'Đến lượt bạn'
+      : null;
 
   const charges = chargesQuery.data;
   const outstanding =
@@ -112,6 +126,15 @@ export function PatientNowCard() {
             <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             <span data-testid="now-room">{room}</span>
           </p>
+          {waitingAheadText ? (
+            <p
+              data-testid="now-waiting-ahead"
+              className="flex items-center gap-1.5 text-xs font-semibold text-ink"
+            >
+              <BellRing className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              {waitingAheadText}
+            </p>
+          ) : null}
           {isWaiting ? (
             <p
               data-testid="now-wait-note"

@@ -8,6 +8,7 @@ import { appointmentJourneyStepLabel } from '../utils/appointment-journey-label'
 import { normalizeAppointmentJourney } from '../utils/appointment-journey-normalize';
 import { AppointmentJourneyPharmacy } from './appointment-journey-pharmacy';
 import { AppointmentJourneyDiagnostics } from './appointment-journey-diagnostics';
+import { AppointmentJourneyFollowUp } from './appointment-journey-follow-up';
 import { AppointmentJourneyResults } from './appointment-journey-results';
 import { AppointmentPharmacyNotCollected } from './appointment-pharmacy-not-collected';
 
@@ -90,6 +91,11 @@ export function AppointmentJourneyPanel({
       />
 
       <AppointmentJourneyDiagnostics diagnostics={pendingDiagnostics} visitCode={visitCode} />
+
+      <AppointmentJourneyFollowUp
+        followUp={normalizedJourney.followUp ?? null}
+        medicalRecordId={normalizedJourney.medicalRecordId ?? null}
+      />
 
       {onViewJourney ? (
         <div className="mt-3 flex justify-end border-t border-sky-100 pt-3">

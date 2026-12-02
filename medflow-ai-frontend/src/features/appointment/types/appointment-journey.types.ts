@@ -39,6 +39,12 @@ export interface AppointmentJourneyPendingDiagnosticDto {
   paymentStatusLabel?: string | null;
   amount?: number | null;
   hasQr?: boolean | null;
+  /** ADDITIVE: null = BE chưa xác nhận yêu cầu nhịn ăn, không suy diễn. */
+  requiresFasting?: boolean | null;
+  /** ADDITIVE: tổng tiền của chỉ định; chỉ dùng khi > 0. */
+  totalAmount?: number | null;
+  /** ADDITIVE: đường dẫn phiếu chỉ định do BE cấp. */
+  slipUrl?: string | null;
 }
 
 /** Chỉ định CLS đã thực hiện nhưng kết quả chưa chốt — dùng để chặn quay lại bác sĩ. */
@@ -48,6 +54,29 @@ export interface AppointmentJourneyPendingResultDto {
   serviceName?: string | null;
   resultStatus?: string | null;
   isFinalized?: boolean | null;
+  /** ADDITIVE: phòng thực hiện chỉ định. */
+  roomName?: string | null;
+  roomLocation?: string | null;
+  /** ADDITIVE: ISO thời điểm dự kiến có kết quả; null = chưa xác định. */
+  expectedAt?: string | null;
+}
+
+/** Vị trí hàng đợi hiện tại của bệnh nhân — nguồn STT/số người chờ hợp lệ duy nhất từ BE. */
+export interface AppointmentJourneyQueuePositionDto {
+  ticketNo: string | null;
+  status: string;
+  roomName: string | null;
+  roomLocation: string | null;
+  waitingAhead: number | null;
+  servicePointId: number | null;
+}
+
+/** Lịch tái khám bác sĩ hẹn — ADDITIVE, null khi chưa có. */
+export interface AppointmentJourneyFollowUpDto {
+  /** Định dạng YYYY-MM-DD. */
+  date: string;
+  doctorName: string | null;
+  bookingUrl: string | null;
 }
 
 /** Lượt quay lại phòng bác sĩ đã được lễ tân tạo trong hàng đợi. */
@@ -86,4 +115,10 @@ export interface AppointmentJourneyDto {
   returnQueue?: AppointmentJourneyReturnQueueDto | null;
   /** ADDITIVE: thiếu field này thì UI giữ nguyên nextAction cũ. */
   pharmacyQueue?: AppointmentJourneyPharmacyQueueDto | null;
+  /** ADDITIVE: vị trí hàng đợi hiện tại; null = BE chưa cấp. */
+  queuePosition?: AppointmentJourneyQueuePositionDto | null;
+  /** ADDITIVE: lịch tái khám do bác sĩ hẹn. */
+  followUp?: AppointmentJourneyFollowUpDto | null;
+  /** ADDITIVE: id hồ sơ bệnh án EMR gắn lượt khám; null = chưa có. */
+  medicalRecordId?: number | null;
 }
