@@ -9,6 +9,7 @@ const COLUMNS: { key: ColumnKey; label: string; required?: boolean }[] = [
   { key: 'category', label: 'Phân Loại' },
   { key: 'department', label: 'Khoa Phụ Trách' },
   { key: 'price', label: 'Giá Hiệu Lực' },
+  { key: 'priceRange', label: 'Khung Giá' },
   { key: 'booking', label: 'Đặt Lịch Online' },
   { key: 'status', label: 'Trạng Thái' },
   { key: 'actions', label: 'Thao Tác' },

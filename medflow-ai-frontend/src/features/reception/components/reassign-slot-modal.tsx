@@ -87,7 +87,6 @@ export function ReassignSlotModal({
   const [selectedSlotId, setSelectedSlotId] = useState<number | string | null>(null);
   const [reason, setReason] = useState<AppointmentReasonValue>(EMPTY_REASON);
   const [submitError, setSubmitError] = useState<string | null>(null);
-
   const slots = sortSlotsByProximity(slotsQuery.data ?? [], appointment?.timeRange);
   const selectedSlot = slots.find((slot) => slot.slotId === selectedSlotId) ?? null;
   const resolvedReason = resolveAppointmentReason(reason);
@@ -132,7 +131,9 @@ export function ReassignSlotModal({
           value={String(slot.slotId)}
           checked={selectedSlotId === slot.slotId}
           disabled={soldOut}
-          onChange={() => setSelectedSlotId(slot.slotId)}
+          onChange={() => {
+            setSelectedSlotId(slot.slotId);
+          }}
           className="mt-1 h-4 w-4 shrink-0 accent-primary"
         />
         <span className="min-w-0 flex-1 space-y-1">

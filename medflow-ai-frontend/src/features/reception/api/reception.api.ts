@@ -1,8 +1,11 @@
+import axios from 'axios';
+
 import { apiClient } from '@/shared/lib/axios';
 
 import type { VisitPurpose } from '../constants/visit-purpose';
 import type {
   AssignDoctorPayload,
+  AssignDoctorResult,
   DoctorWorkloadItem,
   VisitPatientSummary,
 } from '../types/assign-doctor.types';
@@ -405,7 +408,9 @@ export async function createWalkInVisit(input: {
 
 interface AssignableDoctorDto {
   doctorId: number;
+  doctorCode?: string | null;
   fullName: string;
+  professionalTitle?: string | null;
   departmentName: string | null;
   department: string;
   roomName: string;
@@ -414,6 +419,9 @@ interface AssignableDoctorDto {
   currentTicket: string;
   estimatedWait: string | null;
   workloadLevel: string;
+  isServiceAuthorized?: boolean;
+  isAvailable?: boolean;
+  isCurrentDoctor?: boolean;
 }
 
 interface PatientSummaryDto {
@@ -423,6 +431,7 @@ interface PatientSummaryDto {
   age: number;
   patientCode: string;
   cccdVerified: boolean;
+  serviceId?: number | null;
   serviceName: string;
   serviceCode: string;
   price: number;
@@ -431,12 +440,19 @@ interface PatientSummaryDto {
 interface AssignableDoctorListDto {
   visitId: number;
   visitCode: string;
+  visitStatus?: string | null;
+  assignedDoctorId?: number | null;
+  assignedDoctorCode?: string | null;
+  assignedDoctorName?: string | null;
   patient: PatientSummaryDto;
   doctors: AssignableDoctorDto[];
 }
 
 export interface AssignableDoctorsResult {
   visitCode: string;
+  visitStatus: string | null;
+  currentDoctorId: string | null;
+  currentDoctorName: string | null;
   patient: VisitPatientSummary;
   doctors: DoctorWorkloadItem[];
 }
@@ -452,6 +468,9 @@ export async function fetchAssignableDoctors(
 
   return {
     visitCode: data.visitCode,
+    visitStatus: data.visitStatus ?? null,
+    currentDoctorId: data.assignedDoctorId != null ? String(data.assignedDoctorId) : null,
+    currentDoctorName: data.assignedDoctorName ?? null,
     patient: {
       visitId: String(data.patient?.visitNumericId ?? data.visitId),
       fullName: data.patient?.fullName ?? '',
@@ -459,6 +478,7 @@ export async function fetchAssignableDoctors(
       age: data.patient?.age ?? 0,
       patientCode: data.patient?.patientCode ?? '',
       cccdVerified: Boolean(data.patient?.cccdVerified),
+      serviceId: data.patient?.serviceId ?? null,
       serviceName: data.patient?.serviceName ?? '',
       serviceCode: data.patient?.serviceCode ?? '',
       price: data.patient?.price ?? 0,
@@ -480,22 +500,79 @@ export async function fetchAssignableDoctors(
   };
 }
 
+interface AssignDoctorResponseDto {
+  visitId?: unknown;
+  visitCode?: unknown;
+  visitStatus?: unknown;
+  previousDoctorId?: unknown;
+  previousDoctorName?: unknown;
+  assignedDoctorId?: unknown;
+  assignedDoctorName?: unknown;
+  roomName?: unknown;
+  confirmedPriceAmount?: unknown;
+  priceSource?: unknown;
+}
+
+function pickOptionalNumber(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+}
+
+function pickOptionalText(raw: unknown): string | null {
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
 export async function assignDoctorToVisit(
   visitIdOrCode: string,
   payload: AssignDoctorPayload,
-): Promise<{ doctorName: string; roomName: string; visitCode: string }> {
-  const { data } = await apiClient.put<{
-    visitCode: string;
-    assignedDoctorName: string;
-    roomName: string | null;
-  }>(`/reception/visits/${encodeURIComponent(visitIdOrCode)}/doctor`, {
-    doctorId: Number(payload.doctorId),
-  });
+): Promise<AssignDoctorResult> {
+  const { data } = await apiClient.put<AssignDoctorResponseDto>(
+    `/reception/visits/${encodeURIComponent(visitIdOrCode)}/doctor`,
+    {
+      doctorId: Number(payload.doctorId),
+      changeSource: payload.changeSource,
+      reason: payload.reason?.trim() || null,
+    },
+  );
+
+  const priceSource =
+    data.priceSource === 'SERVICE_DEFAULT' || data.priceSource === 'DOCTOR_SERVICE'
+      ? data.priceSource
+      : null;
+
   return {
-    doctorName: data.assignedDoctorName,
-    roomName: data.roomName ?? payload.roomName,
-    visitCode: data.visitCode,
+    visitId: pickOptionalNumber(data.visitId),
+    visitCode: pickOptionalText(data.visitCode) ?? visitIdOrCode,
+    visitStatus: pickOptionalText(data.visitStatus),
+    previousDoctorId: pickOptionalNumber(data.previousDoctorId),
+    previousDoctorName: pickOptionalText(data.previousDoctorName),
+    assignedDoctorId: pickOptionalNumber(data.assignedDoctorId),
+    assignedDoctorName: pickOptionalText(data.assignedDoctorName) ?? 'Bác sĩ',
+    roomName: pickOptionalText(data.roomName) ?? payload.roomName,
+    confirmedPriceAmount: pickOptionalNumber(data.confirmedPriceAmount),
+    priceSource,
   };
+}
+
+interface ProblemDetailsBody {
+  detail?: string;
+  title?: string;
+  message?: string;
+}
+
+/** Message BE cho lỗi đổi bác sĩ: 400 ngoài khung/không hợp lệ, 409 giao dịch đã trả. */
+export function resolveAssignDoctorError(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    const body = error.response?.data as ProblemDetailsBody | undefined;
+    const serverMessage = (body?.detail || body?.message || body?.title)?.trim();
+    if (serverMessage) return serverMessage;
+    if (error.response?.status === 400) {
+      return 'Không thể đổi bác sĩ: giá khám không hợp lệ hoặc nằm ngoài khung giá dịch vụ.';
+    }
+    if (error.response?.status === 409) {
+      return 'Không thể đổi bác sĩ vì lượt khám đã phát sinh giao dịch. Vui lòng xử lý chênh lệch theo quy trình.';
+    }
+  }
+  return error instanceof Error ? error.message : 'Không thể phân bổ bác sĩ. Vui lòng thử lại.';
 }
 
 // --- Room assignment -------------------------------------------------------

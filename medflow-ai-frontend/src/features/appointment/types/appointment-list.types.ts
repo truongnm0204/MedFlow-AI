@@ -1,3 +1,5 @@
+import type { ServicePriceSource } from '@/shared/types/service-price.types';
+
 import type { BookingDateOption } from './slot-booking.types';
 
 export type AppointmentRecordStatus =
@@ -79,6 +81,8 @@ export interface AppointmentListItem {
   priorityBadgeLabel?: string; // e.g. 'Ưu Tiên Khám'
   statusBannerLabel: string; // e.g. 'ĐÃ XÁC NHẬN - SẮP ĐẾN GIỜ KHÁM'
   listedFee: number; // VND, e.g. 250000
+  /** Nguồn giá BE resolve: giá riêng bác sĩ hoặc giá dịch vụ mặc định. */
+  priceSource?: ServicePriceSource | null;
   feePolicyNote: string; // e.g. 'Khám Tự Nguyện trọn gói • Không áp dụng BHYT'
   paymentStatus: AppointmentPaymentStatus;
   paymentStatusLabel: string; // e.g. 'Chờ thanh toán tại quầy' or 'Đã thanh toán 250.000 VNĐ qua VietQR'

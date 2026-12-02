@@ -3,6 +3,7 @@ import { Building2, Calendar, CheckCircle2, Clock, Printer, ShieldCheck } from '
 import { Modal } from '@/shared/ui/modal';
 
 import type { AppointmentListItem } from '../types/appointment-list.types';
+import { getPriceSourceLabel } from '../utils/price-presentation';
 import { AppointmentCheckinQr } from './appointment-checkin-qr';
 
 interface AppointmentQuickViewModalProps {
@@ -102,6 +103,11 @@ export function AppointmentQuickViewModal({
           </div>
           <div className="font-bold text-ink">
             Giá dịch vụ: {appointment.listedFee.toLocaleString('vi-VN')} VNĐ
+            {getPriceSourceLabel(appointment.priceSource) ? (
+              <span className="ml-1 font-medium text-sub">
+                • {getPriceSourceLabel(appointment.priceSource)}
+              </span>
+            ) : null}
           </div>
         </div>
 

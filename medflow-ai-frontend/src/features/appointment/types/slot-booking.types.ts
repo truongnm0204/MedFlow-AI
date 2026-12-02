@@ -1,3 +1,5 @@
+import type { ServicePriceSource } from '@/shared/types/service-price.types';
+
 export type PatientProfileBadgeVariant = 'primary' | 'pediatric' | 'geriatric';
 
 export interface BookingPatientProfile {
@@ -68,6 +70,7 @@ export interface BookingDoctorServiceInfo {
   serviceCode: string;
   serviceName: string;
   price: number;
+  priceSource?: ServicePriceSource | null;
   avatarUrl: string;
   availabilityLabel: string;
   dutyNote: string;
@@ -94,6 +97,7 @@ export interface BookingServiceOnlyInfo {
   durationMinutes: number;
   durationDescription: string;
   price: number;
+  priceSource?: ServicePriceSource | null;
   onlineBadgeLabel: string;
 }
 

@@ -1,5 +1,6 @@
 import { QrCode, Receipt } from 'lucide-react';
 
+import { getPriceSourceLabel } from '../utils/price-presentation';
 import type { ReviewFeeSummary } from '../types/review-booking.types';
 
 interface ReviewFeeBreakdownCardProps {
@@ -71,6 +72,11 @@ export function ReviewFeeBreakdownCard({ feeSummary }: ReviewFeeBreakdownCardPro
             {formatVnd(feeSummary.totalAmount)}
           </p>
         </div>
+        {getPriceSourceLabel(feeSummary.priceSource) ? (
+          <p className="text-right text-[11px] font-semibold text-sub">
+            {getPriceSourceLabel(feeSummary.priceSource)}
+          </p>
+        ) : null}
 
         {/* Flexible Payment Note */}
         <div className="mt-2 flex items-start gap-2.5 rounded-xl border border-border bg-canvas p-4 text-xs leading-relaxed text-sub">

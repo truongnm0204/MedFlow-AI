@@ -14,6 +14,7 @@ const mockServices: ExaminationService[] = [
     category: 'Khám Lâm sàng',
     department: 'Khoa Khám bệnh',
     price: 300000,
+    priceRange: { minPrice: 250000, maxPrice: 450000 },
     onlineBooking: true,
     status: 'ACTIVE',
   },
@@ -41,6 +42,8 @@ describe('ServiceTable (SCR-ADM-ESV-01)', () => {
     expect(screen.getByText('MÃ DỊCH VỤ')).toBeInTheDocument();
     expect(screen.getByText('TÊN DỊCH VỤ KHÁM NGOẠI TRÚ')).toBeInTheDocument();
     expect(screen.getByText('TRẠNG THÁI')).toBeInTheDocument();
+    expect(screen.getByText('KHUNG GIÁ')).toBeInTheDocument();
+    expect(screen.getByText('250.000 đ – 450.000 đ')).toBeInTheDocument();
     expect(screen.getByText('THAO TÁC')).toBeInTheDocument();
     expect(screen.getByText('Hoạt động')).toBeInTheDocument();
     expect(screen.getByText('Tạm dừng')).toBeInTheDocument();

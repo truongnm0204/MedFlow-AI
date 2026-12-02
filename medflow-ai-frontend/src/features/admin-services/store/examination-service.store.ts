@@ -15,6 +15,7 @@ const DEFAULT_VISIBLE_COLUMNS: Record<ColumnKey, boolean> = {
   category: true,
   department: true,
   price: true,
+  priceRange: true,
   booking: true,
   status: true,
   actions: true,
@@ -33,7 +34,9 @@ interface ExaminationServiceState {
   visibleColumns: Record<ColumnKey, boolean>;
   priceHistoryService: ExaminationService | null;
   updatePriceService: ExaminationService | null;
+  priceRangeService: ExaminationService | null;
   setUpdatePriceService: (service: ExaminationService | null) => void;
+  setPriceRangeService: (service: ExaminationService | null) => void;
   updateServicePrice: (id: string, payload: UpdateServicePricePayload) => void;
   isColumnModalOpen: boolean;
 
@@ -75,7 +78,9 @@ export const useExaminationServiceStore = create<ExaminationServiceState>((set) 
   isColumnModalOpen: false,
 
   updatePriceService: null,
+  priceRangeService: null,
   setUpdatePriceService: (service) => set({ updatePriceService: service }),
+  setPriceRangeService: (service) => set({ priceRangeService: service }),
   updateServicePrice: (id, payload) =>
     set((state) => ({
       services: state.services.map((item) => {

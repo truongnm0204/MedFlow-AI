@@ -81,6 +81,13 @@ const DoctorCapacityPage = withRouteSuspense(
     })),
   ),
 );
+const DoctorServicePricesPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/admin-doctors/pages/doctor-service-prices-page').then((m) => ({
+      default: m.DoctorServicePricesPage,
+    })),
+  ),
+);
 const RoomCreatePage = withRouteSuspense(
   lazy(() =>
     import('@/features/admin-rooms/pages/room-create-page').then((m) => ({
@@ -1708,6 +1715,16 @@ function AppRoutes() {
           <RequireAuth>
             <RequireAdmin>
               <DoctorCreatePage />
+            </RequireAdmin>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/doctors/prices"
+        element={
+          <RequireAuth>
+            <RequireAdmin>
+              <DoctorServicePricesPage />
             </RequireAdmin>
           </RequireAuth>
         }
