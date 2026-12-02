@@ -23,7 +23,12 @@ describe('check-in contract fix/exam-fee-gate', () => {
         visitCode: 'VIS-202612-1001',
         visitStatus: 'CHECKED_IN',
         isExaminationFeePaid: false,
-        examinationFee: { chargeId: '1001', amount: 200000, currency: 'vnd' },
+        examinationFee: {
+          chargeId: '1001',
+          amount: 200000,
+          outstandingAmount: 150000,
+          currency: 'vnd',
+        },
         priority: 'NORMAL',
         patientCode: 'BN-000091',
         patientName: 'Trần Quốc Bảo',
@@ -44,6 +49,7 @@ describe('check-in contract fix/exam-fee-gate', () => {
     expect(result.examinationFee).toEqual({
       chargeId: '1001',
       amount: 200000,
+      outstandingAmount: 150000,
       currency: 'VND',
     });
   });

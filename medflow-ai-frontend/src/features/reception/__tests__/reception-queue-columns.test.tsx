@@ -36,6 +36,7 @@ function buildEntry(
     calledAt: null,
     startedAt: null,
     blockedReason: null,
+    isExaminationFeePaid: true,
     ...overrides,
   };
 }

@@ -173,13 +173,19 @@ describe('CheckInExamFeeStep', () => {
         visitIdOrCode={VISIT}
         patientName={APPOINTMENT.patientName}
         isExaminationFeePaid={false}
-        examinationFee={{ chargeId: '1001', amount: 350000, currency: 'VND' }}
+        examinationFee={{
+          chargeId: '1001',
+          amount: 350000,
+          outstandingAmount: 150000,
+          currency: 'VND',
+        }}
         onGateChange={onGateChange}
       />,
     );
 
     expect(await screen.findByTestId('checkin-exam-fee-unpaid')).toBeInTheDocument();
-    expect(screen.getByText('350.000 VNĐ')).toBeInTheDocument();
+    expect(screen.getByText('150.000 VNĐ')).toBeInTheDocument();
+    expect(screen.queryByText('350.000 VNĐ')).toBeNull();
     await waitFor(() =>
       expect(onGateChange).toHaveBeenLastCalledWith(false, 'Chưa thanh toán phí khám'),
     );
@@ -200,6 +206,29 @@ describe('CheckInExamFeeStep', () => {
     expect(await screen.findByTestId('checkin-exam-fee-paid')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Thanh toán QR/i })).toBeNull();
     await waitFor(() => expect(onGateChange).toHaveBeenLastCalledWith(true, null));
+  });
+
+  it('cờ null + không có dòng EXAMINATION -> chặn kèm "Chưa có dữ liệu phí khám"', async () => {
+    vi.mocked(fetchReceptionVisitChargesApi).mockResolvedValue({
+      ...makeCharges('UNPAID'),
+      charges: [],
+    });
+    const onGateChange = vi.fn();
+    renderWithClient(
+      <CheckInExamFeeStep
+        visitIdOrCode={VISIT}
+        patientName="Bệnh nhân"
+        isExaminationFeePaid={null}
+        onGateChange={onGateChange}
+      />,
+    );
+
+    expect(await screen.findByTestId('checkin-exam-fee-unknown')).toHaveTextContent(
+      'Chưa có dữ liệu phí khám',
+    );
+    await waitFor(() =>
+      expect(onGateChange).toHaveBeenLastCalledWith(false, 'Chưa có dữ liệu phí khám'),
+    );
   });
 
   it('đã trả/waived -> mở gate và không hiện nút thu', async () => {

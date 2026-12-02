@@ -231,6 +231,7 @@ interface CheckInExaminationFeeDto {
   chargeId?: number | string | null;
   amount?: number | null;
   currency?: string | null;
+  outstandingAmount?: number | null;
 }
 
 interface CheckInResponseDto {
@@ -274,8 +275,11 @@ function mapExaminationFee(value: unknown): CheckInExaminationFee | null {
       : stringOrNull(rawChargeId);
   const amount = finiteNumberOrNull(record.amount);
   const currency = stringOrNull(record.currency)?.toUpperCase() ?? null;
-  if (chargeId === null && amount === null && currency === null) return null;
-  return { chargeId, amount, currency };
+  const outstandingAmount = finiteNumberOrNull(record.outstandingAmount);
+  if (chargeId === null && amount === null && currency === null && outstandingAmount === null) {
+    return null;
+  }
+  return { chargeId, amount, currency, outstandingAmount };
 }
 
 function mapCheckInResponse(data: CheckInResponseDto): CheckInSuccessResult {

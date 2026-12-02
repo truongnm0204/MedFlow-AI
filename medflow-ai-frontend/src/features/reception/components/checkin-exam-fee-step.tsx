@@ -51,7 +51,9 @@ function resolveCheckInFeeState(
   if (isExaminationFeePaid !== false) return chargesFee;
 
   const amount =
-    examinationFee?.amount ?? (chargesFee.kind === 'unpaid' ? chargesFee.amount : null);
+    examinationFee?.outstandingAmount ??
+    examinationFee?.amount ??
+    (chargesFee.kind === 'unpaid' ? chargesFee.amount : null);
   if (amount === null) {
     return { kind: 'unknown', amount: 0, chargeIds: [], reason: 'Chưa có dữ liệu phí khám' };
   }

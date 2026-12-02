@@ -59,6 +59,7 @@ export const EXAMINATION_QUEUE_SERVICE_POINTS_MOCK: ServicePointQueueDto[] = [
         calledAt: '08:05',
         startedAt: '08:07',
         blockedReason: null,
+        isExaminationFeePaid: true,
       },
       {
         id: 'q-002',
@@ -84,6 +85,7 @@ export const EXAMINATION_QUEUE_SERVICE_POINTS_MOCK: ServicePointQueueDto[] = [
         calledAt: '08:18',
         startedAt: null,
         blockedReason: null,
+        isExaminationFeePaid: true,
       },
       {
         id: 'q-004',
@@ -109,6 +111,7 @@ export const EXAMINATION_QUEUE_SERVICE_POINTS_MOCK: ServicePointQueueDto[] = [
         calledAt: null,
         startedAt: null,
         blockedReason: null,
+        isExaminationFeePaid: true,
         isBackfilled: true,
         backfillReason: 'Đến sớm 14 phút, phòng P.102 trống lượt hẹn đúng giờ',
       },
@@ -136,6 +139,7 @@ export const EXAMINATION_QUEUE_SERVICE_POINTS_MOCK: ServicePointQueueDto[] = [
         calledAt: '07:35',
         startedAt: '07:37',
         blockedReason: null,
+        isExaminationFeePaid: true,
       },
     ],
   },
@@ -178,6 +182,7 @@ export const EXAMINATION_QUEUE_SERVICE_POINTS_MOCK: ServicePointQueueDto[] = [
         calledAt: '08:25',
         startedAt: '08:27',
         blockedReason: null,
+        isExaminationFeePaid: true,
       },
       {
         id: 'q-006',
@@ -203,6 +208,7 @@ export const EXAMINATION_QUEUE_SERVICE_POINTS_MOCK: ServicePointQueueDto[] = [
         calledAt: null,
         startedAt: null,
         blockedReason: null,
+        isExaminationFeePaid: true,
       },
       {
         id: 'q-008',
@@ -228,6 +234,7 @@ export const EXAMINATION_QUEUE_SERVICE_POINTS_MOCK: ServicePointQueueDto[] = [
         calledAt: '08:20',
         startedAt: null,
         blockedReason: 'Gọi 3 lần chưa có mặt tại cửa phòng khám',
+        isExaminationFeePaid: true,
       },
     ],
   },
@@ -270,6 +277,7 @@ export const EXAMINATION_QUEUE_SERVICE_POINTS_MOCK: ServicePointQueueDto[] = [
         calledAt: null,
         startedAt: null,
         blockedReason: null,
+        isExaminationFeePaid: true,
       },
     ],
   },

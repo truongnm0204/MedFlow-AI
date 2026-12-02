@@ -55,6 +55,7 @@ function buildEntry(
     calledAt: null,
     startedAt: null,
     blockedReason: null,
+    isExaminationFeePaid: true,
   };
 }
 
@@ -646,7 +647,7 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
     }
   });
 
-  it('isExaminationFeePaid=null -> không chặn chuyển Chờ khám', async () => {
+  it('isExaminationFeePaid=null -> chặn kèm lý do "Chưa có dữ liệu phí khám"', async () => {
     const entry = ALL_SERVICE_POINTS[0]!.entries[0]!;
     entry.isExaminationFeePaid = null;
 
@@ -654,12 +655,12 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
       renderPage();
 
       await screen.findAllByText('Bệnh nhân P101');
+      expect(screen.getByText('Chưa có dữ liệu phí khám')).toBeInTheDocument();
       expect(
         screen.getByRole('button', { name: 'Cập nhật trạng thái hàng đợi cho Bệnh nhân P101' }),
-      ).toBeEnabled();
-      expect(screen.queryByText('Chưa trả phí khám')).toBeNull();
+      ).toBeDisabled();
     } finally {
-      delete entry.isExaminationFeePaid;
+      entry.isExaminationFeePaid = true;
     }
   });
 

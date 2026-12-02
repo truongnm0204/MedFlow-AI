@@ -93,6 +93,8 @@ export interface CheckInExaminationFee {
   chargeId: number | string | null;
   amount: number | null;
   currency: string | null;
+  /** Số CÒN THIẾU phải thu; ưu tiên hiển thị trước `amount`. */
+  outstandingAmount?: number | null;
 }
 
 export interface CheckInSuccessResult {

@@ -100,6 +100,10 @@ export function PatientNowCard() {
     step === 'EXAM_PAYMENT_PENDING' && examFee.kind === 'unpaid'
       ? Math.max(outstanding, examFee.amount)
       : outstanding;
+  // Thiếu dữ liệu phí khám thì báo rõ, không mở khoá/không bịa số tiền.
+  const examFeeUnknown =
+    step === 'EXAM_PAYMENT_PENDING' &&
+    (chargesQuery.isError || (charges != null && examFee.kind === 'unknown'));
   const isWaiting = Boolean(WAITING_STEPS[step]);
   const scanHref = appointment.scanCode?.trim()
     ? `/s/${encodeURIComponent(appointment.scanCode.trim())}`
@@ -140,6 +144,15 @@ export function PatientNowCard() {
             >
               <BellRing className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
               {waitingAheadText}
+            </p>
+          ) : null}
+          {examFeeUnknown ? (
+            <p
+              data-testid="now-exam-fee-unknown"
+              className="flex items-center gap-1.5 text-xs font-semibold text-amber-700"
+            >
+              <BellRing className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Chưa có dữ liệu phí khám — vui lòng liên hệ quầy lễ tân
             </p>
           ) : null}
           {isWaiting ? (
