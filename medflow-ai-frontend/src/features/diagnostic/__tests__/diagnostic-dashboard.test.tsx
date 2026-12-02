@@ -68,7 +68,7 @@ describe('DiagnosticDashboardPage', () => {
 
     renderPage();
 
-    // Label "Tổng quan cận lâm sàng" xuất hiện ở cả sidebar nav và page header.
+    // Label "Tổng quan cận lâm sàng" còn ở page header.
     expect(screen.getAllByText('Tổng quan cận lâm sàng').length).toBeGreaterThan(0);
     expect(screen.getByText('Chờ xác nhận chỉ định')).toBeInTheDocument();
     expect(screen.getByText('Hàng đợi thực hiện')).toBeInTheDocument();
@@ -80,9 +80,10 @@ describe('DiagnosticDashboardPage', () => {
 
     // Lối vào chức năng được phép của Diagnostic Services Staff:
     expect(await screen.findByText('Chỉ định chờ xác nhận')).toBeInTheDocument();
-    expect(screen.getByText('Hàng đợi thực hiện CLS')).toBeInTheDocument();
-    expect(screen.getByText('Thực hiện kỹ thuật')).toBeInTheDocument();
+    expect(screen.getByText('Hàng đợi phòng tôi')).toBeInTheDocument();
+    expect(screen.getByText('Tiếp nhận BN')).toBeInTheDocument();
     expect(screen.getByText('Nhập & trả kết quả')).toBeInTheDocument();
+    expect(screen.getByText('Điều phối toàn khoa')).toBeInTheDocument();
 
     // Không hiển thị các chức năng trái quyền (Bác sĩ kê đơn / Quản trị viên):
     expect(screen.queryByText('Kê đơn thuốc điện tử')).not.toBeInTheDocument();

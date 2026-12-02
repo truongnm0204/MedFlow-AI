@@ -34,6 +34,7 @@ import {
   useUpdateDiagnosticQueueStatus,
 } from '../hooks/use-diagnostic-queue';
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
+import { sanitizeDiagnosticMessage } from '../lib/sanitize-diagnostic-message';
 import {
   DEFAULT_DIAGNOSTIC_QUEUE_FILTERS,
   diagnosticQueueFilterSchema,
@@ -493,7 +494,7 @@ export function DiagnosticQueueManagePage() {
                   <div className="flex items-center gap-2 text-xs">
                     <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>
-                      <strong>{lastCallNextResult.message}</strong>
+                      <strong>{sanitizeDiagnosticMessage(lastCallNextResult.message)}</strong>
                       {lastCallNextResult.calledEntry && (
                         <>
                           {' '}
@@ -537,13 +538,11 @@ export function DiagnosticQueueManagePage() {
                       aria-hidden="true"
                     />
                     <span>
-                      {lastActionResult.message} • Chuyển trạng thái:{' '}
+                      {sanitizeDiagnosticMessage(lastActionResult.message)} • Chuyển trạng thái:{' '}
                       <span className="font-bold">
                         {queueStatusLabel(lastActionResult.previousStatus)} →{' '}
                         {queueStatusLabel(lastActionResult.currentStatus)}
-                      </span>{' '}
-                      • Phiên bản:{' '}
-                      <span className="font-mono">v{lastActionResult.stateVersion}</span>
+                      </span>
                     </span>
                   </div>
                   <button

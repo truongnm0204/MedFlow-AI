@@ -34,6 +34,7 @@ function renderWithRouter(ui: React.ReactElement, initial = '/protected') {
         <Route path="/doctor" element={<div>DOCTOR WORKBENCH</div>} />
         <Route path="/reception" element={<div>RECEPTION WORKBENCH</div>} />
         <Route path="/diagnostic" element={<div>DIAGNOSTIC WORKBENCH</div>} />
+        <Route path="/diagnostic/my-room-queue" element={<div>MY ROOM QUEUE</div>} />
         <Route path="/pharmacy" element={<div>PHARMACY WORKBENCH</div>} />
         <Route path="/hospital-admin" element={<div>HOSPITAL ADMIN PORTAL</div>} />
         <Route path="/system-admin" element={<div>SYSTEM ADMIN PORTAL</div>} />
@@ -72,7 +73,7 @@ describe('GuestOnly', () => {
   it.each([
     ['DOCTOR', 'DOCTOR WORKBENCH'],
     ['RECEPTION', 'RECEPTION WORKBENCH'],
-    ['DIAGNOSTIC_STAFF', 'DIAGNOSTIC WORKBENCH'],
+    ['DIAGNOSTIC_STAFF', 'MY ROOM QUEUE'],
     ['PHARMACY_STAFF', 'PHARMACY WORKBENCH'],
     ['HOSPITAL_ADMIN', 'HOSPITAL ADMIN PORTAL'],
     ['SYSTEM_ADMIN', 'SYSTEM ADMIN PORTAL'],
@@ -315,7 +316,7 @@ describe('RequirePatientPortal', () => {
   it.each([
     [['DOCTOR'], 'DOCTOR WORKBENCH'],
     [['RECEPTION'], 'RECEPTION WORKBENCH'],
-    [['DIAGNOSTIC_STAFF'], 'DIAGNOSTIC WORKBENCH'],
+    [['DIAGNOSTIC_STAFF'], 'MY ROOM QUEUE'],
     [['PHARMACY_STAFF'], 'PHARMACY WORKBENCH'],
     [['HOSPITAL_ADMIN'], 'HOSPITAL ADMIN PORTAL'],
     [['SYSTEM_ADMIN'], 'SYSTEM ADMIN PORTAL'],

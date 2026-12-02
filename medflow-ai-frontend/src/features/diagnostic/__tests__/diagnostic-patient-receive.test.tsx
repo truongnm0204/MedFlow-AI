@@ -94,7 +94,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     expect(
       await screen.findByText('Tiếp nhận bệnh nhân cận lâm sàng tại điểm dịch vụ'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Hàng đợi thực hiện CLS')).toBeInTheDocument();
+    expect(screen.getByText('Hàng đợi phòng tôi')).toBeInTheDocument();
 
     // First eligible CONFIRMED item (DIA-202610-0044) is auto-selected once list query resolves
     expect(await screen.findByTestId('receive-order-row-DIA-202610-0044')).toBeInTheDocument();
@@ -284,7 +284,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     expect(successBanner).toHaveTextContent('DIA-202610-0044');
     expect(successBanner).toHaveTextContent('C021');
     expect(successBanner).toHaveTextContent('Sẵn sàng');
-    expect(successBanner).toHaveTextContent('v3');
+    expect(successBanner).not.toHaveTextContent(/\bv\d+\b/);
   });
 
   it('ho tro tiep nhan hang loat nhieu benh nhan CONFIRMED hop le qua POST /diagnostic/orders/receive', async () => {

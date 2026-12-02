@@ -290,7 +290,7 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
 
     const successBanner = await screen.findByTestId('queue-action-success-banner');
     expect(successBanner).toHaveTextContent('Sẵn sàng → Đã gọi vào phòng');
-    expect(successBanner).toHaveTextContent('v3');
+    expect(successBanner).not.toHaveTextContent(/\bv\d+\b/);
     expect(postSpy).toHaveBeenCalledWith(
       '/diagnostic/queue/QE-00009041/call',
       expect.objectContaining({ expectedStateVersion: 2 }),
@@ -459,21 +459,32 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
   it('hien thi banner loi API khi GET /diagnostic/queue tra ve 500 va cho phep thu lai', async () => {
     localStorage.setItem(ACCESS_TOKEN_KEY, 'tok-diag');
 
-    vi.spyOn(apiClient, 'get').mockRejectedValueOnce(
-      new AxiosError(
-        'Internal Server Error',
-        '500',
-        undefined,
-        {},
-        {
-          status: 500,
-          statusText: 'Internal Server Error',
-          headers: {},
-          config: {} as never,
-          data: { detail: 'Lỗi kết nối dịch vụ hàng đợi cận lâm sàng.' },
-        },
-      ),
-    );
+    let pageBoardAttempts = 0;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url === '/diagnostic/queue') {
+        const params = config?.params as GetDiagnosticQueueParams | undefined;
+        if (!params?.servicePointId) {
+          pageBoardAttempts += 1;
+          if (pageBoardAttempts === 1) {
+            throw new AxiosError(
+              'Internal Server Error',
+              '500',
+              undefined,
+              {},
+              {
+                status: 500,
+                statusText: 'Internal Server Error',
+                headers: {},
+                config: {} as never,
+                data: { detail: 'Lỗi kết nối dịch vụ hàng đợi cận lâm sàng.' },
+              },
+            );
+          }
+        }
+        return { data: resolveMockDiagnosticQueueBoard(params) };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
 
     renderPage();
 

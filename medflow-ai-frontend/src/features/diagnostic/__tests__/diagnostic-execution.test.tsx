@@ -431,18 +431,16 @@ describe('DiagnosticExecutionPage (UC42)', () => {
       );
     });
   });
-  it('sidebar execution nav tren trang quan ly hang doi dieu huong sang /diagnostic/execution', async () => {
+  it('sidebar active đúng nhóm Điều phối toàn khoa tại /diagnostic/queue', async () => {
     renderExecutionPage('/diagnostic/queue');
 
-    const executionNav = await screen.findByRole('button', { name: /Thực hiện kỹ thuật/i });
-    fireEvent.click(executionNav);
+    const coordinationNav = await screen.findByRole('button', { name: 'Điều phối hàng đợi' });
 
-    // Queue page navigates to /diagnostic/execution → execution page renders its header
-    await waitFor(() => {
-      expect(
-        screen.getByText('Cập nhật trạng thái thực hiện kỹ thuật cận lâm sàng'),
-      ).toBeInTheDocument();
-    });
+    expect(coordinationNav).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('button', { name: /Thực hiện kỹ thuật/i })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Quản lý & Điều phối Hàng đợi Cận lâm sàng' }),
+    ).toBeInTheDocument();
   });
 
   it('reset form tam dung/ghi chu khi chuyen sang benh nhan khac va gui expectedVisitCode + expectedPatientId (BUG-P6-06)', async () => {

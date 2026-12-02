@@ -4,6 +4,7 @@ import { AxiosError } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AppRouter } from '@/app/router/app-router';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { apiClient } from '@/shared/lib/axios';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
@@ -131,7 +132,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     mockBoardGet();
     renderPage();
 
-    expect(screen.getByText('Hàng đợi phòng tôi')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hàng đợi phòng tôi' })).toBeInTheDocument();
     expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
     expect(screen.getByRole('option', { name: 'Tất cả phòng của tôi' })).toBeInTheDocument();
 
@@ -492,28 +493,36 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
       'Chưa được phân công phòng CLS',
     );
     expect(screen.getByTestId('my-room-unassigned-empty')).toBeInTheDocument();
-    expect(getSpy).not.toHaveBeenCalled();
+    expect(getSpy.mock.calls.filter(([url]) => url === '/diagnostic/queue')).toHaveLength(0);
   });
 
   it('lỗi mạng khi tải hàng đợi hiện Alert và cho phép thử lại', async () => {
-    const getSpy = vi.spyOn(apiClient, 'get').mockRejectedValueOnce(
-      new AxiosError(
-        'Internal Server Error',
-        '500',
-        undefined,
-        {},
-        {
-          status: 500,
-          statusText: 'Internal Server Error',
-          headers: {},
-          config: {} as never,
-          data: { detail: 'Lỗi kết nối dịch vụ hàng đợi cận lâm sàng.' },
-        },
-      ),
-    );
-    getSpy.mockImplementation(async () => ({
-      data: resolveMockDiagnosticQueueBoard(),
-    }));
+    let pageBoardAttempts = 0;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url === '/diagnostic/queue') {
+        const params = config?.params as GetDiagnosticQueueParams | undefined;
+        if (!params?.servicePointId) {
+          pageBoardAttempts += 1;
+          if (pageBoardAttempts === 1) {
+            throw new AxiosError(
+              'Internal Server Error',
+              '500',
+              undefined,
+              {},
+              {
+                status: 500,
+                statusText: 'Internal Server Error',
+                headers: {},
+                config: {} as never,
+                data: { detail: 'Lỗi kết nối dịch vụ hàng đợi cận lâm sàng.' },
+              },
+            );
+          }
+        }
+        return { data: resolveMockDiagnosticQueueBoard(params) };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
 
     renderPage();
 

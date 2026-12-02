@@ -263,7 +263,7 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
 
     const successBanner = await screen.findByTestId('result-entry-success');
     expect(successBanner).toHaveTextContent('DIA-202610-0044');
-    expect(successBanner).toHaveTextContent('v1');
+    expect(successBanner).not.toHaveTextContent(/\bv\d+\b/);
     expect(successBanner).toHaveTextContent('Bản nháp');
     expect(successBanner).toHaveTextContent('Đã lưu kết quả');
 
@@ -376,7 +376,7 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
 
     const successBanner = await screen.findByTestId('result-entry-success');
     expect(successBanner).toHaveTextContent('Đã lưu kết quả');
-    expect(successBanner).toHaveTextContent('v1');
+    expect(successBanner).not.toHaveTextContent(/\bv\d+\b/);
   });
 
   it('chan sua ket qua da khoa khi thieu ly do — khong tao version moi', async () => {
@@ -412,8 +412,7 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
 
     const successBanner = await screen.findByTestId('result-entry-success');
     expect(successBanner).toHaveTextContent('Đã điều chỉnh kết quả');
-    expect(successBanner).toHaveTextContent('v2');
-    expect(successBanner).toHaveTextContent('v7');
+    expect(successBanner).not.toHaveTextContent(/\bv\d+\b/);
 
     const lockBanner = screen.getByTestId('result-finalized-lock-banner');
     expect(lockBanner).toHaveTextContent('CN. Lê Hoàng Minh');

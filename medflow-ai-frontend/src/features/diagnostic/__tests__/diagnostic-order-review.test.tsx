@@ -267,7 +267,7 @@ describe('DiagnosticOrderReviewPage (UC39)', () => {
     const successBanner = await screen.findByTestId('confirm-order-success-banner');
     expect(successBanner).toHaveTextContent('DIA-202610-0044');
     expect(successBanner).toHaveTextContent('C021');
-    expect(successBanner).toHaveTextContent('v2');
+    expect(successBanner).not.toHaveTextContent(/\bv\d+\b/);
   });
 
   it('ho tro xac nhan hang loat nhieu phieu chi dinh ORDERED hop le qua POST /diagnostic/orders/confirm', async () => {

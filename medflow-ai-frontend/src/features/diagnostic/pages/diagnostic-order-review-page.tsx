@@ -379,9 +379,7 @@ export function DiagnosticOrderReviewPage() {
                     • Số thứ tự hàng đợi:{' '}
                     <span className="font-mono font-bold">
                       {lastConfirmationResult.order.ticketNo ?? 'Đã cấp số'}
-                    </span>{' '}
-                    • Phiên bản trạng thái:{' '}
-                    <span className="font-mono">v{lastConfirmationResult.order.stateVersion}</span>
+                    </span>
                   </span>
                 </div>
                 <button
