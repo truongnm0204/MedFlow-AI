@@ -25,8 +25,9 @@ import { closeE2EPool, createE2EPool, markFeePaid } from '../fixtures/db';
  *
  * Seed facts this spec relies on (verified in medflow_tpl_056):
  *   doctors: 1=DOC-001 (EX-GI-01 + all DIA), 2=DOC-002 (EX-CARD-01 only), 3=DOC-003 (EX-GI-01)
- *   service points: 1=DOCTOR/room1, 3=DIA-CBC/room5, 4=DIA-US/room6, 5=DIA-ECG/room7
- *   CLS staff: 5=diagnostic_staff01, 6=diagnostic_staff02, both department 4 (Cận lâm sàng)
+ *   service points: 1=DOCTOR/room1, 3=DIA-CBC/room5, 5=DIA-ECG/room7, 6=DIA-HP/room8
+ *   CLS staff: 5=diagnostic_staff01 (points 3,6,7), 6=diagnostic_staff02 (point 5), both
+ *   department 4 (Cận lâm sàng). Group 3 reads these seeded assignments; it never inserts them.
  */
 
 const API_URL = (process.env.E2E_API_URL ?? 'http://localhost:5168').replace(/\/+$/, '');
@@ -57,11 +58,11 @@ const DOCTOR1_ID = '1';
 const DOCTOR2_ID = '2';
 const DOCTOR3_ID = '3';
 
-const CBC_SERVICE_ID = 5; // DIA-CBC → point 3 / room RM-005
-const US_SERVICE_ID = 6; // DIA-US → point 4 / room RM-006
-const ECG_SERVICE_ID = 7; // DIA-ECG → point 5 / room RM-007
+const CBC_SERVICE_ID = 5; // DIA-CBC → point 3 / room RM-005 (staff A)
+const HP_SERVICE_ID = 8; // DIA-HP → point 6 / room RM-008 (staff A)
+const ECG_SERVICE_ID = 7; // DIA-ECG → point 5 / room RM-007 (staff B)
 const CBC_POINT_ID = 3;
-const US_POINT_ID = 4;
+const HP_POINT_ID = 6;
 const ECG_POINT_ID = 5;
 
 interface Session {
@@ -309,20 +310,27 @@ test.describe('B-supplement — doctor authz, CLS cash, room scope, journey/QR, 
     expect(diagAStaffId).toBeGreaterThan(0);
     expect(diagBStaffId).toBeGreaterThan(0);
 
-    // Room assignments are the migration-055/056 seed; top up the points this spec needs
-    // (idempotent, unique partial index on (staff_id, service_point_id) WHERE is_active).
-    await pool.query(
-      `INSERT INTO diagnostic_staff_assignments
-         (staff_id, service_point_id, hospital_id, effective_from, effective_to, is_active, reason, created_at)
-       SELECT v.staff_id, v.service_point_id, 1, DATE '2026-01-01', NULL, TRUE, $3, now()
-         FROM (VALUES ($1::bigint, 3::bigint), ($1::bigint, 4::bigint), ($2::bigint, 5::bigint)) AS v(staff_id, service_point_id)
-        WHERE NOT EXISTS (
-          SELECT 1 FROM diagnostic_staff_assignments a
-           WHERE a.staff_id = v.staff_id
-             AND a.service_point_id = v.service_point_id
-             AND a.is_active)`,
-      [diagAStaffId, diagBStaffId, 'B-supplement seed phân công phòng CLS'],
+    // GROUP 3 drives the REAL migration-055/056 seed instead of hand-inserting rows. Pin the
+    // mappings it relies on: staff A → points 3 (DIA-CBC) and 6 (DIA-HP); staff B → point 5
+    // (DIA-ECG). A changed seed fails here rather than silently changing the room scope.
+    const seeded = await pool.query<{ staff_id: string; service_point_id: string }>(
+      `SELECT staff_id, service_point_id
+         FROM diagnostic_staff_assignments
+        WHERE staff_id IN ($1, $2)
+          AND is_active
+          AND effective_from <= DATE '2026-12-01'
+          AND (effective_to IS NULL OR effective_to >= DATE '2026-12-01')`,
+      [diagAStaffId, diagBStaffId],
     );
+    const seededPointsFor = (staffId: number): Set<number> =>
+      new Set(
+        seeded.rows
+          .filter((row) => Number(row.staff_id) === staffId)
+          .map((row) => Number(row.service_point_id)),
+      );
+    expect(seededPointsFor(diagAStaffId).has(CBC_POINT_ID)).toBe(true);
+    expect(seededPointsFor(diagAStaffId).has(HP_POINT_ID)).toBe(true);
+    expect(seededPointsFor(diagBStaffId).has(ECG_POINT_ID)).toBe(true);
 
     patient1Id = await loadSelfPatientId(patient1);
     patient2Id = await loadSelfPatientId(patient2);
@@ -376,15 +384,6 @@ test.describe('B-supplement — doctor authz, CLS cash, room scope, journey/QR, 
   });
 
   test.afterAll(async () => {
-    // Restore the CLS assignment row count this spec topped up, and leave the clock at base.
-    await pool
-      .query(
-        `UPDATE diagnostic_staff_assignments
-            SET is_active = TRUE
-          WHERE staff_id = $1 AND service_point_id = 5`,
-        [diagBStaffId],
-      )
-      .catch(() => undefined);
     await setDemoClock(CLOCK, api).catch(() => undefined);
     await api?.dispose();
     await closeE2EPool(pool);
@@ -545,15 +544,15 @@ test.describe('B-supplement — doctor authz, CLS cash, room scope, journey/QR, 
 
     const orders = await createDiagnosticOrders(walkIn.visitCode, [
       CBC_SERVICE_ID,
-      US_SERVICE_ID,
+      HP_SERVICE_ID,
       ECG_SERVICE_ID,
     ]);
     expect(orders).toHaveLength(3);
     const cbc = orders.find((order) => order.serviceId === CBC_SERVICE_ID)!;
-    const us = orders.find((order) => order.serviceId === US_SERVICE_ID)!;
+    const hp = orders.find((order) => order.serviceId === HP_SERVICE_ID)!;
     const ecg = orders.find((order) => order.serviceId === ECG_SERVICE_ID)!;
     expect(cbc.servicePointId).toBe(CBC_POINT_ID);
-    expect(us.servicePointId).toBe(US_POINT_ID);
+    expect(hp.servicePointId).toBe(HP_POINT_ID);
     expect(ecg.servicePointId).toBe(ECG_POINT_ID);
 
     // Settle the three CLS charges without a payment flow (payment is groups 2/4).
@@ -567,7 +566,7 @@ test.describe('B-supplement — doctor authz, CLS cash, room scope, journey/QR, 
 
     // Confirm every order. ECG is confirmed by staff B (its assigned point) to keep the
     // workbench scoping assertion about reading, not writing.
-    for (const order of [cbc, us]) {
+    for (const order of [cbc, hp]) {
       const response = await postAs(diagA, `/api/v1/diagnostic/orders/${order.orderCode}/confirm`, {
         isEligibilityVerified: true,
         patientPresent: true,
@@ -584,7 +583,7 @@ test.describe('B-supplement — doctor authz, CLS cash, room scope, journey/QR, 
     const boardA = await getWorklist(diagA);
     const codesA = new Set(boardA.items.map((item) => item.orderCode));
     expect(codesA.has(cbc.orderCode), 'staff A sees its room order DIA-CBC').toBe(true);
-    expect(codesA.has(us.orderCode), 'staff A sees its room order DIA-US').toBe(true);
+    expect(codesA.has(hp.orderCode), 'staff A sees its room order DIA-HP').toBe(true);
     expect(codesA.has(ecg.orderCode), 'staff A must NOT see DIA-ECG at another room').toBe(false);
     expect(boardA.scopeMessage).toBeNull();
 
@@ -592,7 +591,7 @@ test.describe('B-supplement — doctor authz, CLS cash, room scope, journey/QR, 
     const codesB = new Set(boardB.items.map((item) => item.orderCode));
     expect(codesB.has(ecg.orderCode), 'staff B sees its own room order DIA-ECG').toBe(true);
     expect(codesB.has(cbc.orderCode)).toBe(false);
-    expect(codesB.has(us.orderCode)).toBe(false);
+    expect(codesB.has(hp.orderCode)).toBe(false);
 
     // Detail of an order outside the assigned room is forbidden.
     const outOfRoom = await api.get(`/api/v1/diagnostic/worklist/${ecg.orderCode}`, {
@@ -641,7 +640,7 @@ test.describe('B-supplement — doctor authz, CLS cash, room scope, journey/QR, 
 
     const receiveSecondPoint = await postAs(
       diagA,
-      `/api/v1/diagnostic/orders/${us.orderCode}/receive`,
+      `/api/v1/diagnostic/orders/${hp.orderCode}/receive`,
       { isPatientPresent: true, isIdentityVerified: true, isPreparationVerified: true },
     );
     expect(receiveSecondPoint.status(), await receiveSecondPoint.text()).toBe(409);
@@ -667,19 +666,19 @@ test.describe('B-supplement — doctor authz, CLS cash, room scope, journey/QR, 
       'Điểm phục vụ cận lâm sàng đang có bệnh nhân được gọi hoặc đang thực hiện kỹ thuật',
     );
 
-    // Start CBC, then the same patient cannot start at the US point.
+    // Start CBC, then the same patient cannot start at the HP point.
     const startedCbc = await postAs(diagA, `/api/v1/diagnostic/orders/${cbc.orderCode}/start`, {});
     expect(startedCbc.status(), await startedCbc.text()).toBe(200);
 
-    const startedUs = await postAs(diagA, `/api/v1/diagnostic/orders/${us.orderCode}/start`, {});
-    expect(startedUs.status(), await startedUs.text()).toBe(409);
-    const usDetail = await problemDetail(startedUs);
-    expect(usDetail).toMatch(/ACTIVE_QUEUE_ALREADY_EXISTS|PATIENT_BUSY_AT_ANOTHER_POINT/);
-    const usRow = await pool.query<{ status: string }>(
+    const startedHp = await postAs(diagA, `/api/v1/diagnostic/orders/${hp.orderCode}/start`, {});
+    expect(startedHp.status(), await startedHp.text()).toBe(409);
+    const hpDetail = await problemDetail(startedHp);
+    expect(hpDetail).toMatch(/ACTIVE_QUEUE_ALREADY_EXISTS|PATIENT_BUSY_AT_ANOTHER_POINT/);
+    const hpRow = await pool.query<{ status: string }>(
       'SELECT status FROM diagnostic_orders WHERE id = $1',
-      [us.orderId],
+      [hp.orderId],
     );
-    expect(usRow.rows[0].status).toBe('CONFIRMED');
+    expect(hpRow.rows[0].status).toBe('CONFIRMED');
 
     // --- department scope guard -----------------------------------------------------------
     try {
