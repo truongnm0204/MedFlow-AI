@@ -1,6 +1,8 @@
 using System.Globalization;
 using MedFlow.Application.DTOs.Appointments;
+using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Interfaces.Services;
 
 namespace MedFlow.Application.Services.Appointments;
 
@@ -19,13 +21,16 @@ public sealed class AppointmentStatusTrackingService : IAppointmentStatusTrackin
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly IVisitJourneyService? _journeyService;
 
     public AppointmentStatusTrackingService(
         IApplicationDbContext db,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IVisitJourneyService? journeyService = null)
     {
         _db = db;
         _timeProvider = timeProvider;
+        _journeyService = journeyService;
     }
 
     public async Task<AppointmentStatusTrackingDto> GetMyAppointmentStatusAsync(
@@ -68,6 +73,9 @@ public sealed class AppointmentStatusTrackingService : IAppointmentStatusTrackin
 
         var steps = BuildSteps(item.Status, view);
         var nextStep = BuildNextStep(item.Status, view, item, queueNumber, nowLocal);
+        var journey = view.Visit is null || _journeyService is null
+            ? null
+            : await _journeyService.GetJourneyAsync(view.Visit, ct);
 
         return new AppointmentStatusTrackingDto(
             AppointmentId: item.Id,
@@ -75,7 +83,9 @@ public sealed class AppointmentStatusTrackingService : IAppointmentStatusTrackin
             PatientName: item.PatientName,
             PatientRelationshipLabel: item.PatientRelationshipLabel,
             Status: item.Status,
-            StatusLabel: item.StatusBannerLabel,
+            StatusLabel: journey is null
+                ? item.StatusBannerLabel
+                : VisitJourneyLabels.StatusBannerLabel(journey.CurrentStep),
             ScheduledDateFullLabel: item.ScheduledDateFullLabel,
             ScheduledTimeRange: item.ScheduledTimeRange,
             DoctorName: item.DoctorName,
