@@ -41,6 +41,8 @@ internal static class AppointmentReadTestDb
         public DbSet<VisitCharge> VisitCharges => Set<VisitCharge>();
         public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
         public DbSet<MedicationDispense> MedicationDispenses => Set<MedicationDispense>();
+        public DbSet<PrescriptionItem> PrescriptionItems => Set<PrescriptionItem>();
+        public DbSet<Medicine> Medicines => Set<Medicine>();
 
         public DbSet<DoctorServiceAuthorization> DoctorServiceAuthorizations => throw NotUsed();
         public DbSet<Role> Roles => throw NotUsed();
@@ -137,6 +139,13 @@ internal static class AppointmentReadTestDb
             modelBuilder.Entity<QueueEntry>().HasKey(q => q.Id);
             modelBuilder.Entity<Payment>().HasKey(p => p.Id);
             modelBuilder.Entity<Prescription>().HasKey(p => p.Id);
+            modelBuilder.Entity<PrescriptionItem>().HasKey(i => i.Id);
+            modelBuilder.Entity<Medicine>(b =>
+            {
+                b.HasKey(m => m.Id);
+                b.Ignore(m => m.MedicinePrices);
+            });
+            modelBuilder.Ignore<MedicinePrice>();
             modelBuilder.Entity<ScanCode>().HasKey(s => s.Id);
             modelBuilder.Entity<DiagnosticOrder>().HasKey(o => o.Id);
             modelBuilder.Entity<DiagnosticResult>().HasKey(r => r.Id);
