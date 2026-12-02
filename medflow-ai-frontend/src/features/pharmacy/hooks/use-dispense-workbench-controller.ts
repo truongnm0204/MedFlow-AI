@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { useServerToday } from '@/shared/hooks/use-server-today';
+import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 
 import { useDispenseContext } from './use-dispense-workbench';
 import { useDispenseQueueParams } from './use-dispense-queue-params';
@@ -31,8 +32,9 @@ function proceedReason(
 }
 
 export function useDispenseWorkbenchController() {
-  const { todayLabel, shift } = useServerToday();
-  const queue = useDispenseQueueParams(todayLabel);
+  const { todayLabel, shift, now } = useServerToday();
+  // BE /pharmacy/dispense-queue bind `DateOnly` -> chỉ gửi ISO yyyy-MM-dd.
+  const queue = useDispenseQueueParams(getHospitalTodayIso(now));
   const step = useDispenseStepState(queue.initialStep);
   const contextQuery = useDispenseContext(queue.selectedCode || undefined);
 

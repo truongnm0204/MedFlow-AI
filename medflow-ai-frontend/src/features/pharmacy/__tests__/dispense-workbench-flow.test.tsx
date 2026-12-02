@@ -86,6 +86,13 @@ describe('DispenseWorkbenchPage — mutation, GPP và drawer', () => {
       '/pharmacy/prescriptions/RX-002/dispense',
       expect.objectContaining({ isIdentityVerified: true, checksConfirmed: true }),
     );
+    // Regression BUG-BPH-01: BE trả prescribedQuantity/medicineBatchId -> payload phải mang số thật.
+    const dispenseCall = postSpy.mock.calls.find(
+      ([url]) => url === '/pharmacy/prescriptions/RX-002/dispense',
+    );
+    expect(dispenseCall?.[1]).toMatchObject({
+      items: [{ prescriptionItemId: 11, medicineBatchId: 101, dispensedQuantity: 10 }],
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
     expect(

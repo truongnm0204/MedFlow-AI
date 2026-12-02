@@ -93,37 +93,60 @@ export const queueResponseSchema = z
   })
   .passthrough();
 
+/**
+ * Lô thuốc — contract BE là `PharmacyAvailableBatchDto` / `PharmacyFefoSuggestedAllocationDto`
+ * (`medicineBatchId`, `availableStock`, `quantity`), giữ alias cũ (`batchId`, `availableQuantity`)
+ * để payload legacy không vỡ.
+ */
 export const batchSchema = z
   .object({
     batchId: numberOrNull,
+    medicineBatchId: numberOrNull,
     batchCode: text,
     expiryDate: text,
     availableStock: coercedNumber,
+    availableQuantity: coercedNumber,
+    quantity: coercedNumber,
     shelfLocation: text,
     isFefoRecommended: bool,
+    isSelectable: bool,
+    blockReason: nullableText,
   })
+  .partial()
   .passthrough();
 
+/** Item — contract BE là `PharmacyDispenseItemDto`; alias cũ optional. */
 export const contextItemSchema = z
   .object({
     prescriptionItemId: numberOrNull,
+    medicineId: numberOrNull,
     orderIndex: coercedNumber,
     drugName: text,
+    medicineName: text,
     dosageForm: text,
     usageInstruction: text,
     prescribedQty: coercedNumber,
+    prescribedQuantity: coercedNumber,
     unit: text,
     suggestedBatch: batchSchema.nullable().catch(null),
+    suggestedAllocations: z.array(batchSchema).catch([]),
     batches: z.array(batchSchema).catch([]),
+    availableBatches: z.array(batchSchema).catch([]),
   })
+  .partial()
   .passthrough();
 
+/** Thiếu tồn — BE `PharmacyDispenseStockShortageDto` (`medicineName`, `requiredQuantity`, `availableQuantity`). */
 const shortagesSchema = z
   .object({
     drugName: text,
+    medicineName: text,
     requiredQty: coercedNumber,
+    requiredQuantity: coercedNumber,
     availableQty: coercedNumber,
+    availableQuantity: coercedNumber,
   })
+  .partial()
   .passthrough();
 
 export const contextResponseSchema = z

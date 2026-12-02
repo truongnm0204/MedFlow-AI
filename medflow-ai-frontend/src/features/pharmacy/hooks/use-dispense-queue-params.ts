@@ -12,8 +12,11 @@ import {
 const TAB_VALUES = Object.keys(DISPENSE_QUEUE_TAB_LABELS) as DispenseQueueTab[];
 const PAYMENT_VALUES = Object.keys(DISPENSE_PAYMENT_LABELS) as DispensePaymentFilter[];
 
-/** Tab/tìm kiếm/trang/đơn đang chọn — trạng thái chính đồng bộ với URL để deep-link được. */
-export function useDispenseQueueParams(todayLabel: string) {
+/**
+ * Tab/tìm kiếm/trang/đơn đang chọn — trạng thái chính đồng bộ với URL để deep-link được.
+ * `todayIso` phải là `YYYY-MM-DD` theo giờ bệnh viện; BE bind `DateOnly` nên không nhận nhãn vi-VN.
+ */
+export function useDispenseQueueParams(todayIso: string) {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab') as DispenseQueueTab | null;
   const paymentParam = searchParams.get('paymentStatus') as DispensePaymentFilter | null;
@@ -38,7 +41,7 @@ export function useDispenseQueueParams(todayLabel: string) {
 
   const queueQuery = useDispenseQueue({
     tab,
-    date: todayLabel,
+    date: todayIso,
     keyword,
     page,
     pageSize: 10,

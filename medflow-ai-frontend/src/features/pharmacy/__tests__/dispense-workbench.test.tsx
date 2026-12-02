@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 
 import { DispenseWorkbenchPage } from '../pages/dispense-workbench-page';
 import { makeContext, makeSteps } from './dispense-workbench.fixtures';
@@ -63,6 +64,19 @@ describe('DispenseWorkbenchPage — hàng đợi và khoá bước theo contract
     expect(screen.getByRole('button', { name: /Đối chiếu & tư vấn/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Xác nhận phát/ })).toBeInTheDocument();
     expect(screen.getAllByText('Trần Thị B').length).toBeGreaterThan(0);
+  });
+
+  it('gửi date ISO yyyy-MM-dd (giờ bệnh viện) lên dispense-queue, không gửi nhãn vi-VN', async () => {
+    const { getSpy } = mockWorkbenchApi();
+    const expectedIso = getHospitalTodayIso();
+    renderWorkbench('/pharmacy/dispense-workbench');
+
+    await screen.findByText('Chờ thanh toán (1)');
+
+    const queueCall = getSpy.mock.calls.find(([url]) => url === '/pharmacy/dispense-queue');
+    const sentDate = (queueCall?.[1]?.params as Record<string, unknown> | undefined)?.date;
+    expect(sentDate).toBe(expectedIso);
+    expect(sentDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it('khoá bước 2 khi đơn UNPAID và hiển thị disabledReason từ context', async () => {
