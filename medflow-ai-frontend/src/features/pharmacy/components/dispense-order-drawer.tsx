@@ -1,7 +1,8 @@
-import { FileText, X } from 'lucide-react';
+import { Ban, FileText, X } from 'lucide-react';
 import { useEffect } from 'react';
 
 import { Badge } from '@/shared/ui/badge';
+import { Button } from '@/shared/ui/button';
 
 import { paymentLabel, paymentTone } from '../dispense-workbench.logic';
 import type { DispenseContext, DispenseQueueItem } from '../types/dispense-workbench.types';
@@ -12,15 +13,19 @@ interface DispenseOrderDrawerProps {
   item: DispenseQueueItem | null;
   context?: DispenseContext;
   prepare?: PreparePrescriptionContext;
+  canMarkNotCollected?: boolean;
+  onMarkNotCollected?: () => void;
   onClose: () => void;
 }
 
-/** Drawer chi tiết đơn — CHỈ đọc dữ liệu đã có, không gọi API/thao tác. */
+/** Drawer chi tiết đơn — chỉ đọc dữ liệu đã có, thao tác đóng đơn do page truyền vào. */
 export function DispenseOrderDrawer({
   open,
   item,
   context,
   prepare,
+  canMarkNotCollected = false,
+  onMarkNotCollected,
   onClose,
 }: DispenseOrderDrawerProps) {
   useEffect(() => {
@@ -115,6 +120,25 @@ export function DispenseOrderDrawer({
                 </ul>
               )}
             </div>
+
+            {canMarkNotCollected && onMarkNotCollected ? (
+              <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
+                <p className="font-bold text-ink">Người bệnh không lấy thuốc tại viện</p>
+                <p className="mt-0.5 text-[11px] text-sub">
+                  Đóng đơn sau khi đã/đang soạn thuốc. Thao tác này không thể hoàn tác.
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="mt-2 border-rose-200 text-danger hover:bg-rose-50"
+                  onClick={onMarkNotCollected}
+                >
+                  <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                  Không lấy thuốc tại viện
+                </Button>
+              </div>
+            ) : null}
           </div>
         )}
       </aside>

@@ -52,7 +52,7 @@ describe('DispenseWorkbenchPage — hàng đợi và khoá bước theo contract
     expect(await screen.findByText('Chờ thanh toán (1)')).toBeInTheDocument();
     expect(screen.getByText('Chờ soạn (1)')).toBeInTheDocument();
     expect(screen.getByText('Đã phát (0)')).toBeInTheDocument();
-    expect(screen.getByText(/#—/)).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'STT' })).toBeInTheDocument();
     expect(screen.getByText('Chọn một đơn từ hàng đợi')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('RX-002'));
@@ -74,9 +74,10 @@ describe('DispenseWorkbenchPage — hàng đợi và khoá bước theo contract
     await screen.findByText('Chờ thanh toán (1)');
 
     const queueCall = getSpy.mock.calls.find(([url]) => url === '/pharmacy/dispense-queue');
-    const sentDate = (queueCall?.[1]?.params as Record<string, unknown> | undefined)?.date;
-    expect(sentDate).toBe(expectedIso);
-    expect(sentDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const sentParams = queueCall?.[1]?.params as Record<string, unknown> | undefined;
+    expect(sentParams?.date).toBe(expectedIso);
+    expect(sentParams?.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(sentParams?.sort).toBe('ticket');
   });
 
   it('khoá bước 2 khi đơn UNPAID và hiển thị disabledReason từ context', async () => {

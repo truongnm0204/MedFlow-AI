@@ -10,6 +10,7 @@ interface MockOptions {
   queueError?: boolean;
   contextByCode?: Record<string, unknown>;
   charges?: unknown;
+  notCollectedError?: unknown;
 }
 
 /** Mock axios theo 2 endpoint contract + mutation phát/thu tiền. */
@@ -34,6 +35,19 @@ export function mockWorkbenchApi(options: MockOptions = {}) {
     const value = String(url);
     if (value.includes('/payments/cash')) {
       return { data: { paymentCode: 'PT-001', amount: 150000 } } as AxiosResponse;
+    }
+    if (value.endsWith('/not-collected')) {
+      if (options.notCollectedError) throw options.notCollectedError;
+      return {
+        data: {
+          prescriptionId: 2,
+          prescriptionCode: 'RX-002',
+          status: 'NOT_COLLECTED',
+          queueEntryStatus: 'SKIPPED',
+          visitStatus: 'COMPLETED',
+          closedAt: '2026-12-02T10:00:00Z',
+        },
+      } as AxiosResponse;
     }
     if (value.endsWith('/dispense')) return { data: RECEIPT } as AxiosResponse;
     throw new Error(`Unexpected POST ${value}`);

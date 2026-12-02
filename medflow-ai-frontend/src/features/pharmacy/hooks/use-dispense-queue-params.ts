@@ -46,6 +46,7 @@ export function useDispenseQueueParams(todayIso: string) {
     page,
     pageSize: 10,
     paymentStatus,
+    sort: 'ticket',
   });
 
   const updateUrl = (patch: Record<string, string | null>) => {

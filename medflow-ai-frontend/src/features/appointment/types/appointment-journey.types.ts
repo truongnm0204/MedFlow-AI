@@ -59,6 +59,21 @@ export interface AppointmentJourneyReturnQueueDto {
   roomLocation?: string | null;
 }
 
+export type AppointmentJourneyPharmacyQueueState =
+  'WAITING_PAYMENT' | 'PREPARING' | 'READY' | 'DISPENSED' | 'NOT_COLLECTED';
+
+/** Hàng đợi nhà thuốc của lượt khám — ADDITIVE, null khi đơn chưa vào nhà thuốc. */
+export interface AppointmentJourneyPharmacyQueueDto {
+  state: AppointmentJourneyPharmacyQueueState | (string & {});
+  /** null khi WAITING_PAYMENT (chưa thanh toán nên chưa cấp số). */
+  ticketNo?: string | null;
+  queueStatus?: string | null;
+  servicePointName?: string | null;
+  roomLocation?: string | null;
+  readyAt?: string | null;
+  dispensedAt?: string | null;
+}
+
 export interface AppointmentJourneyDto {
   visitCode: string;
   visitStatus: string;
@@ -69,4 +84,6 @@ export interface AppointmentJourneyDto {
   pendingResults?: AppointmentJourneyPendingResultDto[] | null;
   /** ADDITIVE: chỉ khác null khi lễ tân đã tạo lượt quay lại. */
   returnQueue?: AppointmentJourneyReturnQueueDto | null;
+  /** ADDITIVE: thiếu field này thì UI giữ nguyên nextAction cũ. */
+  pharmacyQueue?: AppointmentJourneyPharmacyQueueDto | null;
 }

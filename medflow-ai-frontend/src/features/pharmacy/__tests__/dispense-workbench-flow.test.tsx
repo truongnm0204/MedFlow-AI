@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,7 +11,20 @@ import {
   PharmacyWorkbenchRedirect,
 } from '../pages/pharmacy-legacy-redirect';
 import { DispenseWorkbenchPage } from '../pages/dispense-workbench-page';
+import { makeContext } from './dispense-workbench.fixtures';
 import { mockWorkbenchApi } from './dispense-workbench.mock-api';
+
+function makeConflictError(code: string): AxiosError {
+  const config = { headers: {} } as InternalAxiosRequestConfig;
+  const response: AxiosResponse = {
+    data: { code },
+    status: 409,
+    statusText: 'Conflict',
+    headers: {},
+    config,
+  };
+  return new AxiosError(code, 'ERR_BAD_RESPONSE', config, {}, response);
+}
 
 function renderWorkbench(entry: string) {
   useAuthStore.setState({
@@ -129,6 +143,58 @@ describe('DispenseWorkbenchPage — mutation, GPP và drawer', () => {
     expect(screen.getByText('Danh sách thuốc (1)')).toBeInTheDocument();
     expect(getSpy.mock.calls.length).toBe(getCount);
     expect(postSpy.mock.calls.length).toBe(postCount);
+  });
+
+  it('drawer đơn READY gửi not-collected đúng endpoint dược', async () => {
+    const { postSpy } = mockWorkbenchApi({
+      contextByCode: { 'RX-002': makeContext('RX-002', { status: 'READY' }) },
+    });
+    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Chi tiết' }));
+    const declineButton = await screen.findByRole('button', {
+      name: 'Không lấy thuốc tại viện',
+    });
+    await waitFor(() => expect(declineButton).toBeEnabled());
+    fireEvent.click(declineButton);
+
+    fireEvent.change(screen.getByLabelText(/Lý do không lấy thuốc/), {
+      target: { value: 'Bệnh nhân xin không lấy thuốc' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận không lấy thuốc' }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/pharmacy/prescriptions/RX-002/not-collected',
+        expect.objectContaining({ reason: 'Bệnh nhân xin không lấy thuốc', note: null }),
+      );
+    });
+  });
+
+  it('map 409 PRESCRIPTION_NOT_COLLECTABLE trên drawer dược', async () => {
+    mockWorkbenchApi({
+      contextByCode: { 'RX-002': makeContext('RX-002', { status: 'READY' }) },
+      notCollectedError: makeConflictError('PRESCRIPTION_NOT_COLLECTABLE'),
+    });
+    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Chi tiết' }));
+    const declineButton = await screen.findByRole('button', {
+      name: 'Không lấy thuốc tại viện',
+    });
+    await waitFor(() => expect(declineButton).toBeEnabled());
+    fireEvent.click(declineButton);
+
+    fireEvent.change(screen.getByLabelText(/Lý do không lấy thuốc/), {
+      target: { value: 'Bệnh nhân xin không lấy thuốc' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận không lấy thuốc' }));
+
+    expect(
+      await screen.findByText(
+        'Đơn thuốc đã được phát hoặc đã đóng, không thể đánh dấu không lấy thuốc.',
+      ),
+    ).toBeInTheDocument();
   });
 });
 
