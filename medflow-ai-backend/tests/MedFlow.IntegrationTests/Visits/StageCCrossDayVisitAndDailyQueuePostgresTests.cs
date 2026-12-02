@@ -3089,6 +3089,24 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
         var imgSp = new QueueServicePoint { HospitalId = hospital.Id, RoomId = imgRoom.Id, ServiceId = imagingService.Id, PointType = "DIAGNOSTIC", Name = "PSA 202 SC", IsActive = true };
         var verLabSp = new QueueServicePoint { HospitalId = hospital.Id, RoomId = labRoom.Id, ServiceId = verifiedLabService.Id, PointType = "DIAGNOSTIC", Name = "PGPB 203 SC", IsActive = true };
         Db.QueueServicePoints.AddRange(examSp1, examSp2, labSp, imgSp, verLabSp);
+        await Db.SaveChangesAsync();
+        var assignmentFrom = DateOnly.FromDateTime(seedBaseTime);
+        var diagnosticPoints = new[] { labSp.Id, imgSp.Id, verLabSp.Id };
+        Db.DiagnosticStaffAssignments.AddRange(
+            diagnosticPoints.SelectMany(spId => new[]
+            {
+                new DiagnosticStaffAssignment
+                {
+                    StaffId = diag1Staff.Id, ServicePointId = spId, HospitalId = hospital.Id,
+                    EffectiveFrom = assignmentFrom, IsActive = true, Reason = "StageC test scope", CreatedAt = seedBaseTime,
+                },
+                new DiagnosticStaffAssignment
+                {
+                    StaffId = diag2Staff.Id, ServicePointId = spId, HospitalId = hospital.Id,
+                    EffectiveFrom = assignmentFrom, IsActive = true, Reason = "StageC test scope", CreatedAt = seedBaseTime,
+                },
+            }));
+        await Db.SaveChangesAsync();
 
         var medicine = new Medicine
         {
@@ -3138,33 +3156,6 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
             Status = "ACTIVE",
         };
         Db.Patients.AddRange(patient, otherPatient);
-        await Db.SaveChangesAsync();
-
-        // Room-scoped CLS fail-closed: both CLS staff must be assigned to every diagnostic
-        // service point used by this fixture (lab, imaging, and two-person verification).
-        var fixtureDiagnosticSpIds = new[] { labSp.Id, imgSp.Id, verLabSp.Id };
-        Db.DiagnosticStaffAssignments.AddRange(
-            fixtureDiagnosticSpIds.Select(spId => new DiagnosticStaffAssignment
-            {
-                StaffId = diag1Staff.Id,
-                ServicePointId = spId,
-                HospitalId = hospital.Id,
-                EffectiveFrom = DateOnly.FromDateTime(seedBaseTime),
-                IsActive = true,
-                Reason = "Test fixture CLS room scope",
-                CreatedAt = seedBaseTime,
-            }));
-        Db.DiagnosticStaffAssignments.AddRange(
-            fixtureDiagnosticSpIds.Select(spId => new DiagnosticStaffAssignment
-            {
-                StaffId = diag2Staff.Id,
-                ServicePointId = spId,
-                HospitalId = hospital.Id,
-                EffectiveFrom = DateOnly.FromDateTime(seedBaseTime),
-                IsActive = true,
-                Reason = "Test fixture CLS room scope",
-                CreatedAt = seedBaseTime,
-            }));
         await Db.SaveChangesAsync();
 
         return new StageCFixture(
@@ -3377,7 +3368,7 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
         await Db.PatientFamilyLinks.Where(l =>
             patientIds.Contains(l.OwnerPatientId) || patientIds.Contains(l.MemberPatientId)).ExecuteDeleteAsync();
 
-        await Db.DiagnosticStaffAssignments.Where(a => fx.AllStaffIds.Contains(a.StaffId)).ExecuteDeleteAsync();
+        await Db.DiagnosticStaffAssignments.Where(a => fx.AllSpIds.Contains(a.ServicePointId)).ExecuteDeleteAsync();
         await Db.QueueServicePoints.Where(sp => fx.AllSpIds.Contains(sp.Id)).ExecuteDeleteAsync();
         await Db.DoctorServiceAuthorizations.Where(a => a.DoctorId == fx.Doctor1Id || a.DoctorId == fx.Doctor2Id).ExecuteDeleteAsync();
         await Db.ServicePrices.Where(sp => sp.ServiceId.HasValue && fx.AllServiceIds.Contains(sp.ServiceId.Value)).ExecuteDeleteAsync();

@@ -2018,6 +2018,30 @@ public sealed class StageE1PostStageDHardeningPostgresTests : IClassFixture<Test
         var labSp = new QueueServicePoint { HospitalId = hospital.Id, RoomId = labRoom.Id, ServiceId = labService.Id, PointType = "DIAGNOSTIC", Name = "PXN 201 E1", IsActive = true };
         var imgSp = new QueueServicePoint { HospitalId = hospital.Id, RoomId = imgRoom.Id, ServiceId = imagingService.Id, PointType = "DIAGNOSTIC", Name = "PSA 202 E1", IsActive = true };
         Db.QueueServicePoints.AddRange(examSp1, examSp2, labSp, imgSp);
+        await Db.SaveChangesAsync();
+        var assignmentFrom = DateOnly.FromDateTime(seedBaseTime);
+        Db.DiagnosticStaffAssignments.AddRange(
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = labSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "StageE1 test scope",
+                CreatedAt = seedBaseTime,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = imgSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "StageE1 test scope",
+                CreatedAt = seedBaseTime,
+            });
+        await Db.SaveChangesAsync();
 
         var medicine = new Medicine
         {
@@ -2056,12 +2080,6 @@ public sealed class StageE1PostStageDHardeningPostgresTests : IClassFixture<Test
             Status = "ACTIVE",
         };
         Db.Patients.Add(patient);
-        await Db.SaveChangesAsync();
-
-        // Room-scoped CLS fail-closed: assign the fixture's CLS staff to both diagnostic points.
-        Db.DiagnosticStaffAssignments.AddRange(
-            new DiagnosticStaffAssignment { StaffId = diag1Staff.Id, ServicePointId = labSp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(seedBaseTime), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = seedBaseTime },
-            new DiagnosticStaffAssignment { StaffId = diag1Staff.Id, ServicePointId = imgSp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(seedBaseTime), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = seedBaseTime });
         await Db.SaveChangesAsync();
 
         return new StageE1Fixture(
@@ -2261,7 +2279,7 @@ public sealed class StageE1PostStageDHardeningPostgresTests : IClassFixture<Test
 
         await Db.MedicineBatches.Where(mb => mb.MedicineId == fx.MedicineId).ExecuteDeleteAsync();
         await Db.Medicines.Where(m => m.Id == fx.MedicineId).ExecuteDeleteAsync();
-        await Db.DiagnosticStaffAssignments.Where(a => fx.AllStaffIds.Contains(a.StaffId)).ExecuteDeleteAsync();
+        await Db.DiagnosticStaffAssignments.Where(a => fx.AllSpIds.Contains(a.ServicePointId)).ExecuteDeleteAsync();
         await Db.QueueServicePoints.Where(sp => fx.AllSpIds.Contains(sp.Id)).ExecuteDeleteAsync();
         await Db.DoctorServiceAuthorizations.Where(a => a.DoctorId == fx.Doctor1Id || a.DoctorId == fx.Doctor2Id).ExecuteDeleteAsync();
         await Db.ServicePrices.Where(sp => sp.ServiceId.HasValue && fx.AllServiceIds.Contains(sp.ServiceId.Value)).ExecuteDeleteAsync();

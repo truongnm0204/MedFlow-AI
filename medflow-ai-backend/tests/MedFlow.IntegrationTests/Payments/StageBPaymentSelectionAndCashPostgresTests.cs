@@ -2603,6 +2603,50 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
         var img2Sp = new QueueServicePoint { HospitalId = hospital.Id, RoomId = imgRoom.Id, ServiceId = imaging2Service.Id, PointType = "DIAGNOSTIC", Name = "PSA Doppler SB", IsActive = true };
         var freeSp = new QueueServicePoint { HospitalId = hospital.Id, RoomId = imgRoom.Id, ServiceId = freeDiagService.Id, PointType = "DIAGNOSTIC", Name = "PĐT Miễn Phí SB", IsActive = true };
         Db.QueueServicePoints.AddRange(examSp1, examSp2, labSp, imgSp, img2Sp, freeSp);
+        await Db.SaveChangesAsync();
+        var assignmentFrom = DateOnly.FromDateTime(nowLocal);
+        Db.DiagnosticStaffAssignments.AddRange(
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diagStaff.Id,
+                ServicePointId = labSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "StageB test scope",
+                CreatedAt = nowLocal,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diagStaff.Id,
+                ServicePointId = imgSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "StageB test scope",
+                CreatedAt = nowLocal,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diagStaff.Id,
+                ServicePointId = img2Sp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "StageB test scope",
+                CreatedAt = nowLocal,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diagStaff.Id,
+                ServicePointId = freeSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "StageB test scope",
+                CreatedAt = nowLocal,
+            });
+        await Db.SaveChangesAsync();
 
         var patient = new Patient
         {
@@ -2625,15 +2669,6 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
             Status = "ACTIVE",
         };
         Db.Patients.AddRange(patient, otherPatient);
-        await Db.SaveChangesAsync();
-
-        // Room-scoped CLS fail-closed: the fixture's CLS staff must be assigned to every
-        // diagnostic service point an order in this fixture can route to.
-        Db.DiagnosticStaffAssignments.AddRange(
-            new DiagnosticStaffAssignment { StaffId = diagStaff.Id, ServicePointId = labSp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(nowLocal), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = nowLocal },
-            new DiagnosticStaffAssignment { StaffId = diagStaff.Id, ServicePointId = imgSp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(nowLocal), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = nowLocal },
-            new DiagnosticStaffAssignment { StaffId = diagStaff.Id, ServicePointId = img2Sp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(nowLocal), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = nowLocal },
-            new DiagnosticStaffAssignment { StaffId = diagStaff.Id, ServicePointId = freeSp.Id, HospitalId = hospital.Id, EffectiveFrom = DateOnly.FromDateTime(nowLocal), IsActive = true, Reason = "Test fixture CLS room scope", CreatedAt = nowLocal });
         await Db.SaveChangesAsync();
 
         return new StageBFixture(
@@ -2802,7 +2837,7 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
         await Db.PatientFamilyLinks.Where(l =>
             patientIds.Contains(l.OwnerPatientId) || patientIds.Contains(l.MemberPatientId)).ExecuteDeleteAsync();
 
-        await Db.DiagnosticStaffAssignments.Where(a => fx.AllStaffIds.Contains(a.StaffId)).ExecuteDeleteAsync();
+        await Db.DiagnosticStaffAssignments.Where(a => fx.AllSpIds.Contains(a.ServicePointId)).ExecuteDeleteAsync();
         await Db.QueueServicePoints.Where(sp => fx.AllSpIds.Contains(sp.Id)).ExecuteDeleteAsync();
         await Db.DoctorServiceAuthorizations.Where(a => a.DoctorId == fx.Doctor1Id || a.DoctorId == fx.Doctor2Id).ExecuteDeleteAsync();
         await Db.ServicePrices.Where(sp => sp.ServiceId.HasValue && fx.AllServiceIds.Contains(sp.ServiceId.Value)).ExecuteDeleteAsync();
