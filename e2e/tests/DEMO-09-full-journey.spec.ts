@@ -314,6 +314,19 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
   test('2. reception finds the booking, verifies identity, checks in and assigns doctor/room', async ({
     page,
   }) => {
+    // Migration 052: check-in opens at most 120 minutes before the slot. Booking picked the
+    // first available slot of the day, so move the clock to 30 minutes before it instead of
+    // pressing a dialog button the new policy keeps disabled.
+    const slotClock = await state.pool.query<{ local_time: string }>(
+      `SELECT to_char(s.starts_at - interval '30 minutes', 'HH24:MI') AS local_time
+         FROM appointments a
+         JOIN examination_slots s ON s.id = a.slot_id
+        WHERE a.id = $1`,
+      [state.appointmentId],
+    );
+    expect(slotClock.rowCount).toBe(1);
+    await setDemoClock(`${state.todayIso}T${slotClock.rows[0].local_time}`);
+
     await useSession(page, state.reception, '/reception/patients');
 
     const search = page.getByPlaceholder(/Tra cứu theo Mã BN \(BN-\.\.\.\)/);
