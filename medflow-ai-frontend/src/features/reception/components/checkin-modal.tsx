@@ -18,10 +18,12 @@ import {
   buildCheckInActionContext,
   isReassignableCheckInConflict,
 } from '../utils/appointment-change';
+import { resolveLateArrival } from '../utils/late-arrival';
 import { CancelConfirmModal } from './cancel-confirm-modal';
 import { CheckInAppointmentSummary } from './checkin-appointment-summary';
 import { CheckInResultContent } from './checkin-result-modal';
 import { CheckInFormSection } from './checkin-form-section';
+import { LateArrivalWarning } from './late-arrival-warning';
 import { ReassignSlotModal } from './reassign-slot-modal';
 
 interface CheckInModalProps {
@@ -40,10 +42,12 @@ interface CheckInModalProps {
 /** Contract A2: prefill CHILD_UNDER_6 theo năm sinh khi bệnh nhân dưới 6 tuổi (lễ tân vẫn sửa được). */
 function buildInitialFormState(appointment: ScheduledCheckInAppointment | null): CheckInFormData {
   return {
-    reasonForVisit: '',
+    // Contract A3: Reason của lịch hẹn điền sẵn, lễ tân vẫn sửa được.
+    reasonForVisit: appointment?.reason?.trim() ?? '',
     isIdentityVerified: false,
     priority: appointment && isChildUnderSix(appointment.birthYear) ? 'CHILD_UNDER_6' : 'NORMAL',
     priorityVerificationConfirmed: false,
+    lateArrivalConfirmed: false,
   };
 }
 
@@ -84,6 +88,12 @@ export function CheckInModal({
   if (!isOpen || !effectiveAppointment) return null;
   const activeAppointment = effectiveAppointment;
   const needsSlotAction = conflictMessage !== null || activeAppointment.rescheduleRequired === true;
+  const lateArrival = resolveLateArrival({
+    scheduledAt: activeAppointment.scheduledAt,
+    appointmentDate: activeAppointment.appointmentDate,
+    timeRange: activeAppointment.timeRange,
+  });
+  const requiresLateConfirmation = lateArrival?.isLate === true;
 
   const handleFieldChange = (partial: Partial<CheckInFormData>) => {
     setFormData((prev) => ({ ...prev, ...partial }));
@@ -99,15 +109,22 @@ export function CheckInModal({
 
   const handleSubmit = async () => {
     const parseResult = checkInSchema.safeParse(formData);
+    const fieldErrors: Record<string, string> = {};
 
     if (!parseResult.success) {
-      const fieldErrors: Record<string, string> = {};
       for (const issue of parseResult.error.issues) {
         const path = issue.path[0] as string;
         if (path && !fieldErrors[path]) {
           fieldErrors[path] = issue.message;
         }
       }
+    }
+
+    if (requiresLateConfirmation && formData.lateArrivalConfirmed !== true) {
+      fieldErrors.lateArrivalConfirmed = 'Bắt buộc xác nhận bệnh nhân đến muộn trước khi check-in';
+    }
+
+    if (!parseResult.success || Object.keys(fieldErrors).length > 0) {
       setErrors(fieldErrors);
       return;
     }
@@ -244,6 +261,14 @@ export function CheckInModal({
                 </div>
               ) : null}
               {reassignNotice ? <Alert tone="success">{reassignNotice}</Alert> : null}
+              {requiresLateConfirmation && lateArrival ? (
+                <LateArrivalWarning
+                  info={lateArrival}
+                  checked={formData.lateArrivalConfirmed === true}
+                  onChange={(checked) => handleFieldChange({ lateArrivalConfirmed: checked })}
+                  error={errors.lateArrivalConfirmed}
+                />
+              ) : null}
               {/* Summary of scheduled appointment */}
               <CheckInAppointmentSummary appointment={activeAppointment} />
 
