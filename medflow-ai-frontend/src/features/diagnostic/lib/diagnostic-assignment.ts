@@ -82,6 +82,16 @@ export function normalizeMyDiagnosticAssignment(raw: unknown): MyDiagnosticAssig
     .map(normalizeItem)
     .filter((item): item is MyDiagnosticAssignmentItem => item !== null);
 
+  // BE giữ field đơn cũ ở cấp root để tương thích; payload cũ không có `assignments`.
+  // Khi đó dựng 1 item từ field root thay vì coi là chưa phân công.
+  const rootServicePointId = toNumber(
+    pick(record, ['servicePointId', 'ServicePointId', 'service_point_id']),
+  );
+  if (assignments.length === 0 && rootServicePointId != null) {
+    const rootItem = normalizeItem(record);
+    if (rootItem) assignments.push(rootItem);
+  }
+
   return {
     isAssigned: pick(record, ['isAssigned', 'IsAssigned', 'is_assigned']) === true,
     assignments,
