@@ -66,6 +66,8 @@ export interface AppointmentListItem {
   lateAfter?: string | null;
   /** Hạn chót slot do BE tính (ISO 8601). Chưa có → fallback ngày + timeRange. */
   slotEndsAt?: string | null;
+  /** Mốc mở check-in do BE tính (ISO 8601); null/thiếu → không khoá. */
+  checkInOpensAt?: string | null;
   /** Giờ bắt đầu slot do BE trả (ISO 8601); ưu tiên hơn ghép scheduledDate + timeRange. */
   scheduledAt?: string | null;
   checkInDeadlineTime?: string; // e.g. '08:45'

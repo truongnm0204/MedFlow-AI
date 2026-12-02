@@ -3,6 +3,8 @@
 
 import type { PriorityCode } from '@/shared/lib/priority';
 
+import type { DoctorQueueArrivalClass } from './doctor-assigned-queue.types';
+
 export type AssignedQueueStatus =
   | 'WAITING'
   | 'CALLED'
@@ -28,6 +30,10 @@ export interface AssignedPatientEntry {
   priority: VisitPriority;
   queueType: AssignedQueueType;
   status: AssignedQueueStatus;
+  /** Phân loại đến khám do BE trả; thiếu → không hiển thị ghi chú Late Recovery. */
+  arrivalClass?: DoctorQueueArrivalClass | null;
+  /** Giờ check-in thực tế (ISO 8601) cho dòng Late Recovery. */
+  checkedInAt?: string | null;
 }
 
 export interface DoctorStats {

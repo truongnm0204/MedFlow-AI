@@ -24,6 +24,8 @@ function buildEntry(overrides: Partial<AssignedPatientEntry>): AssignedPatientEn
     priority: overrides.priority ?? 'NORMAL',
     queueType: overrides.queueType ?? 'EXAMINATION',
     status: overrides.status ?? 'WAITING',
+    arrivalClass: overrides.arrivalClass ?? null,
+    checkedInAt: overrides.checkedInAt ?? null,
   };
 }
 
@@ -59,6 +61,35 @@ describe('doctor assigned-queue meta maps', () => {
       if (priority === 'NORMAL') continue;
       expect(screen.getByText(PRIORITY_LABELS[priority])).toBeInTheDocument();
     }
+  });
+
+  it('renders the Late Recovery clock subline only for LATE entries', () => {
+    render(
+      <AssignedQueueTable
+        entries={[
+          buildEntry({
+            id: 'late',
+            arrivalClass: 'LATE',
+            checkedInAt: '2026-12-02T08:05:00',
+          }),
+          buildEntry({
+            id: 'on-time',
+            queueNo: 'B002',
+            arrivalClass: 'ON_TIME_OR_GRACE',
+            checkedInAt: '2026-12-02T08:10:00',
+          }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('Xếp theo giờ check-in 08:05')).toBeInTheDocument();
+    expect(screen.getAllByText(/Xếp theo giờ check-in/)).toHaveLength(1);
+  });
+
+  it('renders no Late Recovery subline when arrivalClass is missing', () => {
+    render(<AssignedQueueTable entries={[buildEntry({ checkedInAt: '2026-12-02T08:05:00' })]} />);
+
+    expect(screen.queryByText(/Xếp theo giờ check-in/)).toBeNull();
   });
 
   it('renders unknown status and priority codes as raw text instead of crashing', () => {

@@ -1,3 +1,4 @@
+import { formatLateQueueOrderNote } from '@/shared/lib/late-recovery';
 import { Badge } from '@/shared/ui/badge';
 
 import type { AssignedPatientEntry, AssignedQueueStatus } from '../types/doctor.types';
@@ -62,6 +63,11 @@ export function AssignedQueueTable({ entries, onSelectPatient }: AssignedQueueTa
                   <div className="text-[10px] text-slate-400 font-mono">
                     {entry.patientCode} • {entry.gender}, {entry.age}t
                   </div>
+                  {entry.arrivalClass === 'LATE' ? (
+                    <div className="mt-0.5 text-[10px] font-semibold text-amber-700">
+                      {formatLateQueueOrderNote(entry.checkedInAt)}
+                    </div>
+                  ) : null}
                 </td>
                 <td className="py-2.5 pr-3 max-w-xs">
                   <p className="text-slate-600 line-clamp-1" title={entry.chiefComplaint}>

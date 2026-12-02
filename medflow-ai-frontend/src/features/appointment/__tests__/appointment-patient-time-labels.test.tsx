@@ -97,6 +97,21 @@ describe('AppointmentCard — nhãn quá giờ/vắng mặt theo giờ server', 
     expect(screen.queryByText('Đã quá giờ hẹn')).toBeNull();
   });
 
+  it('trước checkInOpensAt: hiện chip chưa tới giờ check-in và giờ mở', () => {
+    renderCard(makeAppointment({ ...BE_SLOT, checkInOpensAt: '2026-10-13T09:00:00' }));
+
+    expect(screen.getByText('Chưa tới giờ check-in')).toBeInTheDocument();
+    expect(screen.getByText('Check-in mở từ 09:00')).toBeInTheDocument();
+    expect(screen.queryByText('Đã quá giờ hẹn')).toBeNull();
+  });
+
+  it('thiếu checkInOpensAt: không hiện chip khoá check-in', () => {
+    renderCard(makeAppointment(BE_SLOT));
+
+    expect(screen.queryByText('Chưa tới giờ check-in')).toBeNull();
+    expect(screen.queryByText(/Check-in mở từ/)).toBeNull();
+  });
+
   it('hiện nhãn cam và hạn check-in đúng slotEndsAt khi trong [lateAfter, slotEndsAt)', () => {
     setClock(new Date(2026, 9, 13, 9, 20));
 
@@ -209,6 +224,27 @@ describe('AppointmentCard — nhãn quá giờ/vắng mặt theo giờ server', 
 });
 
 describe('AppointmentDetailPage — nhãn quá giờ/vắng mặt theo giờ server', () => {
+  it('trước checkInOpensAt: hiện chip, giờ mở và khoá nút QR check-in', async () => {
+    detailAppointment = makeAppointment({
+      ...BE_SLOT,
+      checkInOpensAt: '2026-10-13T09:00:00',
+    });
+
+    renderDetail('apt-1013-0902');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Chi Tiết Phiếu Hẹn Khám Ngoại Trú' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('Chưa tới giờ check-in').length).toBeGreaterThan(0);
+    expect(screen.getByText('Check-in mở từ 09:00')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mở mã QR và phiếu hẹn khám' })).toBeDisabled();
+
+    setClock(new Date(2026, 9, 13, 9, 0));
+
+    expect(screen.queryByText('Check-in mở từ 09:00')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Mở mã QR và phiếu hẹn khám' })).toBeEnabled();
+  });
+
   it('hiện nhãn cam + dòng phụ khi trong [lateAfter, slotEndsAt)', async () => {
     setClock(new Date(2026, 9, 13, 9, 20));
     detailAppointment = makeAppointment(BE_SLOT);

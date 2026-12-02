@@ -32,7 +32,12 @@ export interface PatientAppointmentTiming {
 
 type PatientAppointmentTimingFields = Pick<
   AppointmentListItem,
-  'lateAfter' | 'slotEndsAt' | 'scheduledAt' | 'scheduledDate' | 'scheduledTimeRange'
+  | 'lateAfter'
+  | 'slotEndsAt'
+  | 'checkInOpensAt'
+  | 'scheduledAt'
+  | 'scheduledDate'
+  | 'scheduledTimeRange'
 >;
 
 export function isPatientAwaitingStatus(status: AppointmentRecordStatus): boolean {
@@ -46,6 +51,7 @@ export function toAppointmentTimingSource(
   return {
     lateAfter: appointment.lateAfter,
     slotEndsAt: appointment.slotEndsAt,
+    checkInOpensAt: appointment.checkInOpensAt,
     scheduledAt: appointment.scheduledAt,
     appointmentDate: appointment.scheduledDate,
     timeRange: appointment.scheduledTimeRange,

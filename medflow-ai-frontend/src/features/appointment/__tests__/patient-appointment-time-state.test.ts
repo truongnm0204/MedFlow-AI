@@ -138,6 +138,7 @@ describe('toAppointmentTimingSource', () => {
         scheduledAt: '2026-10-13T09:00:00',
         lateAfter: '2026-10-13T09:15:00',
         slotEndsAt: '2026-10-13T09:30:00',
+        checkInOpensAt: '2026-10-13T07:00:00',
       }),
     ).toEqual({
       appointmentDate: '2026-10-13',
@@ -145,6 +146,7 @@ describe('toAppointmentTimingSource', () => {
       scheduledAt: '2026-10-13T09:00:00',
       lateAfter: '2026-10-13T09:15:00',
       slotEndsAt: '2026-10-13T09:30:00',
+      checkInOpensAt: '2026-10-13T07:00:00',
     });
   });
 });

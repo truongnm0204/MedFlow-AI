@@ -30,6 +30,7 @@ describe('appointment-detail.api (pure HTTP + contract seams S2/S3)', () => {
       appointmentCode: 'APT-202611-0015',
       status: 'BOOKED' as const,
       availableActions: ['CANCEL', 'RESCHEDULE', 'UPDATE_REASON', 'PRINT_SLIP', 'TRACK_QUEUE'],
+      checkInOpensAt: '2026-10-13T07:00:00',
     };
 
     const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: detailDtoPayload });
@@ -38,6 +39,7 @@ describe('appointment-detail.api (pure HTTP + contract seams S2/S3)', () => {
 
     expect(getSpy).toHaveBeenCalledWith(`/appointments/${encodeURIComponent('APT-202611-0015')}`);
     expect(result).toEqual(detailDtoPayload);
+    expect(result.checkInOpensAt).toBe('2026-10-13T07:00:00');
   });
 
   it('fetchProposedRescheduleSlotsApi maps available slots and returns empty array when no open slot exists', async () => {
