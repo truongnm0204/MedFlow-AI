@@ -19,6 +19,7 @@ import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment
 import { myRoomQueueBoardQueryKey } from '../hooks/use-my-room-queue-board';
 import {
   buildMyRoomQueueActions,
+  MY_ROOM_QUEUE_POINT_STORAGE_KEY,
   normalizeMyRoomQueuePagination,
 } from '../lib/diagnostic-my-room-queue';
 import type {
@@ -153,40 +154,58 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     });
   });
 
-  it('preselect điểm mặc định của BE và hiện đủ các điểm được phân công', async () => {
-    mockBoardGet();
+  it('mặc định "Tất cả phòng của tôi", request không gửi servicePointId và hiện đủ điểm được phân công', async () => {
+    const getSpy = mockBoardGet();
     renderPage();
 
     expect(screen.getByRole('heading', { name: 'Hàng đợi phòng tôi' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('201');
-    expect(screen.getByRole('option', { name: 'Tất cả phòng của tôi' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('option', { name: 'Điểm lấy mẫu & Sinh hóa huyết học 01' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('option', { name: 'Buồng chụp X-quang & CT-Scanner 04' }),
-    ).toBeInTheDocument();
-
-    const nextAction = await screen.findByTestId('my-room-next-primary-action');
-    expect(nextAction).not.toBeDisabled();
-    expect(nextAction).toHaveTextContent('Gọi bệnh nhân');
-  });
-
-  it('chọn "Tất cả phòng của tôi" thì khoá thao tác kèm lý do', async () => {
-    mockBoardGet();
-    renderPage();
+    expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
 
     await screen.findByTestId('my-room-row-QE-00009041');
 
-    fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
-      target: { value: 'ALL' },
-    });
+    expect(
+      screen.getByRole('option', { name: /Tất cả phòng của tôi • 1 chờ/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /Điểm lấy mẫu & Sinh hóa huyết học 01/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /Buồng chụp X-quang & CT-Scanner 04/ }),
+    ).toBeInTheDocument();
 
-    expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
-    expect(screen.getByTestId('my-room-next-primary-action')).toBeDisabled();
-    expect(screen.getByTestId('my-room-next-primary-action-reason')).toHaveTextContent(
-      'Chọn điểm phục vụ để thao tác',
+    const boardCalls = getSpy.mock.calls.filter(
+      ([url, config]) =>
+        url === '/diagnostic/queue' && (config?.params as GetDiagnosticQueueParams)?.queueDate,
     );
+    expect(boardCalls.length).toBeGreaterThan(0);
+    for (const [, config] of boardCalls) {
+      expect(config?.params).not.toHaveProperty('servicePointId');
+    }
+
+    const nextAction = await screen.findByTestId('my-room-next-primary-action');
+    expect(nextAction).not.toBeDisabled();
+  });
+
+  it('ở chế độ Tất cả vẫn cho thao tác theo servicePointId của dòng', async () => {
+    mockBoardGet();
+    const postSpy = mockQueuePost();
+    renderPage();
+
+    await screen.findByTestId('my-room-row-QE-00009041');
+    expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
+
+    fireEvent.click(screen.getByTestId('my-room-row-QE-00009041'));
+
+    const drawer = await screen.findByTestId('my-room-queue-drawer');
+    expect(within(drawer).getByTestId('drawer-action-call')).not.toBeDisabled();
+    fireEvent.click(within(drawer).getByTestId('drawer-action-call'));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/diagnostic/queue/QE-00009041/call',
+        expect.objectContaining({ servicePointId: '201', expectedStateVersion: 2 }),
+      );
+    });
   });
 
   it('chọn điểm thứ hai trong danh sách thì tải hàng đợi theo điểm đó', async () => {
@@ -249,6 +268,18 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     renderPage();
 
     expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
+      target: { value: '201' },
+    });
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith(
+        '/diagnostic/queue',
+        expect.objectContaining({
+          params: expect.objectContaining({ servicePointId: '201', queueStatus: 'READY' }),
+        }),
+      );
+    });
+
     expect(screen.queryByTestId('my-room-row-QE-00009043')).not.toBeInTheDocument();
     expect(screen.queryByTestId('my-room-row-QE-00009042')).not.toBeInTheDocument();
     expect(getSpy).toHaveBeenCalledWith(
@@ -473,7 +504,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
       target: { value: '201' },
     });
     await waitFor(() => {
-      expect(screen.getByTestId('my-room-next-primary-action')).not.toBeDisabled();
+      expect(screen.getByTestId('my-room-next-primary-action')).toHaveTextContent('Gọi bệnh nhân');
     });
 
     fireEvent.click(screen.getByTestId('my-room-next-primary-action'));
@@ -672,25 +703,130 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     expect(free.find((action) => action.id === 'start')?.enabled).toBe(true);
   });
 
-  it('nút bị khoá trong drawer hiện tooltip và dòng lý do khi chọn Tất cả', async () => {
+  it('với "Tất cả", bảng gộp nhiều điểm và thao tác drawer dùng servicePointId của dòng', async () => {
+    const base = resolveMockDiagnosticQueueBoard();
+    const row201 = base.entries.find((entry) => entry.formattedQueueEntryId === 'QE-00009041')!;
+    const row204 = {
+      ...row201,
+      id: 'QE-MULTI-204',
+      queueEntryId: 99204,
+      formattedQueueEntryId: 'QE-MULTI-204',
+      ticketNo: 'C204',
+      patientName: 'Bệnh nhân điểm 204',
+      servicePointId: 204,
+      formattedServicePointId: 'SP-204',
+      servicePointName: 'Buồng chụp X-quang & CT-Scanner 04',
+      roomId: 24,
+      roomCode: 'P.XQ-204',
+      roomName: 'Phòng X-quang 204',
+    };
+    const servicePoints = base.servicePoints.map((bucket) =>
+      bucket.servicePointId === 201
+        ? { ...bucket, entries: [row201] }
+        : bucket.servicePointId === 204
+          ? { ...bucket, entries: [row204] }
+          : { ...bucket, entries: [] },
+    );
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url !== '/diagnostic/queue') throw new Error(`Unexpected GET ${url}`);
+      return {
+        data: {
+          ...base,
+          entries: [row201, row204],
+          items: [row201, row204],
+          total: 2,
+          servicePoints,
+        },
+      };
+    });
+    const postSpy = mockQueuePost();
+
+    renderPage();
+
+    expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+    expect(screen.getByTestId('my-room-row-QE-MULTI-204')).toBeInTheDocument();
+    expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
+    const boardCalls = getSpy.mock.calls.filter(
+      ([url, config]) =>
+        url === '/diagnostic/queue' && (config?.params as GetDiagnosticQueueParams)?.queueDate,
+    );
+    expect(boardCalls.length).toBeGreaterThan(0);
+    for (const [, config] of boardCalls) {
+      expect(config?.params).not.toHaveProperty('servicePointId');
+    }
+
+    fireEvent.click(screen.getByTestId('my-room-row-QE-MULTI-204'));
+
+    const drawer = await screen.findByTestId('my-room-queue-drawer');
+    expect(within(drawer).getByTestId('drawer-action-call')).not.toBeDisabled();
+    fireEvent.click(within(drawer).getByTestId('drawer-action-call'));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/diagnostic/queue/QE-MULTI-204/call',
+        expect.objectContaining({ servicePointId: '204' }),
+      );
+    });
+  });
+
+  it('ô chọn phòng hiện số chờ từng điểm lấy từ servicePoints[]', async () => {
     mockBoardGet();
     renderPage();
 
+    expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /Điểm lấy mẫu & Sinh hóa huyết học 01 • 1 chờ/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /Buồng chụp X-quang & CT-Scanner 04 • 0 chờ/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /Tất cả phòng của tôi • 1 chờ/ }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('my-room-tab-waiting'));
+
+    expect(await screen.findByTestId('my-room-row-QE-00009042')).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: /Điểm lấy mẫu & Sinh hóa huyết học 01 • 1 chờ/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('nhớ lựa chọn điểm trong localStorage và khôi phục khi mở lại màn hình', async () => {
+    mockBoardGet();
+    const first = renderPage();
+
     await screen.findByTestId('my-room-row-QE-00009041');
     fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
-      target: { value: 'ALL' },
+      target: { value: '204' },
     });
-    fireEvent.click(screen.getByTestId('my-room-row-QE-00009041'));
 
-    const drawer = await screen.findByTestId('my-room-queue-drawer');
-    expect(within(drawer).getByTestId('drawer-action-call')).toBeDisabled();
-    expect(within(drawer).getByTestId('drawer-action-call')).toHaveAttribute(
-      'title',
-      'Chọn điểm phục vụ để thao tác',
-    );
-    expect(within(drawer).getByTestId('drawer-action-call-reason')).toHaveTextContent(
-      'Chọn điểm phục vụ để thao tác',
-    );
+    expect(localStorage.getItem(MY_ROOM_QUEUE_POINT_STORAGE_KEY)).toBe('204');
+    first.unmount();
+
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('204');
+    });
+  });
+
+  it('lần đầu chưa có lựa chọn đã lưu thì mặc định Tất cả', async () => {
+    mockBoardGet();
+    renderPage();
+
+    expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+    expect(localStorage.getItem(MY_ROOM_QUEUE_POINT_STORAGE_KEY)).toBeNull();
+    expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
+  });
+
+  it('lựa chọn đã lưu không còn trong assignments thì quay về Tất cả', async () => {
+    localStorage.setItem(MY_ROOM_QUEUE_POINT_STORAGE_KEY, '999');
+    mockBoardGet();
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
+    });
   });
 
   it('chưa được phân công phòng CLS thì hiện banner và danh sách rỗng, không gọi API hàng đợi', async () => {
@@ -724,7 +860,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
       if (url === '/diagnostic/queue') {
         const params = config?.params as GetDiagnosticQueueParams | undefined;
         // Chỉ lỗi request board (có queueDate); các query khác của trang vẫn chạy.
-        if (params?.servicePointId && params?.queueDate) {
+        if (params?.queueDate) {
           pageBoardAttempts += 1;
           if (pageBoardAttempts === 1) {
             throw new AxiosError(
