@@ -673,6 +673,7 @@ export function ReceptionDashboardPage() {
         isOpen={!!selectedCheckInResult}
         onClose={() => setSelectedCheckInResult(null)}
         result={selectedCheckInResult}
+        withExamFee
         onViewJourney={(result) => {
           setSelectedCheckInResult(null);
           openVisitJourney(result.visitCode ?? result.visitId);

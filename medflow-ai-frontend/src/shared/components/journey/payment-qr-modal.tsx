@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 
 import { PaymentQrCard } from '@/features/payment/components/payment-qr-card';
-import type { QrPaymentCreateInput } from '@/features/payment/api/payment.api';
 import { useCreateQrPaymentMutation } from '@/features/payment/hooks/use-create-qr-payment';
 import { useRemainingMs } from '@/features/payment/hooks/use-remaining-ms';
 import { useVisitChargesQuery } from '@/features/payment/hooks/use-visit-charges';
-import type { QrPaymentResponseDto } from '@/features/payment/types/payment.types';
+import type {
+  GenerateQrPaymentRequest,
+  QrPaymentResponseDto,
+  VisitChargesResponseDto,
+} from '@/features/payment/types/payment.types';
 import { PAYMENT_QR_TTL_MS, formatVnd } from '@/features/payment/utils/payment-format';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { getNowMs } from '@/shared/lib/server-clock';
@@ -25,6 +29,12 @@ export interface PaymentQrModalProps {
    * Thiếu mã lượt thì không thể gọi API — modal báo rõ thay vì bịa giao dịch.
    */
   visitIdOrCode?: string | null;
+  /** Nhân viên dùng endpoint reception; mặc định giữ endpoint bệnh nhân. */
+  loadCharges?: (visitIdOrCode: string) => Promise<VisitChargesResponseDto>;
+  createQrPayment?: (
+    visitIdOrCode: string,
+    input: GenerateQrPaymentRequest,
+  ) => Promise<QrPaymentResponseDto>;
   onClose: () => void;
   onPaid: () => void;
 }
@@ -50,12 +60,23 @@ export function PaymentQrModal({
   visitChargeIds,
   idempotencyKey,
   visitIdOrCode,
+  loadCharges,
+  createQrPayment,
   onClose,
   onPaid,
 }: PaymentQrModalProps) {
   const visit = visitIdOrCode?.trim() ?? '';
-  const chargesQuery = useVisitChargesQuery(visit);
+  const patientChargesQuery = useVisitChargesQuery(visit, { enabled: open && !loadCharges });
+  const staffChargesQuery = useQuery({
+    queryKey: ['reception-visit-charges', visit],
+    queryFn: () => loadCharges!(visit),
+    enabled: open && Boolean(visit) && Boolean(loadCharges),
+    retry: false,
+    refetchInterval: 5000,
+  });
+  const chargesQuery = loadCharges ? staffChargesQuery : patientChargesQuery;
   const createMutation = useCreateQrPaymentMutation(visit);
+  const [staffCreating, setStaffCreating] = useState(false);
   const [qr, setQr] = useState<QrPaymentResponseDto | null>(null);
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -67,12 +88,19 @@ export function PaymentQrModal({
   const startPayment = async () => {
     if (!visit || amount <= 0) return;
     setErrorText(null);
-    const input: QrPaymentCreateInput = {
+    const input: GenerateQrPaymentRequest = {
       visitChargeIds: visitChargeIds && visitChargeIds.length > 0 ? visitChargeIds : undefined,
       idempotencyKey: idempotencyKey?.trim() || createIdempotencyKey(),
     };
     try {
-      const created = await createMutation.mutateAsync(input);
+      let created: QrPaymentResponseDto;
+      if (createQrPayment) {
+        setStaffCreating(true);
+        created = await createQrPayment(visit, input);
+        setStaffCreating(false);
+      } else {
+        created = await createMutation.mutateAsync(input);
+      }
       if (created.status?.trim().toUpperCase() === 'PAID') {
         setQr(null);
         onPaid();
@@ -82,6 +110,7 @@ export function PaymentQrModal({
       setQr(created);
       setExpiresAt(getNowMs() + PAYMENT_QR_TTL_MS);
     } catch (error) {
+      setStaffCreating(false);
       startedRef.current = false;
       setErrorText(getErrorMessage(error, 'Không tạo được mã QR thanh toán. Vui lòng thử lại.'));
     }
@@ -94,6 +123,7 @@ export function PaymentQrModal({
       setQr(null);
       setExpiresAt(null);
       setErrorText(null);
+      setStaffCreating(false);
       return;
     }
     if (!visit || amount <= 0 || startedRef.current) return;
@@ -132,6 +162,16 @@ export function PaymentQrModal({
           <Alert tone="success">Không còn khoản phí nào cần thanh toán.</Alert>
         ) : qr ? (
           <PaymentQrCard qr={qr} remainingMs={remainingMs} isExpired={isExpired} />
+        ) : createQrPayment ? (
+          staffCreating ? (
+            <div
+              role="status"
+              className="flex items-center justify-center gap-2 rounded-xl border border-border bg-canvas px-4 py-8 text-xs font-semibold text-sub"
+            >
+              <Spinner className="h-4 w-4" />
+              Đang tạo mã QR thanh toán...
+            </div>
+          ) : null
         ) : createMutation.isPending ? (
           <div
             role="status"

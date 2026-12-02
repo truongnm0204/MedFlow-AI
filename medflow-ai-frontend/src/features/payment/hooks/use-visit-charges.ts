@@ -26,13 +26,14 @@ function hasAnyPendingPayment(data: VisitChargesResponseDto | undefined): boolea
   return data.charges.some((line) => line.paymentStatus?.toUpperCase() === 'PENDING');
 }
 
-export function useVisitChargesQuery(visitIdOrCode: string) {
+export function useVisitChargesQuery(visitIdOrCode: string, options?: { enabled?: boolean }) {
+  const enabled = options?.enabled ?? true;
   const queryClient = useQueryClient();
   const trimmed = visitIdOrCode.trim();
   const queryKey = useMemo(() => ['visit-charges', visitIdOrCode] as const, [visitIdOrCode]);
 
   const cachedData = queryClient.getQueryData<VisitChargesResponseDto>(queryKey);
-  const shouldSubscribe = Boolean(trimmed) && !isTerminalPaymentState(cachedData);
+  const shouldSubscribe = enabled && Boolean(trimmed) && !isTerminalPaymentState(cachedData);
 
   const channel = useMemo<RealtimeChannel | null>(
     () => (shouldSubscribe ? { type: 'visit-payment', visitIdOrCode: trimmed } : null),
@@ -57,7 +58,7 @@ export function useVisitChargesQuery(visitIdOrCode: string) {
   return useQuery({
     queryKey,
     queryFn: () => fetchVisitChargesApi(visitIdOrCode),
-    enabled: Boolean(trimmed),
+    enabled: enabled && Boolean(trimmed),
     retry: false,
     refetchInterval: (query) => {
       if (!hasAnyPendingPayment(query.state.data)) {

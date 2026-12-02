@@ -73,6 +73,7 @@ export function WorkbenchDialogHost({
           result={dialog.result}
           onClose={onClose}
           onViewJourney={onClose}
+          withExamFee
         />
       );
     case 'reassign':

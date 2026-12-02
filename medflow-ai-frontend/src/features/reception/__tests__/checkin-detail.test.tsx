@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -46,7 +47,12 @@ const SUCCESS: CheckInSuccessResult = {
 
 function renderModal(appointment: ScheduledCheckInAppointment = LATE_APPOINTMENT) {
   const onSubmit = vi.fn(async () => SUCCESS);
-  render(<CheckInModal isOpen onClose={vi.fn()} appointment={appointment} onSubmit={onSubmit} />);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CheckInModal isOpen onClose={vi.fn()} appointment={appointment} onSubmit={onSubmit} />
+    </QueryClientProvider>,
+  );
   return { onSubmit };
 }
 
