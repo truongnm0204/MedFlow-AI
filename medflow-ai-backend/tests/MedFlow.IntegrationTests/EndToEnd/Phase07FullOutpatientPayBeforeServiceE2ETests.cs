@@ -1578,15 +1578,25 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             using (var cB = await SendJsonAsync(HttpMethod.Post, $"/api/v1/diagnostic/orders/{orderB.OrderCode}/confirm", new ConfirmDiagnosticOrderRequest(IsEligibilityVerified: true, ServicePointId: fx.ImagingServicePointId), diag1Token))
                 Assert.Equal(HttpStatusCode.OK, cB.StatusCode);
 
-            // Stage E2 (single-active): receiving B while A is an active serving ticket -> 409 ACTIVE_QUEUE
-            // (one active serving queue per patient). This replaces the legacy PATIENT_BUSY_AT_ANOTHER_POINT.
+            // P2-C: each settled CLS order gets its own waiting ticket, so receiving B while A is
+            // IN_PROGRESS is allowed. QĐ5 only blocks *direct service* at a second point.
             using (var rB = await SendJsonAsync(HttpMethod.Post, $"/api/v1/diagnostic/orders/{orderB.OrderCode}/receive", new ReceiveDiagnosticPatientRequest(), diag1Token))
             {
-                Assert.Equal(HttpStatusCode.Conflict, rB.StatusCode);
-                Assert.Contains("ACTIVE_QUEUE_ALREADY_EXISTS", await rB.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+                Assert.Equal(HttpStatusCode.OK, rB.StatusCode);
             }
 
-            // Finish UC42 for A (PERFORMED_AWAITING_RESULT, awaiting UC43) -> single-active released.
+            // Starting B while A is still IN_PROGRESS must be rejected (QĐ5 real effect with 2 entries).
+            using (var startBBusy = await SendJsonAsync(
+                HttpMethod.Post,
+                $"/api/v1/diagnostic/orders/{orderB.OrderCode}/start",
+                new UpdateDiagnosticServiceStatusRequest(TargetStatus: "IN_PROGRESS", ExpectedVisitCode: visitCode, ExpectedPatientId: fx.PatientId),
+                diag1Token))
+            {
+                Assert.Equal(HttpStatusCode.Conflict, startBBusy.StatusCode);
+                Assert.Contains("PATIENT_BUSY_AT_ANOTHER_POINT", await startBBusy.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
+
+            // Finish UC42 for A (PERFORMED_AWAITING_RESULT, awaiting UC43) -> B may now be called/started.
             using (var compA = await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/diagnostic/orders/{orderA.OrderCode}/complete",
@@ -1596,9 +1606,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
                 Assert.Equal(HttpStatusCode.OK, compA.StatusCode);
             }
 
-            // B now receives, is called, started and completed UC42 cleanly.
-            using (var rBClean = await SendJsonAsync(HttpMethod.Post, $"/api/v1/diagnostic/orders/{orderB.OrderCode}/receive", new ReceiveDiagnosticPatientRequest(), diag1Token))
-                Assert.Equal(HttpStatusCode.OK, rBClean.StatusCode);
+            // B's waiting ticket already exists; call, start and complete UC42 cleanly.
             using (var callB = await SendJsonAsync(HttpMethod.Post, $"/api/v1/diagnostic/queue/service-points/{fx.ImagingServicePointId}/call-next", new CallNextDiagnosticPatientRequest(), diag1Token))
                 Assert.Equal(HttpStatusCode.OK, callB.StatusCode);
 

@@ -55,6 +55,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
     private readonly IRealtimeAccessRevoker _accessRevoker;
     private readonly IVisitChargeSettlementReader _settlementReader;
     private readonly IMedicinePriceResolver _medicinePriceResolver;
+    private readonly IDiagnosticQueueAutoEnrollmentService _diagnosticQueueAutoEnrollment;
 
     public ConsultationWorkspaceService(
         IApplicationDbContext db,
@@ -62,7 +63,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         IRealtimeNotificationPublisher? realtimePublisher = null,
         IRealtimeAccessRevoker? accessRevoker = null,
         IVisitChargeSettlementReader? settlementReader = null,
-        IMedicinePriceResolver? medicinePriceResolver = null)
+        IMedicinePriceResolver? medicinePriceResolver = null,
+        IDiagnosticQueueAutoEnrollmentService? diagnosticQueueAutoEnrollment = null)
     {
         _db = db;
         _timeProvider = timeProvider;
@@ -70,6 +72,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         _accessRevoker = accessRevoker ?? MedFlow.Application.Services.Realtime.NullRealtimeAccessRevoker.Instance;
         _settlementReader = settlementReader ?? new VisitChargeSettlementReader(_db, _timeProvider);
         _medicinePriceResolver = medicinePriceResolver ?? new MedicinePriceResolver(_db, _timeProvider);
+        _diagnosticQueueAutoEnrollment = diagnosticQueueAutoEnrollment
+            ?? new DiagnosticQueueAutoEnrollmentService(_db, _timeProvider);
     }
 
     public async Task<ConsultationWorkspaceResponseDto> GetWorkspaceAsync(
@@ -1604,6 +1608,16 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (tx is not null)
         {
             await tx.CommitAsync(ct);
+        }
+
+        // Chỉ định giá 0 / WAIVED không phát sinh payment; sau khi phiên khám đóng, cấp STT
+        // cho mọi chỉ định đã settle (PAID hoặc WAIVED). Lỗi cấp STT không làm hỏng lệnh khám.
+        try
+        {
+            await _diagnosticQueueAutoEnrollment.EnsureSettledOrdersEnqueuedAsync(visit.Id, ipAddress, ct);
+        }
+        catch
+        {
         }
 
         await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(

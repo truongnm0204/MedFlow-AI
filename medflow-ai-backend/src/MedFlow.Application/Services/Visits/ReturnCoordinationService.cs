@@ -595,9 +595,9 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                 }
 
                 // One active RETURN_CONSULTATION ticket per visit: replay it if already present
-                // (partial unique index ux_queue_entries_one_active_post_exam_per_visit backs this).
-                // The same-visit live ticket is excluded from the patient-level single-active guard;
-                // any OTHER active serving queue for this patient still hard-blocks enrollment (QE-07..08).
+                // (partial unique index ux_queue_entries_one_active_return_per_visit backs this).
+                // CLS/PHARMACY tickets on the same visit no longer block a return ticket; only a
+                // patient already being served at another point hard-blocks enrollment (QĐ5).
                 var existingReturn = visitQueues
                     .Where(q =>
                         q.QueueDate == todayLocal &&
@@ -607,7 +607,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                     .OrderByDescending(q => q.Id)
                     .FirstOrDefault();
 
-                await PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(
+                await PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
                     _db,
                     visit.PatientId,
                     visitHospitalId,

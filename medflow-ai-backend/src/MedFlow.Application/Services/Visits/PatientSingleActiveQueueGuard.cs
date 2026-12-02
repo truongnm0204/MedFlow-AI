@@ -37,6 +37,17 @@ public static class PatientSingleActiveQueueGuard
         "SERVING",
     };
 
+    /// <summary>
+    /// QĐ5: patient is physically being served at a point. Multiple WAITING/CALLED tickets are allowed
+    /// (multi-CLS), but direct service at two points at the same time is not.
+    /// </summary>
+    private static readonly HashSet<string> InServiceQueueStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "IN_PROGRESS",
+        "IN_CONSULTATION",
+        "SERVING",
+    };
+
     public static bool IsActiveServingQueueEntry(QueueEntry? entry)
     {
         if (entry is null || !entry.VisitId.HasValue || entry.CompletedAt.HasValue)
@@ -63,7 +74,8 @@ public static class PatientSingleActiveQueueGuard
         DateOnly? todayLocal = null,
         long? excludeQueueEntryId = null,
         long? excludeAppointmentId = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlySet<string>? statusFilter = null)
     {
         if (patientId <= 0)
         {
@@ -114,6 +126,12 @@ public static class PatientSingleActiveQueueGuard
             var qType = string.IsNullOrWhiteSpace(entry.QueueType)
                 ? "EXAMINATION"
                 : entry.QueueType.Trim().ToUpperInvariant();
+
+            if (statusFilter is not null &&
+                !statusFilter.Contains(AppointmentBookingRules.NormalizeStatusKey(entry.Status)))
+            {
+                continue;
+            }
 
             // Completed visits can only hold an active PHARMACY queue (QE-19), never stale clinical/CLS queues.
             if (visitStatus is "CANCELLED" or "NO_SHOW" ||
@@ -177,9 +195,44 @@ public static class PatientSingleActiveQueueGuard
     }
 
     /// <summary>
+    /// Multi-CLS variant: block only when the patient is being directly served at another point
+    /// (<c>IN_PROGRESS</c>/<c>IN_CONSULTATION</c>/<c>SERVING</c>). Waiting/ready tickets at other
+    /// points are independent and must not block enrollment or queue creation.
+    /// </summary>
+    public static async Task EnsureNoOtherInServiceQueueAsync(
+        IApplicationDbContext db,
+        long? patientId,
+        long? hospitalId,
+        DateOnly? todayLocal = null,
+        long? excludeQueueEntryId = null,
+        long? excludeAppointmentId = null,
+        CancellationToken ct = default)
+    {
+        if (!patientId.HasValue || patientId.Value <= 0)
+        {
+            return;
+        }
+
+        var existing = await FindActiveServingQueueForPatientAsync(
+            db,
+            patientId.Value,
+            hospitalId,
+            todayLocal,
+            excludeQueueEntryId,
+            excludeAppointmentId,
+            ct,
+            InServiceQueueStatuses);
+
+        if (existing is not null)
+        {
+            throw new ConflictException(ActiveQueueAlreadyExistsMessage);
+        }
+    }
+
+    /// <summary>
     /// Closes stale prior-day (<c>QueueDate &lt; todayLocal</c>) non-<c>IN_PROGRESS</c> queue entries on <paramref name="visitId"/>
-    /// as <c>DEFERRED</c> so the PostgreSQL partial unique index <c>ux_queue_entries_one_active_post_exam_per_visit</c>
-    /// is never blocked by an unclosed yesterday waiting ticket, while preserving <c>IN_PROGRESS</c> entries intact.
+    /// as <c>DEFERRED</c> so the PostgreSQL partial unique indexes (per diagnostic order / RETURN / PHARMACY)
+    /// are never blocked by an unclosed yesterday waiting ticket, while preserving <c>IN_PROGRESS</c> entries intact.
     /// </summary>
     public static int CloseStalePriorDayQueuesOnVisit(
         IEnumerable<QueueEntry> trackedVisitQueues,

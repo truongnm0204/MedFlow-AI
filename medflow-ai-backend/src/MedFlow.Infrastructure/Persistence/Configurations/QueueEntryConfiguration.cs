@@ -111,10 +111,20 @@ public class QueueEntryConfiguration : IEntityTypeConfiguration<QueueEntry>
         builder.HasIndex(q => q.PrescriptionId)
             .HasDatabaseName("ix_queue_entries_prescription_id");
 
+        builder.HasIndex(q => new { q.VisitId, q.DiagnosticOrderId })
+            .IsUnique()
+            .HasDatabaseName("ux_queue_entries_one_active_diagnostic_per_order")
+            .HasFilter("\"visit_id\" IS NOT NULL AND \"diagnostic_order_id\" IS NOT NULL AND upper(btrim(coalesce(\"queue_type\", ''))) = 'DIAGNOSTIC' AND upper(btrim(coalesce(\"status\", ''))) IN ('WAITING', 'READY', 'CALLED', 'IN_PROGRESS', 'IN_CONSULTATION', 'SERVING')");
+
         builder.HasIndex(q => q.VisitId)
             .IsUnique()
-            .HasDatabaseName("ux_queue_entries_one_active_post_exam_per_visit")
-            .HasFilter("\"visit_id\" IS NOT NULL AND upper(btrim(coalesce(\"queue_type\", ''))) IN ('DIAGNOSTIC', 'RETURN_CONSULTATION', 'PHARMACY') AND upper(btrim(coalesce(\"status\", ''))) IN ('WAITING', 'READY', 'CALLED', 'IN_PROGRESS', 'IN_CONSULTATION', 'SERVING')");
+            .HasDatabaseName("ux_queue_entries_one_active_return_per_visit")
+            .HasFilter("\"visit_id\" IS NOT NULL AND upper(btrim(coalesce(\"queue_type\", ''))) = 'RETURN_CONSULTATION' AND upper(btrim(coalesce(\"status\", ''))) IN ('WAITING', 'READY', 'CALLED', 'IN_PROGRESS', 'IN_CONSULTATION', 'SERVING')");
+
+        builder.HasIndex(q => q.VisitId)
+            .IsUnique()
+            .HasDatabaseName("ux_queue_entries_one_active_pharmacy_per_visit")
+            .HasFilter("\"visit_id\" IS NOT NULL AND upper(btrim(coalesce(\"queue_type\", ''))) = 'PHARMACY' AND upper(btrim(coalesce(\"status\", ''))) IN ('WAITING', 'READY', 'CALLED', 'IN_PROGRESS', 'IN_CONSULTATION', 'SERVING')");
 
         builder.HasOne<DiagnosticOrder>()
             .WithMany()

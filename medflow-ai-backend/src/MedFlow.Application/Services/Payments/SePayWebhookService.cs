@@ -7,6 +7,7 @@ using MedFlow.Application.DTOs.Payments;
 using MedFlow.Application.DTOs.Realtime;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Pharmacy;
 using MedFlow.Application.Services.Realtime;
 using MedFlow.Application.Services.Visits.Queueing;
@@ -52,6 +53,7 @@ public sealed class SePayWebhookService : ISePayWebhookService
     private readonly IPaymentEnrollmentIntentProcessor _intentProcessor;
     private readonly IPharmacyAutoEnrollmentService _pharmacyAutoEnrollment;
     private readonly IExaminationQueueAutoEnroller _examinationQueueAutoEnroller;
+    private readonly IDiagnosticQueueAutoEnrollmentService _diagnosticQueueAutoEnrollment;
     private readonly ILogger<SePayWebhookService>? _logger;
 
     public SePayWebhookService(
@@ -62,7 +64,8 @@ public sealed class SePayWebhookService : ISePayWebhookService
         IPaymentEnrollmentIntentProcessor? intentProcessor = null,
         ILogger<SePayWebhookService>? logger = null,
         IPharmacyAutoEnrollmentService? pharmacyAutoEnrollment = null,
-        IExaminationQueueAutoEnroller? examinationQueueAutoEnroller = null)
+        IExaminationQueueAutoEnroller? examinationQueueAutoEnroller = null,
+        IDiagnosticQueueAutoEnrollmentService? diagnosticQueueAutoEnrollment = null)
     {
         _db = db;
         _store = store;
@@ -75,6 +78,8 @@ public sealed class SePayWebhookService : ISePayWebhookService
             ?? new PharmacyAutoEnrollmentService(db, _timeProvider, realtimePublisher: _realtimePublisher);
         _examinationQueueAutoEnroller = examinationQueueAutoEnroller
             ?? new ExaminationQueueAutoEnroller(db, _timeProvider, realtimePublisher: _realtimePublisher);
+        _diagnosticQueueAutoEnrollment = diagnosticQueueAutoEnrollment
+            ?? new DiagnosticQueueAutoEnrollmentService(db, _timeProvider, realtimePublisher: _realtimePublisher);
     }
 
     public async Task<SePayWebhookResult> HandleAsync(
@@ -100,6 +105,7 @@ public sealed class SePayWebhookService : ISePayWebhookService
         var outcome = PaymentGatewayOutcomes.Unmatched;
         long? notifyVisitId = null;
         long? settledPaymentIdForEnrollment = null;
+        long? settledPaymentIdForDiagnosticQueue = null;
         long? settledPaymentIdForPharmacyQueue = null;
         long? settledPaymentIdForExaminationQueue = null;
         var shouldPublishPaymentChanged = false;
@@ -592,6 +598,7 @@ public sealed class SePayWebhookService : ISePayWebhookService
                 var nowUtcForGateway = HospitalClock.GetUtcNow(_timeProvider);
                 if (outcome == PaymentGatewayOutcomes.Paid)
                 {
+                    settledPaymentIdForDiagnosticQueue = payment?.Id;
                     settledPaymentIdForPharmacyQueue = payment?.Id;
                     settledPaymentIdForExaminationQueue = payment?.Id;
                     if (thisPaymentIntent is not null &&
@@ -709,6 +716,18 @@ public sealed class SePayWebhookService : ISePayWebhookService
             {
                 // QE-13 / E-BR28: Post-commit enrollment failure MUST NEVER roll back or fail the committed PAID webhook!
                 postCommitEnrollment = null;
+            }
+        }
+
+        if (settledPaymentIdForDiagnosticQueue is long settledDiagnosticPaymentId)
+        {
+            try
+            {
+                await _diagnosticQueueAutoEnrollment.ProcessPostPaymentAsync(settledDiagnosticPaymentId, ct: ct);
+            }
+            catch
+            {
+                // Cấp STT cận lâm sàng sau thanh toán KHÔNG được làm hỏng webhook PAID đã commit.
             }
         }
 

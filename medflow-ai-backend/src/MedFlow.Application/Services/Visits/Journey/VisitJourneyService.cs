@@ -787,6 +787,28 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             var point = ResolveServicePoint(queue, order, batch.PointsById);
             var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
 
+            var queuePointId = queue is not null ? ResolveQueueEntryServicePointId(queue) : point?.Id;
+            var ticketNo = queue?.QueueNumber is int ticketNumber && ticketNumber > 0
+                ? $"C{ticketNumber:D3}"
+                : null;
+            var queueStatus = queue is not null
+                ? VisitBillingReadModel.Normalize(queue.Status)
+                : null;
+            var waitingAhead = 0;
+            if (queue is not null &&
+                queue.QueueDate is DateOnly ticketDate &&
+                queuePointId is long ticketPointId)
+            {
+                waitingAhead = batch.QueuePositionCandidates.Count(other =>
+                    other.Id != queue.Id &&
+                    other.VisitId != queue.VisitId &&
+                    other.QueueDate == ticketDate &&
+                    ResolveQueueEntryServicePointId(other) == ticketPointId &&
+                    VisitBillingReadModel.Normalize(other.Status) is "WAITING" or "READY" &&
+                    VisitBillingReadModel.Normalize(other.PresenceStatus) != "LEFT" &&
+                    IsQueueEntryAhead(other, queue, batch.DateOfBirthByVisitId, ticketDate));
+            }
+
             var totalAmount = 0m;
             foreach (var orderCharge in activeCharges.Where(c => c.DiagnosticOrderId == order.Id))
             {
@@ -819,7 +841,12 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 HasQr: settlement.HasQr,
                 RequiresFasting: service?.RequiresFasting == true,
                 TotalAmount: totalAmount,
-                SlipUrl: $"/api/v1/visits/{Uri.EscapeDataString(visitCode)}/diagnostic-request-slip"));
+                SlipUrl: $"/api/v1/visits/{Uri.EscapeDataString(visitCode)}/diagnostic-request-slip",
+                QueueEntryId: queue?.Id,
+                TicketNo: ticketNo,
+                QueueStatus: queueStatus,
+                WaitingAhead: waitingAhead,
+                ServicePointId: queuePointId));
         }
 
         return result;

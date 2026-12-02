@@ -82,7 +82,12 @@ public sealed record VisitJourneyDiagnosticItemDto(
     bool HasQr,
     bool RequiresFasting = false,
     decimal TotalAmount = 0m,
-    string? SlipUrl = null);
+    string? SlipUrl = null,
+    long? QueueEntryId = null,
+    string? TicketNo = null,
+    string? QueueStatus = null,
+    int WaitingAhead = 0,
+    long? ServicePointId = null);
 
 /// <summary>Việc bệnh nhân cần làm tiếp theo và nơi cần đến (kèm mã phòng/tầng-khu nếu dữ liệu có).</summary>
 public sealed record VisitJourneyNextActionDto(
