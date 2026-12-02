@@ -8,6 +8,7 @@ using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Diagnostic;
+using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Realtime;
@@ -25,6 +26,10 @@ public sealed class QueueStatusService : IQueueStatusService
     public const string QueueStatusUpdateAction = "QUEUE_STATUS_UPDATED";
     public const string QueuePriorityUpdateAction = "QUEUE_PRIORITY_UPDATED";
     public const string QueueEntryCancelAction = "QUEUE_ENTRY_CANCELLED";
+    public const string QueueCalledManualAction = "QUEUE_CALLED_MANUAL";
+    public const string QueueCalledManualReason = "manual early call";
+    public const string QueueNotCallableErrorCode = "QUEUE_NOT_CALLABLE";
+    public const string QueueExamFeeUnpaidErrorCode = "QUEUE_EXAM_FEE_UNPAID";
     public const string ExaminationChargeRefundPendingAction = "EXAMINATION_CHARGE_REFUND_PENDING";
     public const string QueueEntryEntityType = "QUEUE_ENTRY";
 
@@ -50,6 +55,14 @@ public sealed class QueueStatusService : IQueueStatusService
         RoleNames.HospitalAdmin,
         RoleNames.SystemAdmin,
     ];
+
+    private static readonly HashSet<string> ManualCallRoles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        RoleNames.Doctor,
+        RoleNames.Reception,
+        RoleNames.HospitalAdmin,
+        RoleNames.SystemAdmin,
+    };
 
     private static readonly string[] AllowedPermissionCodes =
     [
@@ -474,6 +487,232 @@ public sealed class QueueStatusService : IQueueStatusService
             updatedByName,
             nowUtc,
             ct);
+    }
+
+    public async Task<CallQueueEntryResponseDto> CallQueueEntryManuallyAsync(
+        long actorUserId,
+        string idOrCode,
+        CallQueueEntryRequest? request = null,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        if (actorUserId <= 0)
+        {
+            throw new UnauthorizedAccessException("Thông tin định danh người dùng không hợp lệ.");
+        }
+
+        var (numericId, code) = QueueEntryRequestParsing.ParseIdentifier(idOrCode);
+        var note = TrimAndValidateLength(request?.Note, "Ghi chú gọi bệnh nhân");
+
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+        var operatorAccess = await EnsureOperatorAccessAsync(actorUserId, nowUtc, ct);
+
+        if (!operatorAccess.IsSystemAdmin &&
+            !operatorAccess.RoleCodes.Any(role => ManualCallRoles.Contains(role)))
+        {
+            throw new ForbiddenException(
+                "Chỉ bác sĩ, lễ tân hoặc quản trị được phép gọi bệnh nhân vào phòng khám.");
+        }
+
+        var preContext = await ResolveQueueEntryContextAsync(
+            numericId,
+            code,
+            idOrCode,
+            operatorAccess,
+            trackEntities: false,
+            ct,
+            deferDoctorOwnershipCheck: true);
+
+        await EnsureManualCallDoctorScopeAsync(operatorAccess, preContext, nowLocal, ct);
+
+        var lockPatientId = preContext.Patient?.Id ?? preContext.Visit?.PatientId;
+        var lockRoomId = preContext.Room?.Id ?? preContext.Visit?.ExaminationRoomId;
+        var lockVisitId = preContext.Visit?.Id ?? preContext.QueueEntry.VisitId;
+        var lockSpId = preContext.QueueEntry.CurrentServicePointId
+            ?? preContext.QueueEntry.ServicePointId
+            ?? preContext.ServicePoint?.Id;
+        var lockQueueEntryId = preContext.QueueEntry.Id;
+
+        await using var tx = await _db.BeginTransactionAsync(ct);
+
+        // ADR-0059 / ADR-0061 strict lock order: patients (02) -> hospital_rooms (06) -> visits (09) -> queue_service_points (10) -> queue_entries (11)
+        if (lockPatientId.HasValue)
+        {
+            await _db.TryLockPatientForUpdateAsync(lockPatientId.Value, ct);
+        }
+
+        if (lockRoomId.HasValue)
+        {
+            await _db.TryLockRoomForUpdateAsync(lockRoomId.Value, ct);
+        }
+
+        if (lockVisitId.HasValue)
+        {
+            await _db.TryLockVisitForUpdateAsync(lockVisitId.Value, ct);
+        }
+
+        if (lockSpId.HasValue)
+        {
+            await _db.TryLockServicePointForUpdateAsync(lockSpId.Value, ct);
+        }
+
+        await _db.TryLockQueueEntryForUpdateAsync(lockQueueEntryId, ct);
+
+        if (_db is DbContext dbCtx && dbCtx.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory")
+        {
+            dbCtx.ChangeTracker.Clear();
+        }
+
+        var context = await ResolveQueueEntryContextAsync(
+            lockQueueEntryId,
+            null,
+            idOrCode,
+            operatorAccess,
+            trackEntities: true,
+            ct,
+            deferDoctorOwnershipCheck: true);
+
+        await EnsureManualCallDoctorScopeAsync(operatorAccess, context, nowLocal, ct);
+
+        var queueEntry = context.QueueEntry;
+        var visit = context.Visit;
+        var currentStatus = NormalizeCurrentQueueStatus(queueEntry.Status);
+        var previousStateVersion = queueEntry.StateVersion is > 0 ? queueEntry.StateVersion.Value : 1;
+
+        if (currentStatus is not ("WAITING" or "READY") ||
+            (visit is not null && IsTerminalVisitStatus(visit.Status)))
+        {
+            throw new ConflictException(
+                $"[{QueueNotCallableErrorCode}] Không thể gọi bệnh nhân: lượt đang ở trạng thái {DiagnosticQueueService.FormatQueueStatusLabel(currentStatus)}.");
+        }
+
+        if (!ClinicalQueueRules.IsClinicalExaminationQueueType(queueEntry.QueueType))
+        {
+            throw new ConflictException(
+                $"[{QueueNotCallableErrorCode}] Chỉ có thể gọi bệnh nhân cho hàng đợi khám lâm sàng.");
+        }
+
+        if (visit is null)
+        {
+            throw new ConflictException(
+                $"[{QueueExamFeeUnpaidErrorCode}] Không xác định được lượt khám để kiểm tra phí khám.");
+        }
+
+        var examinationFee = await ExaminationFeeSettlementRules.LoadAsync(_db, visit.Id, nowLocal, ct);
+        if (examinationFee.Status is not (ExaminationFeeSettlementRules.StatusPaid
+            or ExaminationFeeSettlementRules.StatusWaived))
+        {
+            throw new ConflictException(
+                $"[{QueueExamFeeUnpaidErrorCode}] Bệnh nhân chưa thanh toán hoặc chưa được miễn phí khám (trạng thái: {examinationFee.Status}).");
+        }
+
+        ApplyStatusTransition(
+            queueEntry,
+            visit,
+            "CALLED",
+            requestedPresence: null,
+            effectiveBlockedReason: null,
+            previousStateVersion,
+            nowLocal);
+
+        var auditPayload = new
+        {
+            action = "CALL_ENTRY_MANUAL",
+            queueEntryId = queueEntry.Id,
+            visitId = visit.Id,
+            previousStatus = currentStatus,
+            targetStatus = "CALLED",
+            previousStateVersion,
+            stateVersion = queueEntry.StateVersion,
+            manualEarlyCall = true,
+            note,
+            actorUserId,
+        };
+
+        var auditLog = new AuditLog
+        {
+            ActorUserId = actorUserId,
+            HospitalId = context.HospitalId,
+            Action = QueueCalledManualAction,
+            EntityType = QueueEntryEntityType,
+            EntityId = queueEntry.Id.ToString(CultureInfo.InvariantCulture),
+            Reason = QueueCalledManualReason,
+            ChangeData = JsonSerializer.Serialize(auditPayload, JsonOptions),
+            IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+            OccurredAt = nowUtc,
+        };
+
+        _db.AuditLogs.Add(auditLog);
+        await _db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        await _realtimePublisher.TryPublishQueueChangedSafeAsync(
+            new QueueChangedNotification(
+                HospitalId: context.HospitalId,
+                ServicePointId: context.ServicePoint?.Id ?? queueEntry.CurrentServicePointId ?? queueEntry.ServicePointId,
+                RoomId: context.Room?.Id ?? visit.ExaminationRoomId,
+                AppointmentId: queueEntry.AppointmentId ?? visit.AppointmentId),
+            ct);
+
+        var queueNumber = queueEntry.QueueNumber is > 0 ? queueEntry.QueueNumber.Value : 1;
+        var originRoomCode = await ResolveOriginTicketRoomCodeAsync(queueEntry, context.Room?.RoomCode, ct);
+        var ticketNo = FormatTicketNo(queueNumber, originRoomCode);
+
+        return new CallQueueEntryResponseDto(
+            QueueEntryId: queueEntry.Id,
+            Status: NormalizeCurrentQueueStatus(queueEntry.Status),
+            TicketNo: ticketNo,
+            CalledAt: queueEntry.CalledAt ?? nowLocal,
+            Patient: new CallQueueEntryPatientDto(
+                PatientId: context.Patient?.Id ?? visit.PatientId,
+                Name: context.Patient?.FullName,
+                PatientCode: context.Patient?.PatientCode),
+            Room: new CallQueueEntryRoomDto(
+                Name: context.Room?.Name ?? context.ServicePoint?.Name,
+                Location: context.Room?.Location),
+            CanCall: true,
+            DisabledReason: null);
+    }
+
+    private async Task EnsureManualCallDoctorScopeAsync(
+        OperatorAccessContext operatorAccess,
+        QueueEntryContext context,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        if (!operatorAccess.IsDoctorOnly)
+        {
+            return;
+        }
+
+        var doctor = operatorAccess.ActorDoctor
+            ?? throw new ForbiddenException(
+                "Tài khoản bác sĩ chưa được liên kết với hồ sơ bác sĩ lâm sàng.");
+
+        var entryServicePointId = context.QueueEntry.CurrentServicePointId
+            ?? context.QueueEntry.ServicePointId
+            ?? context.ServicePoint?.Id;
+        var entryRoomId = context.Room?.Id ?? context.Visit?.ExaminationRoomId;
+        var entryDoctorId = context.Visit?.AssignedDoctorId
+            ?? context.ServicePoint?.DoctorId
+            ?? context.AssignedDoctor?.Id;
+
+        if (entryDoctorId == doctor.Id || context.ServicePoint?.DoctorId == doctor.Id)
+        {
+            return;
+        }
+
+        var dutyRoom = await DoctorDutyRoomResolver.ResolveAsync(_db, doctor, nowLocal, ct);
+        if (dutyRoom is not null &&
+            ((dutyRoom.ServicePointId.HasValue && dutyRoom.ServicePointId == entryServicePointId) ||
+             (dutyRoom.RoomId.HasValue && dutyRoom.RoomId == entryRoomId)))
+        {
+            return;
+        }
+
+        throw new ForbiddenException(
+            "Bác sĩ chỉ được gọi bệnh nhân thuộc phòng khám hoặc điểm phục vụ được phân công.");
     }
 
     public async Task<UpdateQueuePriorityResponseDto> UpdateQueueEntryPriorityAsync(
@@ -2180,7 +2419,8 @@ public sealed class QueueStatusService : IQueueStatusService
         string rawIdOrCode,
         OperatorAccessContext operatorAccess,
         bool trackEntities,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool deferDoctorOwnershipCheck = false)
     {
         var queueQuery = trackEntities ? _db.QueueEntries.AsQueryable() : _db.QueueEntries.AsNoTracking();
         var visitQuery = trackEntities ? _db.Visits.AsQueryable() : _db.Visits.AsNoTracking();
@@ -2294,7 +2534,7 @@ public sealed class QueueStatusService : IQueueStatusService
             throw new ForbiddenException("Bạn không có quyền thao tác trên hàng đợi thuộc cơ sở y tế khác.");
         }
 
-        if (operatorAccess.IsDoctorOnly)
+        if (operatorAccess.IsDoctorOnly && !deferDoctorOwnershipCheck)
         {
             var entryDoctorId = visit?.AssignedDoctorId ?? servicePoint?.DoctorId ?? appointment?.Slot?.DoctorId;
             if (entryDoctorId.HasValue &&

@@ -1,6 +1,7 @@
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Visits;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
@@ -1388,5 +1389,222 @@ public sealed class QueueStatusServiceTests : IDisposable
         Assert.Equal("CANCELLED", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 3)).Status);
         Assert.Equal("CHECKED_IN", (await db.Visits.AsNoTracking().SingleAsync(v => v.Id == 103)).Status);
         Assert.Equal("ACTIVE", (await db.VisitCharges.AsNoTracking().SingleAsync(c => c.Id == 503)).Status);
+    }
+
+    [Fact]
+    public async Task CallQueueEntryManuallyAsync_WaivedFeeAndWaiting_TransitionsCalledAndAuditsManualEarlyCall()
+    {
+        using var db = CreateManualCallContext(waivedCharge: true);
+        var service = new QueueStatusService(db);
+
+        var result = await service.CallQueueEntryManuallyAsync(
+            5,
+            "10",
+            new CallQueueEntryRequest("Gọi sớm theo yêu cầu bác sĩ"),
+            "127.0.0.1");
+
+        Assert.Equal(10, result.QueueEntryId);
+        Assert.Equal("CALLED", result.Status);
+        Assert.Equal("A010", result.TicketNo);
+        Assert.Equal(500, result.Patient.PatientId);
+        Assert.Equal("Nguyễn Văn An", result.Patient.Name);
+        Assert.Equal("Phòng khám Nội 1", result.Room.Name);
+        Assert.Equal("Tầng 1", result.Room.Location);
+        Assert.True(result.CanCall);
+        Assert.Null(result.DisabledReason);
+
+        var entry = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 10);
+        Assert.Equal("CALLED", entry.Status);
+        Assert.NotNull(entry.CalledAt);
+        Assert.Equal(2, entry.StateVersion);
+
+        // Entry khác trong phòng (đang IN_PROGRESS) không bị đổi thứ tự/trạng thái.
+        var other = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 11);
+        Assert.Equal("IN_PROGRESS", other.Status);
+        Assert.Equal(1, other.StateVersion);
+        Assert.Equal(11, other.QueueNumber);
+
+        var audit = await db.AuditLogs.AsNoTracking().SingleAsync(a =>
+            a.Action == QueueStatusService.QueueCalledManualAction && a.EntityId == "10");
+        Assert.Equal(5, audit.ActorUserId);
+        Assert.Equal(QueueStatusService.QueueCalledManualReason, audit.Reason);
+        using var payload = System.Text.Json.JsonDocument.Parse(audit.ChangeData);
+        Assert.Equal("Gọi sớm theo yêu cầu bác sĩ", payload.RootElement.GetProperty("note").GetString());
+        Assert.True(payload.RootElement.GetProperty("manualEarlyCall").GetBoolean());
+    }
+
+    [Fact]
+    public async Task CallQueueEntryManuallyAsync_UnpaidExaminationFee_ThrowsQueueExamFeeUnpaid()
+    {
+        using var db = CreateManualCallContext(waivedCharge: false);
+        var service = new QueueStatusService(db);
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            service.CallQueueEntryManuallyAsync(5, "10"));
+
+        Assert.Contains(QueueStatusService.QueueExamFeeUnpaidErrorCode, ex.Message);
+        Assert.Equal("WAITING", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 10)).Status);
+        Assert.Empty(await db.AuditLogs.AsNoTracking().ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("CALLED")]
+    [InlineData("IN_PROGRESS")]
+    [InlineData("COMPLETED")]
+    public async Task CallQueueEntryManuallyAsync_NonCallableStatus_ThrowsQueueNotCallable(string status)
+    {
+        using var db = CreateManualCallContext(waivedCharge: true, entryStatus: status);
+        var service = new QueueStatusService(db);
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            service.CallQueueEntryManuallyAsync(5, "10"));
+
+        Assert.Contains(QueueStatusService.QueueNotCallableErrorCode, ex.Message);
+        Assert.Equal(status, (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 10)).Status);
+        Assert.Empty(await db.AuditLogs.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task CallQueueEntryManuallyAsync_DoctorOtherRoom_ThrowsForbidden()
+    {
+        using var db = CreateManualCallContext(waivedCharge: true);
+        var service = new QueueStatusService(db);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.CallQueueEntryManuallyAsync(4, "10"));
+
+        Assert.Equal("WAITING", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 10)).Status);
+    }
+
+    private QueueStatusTestDbContext CreateManualCallContext(bool waivedCharge, string entryStatus = "WAITING")
+    {
+        var options = new DbContextOptionsBuilder<QueueStatusTestDbContext>()
+            .UseInMemoryDatabase($"ManualCallTests_{Guid.NewGuid()}")
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .Options;
+        var db = new QueueStatusTestDbContext(options, enableBillingAndDiagnosticSets: true);
+        var nowLocal = new DateTime(2026, 12, 3, 9, 0, 0);
+
+        db.Hospitals.Add(new Hospital { Id = 1, HospitalCode = "MEDFLOW-HCM-01", Name = "Bệnh viện MedFlow Quận 1", IsActive = true });
+        db.Departments.Add(new Department { Id = 10, HospitalId = 1, DepartmentCode = "NOI", Name = "Khoa Nội Tổng Quát", IsActive = true });
+        db.HospitalRooms.Add(new HospitalRoom
+        {
+            Id = 101,
+            HospitalId = 1,
+            DepartmentId = 10,
+            RoomCode = "A-101",
+            Name = "Phòng khám Nội 1",
+            RoomType = "EXAMINATION",
+            Location = "Tầng 1",
+            Capacity = 1,
+            Status = "ACTIVE",
+        });
+        db.QueueServicePoints.Add(new QueueServicePoint
+        {
+            Id = 1,
+            HospitalId = 1,
+            RoomId = 101,
+            DoctorId = 50,
+            PointType = "EXAMINATION",
+            Name = "Buồng khám Nội 1",
+            IsActive = true,
+        });
+
+        db.Roles.AddRange(
+            new Role { Id = 2, Code = RoleNames.Reception, Name = "Lễ tân" },
+            new Role { Id = 3, Code = RoleNames.Doctor, Name = "Bác sĩ" });
+        db.Permissions.AddRange(
+            new Permission { Id = 5, Code = PermissionCodes.QueueManage },
+            new Permission { Id = 6, Code = PermissionCodes.MedicalRecordWrite });
+        db.RolePermissions.AddRange(
+            new RolePermission { RoleId = 2, PermissionId = 5 },
+            new RolePermission { RoleId = 3, PermissionId = 6 });
+
+        db.Users.AddRange(
+            new User { Id = 5, Email = "reception@medflow.test", AccountStatus = AccountStatus.ACTIVE },
+            new User { Id = 3, Email = "doctor1@medflow.test", AccountStatus = AccountStatus.ACTIVE },
+            new User { Id = 4, Email = "doctor2@medflow.test", AccountStatus = AccountStatus.ACTIVE });
+        db.UserRoles.AddRange(
+            new UserRole { UserId = 5, RoleId = 2 },
+            new UserRole { UserId = 3, RoleId = 3 },
+            new UserRole { UserId = 4, RoleId = 3 });
+        db.Staff.AddRange(
+            new Staff { Id = 10, UserId = 5, HospitalId = 1, DepartmentId = 10, StaffCode = "REC-001", FullName = "Lễ tân Mai", Status = "ACTIVE" },
+            new Staff { Id = 20, UserId = 3, HospitalId = 1, DepartmentId = 10, StaffCode = "DOC-001", FullName = "BS. Hùng", Status = "ACTIVE" },
+            new Staff { Id = 21, UserId = 4, HospitalId = 1, DepartmentId = 10, StaffCode = "DOC-002", FullName = "BS. Lan", Status = "ACTIVE" });
+        db.Doctors.AddRange(
+            new Doctor { Id = 50, StaffId = 20, HospitalId = 1, DoctorCode = "DR-050", IsActive = true },
+            new Doctor { Id = 51, StaffId = 21, HospitalId = 1, DoctorCode = "DR-051", IsActive = true });
+
+        db.Patients.AddRange(
+            new Patient { Id = 500, PatientCode = "BN-500", FullName = "Nguyễn Văn An" },
+            new Patient { Id = 501, PatientCode = "BN-501", FullName = "Trần Thị Bích" });
+        db.Visits.AddRange(
+            new Visit
+            {
+                Id = 1001,
+                VisitCode = "VIS-202612-1001",
+                PatientId = 500,
+                AssignedDoctorId = 50,
+                ExaminationRoomId = 101,
+                Status = entryStatus == "IN_PROGRESS" ? "IN_PROGRESS" : "WAITING",
+                CheckedInAt = nowLocal.AddMinutes(-20),
+                CheckedInByStaffId = 10,
+            },
+            new Visit
+            {
+                Id = 1002,
+                VisitCode = "VIS-202612-1002",
+                PatientId = 501,
+                AssignedDoctorId = 50,
+                ExaminationRoomId = 101,
+                Status = "IN_PROGRESS",
+                CheckedInAt = nowLocal.AddMinutes(-10),
+                CheckedInByStaffId = 10,
+            });
+
+        var targetCharge = VisitCharge.CreateExamination(1001, 1, 200_000m, nowLocal, waived: waivedCharge);
+        targetCharge.Id = 501;
+        var otherCharge = VisitCharge.CreateExamination(1002, 1, 200_000m, nowLocal, waived: true);
+        otherCharge.Id = 502;
+        db.VisitCharges.AddRange(targetCharge, otherCharge);
+
+        db.QueueEntries.AddRange(
+            new QueueEntry
+            {
+                Id = 10,
+                VisitId = 1001,
+                ServicePointId = 1,
+                CurrentServicePointId = 1,
+                QueueDate = new DateOnly(2026, 12, 3),
+                QueueNumber = 10,
+                QueueType = "EXAMINATION",
+                Status = entryStatus,
+                PresenceStatus = "PRESENT",
+                ArrivalClass = "ON_TIME_OR_GRACE",
+                ManualPriority = "NORMAL",
+                StateVersion = 1,
+                ArrivedAt = nowLocal.AddMinutes(-20),
+            },
+            new QueueEntry
+            {
+                Id = 11,
+                VisitId = 1002,
+                ServicePointId = 1,
+                CurrentServicePointId = 1,
+                QueueDate = new DateOnly(2026, 12, 3),
+                QueueNumber = 11,
+                QueueType = "EXAMINATION",
+                Status = "IN_PROGRESS",
+                PresenceStatus = "PRESENT",
+                ArrivalClass = "ON_TIME_OR_GRACE",
+                ManualPriority = "NORMAL",
+                StateVersion = 1,
+                ArrivedAt = nowLocal.AddMinutes(-10),
+                StartedAt = nowLocal.AddMinutes(-5),
+            });
+
+        db.SaveChanges();
+        return db;
     }
 }
