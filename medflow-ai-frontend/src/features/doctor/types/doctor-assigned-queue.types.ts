@@ -1,7 +1,7 @@
 import type { AssignedQueueType, VisitPriority } from './doctor.types';
 
 export type DoctorQueueEntryStatus =
-  'WAITING' | 'READY' | 'CALLED' | 'IN_PROGRESS' | 'COMPLETED' | 'SKIPPED';
+  'WAITING' | 'READY' | 'CALLED' | 'IN_PROGRESS' | 'RESERVED_NOT_ARRIVED' | 'COMPLETED' | 'SKIPPED';
 
 export type DoctorQueueGroup =
   'IN_PROGRESS' | 'CALLED' | 'ELIGIBLE' | 'NOT_ELIGIBLE' | 'SKIPPED' | 'COMPLETED';
@@ -49,15 +49,10 @@ export interface DoctorAssignedQueueEntryDto {
   canSafeBackfill?: boolean;
   holdReason?: string | null;
   backfillUpdatedAt?: string | null;
-  // Contract DỰ KIẾN A4/A5 (chưa final) — optional, normalizer đọc defensive.
+  // Contract A4 đã chốt: `date` là ngày của dòng (yyyy-MM-dd).
+  date?: string;
+  // Fallback tối thiểu cho dữ liệu cũ.
   queueDate?: string | null;
-  appointmentDate?: string | null;
-  scheduledDate?: string | null;
-  visitDate?: string | null;
-  serviceDate?: string | null;
-  presenceState?: string | null;
-  checkedIn?: boolean | null;
-  isCheckedIn?: boolean | null;
 }
 
 export interface DoctorAssignedQueueStatsDto {

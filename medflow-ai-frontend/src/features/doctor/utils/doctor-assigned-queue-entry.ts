@@ -4,41 +4,17 @@ import type { DoctorAssignedQueueEntryDto } from '../types/doctor-assigned-queue
 import type { DoctorQueueBadgeTone } from './doctor-assigned-queue-meta';
 
 /**
- * A4/A5 chưa final: các field dưới đây là contract DỰ KIẾN Back-end sẽ trả.
- * Normalizer đọc defensive nhiều tên field để không vỡ UI khi contract chốt khác tên.
+ * Contract A4 đã chốt: AssignedPatientEntryDto có field `date` (yyyy-MM-dd).
+ * `queueDate`/`scheduledAt` chỉ còn là fallback tối thiểu cho dữ liệu cũ.
  */
-const ENTRY_DATE_FIELDS = [
-  'queueDate',
-  'appointmentDate',
-  'scheduledDate',
-  'visitDate',
-  'serviceDate',
-  'scheduledAt',
-] as const;
+const ENTRY_DATE_FIELDS = ['date', 'queueDate', 'scheduledAt'] as const;
 
-const NOT_CHECKED_IN_PRESENCE_STATES = new Set([
-  'NOT_ARRIVED',
-  'BOOKED',
-  'SCHEDULED',
-  'EXPECTED',
-  'WAITING_CHECK_IN',
-]);
-
-const CHECKED_IN_PRESENCE_STATES = new Set(['PRESENT', 'ARRIVED', 'CHECKED_IN', 'LEFT']);
-
-const NOT_CHECKED_IN_STATUSES = new Set([
-  'BOOKED',
-  'SCHEDULED',
-  'EXPECTED',
-  'NOT_ARRIVED',
-  'WAITING_CHECK_IN',
-]);
-
-const WAITING_STATUSES = new Set(['WAITING', 'READY']);
+const NOT_CHECKED_IN_PRESENCE_STATES: Record<string, true> = { NOT_ARRIVED: true };
+const CHECKED_IN_PRESENCE_STATES: Record<string, true> = { PRESENT: true, LEFT: true };
 
 export const PATIENT_NOT_CHECKED_IN_CODE = 'PATIENT_NOT_CHECKED_IN';
 export const PATIENT_NOT_CHECKED_IN_MESSAGE = 'Bệnh nhân chưa check-in tại quầy tiếp đón';
-export const APPOINTMENT_NOT_CHECKED_IN_LABEL = 'Đã hẹn – chưa đến quầy';
+export const APPOINTMENT_NOT_CHECKED_IN_LABEL = 'Đã giữ STT - chưa đến';
 export const WAITING_TO_BE_CALLED_LABEL = 'Chờ gọi';
 
 function normalizeCode(value: string | null | undefined): string {
@@ -51,22 +27,19 @@ function readEntryField(entry: DoctorAssignedQueueEntryDto, field: string): unkn
 
 /**
  * Xác định bệnh nhân đã check-in tại quầy chưa.
- * Thứ tự ưu tiên: cờ boolean rõ ràng -> presenceState/presenceStatus -> status -> checkedInAt -> visitType.
- * A4/A5 có thể trả `checkedIn`, `presenceState`; DTO hiện tại chỉ có `presenceStatus` + `checkedInAt`.
+ * Contract A4: trạng thái giữ STT nhưng chưa đến là `RESERVED_NOT_ARRIVED`.
+ * Fallback tối thiểu: presenceStatus + checkedInAt chỉ dùng khi status không quyết định được.
  */
 export function isEntryCheckedIn(entry: DoctorAssignedQueueEntryDto): boolean {
-  const explicit = entry.checkedIn ?? entry.isCheckedIn;
-  if (typeof explicit === 'boolean') return explicit;
-
-  const presence = normalizeCode(entry.presenceState ?? entry.presenceStatus);
-  if (presence) {
-    if (NOT_CHECKED_IN_PRESENCE_STATES.has(presence)) return false;
-    if (CHECKED_IN_PRESENCE_STATES.has(presence)) return true;
-  }
-
   const status = normalizeCode(entry.status);
-  if (NOT_CHECKED_IN_STATUSES.has(status)) return false;
+  if (status === 'RESERVED_NOT_ARRIVED') return false;
   if (status === 'CHECKED_IN' || status === 'ARRIVED') return true;
+
+  const presence = normalizeCode(entry.presenceStatus);
+  if (presence) {
+    if (NOT_CHECKED_IN_PRESENCE_STATES[presence]) return false;
+    if (CHECKED_IN_PRESENCE_STATES[presence]) return true;
+  }
 
   if (entry.checkedInAt?.trim()) return true;
 
@@ -78,11 +51,9 @@ export function entryStatusMeta(entry: DoctorAssignedQueueEntryDto): {
   label: string;
   tone: DoctorQueueBadgeTone;
 } {
-  if (WAITING_STATUSES.has(normalizeCode(entry.status)) && !isEntryCheckedIn(entry)) {
-    return { label: APPOINTMENT_NOT_CHECKED_IN_LABEL, tone: 'amber' };
-  }
-
   switch (normalizeCode(entry.status)) {
+    case 'RESERVED_NOT_ARRIVED':
+      return { label: APPOINTMENT_NOT_CHECKED_IN_LABEL, tone: 'amber' };
     case 'CALLED':
       return { label: 'Đã gọi vào', tone: 'sky' };
     case 'IN_PROGRESS':
