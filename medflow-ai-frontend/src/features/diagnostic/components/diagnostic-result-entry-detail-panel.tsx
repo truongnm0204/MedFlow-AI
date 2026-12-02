@@ -577,6 +577,8 @@ function DiagnosticResultEntryForm({
           <span>Lưu kết quả</span>
         </Button>
         <Button
+          id="result-finalize-button"
+          data-testid="result-finalize-button"
           type="button"
           loading={isSubmitting}
           disabled={!canSubmitResult || !effectiveCanFinalize || isSubmitting}

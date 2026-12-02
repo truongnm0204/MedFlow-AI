@@ -94,7 +94,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     expect(
       await screen.findByText('Tiếp nhận bệnh nhân cận lâm sàng tại điểm dịch vụ'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Hàng đợi phòng tôi')).toBeInTheDocument();
+    expect(screen.getByText('Bàn CLS')).toBeInTheDocument();
 
     // First eligible CONFIRMED item (DIA-202610-0044) is auto-selected once list query resolves
     expect(await screen.findByTestId('receive-order-row-DIA-202610-0044')).toBeInTheDocument();

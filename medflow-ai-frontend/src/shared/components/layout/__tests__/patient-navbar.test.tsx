@@ -39,7 +39,7 @@ describe('PatientNavbar', () => {
   it.each([
     ['DOCTOR', '/doctor'],
     ['RECEPTION', '/reception'],
-    ['DIAGNOSTIC_STAFF', '/diagnostic/my-room-queue'],
+    ['DIAGNOSTIC_STAFF', '/diagnostic/workbench'],
     ['PHARMACY_STAFF', '/pharmacy'],
     ['HOSPITAL_ADMIN', '/hospital-admin'],
     ['SYSTEM_ADMIN', '/system-admin'],

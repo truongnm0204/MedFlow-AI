@@ -118,7 +118,7 @@ describe('DiagnosticOrderReviewPage (UC39)', () => {
     expect(
       await screen.findByText('Kiểm tra & Xác nhận chỉ định cận lâm sàng'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Chỉ định chờ xác nhận')).toBeInTheDocument();
+    expect(screen.getByText('Bàn CLS')).toBeInTheDocument();
 
     // First ORDERED item (DIA-202610-0044) is auto-selected once list query resolves
     expect(await screen.findByTestId('review-order-row-DIA-202610-0044')).toBeInTheDocument();
