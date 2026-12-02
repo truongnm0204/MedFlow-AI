@@ -1,8 +1,10 @@
+import { AxiosError } from 'axios';
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
   ClipboardList,
+  Eye,
   MapPin,
   Megaphone,
   Play,
@@ -27,6 +29,7 @@ import {
   useCallDiagnosticQueueEntry,
   useCompleteDiagnosticQueueExecution,
   useDiagnosticQueueBoard,
+  useMarkDiagnosticQueueMissedTurn,
   useMarkDiagnosticQueueReady,
   useStartDiagnosticQueueExecution,
 } from '../hooks/use-diagnostic-queue';
@@ -47,6 +50,8 @@ import type {
 } from '../types/diagnostic.types';
 
 type QueueTab = 'ready' | 'waiting' | 'history';
+
+const MISSED_TURN_REASON = 'Bệnh nhân vắng mặt khi gọi tên 3 lần tại điểm phục vụ cận lâm sàng.';
 
 const TERMINAL_STATUS: Record<string, true> = {
   COMPLETED: true,
@@ -127,7 +132,8 @@ function QueueTable({
             <th className="py-2.5 pr-3">Dịch vụ</th>
             <th className="py-2.5 pr-3">Phòng / Điểm</th>
             <th className="py-2.5 pr-3">Trạng thái</th>
-            <th className="py-2.5">Thời gian</th>
+            <th className="py-2.5 pr-3">Thời gian</th>
+            <th className="py-2.5 pl-3 text-right">Thao tác</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-border text-xs">
@@ -183,9 +189,29 @@ function QueueTable({
                   </Badge>
                 </div>
               </td>
-              <td className="py-3 align-top text-[11px] text-sub">
+              <td className="py-3 pr-3 align-top text-[11px] text-sub">
                 <div>Đến: {formatQueueTime(entry.arrivedAt)}</div>
                 <div>Gọi: {formatQueueTime(entry.calledAt)}</div>
+              </td>
+              <td
+                className="py-3 pl-3 text-right align-top"
+                onClick={(event) => {
+                  event.stopPropagation();
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onSelectEntry(entry);
+                  }}
+                  aria-label={`Xem chi tiết lượt hàng đợi ${entry.ticketNo} (chỉ mở chi tiết)`}
+                  data-testid={`my-room-row-detail-${entry.formattedQueueEntryId}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2 py-1 text-[11px] font-semibold text-navy transition-colors hover:bg-canvas"
+                >
+                  <Eye className="h-3 w-3" aria-hidden="true" />
+                  <span>Chi tiết</span>
+                </button>
               </td>
             </tr>
           ))}
@@ -217,16 +243,18 @@ export function DiagnosticMyRoomQueuePage() {
   const callEntryMutation = useCallDiagnosticQueueEntry();
   const startExecutionMutation = useStartDiagnosticQueueExecution();
   const completeExecutionMutation = useCompleteDiagnosticQueueExecution();
+  const missedTurnMutation = useMarkDiagnosticQueueMissedTurn();
 
   const isMutating =
     markReadyMutation.isPending ||
     callEntryMutation.isPending ||
     startExecutionMutation.isPending ||
-    completeExecutionMutation.isPending;
+    completeExecutionMutation.isPending ||
+    missedTurnMutation.isPending;
 
   /**
-   * PROVISIONAL: `GET /diagnostic/me/assignment` hiện chỉ trả một điểm phục vụ.
-   * Khi backend ship danh sách điểm, thay block này bằng map toàn bộ list và giữ nguyên
+   * Contract `GET /diagnostic/me/assignment` hiện trả một điểm phục vụ.
+   * Khi backend trả danh sách điểm, thay block này bằng map toàn bộ list và giữ nguyên
    * option "Tất cả phòng của tôi" ở đầu.
    */
   const assignedPoints = useMemo(() => {
@@ -283,23 +311,41 @@ export function DiagnosticMyRoomQueuePage() {
     [entries, drawerEntryKey],
   );
 
+  /**
+   * Điểm chỉ phục vụ một lượt tại một thời điểm. Lượt CALLED/IN_PROGRESS đang chiếm điểm
+   * phải khoá Gọi/Bắt đầu cho các lượt khác trước khi bấm, thay vì chờ backend trả 409.
+   */
+  const pointBusyEntry = useMemo(() => {
+    if (!selectedPointId) return null;
+    const pointEntries = entries.filter(
+      (entry) => entry.servicePointId != null && String(entry.servicePointId) === selectedPointId,
+    );
+    return (
+      pointEntries.find((entry) => entry.status === 'CALLED') ??
+      pointEntries.find((entry) => entry.status === 'IN_PROGRESS') ??
+      null
+    );
+  }, [entries, selectedPointId]);
+
   const servingActions = useMemo(
-    () => (servingEntry ? buildMyRoomQueueActions(servingEntry, selectedPointId) : []),
-    [servingEntry, selectedPointId],
+    () =>
+      servingEntry ? buildMyRoomQueueActions(servingEntry, selectedPointId, pointBusyEntry) : [],
+    [servingEntry, selectedPointId, pointBusyEntry],
   );
   const servingPrimary = servingEntry
     ? pickPrimaryMyRoomQueueAction(servingEntry, servingActions)
     : null;
 
   const nextActions = useMemo(
-    () => (nextEntry ? buildMyRoomQueueActions(nextEntry, selectedPointId) : []),
-    [nextEntry, selectedPointId],
+    () => (nextEntry ? buildMyRoomQueueActions(nextEntry, selectedPointId, pointBusyEntry) : []),
+    [nextEntry, selectedPointId, pointBusyEntry],
   );
   const nextPrimary = nextEntry ? pickPrimaryMyRoomQueueAction(nextEntry, nextActions) : null;
 
   const drawerActions = useMemo(
-    () => (selectedEntry ? buildMyRoomQueueActions(selectedEntry, selectedPointId) : []),
-    [selectedEntry, selectedPointId],
+    () =>
+      selectedEntry ? buildMyRoomQueueActions(selectedEntry, selectedPointId, pointBusyEntry) : [],
+    [selectedEntry, selectedPointId, pointBusyEntry],
   );
 
   const staffDisplayName =
@@ -347,23 +393,48 @@ export function DiagnosticMyRoomQueuePage() {
           idOrCode: entry.formattedQueueEntryId,
           payload,
         });
-      } else {
+      } else if (actionId === 'complete') {
         await completeExecutionMutation.mutateAsync({
           idOrCode: entry.formattedQueueEntryId,
           payload,
         });
+      } else {
+        await missedTurnMutation.mutateAsync({
+          idOrCode: entry.formattedQueueEntryId,
+          payload: {
+            servicePointId: selectedPointId,
+            presenceStatus: 'LEFT',
+            reason: MISSED_TURN_REASON,
+            blockedReason: MISSED_TURN_REASON,
+            expectedStateVersion: entry.stateVersion,
+          },
+        });
       }
       setActionNotice(MY_ROOM_QUEUE_ACTION_SUCCESS[actionId]);
     } catch (error) {
-      setActionError(
-        getErrorMessage(error, 'Không thể thực hiện thao tác điều phối hàng đợi cận lâm sàng.'),
-      );
+      if (error instanceof AxiosError && error.response?.status === 409) {
+        setActionError(
+          `Điểm phục vụ vừa chuyển sang trạng thái bận: ${getErrorMessage(
+            error,
+            'không thể thực hiện thao tác lúc này.',
+          )}`,
+        );
+        void boardQuery.refetch();
+      } else {
+        setActionError(
+          getErrorMessage(error, 'Không thể thực hiện thao tác điều phối hàng đợi cận lâm sàng.'),
+        );
+      }
     }
   };
 
-  const openDrawer = (entry: DiagnosticQueueEntryItemDto) => {
-    setDrawerEntryKey(entry.formattedQueueEntryId);
+  const openDrawerByKey = (entryKey: string) => {
+    setDrawerEntryKey(entryKey);
     setActionError(null);
+  };
+
+  const openDrawer = (entry: DiagnosticQueueEntryItemDto) => {
+    openDrawerByKey(entry.formattedQueueEntryId);
   };
 
   const tabEntries: Record<QueueTab, DiagnosticQueueEntryItemDto[]> = {
@@ -397,13 +468,29 @@ export function DiagnosticMyRoomQueuePage() {
           <span>{isMutating ? 'Đang xử lý...' : action.label}</span>
         </Button>
         {!action.enabled && (
-          <p
-            id={`${testId}-reason`}
-            data-testid={`${testId}-reason`}
-            className="text-[11px] text-rose-700"
-          >
-            {action.reason}
-          </p>
+          <div className="space-y-0.5">
+            <p
+              id={`${testId}-reason`}
+              data-testid={`${testId}-reason`}
+              className="text-[11px] text-rose-700"
+            >
+              {action.reason}
+            </p>
+            {action.blockingEntryKey && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openDrawerByKey(action.blockingEntryKey!);
+                }}
+                data-testid={`${testId}-blocking-link`}
+                className="text-left text-[11px] font-semibold text-primary underline underline-offset-2 hover:text-primary-dark"
+              >
+                Mở lượt đang chiếm điểm
+                {action.blockingEntryLabel ? ` (${action.blockingEntryLabel})` : ''}
+              </button>
+            )}
+          </div>
         )}
       </div>
     );
@@ -629,7 +716,10 @@ export function DiagnosticMyRoomQueuePage() {
                           type="button"
                           size="sm"
                           variant="secondary"
-                          onClick={() => openDrawer(servingEntry)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openDrawer(servingEntry);
+                          }}
                           data-testid="my-room-serving-detail"
                         >
                           Xem chi tiết
@@ -700,7 +790,10 @@ export function DiagnosticMyRoomQueuePage() {
                           type="button"
                           size="sm"
                           variant="secondary"
-                          onClick={() => openDrawer(nextEntry)}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openDrawer(nextEntry);
+                          }}
                           data-testid="my-room-next-detail"
                         >
                           Xem chi tiết
@@ -800,6 +893,7 @@ export function DiagnosticMyRoomQueuePage() {
           isSubmitting={isMutating}
           onClose={() => setDrawerEntryKey(null)}
           onAction={(actionId) => void runAction(selectedEntry, actionId)}
+          onOpenBlockingEntry={openDrawerByKey}
         />
       )}
     </div>

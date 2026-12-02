@@ -4,6 +4,7 @@ import {
   Megaphone,
   Play,
   ShieldAlert,
+  SkipForward,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ interface DiagnosticMyRoomQueueDrawerProps {
   isSubmitting: boolean;
   onClose: () => void;
   onAction: (actionId: MyRoomQueueActionId) => void;
+  onOpenBlockingEntry: (entryKey: string) => void;
 }
 
 const ACTION_ICONS = {
@@ -35,6 +37,7 @@ const ACTION_ICONS = {
   call: Megaphone,
   start: Play,
   complete: CheckCircle2,
+  'missed-turn': SkipForward,
 } satisfies Record<MyRoomQueueActionId, typeof UserCheck>;
 
 function DetailRow({ label, value }: { label: string; value: string }) {
@@ -52,6 +55,7 @@ export function DiagnosticMyRoomQueueDrawer({
   isSubmitting,
   onClose,
   onAction,
+  onOpenBlockingEntry,
 }: DiagnosticMyRoomQueueDrawerProps) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -195,7 +199,13 @@ export function DiagnosticMyRoomQueueDrawer({
                     key={action.id}
                     type="button"
                     size="sm"
-                    variant={action.id === 'ready' ? 'secondary' : 'primary'}
+                    variant={
+                      action.id === 'ready'
+                        ? 'secondary'
+                        : action.id === 'missed-turn'
+                          ? 'danger'
+                          : 'primary'
+                    }
                     disabled={isSubmitting || !action.enabled}
                     title={!action.enabled ? (action.reason ?? undefined) : undefined}
                     aria-describedby={
@@ -217,13 +227,25 @@ export function DiagnosticMyRoomQueueDrawer({
                 className="space-y-0.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-700"
               >
                 {disabledActions.map((action) => (
-                  <p
-                    key={action.id}
-                    id={`drawer-action-${action.id}-reason`}
-                    data-testid={`drawer-action-${action.id}-reason`}
-                  >
-                    <span className="font-semibold">{action.label}:</span> {action.reason}
-                  </p>
+                  <div key={action.id}>
+                    <p
+                      id={`drawer-action-${action.id}-reason`}
+                      data-testid={`drawer-action-${action.id}-reason`}
+                    >
+                      <span className="font-semibold">{action.label}:</span> {action.reason}
+                    </p>
+                    {action.blockingEntryKey && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenBlockingEntry(action.blockingEntryKey!)}
+                        data-testid={`drawer-action-${action.id}-blocking-link`}
+                        className="mt-0.5 text-left text-[11px] font-semibold text-primary underline underline-offset-2 hover:text-primary-dark"
+                      >
+                        Mở lượt đang chiếm điểm
+                        {action.blockingEntryLabel ? ` (${action.blockingEntryLabel})` : ''}
+                      </button>
+                    )}
+                  </div>
                 ))}
               </div>
             )}

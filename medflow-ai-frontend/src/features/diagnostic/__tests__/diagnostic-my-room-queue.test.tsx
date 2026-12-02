@@ -14,6 +14,7 @@ import {
   updateMockDiagnosticQueueStatus,
 } from '../data/diagnostic-queue-mock';
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
+import { buildMyRoomQueueActions } from '../lib/diagnostic-my-room-queue';
 import type { MyDiagnosticAssignment } from '../types/diagnostic-room-scope.types';
 import type { GetDiagnosticQueueParams } from '../types/diagnostic.types';
 import { DiagnosticMyRoomQueuePage } from '../pages/diagnostic-my-room-queue-page';
@@ -216,6 +217,148 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
         expect.objectContaining({ servicePointId: '201' }),
       );
     });
+  });
+
+  it('nút Xem chi tiết chỉ mở drawer, không gọi mutation thao tác', async () => {
+    mockBoardGet();
+    const postSpy = mockQueuePost();
+    renderPage();
+
+    await screen.findByTestId('my-room-row-QE-00009041');
+    fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
+      target: { value: '201' },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('my-room-next-primary-action')).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByTestId('my-room-row-detail-QE-00009041'));
+
+    expect(await screen.findByTestId('my-room-queue-drawer')).toBeInTheDocument();
+    expect(postSpy).not.toHaveBeenCalled();
+  });
+
+  it('map 409 điểm vừa bận khi bấm nhầm và làm mới hàng đợi', async () => {
+    const getSpy = mockBoardGet();
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      new AxiosError(
+        'Conflict',
+        '409',
+        undefined,
+        {},
+        {
+          status: 409,
+          statusText: 'Conflict',
+          headers: {},
+          config: {} as never,
+          data: {
+            detail:
+              'Điểm phục vụ cận lâm sàng đang có bệnh nhân được gọi hoặc đang thực hiện kỹ thuật.',
+          },
+        },
+      ),
+    );
+
+    renderPage();
+
+    await screen.findByTestId('my-room-row-QE-00009041');
+    fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
+      target: { value: '201' },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('my-room-next-primary-action')).not.toBeDisabled();
+    });
+
+    const callsBefore = getSpy.mock.calls.length;
+    fireEvent.click(screen.getByTestId('my-room-next-primary-action'));
+
+    expect(await screen.findByTestId('my-room-action-error')).toHaveTextContent(
+      'Điểm phục vụ vừa chuyển sang trạng thái bận',
+    );
+    await waitFor(() => expect(getSpy.mock.calls.length).toBeGreaterThan(callsBefore));
+  });
+
+  it('điểm đang bận khoá Gọi/Bắt đầu kèm lý do và link mở lượt đang chiếm điểm', async () => {
+    setAssignment({
+      servicePointId: 204,
+      servicePointName: 'Buồng chụp X-quang & CT-Scanner 04',
+    });
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async () => {
+      const board = resolveMockDiagnosticQueueBoard();
+      const busy = board.entries.find((entry) => entry.formattedQueueEntryId === 'QE-00009043')!;
+      const waiting = board.entries.find((entry) => entry.formattedQueueEntryId === 'QE-00009042')!;
+      const waitingAtBusyPoint = {
+        ...waiting,
+        servicePointId: busy.servicePointId,
+        formattedServicePointId: busy.formattedServicePointId,
+        servicePointName: busy.servicePointName,
+        roomId: busy.roomId,
+        roomCode: busy.roomCode,
+        roomName: busy.roomName,
+        roomLocation: busy.roomLocation,
+      };
+      const entries = board.entries
+        .map((entry) =>
+          entry.formattedQueueEntryId === waiting.formattedQueueEntryId
+            ? waitingAtBusyPoint
+            : entry,
+        )
+        .filter((entry) => entry.servicePointId === busy.servicePointId);
+      return { data: { ...board, entries, items: entries } };
+    });
+
+    renderPage();
+
+    await screen.findByTestId('my-room-row-QE-00009043');
+    fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
+      target: { value: '204' },
+    });
+
+    fireEvent.click(screen.getByTestId('my-room-tab-waiting'));
+    fireEvent.click(await screen.findByTestId('my-room-row-QE-00009042'));
+
+    const drawer = await screen.findByTestId('my-room-queue-drawer');
+    expect(within(drawer).getByTestId('drawer-action-call')).toBeDisabled();
+    expect(within(drawer).getByTestId('drawer-action-start')).toBeDisabled();
+    expect(within(drawer).getByTestId('drawer-action-call-reason')).toHaveTextContent(
+      'Điểm đang phục vụ: C020 • Trần Thị Mai Hương',
+    );
+    expect(within(drawer).getByTestId('drawer-action-call-blocking-link')).toHaveTextContent(
+      'C020 • Trần Thị Mai Hương',
+    );
+    expect(within(drawer).getByTestId('drawer-action-missed-turn')).not.toBeDisabled();
+
+    fireEvent.click(within(drawer).getByTestId('drawer-action-call-blocking-link'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('my-room-queue-drawer')).toHaveTextContent('Trần Thị Mai Hương');
+    });
+  });
+
+  it('hết bận thì Gọi/Bắt đầu bật lại', () => {
+    const board = resolveMockDiagnosticQueueBoard();
+    const target = board.entries.find((entry) => entry.formattedQueueEntryId === 'QE-00009041')!;
+    const waiting = board.entries.find((entry) => entry.formattedQueueEntryId === 'QE-00009042')!;
+    const busyEntry = {
+      ...waiting,
+      formattedQueueEntryId: 'QE-BUSY',
+      ticketNo: 'C1095',
+      patientName: 'Nguyễn Văn An',
+      status: 'CALLED',
+    };
+
+    const blocked = buildMyRoomQueueActions(target, '201', busyEntry);
+    expect(blocked.find((action) => action.id === 'call')).toMatchObject({
+      enabled: false,
+      reason: 'Điểm đang phục vụ: C1095 • Nguyễn Văn An',
+      blockingEntryKey: 'QE-BUSY',
+    });
+    expect(blocked.find((action) => action.id === 'start')?.enabled).toBe(false);
+
+    const free = buildMyRoomQueueActions(target, '201', null);
+    expect(free.find((action) => action.id === 'call')?.enabled).toBe(true);
+    expect(free.find((action) => action.id === 'start')?.enabled).toBe(true);
   });
 
   it('nút bị khoá trong drawer hiện tooltip và dòng lý do', async () => {

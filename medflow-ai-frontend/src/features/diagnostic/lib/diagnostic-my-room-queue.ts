@@ -2,13 +2,16 @@ import { blockedReasonLabel } from '@/shared/lib/status-label';
 
 import type { DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
 
-export type MyRoomQueueActionId = 'ready' | 'call' | 'start' | 'complete';
+export type MyRoomQueueActionId = 'ready' | 'call' | 'start' | 'complete' | 'missed-turn';
 
 export interface MyRoomQueueActionView {
   id: MyRoomQueueActionId;
   label: string;
   enabled: boolean;
   reason: string | null;
+  /** Lượt CALLED/IN_PROGRESS đang chiếm điểm phục vụ, nếu thao tác bị khoá vì điểm bận. */
+  blockingEntryKey: string | null;
+  blockingEntryLabel: string | null;
 }
 
 export const POINT_REQUIRED_REASON = 'Chọn điểm phục vụ để thao tác';
@@ -18,6 +21,7 @@ export const MY_ROOM_QUEUE_ACTION_LABELS: Record<MyRoomQueueActionId, string> = 
   call: 'Gọi bệnh nhân',
   start: 'Bắt đầu',
   complete: 'Hoàn tất',
+  'missed-turn': 'Qua lượt',
 };
 
 export const MY_ROOM_QUEUE_ACTION_SUCCESS: Record<MyRoomQueueActionId, string> = {
@@ -25,6 +29,7 @@ export const MY_ROOM_QUEUE_ACTION_SUCCESS: Record<MyRoomQueueActionId, string> =
   call: 'Đã gọi bệnh nhân vào phòng thực hiện.',
   start: 'Đã bắt đầu thực hiện kỹ thuật cận lâm sàng.',
   complete: 'Đã hoàn tất lượt thực hiện cận lâm sàng.',
+  'missed-turn': 'Đã đánh dấu bệnh nhân qua lượt.',
 };
 
 const ACTION_DTO_ID: Record<MyRoomQueueActionId, string> = {
@@ -32,6 +37,7 @@ const ACTION_DTO_ID: Record<MyRoomQueueActionId, string> = {
   call: 'call',
   start: 'start',
   complete: 'complete',
+  'missed-turn': 'missed-turn',
 };
 
 const ACTION_FALLBACK_REASON: Record<MyRoomQueueActionId, string> = {
@@ -39,6 +45,7 @@ const ACTION_FALLBACK_REASON: Record<MyRoomQueueActionId, string> = {
   call: 'Chưa đủ điều kiện gọi bệnh nhân.',
   start: 'Chưa đủ điều kiện bắt đầu thực hiện kỹ thuật.',
   complete: 'Chỉ hoàn tất khi đang thực hiện kỹ thuật.',
+  'missed-turn': 'Chỉ đánh dấu qua lượt khi bệnh nhân đang chờ hoặc đã được gọi.',
 };
 
 function dtoDisabledReason(
@@ -57,7 +64,20 @@ function dtoDisabledReason(
 export function buildMyRoomQueueActions(
   entry: DiagnosticQueueEntryItemDto,
   selectedPointId: string | null,
+  pointBusyEntry?: DiagnosticQueueEntryItemDto | null,
 ): MyRoomQueueActionView[] {
+  const blockingEntry =
+    pointBusyEntry &&
+    pointBusyEntry.formattedQueueEntryId !== entry.formattedQueueEntryId &&
+    (pointBusyEntry.status === 'CALLED' || pointBusyEntry.status === 'IN_PROGRESS')
+      ? pointBusyEntry
+      : null;
+  const busyReason = blockingEntry
+    ? `Điểm đang phục vụ: ${blockingEntry.ticketNo} • ${blockingEntry.patientName}`
+    : null;
+  const blockingEntryLabel = blockingEntry
+    ? `${blockingEntry.ticketNo} • ${blockingEntry.patientName}`
+    : null;
   const paymentBlocked =
     entry.isPaymentSettled === false || entry.blockedReason === 'UNPAID_DIAGNOSTIC_FEE';
   const paymentReason = paymentBlocked
@@ -72,29 +92,46 @@ export function buildMyRoomQueueActions(
     id: MyRoomQueueActionId,
     baseEnabled: boolean,
     blockedReason: string | null,
+    busyBlocked = false,
   ): MyRoomQueueActionView => {
     const dtoReason = dtoDisabledReason(entry, id);
-    const reason = blockedReason ?? dtoReason ?? entryFallbackReason ?? ACTION_FALLBACK_REASON[id];
+    const reason = busyBlocked
+      ? busyReason
+      : (blockedReason ?? dtoReason ?? entryFallbackReason ?? ACTION_FALLBACK_REASON[id]);
     const enabled = Boolean(selectedPointId) && baseEnabled;
     return {
       id,
       label: MY_ROOM_QUEUE_ACTION_LABELS[id],
       enabled,
       reason: enabled ? null : selectedPointId ? reason : POINT_REQUIRED_REASON,
+      blockingEntryKey:
+        !enabled && busyBlocked ? (blockingEntry?.formattedQueueEntryId ?? null) : null,
+      blockingEntryLabel: !enabled && busyBlocked ? blockingEntryLabel : null,
     };
   };
 
   return [
     resolve('ready', entry.canReceive, null),
-    resolve('call', entry.canCall && !paymentBlocked, paymentReason),
-    resolve('start', entry.canStart && !paymentBlocked, paymentReason),
+    resolve(
+      'call',
+      entry.canCall && !paymentBlocked && !blockingEntry,
+      paymentReason,
+      Boolean(blockingEntry),
+    ),
+    resolve(
+      'start',
+      entry.canStart && !paymentBlocked && !blockingEntry,
+      paymentReason,
+      Boolean(blockingEntry),
+    ),
     resolve('complete', entry.canComplete && !paymentBlocked, paymentReason),
+    resolve('missed-turn', entry.canSkip, null),
   ];
 }
 
 /**
  * Một nút chính theo trạng thái: Gọi → Xác nhận có mặt (nếu cần) → Bắt đầu → Hoàn tất.
- * Không tự suy diễn trạng thái mới; chỉ chọn trong 4 thao tác DTO đã cho phép.
+ * Không tự suy diễn trạng thái mới; chỉ chọn trong các thao tác DTO đã cho phép.
  */
 export function pickPrimaryMyRoomQueueAction(
   entry: DiagnosticQueueEntryItemDto,
