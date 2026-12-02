@@ -5,8 +5,8 @@ import { useReservationCountdown } from '../hooks/use-reservation-countdown';
 interface ReservationHoldBannerProps {
   /** Mốc hết hạn giữ thuốc (ISO) do backend trả về sau khi soạn xong. */
   expiresAt: string | null;
-  /** Số phút giữ thuốc theo chính sách kho (mặc định 60). */
-  holdMinutes: number;
+  /** Số phút giữ thuốc theo chính sách kho; contract mới có thể không trả. */
+  holdMinutes?: number;
 }
 
 function formatExpiryTime(expiresAt: string): string {
@@ -60,9 +60,15 @@ export function ReservationHoldBanner({ expiresAt, holdMinutes }: ReservationHol
               'Đã quá thời gian giữ thuốc, tồn kho có thể đã được nhả cho đơn khác. Vui lòng kiểm tra lại tồn kho trước khi bàn giao.'
             ) : (
               <>
-                Thời gian giữ thuốc <strong>{holdMinutes} phút</strong>
-                {expiryTime ? ` • Hạn giữ đến ${expiryTime}` : ''}. Quá hạn, hệ thống sẽ tự động nhả
-                tồn kho đã giữ.
+                {holdMinutes ? (
+                  <>
+                    Thời gian giữ thuốc <strong>{holdMinutes} phút</strong>
+                    {expiryTime ? ` • Hạn giữ đến ${expiryTime}` : ''}. Quá hạn, hệ thống sẽ tự động
+                    nhả tồn kho đã giữ.
+                  </>
+                ) : (
+                  <>Hạn giữ đến {expiryTime}. Quá hạn, hệ thống sẽ tự động nhả tồn kho đã giữ.</>
+                )}
               </>
             )}
           </p>

@@ -12,16 +12,18 @@ function LocationProbe() {
 }
 
 const NAV_ROUTES: Array<[label: string, href: string]> = [
-  ['Tổng quan nhà thuốc', '/pharmacy'],
+  ['Cấp phát thuốc', '/pharmacy/dispense-workbench'],
   ['Tra cứu đơn thuốc', '/pharmacy/prescriptions'],
-  ['Soạn thuốc & lô FEFO', '/pharmacy/prepare'],
-  ['Xác nhận cấp phát', '/pharmacy/dispense'],
+  ['Lịch sử cấp phát', '/pharmacy/dispense-workbench'],
+  ['Lô thuốc & hạn dùng', '/pharmacy/fefo-batches'],
+  ['Tồn kho giữ chỗ', '/pharmacy/inventory'],
+  ['Tổng quan nhà thuốc', '/pharmacy/overview'],
 ];
 
-function renderSidebar(initialEntry = '/pharmacy') {
+function renderSidebar(initialEntry = '/pharmacy/dispense-workbench') {
   return render(
     <MemoryRouter initialEntries={[initialEntry]}>
-      <PharmacySidebar />
+      <PharmacySidebar pendingCount={0} />
       <LocationProbe />
     </MemoryRouter>,
   );
@@ -43,9 +45,9 @@ describe('PharmacySidebar navigation', () => {
   });
 
   it('highlights the nav item matching the current URL', () => {
-    renderSidebar('/pharmacy/prepare/RX-2610-014');
+    renderSidebar('/pharmacy/dispense-workbench');
 
-    expect(screen.getByRole('button', { name: 'Soạn thuốc & lô FEFO' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Cấp phát thuốc' })).toHaveAttribute(
       'aria-current',
       'page',
     );

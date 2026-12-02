@@ -11,7 +11,6 @@ import { PrescriptionSearchFiltersBar } from '../components/prescription-search-
 import { PrescriptionSearchMetrics } from '../components/prescription-search-metrics';
 import { PrescriptionSearchTable } from '../components/prescription-search-table';
 import { PharmacySidebar } from '../components/pharmacy-sidebar';
-import { PHARMACY_WORKBENCH_META } from '../data/pharmacy-mock-data';
 import { usePharmacyPrescriptionSearch } from '../hooks/use-pharmacy-workbench';
 import type {
   PrescriptionSearchFilters,
@@ -91,8 +90,9 @@ export function PrescriptionSearchPage() {
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
       <PharmacySidebar
-        pharmacistName={user?.fullName ?? PHARMACY_WORKBENCH_META.defaultPharmacistName}
-        counterLabel={PHARMACY_WORKBENCH_META.counterLabel}
+        pharmacistName={user?.fullName ?? 'Dược sĩ nhà thuốc'}
+        counterLabel="Quầy Dược ngoại trú"
+        pendingCount={metrics.pendingApproval + metrics.preparing + metrics.readyForDispense}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

@@ -23,7 +23,6 @@ import {
 } from '../components/dispense-medication-counseling-list';
 import { MedicineChargePanel } from '../components/medicine-charge-panel';
 import { PharmacySidebar } from '../components/pharmacy-sidebar';
-import { PHARMACY_WORKBENCH_META } from '../data/pharmacy-mock-data';
 import {
   useConfirmMedicineDispense,
   useDispenseConfirmContext,
@@ -352,8 +351,8 @@ export function DispenseConfirmPage() {
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
       <PharmacySidebar
-        pharmacistName={user?.fullName ?? PHARMACY_WORKBENCH_META.defaultPharmacistName}
-        counterLabel={PHARMACY_WORKBENCH_META.counterLabel}
+        pharmacistName={user?.fullName ?? 'Dược sĩ nhà thuốc'}
+        counterLabel="Quầy Dược ngoại trú"
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
