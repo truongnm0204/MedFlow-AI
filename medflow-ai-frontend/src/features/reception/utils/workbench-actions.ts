@@ -1,0 +1,165 @@
+import { blockedReasonLabel } from '@/shared/lib/status-label';
+
+import type {
+  ExaminationQueueEntryDto,
+  ExaminationQueueStatus,
+} from '../types/examination-queue.types';
+import type { WorkbenchAppointment, WorkbenchException } from '../types/workbench.types';
+import { formatScheduledClock } from './queue-datetime';
+
+export type PrimaryIntent =
+  | { kind: 'checkin' }
+  | { kind: 'checkin-result' }
+  | { kind: 'queue-status'; targetStatus: ExaminationQueueStatus }
+  | { kind: 'cash' }
+  | { kind: 'transfer' }
+  | { kind: 'reassign' }
+  | { kind: 'none' };
+
+export interface ResolvedPrimaryAction {
+  label: string;
+  disabledReason?: string | null;
+  intent: PrimaryIntent;
+}
+
+const INELIGIBLE_LABEL: Record<string, string> = {
+  NOT_ARRIVED: 'Bệnh nhân chưa đến',
+  LEFT: 'Bệnh nhân đã rời khu chờ',
+  BLOCKED: 'Đang giữ chỗ theo giờ hẹn',
+  AWAITING_RESULTS: 'Đang chờ kết quả CLS',
+};
+
+function queueEntryDisabledReason(entry: ExaminationQueueEntryDto): string | null {
+  if (entry.blockedReason) return blockedReasonLabel(entry.blockedReason);
+  if (entry.holdReason) return entry.holdReason;
+  if (entry.ineligibleReason)
+    return INELIGIBLE_LABEL[entry.ineligibleReason] ?? entry.ineligibleReason;
+  if (entry.isEligible === false) return 'Chưa đủ điều kiện gọi khám.';
+  if (entry.presenceStatus === 'NOT_ARRIVED') return 'Bệnh nhân chưa có mặt tại phòng khám.';
+  if (entry.presenceStatus === 'LEFT') return 'Bệnh nhân đã rời khu chờ.';
+  return null;
+}
+
+export function resolveQueuePrimaryAction(entry: ExaminationQueueEntryDto): ResolvedPrimaryAction {
+  const blocked = queueEntryDisabledReason(entry);
+  switch (entry.status) {
+    case 'WAITING':
+    case 'READY':
+      return {
+        label: 'Gọi bệnh nhân',
+        disabledReason: blocked,
+        intent: { kind: 'queue-status', targetStatus: 'CALLED' },
+      };
+    case 'CALLED':
+      return {
+        label: 'Bắt đầu khám',
+        disabledReason: blocked,
+        intent: { kind: 'queue-status', targetStatus: 'IN_PROGRESS' },
+      };
+    case 'IN_PROGRESS':
+      return {
+        label: 'Hoàn tất lượt khám',
+        disabledReason: blocked,
+        intent: { kind: 'queue-status', targetStatus: 'COMPLETED' },
+      };
+    case 'SKIPPED':
+      return {
+        label: 'Khôi phục lượt khám',
+        disabledReason: null,
+        intent: { kind: 'queue-status', targetStatus: 'READY' },
+      };
+    case 'COMPLETED':
+    default:
+      return {
+        label: 'Đã hoàn tất',
+        disabledReason: 'Chưa có dữ liệu để thực hiện',
+        intent: { kind: 'none' },
+      };
+  }
+}
+
+export function resolveAppointmentPrimaryAction(row: WorkbenchAppointment): ResolvedPrimaryAction {
+  if (row.appointment.status === 'CHECKED_IN') {
+    return { label: 'Xem kết quả check-in', intent: { kind: 'checkin-result' } };
+  }
+  if (row.appointment.status !== 'BOOKED') {
+    return {
+      label: 'Check-in',
+      disabledReason: 'Chưa có dữ liệu để thực hiện',
+      intent: { kind: 'none' },
+    };
+  }
+  if (row.timing?.state === 'not-open') {
+    const opensAt = formatScheduledClock(row.checkInOpensAt);
+    return {
+      label: 'Check-in',
+      disabledReason: opensAt
+        ? `Chưa tới giờ check-in — mở từ ${opensAt}.`
+        : 'Chưa tới giờ check-in.',
+      intent: { kind: 'checkin' },
+    };
+  }
+  if (row.timing?.state === 'expired') {
+    return {
+      label: 'Check-in',
+      disabledReason: 'Đã quá hạn khung giờ hẹn — chuyển sang khám vãng lai.',
+      intent: { kind: 'checkin' },
+    };
+  }
+  return { label: 'Check-in', intent: { kind: 'checkin' } };
+}
+
+export function resolveExceptionPrimaryAction(row: WorkbenchException): ResolvedPrimaryAction {
+  if (row.appointment) {
+    if (row.appointment.appointment.status !== 'BOOKED') {
+      return {
+        label: 'Đổi ca / bác sĩ',
+        disabledReason: 'Lịch hẹn không còn ở trạng thái đặt chỗ.',
+        intent: { kind: 'none' },
+      };
+    }
+    if (row.appointment.timing?.state === 'expired') {
+      return {
+        label: 'Đổi ca / bác sĩ',
+        disabledReason: 'Đã quá hạn khung giờ hẹn — không thể đổi ca.',
+        intent: { kind: 'none' },
+      };
+    }
+    return { label: 'Đổi ca / bác sĩ', intent: { kind: 'reassign' } };
+  }
+
+  const entry = row.entry;
+  if (!entry) {
+    return {
+      label: 'Xử lý ngoại lệ',
+      disabledReason: 'Chưa có dữ liệu để thực hiện',
+      intent: { kind: 'none' },
+    };
+  }
+  if (entry.status === 'IN_PROGRESS') {
+    return {
+      label: 'Chuyển phòng khám',
+      disabledReason: 'Bệnh nhân đang khám — không thể chuyển phòng.',
+      intent: { kind: 'transfer' },
+    };
+  }
+  return { label: 'Chuyển phòng khám', intent: { kind: 'transfer' } };
+}
+
+export function resolvePaymentPrimaryAction(
+  item: { entry: ExaminationQueueEntryDto } | null | undefined,
+): ResolvedPrimaryAction {
+  const entry = item?.entry;
+  const unpaidCount = entry?.unpaidCount ?? 0;
+  if (!entry || unpaidCount <= 0) {
+    return {
+      label: 'Thu tiền',
+      disabledReason: 'Chưa có dữ liệu để thực hiện',
+      intent: { kind: 'none' },
+    };
+  }
+  return {
+    label: unpaidCount > 1 ? `Thu tiền (${unpaidCount} khoản)` : 'Thu tiền',
+    intent: { kind: 'cash' },
+  };
+}
