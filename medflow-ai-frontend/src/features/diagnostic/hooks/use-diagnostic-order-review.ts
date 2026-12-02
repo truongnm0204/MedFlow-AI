@@ -14,6 +14,15 @@ import type {
   ReassignDiagnosticOrderRequest,
 } from '../types/diagnostic-order-review.types';
 
+const PENDING_ORDER_POLL_INTERVAL_MS = 12_000;
+
+function visiblePendingPollInterval(): number | false {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+    return false;
+  }
+  return PENDING_ORDER_POLL_INTERVAL_MS;
+}
+
 export function useDiagnosticOrdersForReview(
   params?: GetDiagnosticOrdersForReviewParams,
   enabled = true,
@@ -23,6 +32,14 @@ export function useDiagnosticOrdersForReview(
     queryFn: () => fetchDiagnosticOrdersForReview(params),
     enabled,
     staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    // Worklist van con phieu cho xac nhan -> tu dong lam moi de bat kip thay doi
+    // tu quay thu tien (canConfirm) ma khong can F5.
+    refetchInterval: (query) =>
+      query.state.data?.items?.some((item) => item.status === 'ORDERED')
+        ? visiblePendingPollInterval()
+        : false,
   });
 }
 
@@ -33,6 +50,12 @@ export function useDiagnosticOrderReviewDetail(idOrCode?: string | null, enabled
     queryFn: () => fetchDiagnosticOrderReviewDetail(normalized),
     enabled: enabled && Boolean(normalized),
     staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    // Chi poll khi phieu dang ORDERED (cho xac nhan) va tab dang hien thi;
+    // BE la nguon quyet dinh canConfirm nen nut tu mo sau khi dong tien.
+    refetchInterval: (query) =>
+      query.state.data?.order?.status === 'ORDERED' ? visiblePendingPollInterval() : false,
   });
 }
 

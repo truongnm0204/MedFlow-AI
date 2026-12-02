@@ -127,6 +127,13 @@ export function DiagnosticOrderReviewPage() {
     return fromList ?? null;
   }, [items, resolvedOrderCode, detailQuery.data]);
 
+  const lastUpdatedAt = Math.max(listQuery.dataUpdatedAt, detailQuery.dataUpdatedAt);
+
+  const handleRefreshReview = () => {
+    void listQuery.refetch();
+    void detailQuery.refetch();
+  };
+
   const staffDisplayName =
     user?.fullName?.trim() || listQuery.data?.staffProfile?.fullName?.trim() || 'CN. Lê Hoàng Minh';
   const staffCode =
@@ -244,10 +251,37 @@ export function DiagnosticOrderReviewPage() {
         {/* Top bar */}
         <header className="flex h-16 items-center justify-between border-b border-border bg-white px-6">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-sm font-bold text-navy">
                 Kiểm tra & Xác nhận chỉ định cận lâm sàng
               </h1>
+              <button
+                type="button"
+                data-testid="refresh-review-orders"
+                onClick={handleRefreshReview}
+                disabled={listQuery.isFetching || detailQuery.isFetching}
+                aria-label="Làm mới danh sách và chi tiết chỉ định"
+                title="Tải lại danh sách và chi tiết phiếu chỉ định"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-semibold text-navy transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${
+                    listQuery.isFetching || detailQuery.isFetching ? 'animate-spin' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>Làm mới</span>
+              </button>
+              {lastUpdatedAt > 0 && (
+                <span className="text-[11px] text-sub" data-testid="review-last-updated">
+                  Cập nhật lúc{' '}
+                  {new Date(lastUpdatedAt).toLocaleTimeString('vi-VN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  })}
+                </span>
+              )}
             </div>
             <div className="text-[11px] text-sub">
               {facilityName} • {departmentName}
@@ -406,16 +440,6 @@ export function DiagnosticOrderReviewPage() {
                         sàng & xác nhận
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => void listQuery.refetch()}
-                      aria-label="Làm mới danh sách chỉ định"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Làm mới</span>
-                    </button>
                   </div>
 
                   {/* Filters Row */}

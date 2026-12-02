@@ -528,4 +528,95 @@ describe('DiagnosticOrderReviewPage (UC39)', () => {
       'Phiếu chỉ định ở trạng thái chờ xác nhận',
     );
   });
+
+  it('khoa nut khi detail canConfirm=false, mo nut sau khi bam Lam moi va BE tra canConfirm=true (refetch list+detail)', async () => {
+    const baseDetail = resolveMockDiagnosticOrderReviewDetail('DIA-202610-0044');
+    let detailCanConfirm = false;
+
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url === '/diagnostic/orders/review') {
+        return {
+          data: resolveMockDiagnosticOrdersForReview(
+            config?.params as GetDiagnosticOrdersForReviewParams | undefined,
+          ),
+        };
+      }
+      if (typeof url === 'string' && url.endsWith('/review')) {
+        const code = decodeURIComponent(url.split('/')[3]);
+        if (code === 'DIA-202610-0044') {
+          return {
+            data: {
+              ...baseDetail,
+              order: {
+                ...baseDetail.order,
+                canConfirm: detailCanConfirm,
+                disabledReason: detailCanConfirm
+                  ? null
+                  : 'Chờ lễ tân xác nhận thanh toán trước khi tiếp nhận chỉ định.',
+              },
+            },
+          };
+        }
+        return { data: resolveMockDiagnosticOrderReviewDetail(code) };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    const countCalls = (predicate: (url: string) => boolean) =>
+      getSpy.mock.calls.filter(([url]) => predicate(String(url))).length;
+
+    renderPage();
+
+    await screen.findByTestId('review-order-row-DIA-202610-0044');
+
+    const submitButton = await screen.findByRole('button', {
+      name: /Xác nhận chỉ định & Xếp hàng đợi/i,
+    });
+    expect(submitButton).toBeDisabled();
+    expect(await screen.findByTestId('order-confirm-disabled-reason')).toHaveTextContent(
+      'Chờ lễ tân xác nhận thanh toán trước khi tiếp nhận chỉ định.',
+    );
+    expect(await screen.findByTestId('review-last-updated')).toHaveTextContent(
+      /Cập nhật lúc \d{2}:\d{2}:\d{2}/,
+    );
+
+    const listCallsBefore = countCalls((url) => url === '/diagnostic/orders/review');
+    const detailCallsBefore = countCalls(
+      (url) => url.endsWith('/review') && url !== '/diagnostic/orders/review',
+    );
+
+    detailCanConfirm = true;
+    fireEvent.click(screen.getByTestId('refresh-review-orders'));
+
+    await waitFor(() => {
+      expect(submitButton).toBeEnabled();
+      expect(countCalls((url) => url === '/diagnostic/orders/review')).toBeGreaterThan(
+        listCallsBefore,
+      );
+      expect(
+        countCalls((url) => url.endsWith('/review') && url !== '/diagnostic/orders/review'),
+      ).toBeGreaterThan(detailCallsBefore);
+    });
+    expect(screen.queryByTestId('order-confirm-disabled-reason')).not.toBeInTheDocument();
+  });
+
+  it('khong render form xac nhan khi chua co du lieu phieu chi dinh', async () => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/diagnostic/orders/review') {
+        return {
+          data: resolveMockDiagnosticOrdersForReview({ keyword: 'KHONG_TON_TAI_999' }),
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    renderPage();
+
+    expect(
+      await screen.findByText('Chọn một phiếu chỉ định cận lâm sàng ở bảng bên trái'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Xác nhận chỉ định & Xếp hàng đợi/i }),
+    ).not.toBeInTheDocument();
+  });
 });
