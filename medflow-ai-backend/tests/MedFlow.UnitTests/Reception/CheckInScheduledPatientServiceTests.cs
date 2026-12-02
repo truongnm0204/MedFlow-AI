@@ -1128,6 +1128,142 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CheckInScheduledPatientAsync_TooEarly_ThrowsCheckinTooEarlyWithOpeningTime_ThenPolicyChangeAllows()
+    {
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 13,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 10, 27, 11, 0, 0),
+            EndsAt = new DateTime(2026, 10, 27, 11, 30, 0),
+            Capacity = 5,
+            Status = "OPEN",
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 116,
+            AppointmentCode = "APT-202610-0116",
+            PatientId = 2,
+            SlotId = 13,
+            ReasonForVisit = "Khám tiêu hóa quá sớm",
+            Status = "BOOKED",
+        });
+        await _db.SaveChangesAsync();
+
+        // now = 08:50, slot = 11:00, default N = 120 → opens 09:00.
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.CheckInScheduledPatientAsync(
+                actorUserId: 5,
+                appointmentIdOrCode: "APT-202610-0116",
+                request: new CheckInScheduledPatientRequest(IsIdentityVerified: true)));
+
+        Assert.StartsWith("[CHECKIN_TOO_EARLY]", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Sớm nhất từ 09:00", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(0, await _db.Visits.CountAsync(v => v.AppointmentId == 116));
+
+        // Đổi policy N = 180 → opens 08:00, cùng lịch hẹn check-in được.
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 1,
+            HospitalId = 1,
+            PolicyType = "APPOINTMENT",
+            PolicyKey = "checkin_early_minutes",
+            PolicyValue = """{"minutes":180}""",
+            PolicyVersion = 1,
+            EffectiveFrom = new DateTime(2026, 10, 1, 0, 0, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: "APT-202610-0116",
+            request: new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+
+        Assert.Equal("CHECKED_IN", result.AppointmentStatus);
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_ExactlyAtEarlyWindowBoundary_IsAllowed()
+    {
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 14,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 10, 27, 10, 50, 0),
+            EndsAt = new DateTime(2026, 10, 27, 11, 20, 0),
+            Capacity = 5,
+            Status = "OPEN",
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 117,
+            AppointmentCode = "APT-202610-0117",
+            PatientId = 2,
+            SlotId = 14,
+            ReasonForVisit = "Khám đúng mép cửa sổ sớm",
+            Status = "BOOKED",
+        });
+        await _db.SaveChangesAsync();
+
+        // now = 08:50, slot = 10:50, N = 120 → opens 08:50 (đúng ngưỡng) → cho qua.
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: "APT-202610-0117",
+            request: new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+
+        Assert.Equal("CHECKED_IN", result.AppointmentStatus);
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_FutureDay_BlockedBeforeEarlyWindowEvenWith24hPolicy()
+    {
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 1,
+            HospitalId = 1,
+            PolicyType = "APPOINTMENT",
+            PolicyKey = "checkin_early_minutes",
+            PolicyValue = """{"minutes":1440}""",
+            PolicyVersion = 1,
+            EffectiveFrom = new DateTime(2026, 10, 1, 0, 0, 0),
+        });
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 15,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 10, 28, 0, 30, 0),
+            EndsAt = new DateTime(2026, 10, 28, 1, 0, 0),
+            Capacity = 5,
+            Status = "OPEN",
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 118,
+            AppointmentCode = "APT-202610-0118",
+            PatientId = 2,
+            SlotId = 15,
+            ReasonForVisit = "Lịch hẹn ngày mai",
+            Status = "BOOKED",
+        });
+        await _db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.CheckInScheduledPatientAsync(
+                actorUserId: 5,
+                appointmentIdOrCode: "APT-202610-0118",
+                request: new CheckInScheduledPatientRequest(IsIdentityVerified: true)));
+
+        Assert.Equal(CheckinScheduleRule.FutureDayMessage, ex.Message);
+        Assert.Equal(0, await _db.Visits.CountAsync(v => v.AppointmentId == 118));
+    }
+
+    [Fact]
     public async Task CheckInScheduledPatientAsync_TwoLayerAuthorization_EnforcesRolesPermissionsStatusAndHospitalScope()
     {
         var validRequest = new CheckInScheduledPatientRequest(IsIdentityVerified: true);

@@ -164,6 +164,7 @@ public sealed class AppointmentPolicyServiceTests : IDisposable
         Assert.Equal(3, result.NoShowMaxCount);
         Assert.Equal(90, result.NoShowLookbackDays);
         Assert.Equal(30, result.NoShowBlockDays);
+        Assert.Equal(120, result.CheckinEarlyMinutes);
         Assert.Null(result.LastUpdatedAt);
     }
 
@@ -318,6 +319,7 @@ public sealed class AppointmentPolicyServiceTests : IDisposable
             "max_reschedules",
             "no_show_grace_minutes",
             "no_show_limit",
+            "checkin_early_minutes",
         };
 
         foreach (var key in otherKeys)
@@ -347,7 +349,7 @@ public sealed class AppointmentPolicyServiceTests : IDisposable
         var policyCountAfterSecond = await _db.HospitalPolicies.CountAsync();
         var auditCountAfterSecond = await _db.AuditLogs.CountAsync();
 
-        Assert.Equal(8, policyCountAfterFirst);
+        Assert.Equal(9, policyCountAfterFirst);
         Assert.Equal(1, auditCountAfterFirst);
         Assert.Equal(policyCountAfterFirst, policyCountAfterSecond);
         Assert.Equal(auditCountAfterFirst, auditCountAfterSecond);
@@ -358,6 +360,8 @@ public sealed class AppointmentPolicyServiceTests : IDisposable
     [InlineData("NoShowMaxCount", 21)]
     [InlineData("CancelMinimumHours", -1)]
     [InlineData("MaxReschedules", null)]
+    [InlineData("CheckinEarlyMinutes", -1)]
+    [InlineData("CheckinEarlyMinutes", 1441)]
     public async Task UpdateForAdminAsync_InvalidValue_ThrowsValidationAndPersistsNothing(
         string field,
         int? invalidValue)
@@ -377,6 +381,9 @@ public sealed class AppointmentPolicyServiceTests : IDisposable
                     break;
                 case "MaxReschedules":
                     r.MaxReschedules = invalidValue;
+                    break;
+                case "CheckinEarlyMinutes":
+                    r.CheckinEarlyMinutes = invalidValue;
                     break;
             }
         });
@@ -402,6 +409,101 @@ public sealed class AppointmentPolicyServiceTests : IDisposable
 
         Assert.Equal("Thời gian đặt trước tối thiểu phải nhỏ hơn cửa sổ đặt lịch.", ex.Message);
         Assert.Equal(0, await _db.HospitalPolicies.CountAsync());
+    }
+
+    [Fact]
+    public async Task GetEffectiveAsync_StoredCheckinEarlyMinutes_UsesCurrentVersion()
+    {
+        var now = DateTime.UtcNow;
+        _db.HospitalPolicies.AddRange(
+            new HospitalPolicy
+            {
+                Id = 1,
+                HospitalId = 1,
+                PolicyType = "APPOINTMENT",
+                PolicyKey = "checkin_early_minutes",
+                PolicyValue = "{\"minutes\":90}",
+                PolicyVersion = 1,
+                EffectiveFrom = now.AddDays(-2),
+                EffectiveTo = now.AddHours(-1),
+            },
+            new HospitalPolicy
+            {
+                Id = 2,
+                HospitalId = 1,
+                PolicyType = "APPOINTMENT",
+                PolicyKey = "checkin_early_minutes",
+                PolicyValue = "{\"minutes\":45}",
+                PolicyVersion = 2,
+                EffectiveFrom = now.AddHours(-1),
+                EffectiveTo = null,
+            });
+        await _db.SaveChangesAsync();
+
+        var result = await _sut.GetEffectiveAsync(1);
+
+        Assert.Equal(45, result.CheckinEarlyMinutes);
+    }
+
+    [Fact]
+    public async Task UpdateForAdminAsync_CheckinEarlyMinutes_ClosesOldRowAndPersistsNewVersion()
+    {
+        var now = DateTime.UtcNow.AddHours(-1);
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 1,
+            HospitalId = 1,
+            PolicyType = "APPOINTMENT",
+            PolicyKey = "checkin_early_minutes",
+            PolicyValue = "{\"minutes\":120}",
+            PolicyVersion = 1,
+            EffectiveFrom = now,
+            EffectiveTo = null,
+        });
+        await _db.SaveChangesAsync();
+
+        var dto = await _sut.UpdateForAdminAsync(
+            11,
+            ValidRequest(r => r.CheckinEarlyMinutes = 60),
+            "127.0.0.1");
+
+        Assert.Equal(60, dto.CheckinEarlyMinutes);
+
+        var rows = await _db.HospitalPolicies
+            .Where(p => p.HospitalId == 1 && p.PolicyKey == "checkin_early_minutes")
+            .ToListAsync();
+        Assert.Equal(2, rows.Count);
+        var oldRow = Assert.Single(rows, r => r.PolicyVersion == 1);
+        Assert.NotNull(oldRow.EffectiveTo);
+        var newRow = Assert.Single(rows, r => r.PolicyVersion == 2);
+        Assert.Null(newRow.EffectiveTo);
+        using var doc = JsonDocument.Parse(newRow.PolicyValue!);
+        Assert.Equal(60, doc.RootElement.GetProperty("minutes").GetInt32());
+    }
+
+    [Fact]
+    public async Task UpdateForAdminAsync_OmittedCheckinEarlyMinutes_KeepsEffectiveValue()
+    {
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 1,
+            HospitalId = 1,
+            PolicyType = "APPOINTMENT",
+            PolicyKey = "checkin_early_minutes",
+            PolicyValue = "{\"minutes\":45}",
+            PolicyVersion = 1,
+            EffectiveFrom = DateTime.UtcNow.AddHours(-1),
+            EffectiveTo = null,
+        });
+        await _db.SaveChangesAsync();
+
+        var dto = await _sut.UpdateForAdminAsync(11, ValidRequest(), "127.0.0.1");
+
+        Assert.Equal(45, dto.CheckinEarlyMinutes);
+        var row = await _db.HospitalPolicies
+            .SingleAsync(p => p.HospitalId == 1 && p.PolicyKey == "checkin_early_minutes");
+        Assert.Equal(1, row.PolicyVersion);
+        Assert.Null(row.EffectiveTo);
     }
 
     [Theory]

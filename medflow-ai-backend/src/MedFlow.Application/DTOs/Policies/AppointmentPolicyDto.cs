@@ -13,6 +13,7 @@ namespace MedFlow.Application.DTOs.Policies;
 /// <param name="NoShowMaxCount">Đủ số lần no-show này trong <paramref name="NoShowLookbackDays"/> ngày thì bị chặn đặt online trong <paramref name="NoShowBlockDays"/> ngày.</param>
 /// <param name="NoShowLookbackDays">Số ngày xét lịch sử no-show.</param>
 /// <param name="NoShowBlockDays">Số ngày bị chặn đặt online khi đủ ngưỡng no-show (0 = không chặn).</param>
+/// <param name="CheckinEarlyMinutes">Số phút được check-in sớm nhất trước giờ bắt đầu khung hẹn (0..1440, mặc định 120).</param>
 /// <param name="LastUpdatedAt">EffectiveFrom lớn nhất trong các dòng đang hiệu lực, null nếu mọi field đều đang lấy mặc định.</param>
 public sealed record AppointmentPolicyDto(
     int BookingWindowDays,
@@ -25,4 +26,5 @@ public sealed record AppointmentPolicyDto(
     int NoShowMaxCount,
     int NoShowLookbackDays,
     int NoShowBlockDays,
-    DateTime? LastUpdatedAt);
+    int CheckinEarlyMinutes = 120,
+    DateTime? LastUpdatedAt = null);

@@ -4,6 +4,7 @@ using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Entities;
@@ -141,14 +142,23 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
 
         // Hạn đến muộn dùng đúng grace của queue policy (không hard-code), cùng nguồn với check-in.
         DateTime? lateAfter = null;
+        DateTime? checkInOpensAt = null;
         if (slot?.StartsAt is { } slotStartsAt && appointmentHospitalId.HasValue)
         {
+            var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
             var queuePolicy = await QueueOrderingPolicyLoader.LoadAsync(
                 _db,
                 appointmentHospitalId.Value,
-                _timeProvider.GetUtcNow().UtcDateTime,
+                nowUtc,
                 ct);
             lateAfter = slotStartsAt.AddMinutes(queuePolicy.ForServicePoint(null).GraceMinutes);
+
+            var checkinEarlyMinutes = await CheckinEarlyPolicyLoader.LoadMinutesAsync(
+                _db,
+                appointmentHospitalId.Value,
+                nowUtc,
+                ct);
+            checkInOpensAt = CheckinScheduleRule.ResolveOpensAt(slotStartsAt, checkinEarlyMinutes);
         }
 
         var result = new ReceptionAppointmentDetailDto(
@@ -171,7 +181,8 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
             AppointmentDate: appointmentDate,
             DateOfBirth: patient.DateOfBirth,
             LateAfter: lateAfter,
-            SlotEndsAt: slot?.EndsAt);
+            SlotEndsAt: slot?.EndsAt,
+            CheckInOpensAt: checkInOpensAt);
 
         _db.AuditLogs.Add(new AuditLog
         {

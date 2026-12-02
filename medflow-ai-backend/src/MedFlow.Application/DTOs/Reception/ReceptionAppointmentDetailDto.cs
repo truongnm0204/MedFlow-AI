@@ -25,4 +25,5 @@ public sealed record ReceptionAppointmentDetailDto(
     DateOnly? AppointmentDate = null,
     DateOnly? DateOfBirth = null,
     DateTime? LateAfter = null,
-    DateTime? SlotEndsAt = null);
+    DateTime? SlotEndsAt = null,
+    DateTime? CheckInOpensAt = null);

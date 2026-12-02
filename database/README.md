@@ -49,7 +49,8 @@ database/
 │   ├── 034_medicine_prices.sql                    # Issue #865 S3a: medicine_prices effective price windows (per MEDICINE, not per batch) + admin audit metadata
 │   ├── 040_payment_exceptions.sql                 # Issue #872 G4: payment_exceptions OPEN/RESOLVED + manual refund evidence + PAYMENT_EXCEPTION_RESOLVE grant (all environments)
 │   ├── 041_visit_administrative_checkout.sql      # Issue #876 G4: visits.administrative_* lifecycle + VISIT_ADMIN_CHECKOUT grant (all environments)
-│   └── 042_visit_return_schedules_and_queue_day_close.sql # G5 #873/#874: visit_return_schedules (expected_result_at vs scheduled_return_at, 7-day Incomplete marker), VISIT_RETURN_SCHEDULE permission, queue day-close index
+│   ├── 042_visit_return_schedules_and_queue_day_close.sql # G5 #873/#874: visit_return_schedules (expected_result_at vs scheduled_return_at, 7-day Incomplete marker), VISIT_RETURN_SCHEDULE permission, queue day-close index
+│   └── 052_checkin_early_window_policy.sql        # reception scheduled check-in early window: APPOINTMENT/checkin_early_minutes default 120 minutes
 ├── scripts/
 │   ├── preflight_023_audit.sql                    # read-only preflight audit for Migration 023
 │   ├── preflight_024_audit.sql                    # read-only preflight audit for Migration 024
@@ -81,6 +82,8 @@ psql -h localhost -U postgres -d medflow_db -v ON_ERROR_STOP=1 -f database/migra
 psql -h localhost -U postgres -d medflow_db -v ON_ERROR_STOP=1 -f database/migrations/007_add_appointments_reason_for_visit.sql
 psql -h localhost -U postgres -d medflow_db -v ON_ERROR_STOP=1 -f database/migrations/008_add_appointments_cancellation_fields.sql
 psql -h localhost -U postgres -d medflow_db -v ON_ERROR_STOP=1 -f database/migrations/010_queue_early_arrival_backfill.sql
+# ... apply 011..051 in numeric order, then:
+psql -h localhost -U postgres -d medflow_db -v ON_ERROR_STOP=1 -f database/migrations/052_checkin_early_window_policy.sql
 ```
 
 For the Docker dev container (`medflow-postgres` on port 5433):
