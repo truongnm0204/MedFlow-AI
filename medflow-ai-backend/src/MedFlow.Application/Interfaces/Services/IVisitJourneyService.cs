@@ -19,6 +19,14 @@ public interface IVisitJourneyService
         CancellationToken ct = default);
 
     /// <summary>
+    /// Dựng timeline giai đoạn cho một lượt khám. CurrentStep lấy từ cùng một lần Build với journey
+    /// để timeline và journey không suy luận hai nơi.
+    /// </summary>
+    Task<VisitTimelineDto> GetTimelineAsync(
+        Visit visit,
+        CancellationToken ct = default);
+
+    /// <summary>
     /// Tổng hợp khoản chưa thanh toán (khám/CLS/thuốc chưa thu) cho nhiều lượt khám bằng query batch.
     /// Trả dictionary theo visitId; lượt không có khoản chưa trả có mặt với Amount=0.
     /// </summary>

@@ -15,7 +15,7 @@ namespace MedFlow.Application.Services.Visits.Journey;
 /// Một lượt gọi batch cho cả danh sách lịch hẹn: số truy vấn cố định theo bảng, không phụ thuộc số lượt khám.
 /// Không sửa visit/diagnostic_orders/queue_entries/visit_charges/payments.
 /// </summary>
-public sealed class VisitJourneyService : IVisitJourneyService
+public sealed partial class VisitJourneyService : IVisitJourneyService
 {
     private static readonly HashSet<string> TerminalOrderStatuses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -81,6 +81,16 @@ public sealed class VisitJourneyService : IVisitJourneyService
     {
         var journeys = await GetJourneysAsync([visit], ct);
         return journeys.TryGetValue(visit.Id, out var journey) ? journey : null;
+    }
+
+    public async Task<VisitTimelineDto> GetTimelineAsync(
+        Visit visit,
+        CancellationToken ct = default)
+    {
+        var batch = await LoadBatchAsync([visit], ct, includeTimelineData: true);
+        var nowLocal = GetNowLocal();
+        var journey = Build(visit, batch, nowLocal);
+        return BuildTimeline(visit, journey, batch, nowLocal);
     }
 
     public async Task<IReadOnlyDictionary<long, VisitUnpaidSummaryDto>> GetUnpaidSummariesAsync(
@@ -155,7 +165,8 @@ public sealed class VisitJourneyService : IVisitJourneyService
 
     private async Task<JourneyBatch> LoadBatchAsync(
         IReadOnlyCollection<Visit> visits,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool includeTimelineData = false)
     {
         var visitIds = visits.Select(v => v.Id).Distinct().ToList();
 
@@ -197,10 +208,91 @@ public sealed class VisitJourneyService : IVisitJourneyService
                 .Where(d => d.PrescriptionId != null && prescriptionIds.Contains(d.PrescriptionId.Value))
                 .ToListAsync(ct);
 
+        var appointmentsById = new Dictionary<long, Appointment>();
+        var slotsById = new Dictionary<long, ExaminationSlot>();
+        var resultsByOrderId = new Dictionary<long, DiagnosticResult>();
+        var medicalRecordsByVisitId = new Dictionary<long, MedicalRecord>();
+        List<VisitReturnSchedule> returnSchedules = [];
+        if (includeTimelineData)
+        {
+            var appointmentIds = visits
+                .Where(v => v.AppointmentId.HasValue)
+                .Select(v => v.AppointmentId!.Value)
+                .Distinct()
+                .ToList();
+            var appointments = appointmentIds.Count == 0
+                ? []
+                : await _db.Appointments.AsNoTracking()
+                    .Where(a => appointmentIds.Contains(a.Id))
+                    .ToListAsync(ct);
+            appointmentsById = appointments.ToDictionary(a => a.Id);
+
+            var slotIds = appointments
+                .Where(a => a.SlotId.HasValue)
+                .Select(a => a.SlotId!.Value)
+                .Distinct()
+                .ToList();
+            var slots = slotIds.Count == 0
+                ? []
+                : await _db.ExaminationSlots.AsNoTracking()
+                    .Where(s => slotIds.Contains(s.Id))
+                    .ToListAsync(ct);
+            slotsById = slots.ToDictionary(s => s.Id);
+
+            var orderIds = orders.Select(o => o.Id).ToList();
+            try
+            {
+                var results = orderIds.Count == 0
+                    ? []
+                    : await _db.DiagnosticResults.AsNoTracking()
+                        .Where(r => r.DiagnosticOrderId != null && orderIds.Contains(r.DiagnosticOrderId.Value))
+                        .OrderByDescending(r => r.FinalizedAt)
+                        .ThenByDescending(r => r.Id)
+                        .ToListAsync(ct);
+                resultsByOrderId = results
+                    .Where(r => r.DiagnosticOrderId.HasValue)
+                    .GroupBy(r => r.DiagnosticOrderId!.Value)
+                    .ToDictionary(g => g.Key, g => g.First());
+            }
+            catch (NotSupportedException)
+            {
+                // Minimal unit-test context without DiagnosticResults DbSet.
+            }
+
+            try
+            {
+                var records = await _db.MedicalRecords.AsNoTracking()
+                    .Where(r => r.VisitId != null && visitIds.Contains(r.VisitId.Value))
+                    .ToListAsync(ct);
+                medicalRecordsByVisitId = records
+                    .Where(r => r.VisitId.HasValue)
+                    .GroupBy(r => r.VisitId!.Value)
+                    .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.FinalizedAt).First());
+            }
+            catch (NotSupportedException)
+            {
+                // Minimal unit-test context without MedicalRecords DbSet.
+            }
+
+            try
+            {
+                returnSchedules = await _db.VisitReturnSchedules.AsNoTracking()
+                    .Where(r => visitIds.Contains(r.VisitId))
+                    .OrderByDescending(r => r.ScheduledReturnAt)
+                    .ThenByDescending(r => r.Id)
+                    .ToListAsync(ct);
+            }
+            catch (NotSupportedException)
+            {
+                // Minimal unit-test context without VisitReturnSchedules DbSet.
+            }
+        }
+
         var serviceIds = orders
             .Where(o => o.ServiceId.HasValue)
             .Select(o => o.ServiceId!.Value)
             .Concat(charges.Where(c => c.ServiceId.HasValue).Select(c => c.ServiceId!.Value))
+            .Concat(slotsById.Values.Where(s => s.ServiceId.HasValue).Select(s => s.ServiceId!.Value))
             .Distinct()
             .ToList();
         var services = serviceIds.Count == 0
@@ -228,6 +320,7 @@ public sealed class VisitJourneyService : IVisitJourneyService
             .Where(v => v.ExaminationRoomId.HasValue)
             .Select(v => v.ExaminationRoomId!.Value)
             .Concat(points.Values.Where(p => p.RoomId.HasValue).Select(p => p.RoomId!.Value))
+            .Concat(slotsById.Values.Where(s => s.RoomId.HasValue).Select(s => s.RoomId!.Value))
             .Distinct()
             .ToList();
         var rooms = roomIds.Count == 0
@@ -266,7 +359,12 @@ public sealed class VisitJourneyService : IVisitJourneyService
                 .ToDictionary(g => g.Key, g => g.ToList()),
             ServicesById: services,
             PointsById: points,
-            RoomsById: rooms);
+            RoomsById: rooms,
+            AppointmentsById: appointmentsById,
+            SlotsById: slotsById,
+            DiagnosticResultsByOrderId: resultsByOrderId,
+            MedicalRecordsByVisitId: medicalRecordsByVisitId,
+            ReturnSchedules: returnSchedules);
     }
 
     private VisitJourneyDto Build(Visit visit, JourneyBatch batch, DateTime nowLocal)
@@ -373,9 +471,10 @@ public sealed class VisitJourneyService : IVisitJourneyService
         {
             var orderStatus = VisitBillingReadModel.Normalize(order.Status);
             var selectionStatus = VisitBillingReadModel.Normalize(order.SelectionStatus);
+            // UNDECIDED/REVIEW_REQUIRED vẫn là chỉ định bệnh nhân còn phải xử lý; chỉ loại chỉ định
+            // bệnh nhân đã từ chối hoặc đã đóng sau thanh toán.
             if (TerminalOrderStatuses.Contains(orderStatus) ||
-                (!string.IsNullOrEmpty(selectionStatus) &&
-                 selectionStatus != DiagnosticSelectionStatuses.Accepted))
+                selectionStatus is DiagnosticSelectionStatuses.Declined or DiagnosticSelectionStatuses.SkippedAfterPaid)
             {
                 continue;
             }
@@ -705,5 +804,10 @@ public sealed class VisitJourneyService : IVisitJourneyService
         IReadOnlyDictionary<long, List<MedicationDispense>> DispensesByPrescriptionId,
         IReadOnlyDictionary<long, Service> ServicesById,
         IReadOnlyDictionary<long, QueueServicePoint> PointsById,
-        IReadOnlyDictionary<long, HospitalRoom> RoomsById);
+        IReadOnlyDictionary<long, HospitalRoom> RoomsById,
+        IReadOnlyDictionary<long, Appointment> AppointmentsById,
+        IReadOnlyDictionary<long, ExaminationSlot> SlotsById,
+        IReadOnlyDictionary<long, DiagnosticResult> DiagnosticResultsByOrderId,
+        IReadOnlyDictionary<long, MedicalRecord> MedicalRecordsByVisitId,
+        IReadOnlyList<VisitReturnSchedule> ReturnSchedules);
 }

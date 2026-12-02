@@ -3024,6 +3024,15 @@ public sealed class ExaminationQueueServiceTests : IDisposable
         public Task<VisitJourneyDto?> GetJourneyAsync(Visit visit, CancellationToken ct = default)
             => Task.FromResult<VisitJourneyDto?>(null);
 
+        public Task<VisitTimelineDto> GetTimelineAsync(Visit visit, CancellationToken ct = default)
+            => Task.FromResult(new VisitTimelineDto(
+                VisitId: visit.Id,
+                VisitCode: visit.VisitCode ?? string.Empty,
+                VisitStatus: visit.Status ?? string.Empty,
+                CurrentStageCode: VisitTimelinePhases.FirstConsultation,
+                GeneratedAt: DateTime.MinValue,
+                Stages: []));
+
         public Task<IReadOnlyDictionary<long, VisitUnpaidSummaryDto>> GetUnpaidSummariesAsync(
             IReadOnlyCollection<long> visitIds,
             CancellationToken ct = default)

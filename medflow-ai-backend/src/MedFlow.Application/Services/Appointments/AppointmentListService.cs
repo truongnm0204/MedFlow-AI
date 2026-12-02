@@ -1,5 +1,6 @@
 using System.Globalization;
 using MedFlow.Application.DTOs.Appointments;
+using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Entities;
@@ -123,7 +124,13 @@ public sealed class AppointmentListService : IAppointmentListService
                 checkinEarlyMinutes.TryGetValue(appointment.Id, out var earlyMinutes) ? earlyMinutes : null);
 
             if (visit is not null && journeys.TryGetValue(visit.Id, out var journey))
-                dto = dto with { Journey = journey };
+            {
+                dto = dto with
+                {
+                    Journey = journey,
+                    StatusBannerLabel = VisitJourneyLabels.StatusBannerLabel(journey.CurrentStep)
+                };
+            }
 
             mappedItems.Add(new MappedAppointment(
                 appointment.Id,

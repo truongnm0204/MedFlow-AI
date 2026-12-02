@@ -198,6 +198,13 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.NotNull(journey);
         Assert.Equal(VisitJourneySteps.Completed, journey!.CurrentStep);
         Assert.Null(journey.NextAction);
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+        Assert.Equal(VisitTimelinePhases.Completed, timeline.CurrentStageCode);
+        Assert.Equal(
+            VisitTimelineStates.Done,
+            timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Completed).State);
+        Assert.DoesNotContain(timeline.Stages, p => p.State == VisitTimelineStates.Current);
     }
 
     [Fact]
@@ -231,6 +238,133 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.Equal(VisitJourneyDiagnosticPaymentStatuses.PaymentPending, journey.PendingDiagnostics[0].PaymentStatus);
         Assert.True(journey.PendingDiagnostics[0].HasQr);
         Assert.Equal(VisitJourneyDestinationTypes.Cashier, journey.NextAction!.DestinationType);
+    }
+
+    [Fact]
+    public async Task GetTimelineAsync_ClsInProgress_PhaseOrderAndRealSubState()
+    {
+        var visit = AddVisit(910, "VIS-JNY-910", "AWAITING_DIAGNOSTIC");
+        visit.CheckedInAt = new DateTime(2026, 11, 2, 7, 30, 0);
+        var point = AddDiagnosticPoint(910);
+        var order = AddOrder(visit.Id, 5, "IN_PROGRESS", point.Id);
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = new DateOnly(2026, 11, 2),
+            QueueNumber = 5,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+            ArrivedAt = new DateTime(2026, 11, 2, 8, 15, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        Assert.Equal(VisitTimelinePhases.ClsExecution, timeline.CurrentStageCode);
+        Assert.Equal(
+            [
+                VisitTimelinePhases.Booked,
+                VisitTimelinePhases.CheckIn,
+                VisitTimelinePhases.WaitingConsultation,
+                VisitTimelinePhases.FirstConsultation,
+                VisitTimelinePhases.ClsPayment,
+                VisitTimelinePhases.ClsExecution,
+                VisitTimelinePhases.ClsResults,
+                VisitTimelinePhases.ReturnConsultation,
+                VisitTimelinePhases.Conclusion,
+                VisitTimelinePhases.MedicinePayment,
+                VisitTimelinePhases.Pharmacy,
+                VisitTimelinePhases.Completed
+            ],
+            timeline.Stages.Select(p => p.Code));
+
+        var clsPayment = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsPayment);
+        Assert.Equal(VisitTimelineStates.Done, clsPayment.State);
+        Assert.Equal(new DateTime(2026, 11, 2, 8, 10, 0), clsPayment.CompletedAt);
+
+        var execution = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsExecution);
+        Assert.Equal(VisitTimelineStates.Current, execution.State);
+        var item = Assert.Single(execution.Diagnostics);
+        Assert.Equal(order.Id, item.OrderId);
+        Assert.Equal(VisitTimelineDiagnosticSubStates.InProgress, item.SubState);
+        Assert.Equal("Đang làm", item.SubStateLabel);
+        Assert.Equal("Phòng Cận lâm sàng 205", item.RoomName);
+        Assert.Equal("Tầng 2, Khu A", item.RoomLocation);
+        Assert.Equal(new DateTime(2026, 11, 2, 8, 15, 0), item.StartedAt);
+
+        Assert.Equal(
+            VisitTimelineStates.Skipped,
+            timeline.Stages.Single(p => p.Code == VisitTimelinePhases.MedicinePayment).State);
+        Assert.Equal(
+            VisitTimelineStates.Skipped,
+            timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Pharmacy).State);
+        Assert.DoesNotContain(timeline.Stages, p => p.Code == VisitTimelinePhases.FollowUp);
+    }
+
+    [Fact]
+    public async Task GetTimelineAsync_NoClsNoPrescription_ClsAndMedicinePhasesSkipped()
+    {
+        var visit = AddVisit(911, "VIS-JNY-911", "CHECKED_IN");
+        visit.CheckedInAt = new DateTime(2026, 11, 2, 7, 30, 0);
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        Assert.Equal(VisitTimelinePhases.WaitingConsultation, timeline.CurrentStageCode);
+        Assert.Equal(
+            VisitTimelineStates.Current,
+            timeline.Stages.Single(p => p.Code == VisitTimelinePhases.WaitingConsultation).State);
+        Assert.Equal(
+            VisitTimelineStates.Skipped,
+            timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Booked).State);
+        Assert.All(
+            timeline.Stages.Where(p => p.Code is
+                VisitTimelinePhases.ClsPayment or
+                VisitTimelinePhases.ClsExecution or
+                VisitTimelinePhases.ClsResults or
+                VisitTimelinePhases.ReturnConsultation or
+                VisitTimelinePhases.MedicinePayment or
+                VisitTimelinePhases.Pharmacy),
+            p => Assert.Equal(VisitTimelineStates.Skipped, p.State));
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_UndecidedOptionalOrder_IsStillPendingDiagnostic()
+    {
+        // DIA-202612-1097 thực tế có selection_status=UNDECIDED nhưng vẫn là chỉ định bệnh nhân
+        // phải xử lý; filter cũ bỏ sót khỏi pendingDiagnostics.
+        var visit = AddVisit(912, "VIS-JNY-912", "AWAITING_DIAGNOSTIC");
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        order.SelectionStatus = DiagnosticSelectionStatuses.Undecided;
+        AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 80_000m, order.Id);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.ClsPaymentPending, journey!.CurrentStep);
+        var pending = Assert.Single(journey.PendingDiagnostics);
+        Assert.Equal(order.Id, pending.OrderId);
+        Assert.Equal(VisitJourneyDiagnosticPaymentStatuses.Unpaid, pending.PaymentStatus);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_DeclinedOptionalOrder_IsNotPendingDiagnostic()
+    {
+        var visit = AddVisit(913, "VIS-JNY-913", "CHECKED_IN");
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        order.SelectionStatus = DiagnosticSelectionStatuses.Declined;
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Empty(journey!.PendingDiagnostics);
     }
 
     private Visit AddVisit(long id, string code, string status)

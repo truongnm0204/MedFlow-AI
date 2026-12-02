@@ -107,6 +107,13 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
         var (scanCode, scanUrl) = await TryIssueScanCodeAsync(
             view.Appointment, item.Status, userId, nowLocal, ct);
         var journey = view.Visit is null ? null : await _journeyService.GetJourneyAsync(view.Visit, ct);
+        if (journey is not null)
+        {
+            item = item with
+            {
+                StatusBannerLabel = VisitJourneyLabels.StatusBannerLabel(journey.CurrentStep)
+            };
+        }
 
         return ToDetail(
             item,

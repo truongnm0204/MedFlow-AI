@@ -19,6 +19,26 @@ public static class VisitJourneySteps
     public const string NoShow = "NO_SHOW";
 }
 
+public static class VisitJourneyLabels
+{
+    /// <summary>Nhãn trạng thái tổng hợp hiển thị cho bệnh nhân, suy từ journey (nguồn sự thật khi đã có visit).</summary>
+    public static string StatusBannerLabel(string currentStep) => currentStep switch
+    {
+        VisitJourneySteps.WaitingConsultation => "ĐÃ CHECK-IN - ĐANG CHỜ KHÁM",
+        VisitJourneySteps.InConsultation => "ĐANG KHÁM",
+        VisitJourneySteps.ClsPaymentPending => "CHỜ THANH TOÁN PHÍ CẬN LÂM SÀNG",
+        VisitJourneySteps.ClsInProgress => "ĐANG THỰC HIỆN CẬN LÂM SÀNG",
+        VisitJourneySteps.AwaitingResults => "ĐANG CHỜ KẾT QUẢ CẬN LÂM SÀNG",
+        VisitJourneySteps.ReturnConsultation => "QUAY LẠI BÁC SĨ ĐỌC KẾT QUẢ",
+        VisitJourneySteps.PrescriptionPaymentPending => "CHỜ THANH TOÁN TIỀN THUỐC",
+        VisitJourneySteps.Pharmacy => "CHỜ NHẬN THUỐC",
+        VisitJourneySteps.Completed => "ĐÃ HOÀN TẤT KHÁM",
+        VisitJourneySteps.Cancelled => "ĐÃ HỦY LỊCH",
+        VisitJourneySteps.NoShow => "VẮNG MẶT - KHÔNG ĐẾN KHÁM",
+        _ => "ĐANG CẬP NHẬT LỘ TRÌNH KHÁM"
+    };
+}
+
 public static class VisitJourneyDestinationTypes
 {
     public const string ExaminationRoom = "EXAMINATION_ROOM";
@@ -71,3 +91,73 @@ public sealed record VisitJourneyDto(
 public sealed record VisitUnpaidSummaryDto(
     decimal UnpaidAmount,
     int UnpaidCount);
+
+/// <summary>Mã các giai đoạn cố định của timeline lượt khám, đúng thứ tự vận hành.</summary>
+public static class VisitTimelinePhases
+{
+    public const string Booked = "BOOKED";
+    public const string CheckIn = "CHECKED_IN";
+    public const string WaitingConsultation = "WAITING_EXAM";
+    public const string FirstConsultation = "EXAM_1";
+    public const string ClsPayment = "CLS_PAYMENT";
+    public const string ClsExecution = "CLS_EXECUTION";
+    public const string ClsResults = "WAITING_RESULT";
+    public const string ReturnConsultation = "BACK_TO_DOCTOR";
+    public const string Conclusion = "CONCLUSION_PRESCRIBE";
+    public const string MedicinePayment = "PHARMACY_PAYMENT";
+    public const string Pharmacy = "PHARMACY_RECEIVE";
+    public const string Completed = "COMPLETED";
+    public const string FollowUp = "FOLLOW_UP";
+}
+
+public static class VisitTimelineStates
+{
+    public const string Done = "DONE";
+    public const string Current = "CURRENT";
+    public const string Upcoming = "UPCOMING";
+    public const string Skipped = "SKIPPED";
+}
+
+/// <summary>Trạng thái con của một chỉ định trong giai đoạn thực hiện CLS.</summary>
+public static class VisitTimelineDiagnosticSubStates
+{
+    public const string PaymentPending = "UNPAID";
+    public const string Paid = "PAID";
+    public const string Received = "RECEIVED";
+    public const string InProgress = "IN_PROGRESS";
+    public const string TechnicalCompleted = "TECH_DONE";
+    public const string ResultReady = "RESULT_READY";
+}
+
+/// <summary>Một chỉ định CLS trong giai đoạn "Thực hiện CLS", đọc từ order/queue/result thật.</summary>
+public sealed record VisitTimelineDiagnosticDto(
+    long OrderId,
+    string? OrderCode,
+    string ServiceCode,
+    string ServiceName,
+    string SubState,
+    string SubStateLabel,
+    string? ServicePointName,
+    string? RoomName,
+    string? RoomLocation,
+    DateTime? StartedAt,
+    DateTime? CompletedAt);
+
+/// <summary>Một giai đoạn timeline; Diagnostics chỉ có dữ liệu ở giai đoạn CLS_EXECUTION.</summary>
+public sealed record VisitTimelinePhaseDto(
+    string Code,
+    string Label,
+    string State,
+    DateTime? StartedAt,
+    DateTime? CompletedAt,
+    string? Location,
+    string? Note,
+    IReadOnlyList<VisitTimelineDiagnosticDto> Diagnostics);
+
+public sealed record VisitTimelineDto(
+    long VisitId,
+    string VisitCode,
+    string VisitStatus,
+    string? CurrentStageCode,
+    DateTime GeneratedAt,
+    IReadOnlyList<VisitTimelinePhaseDto> Stages);
