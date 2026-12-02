@@ -6,7 +6,6 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { DoctorSidebar } from '@/features/doctor/components/doctor-sidebar';
 import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
-import { Badge } from '@/shared/ui/badge';
 
 import { KpiErrorState, KpiLoadingState } from '../components/kpi-dashboard-state';
 import { KpiHourlyChart } from '../components/kpi-hourly-chart';
@@ -40,12 +39,12 @@ export function DoctorKpiDashboardPage() {
         <header className="flex h-16 items-center justify-between border-b border-border bg-white px-6">
           <div>
             <h1 className="text-sm font-bold text-ink">KPI bàn khám bác sĩ</h1>
-            <div className="text-[11px] text-sub">
-              {doctorName} • Hôm nay, {todayLabel}
+            <div className="text-[11px] text-sub" data-testid="kpi-doctor-identity">
+              {doctorName}
+              {data ? ` • ${data.hospitalName} (${data.hospitalCode})` : ''} • Hôm nay, {todayLabel}
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <Badge tone="amber">PROVISIONAL API</Badge>
             <div className="flex items-center gap-2.5 border-l border-border pl-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-full border border-sky-200 bg-sky-100 text-xs font-bold text-sky-700">
                 {doctorName.slice(0, 2).toUpperCase()}

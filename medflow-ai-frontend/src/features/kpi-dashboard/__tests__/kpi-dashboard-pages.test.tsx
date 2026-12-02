@@ -101,9 +101,15 @@ describe('Doctor KPI dashboard page', () => {
     expect(within(waitAverageCard).getByText('Chưa có mẫu trong kỳ')).toBeInTheDocument();
     expect(within(waitAverageCard).queryByText('0')).not.toBeInTheDocument();
 
+    const identity = screen.getByTestId('kpi-doctor-identity');
+    expect(within(identity).getByText(/BS\. Nguyễn Văn Hùng/)).toBeInTheDocument();
+    expect(within(identity).getByText(/Bệnh viện MedFlow Hà Nội \(HOS-01\)/)).toBeInTheDocument();
+
     expect(screen.getByText('02/12/2026 – 02/12/2026')).toBeInTheDocument();
     expect(screen.getByText(/Cập nhật 02\/12\/2026 09:15 \(giờ server\)/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Tỷ lệ chỉ định CLS: 66,7%' })).toBeInTheDocument();
+    expect(screen.getByText('2/3 lượt khám có chỉ định')).toBeInTheDocument();
+    expect(screen.queryByText(/PROVISIONAL/)).not.toBeInTheDocument();
 
     const hourlyChart = screen.getByTestId('kpi-hourly-chart');
     expect(within(hourlyChart).getAllByTestId('kpi-hourly-bar')).toHaveLength(24);
@@ -139,7 +145,7 @@ describe('Doctor KPI dashboard page', () => {
     });
   });
 
-  it('shows an explicit error and no fake metrics when the provisional endpoint is missing', async () => {
+  it('shows an explicit error and no fake metrics when the endpoint is missing', async () => {
     vi.spyOn(apiClient, 'get').mockRejectedValue(makeAxiosError(404, 'Not Found'));
 
     renderWithProviders(<DoctorKpiDashboardPage />);

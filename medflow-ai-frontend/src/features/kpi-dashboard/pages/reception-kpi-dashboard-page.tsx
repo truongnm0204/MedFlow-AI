@@ -6,7 +6,6 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { ReceptionSidebar } from '@/features/reception/components/reception-sidebar';
 import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
-import { Badge } from '@/shared/ui/badge';
 
 import { KPI_DASHBOARD_ENDPOINTS } from '../api';
 import { KpiErrorState, KpiLoadingState } from '../components/kpi-dashboard-state';
@@ -45,7 +44,6 @@ export function ReceptionKpiDashboardPage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <Badge tone="amber">PROVISIONAL API</Badge>
             <div className="flex items-center gap-2.5 border-l border-border pl-3">
               <div className="flex h-9 w-9 items-center justify-center rounded-full border border-emerald-200 bg-emerald-100 text-xs font-bold text-emerald-700">
                 {staffName.slice(0, 2).toUpperCase()}

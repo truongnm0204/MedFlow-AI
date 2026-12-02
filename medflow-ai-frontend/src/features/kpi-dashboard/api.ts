@@ -9,7 +9,7 @@ import type {
 } from './types';
 
 /**
- * PROVISIONAL — contract đã chốt với backend nhưng endpoint chưa merge/ship lên develop.
+ * Client KPI khớp contract backend thật (`KpiDashboardController`).
  * Base URL của `apiClient` đã là `/api/v1` nên path ở đây bắt đầu bằng `/doctor/...`.
  */
 export const KPI_DASHBOARD_ENDPOINTS = {

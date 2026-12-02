@@ -1,6 +1,6 @@
 /**
- * DTOs khớp `KpiDashboardDtos.cs` của backend (contract đã chốt, endpoint chưa ship).
- * Tên field giữ nguyên camelCase như JSON ProblemDetails/API.
+ * DTOs khớp `KpiDashboardDtos.cs` của backend (`GET /api/v1/<role>/kpi-dashboard`).
+ * Tên field giữ nguyên camelCase như JSON API.
  */
 
 export type KpiPeriod = 'DAY' | 'WEEK';
