@@ -216,6 +216,7 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
             .Include(d => d.ServiceAuthorizations)
                 .ThenInclude(a => a.Service)
                     .ThenInclude(svc => svc!.ServicePrices)
+            .Include(d => d.ServicePrices)
             .Include(d => d.ExaminationSlots)
                 .ThenInclude(slot => slot.Room)
             .Where(d =>
@@ -545,6 +546,20 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
 
         foreach (var service in authorizedExamServices)
         {
+            // Doctor+service price wins; otherwise the service default.
+            var doctorPrice = doctor.ServicePrices?
+                .Where(p =>
+                    p.ServiceId == service.Id &&
+                    p.PriceAmount > 0m &&
+                    p.EffectiveFrom <= now &&
+                    (!p.EffectiveTo.HasValue || p.EffectiveTo.Value > now))
+                .OrderByDescending(p => p.EffectiveFrom)
+                .ThenByDescending(p => p.Id)
+                .FirstOrDefault();
+
+            if (doctorPrice is not null)
+                return doctorPrice.PriceAmount;
+
             var activePrice = service.ServicePrices?
                 .Where(p =>
                     p.PriceAmount.HasValue &&

@@ -90,6 +90,8 @@ public sealed class AppointmentQuickSlotService : IAppointmentQuickSlotService
                 .ThenInclude(svc => svc!.ServicePrices)
             .Include(s => s.Doctor)
                 .ThenInclude(d => d!.Specialty)
+            .Include(s => s.Doctor)
+                .ThenInclude(d => d!.ServicePrices)
             .OrderBy(s => s.StartsAt)
             .ThenBy(s => s.Id)
             .ToListAsync(ct);
@@ -130,7 +132,18 @@ public sealed class AppointmentQuickSlotService : IAppointmentQuickSlotService
             var service = slot.Service;
             var doctor = slot.Doctor;
 
-            var activePrice = service?.ServicePrices?
+            var doctorPrice = doctor?.ServicePrices?
+                .Where(p =>
+                    p.ServiceId == service?.Id &&
+                    p.PriceAmount > 0m &&
+                    p.EffectiveFrom <= startsAt &&
+                    (!p.EffectiveTo.HasValue || p.EffectiveTo.Value > startsAt))
+                .OrderByDescending(p => p.EffectiveFrom)
+                .ThenByDescending(p => p.Id)
+                .Select(p => (decimal?)p.PriceAmount)
+                .FirstOrDefault();
+
+            var activePrice = doctorPrice ?? service?.ServicePrices?
                 .Where(p =>
                     (!p.EffectiveFrom.HasValue || p.EffectiveFrom.Value <= startsAt) &&
                     (!p.EffectiveTo.HasValue || p.EffectiveTo.Value > startsAt))

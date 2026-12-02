@@ -19,6 +19,23 @@ public class Appointment
     public long? RootAppointmentId { get; set; }
     public long? RescheduledFromAppointmentId { get; set; }
 
+    /// <summary>Examination price confirmed at booking time (snapshot; never re-resolved afterwards).</summary>
+    public decimal? QuotedPriceAmount { get; set; }
+
+    /// <summary>SERVICE_DEFAULT or DOCTOR_SERVICE at confirmation time.</summary>
+    public string? QuotedPriceSource { get; set; }
+
+    /// <summary>SERVICE (booking by service) or DOCTOR (booking by doctor).</summary>
+    public string? QuotedPriceMode { get; set; }
+
+    /// <summary>Price schedule version (service price id and/or doctor price id) at confirmation time.</summary>
+    public string? QuotedPriceVersion { get; set; }
+
+    /// <summary>Doctor whose price was used; NULL when the service default applies.</summary>
+    public long? QuotedPriceDoctorId { get; set; }
+
+    public DateTime? QuotedPriceAt { get; set; }
+
     public ExaminationSlot? Slot { get; set; }
     public Patient? Patient { get; set; }
 }

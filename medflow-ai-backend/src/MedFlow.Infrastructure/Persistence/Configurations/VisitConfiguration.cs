@@ -145,5 +145,25 @@ public class VisitConfiguration : IEntityTypeConfiguration<Visit>
             .WithMany()
             .HasForeignKey(v => v.AdministrativeCheckedOutByUserId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        // B3 — confirmed examination price snapshot, read by charges/payments instead of re-resolving.
+        builder.Property(v => v.ConfirmedPriceAmount)
+            .HasColumnName("confirmed_price_amount")
+            .HasPrecision(14, 2);
+
+        builder.Property(v => v.ConfirmedPriceSource)
+            .HasColumnName("confirmed_price_source")
+            .HasMaxLength(24);
+
+        builder.Property(v => v.ConfirmedPriceVersion)
+            .HasColumnName("confirmed_price_version")
+            .HasMaxLength(80);
+
+        builder.Property(v => v.ConfirmedPriceDoctorId)
+            .HasColumnName("confirmed_price_doctor_id");
+
+        builder.Property(v => v.ConfirmedPriceAt)
+            .HasColumnName("confirmed_price_at")
+            .HasColumnType("timestamp without time zone");
     }
 }

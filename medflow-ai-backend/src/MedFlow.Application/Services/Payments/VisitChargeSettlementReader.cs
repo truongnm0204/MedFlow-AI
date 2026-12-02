@@ -856,11 +856,17 @@ public sealed class VisitChargeSettlementReader : IVisitChargeSettlementReader
         Visit visit,
         CancellationToken ct)
     {
+        // B3 contract: the confirmed visit snapshot wins over any legacy audit/current-price fallback.
+        if (visit.ConfirmedPriceAmount is decimal confirmedAmount)
+        {
+            return (true, confirmedAmount, confirmedAmount < 0m);
+        }
+
         try
         {
             var audits = await VisitWalkInAudits.LoadAsync(_db, visit.Id, ct);
             var audit = audits.FirstOrDefault();
-            if (audit is not null)
+            if (audit is not null && audit.ServicePrice.HasValue)
             {
                 if (audit.ServicePrice is < 0m)
                     return (true, audit.ServicePrice, true);
@@ -877,6 +883,11 @@ public sealed class VisitChargeSettlementReader : IVisitChargeSettlementReader
             {
                 var appointment = await _db.Appointments.AsNoTracking()
                     .FirstOrDefaultAsync(a => a.Id == appointmentId, ct);
+                if (appointment?.QuotedPriceAmount is decimal quotedAmount)
+                {
+                    return (true, quotedAmount, quotedAmount < 0m);
+                }
+
                 if (appointment?.SlotId is not long slotId)
                     return (true, null, false);
 

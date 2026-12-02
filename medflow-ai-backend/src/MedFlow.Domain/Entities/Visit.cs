@@ -42,4 +42,18 @@ public class Visit
     public DateTime? AdministrativeCheckedOutAt { get; set; }
     public long? AdministrativeCheckedOutByUserId { get; set; }
     public string? AdministrativeNote { get; set; }
+
+    /// <summary>Examination price confirmed for this visit (snapshot; charges/payments must read this).</summary>
+    public decimal? ConfirmedPriceAmount { get; set; }
+
+    /// <summary>SERVICE_DEFAULT or DOCTOR_SERVICE at confirmation time.</summary>
+    public string? ConfirmedPriceSource { get; set; }
+
+    /// <summary>Price schedule version (service price id and/or doctor price id) at confirmation time.</summary>
+    public string? ConfirmedPriceVersion { get; set; }
+
+    /// <summary>Doctor whose price was confirmed; NULL when the service default applies.</summary>
+    public long? ConfirmedPriceDoctorId { get; set; }
+
+    public DateTime? ConfirmedPriceAt { get; set; }
 }

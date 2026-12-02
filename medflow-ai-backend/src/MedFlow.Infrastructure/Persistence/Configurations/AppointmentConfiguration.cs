@@ -66,6 +66,29 @@ public class AppointmentConfiguration : IEntityTypeConfiguration<Appointment>
         builder.Property(a => a.RescheduledFromAppointmentId)
             .HasColumnName("rescheduled_from_appointment_id");
 
+        builder.Property(a => a.QuotedPriceAmount)
+            .HasColumnName("quoted_price_amount")
+            .HasPrecision(14, 2);
+
+        builder.Property(a => a.QuotedPriceSource)
+            .HasColumnName("quoted_price_source")
+            .HasMaxLength(24);
+
+        builder.Property(a => a.QuotedPriceMode)
+            .HasColumnName("quoted_price_mode")
+            .HasMaxLength(16);
+
+        builder.Property(a => a.QuotedPriceVersion)
+            .HasColumnName("quoted_price_version")
+            .HasMaxLength(80);
+
+        builder.Property(a => a.QuotedPriceDoctorId)
+            .HasColumnName("quoted_price_doctor_id");
+
+        builder.Property(a => a.QuotedPriceAt)
+            .HasColumnName("quoted_price_at")
+            .HasColumnType("timestamp without time zone");
+
         builder.Property<uint>("xmin")
             .HasColumnName("xmin")
             .IsRowVersion();

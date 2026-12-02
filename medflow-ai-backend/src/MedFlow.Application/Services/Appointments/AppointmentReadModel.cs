@@ -53,6 +53,9 @@ internal static class AppointmentReadModel
                 .ThenInclude(s => s!.Doctor)
                     .ThenInclude(d => d!.Specialty)
             .Include(a => a.Slot)
+                .ThenInclude(s => s!.Doctor)
+                    .ThenInclude(d => d!.ServicePrices)
+            .Include(a => a.Slot)
                 .ThenInclude(s => s!.Room)
                     .ThenInclude(r => r!.Department);
 
@@ -444,13 +447,27 @@ internal static class AppointmentReadModel
         var statusBannerLabel = isOverdueUnattended
             ? "QUÁ HẠN KHÁM - CHƯA TIẾP ĐÓN"
             : ResolveStatusBannerLabel(status);
-        var activePrice = svc?.ServicePrices?
-            .Where(p => (!p.EffectiveFrom.HasValue || p.EffectiveFrom.Value <= start)
+        // Confirmed booking snapshot wins; current doctor/service price is only a legacy fallback.
+        var doctorPrice = doc?.ServicePrices?
+            .Where(p => p.ServiceId == svc?.Id
+                     && p.PriceAmount > 0m
+                     && p.EffectiveFrom <= start
                      && (!p.EffectiveTo.HasValue || p.EffectiveTo.Value > start))
-            .OrderByDescending(p => p.EffectiveFrom ?? DateTime.MinValue)
+            .OrderByDescending(p => p.EffectiveFrom)
             .ThenByDescending(p => p.Id)
-            .Select(p => p.PriceAmount)
-            .FirstOrDefault() ?? 0m;
+            .Select(p => (decimal?)p.PriceAmount)
+            .FirstOrDefault();
+
+        var activePrice = a.QuotedPriceAmount
+            ?? doctorPrice
+            ?? svc?.ServicePrices?
+                .Where(p => (!p.EffectiveFrom.HasValue || p.EffectiveFrom.Value <= start)
+                         && (!p.EffectiveTo.HasValue || p.EffectiveTo.Value > start))
+                .OrderByDescending(p => p.EffectiveFrom ?? DateTime.MinValue)
+                .ThenByDescending(p => p.Id)
+                .Select(p => p.PriceAmount)
+                .FirstOrDefault()
+            ?? 0m;
 
         var listedFee = (long)decimal.Truncate(activePrice);
 

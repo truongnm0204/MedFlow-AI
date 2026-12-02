@@ -40,6 +40,11 @@ public class DoctorConfiguration : IEntityTypeConfiguration<Doctor>
             .WithMany()
             .HasForeignKey(d => d.SpecialtyId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasMany(d => d.ServicePrices)
+            .WithOne(p => p.Doctor)
+            .HasForeignKey(p => p.DoctorId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 

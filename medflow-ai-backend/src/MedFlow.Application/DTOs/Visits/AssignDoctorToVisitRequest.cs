@@ -12,4 +12,6 @@ public sealed record AssignDoctorToVisitRequest(
     string? Priority = null,
     string? Reason = null,
     string? Note = null,
-    bool? PriorityVerificationConfirmed = null);
+    bool? PriorityVerificationConfirmed = null,
+    // HOSPITAL (default, hospital coordinates) or PATIENT (patient proactively requests this doctor).
+    string? ChangeSource = null);

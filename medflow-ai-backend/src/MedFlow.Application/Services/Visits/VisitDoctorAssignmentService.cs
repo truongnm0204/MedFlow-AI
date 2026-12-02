@@ -7,6 +7,7 @@ using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Capacity;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Pricing;
 using MedFlow.Application.Services.Reception;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
@@ -179,6 +180,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             appointment,
             existingQueueEntry,
             effectiveHospitalId,
+            visit.Id,
             ct);
 
         Department? explicitDepartment = null;
@@ -481,6 +483,8 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             throw new ValidationException("Lý do / ghi chú phân công bác sĩ không được vượt quá 500 ký tự.");
         }
 
+        var normalizedChangeSource = NormalizeDoctorChangeSource(request.ChangeSource);
+
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
         var today = DateOnly.FromDateTime(nowLocal);
@@ -573,6 +577,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             appointment,
             existingQueueEntry,
             effectiveHospitalId,
+            visit.Id,
             ct);
 
         var eligibility = await DoctorServiceEligibility.EvaluateAsync(
@@ -887,6 +892,25 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
                 ct: ct);
         }
 
+        var patientRequestedFirstAssignment =
+            !previousDoctorId.HasValue &&
+            string.Equals(normalizedChangeSource, DoctorPriceChangeSources.Patient, StringComparison.Ordinal);
+
+        DoctorPriceChangeOutcome? priceChange = null;
+        if ((doctorChanged || patientRequestedFirstAssignment) && requiredService is not null)
+        {
+            priceChange = await ApplyDoctorChangePricingAsync(
+                visit,
+                appointment,
+                requiredService,
+                targetDoctor,
+                normalizedChangeSource,
+                trimmedReason,
+                actorUserId,
+                nowLocal,
+                ct);
+        }
+
         visit.AssignedDoctorId = targetDoctor.Id;
         if (doctorChanged)
         {
@@ -1058,6 +1082,18 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             },
             reason = trimmedReason,
             priorityVerificationConfirmed = request.PriorityVerificationConfirmed == true,
+            pricing = priceChange is null
+                ? null
+                : new
+                {
+                    changeSource = priceChange.ChangeSource,
+                    previousAmount = priceChange.PreviousAmount,
+                    newAmount = priceChange.NewAmount,
+                    priceSource = priceChange.PriceSource,
+                    priceVersion = priceChange.PriceVersion,
+                    priceDoctorId = priceChange.PriceDoctorId,
+                    applied = priceChange.Applied,
+                },
         });
 
         _db.AuditLogs.Add(new AuditLog
@@ -1479,12 +1515,213 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
         return hospitalId;
     }
 
+    private sealed record DoctorPriceChangeOutcome(
+        string ChangeSource,
+        decimal PreviousAmount,
+        decimal NewAmount,
+        string? PriceSource,
+        string? PriceVersion,
+        long? PriceDoctorId,
+        bool Applied);
+
+    /// <summary>
+    /// Owner rules for changing the assigned doctor:
+    /// HOSPITAL — never charge more; reduce when the new doctor is cheaper.
+    /// PATIENT  — confirm the new doctor+service price (difference handling).
+    /// Successful payments are never rewritten; refunds are not supported, so a paid visit whose
+    /// price would change is blocked with a clear message.
+    /// </summary>
+    private async Task<DoctorPriceChangeOutcome?> ApplyDoctorChangePricingAsync(
+        Visit visit,
+        Appointment? appointment,
+        Service service,
+        Doctor newDoctor,
+        string? rawChangeSource,
+        string? reason,
+        long actorUserId,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        var changeSource = NormalizeDoctorChangeSource(rawChangeSource);
+
+        VisitCharge? examCharge = null;
+        try
+        {
+            examCharge = await _db.VisitCharges
+                .Where(c =>
+                    c.VisitId == visit.Id &&
+                    c.ChargeType == VisitChargeTypes.Examination &&
+                    c.Status == VisitChargeStatuses.Active)
+                .OrderByDescending(c => c.Id)
+                .FirstOrDefaultAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+        }
+
+        var previousAmount = visit.ConfirmedPriceAmount ?? examCharge?.UnitPrice;
+        if (!previousAmount.HasValue)
+        {
+            return null;
+        }
+
+        // Rule 3: for a booking made by SERVICE, the hospital assigning a doctor keeps the
+        // confirmed service price regardless of that doctor's own price.
+        if (changeSource == DoctorPriceChangeSources.Hospital &&
+            string.Equals(appointment?.QuotedPriceMode, ExaminationPriceModes.Service, StringComparison.OrdinalIgnoreCase))
+        {
+            return new DoctorPriceChangeOutcome(
+                changeSource,
+                previousAmount.Value,
+                previousAmount.Value,
+                visit.ConfirmedPriceSource,
+                visit.ConfirmedPriceVersion,
+                visit.ConfirmedPriceDoctorId,
+                Applied: false);
+        }
+
+        var quote = await ExaminationPriceResolver.ResolveCurrentOrThrowAsync(
+            _db,
+            service.Id,
+            newDoctor.Id,
+            nowLocal,
+            ct);
+
+        var targetAmount = changeSource == DoctorPriceChangeSources.Patient
+            ? quote.Amount
+            : Math.Min(previousAmount.Value, quote.Amount);
+
+        var payments = new List<Payment>();
+        try
+        {
+            payments = await _db.Payments
+                .Where(p => p.VisitId == visit.Id)
+                .ToListAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+        }
+
+        var paidAmount = payments
+            .Where(p => string.Equals(p.Status?.Trim(), MedFlow.Application.Services.Payments.PaymentStatuses.Paid, StringComparison.OrdinalIgnoreCase))
+            .Sum(p => p.Amount ?? 0m);
+
+        try
+        {
+            var paidAllocations = await _db.PaymentAllocations
+                .Where(a => a.VisitId == visit.Id && a.Status == PaymentAllocationStatuses.Paid)
+                .ToListAsync(ct);
+            paidAmount = Math.Max(
+                paidAmount,
+                paidAllocations.Sum(a => a.AllocatedAmount));
+        }
+        catch (NotSupportedException)
+        {
+        }
+
+        var priceChanged = targetAmount != previousAmount.Value;
+        if (priceChanged && paidAmount > 0m)
+        {
+            var difference = targetAmount - previousAmount.Value;
+            throw new ConflictException(
+                difference < 0m
+                    ? "Giao dịch đã thanh toán thành công không được sửa trực tiếp và hệ thống chưa hỗ trợ hoàn tiền. " +
+                      "Không thể chuyển sang bác sĩ có giá khám thấp hơn sau khi đã thanh toán."
+                    : "Giao dịch đã thanh toán thành công không được sửa trực tiếp. " +
+                      "Vui lòng xử lý phần chênh lệch theo quy trình thu bổ sung trước khi đổi bác sĩ.");
+        }
+
+        if (priceChanged)
+        {
+            visit.ConfirmedPriceAmount = targetAmount;
+            visit.ConfirmedPriceSource = quote.Source;
+            visit.ConfirmedPriceVersion = quote.Version;
+            visit.ConfirmedPriceDoctorId = quote.DoctorId;
+            visit.ConfirmedPriceAt = nowLocal;
+
+            if (examCharge is not null)
+            {
+                examCharge.UnitPrice = targetAmount;
+                examCharge.PaymentRequirement = targetAmount == 0m ? "WAIVED" : "REQUIRED";
+                examCharge.PriceSource = quote.Source;
+                examCharge.PriceVersion = quote.Version;
+                examCharge.PriceDoctorId = quote.DoctorId;
+                examCharge.PriceConfirmedAt = nowLocal;
+            }
+
+            foreach (var payment in payments.Where(p =>
+                         string.Equals(p.Status?.Trim(), MedFlow.Application.Services.Payments.PaymentStatuses.Pending, StringComparison.OrdinalIgnoreCase) &&
+                         (examCharge is null || !p.VisitChargeId.HasValue || p.VisitChargeId == examCharge.Id)))
+            {
+                if (targetAmount == 0m)
+                {
+                    payment.Status = MedFlow.Application.Services.Payments.PaymentStatuses.Cancelled;
+                }
+                else
+                {
+                    payment.Amount = targetAmount;
+                }
+            }
+
+            try
+            {
+                var pendingAllocations = await _db.PaymentAllocations
+                    .Where(a =>
+                        a.VisitId == visit.Id &&
+                        a.Status == PaymentAllocationStatuses.Pending &&
+                        (examCharge == null || a.VisitChargeId == examCharge.Id))
+                    .ToListAsync(ct);
+
+                foreach (var allocation in pendingAllocations)
+                {
+                    if (targetAmount == 0m)
+                    {
+                        allocation.Status = PaymentAllocationStatuses.Cancelled;
+                    }
+                    else
+                    {
+                        allocation.AllocatedAmount = targetAmount;
+                    }
+                }
+            }
+            catch (NotSupportedException)
+            {
+            }
+        }
+
+        return new DoctorPriceChangeOutcome(
+            changeSource,
+            previousAmount.Value,
+            targetAmount,
+            visit.ConfirmedPriceSource,
+            visit.ConfirmedPriceVersion,
+            visit.ConfirmedPriceDoctorId,
+            priceChanged);
+    }
+
+    private static string NormalizeDoctorChangeSource(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return DoctorPriceChangeSources.Hospital;
+        }
+
+        var normalized = raw.Trim().ToUpperInvariant();
+        return normalized switch
+        {
+            DoctorPriceChangeSources.Patient => DoctorPriceChangeSources.Patient,
+            DoctorPriceChangeSources.Hospital => DoctorPriceChangeSources.Hospital,
+            _ => throw new ValidationException("Nguồn đổi bác sĩ không hợp lệ. Chỉ chấp nhận HOSPITAL hoặc PATIENT."),
+        };
+    }
+
     private async Task<Service?> ResolveRequiredServiceAsync(
         long? explicitServiceId,
         string? explicitServiceCode,
         Appointment? appointment,
         QueueEntry? existingQueueEntry,
         long effectiveHospitalId,
+        long visitId,
         CancellationToken ct)
     {
         if (explicitServiceId.HasValue || !string.IsNullOrWhiteSpace(explicitServiceCode))
@@ -1584,6 +1821,34 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             {
                 // Ignore when QueueServicePoints DbSet is not configured in unit test double.
             }
+        }
+
+        // Walk-in visits without a routed service point still carry their examination service on
+        // the active EXAMINATION charge. Doctor-change pricing must resolve that service.
+        try
+        {
+            var chargeServiceId = await _db.VisitCharges
+                .AsNoTracking()
+                .Where(c =>
+                    c.VisitId == visitId &&
+                    c.ChargeType == VisitChargeTypes.Examination &&
+                    c.Status == VisitChargeStatuses.Active &&
+                    c.ServiceId != null)
+                .OrderByDescending(c => c.Id)
+                .Select(c => c.ServiceId)
+                .FirstOrDefaultAsync(ct);
+
+            if (chargeServiceId.HasValue)
+            {
+                return await _db.Services
+                    .AsNoTracking()
+                    .Include(s => s.Department)
+                    .Include(s => s.Specialty)
+                    .FirstOrDefaultAsync(s => s.Id == chargeServiceId.Value, ct);
+            }
+        }
+        catch (NotSupportedException)
+        {
         }
 
         return null;

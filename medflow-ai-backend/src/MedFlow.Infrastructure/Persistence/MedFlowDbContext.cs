@@ -73,6 +73,8 @@ public class MedFlowDbContext : DbContext, IApplicationDbContext
     public DbSet<Specialty> Specialties => Set<Specialty>();
     public DbSet<Service> Services => Set<Service>();
     public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
+    public DbSet<ExaminationPriceRange> ExaminationPriceRanges => Set<ExaminationPriceRange>();
+    public DbSet<DoctorServicePrice> DoctorServicePrices => Set<DoctorServicePrice>();
     public DbSet<HospitalPolicy> HospitalPolicies => Set<HospitalPolicy>();
     public DbSet<DoctorCapacitySetting> DoctorCapacitySettings => Set<DoctorCapacitySetting>();
     public DbSet<Appointment> Appointments => Set<Appointment>();
