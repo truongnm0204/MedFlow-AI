@@ -8,6 +8,7 @@ import { Alert } from '@/shared/ui';
 import { PATIENT_QUICK_ACTIONS } from '../data/patient-home-mock';
 import { usePatientHomeSummary } from '../hooks/use-patient-home';
 import type { PatientQuickAction } from '../types/home.types';
+import { PatientNowCard } from './patient-now-card';
 import { UpcomingAppointmentsCard } from './upcoming-appointments-card';
 
 interface PatientHomeHubProps {
@@ -40,6 +41,8 @@ export function PatientHomeHub({ user }: PatientHomeHubProps) {
       className="border-b border-border bg-gradient-to-r from-sky-50/80 via-white to-emerald-50/50 py-8"
     >
       <div className="mx-auto max-w-7xl space-y-6 px-4 sm:px-6 lg:px-8">
+        <PatientNowCard />
+
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-white p-5 shadow-xs md:flex-row md:items-center">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
