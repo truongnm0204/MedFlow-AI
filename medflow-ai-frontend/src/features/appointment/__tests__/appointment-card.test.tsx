@@ -1,8 +1,17 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppointmentCard } from '../components/appointment-card';
 import { MOCK_APPOINTMENTS } from '../data/appointment-list-mock';
+
+// Giờ server cố định 13/10/2026 08:30 → lịch 09:00 - 09:30 vẫn "trước lateAfter".
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(new Date(2026, 9, 13, 8, 30).getTime());
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('AppointmentCard (SCR-APT-08)', () => {
   it('renders upcoming confirmed appointment card with queue number, reception warning, and hides staff-only actions', () => {

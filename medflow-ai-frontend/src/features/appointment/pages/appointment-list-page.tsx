@@ -332,6 +332,7 @@ export function AppointmentListPage() {
                     onReschedule={handleReschedule}
                     onCancelRequest={handleCancelRequest}
                     onRebookSpecialty={handleRebookSpecialty}
+                    onBookNew={() => navigate('/booking')}
                   />
                 ))}
               </div>

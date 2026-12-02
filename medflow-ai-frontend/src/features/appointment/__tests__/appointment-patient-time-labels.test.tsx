@@ -1,0 +1,197 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { apiClient } from '@/shared/lib/axios';
+import type * as ServerClockModule from '@/shared/lib/server-clock';
+
+import { AppointmentCard } from '../components/appointment-card';
+import { MOCK_APPOINTMENTS } from '../data/appointment-list-mock';
+import { AppointmentDetailPage } from '../pages/appointment-detail-page';
+import type { AppointmentListItem } from '../types/appointment-list.types';
+
+const clock = vi.hoisted(() => ({
+  now: new Date(2026, 9, 13, 8, 30),
+  version: 0,
+  listeners: new Set<() => void>(),
+}));
+
+vi.mock('@/shared/lib/server-clock', async (importOriginal) => {
+  const actual = await importOriginal<typeof ServerClockModule>();
+  return {
+    ...actual,
+    getNow: () => clock.now,
+    getNowMs: () => clock.now.getTime(),
+    getServerClockVersion: () => clock.version,
+    subscribeServerClock: (listener: () => void) => {
+      clock.listeners.add(listener);
+      return () => {
+        clock.listeners.delete(listener);
+      };
+    },
+  };
+});
+
+function setClock(date: Date) {
+  act(() => {
+    clock.now = date;
+    clock.version += 1;
+    for (const listener of clock.listeners) listener();
+  });
+}
+
+function makeAppointment(overrides: Partial<AppointmentListItem> = {}): AppointmentListItem {
+  return { ...MOCK_APPOINTMENTS[0]!, ...overrides };
+}
+
+let detailAppointment: AppointmentListItem;
+
+beforeEach(() => {
+  clock.now = new Date(2026, 9, 13, 8, 30);
+  clock.version = 0;
+  clock.listeners.clear();
+  detailAppointment = makeAppointment();
+  vi.spyOn(apiClient, 'get').mockImplementation(async () => ({ data: detailAppointment }));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function renderCard(
+  appointment: AppointmentListItem,
+  handlers: { onBookNew?: (appointment: AppointmentListItem) => void } = {},
+) {
+  return render(
+    <AppointmentCard appointment={appointment} onViewTicketModal={vi.fn()} {...handlers} />,
+  );
+}
+
+function renderDetail(appointmentId: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[`/appointments/${appointmentId}`]}>
+        <Routes>
+          <Route path="/appointments/:appointmentId" element={<AppointmentDetailPage />} />
+          <Route path="/booking" element={<div>TRANG ĐẶT LỊCH</div>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('AppointmentCard — nhãn quá giờ/vắng mặt theo giờ server', () => {
+  it('giữ nhãn cũ của BE trước lateAfter', () => {
+    renderCard(makeAppointment());
+
+    expect(screen.getByText('ĐÃ XÁC NHẬN - SẮP ĐẾN GIỜ KHÁM')).toBeInTheDocument();
+    expect(screen.queryByText('Đã quá giờ hẹn')).toBeNull();
+  });
+
+  it('hiện nhãn cam và hạn check-in đúng slotEndsAt khi trong [lateAfter, slotEndsAt)', () => {
+    setClock(new Date(2026, 9, 13, 9, 20));
+
+    renderCard(makeAppointment());
+
+    expect(screen.getByText('Đã quá giờ hẹn')).toBeInTheDocument();
+    expect(
+      screen.getByText('Vui lòng check-in tại quầy trước 09:30 (giờ kết thúc khung)'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('ĐÃ XÁC NHẬN - SẮP ĐẾN GIỜ KHÁM')).toBeNull();
+  });
+
+  it('hiển thị như Vắng mặt khi đã qua slotEndsAt nhưng chưa bị sweep NO_SHOW', () => {
+    const onBookNew = vi.fn();
+    setClock(new Date(2026, 9, 13, 9, 31));
+
+    renderCard(makeAppointment(), { onBookNew });
+
+    expect(screen.getByText('Vắng mặt')).toBeInTheDocument();
+    expect(screen.getByText('Lịch hẹn đã quá khung giờ tiếp đón')).toBeInTheDocument();
+    expect(screen.queryByText('Đã quá giờ hẹn')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt lịch mới' }));
+    expect(onBookNew).toHaveBeenCalledTimes(1);
+  });
+
+  it('status NO_SHOW hiện Vắng mặt + Đặt lịch mới và ẩn Đổi lịch/Hủy', () => {
+    const onBookNew = vi.fn();
+
+    renderCard(
+      makeAppointment({
+        status: 'NO_SHOW',
+        statusBannerLabel: 'NO_SHOW',
+        availableActions: ['CANCEL', 'RESCHEDULE'],
+      }),
+      { onBookNew },
+    );
+
+    expect(screen.getByText('Vắng mặt')).toBeInTheDocument();
+    expect(screen.queryByText('Hủy lịch hẹn')).toBeNull();
+    expect(screen.queryByText('Đổi lịch khám')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Đặt lịch mới' })).toBeInTheDocument();
+  });
+
+  it('tự cập nhật nhãn khi giờ server đổi qua các mốc', () => {
+    renderCard(makeAppointment(), { onBookNew: vi.fn() });
+
+    expect(screen.getByText('ĐÃ XÁC NHẬN - SẮP ĐẾN GIỜ KHÁM')).toBeInTheDocument();
+
+    setClock(new Date(2026, 9, 13, 9, 16));
+    expect(screen.getByText('Đã quá giờ hẹn')).toBeInTheDocument();
+
+    setClock(new Date(2026, 9, 13, 9, 30));
+    expect(screen.getByText('Vắng mặt')).toBeInTheDocument();
+    expect(screen.queryByText('Đã quá giờ hẹn')).toBeNull();
+  });
+});
+
+describe('AppointmentDetailPage — nhãn quá giờ/vắng mặt theo giờ server', () => {
+  it('hiện nhãn cam + dòng phụ khi trong [lateAfter, slotEndsAt)', async () => {
+    setClock(new Date(2026, 9, 13, 9, 20));
+
+    renderDetail('apt-1013-0902');
+
+    expect(
+      await screen.findByRole('heading', { name: 'Chi Tiết Phiếu Hẹn Khám Ngoại Trú' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Đã quá giờ hẹn')).toBeInTheDocument();
+    expect(
+      screen.getByText('Vui lòng check-in tại quầy trước 09:30 (giờ kết thúc khung)'),
+    ).toBeInTheDocument();
+  });
+
+  it('hiển thị như Vắng mặt khi qua slotEndsAt và cho đặt lịch mới', async () => {
+    setClock(new Date(2026, 9, 13, 9, 31));
+
+    renderDetail('apt-1013-0902');
+
+    expect(await screen.findByText('Vắng mặt')).toBeInTheDocument();
+    expect(screen.getByText('Lịch hẹn đã quá khung giờ tiếp đón')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đổi Lịch Khám' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hủy lịch hẹn' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt lịch mới' }));
+    expect(await screen.findByText('TRANG ĐẶT LỊCH')).toBeInTheDocument();
+  });
+
+  it('status NO_SHOW hiện Vắng mặt, ẩn thao tác đổi/hủy dù availableActions có', async () => {
+    detailAppointment = makeAppointment({
+      status: 'NO_SHOW',
+      statusBannerLabel: 'NO_SHOW',
+      availableActions: ['CANCEL', 'RESCHEDULE', 'UPDATE_REASON'],
+    });
+
+    renderDetail('apt-1013-0902');
+
+    expect(await screen.findByText('Vắng mặt')).toBeInTheDocument();
+    expect(screen.getByText('Lịch hẹn đã quá khung giờ tiếp đón')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đổi Lịch Khám' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hủy lịch hẹn' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cập nhật triệu chứng/i })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Đặt lịch mới' })).toBeInTheDocument();
+  });
+});

@@ -3,7 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Activity,
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
+  CalendarPlus,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -16,12 +18,14 @@ import {
   RotateCcw,
   Stethoscope,
   UserRound,
+  UserX,
   X,
   XCircle,
 } from 'lucide-react';
 
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
+import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { toast } from '@/shared/ui/toast';
 
@@ -37,6 +41,16 @@ import {
 } from '../hooks/use-appointment-detail';
 import { updateReasonNoteSchema } from '../schemas/appointment-detail.schema';
 import { useBookingStore } from '../store/booking.store';
+import {
+  formatPatientLateNotice,
+  isPatientAwaitingStatus,
+  isPatientNoShowDisplay,
+  PATIENT_LATE_LABEL,
+  PATIENT_NO_SHOW_LABEL,
+  PATIENT_NO_SHOW_NOTE,
+  resolvePatientAppointmentTimeState,
+  toAppointmentTimingSource,
+} from '../utils/patient-appointment-time-state';
 
 export function AppointmentDetailPage() {
   const { appointmentId = '' } = useParams<{ appointmentId: string }>();
@@ -54,6 +68,7 @@ export function AppointmentDetailPage() {
   const rescheduleMutation = useRescheduleAppointmentMutation();
   const cancelMutation = useCancelAppointmentMutation();
   const updateReasonMutation = useUpdateAppointmentReasonMutation();
+  const { now } = useServerToday();
 
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isRescheduleModalOpen, setIsRescheduleModalOpen] = useState(false);
@@ -64,24 +79,39 @@ export function AppointmentDetailPage() {
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
 
   const isCompleted = appointment ? COMPLETED_STATUSES.includes(appointment.status) : false;
-  const isCancelled = appointment ? CANCELLED_STATUSES.includes(appointment.status) : false;
-  const legacyCanModify = appointment
-    ? ['CONFIRMED', 'BOOKED', 'PENDING'].includes(appointment.status)
+  const timing = appointment
+    ? resolvePatientAppointmentTimeState(toAppointmentTimingSource(appointment), now)
+    : null;
+  const isAwaiting = appointment ? isPatientAwaitingStatus(appointment.status) : false;
+  const isLate = isAwaiting && timing?.state === 'late';
+  const isNoShow =
+    appointment && timing ? isPatientNoShowDisplay(appointment.status, timing) : false;
+  const lateNotice = timing ? formatPatientLateNotice(timing) : null;
+  const isCancelled = appointment
+    ? CANCELLED_STATUSES.includes(appointment.status) && !isNoShow
     : false;
+  const legacyCanModify =
+    appointment && !isNoShow
+      ? ['CONFIRMED', 'BOOKED', 'PENDING'].includes(appointment.status)
+      : false;
   const availableActions = appointment?.availableActions;
   const hasAvailableAction = (action: string, fallback: boolean): boolean =>
     Array.isArray(availableActions) ? availableActions.includes(action) : fallback;
 
-  const canCancel = appointment ? hasAvailableAction('CANCEL', legacyCanModify) : false;
-  const canReschedule = appointment ? hasAvailableAction('RESCHEDULE', legacyCanModify) : false;
-  const canUpdateReason = appointment
-    ? hasAvailableAction('UPDATE_REASON', legacyCanModify)
-    : false;
-  const canPrintSlip = appointment ? hasAvailableAction('PRINT_SLIP', !isCancelled) : false;
-  const canTrackQueue = appointment
-    ? hasAvailableAction('TRACK_QUEUE', !isCancelled && !isCompleted)
-    : false;
-  const canRebook = appointment ? hasAvailableAction('REBOOK', isCompleted || isCancelled) : false;
+  const canCancel =
+    appointment && !isNoShow ? hasAvailableAction('CANCEL', legacyCanModify) : false;
+  const canReschedule =
+    appointment && !isNoShow ? hasAvailableAction('RESCHEDULE', legacyCanModify) : false;
+  const canUpdateReason =
+    appointment && !isNoShow ? hasAvailableAction('UPDATE_REASON', legacyCanModify) : false;
+  const canPrintSlip =
+    appointment && !isNoShow ? hasAvailableAction('PRINT_SLIP', !isCancelled) : false;
+  const canTrackQueue =
+    appointment && !isNoShow
+      ? hasAvailableAction('TRACK_QUEUE', !isCancelled && !isCompleted)
+      : false;
+  const canRebook =
+    appointment && !isNoShow ? hasAvailableAction('REBOOK', isCompleted || isCancelled) : false;
 
   const handleOpenEditReason = () => {
     if (!appointment) return;
@@ -306,7 +336,17 @@ export function AppointmentDetailPage() {
                       Chi Tiết Phiếu Hẹn Khám Ngoại Trú
                     </h1>
 
-                    {isCancelled ? (
+                    {isNoShow ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-[11px] font-bold text-rose-700">
+                        <UserX className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{PATIENT_NO_SHOW_LABEL}</span>
+                      </span>
+                    ) : isLate ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-700">
+                        <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{PATIENT_LATE_LABEL}</span>
+                      </span>
+                    ) : isCancelled ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-[11px] font-bold text-rose-700">
                         <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{appointment.statusBannerLabel}</span>
@@ -334,6 +374,29 @@ export function AppointmentDetailPage() {
                       {appointment.bookingTypeLabel ?? 'Khám chuyên khoa hẹn giờ tự nguyện'}
                     </span>
                   </p>
+
+                  {isNoShow && (
+                    <p
+                      role="status"
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800"
+                    >
+                      <Info className="h-3.5 w-3.5 shrink-0 text-rose-600" aria-hidden="true" />
+                      <span>{PATIENT_NO_SHOW_NOTE}</span>
+                    </p>
+                  )}
+
+                  {isLate && lateNotice && (
+                    <p
+                      role="status"
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800"
+                    >
+                      <AlertTriangle
+                        className="h-3.5 w-3.5 shrink-0 text-amber-600"
+                        aria-hidden="true"
+                      />
+                      <span>{lateNotice}</span>
+                    </p>
+                  )}
                 </div>
 
                 {/* Status-aware Valid Actions (Unauthorized/invalid actions hidden per DoD) */}
@@ -381,6 +444,17 @@ export function AppointmentDetailPage() {
                       <span>
                         {appointment.rebookSpecialtyLabel ?? `Đặt lại ${appointment.specialtyName}`}
                       </span>
+                    </button>
+                  )}
+
+                  {isNoShow && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/booking')}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-primary-dark"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Đặt lịch mới</span>
                     </button>
                   )}
                 </div>
@@ -613,7 +687,7 @@ export function AppointmentDetailPage() {
 
                     <div className="mt-3 flex items-baseline gap-2">
                       <span className="font-mono text-4xl font-extrabold tracking-tight text-white">
-                        {isCancelled ? '---' : (appointment.queueNumber ?? '012')}
+                        {isNoShow || isCancelled ? '---' : (appointment.queueNumber ?? '012')}
                       </span>
                       <span className="text-sm font-semibold text-sky-100">
                         / {appointment.roomCode.replace('P.', 'Buồng ')}
@@ -621,34 +695,38 @@ export function AppointmentDetailPage() {
                     </div>
 
                     <p className="mt-3 text-xs leading-relaxed text-sky-100">
-                      {isCancelled
-                        ? 'Số thứ tự giữ trước đã được giải phóng sau khi hủy lịch hẹn.'
-                        : `Vui lòng có mặt tại ${appointment.roomCode.replace('P.', 'Phòng ')} trước ${appointment.checkInDeadlineTime ?? '08:45'} để nhân viên tiếp đón xác nhận và điều dưỡng đo sinh hiệu.`}
+                      {isNoShow
+                        ? 'Lịch hẹn đã kết thúc khung giờ tiếp đón.'
+                        : isCancelled
+                          ? 'Số thứ tự giữ trước đã được giải phóng sau khi hủy lịch hẹn.'
+                          : `Vui lòng có mặt tại ${appointment.roomCode.replace('P.', 'Phòng ')} trước ${appointment.checkInDeadlineTime ?? '08:45'} để nhân viên tiếp đón xác nhận và điều dưỡng đo sinh hiệu.`}
                     </p>
 
                     {/* White Inner Check-in Box (SRS v1 Counter Check-in aligned) */}
-                    <div className="mt-5 flex items-center justify-between gap-3 rounded-xl bg-white p-3.5 text-ink">
-                      <div>
-                        <p className="text-xs font-extrabold tracking-wide text-ink uppercase">
-                          CHECK-IN NHANH
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-sub">
-                          Xuất trình mã QR tại{' '}
-                          {appointment.checkInCounterLabel ?? 'Quầy Tiếp đón Tầng 1'}
-                        </p>
-                      </div>
+                    {!isNoShow && (
+                      <div className="mt-5 flex items-center justify-between gap-3 rounded-xl bg-white p-3.5 text-ink">
+                        <div>
+                          <p className="text-xs font-extrabold tracking-wide text-ink uppercase">
+                            CHECK-IN NHANH
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-sub">
+                            Xuất trình mã QR tại{' '}
+                            {appointment.checkInCounterLabel ?? 'Quầy Tiếp đón Tầng 1'}
+                          </p>
+                        </div>
 
-                      {canPrintSlip && (
-                        <button
-                          type="button"
-                          onClick={() => setIsPrintModalOpen(true)}
-                          aria-label="Mở mã QR và phiếu hẹn khám"
-                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy font-mono text-xs font-extrabold text-white transition-opacity hover:opacity-90"
-                        >
-                          <QrCode className="h-5 w-5" aria-hidden="true" />
-                        </button>
-                      )}
-                    </div>
+                        {canPrintSlip && (
+                          <button
+                            type="button"
+                            onClick={() => setIsPrintModalOpen(true)}
+                            aria-label="Mở mã QR và phiếu hẹn khám"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-navy font-mono text-xs font-extrabold text-white transition-opacity hover:opacity-90"
+                          >
+                            <QrCode className="h-5 w-5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {canTrackQueue && (
                       <Link
