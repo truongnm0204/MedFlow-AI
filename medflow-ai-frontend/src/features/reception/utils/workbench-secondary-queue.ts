@@ -1,0 +1,145 @@
+import type {
+  EarlyArrivalBackfillTarget,
+  ExaminationQueueEntryDto,
+  LateArrivalMissedTurnTarget,
+  ReturnToDoctorModalMode,
+  ReturnToDoctorQueueTarget,
+  ServicePointQueueDto,
+} from '../types/examination-queue.types';
+import type { SecondaryActionContext, WorkbenchSecondaryAction } from '../types/workbench.types';
+
+export function entryActions(
+  entry: ExaminationQueueEntryDto,
+  servicePoint: ServicePointQueueDto | null,
+  context: SecondaryActionContext,
+): WorkbenchSecondaryAction[] {
+  const actions: WorkbenchSecondaryAction[] = [];
+  const needServicePoint = servicePoint ? null : 'Chưa có dữ liệu để thực hiện';
+
+  if (context.canManageQueue) {
+    actions.push({
+      label: 'Ưu tiên lâm sàng',
+      onSelect: () => context.openDialog({ kind: 'priority', entry }),
+    });
+    if (servicePoint) {
+      actions.push({
+        label: 'Gọi bệnh nhân tiếp theo của phòng',
+        onSelect: () => context.onCallNext(servicePoint),
+      });
+    }
+    actions.push({
+      label: 'Xếp chỗ sớm (Safe Backfill)',
+      disabledReason: needServicePoint,
+      onSelect: () =>
+        servicePoint &&
+        context.openDialog({
+          kind: 'backfill',
+          target: { entry, servicePoint } satisfies EarlyArrivalBackfillTarget,
+        }),
+    });
+    actions.push({
+      label: entry.status === 'SKIPPED' ? 'Khôi phục lượt bị qua số' : 'Qua lượt (vắng mặt)',
+      disabledReason: needServicePoint,
+      onSelect: () =>
+        servicePoint &&
+        context.openDialog({
+          kind: 'turn',
+          target: {
+            entry,
+            servicePoint,
+            mode: entry.status === 'SKIPPED' ? 'RESTORE_TURN' : 'MISSED_TURN',
+          } satisfies LateArrivalMissedTurnTarget,
+        }),
+    });
+    actions.push({
+      label: 'Trả về bác sĩ đọc kết quả',
+      disabledReason: needServicePoint,
+      onSelect: () => {
+        if (!servicePoint) return;
+        const mode: ReturnToDoctorModalMode =
+          entry.queueType === 'RETURN_CONSULTATION' ? 'ACTIVATE_RETURN' : 'CREATE_RETURN';
+        context.openDialog({
+          kind: 'return-doctor',
+          target: { entry, servicePoint, mode } satisfies ReturnToDoctorQueueTarget,
+        });
+      },
+    });
+    if (servicePoint) {
+      actions.push({
+        label: 'Huỷ lượt khám',
+        onSelect: () =>
+          context.openDialog({ kind: 'cancel-queue', target: { entry, servicePoint } }),
+      });
+    }
+  }
+
+  if (context.canAssignVisit) {
+    actions.push({
+      label: 'Phân buồng khám',
+      onSelect: () =>
+        context.openDialog({
+          kind: 'assign-room',
+          target: {
+            visitIdOrCode: entry.visitCode,
+            patientCode: entry.patientCode,
+            patientName: entry.patientName,
+            currentRoomCode: entry.roomCode,
+            priority: entry.priority,
+            assignedDoctorName: entry.doctorName,
+            departmentName: entry.departmentName,
+          },
+        }),
+    });
+    actions.push({
+      label: 'Chuyển phòng khám',
+      onSelect: () =>
+        context.openDialog({
+          kind: 'transfer',
+          target: {
+            visitIdOrCode: entry.visitCode,
+            patientCode: entry.patientCode,
+            patientName: entry.patientName,
+            currentRoomCode: entry.roomCode,
+            ticketNo: entry.ticketNo,
+            departmentName: entry.departmentName,
+            assignedDoctorName: entry.doctorName,
+          },
+        }),
+    });
+  }
+
+  if (context.canCollectCash && entry.visitCode) {
+    actions.push({
+      label: 'Thu tiền mặt',
+      onSelect: () =>
+        context.openDialog({
+          kind: 'cash',
+          target: {
+            visitIdOrCode: entry.visitCode,
+            patientName: entry.patientName,
+            patientCode: entry.patientCode,
+          },
+        }),
+    });
+  }
+
+  actions.push({
+    label: 'In phiếu khám',
+    onSelect: () => context.openDialog({ kind: 'print', visitCode: entry.visitCode }),
+  });
+  actions.push({
+    label: 'Check-out hành chính',
+    onSelect: () =>
+      context.openDialog({
+        kind: 'checkout',
+        visitCode: entry.visitCode,
+        patientName: entry.patientName,
+      }),
+  });
+  actions.push({
+    label: 'Cập nhật hồ sơ',
+    onSelect: () => context.openDialog({ kind: 'edit-patient', patientCode: entry.patientCode }),
+  });
+
+  return actions;
+}

@@ -563,10 +563,10 @@ const PrescriptionSearchPage = withRouteSuspense(
     })),
   ),
 );
-const AssignRoomPage = withRouteSuspense(
+const ReceptionWorkbenchPage = withRouteSuspense(
   lazy(() =>
-    import('@/features/reception/pages/assign-room-page').then((m) => ({
-      default: m.AssignRoomPage,
+    import('@/features/reception/pages/reception-workbench-page').then((m) => ({
+      default: m.ReceptionWorkbenchPage,
     })),
   ),
 );
@@ -574,27 +574,6 @@ const VisitRoutingPage = withRouteSuspense(
   lazy(() =>
     import('@/features/reception/pages/visit-routing-page').then((m) => ({
       default: m.VisitRoutingPage,
-    })),
-  ),
-);
-const ExaminationQueuePage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/reception/pages/examination-queue-page').then((m) => ({
-      default: m.ExaminationQueuePage,
-    })),
-  ),
-);
-const PatientSearchPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/reception/pages/patient-search-page').then((m) => ({
-      default: m.PatientSearchPage,
-    })),
-  ),
-);
-const ReceptionDashboardPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/reception/pages/reception-dashboard-page').then((m) => ({
-      default: m.ReceptionDashboardPage,
     })),
   ),
 );
@@ -894,7 +873,27 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireReception>
-              <ReceptionDashboardPage />
+              <ReceptionWorkbenchPage />
+            </RequireReception>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/reception/workbench"
+        element={
+          <RequireAuth>
+            <RequireReception>
+              <Navigate to="/reception" replace />
+            </RequireReception>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/reception/dashboard"
+        element={
+          <RequireAuth>
+            <RequireReception>
+              <Navigate to="/reception?tab=checkin" replace />
             </RequireReception>
           </RequireAuth>
         }
@@ -924,7 +923,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireReception>
-              <PatientSearchPage />
+              <Navigate to="/reception?tab=checkin&search=1" replace />
             </RequireReception>
           </RequireAuth>
         }
@@ -944,7 +943,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireReception>
-              <ExaminationQueuePage />
+              <Navigate to="/reception?tab=queue" replace />
             </RequireReception>
           </RequireAuth>
         }
@@ -954,7 +953,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireReception>
-              <AssignRoomPage />
+              <Navigate to="/reception?tab=queue" replace />
             </RequireReception>
           </RequireAuth>
         }
