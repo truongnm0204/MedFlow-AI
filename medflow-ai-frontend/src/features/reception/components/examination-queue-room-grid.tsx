@@ -31,6 +31,44 @@ export function ExaminationQueueRoomGrid({
       {rooms.map((room) => {
         const isSelected = room.servicePointId === selectedServicePointId;
         const isCrowded = room.waitingCount >= QUEUE_ROOM_CROWDED_WAITING_THRESHOLD;
+        const hasActivity = room.waitingCount + room.inProgressCount + room.completedCount > 0;
+
+        // Phòng trống: thẻ gọn, không lặp khối "Chưa gọi —" vô nghĩa.
+        if (!hasActivity) {
+          return (
+            <button
+              key={room.servicePointId}
+              type="button"
+              onClick={() => onOpenRoom(room)}
+              aria-pressed={isSelected}
+              aria-label={`Mở hàng đợi phòng ${room.roomCode} — ${room.roomName}`}
+              className={`flex items-center justify-between gap-3 rounded-2xl border bg-white px-4 py-3 text-left shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${
+                isSelected
+                  ? 'border-primary ring-1 ring-primary/30'
+                  : 'border-border hover:border-primary/50 hover:bg-canvas/40'
+              }`}
+            >
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="rounded-lg bg-primary/10 px-2 py-1 font-mono text-[11px] font-extrabold text-primary">
+                  {room.roomCode}
+                </span>
+                <span className="truncate text-sm font-bold text-navy">{room.roomName}</span>
+                <span className="truncate text-[11px] text-sub">
+                  {room.doctorName} • {room.departmentName}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {!room.isActive && (
+                  <Badge tone="rose">
+                    <AlertTriangle className="mr-1 h-3 w-3" aria-hidden="true" />
+                    Tạm ngưng
+                  </Badge>
+                )}
+                <span className="text-[11px] font-medium text-sub">Không có hoạt động</span>
+              </div>
+            </button>
+          );
+        }
 
         return (
           <button

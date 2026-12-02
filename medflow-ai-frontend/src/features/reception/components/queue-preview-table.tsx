@@ -168,9 +168,8 @@ export function QueuePreviewTable({
                         {onCollectCash && (
                           <button
                             type="button"
-                            disabled={entry.status === 'DONE'}
                             onClick={() => onCollectCash(entry)}
-                            aria-label={`Thu tiền mặt cho ${entry.patientName}`}
+                            aria-label={`Thu tiền cho ${entry.patientName}`}
                             className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <Banknote className="h-3.5 w-3.5" aria-hidden="true" />
