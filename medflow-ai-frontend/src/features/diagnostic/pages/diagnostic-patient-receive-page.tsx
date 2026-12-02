@@ -20,6 +20,7 @@ import {
   useReceiveDiagnosticPatient,
   useReceiveDiagnosticPatientsBatch,
 } from '../hooks/use-diagnostic-patient-receive';
+import { diagnosticOrderTicketLabel } from '../lib/diagnostic-order-ticket';
 import { receiveDiagnosticPatientsBatchSchema } from '../schemas/diagnostic-patient-receive.schema';
 import type {
   DiagnosticPatientReceiveCategoryFilter,
@@ -339,7 +340,10 @@ export function DiagnosticPatientReceivePage() {
                     <span className="font-mono font-bold">{lastReceiveResult.order.orderCode}</span>{' '}
                     • Số thứ tự hàng đợi:{' '}
                     <span className="font-mono font-bold">
-                      {lastReceiveResult.order.ticketNo ?? 'Đã cấp số'}
+                      {diagnosticOrderTicketLabel(
+                        lastReceiveResult.order.ticketNo,
+                        lastReceiveResult.order.queueNumber,
+                      )}
                     </span>{' '}
                     • Trạng thái:{' '}
                     <span className="font-bold">

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Eye, Play, UserCheck, FileText } from 'luc
 import { queueStatusLabel, resultStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
+import { diagnosticOrderTicketLabel } from '../lib/diagnostic-order-ticket';
 import type {
   DiagnosticWorklistActionId,
   DiagnosticWorklistItemDto,
@@ -128,7 +129,9 @@ export function DiagnosticWorklistTable({
               >
                 <td className="py-3 pr-3 align-top">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-xs font-bold text-navy">{item.ticketNo}</span>
+                    <span className="font-mono text-xs font-bold text-navy">
+                      {diagnosticOrderTicketLabel(item.ticketNo, item.queueNumber)}
+                    </span>
                     {item.requiredForConclusion && (
                       <Badge tone="sky" className="text-[10px]">
                         Bắt buộc KL

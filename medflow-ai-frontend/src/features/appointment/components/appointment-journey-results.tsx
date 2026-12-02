@@ -1,0 +1,80 @@
+import { ClipboardList, MapPin } from 'lucide-react';
+
+import { resultStatusLabel } from '@/shared/lib/status-label';
+
+import type {
+  AppointmentJourneyPendingResultDto,
+  AppointmentJourneyReturnQueueDto,
+} from '../types/appointment-journey.types';
+
+interface AppointmentJourneyResultsProps {
+  pendingResults: AppointmentJourneyPendingResultDto[];
+  returnQueue: AppointmentJourneyReturnQueueDto | null;
+}
+
+/**
+ * Khối kết quả CLS + lượt quay lại. ADDITIVE: payload cũ không có 2 field này vẫn render note
+ * "đã đủ kết quả" thay vì crash.
+ */
+export function AppointmentJourneyResults({
+  pendingResults,
+  returnQueue,
+}: AppointmentJourneyResultsProps) {
+  return (
+    <div className="mt-3 space-y-2" data-testid="journey-results-queue">
+      {pendingResults.length > 0 ? (
+        <div
+          data-testid="journey-pending-results"
+          className="rounded-xl border border-amber-200 bg-amber-50/60 p-3"
+        >
+          <p className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
+            <ClipboardList className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+            <span>Còn thiếu kết quả:</span>
+          </p>
+          <ul className="mt-1 space-y-0.5 text-[11px] text-sub">
+            {pendingResults.map((item, index) => {
+              const serviceName =
+                item.serviceName?.trim() || item.orderCode?.trim() || 'Chỉ định cận lâm sàng';
+              const statusLabel = item.resultStatus?.trim()
+                ? resultStatusLabel(item.resultStatus)
+                : null;
+              const showStatus = statusLabel && statusLabel !== 'Không xác định';
+              return (
+                <li key={item.orderCode?.trim() || `${serviceName}-${index}`}>
+                  <span className="font-semibold text-ink">{serviceName}</span>
+                  {showStatus ? <span> • {statusLabel}</span> : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
+      {returnQueue ? (
+        <div
+          data-testid="journey-return-queue"
+          className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-[11px] font-semibold text-ink"
+        >
+          <span>Đã có lượt quay lại: STT </span>
+          <span className="font-mono font-bold text-primary">
+            {returnQueue.ticketNo?.trim() || '—'}
+          </span>
+          {returnQueue.roomName?.trim() ? <span> • {returnQueue.roomName.trim()}</span> : null}
+          {returnQueue.roomLocation?.trim() ? (
+            <span> ({returnQueue.roomLocation.trim()})</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {pendingResults.length === 0 && !returnQueue ? (
+        <p
+          data-testid="journey-results-complete-note"
+          className="flex items-center gap-1.5 rounded-xl border border-sky-100 bg-white p-3 text-[11px] text-sub"
+        >
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+          <span>Đã đủ kết quả, lễ tân tạo lượt quay lại.</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}

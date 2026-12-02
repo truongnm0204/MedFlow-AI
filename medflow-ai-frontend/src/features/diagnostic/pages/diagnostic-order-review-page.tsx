@@ -22,6 +22,7 @@ import {
 } from '../hooks/use-diagnostic-order-review';
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
 import { isDiagnosticAssigned } from '../lib/diagnostic-assignment';
+import { diagnosticOrderTicketLabel } from '../lib/diagnostic-order-ticket';
 import { confirmDiagnosticOrdersBatchSchema } from '../schemas/diagnostic-order-review.schema';
 import type { DiagnosticOrderReviewSummaryStatsDto } from '../types/diagnostic-order-review.types';
 import type {
@@ -380,7 +381,10 @@ export function DiagnosticOrderReviewPage() {
                     </span>{' '}
                     • Số thứ tự hàng đợi:{' '}
                     <span className="font-mono font-bold">
-                      {lastConfirmationResult.order.ticketNo ?? 'Đã cấp số'}
+                      {diagnosticOrderTicketLabel(
+                        lastConfirmationResult.order.ticketNo,
+                        lastConfirmationResult.order.queueNumber,
+                      )}
                     </span>
                   </span>
                 </div>

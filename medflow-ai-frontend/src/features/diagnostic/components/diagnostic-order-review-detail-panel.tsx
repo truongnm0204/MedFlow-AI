@@ -19,6 +19,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
+import { diagnosticOrderTicketLabel } from '../lib/diagnostic-order-ticket';
 import {
   CONFIRMATION_NOTE_PRESETS,
   confirmDiagnosticOrderSchema,
@@ -745,7 +746,7 @@ export function DiagnosticOrderReviewDetailPanel({
             <div>
               Số thứ tự hàng đợi:{' '}
               <span className="font-mono font-bold text-emerald-800">
-                {order.ticketNo ?? 'Đã cấp số'}
+                {diagnosticOrderTicketLabel(order.ticketNo, order.queueNumber)}
               </span>{' '}
               • Phòng: <span className="font-mono font-semibold">{order.roomCode ?? '--'}</span> •
               Phiên bản trạng thái: <span className="font-mono">v{order.stateVersion}</span>

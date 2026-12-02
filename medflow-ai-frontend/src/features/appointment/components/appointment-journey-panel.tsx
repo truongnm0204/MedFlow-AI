@@ -10,6 +10,8 @@ import {
 
 import type { AppointmentJourneyDto } from '../types/appointment-journey.types';
 import { appointmentJourneyStepLabel } from '../utils/appointment-journey-label';
+import { normalizeAppointmentJourney } from '../utils/appointment-journey-normalize';
+import { AppointmentJourneyResults } from './appointment-journey-results';
 
 const PAYMENT_TONE_BY_STATUS: Record<string, { tone: 'emerald' | 'amber' | 'rose' | 'slate' }> = {
   PAID: { tone: 'emerald' },
@@ -37,9 +39,14 @@ export function AppointmentJourneyPanel({
 }: AppointmentJourneyPanelProps) {
   if (!journey) return null;
 
-  const pendingDiagnostics = journey.pendingDiagnostics ?? [];
-  const stepLabel = appointmentJourneyStepLabel(journey.currentStep) ?? journey.currentStep;
-  const paymentHref = `/payments/visits/${encodeURIComponent(journey.visitCode)}`;
+  const normalizedJourney = normalizeAppointmentJourney(journey);
+  const { visitCode, visitStatus, nextAction, currentStep } = normalizedJourney;
+  const pendingDiagnostics = normalizedJourney.pendingDiagnostics ?? [];
+  const pendingResults = (normalizedJourney.pendingResults ?? []).filter(
+    (item) => item.isFinalized !== true,
+  );
+  const stepLabel = appointmentJourneyStepLabel(currentStep) ?? currentStep;
+  const paymentHref = `/payments/visits/${encodeURIComponent(visitCode)}`;
 
   return (
     <section
@@ -51,9 +58,9 @@ export function AppointmentJourneyPanel({
         <div className="flex items-center gap-2">
           <Route className="h-4 w-4 text-primary" aria-hidden="true" />
           <h2 className="text-sm font-extrabold text-ink">Lộ trình lượt khám</h2>
-          <span className="font-mono text-xs font-bold text-primary">{journey.visitCode}</span>
+          <span className="font-mono text-xs font-bold text-primary">{visitCode}</span>
         </div>
-        <Badge tone="sky">{visitStatusLabel(journey.visitStatus)}</Badge>
+        <Badge tone="sky">{visitStatusLabel(visitStatus)}</Badge>
       </div>
 
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -61,34 +68,33 @@ export function AppointmentJourneyPanel({
           <p className="text-[10px] font-bold uppercase tracking-wider text-sub">Bước hiện tại</p>
           <p className="mt-0.5 text-xs font-bold text-ink">{stepLabel}</p>
         </div>
-        {journey.nextAction ? (
+        {nextAction ? (
           <div className="rounded-xl border border-sky-100 bg-white p-3">
             <p className="text-[10px] font-bold uppercase tracking-wider text-sub">
               Bước tiếp theo
             </p>
             <p className="mt-0.5 flex items-center gap-1 text-xs font-bold text-primary">
               <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{journey.nextAction.instruction}</span>
+              <span>{nextAction.instruction}</span>
             </p>
-            {journey.nextAction.destinationName ||
-            journey.nextAction.roomLocation ||
-            journey.nextAction.roomCode ? (
+            {nextAction.destinationName || nextAction.roomLocation || nextAction.roomCode ? (
               <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-sub">
                 <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
-                {journey.nextAction.destinationName ? (
-                  <span>{journey.nextAction.destinationName}</span>
-                ) : null}
-                {journey.nextAction.roomLocation ? (
-                  <span>{journey.nextAction.roomLocation}</span>
-                ) : null}
-                {journey.nextAction.roomCode ? (
-                  <span className="font-mono">{journey.nextAction.roomCode}</span>
+                {nextAction.destinationName ? <span>{nextAction.destinationName}</span> : null}
+                {nextAction.roomLocation ? <span>{nextAction.roomLocation}</span> : null}
+                {nextAction.roomCode ? (
+                  <span className="font-mono">{nextAction.roomCode}</span>
                 ) : null}
               </div>
             ) : null}
           </div>
         ) : null}
       </div>
+
+      <AppointmentJourneyResults
+        pendingResults={pendingResults}
+        returnQueue={normalizedJourney.returnQueue ?? null}
+      />
 
       <div className="mt-3">
         <p className="flex items-center gap-1.5 text-[11px] font-bold text-ink">

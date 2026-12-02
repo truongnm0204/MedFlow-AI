@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
+import { diagnosticOrderTicketLabel } from '../lib/diagnostic-order-ticket';
 import type {
   DiagnosticOrderAssignmentItemDto,
   DiagnosticOrderAssignmentSlipDto,
@@ -133,8 +134,7 @@ export function DiagnosticAssignmentSlip({ slip }: DiagnosticAssignmentSlipProps
                 <td className="py-2.5 pr-2">
                   <div className="font-mono text-sm font-bold text-navy">#{order.sequenceNo}</div>
                   <div className="font-mono text-[10px] text-sub">
-                    {order.ticketNo ??
-                      (order.queueNumber != null ? `STT ${order.queueNumber}` : '--')}
+                    {diagnosticOrderTicketLabel(order.ticketNo, order.queueNumber)}
                   </div>
                 </td>
                 <td className="py-2.5 pr-2">
