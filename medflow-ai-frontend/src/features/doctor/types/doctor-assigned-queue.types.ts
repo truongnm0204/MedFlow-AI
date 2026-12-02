@@ -41,6 +41,11 @@ export interface DoctorAssignedQueueEntryDto {
   priority: VisitPriority;
   queueType: AssignedQueueType;
   presenceStatus: DoctorQueuePresenceStatus;
+  /**
+   * BE additive (develop 28a7ad80): bệnh nhân đã xác nhận có mặt hay chưa
+   * (`presence_confirmed_at != null`). Field vắng/sai kiểu -> `null`, không mặc định false.
+   */
+  presenceConfirmed?: boolean | null;
   arrivalClass: DoctorQueueArrivalClass;
   scheduledAt: string | null;
   checkedInAt: string;

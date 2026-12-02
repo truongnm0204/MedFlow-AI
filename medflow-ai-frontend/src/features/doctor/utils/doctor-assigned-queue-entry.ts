@@ -86,6 +86,11 @@ export function normalizeIsExaminationFeePaid(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
 }
 
+/** BE additive `presenceConfirmed`: chỉ nhận boolean thật; vắng/sai kiểu -> `null` (legacy). */
+export function normalizePresenceConfirmed(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
 /**
  * Badge thông tin phí khám cho hàng đợi/bàn khám (chỉ hiển thị, không khóa hành động):
  * - `isExaminationFeePaid === false` -> "Chưa trả phí khám"
@@ -141,17 +146,29 @@ export function formatQueueDateLabel(value: string | null | undefined): string {
 
 interface ProblemDetailsWithCode {
   code?: unknown;
+  detail?: unknown;
+  error?: unknown;
+  message?: unknown;
+}
+
+interface ErrorWithResponse {
+  message?: unknown;
+  response?: { status?: number; data?: unknown };
 }
 
 export const QUEUE_NOT_CALLABLE_CODE = 'QUEUE_NOT_CALLABLE';
 export const QUEUE_EXAM_FEE_UNPAID_CODE = 'QUEUE_EXAM_FEE_UNPAID';
+export const QUEUE_PRESENCE_REQUIRED_CODE = 'QUEUE_PRESENCE_REQUIRED';
 
 export const MANUAL_CALL_QUEUE_NOT_CALLABLE_MESSAGE =
   'Lượt này không thể gọi (đã gọi/đang khám/đã xong).';
 export const MANUAL_CALL_EXAM_FEE_UNPAID_MESSAGE = 'Bệnh nhân chưa thanh toán phí khám.';
 export const MANUAL_CALL_FORBIDDEN_MESSAGE = 'Bạn không phụ trách phòng của lượt này.';
+export const MANUAL_CALL_PRESENCE_REQUIRED_MESSAGE = 'Cần xác nhận có mặt trước khi gọi.';
 
 export const MANUAL_CALL_FEE_UNPAID_DISABLED_REASON = 'Bệnh nhân chưa thanh toán phí khám';
+export const MANUAL_CALL_PRESENCE_UNCONFIRMED_DISABLED_REASON =
+  MANUAL_CALL_PRESENCE_REQUIRED_MESSAGE;
 export const MANUAL_CALL_NOTE_MAX_LENGTH = 500;
 
 const MANUAL_CALL_ALLOWED_STATUSES: Record<string, true> = {
@@ -180,6 +197,14 @@ export function resolveManualCallAvailability(entry: DoctorAssignedQueueEntryDto
   if (normalizeIsExaminationFeePaid(entry.isExaminationFeePaid) === false) {
     return { canCall: false, disabledReason: MANUAL_CALL_FEE_UNPAID_DISABLED_REASON };
   }
+  const queueType = normalizeCode(entry.queueType);
+  const isReturnQueueType = queueType === 'AUTO_RETURN' || queueType === 'RETURN_CONSULTATION';
+  if (isReturnQueueType && normalizePresenceConfirmed(entry.presenceConfirmed) === false) {
+    return {
+      canCall: false,
+      disabledReason: MANUAL_CALL_PRESENCE_UNCONFIRMED_DISABLED_REASON,
+    };
+  }
   const status = normalizeCode(entry.status);
   if (!MANUAL_CALL_ALLOWED_STATUSES[status]) {
     return {
@@ -192,10 +217,26 @@ export function resolveManualCallAvailability(entry: DoctorAssignedQueueEntryDto
 
 /** Map lỗi gọi thủ công theo `error.response.data.code`; 403 không có code nên map theo status. */
 export function resolveManualCallErrorMessage(error: unknown): string {
-  const response = (error as { response?: { status?: number; data?: unknown } } | null)?.response;
+  const errorRecord =
+    error !== null && typeof error === 'object' ? (error as ErrorWithResponse) : null;
+  const response = errorRecord?.response;
   const data = response?.data;
-  const code = data && typeof data === 'object' ? (data as ProblemDetailsWithCode).code : undefined;
+  const problem =
+    data !== null && typeof data === 'object' ? (data as ProblemDetailsWithCode) : null;
+  const code = problem?.code;
+  const responseDetail = problem
+    ? String(problem.detail ?? problem.error ?? problem.message ?? '')
+    : '';
+  const rawMessage = errorRecord?.message;
+  const detail = [
+    typeof rawMessage === 'string' ? rawMessage : '',
+    responseDetail,
+    getErrorMessage(error, ''),
+  ].join(' ');
 
+  if (code === QUEUE_PRESENCE_REQUIRED_CODE || /chưa xác nhận có mặt/i.test(detail)) {
+    return MANUAL_CALL_PRESENCE_REQUIRED_MESSAGE;
+  }
   if (response?.status === 409) {
     if (code === QUEUE_NOT_CALLABLE_CODE) return MANUAL_CALL_QUEUE_NOT_CALLABLE_MESSAGE;
     if (code === QUEUE_EXAM_FEE_UNPAID_CODE) return MANUAL_CALL_EXAM_FEE_UNPAID_MESSAGE;
@@ -206,15 +247,20 @@ export function resolveManualCallErrorMessage(error: unknown): string {
 
 /** Đọc `error.response.data.code` (không parse chuỗi detail) để map 409 PATIENT_NOT_CHECKED_IN. */
 export function resolveQueueActionErrorMessage(error: unknown, fallback: string): string {
-  const response = (error as { response?: { status?: number; data?: unknown } } | null)?.response;
+  const errorRecord =
+    error !== null && typeof error === 'object' ? (error as ErrorWithResponse) : null;
+  const response = errorRecord?.response;
   const data = response?.data;
-  if (
-    response?.status === 409 &&
-    data &&
-    typeof data === 'object' &&
-    (data as ProblemDetailsWithCode).code === PATIENT_NOT_CHECKED_IN_CODE
-  ) {
+  const problem =
+    data !== null && typeof data === 'object' ? (data as ProblemDetailsWithCode) : null;
+  if (response?.status === 409 && problem?.code === PATIENT_NOT_CHECKED_IN_CODE) {
     return PATIENT_NOT_CHECKED_IN_MESSAGE;
+  }
+  if (
+    problem?.code === QUEUE_PRESENCE_REQUIRED_CODE ||
+    /chưa xác nhận có mặt/i.test(getErrorMessage(error, ''))
+  ) {
+    return MANUAL_CALL_PRESENCE_REQUIRED_MESSAGE;
   }
   return getErrorMessage(error, fallback);
 }

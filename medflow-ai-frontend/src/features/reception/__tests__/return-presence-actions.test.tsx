@@ -93,11 +93,26 @@ describe('Return queue presence gate', () => {
     );
   });
 
-  it('không hiện nút xác nhận và mở lại Cập nhật TT khi đã PRESENT', () => {
-    renderCard(buildReturnEntry({ presenceStatus: 'PRESENT' }));
+  it('khoá khi presenceConfirmed=false dù presenceStatus legacy là PRESENT', () => {
+    renderCard(buildReturnEntry({ presenceConfirmed: false, presenceStatus: 'PRESENT' }));
+
+    expect(screen.getByText('Chưa xác nhận có mặt')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Xác nhận có mặt cho/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Cập nhật trạng thái hàng đợi/ })).toBeDisabled();
+  });
+
+  it('presenceConfirmed=true thắng presenceStatus cũ và mở khóa gọi', () => {
+    renderCard(buildReturnEntry({ presenceConfirmed: true, presenceStatus: 'NOT_ARRIVED' }));
 
     expect(screen.queryByRole('button', { name: /Xác nhận có mặt cho/ })).toBeNull();
     expect(screen.queryByText('Chưa xác nhận có mặt')).toBeNull();
+    expect(screen.getByRole('button', { name: /Cập nhật trạng thái hàng đợi/ })).toBeEnabled();
+  });
+
+  it('fallback legacy theo presenceStatus khi payload cũ thiếu presenceConfirmed', () => {
+    renderCard(buildReturnEntry({ presenceStatus: 'PRESENT' }));
+
+    expect(screen.queryByRole('button', { name: /Xác nhận có mặt cho/ })).toBeNull();
     expect(screen.getByRole('button', { name: /Cập nhật trạng thái hàng đợi/ })).toBeEnabled();
   });
 });

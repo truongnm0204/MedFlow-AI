@@ -29,6 +29,7 @@ import type {
   ServicePointQueueDto,
 } from '../types/examination-queue.types';
 import { CANCELLABLE_QUEUE_STATUSES } from '../types/queue-status-update.types';
+import { isReturnQueuePresencePending } from '../utils/examination-queue-presence';
 import {
   isEntryLate,
   resolveEntryDateLabel,
@@ -339,8 +340,7 @@ export function ExaminationQueueServicePointCard({
                   entry.status === 'IN_PROGRESS' || entry.status === 'CALLED';
                 // Lượt quay lại chưa được xác nhận có mặt: BE chặn gọi (409 PATIENT_NOT_PRESENT).
                 const isReturnPresencePending =
-                  entry.queueType === 'RETURN_CONSULTATION' &&
-                  entry.presenceStatus !== 'PRESENT' &&
+                  isReturnQueuePresencePending(entry) &&
                   entry.status !== 'COMPLETED' &&
                   entry.status !== 'SKIPPED';
                 // null/thiếu chưa xác nhận được phí khám -> chặn, không coi là "không chặn".

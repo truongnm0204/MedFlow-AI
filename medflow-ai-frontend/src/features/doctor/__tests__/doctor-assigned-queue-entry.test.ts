@@ -4,9 +4,13 @@ import type { DoctorAssignedQueueEntryDto } from '../types/doctor-assigned-queue
 import {
   entryStatusMeta,
   isEntryCheckedIn,
+  MANUAL_CALL_PRESENCE_REQUIRED_MESSAGE,
   normalizeIsExaminationFeePaid,
+  normalizePresenceConfirmed,
   resolveEntryQueueDate,
   resolveExaminationFeeBadge,
+  resolveManualCallAvailability,
+  resolveManualCallErrorMessage,
 } from '../utils/doctor-assigned-queue-entry';
 
 function makeEntry(overrides: Partial<DoctorAssignedQueueEntryDto>): DoctorAssignedQueueEntryDto {
@@ -70,5 +74,79 @@ describe('examination fee normalizer (additive BE field)', () => {
       label: 'Còn nợ phí khám',
       tone: 'amber',
     });
+  });
+});
+
+describe('doctor manual call presence gate (additive BE presenceConfirmed)', () => {
+  it('normalizes only real booleans and leaves legacy payloads null', () => {
+    expect(normalizePresenceConfirmed(true)).toBe(true);
+    expect(normalizePresenceConfirmed(false)).toBe(false);
+    expect(normalizePresenceConfirmed(undefined)).toBeNull();
+    expect(normalizePresenceConfirmed('true')).toBeNull();
+    expect(normalizePresenceConfirmed(0)).toBeNull();
+  });
+
+  it('blocks calling RETURN_CONSULTATION entries with presenceConfirmed=false', () => {
+    const entry = makeEntry({
+      queueType: 'RETURN_CONSULTATION',
+      presenceConfirmed: false,
+      status: 'WAITING',
+      isExaminationFeePaid: true,
+    });
+
+    expect(resolveManualCallAvailability(entry)).toEqual({
+      canCall: false,
+      disabledReason: MANUAL_CALL_PRESENCE_REQUIRED_MESSAGE,
+    });
+  });
+
+  it('blocks AUTO_RETURN entries with presenceConfirmed=false', () => {
+    const entry = makeEntry({
+      queueType: 'AUTO_RETURN' as never,
+      presenceConfirmed: false,
+      status: 'WAITING',
+      isExaminationFeePaid: true,
+    });
+
+    expect(resolveManualCallAvailability(entry).canCall).toBe(false);
+  });
+
+  it('allows calling when presenceConfirmed=true or legacy null', () => {
+    expect(
+      resolveManualCallAvailability(
+        makeEntry({
+          queueType: 'RETURN_CONSULTATION',
+          presenceConfirmed: true,
+          status: 'WAITING',
+          isExaminationFeePaid: true,
+        }),
+      ),
+    ).toEqual({ canCall: true, disabledReason: null });
+
+    expect(
+      resolveManualCallAvailability(
+        makeEntry({
+          queueType: 'RETURN_CONSULTATION',
+          presenceConfirmed: null,
+          status: 'WAITING',
+          isExaminationFeePaid: true,
+        }),
+      ),
+    ).toEqual({ canCall: true, disabledReason: null });
+  });
+
+  it('maps QUEUE_PRESENCE_REQUIRED and presence 409 detail to the call-ready message', () => {
+    expect(
+      resolveManualCallErrorMessage({
+        response: { status: 409, data: { code: 'QUEUE_PRESENCE_REQUIRED' } },
+      }),
+    ).toBe(MANUAL_CALL_PRESENCE_REQUIRED_MESSAGE);
+
+    expect(
+      resolveManualCallErrorMessage({
+        message: '[PATIENT_NOT_PRESENT] Bệnh nhân chưa xác nhận có mặt tại phòng khám.',
+        response: { status: 409, data: {} },
+      }),
+    ).toBe(MANUAL_CALL_PRESENCE_REQUIRED_MESSAGE);
   });
 });

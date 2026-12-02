@@ -49,6 +49,11 @@ export interface ExaminationQueueEntryDto {
   priority: ExaminationQueuePriority;
   queueType: ExaminationQueueType;
   presenceStatus: QueuePresenceStatus;
+  /**
+   * BE additive (develop 28a7ad80): đã xác nhận có mặt tại phòng hay chưa.
+   * Field vắng/sai kiểu -> `null` (legacy); khi đó gate fallback theo `presenceStatus`.
+   */
+  presenceConfirmed?: boolean | null;
   arrivalClass: QueueArrivalClass;
   scheduledAt: string | null;
   /** Ngày hẹn của lượt (contract A4 dự kiến; DTO hiện tại chưa trả). */
