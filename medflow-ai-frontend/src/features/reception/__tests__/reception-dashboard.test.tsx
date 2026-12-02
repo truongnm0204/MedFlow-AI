@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
@@ -35,6 +35,7 @@ function renderPage() {
     <QueryClientProvider client={qc}>
       <MemoryRouter>
         <ReceptionDashboardPage />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -300,6 +301,32 @@ describe('ReceptionDashboardPage', () => {
     expect(screen.getByText('Hàng đợi hiện tại')).toBeInTheDocument();
     expect(await screen.findByText('A012')).toBeInTheDocument();
     expect(await screen.findByText('Nguyễn Văn An')).toBeInTheDocument();
+  });
+
+  it('dieu huong toi lo trinh luot kham tu bang hang doi', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 5,
+        email: 'letan@medflow.test',
+        fullName: 'Lê Tân',
+        roles: ['RECEPTION'],
+        patientCode: null,
+      },
+      accessToken: 'tok',
+      refreshToken: 'rtok',
+      isAuthenticated: true,
+    });
+
+    renderPage();
+
+    const journeyButtons = await screen.findAllByRole('button', {
+      name: /Xem lộ trình lượt khám của/i,
+    });
+    fireEvent.click(journeyButtons[0]);
+
+    expect(screen.getByTestId('location-probe')).toHaveTextContent(
+      /^\/reception\/visits\/.+\/timeline$/,
+    );
   });
 
   it('mo modal chuyen phong tuong thich tu bang hang doi va khoa ca dang kham', async () => {

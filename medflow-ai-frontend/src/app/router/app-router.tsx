@@ -805,7 +805,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequirePatientPortal>
-              <VisitJourneyDetailPage />
+              <VisitJourneyDetailPage audience="patient" />
             </RequirePatientPortal>
           </RequireAuth>
         }
@@ -981,6 +981,16 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/reception/visits/:visitIdOrCode/timeline"
+        element={
+          <RequireAuth>
+            <RequireReception>
+              <VisitJourneyDetailPage audience="reception" />
+            </RequireReception>
+          </RequireAuth>
+        }
+      />
+      <Route
         path="/reception/identity-claims"
         element={
           <RequireAuth>
@@ -1036,6 +1046,16 @@ function AppRoutes() {
           <RequireAuth>
             <RequireDoctor>
               <DoctorAssignedQueuePage />
+            </RequireDoctor>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/doctor/visits/:visitIdOrCode/timeline"
+        element={
+          <RequireAuth>
+            <RequireDoctor>
+              <VisitJourneyDetailPage audience="doctor" />
             </RequireDoctor>
           </RequireAuth>
         }

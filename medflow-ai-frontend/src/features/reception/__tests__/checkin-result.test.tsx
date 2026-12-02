@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -30,13 +30,21 @@ const mockResult: CheckInSuccessResult = {
   ],
 };
 
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location-probe">{location.pathname + location.search}</div>;
+}
+
 function renderWithProviders(ui: React.ReactElement) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>{ui}</MemoryRouter>
+      <MemoryRouter>
+        {ui}
+        <LocationProbe />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -113,6 +121,110 @@ describe('View Check-in Result Components (Issue #73)', () => {
   describe('ReceptionDashboardPage Integration', () => {
     afterEach(() => {
       vi.restoreAllMocks();
+    });
+
+    function mockCheckedInDashboard() {
+      return vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+        if (url === '/reception/examination-queue') {
+          return {
+            data: { servicePoints: [], total: 0, page: 1, pageSize: 10, queueDate: '2026-12-02' },
+          } as never;
+        }
+        if (url === '/reception/dashboard-summary') {
+          return {
+            data: { waitingCheckIn: 0, inQueue: 0, inConsultation: 0, completedToday: 0 },
+          } as never;
+        }
+        if (url === '/reception/patients/search') {
+          return {
+            data: {
+              items: [],
+              totalCount: 0,
+              page: 1,
+              pageSize: 50,
+              counts: { all: 0, hasAppointment: 0, checkedIn: 0, noAppointment: 0 },
+            },
+          } as never;
+        }
+        if (url === '/reception/upcoming-appointments') {
+          return {
+            data: {
+              generatedAt: '2026-12-02T01:00:00Z',
+              from: '2026-12-02T00:00:00',
+              to: '2026-12-09T00:00:00',
+              days: 7,
+              total: 1,
+              items: [
+                {
+                  appointmentId: 12,
+                  appointmentCode: 'APT-2024-0012',
+                  patientId: 1,
+                  patientCode: 'BN-2024-0018',
+                  patientName: 'Đỗ Gia Huy',
+                  phone: '0912345678',
+                  scheduledAt: '2026-12-02T09:15:00+07:00',
+                  doctorName: 'BS. CKII Trần Khánh',
+                  departmentName: 'Nội tổng quát',
+                  roomName: 'P.102',
+                  status: 'CHECKED_IN',
+                },
+              ],
+            },
+          } as never;
+        }
+        if (typeof url === 'string' && url.endsWith('/check-in-result')) {
+          return {
+            data: {
+              visitId: 18,
+              visitCode: 'VIS-202610-0018',
+              ticketNo: 'A018',
+              queueNumber: 4,
+              priority: 'ELDERLY',
+              patientCode: 'BN-2024-0018',
+              patientName: 'Đỗ Gia Huy',
+              departmentName: 'Khoa Nội tổng quát',
+              roomName: 'P.102',
+              doctorName: 'BS. CKII Trần Khánh',
+              waitingCountBefore: 3,
+              estimatedWaitMinutes: 15,
+              checkedInAt: '08:45',
+              nextStepInstructions: [],
+            },
+          } as never;
+        }
+        return { data: {} } as never;
+      });
+    }
+
+    function authenticateAsReception() {
+      useAuthStore.setState({
+        user: {
+          id: 1,
+          fullName: 'Lễ Tân Test',
+          email: 'letan@medflow.vn',
+          roles: ['RECEPTION'],
+          patientCode: null,
+          staffCode: 'NV-001',
+        },
+        accessToken: 'mock-token',
+        refreshToken: 'mock-refresh-token',
+        isAuthenticated: true,
+      });
+    }
+
+    it('navigates to the reception journey timeline from the checked-in result drawer', async () => {
+      authenticateAsReception();
+      mockCheckedInDashboard();
+      renderWithProviders(<ReceptionDashboardPage />);
+
+      fireEvent.click(await screen.findByRole('button', { name: /Xem kết quả/i }));
+
+      const journeyButton = await screen.findByRole('button', { name: /Xem lộ trình/i });
+      fireEvent.click(journeyButton);
+
+      expect(screen.getByTestId('location-probe')).toHaveTextContent(
+        '/reception/visits/VIS-202610-0018/timeline',
+      );
     });
 
     it('loads the checked-in result from the API when clicking "Xem kết quả"', async () => {

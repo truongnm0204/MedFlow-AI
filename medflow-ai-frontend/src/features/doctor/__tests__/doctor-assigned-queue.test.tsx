@@ -509,4 +509,17 @@ describe('DoctorAssignedQueuePage', () => {
       'A009',
     ]);
   });
+
+  it('dieu huong toi lo trinh luot kham tu hang doi bac si', async () => {
+    renderPage();
+
+    const journeyButtons = await screen.findAllByRole('button', {
+      name: /Xem lộ trình lượt khám của/i,
+    });
+    fireEvent.click(journeyButtons[0]);
+
+    expect(screen.getByTestId('location-probe')).toHaveTextContent(
+      /^\/doctor\/visits\/.+\/timeline$/,
+    );
+  });
 });

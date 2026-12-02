@@ -153,6 +153,8 @@ interface DashboardAppointment extends ReceptionUpcomingAppointment {
 
 export function ReceptionDashboardPage() {
   const navigate = useNavigate();
+  const openVisitJourney = (visitIdOrCode: string) =>
+    navigate(`/reception/visits/${encodeURIComponent(visitIdOrCode)}/timeline`);
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
   const [createOpen, setCreateOpen] = useState(false);
@@ -429,6 +431,9 @@ export function ReceptionDashboardPage() {
                       : undefined
                   }
                   onPrintTicket={(entry) => setPrintingVisitCode(entry.visitCode ?? entry.ticketNo)}
+                  onViewJourney={(entry) => {
+                    if (entry.visitCode) openVisitJourney(entry.visitCode);
+                  }}
                   onRecordDiagnosticDecline={(entry) => {
                     setUpdateNotice(null);
                     setResultError(null);
@@ -659,11 +664,19 @@ export function ReceptionDashboardPage() {
             navigate(`/reception/routing?visitId=${encodeURIComponent(result.visitCode)}`);
           }
         }}
+        onViewJourney={(result) => {
+          setSelectedCheckIn(null);
+          openVisitJourney(result.visitCode ?? result.visitId);
+        }}
       />
       <CheckInResultModal
         isOpen={!!selectedCheckInResult}
         onClose={() => setSelectedCheckInResult(null)}
         result={selectedCheckInResult}
+        onViewJourney={(result) => {
+          setSelectedCheckInResult(null);
+          openVisitJourney(result.visitCode ?? result.visitId);
+        }}
       />
       <CreatePatientModal
         open={createOpen}

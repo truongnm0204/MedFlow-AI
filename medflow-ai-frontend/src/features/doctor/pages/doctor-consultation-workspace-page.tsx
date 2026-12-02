@@ -604,6 +604,13 @@ export function DoctorConsultationWorkspacePage({
                   openAction={openAction}
                   isOpening={openMutation.isPending}
                   onOpenSession={(notes) => void handleOpenSession(notes)}
+                  onViewJourney={() =>
+                    navigateWithGuard(
+                      `/doctor/visits/${encodeURIComponent(
+                        data.visit.visitCode ?? activeIdentifier,
+                      )}/timeline`,
+                    )
+                  }
                 />
 
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">

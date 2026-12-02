@@ -421,6 +421,11 @@ export function DoctorAssignedQueuePage() {
                               `/doctor/visits/${encodeURIComponent(entry.visitCode)}/medical-history`,
                             )
                           }
+                          onViewJourney={(entry) =>
+                            navigate(
+                              `/doctor/visits/${encodeURIComponent(entry.visitCode)}/timeline`,
+                            )
+                          }
                         />
                       ))
                     )}

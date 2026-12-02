@@ -4,6 +4,7 @@ import {
   FileCheck2,
   Megaphone,
   Printer,
+  Route,
   Stethoscope,
   XCircle,
 } from 'lucide-react';
@@ -60,6 +61,8 @@ export interface ExaminationQueueServicePointCardProps {
   onPrintTicket?: (entry: ExaminationQueueEntryDto) => void;
   onAssignRoom?: (entry: ExaminationQueueEntryDto, servicePoint: ServicePointQueueDto) => void;
   onTransferRoom?: (entry: ExaminationQueueEntryDto, servicePoint: ServicePointQueueDto) => void;
+  /** Mở lộ trình lượt khám (chỉ đọc) — không phụ thuộc quyền quản lý hàng đợi. */
+  onViewJourney?: (entry: ExaminationQueueEntryDto) => void;
   isCallingNext?: boolean;
 }
 
@@ -220,6 +223,7 @@ export function ExaminationQueueServicePointCard({
   onPrintTicket,
   onAssignRoom,
   onTransferRoom,
+  onViewJourney,
   isCallingNext,
 }: ExaminationQueueServicePointCardProps) {
   return (
@@ -291,7 +295,11 @@ export function ExaminationQueueServicePointCard({
                 <th className="py-2.5 font-semibold">Thời gian</th>
                 <th className="py-2.5 font-semibold">Ưu tiên</th>
                 <th className="py-2.5 font-semibold">Trạng thái</th>
-                {canManageQueue && <th className="py-2.5 font-semibold text-right">Thao tác</th>}
+                {(canManageQueue || onViewJourney) && (
+                  <th className="py-2.5 font-semibold text-right">
+                    {canManageQueue ? 'Thao tác' : 'Lộ trình'}
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -455,172 +463,188 @@ export function ExaminationQueueServicePointCard({
                         </div>
                       )}
                     </td>
-                    {canManageQueue && (
+                    {(canManageQueue || onViewJourney) && (
                       <td className="py-3 text-right">
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          {onOpenEarlyArrivalBackfill &&
-                            (entry.status === 'WAITING' || entry.status === 'READY') && (
+                          {onViewJourney && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => onViewJourney(entry)}
+                              aria-label={`Xem lộ trình lượt khám của ${entry.patientName}`}
+                            >
+                              <Route className="w-3.5 h-3.5" aria-hidden="true" />
+                              Xem lộ trình
+                            </Button>
+                          )}
+                          {canManageQueue && (
+                            <>
+                              {onOpenEarlyArrivalBackfill &&
+                                (entry.status === 'WAITING' || entry.status === 'READY') && (
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => onOpenEarlyArrivalBackfill(entry, servicePoint)}
+                                    aria-label={`Xử lý đến sớm hoặc Safe Backfill cho ${entry.patientName}`}
+                                  >
+                                    Xử lý đến sớm / Backfill
+                                  </Button>
+                                )}
+                              {onOpenReturnToDoctor &&
+                                ((entry.queueType === 'EXAMINATION' &&
+                                  entry.status !== 'SKIPPED') ||
+                                  (entry.queueType === 'RETURN_CONSULTATION' &&
+                                    (entry.status === 'WAITING' ||
+                                      (entry.status === 'READY' &&
+                                        (entry.presenceStatus !== 'PRESENT' ||
+                                          entry.ineligibleReason === 'AWAITING_RESULTS'))))) && (
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() => {
+                                      const isActivate = entry.queueType === 'RETURN_CONSULTATION';
+                                      onOpenReturnToDoctor(
+                                        entry,
+                                        servicePoint,
+                                        isActivate ? 'ACTIVATE_RETURN' : 'CREATE_RETURN',
+                                      );
+                                    }}
+                                    aria-label={
+                                      entry.queueType === 'RETURN_CONSULTATION'
+                                        ? `Kích hoạt lượt khám lại đọc kết quả CLS cho ${entry.patientName}`
+                                        : `Tạo lượt khám lại đọc kết quả CLS cho ${entry.patientName}`
+                                    }
+                                  >
+                                    <FileCheck2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                    {entry.queueType === 'RETURN_CONSULTATION'
+                                      ? 'Kích hoạt đọc KQ CLS'
+                                      : 'Tạo lượt đọc KQ CLS'}
+                                  </Button>
+                                )}
+                              {onOpenMissedTurn && entry.status === 'CALLED' && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => onOpenMissedTurn(entry, servicePoint)}
+                                  aria-label={`Đánh dấu qua lượt khám cho ${entry.patientName}`}
+                                >
+                                  Đánh dấu qua lượt
+                                </Button>
+                              )}
+                              {onOpenRestoreTurn && entry.status === 'SKIPPED' && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => onOpenRestoreTurn(entry, servicePoint)}
+                                  aria-label={`Khôi phục lượt khám cho ${entry.patientName}`}
+                                >
+                                  Khôi phục lượt khám
+                                </Button>
+                              )}
+                              {onApplyPriority && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={
+                                    entry.status === 'IN_PROGRESS' || entry.status === 'COMPLETED'
+                                  }
+                                  aria-label={`Áp dụng ưu tiên khám ngoại trú cho ${entry.patientName}`}
+                                  onClick={() => onApplyPriority(entry)}
+                                >
+                                  Áp dụng ưu tiên
+                                </Button>
+                              )}
+                              {onUpdateStatus && (
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  disabled={entry.status === 'COMPLETED'}
+                                  aria-label={`Cập nhật trạng thái hàng đợi cho ${entry.patientName}`}
+                                  onClick={() => onUpdateStatus(entry)}
+                                >
+                                  Cập nhật TT
+                                </Button>
+                              )}
+                              {onOpenCancelEntry &&
+                                CANCELLABLE_QUEUE_STATUSES.includes(entry.status) && (
+                                  <Button
+                                    variant="danger"
+                                    size="sm"
+                                    onClick={() => onOpenCancelEntry(entry, servicePoint)}
+                                    aria-label={`Hủy lượt khám cho ${entry.patientName}`}
+                                  >
+                                    <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                    Hủy lượt
+                                  </Button>
+                                )}
+                              {onPrintTicket && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => onPrintTicket(entry)}
+                                  aria-label={`In phiếu khám cho ${entry.patientName}`}
+                                >
+                                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                                  In phiếu
+                                </Button>
+                              )}
+                              {onAssignRoom && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={
+                                    entry.status === 'IN_PROGRESS' || entry.status === 'COMPLETED'
+                                  }
+                                  onClick={() => onAssignRoom(entry, servicePoint)}
+                                  aria-label={`Phân buồng khám cho ${entry.patientName}`}
+                                >
+                                  Phân phòng
+                                </Button>
+                              )}
+                              {onTransferRoom && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={
+                                    entry.status === 'IN_PROGRESS' || entry.status === 'COMPLETED'
+                                  }
+                                  onClick={() => onTransferRoom(entry, servicePoint)}
+                                  aria-label={`Chuyển phòng khám cho ${entry.patientName}`}
+                                >
+                                  Chuyển phòng
+                                </Button>
+                              )}
+                              {onCollectCash && shouldShowCollectCashAction(entry) && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => onCollectCash(entry)}
+                                  aria-label={`Thu tiền cho ${entry.patientName}`}
+                                >
+                                  <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
+                                  Thu tiền
+                                </Button>
+                              )}
+                              {onCheckOut && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => onCheckOut(entry)}
+                                  aria-label={`Check-out hành chính cho ${entry.patientName}`}
+                                >
+                                  <DoorOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                                  Check-out
+                                </Button>
+                              )}
                               <Button
                                 variant="secondary"
                                 size="sm"
-                                onClick={() => onOpenEarlyArrivalBackfill(entry, servicePoint)}
-                                aria-label={`Xử lý đến sớm hoặc Safe Backfill cho ${entry.patientName}`}
+                                onClick={() => onSelectPatient(entry.patientCode)}
                               >
-                                Xử lý đến sớm / Backfill
+                                Xem hồ sơ
                               </Button>
-                            )}
-                          {onOpenReturnToDoctor &&
-                            ((entry.queueType === 'EXAMINATION' && entry.status !== 'SKIPPED') ||
-                              (entry.queueType === 'RETURN_CONSULTATION' &&
-                                (entry.status === 'WAITING' ||
-                                  (entry.status === 'READY' &&
-                                    (entry.presenceStatus !== 'PRESENT' ||
-                                      entry.ineligibleReason === 'AWAITING_RESULTS'))))) && (
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => {
-                                  const isActivate = entry.queueType === 'RETURN_CONSULTATION';
-                                  onOpenReturnToDoctor(
-                                    entry,
-                                    servicePoint,
-                                    isActivate ? 'ACTIVATE_RETURN' : 'CREATE_RETURN',
-                                  );
-                                }}
-                                aria-label={
-                                  entry.queueType === 'RETURN_CONSULTATION'
-                                    ? `Kích hoạt lượt khám lại đọc kết quả CLS cho ${entry.patientName}`
-                                    : `Tạo lượt khám lại đọc kết quả CLS cho ${entry.patientName}`
-                                }
-                              >
-                                <FileCheck2 className="w-3.5 h-3.5" aria-hidden="true" />
-                                {entry.queueType === 'RETURN_CONSULTATION'
-                                  ? 'Kích hoạt đọc KQ CLS'
-                                  : 'Tạo lượt đọc KQ CLS'}
-                              </Button>
-                            )}
-                          {onOpenMissedTurn && entry.status === 'CALLED' && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => onOpenMissedTurn(entry, servicePoint)}
-                              aria-label={`Đánh dấu qua lượt khám cho ${entry.patientName}`}
-                            >
-                              Đánh dấu qua lượt
-                            </Button>
+                            </>
                           )}
-                          {onOpenRestoreTurn && entry.status === 'SKIPPED' && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => onOpenRestoreTurn(entry, servicePoint)}
-                              aria-label={`Khôi phục lượt khám cho ${entry.patientName}`}
-                            >
-                              Khôi phục lượt khám
-                            </Button>
-                          )}
-                          {onApplyPriority && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={
-                                entry.status === 'IN_PROGRESS' || entry.status === 'COMPLETED'
-                              }
-                              aria-label={`Áp dụng ưu tiên khám ngoại trú cho ${entry.patientName}`}
-                              onClick={() => onApplyPriority(entry)}
-                            >
-                              Áp dụng ưu tiên
-                            </Button>
-                          )}
-                          {onUpdateStatus && (
-                            <Button
-                              variant="primary"
-                              size="sm"
-                              disabled={entry.status === 'COMPLETED'}
-                              aria-label={`Cập nhật trạng thái hàng đợi cho ${entry.patientName}`}
-                              onClick={() => onUpdateStatus(entry)}
-                            >
-                              Cập nhật TT
-                            </Button>
-                          )}
-                          {onOpenCancelEntry &&
-                            CANCELLABLE_QUEUE_STATUSES.includes(entry.status) && (
-                              <Button
-                                variant="danger"
-                                size="sm"
-                                onClick={() => onOpenCancelEntry(entry, servicePoint)}
-                                aria-label={`Hủy lượt khám cho ${entry.patientName}`}
-                              >
-                                <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                                Hủy lượt
-                              </Button>
-                            )}
-                          {onPrintTicket && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => onPrintTicket(entry)}
-                              aria-label={`In phiếu khám cho ${entry.patientName}`}
-                            >
-                              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                              In phiếu
-                            </Button>
-                          )}
-                          {onAssignRoom && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={
-                                entry.status === 'IN_PROGRESS' || entry.status === 'COMPLETED'
-                              }
-                              onClick={() => onAssignRoom(entry, servicePoint)}
-                              aria-label={`Phân buồng khám cho ${entry.patientName}`}
-                            >
-                              Phân phòng
-                            </Button>
-                          )}
-                          {onTransferRoom && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={
-                                entry.status === 'IN_PROGRESS' || entry.status === 'COMPLETED'
-                              }
-                              onClick={() => onTransferRoom(entry, servicePoint)}
-                              aria-label={`Chuyển phòng khám cho ${entry.patientName}`}
-                            >
-                              Chuyển phòng
-                            </Button>
-                          )}
-                          {onCollectCash && shouldShowCollectCashAction(entry) && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => onCollectCash(entry)}
-                              aria-label={`Thu tiền cho ${entry.patientName}`}
-                            >
-                              <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
-                              Thu tiền
-                            </Button>
-                          )}
-                          {onCheckOut && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => onCheckOut(entry)}
-                              aria-label={`Check-out hành chính cho ${entry.patientName}`}
-                            >
-                              <DoorOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                              Check-out
-                            </Button>
-                          )}
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => onSelectPatient(entry.patientCode)}
-                          >
-                            Xem hồ sơ
-                          </Button>
                         </div>
                       </td>
                     )}

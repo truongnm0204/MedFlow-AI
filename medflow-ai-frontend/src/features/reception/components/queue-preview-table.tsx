@@ -1,4 +1,4 @@
-import { Banknote, FileX2, Printer } from 'lucide-react';
+import { Banknote, FileX2, Printer, Route } from 'lucide-react';
 
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { formatLateQueueOrderNote } from '@/shared/lib/late-recovery';
@@ -29,6 +29,7 @@ interface QueuePreviewTableProps {
   onAssignRoom?: (entry: QueueEntry) => void;
   onCollectCash?: (entry: QueueEntry) => void;
   onRecordDiagnosticDecline?: (entry: QueueEntry) => void;
+  onViewJourney?: (entry: QueueEntry) => void;
 }
 
 const STATUS_META: Record<
@@ -61,6 +62,7 @@ export function QueuePreviewTable({
   onAssignRoom,
   onCollectCash,
   onRecordDiagnosticDecline,
+  onViewJourney,
 }: QueuePreviewTableProps) {
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safePage = Math.min(Math.max(currentPage, 1), totalPages);
@@ -83,9 +85,11 @@ export function QueuePreviewTable({
               <th className="py-2 pr-3">Ưu tiên</th>
               <th className="py-2 pr-3">Trạng thái</th>
               <th className="py-2 pr-3 text-right">Phiếu khám</th>
-              {(onTransferRoom || onAssignRoom || onCollectCash || onRecordDiagnosticDecline) && (
-                <th className="py-2 text-right">Điều phối</th>
-              )}
+              {(onTransferRoom ||
+                onAssignRoom ||
+                onCollectCash ||
+                onRecordDiagnosticDecline ||
+                onViewJourney) && <th className="py-2 text-right">Điều phối</th>}
             </tr>
           </thead>
           <tbody>
@@ -162,9 +166,21 @@ export function QueuePreviewTable({
                   {(onTransferRoom ||
                     onAssignRoom ||
                     onCollectCash ||
-                    onRecordDiagnosticDecline) && (
+                    onRecordDiagnosticDecline ||
+                    onViewJourney) && (
                     <td className="py-2.5 text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
+                        {onViewJourney && entry.visitCode && (
+                          <button
+                            type="button"
+                            onClick={() => onViewJourney(entry)}
+                            aria-label={`Xem lộ trình lượt khám của ${entry.patientName}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                          >
+                            <Route className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Xem lộ trình</span>
+                          </button>
+                        )}
                         {onCollectCash && (
                           <button
                             type="button"

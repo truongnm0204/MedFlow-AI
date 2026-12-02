@@ -38,6 +38,8 @@ interface CheckInModalProps {
   onReassigned?: (appointment: ScheduledCheckInAppointment) => void;
   /** Lịch hẹn vừa bị huỷ tại quầy. */
   onCancelled?: (appointment: ScheduledCheckInAppointment) => void;
+  /** Mở lộ trình lượt khám sau khi check-in thành công (điều hướng theo vai trò ở trang cha). */
+  onViewJourney?: (result: CheckInSuccessResult) => void;
 }
 
 /** Contract A2: prefill CHILD_UNDER_6 theo năm sinh khi bệnh nhân dưới 6 tuổi (lễ tân vẫn sửa được). */
@@ -61,6 +63,7 @@ export function CheckInModal({
   onGoToRouting,
   onReassigned,
   onCancelled,
+  onViewJourney,
 }: CheckInModalProps) {
   const [formData, setFormData] = useState<CheckInFormData>(() =>
     buildInitialFormState(appointment),
@@ -225,7 +228,11 @@ export function CheckInModal({
           {successResult ? (
             /* Success Screen (#73) */
             <div className="space-y-4">
-              <CheckInResultContent result={successResult} onClose={handleClose} />
+              <CheckInResultContent
+                result={successResult}
+                onClose={handleClose}
+                onViewJourney={onViewJourney ? () => onViewJourney(successResult) : undefined}
+              />
               {onGoToRouting ? (
                 <div className="flex justify-end">
                   <Button size="sm" onClick={() => onGoToRouting(successResult)}>
