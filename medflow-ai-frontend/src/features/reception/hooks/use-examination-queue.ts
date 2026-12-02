@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -53,6 +53,7 @@ export function useExaminationQueue(params?: ExaminationQueueQueryParams, enable
     queryKey: ['reception', 'examination-queue', params ?? null],
     queryFn: () => fetchExaminationQueue(params),
     enabled,
+    placeholderData: keepPreviousData,
     staleTime: 30_000,
     refetchInterval:
       enabled && isAuthenticated

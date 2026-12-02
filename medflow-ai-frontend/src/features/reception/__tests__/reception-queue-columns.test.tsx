@@ -1,5 +1,4 @@
 import { render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
@@ -14,6 +13,7 @@ function buildEntry(
   overrides: Partial<ExaminationQueueEntryDto> & Pick<ExaminationQueueEntryDto, 'id' | 'ticketNo'>,
 ): ExaminationQueueEntryDto {
   return {
+    date: '2026-11-04',
     queueNumber: 1,
     servingOrder: 1,
     visitCode: `VIS-${overrides.ticketNo}`,
@@ -39,7 +39,7 @@ function buildEntry(
   };
 }
 
-function renderCard(entries: ExaminationQueueEntryDto[], queueDate = '2026-11-04') {
+function renderCard(entries: ExaminationQueueEntryDto[]) {
   return render(
     <ExaminationQueueServicePointCard
       servicePoint={{
@@ -58,7 +58,6 @@ function renderCard(entries: ExaminationQueueEntryDto[], queueDate = '2026-11-04
         skippedCount: 0,
         entries,
       }}
-      queueDate={queueDate}
       canManageQueue={false}
       onSelectPatient={() => undefined}
     />,
@@ -66,12 +65,13 @@ function renderCard(entries: ExaminationQueueEntryDto[], queueDate = '2026-11-04
 }
 
 describe('Reception queue date column & late label (contract A4 scaffold)', () => {
-  it('renders per-entry appointment date and falls back to the viewed queue date', () => {
+  it('renders the entry.date returned by the server instead of guessing from other fields', () => {
     renderCard([
       buildEntry({
         id: 'q-1',
         ticketNo: 'A001',
-        appointmentDate: '2026-12-01',
+        date: '2026-12-01',
+        appointmentDate: '2026-11-20',
         arrivalClass: 'LATE',
         lateMinutes: 19,
       }),
@@ -79,19 +79,14 @@ describe('Reception queue date column & late label (contract A4 scaffold)', () =
         id: 'q-2',
         ticketNo: 'A002',
         servingOrder: 2,
-        scheduledAt: '2026-11-28T08:30:00',
-      }),
-      buildEntry({
-        id: 'q-3',
-        ticketNo: 'A003',
-        servingOrder: 3,
+        date: '2026-11-28',
+        scheduledAt: '2026-11-20T08:30:00',
       }),
     ]);
 
     expect(screen.getByText('01/12/2026')).toBeInTheDocument();
     expect(screen.getByText('28/11/2026')).toBeInTheDocument();
-    // Không có field ngày -> dùng ngày hàng đợi đang xem.
-    expect(screen.getByText('04/11/2026')).toBeInTheDocument();
+    expect(screen.queryByText('20/11/2026')).not.toBeInTheDocument();
     expect(screen.getByText('Đến muộn')).toBeInTheDocument();
     expect(screen.getByText('19 phút')).toBeInTheDocument();
   });
@@ -110,8 +105,7 @@ describe('Reception queue date column & late label (contract A4 scaffold)', () =
     expect(screen.getByText('7 phút')).toBeInTheDocument();
   });
 
-  it('paginates long queue lists client-side while keeping realtime data intact', async () => {
-    const user = userEvent.setup();
+  it('renders every entry of the server page without client-side pagination', () => {
     const entries = Array.from({ length: 12 }, (_, index) =>
       buildEntry({
         id: `q-${index + 1}`,
@@ -123,20 +117,8 @@ describe('Reception queue date column & late label (contract A4 scaffold)', () =
     renderCard(entries);
 
     expect(screen.getByText('A001')).toBeInTheDocument();
-    expect(screen.getByText('A010')).toBeInTheDocument();
-    expect(screen.queryByText('A011')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
-
-    await user.click(screen.getByRole('button', { name: 'Trang tiếp' }));
-
-    expect(screen.getByText('A011')).toBeInTheDocument();
     expect(screen.getByText('A012')).toBeInTheDocument();
-    expect(screen.queryByText('A001')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Trang tiếp' })).toBeDisabled();
-
-    await user.click(screen.getByRole('button', { name: 'Trang trước' }));
-    expect(screen.getByText('A001')).toBeInTheDocument();
-    expect(screen.queryByText('A011')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Trang tiếp' })).not.toBeInTheDocument();
   });
 });
 

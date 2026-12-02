@@ -25,6 +25,7 @@ import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { Spinner } from '@/shared/ui/spinner';
 import { Modal } from '@/shared/ui/modal';
+import { Pagination } from '@/shared/ui/pagination';
 import { ClinicalRecoveryModal } from '@/features/clinical-recovery/components/clinical-recovery-modal';
 import { JourneySlipViewer } from '@/features/patient/components/journey-slip';
 import { ScanPanel } from '@/features/scan/components/scan-panel';
@@ -65,7 +66,7 @@ import type {
   EarlyArrivalBackfillResponseDto,
   EarlyArrivalBackfillTarget,
   ExaminationQueueEntryDto,
-  ExaminationQueueStatsDto,
+  ExaminationQueueQueryParams,
   ExaminationQueueStatus,
   ExaminationQueueStatusFilter,
   LateArrivalMissedTurnTarget,
@@ -80,6 +81,8 @@ import type {
   UpdateQueueStatusTarget,
 } from '../types/queue-status-update.types';
 import { recalculateServicePointServingOrder } from '../utils/early-arrival-backfill.utils';
+
+const DEFAULT_QUEUE_PAGE_SIZE = 20;
 
 const STATUS_LABEL: Record<ExaminationQueueStatus, string> = {
   WAITING: 'Đang chờ',
@@ -133,6 +136,8 @@ export function ExaminationQueuePage() {
     buildInitialQueueFilters(defaultQueueDate),
   );
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_QUEUE_PAGE_SIZE);
   const [selectedPatientCode, setSelectedPatientCode] = useState<string | null>(null);
   const [backfillTarget, setBackfillTarget] = useState<EarlyArrivalBackfillTarget | null>(null);
   const [backfillNotice, setBackfillNotice] = useState<string | null>(null);
@@ -161,9 +166,35 @@ export function ExaminationQueuePage() {
   const patientDetailQuery = usePatientDetail(selectedPatientCode);
   const selectedPatient = patientDetailQuery.data ?? null;
 
-  const { data, isPending, isError, error, refetch } = useExaminationQueue({
-    queueDate: appliedFilters.queueDate,
-  });
+  const queueQueryParams = useMemo<ExaminationQueueQueryParams>(() => {
+    const params: ExaminationQueueQueryParams = {
+      date: appliedFilters.queueDate,
+      page,
+      pageSize,
+    };
+    if (appliedFilters.servicePointId !== 'ALL') {
+      params.servicePointId = appliedFilters.servicePointId;
+    }
+    if (appliedFilters.status !== 'ALL') {
+      params.status = appliedFilters.status;
+    }
+    if (appliedFilters.priority !== 'ALL') {
+      params.priority = appliedFilters.priority;
+    }
+    if (appliedFilters.visitType !== 'ALL') {
+      params.visitType = appliedFilters.visitType;
+    }
+    if (appliedFilters.queueType !== 'ALL') {
+      params.queueType = appliedFilters.queueType;
+    }
+    const keyword = appliedFilters.keyword.trim();
+    if (keyword) {
+      params.keyword = keyword;
+    }
+    return params;
+  }, [appliedFilters, page, pageSize]);
+
+  const { data, isPending, isError, error, refetch } = useExaminationQueue(queueQueryParams);
 
   // Dọn các bản ghi override lạc hậu trên bảng khi có snapshot mới từ server (giữ nguyên toàn bộ modal/form đang mở #825).
   const lastGeneratedAtRef = useRef<string | undefined>(undefined);
@@ -189,6 +220,7 @@ export function ExaminationQueuePage() {
 
     setValidationError(null);
     setAppliedFilters(parsed.data);
+    setPage(1);
   };
 
   const handleResetFilters = () => {
@@ -196,6 +228,12 @@ export function ExaminationQueuePage() {
     setFilters(resetValues);
     setAppliedFilters(resetValues);
     setValidationError(null);
+    setPage(1);
+  };
+
+  const handlePageSizeChange = (nextPageSize: number) => {
+    setPageSize(nextPageSize);
+    setPage(1);
   };
 
   const servicePoints = useMemo<ServicePointQueueDto[]>(() => {
@@ -209,14 +247,6 @@ export function ExaminationQueuePage() {
         return override ? { ...entry, ...override } : entry;
       });
 
-      const waitingCount = entries.filter(
-        (e) => e.status === 'WAITING' || e.status === 'READY',
-      ).length;
-      const inProgressCount = entries.filter(
-        (e) => e.status === 'IN_PROGRESS' || e.status === 'CALLED',
-      ).length;
-      const completedCount = entries.filter((e) => e.status === 'COMPLETED').length;
-      const skippedCount = entries.filter((e) => e.status === 'SKIPPED').length;
       const currentServingEntry =
         entries.find((e) => e.status === 'IN_PROGRESS') ??
         entries.find((e) => e.status === 'CALLED');
@@ -225,10 +255,7 @@ export function ExaminationQueuePage() {
       return {
         ...sp,
         entries,
-        waitingCount,
-        inProgressCount,
-        completedCount,
-        skippedCount,
+        // Counters và stats do server tính trên toàn tập đã lọc, không tính lại từ trang hiện tại.
         currentServingTicketNo: hasEntryOverride
           ? (currentServingEntry?.ticketNo ?? null)
           : (currentServingEntry?.ticketNo ?? sp.currentServingTicketNo),
@@ -237,38 +264,7 @@ export function ExaminationQueuePage() {
     });
   }, [data, appliedFilters.queueDate, entryOverridesByServicePoint, statusOverrides]);
 
-  const effectiveStats = useMemo<ExaminationQueueStatsDto | null>(() => {
-    if (!data) return null;
-    let totalEntries = 0;
-    let waitingCount = 0;
-    let calledOrServingCount = 0;
-    let completedCount = 0;
-    let skippedCount = 0;
-
-    for (const sp of servicePoints) {
-      for (const entry of sp.entries) {
-        totalEntries += 1;
-        if (entry.status === 'WAITING' || entry.status === 'READY') {
-          waitingCount += 1;
-        } else if (entry.status === 'CALLED' || entry.status === 'IN_PROGRESS') {
-          calledOrServingCount += 1;
-        } else if (entry.status === 'COMPLETED') {
-          completedCount += 1;
-        } else if (entry.status === 'SKIPPED') {
-          skippedCount += 1;
-        }
-      }
-    }
-
-    return {
-      ...data.stats,
-      totalEntries,
-      waitingCount,
-      calledOrServingCount,
-      completedCount,
-      skippedCount,
-    };
-  }, [data, servicePoints]);
+  const effectiveStats = data?.stats ?? null;
 
   const handleBackfillApplied = (result: EarlyArrivalBackfillResponseDto) => {
     const overrideKey = `${appliedFilters.queueDate}:${result.servicePointId}`;
@@ -495,7 +491,13 @@ export function ExaminationQueuePage() {
   };
 
   const servicePointOptions = useMemo(() => {
-    const totalCount = servicePoints.reduce((acc, sp) => acc + sp.entries.length, 0);
+    const totalCount =
+      data?.total ??
+      servicePoints.reduce(
+        (acc, sp) =>
+          acc + sp.waitingCount + sp.inProgressCount + sp.completedCount + sp.skippedCount,
+        0,
+      );
     return [
       {
         id: 'ALL',
@@ -507,10 +509,10 @@ export function ExaminationQueuePage() {
         id: sp.servicePointId,
         label: `${sp.roomCode} • ${sp.roomName.replace('Phòng khám ', '')}`,
         roomCode: sp.roomCode,
-        count: sp.entries.length,
+        count: sp.waitingCount + sp.inProgressCount + sp.completedCount + sp.skippedCount,
       })),
     ];
-  }, [servicePoints]);
+  }, [data?.total, servicePoints]);
 
   const statusCounts = useMemo<Record<ExaminationQueueStatusFilter, number>>(() => {
     const counts: Record<ExaminationQueueStatusFilter, number> = {
@@ -595,7 +597,7 @@ export function ExaminationQueuePage() {
           entries: filteredEntries,
         };
       })
-      .filter((sp) => (hasEntryFilter ? sp.entries.length > 0 : true));
+      .filter((sp) => sp.entries.length > 0 || !hasEntryFilter);
   }, [servicePoints, appliedFilters, entryOverridesByServicePoint]);
 
   const totalMatchingEntries = useMemo(
@@ -631,7 +633,8 @@ export function ExaminationQueuePage() {
               </div>
               <div className="text-[11px] text-sub">
                 {data?.facilityName ?? 'Bệnh viện Đa khoa Trung ương MedFlow'} •{' '}
-                {data?.shiftLabel ?? shift.label} • Ngày {appliedFilters.queueDate}
+                {data?.shiftLabel ?? shift.label} • Ngày{' '}
+                {data?.queueDate ?? appliedFilters.queueDate}
               </div>
             </div>
           </div>
@@ -771,7 +774,6 @@ export function ExaminationQueuePage() {
                         <ExaminationQueueServicePointCard
                           key={servicePoint.servicePointId}
                           servicePoint={servicePoint}
-                          queueDate={appliedFilters.queueDate}
                           canManageQueue={canManageQueue}
                           onSelectPatient={setSelectedPatientCode}
                           onCallNext={canManageQueue ? (sp) => void handleCallNext(sp) : undefined}
@@ -853,6 +855,19 @@ export function ExaminationQueuePage() {
                       <ExaminationQueueEmptyState
                         keyword={appliedFilters.keyword}
                         onReset={handleResetFilters}
+                      />
+                    )}
+
+                    {data.total > 0 && (
+                      <Pagination
+                        totalItems={data.total}
+                        currentPage={data.page}
+                        pageSize={data.pageSize}
+                        onPageChange={setPage}
+                        onPageSizeChange={handlePageSizeChange}
+                        itemLabel="lượt"
+                        pageSizeOptions={[10, 20, 50]}
+                        className="rounded-2xl border"
                       />
                     )}
                   </div>

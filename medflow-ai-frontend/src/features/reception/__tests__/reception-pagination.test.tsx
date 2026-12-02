@@ -1,13 +1,20 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { useAuthStore } from '@/features/auth/store/auth.store';
 import { apiClient } from '@/shared/lib/axios';
+import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 
 import { QueuePreviewTable } from '../components/queue-preview-table';
+import { ExaminationQueuePage } from '../pages/examination-queue-page';
 import { PatientSearchPage } from '../pages/patient-search-page';
+import type {
+  ExaminationQueueEntryDto,
+  ExaminationQueueResponseDto,
+} from '../types/examination-queue.types';
 import type { QueueEntry } from '../types/reception.types';
 
 const patientItem = {
@@ -86,25 +93,188 @@ describe('Reception pagination', () => {
     expect(screen.getByRole('button', { name: 'Trang trước' })).toBeEnabled();
   });
 
-  it('queue preview paginates client-side and keeps page boundaries correct', async () => {
+  it('queue preview renders the server page and delegates page changes', async () => {
     const user = userEvent.setup();
-    render(<QueuePreviewTable entries={queueEntries} pageSize={10} />);
+    const onPageChange = vi.fn();
+    render(
+      <QueuePreviewTable
+        entries={queueEntries.slice(0, 10)}
+        queueDate="2026-12-02"
+        totalItems={25}
+        currentPage={1}
+        pageSize={10}
+        onPageChange={onPageChange}
+      />,
+    );
 
     expect(screen.getByText('A001')).toBeInTheDocument();
     expect(screen.getByText('A010')).toBeInTheDocument();
     expect(screen.queryByText('A011')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Trang trước' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Trang 3' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Trang tiếp' }));
 
-    expect(screen.getByText('A011')).toBeInTheDocument();
-    expect(screen.getByText('A012')).toBeInTheDocument();
-    expect(screen.queryByText('A001')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Trang tiếp' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Trang trước' })).toBeEnabled();
-
-    await user.click(screen.getByRole('button', { name: 'Trang trước' }));
-    expect(screen.getByText('A001')).toBeInTheDocument();
+    expect(onPageChange).toHaveBeenCalledWith(2);
+    // Component không tự cắt trang: vẫn render đúng entries server đã trả.
+    expect(screen.getByText('A010')).toBeInTheDocument();
     expect(screen.queryByText('A011')).not.toBeInTheDocument();
+  });
+
+  it('examination queue sends date/page/pageSize, resets page on filter changes and renders the server page', async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({
+      user: {
+        id: 5,
+        email: 'letan@medflow.test',
+        fullName: 'Lê Tân Tiếp Đón',
+        roles: ['RECEPTION'],
+        patientCode: null,
+      },
+      accessToken: 'tok-reception',
+      refreshToken: 'rtok-reception',
+      isAuthenticated: true,
+    });
+
+    const buildEntry = (ticketNo: string, servingOrder: number): ExaminationQueueEntryDto => ({
+      id: `q-${ticketNo}`,
+      date: '2026-11-09',
+      queueNumber: servingOrder,
+      ticketNo,
+      servingOrder,
+      visitCode: `VIS-${ticketNo}`,
+      patientName: `Bệnh nhân ${ticketNo}`,
+      patientCode: `BN-${ticketNo}`,
+      visitType: 'SCHEDULED',
+      servicePointId: 'sp-1',
+      roomCode: 'P.101',
+      roomName: 'Phòng khám 1',
+      departmentName: 'Khoa Nội',
+      doctorName: 'BS. Test',
+      status: 'WAITING',
+      priority: 'NORMAL',
+      queueType: 'EXAMINATION',
+      presenceStatus: 'PRESENT',
+      arrivalClass: 'ON_TIME_OR_GRACE',
+      scheduledAt: null,
+      checkedInAt: '08:00',
+      calledAt: null,
+      startedAt: null,
+      blockedReason: null,
+    });
+
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url !== '/reception/examination-queue') {
+        throw new Error(`Unexpected GET ${url}`);
+      }
+      const params = (config as { params?: Record<string, unknown> } | undefined)?.params ?? {};
+      const page = Number(params.page ?? 1);
+      const pageSize = Number(params.pageSize ?? 20);
+      const firstOrder = (page - 1) * pageSize + 1;
+      return {
+        data: {
+          queueDate: String(params.date ?? getHospitalTodayIso()),
+          facilityName: 'Bệnh viện MedFlow',
+          shiftLabel: 'Ca sáng',
+          generatedAtUtc: `2026-11-09T01:0${page}:00Z`,
+          stats: {
+            totalEntries: 45,
+            waitingCount: 7,
+            calledOrServingCount: 3,
+            completedCount: 2,
+            skippedCount: 1,
+            activeServicePoints: 1,
+          },
+          servicePoints: [
+            {
+              servicePointId: 'sp-1',
+              servicePointName: 'Điểm khám 1',
+              roomCode: 'P.101',
+              roomName: 'Phòng khám 1',
+              departmentName: 'Khoa Nội',
+              doctorName: 'BS. Test',
+              isActive: true,
+              currentServingTicketNo: null,
+              nextTicketNo: null,
+              waitingCount: 7,
+              inProgressCount: 3,
+              completedCount: 2,
+              skippedCount: 1,
+              entries: [
+                buildEntry(`A${String(firstOrder).padStart(3, '0')}`, firstOrder),
+                buildEntry(`A${String(firstOrder + 1).padStart(3, '0')}`, firstOrder + 1),
+              ],
+            },
+          ],
+          total: 45,
+          page,
+          pageSize,
+        } satisfies ExaminationQueueResponseDto,
+      } as never;
+    });
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ExaminationQueuePage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect((await screen.findAllByText('A001')).length).toBeGreaterThan(0);
+    expect(getSpy).toHaveBeenCalledWith('/reception/examination-queue', {
+      params: { date: getHospitalTodayIso(), page: 1, pageSize: 20 },
+    });
+    // Stats lấy nguyên từ response server (toàn tập đã lọc), không đếm lại entries của trang.
+    expect(screen.getByText('Đang chờ gọi khám').parentElement).toHaveTextContent('7');
+    // Cột ngày đọc trực tiếp entry.date.
+    expect(screen.getAllByText('09/11/2026')).toHaveLength(2);
+    // Tổng trang tính từ total/pageSize server.
+    expect(screen.getByRole('button', { name: 'Trang 3' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Trang 2' }));
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('/reception/examination-queue', {
+        params: { date: getHospitalTodayIso(), page: 2, pageSize: 20 },
+      });
+    });
+    expect((await screen.findAllByText('A021')).length).toBeGreaterThan(0);
+    expect(screen.queryAllByText('A001')).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Ngày hàng đợi'), {
+      target: { value: '2026-11-01' },
+    });
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('/reception/examination-queue', {
+        params: { date: '2026-11-01', page: 1, pageSize: 20 },
+      });
+    });
+    expect((await screen.findAllByText('A001')).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: 'Trang 2' }));
+    expect((await screen.findAllByText('A021')).length).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByLabelText('Lọc theo độ ưu tiên'), {
+      target: { value: 'ELDERLY' },
+    });
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('/reception/examination-queue', {
+        params: { date: '2026-11-01', page: 1, pageSize: 20, priority: 'ELDERLY' },
+      });
+    });
+
+    fireEvent.change(screen.getByLabelText('Số dòng trên mỗi trang'), {
+      target: { value: '50' },
+    });
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('/reception/examination-queue', {
+        params: { date: '2026-11-01', page: 1, pageSize: 50, priority: 'ELDERLY' },
+      });
+    });
   });
 });

@@ -383,7 +383,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
       expect(screen.getByText(/Bệnh viện MedFlow Cơ sở API Live/i)).toBeInTheDocument();
     });
     expect(getSpy).toHaveBeenCalledWith('/reception/examination-queue', {
-      params: { queueDate: getHospitalTodayIso() },
+      params: { date: getHospitalTodayIso(), page: 1, pageSize: 20 },
     });
   });
 
@@ -833,7 +833,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
       expect(listCallCount).toBe(2);
     });
     expect(getSpy).toHaveBeenCalledWith('/reception/examination-queue', {
-      params: { queueDate: getHospitalTodayIso() },
+      params: { date: getHospitalTodayIso(), page: 1, pageSize: 20 },
     });
 
     expect(screen.getByRole('status')).toHaveTextContent(

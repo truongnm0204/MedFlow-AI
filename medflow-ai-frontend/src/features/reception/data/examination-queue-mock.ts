@@ -288,8 +288,10 @@ export function buildMockExaminationQueueResponse(
   const completedCount = allEntries.filter((entry) => entry.status === 'COMPLETED').length;
   const skippedCount = allEntries.filter((entry) => entry.status === 'SKIPPED').length;
 
+  const queueDate = params?.date || params?.queueDate || DEFAULT_QUEUE_DATE;
+
   return {
-    queueDate: params?.queueDate || DEFAULT_QUEUE_DATE,
+    queueDate,
     facilityName: 'Bệnh viện Đa khoa Trung ương MedFlow',
     shiftLabel: 'Ca sáng (07:30 - 11:30)',
     generatedAtUtc: '2026-11-04T01:50:00Z',
@@ -303,8 +305,11 @@ export function buildMockExaminationQueueResponse(
     },
     servicePoints: EXAMINATION_QUEUE_SERVICE_POINTS_MOCK.map((sp) => ({
       ...sp,
-      entries: sp.entries.map((entry) => ({ ...entry })),
+      entries: sp.entries.map((entry) => ({ ...entry, date: entry.date ?? queueDate })),
     })),
+    total: allEntries.length,
+    page: params?.page ?? 1,
+    pageSize: params?.pageSize ?? 20,
   };
 }
 

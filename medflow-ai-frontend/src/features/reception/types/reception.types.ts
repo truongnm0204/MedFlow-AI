@@ -19,6 +19,8 @@ export interface QueueEntry {
   departmentName?: string; // chuyen khoa / khoa kham
   status: QueueStatus;
   checkedInAt: string; // ISO time, vd "08:15"
+  /** Ngày hàng đợi BE trả trực tiếp trên entry. */
+  date?: string | null;
   /** Ngày hẹn/lượt (contract A4 dự kiến). */
   appointmentDate?: string | null;
   queueDate?: string | null;
