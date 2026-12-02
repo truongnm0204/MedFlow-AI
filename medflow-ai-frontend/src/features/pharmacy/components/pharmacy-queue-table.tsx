@@ -91,13 +91,18 @@ export function PharmacyQueueTable({
                   <div className="font-semibold text-ink">{entry.patientName}</div>
                   <div className="font-mono text-[10px] text-sub">
                     {entry.patientCode}
-                    {entry.patientAge > 0 ? ` • ${entry.patientAge}t` : ''}
+                    {entry.patientAge != null && entry.patientAge > 0
+                      ? ` • ${entry.patientAge}t`
+                      : ''}
                   </div>
                 </td>
                 <td className="py-3 pr-3">
-                  <div className="font-medium text-ink">{entry.prescribingDoctor}</div>
+                  {entry.prescribingDoctor ? (
+                    <div className="font-medium text-ink">{entry.prescribingDoctor}</div>
+                  ) : null}
                   <div className="text-[11px] text-sub">
-                    {entry.departmentRoom} ({entry.itemCount} thuốc)
+                    {entry.departmentRoom}
+                    {entry.itemCount != null ? ` (${entry.itemCount} thuốc)` : ''}
                   </div>
                 </td>
                 <td className="py-3 pr-3 whitespace-nowrap">

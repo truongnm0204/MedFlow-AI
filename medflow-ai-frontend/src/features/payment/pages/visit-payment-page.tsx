@@ -524,7 +524,9 @@ export function VisitPaymentPage() {
                               <div className="space-y-1">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="font-bold text-ink">
-                                    {line.serviceName ?? 'Khoản phí dịch vụ'}
+                                    {line.medicineName?.trim() ||
+                                      line.serviceName?.trim() ||
+                                      'Khoản phí dịch vụ'}
                                   </span>
                                   {isMandatory ? <Badge tone="sky">Bắt buộc</Badge> : null}
                                   {isOptional ? <Badge tone="slate">Tùy chọn</Badge> : null}

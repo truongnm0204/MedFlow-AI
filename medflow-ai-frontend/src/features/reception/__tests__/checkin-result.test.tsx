@@ -80,6 +80,17 @@ describe('View Check-in Result Components (Issue #73)', () => {
       ).toBeInTheDocument();
     });
 
+    it('hiển thị — khi BE chưa trả số người chờ và thời gian dự kiến', () => {
+      render(
+        <CheckInResultContent
+          result={{ ...mockResult, waitingCountBefore: undefined, estimatedWaitMinutes: undefined }}
+          onClose={vi.fn()}
+        />,
+      );
+
+      expect(screen.getAllByText('—')).toHaveLength(2);
+    });
+
     it('triggers print and close handlers', () => {
       const handleClose = vi.fn();
       const handlePrint = vi.fn();

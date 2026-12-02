@@ -29,7 +29,7 @@ export function QueueHeroCard({ data }: QueueHeroCardProps) {
       </p>
 
       <p className="mt-2 font-mono text-5xl font-extrabold text-primary sm:text-6xl">
-        STT CỦA BẠN: {data.queueNumber}
+        STT CỦA BẠN: {data.queueNumber?.trim() || '—'}
       </p>
 
       <div className="mt-3">
