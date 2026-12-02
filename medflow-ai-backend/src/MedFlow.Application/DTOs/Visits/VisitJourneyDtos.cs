@@ -66,3 +66,8 @@ public sealed record VisitJourneyDto(
     string CurrentStep,
     VisitJourneyNextActionDto? NextAction,
     IReadOnlyList<VisitJourneyDiagnosticItemDto> PendingDiagnostics);
+
+/// <summary>Tổng hợp khoản chưa thanh toán của một lượt khám cho hàng đợi lễ tân.</summary>
+public sealed record VisitUnpaidSummaryDto(
+    decimal UnpaidAmount,
+    int UnpaidCount);
