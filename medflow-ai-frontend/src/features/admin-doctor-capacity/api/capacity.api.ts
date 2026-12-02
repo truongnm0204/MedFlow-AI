@@ -108,3 +108,15 @@ export async function updateDoctorCapacityApi(
   }
   return parseCapacity(response);
 }
+
+/** DELETE /admin/doctors/{doctorId}/capacity — bỏ cấu hình, trở về mặc định không giới hạn. */
+export async function deleteDoctorCapacityApi(doctorId: string): Promise<DoctorCapacityConfig> {
+  let response: unknown;
+  try {
+    const { data } = await apiClient.delete<unknown>(doctorCapacityEndpoint(doctorId));
+    response = data;
+  } catch (error) {
+    throw new Error(getErrorMessage(error, 'Không thể xoá cấu hình công suất bác sĩ.'));
+  }
+  return parseCapacity(response);
+}

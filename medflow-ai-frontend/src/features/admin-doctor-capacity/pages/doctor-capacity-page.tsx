@@ -1,4 +1,4 @@
-import { Activity, Loader2, Settings2 } from 'lucide-react';
+import { Activity, AlertTriangle, Loader2, RotateCcw, Settings2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -7,10 +7,12 @@ import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { Modal } from '@/shared/ui/modal';
 import { toast } from '@/shared/ui/toast';
 
 import { DoctorCapacityForm } from '../components/doctor-capacity-form';
 import {
+  useDeleteDoctorCapacityMutation,
   useDoctorCapacity,
   useDoctorCapacityList,
   useUpdateDoctorCapacityMutation,
@@ -49,12 +51,22 @@ export function DoctorCapacityPage() {
   );
 
   const [manualDoctorId, setManualDoctorId] = useState('');
+  const [resetOpen, setResetOpen] = useState(false);
   const selectedDoctorId = manualDoctorId || requestedMatch?.doctorId || '';
   const selectedDoctor = capacityItems.find((item) => item.doctorId === selectedDoctorId) ?? null;
   const capacityQuery = useDoctorCapacity(selectedDoctorId);
   const updateMutation = useUpdateDoctorCapacityMutation(selectedDoctorId);
+  const deleteMutation = useDeleteDoctorCapacityMutation(selectedDoctorId);
 
   const config = capacityQuery.data ?? null;
+
+  const currentLimitsText = config
+    ? `Hiện tại: ${
+        config.dailyPatientLimit === null ? 'Không giới hạn' : `${config.dailyPatientLimit} BN`
+      } / ngày · ${
+        config.shiftPatientLimit === null ? 'Không giới hạn' : `${config.shiftPatientLimit} BN`
+      } / ca`
+    : '';
 
   const initialValues = useMemo<DoctorCapacityFormValues | undefined>(
     () =>
@@ -76,6 +88,23 @@ export function DoctorCapacityPage() {
       toast.error(
         getErrorMessage(error, 'Không thể lưu cấu hình công suất bác sĩ.'),
         'Lỗi lưu cấu hình',
+      );
+    }
+  };
+
+  const handleReset = async () => {
+    const doctorName = selectedDoctor?.doctorName ?? selectedDoctor?.doctorCode ?? 'bác sĩ đã chọn';
+    try {
+      await deleteMutation.mutateAsync();
+      setResetOpen(false);
+      toast.success(
+        `Đã đặt lại công suất của ${doctorName} về không giới hạn.`,
+        'Đặt lại thành công',
+      );
+    } catch (error) {
+      toast.error(
+        getErrorMessage(error, 'Không thể xoá cấu hình công suất bác sĩ.'),
+        'Lỗi đặt lại cấu hình',
       );
     }
   };
@@ -240,6 +269,29 @@ export function DoctorCapacityPage() {
                 onSubmit={handleSave}
               />
             </section>
+
+            <section
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-canvas/60 p-4"
+              aria-label="Đặt lại công suất"
+            >
+              <div>
+                <p className="text-xs font-semibold text-ink">{currentLimitsText}</p>
+                <p className="mt-1 text-[11px] text-sub">
+                  Đặt lại sẽ bỏ giới hạn hiện hành; bác sĩ trở về mặc định không giới hạn. Lịch sử
+                  cấu hình vẫn được lưu để kiểm tra.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="gap-2"
+                onClick={() => setResetOpen(true)}
+              >
+                <RotateCcw className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
+                Đặt lại không giới hạn
+              </Button>
+            </section>
           </div>
         ) : (
           <section className="rounded-lg border border-dashed border-border bg-white px-6 py-12 text-center shadow-sm">
@@ -340,6 +392,58 @@ export function DoctorCapacityPage() {
             </div>
           )}
         </section>
+
+        <Modal
+          open={resetOpen && Boolean(selectedDoctorId)}
+          onClose={() => {
+            if (!deleteMutation.isPending) setResetOpen(false);
+          }}
+          maxWidth="max-w-[540px]"
+          hideCloseButton
+        >
+          <div className="p-6 sm:p-7">
+            <div className="flex items-center gap-3.5">
+              <span
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600"
+                aria-hidden="true"
+              >
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <h2 className="text-xl font-bold text-ink">Xoá cấu hình công suất?</h2>
+            </div>
+
+            <p className="mt-4 text-sm font-semibold text-ink">
+              {selectedDoctor?.doctorName ?? 'Bác sĩ đã chọn'} ·{' '}
+              <span className="font-mono text-sub">
+                {selectedDoctor?.doctorCode ?? selectedDoctorId}
+              </span>
+            </p>
+
+            <p className="mt-3 text-xs leading-relaxed text-sub">
+              Giới hạn bệnh nhân theo ngày và theo ca hiện hành sẽ bị xoá. Bác sĩ trở về mặc định
+              không giới hạn; lịch sử thay đổi cấu hình vẫn được lưu để kiểm tra.
+            </p>
+
+            <div className="mt-6 flex items-center justify-end gap-3 pt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setResetOpen(false)}
+                disabled={deleteMutation.isPending}
+              >
+                Huỷ
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={deleteMutation.isPending}
+                onClick={() => void handleReset()}
+              >
+                Xoá cấu hình
+              </Button>
+            </div>
+          </div>
+        </Modal>
       </main>
     </AdminDoctorShell>
   );

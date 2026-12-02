@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  deleteDoctorCapacityApi,
   fetchDoctorCapacityApi,
   fetchDoctorCapacityListApi,
   updateDoctorCapacityApi,
@@ -35,6 +36,18 @@ export function useUpdateDoctorCapacityMutation(doctorId: string) {
   return useMutation({
     mutationFn: (values: DoctorCapacityFormValues): Promise<DoctorCapacityConfig> =>
       updateDoctorCapacityApi(doctorId, values),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(doctorCapacityQueryKey(doctorId), saved);
+      void queryClient.invalidateQueries({ queryKey: doctorCapacityListQueryKey });
+    },
+  });
+}
+
+export function useDeleteDoctorCapacityMutation(doctorId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (): Promise<DoctorCapacityConfig> => deleteDoctorCapacityApi(doctorId),
     onSuccess: (saved) => {
       queryClient.setQueryData(doctorCapacityQueryKey(doctorId), saved);
       void queryClient.invalidateQueries({ queryKey: doctorCapacityListQueryKey });

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiClient } from '@/shared/lib/axios';
 
 import {
+  deleteDoctorCapacityApi,
   fetchDoctorCapacityApi,
   fetchDoctorCapacityListApi,
   updateDoctorCapacityApi,
@@ -94,6 +95,18 @@ describe('doctor capacity API (real B2 contract)', () => {
     });
     expect(saved.dailyPatientLimit).toBeNull();
     expect(saved.shiftPatientLimit).toBeNull();
+  });
+
+  it('resets the configuration to unlimited via DELETE', async () => {
+    const deleteSpy = vi.spyOn(apiClient, 'delete').mockResolvedValueOnce({
+      data: { ...DETAIL_DTO, dailyPatientLimit: null, shiftPatientLimit: null },
+    });
+
+    const reset = await deleteDoctorCapacityApi('42');
+
+    expect(deleteSpy).toHaveBeenCalledWith('/admin/doctors/42/capacity');
+    expect(reset.dailyPatientLimit).toBeNull();
+    expect(reset.shiftPatientLimit).toBeNull();
   });
 
   it('rejects an out-of-contract payload instead of silently coercing', async () => {
