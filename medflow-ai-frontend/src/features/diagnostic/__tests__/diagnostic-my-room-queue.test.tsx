@@ -501,7 +501,8 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
       if (url === '/diagnostic/queue') {
         const params = config?.params as GetDiagnosticQueueParams | undefined;
-        if (!params?.servicePointId) {
+        // Chỉ lỗi request board (có queueDate); các query khác của trang vẫn chạy.
+        if (params?.servicePointId && params?.queueDate) {
           pageBoardAttempts += 1;
           if (pageBoardAttempts === 1) {
             throw new AxiosError(
@@ -525,7 +526,6 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     });
 
     renderPage();
-
     expect(await screen.findByTestId('my-room-queue-error')).toHaveTextContent(
       'Lỗi kết nối dịch vụ hàng đợi cận lâm sàng.',
     );
