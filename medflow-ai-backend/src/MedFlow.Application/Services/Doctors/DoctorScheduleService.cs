@@ -115,13 +115,13 @@ public sealed class DoctorScheduleService : IDoctorScheduleService
 
     public async Task<ShiftPatientListResponseDto> GetShiftPatientsAsync(
         long actorUserId,
-        long slotId,
+        long shiftId,
         GetShiftPatientsRequest request,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (slotId <= 0)
+        if (shiftId <= 0)
         {
             throw new ValidationException("ID ca khám phải lớn hơn 0.");
         }
@@ -133,8 +133,8 @@ public sealed class DoctorScheduleService : IDoctorScheduleService
             .AsNoTracking()
             .Include(s => s.Service)
             .Include(s => s.Room)
-            .FirstOrDefaultAsync(s => s.Id == slotId, ct)
-            ?? throw new NotFoundException("ExaminationSlot", slotId);
+            .FirstOrDefaultAsync(s => s.Id == shiftId, ct)
+            ?? throw new NotFoundException("ExaminationSlot", shiftId);
 
         if (slot.DoctorId != doctor.Id)
         {
@@ -144,7 +144,7 @@ public sealed class DoctorScheduleService : IDoctorScheduleService
         var appointments = await _db.Appointments
             .AsNoTracking()
             .Where(a =>
-                a.SlotId == slotId &&
+                a.SlotId == shiftId &&
                 (a.Status == null || a.Status.ToUpper() != "CANCELLED"))
             .OrderBy(a => a.BookedAt)
             .ThenBy(a => a.Id)
@@ -213,8 +213,8 @@ public sealed class DoctorScheduleService : IDoctorScheduleService
             .ToList();
 
         return new ShiftPatientListResponseDto(
-            SlotId: slot.Id,
-            SlotCode: FormatSlotCode(slot.Id),
+            ShiftId: slot.Id,
+            ShiftCode: FormatSlotCode(slot.Id),
             Date: slot.StartsAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
             StartTime: FormatTime(slot.StartsAt),
             EndTime: FormatTime(slot.EndsAt),
@@ -419,8 +419,8 @@ public sealed class DoctorScheduleService : IDoctorScheduleService
         var status = NormalizeStatus(slot.Status);
 
         return new DoctorScheduleShiftDto(
-            SlotId: slot.Id,
-            SlotCode: FormatSlotCode(slot.Id),
+            ShiftId: slot.Id,
+            ShiftCode: FormatSlotCode(slot.Id),
             Date: startsAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
             DateDisplay: startsAt?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? string.Empty,
             DayOfWeek: startsAt.HasValue ? VietnameseDayNames[startsAt.Value.DayOfWeek] : string.Empty,

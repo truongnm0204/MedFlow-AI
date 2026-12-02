@@ -12,7 +12,7 @@ namespace MedFlow.API.Controllers;
 /// a HOSPITAL_ADMIN can read doctors belonging to their own hospital (SYSTEM_ADMIN may read any).
 /// </summary>
 [ApiController]
-[Route("api/v1/doctor")]
+[Route("api/v1/doctor/me")]
 [Authorize(Roles = $"{RoleNames.Doctor},{RoleNames.HospitalAdmin},{RoleNames.SystemAdmin}")]
 public sealed class DoctorScheduleController : ControllerBase
 {
@@ -23,7 +23,7 @@ public sealed class DoctorScheduleController : ControllerBase
         _scheduleService = scheduleService;
     }
 
-    /// <summary>GET /api/v1/doctor/schedule — Lịch ca làm việc của bác sĩ theo khoảng ngày (giờ Việt Nam).</summary>
+    /// <summary>GET /api/v1/doctor/me/schedule — Lịch ca làm việc của bác sĩ theo khoảng ngày (giờ Việt Nam).</summary>
     [HttpGet("schedule")]
     [ProducesResponseType<DoctorScheduleResponseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -35,20 +35,20 @@ public sealed class DoctorScheduleController : ControllerBase
         CancellationToken ct)
         => Ok(await _scheduleService.GetScheduleAsync(GetUserId(), request, ct));
 
-    /// <summary>GET /api/v1/doctor/schedule/slots/{slotId}/patients — Danh sách bệnh nhân đăng ký một ca khám.</summary>
-    [HttpGet("schedule/slots/{slotId:long}/patients")]
+    /// <summary>GET /api/v1/doctor/me/schedule/{shiftId}/patients — Danh sách bệnh nhân đăng ký một ca khám.</summary>
+    [HttpGet("schedule/{shiftId:long}/patients")]
     [ProducesResponseType<ShiftPatientListResponseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ShiftPatientListResponseDto>> GetShiftPatients(
-        [FromRoute] long slotId,
+        [FromRoute] long shiftId,
         [FromQuery] GetShiftPatientsRequest request,
         CancellationToken ct)
-        => Ok(await _scheduleService.GetShiftPatientsAsync(GetUserId(), slotId, request, ct));
+        => Ok(await _scheduleService.GetShiftPatientsAsync(GetUserId(), shiftId, request, ct));
 
-    /// <summary>GET /api/v1/doctor/profile — Hồ sơ cá nhân của bác sĩ (học hàm/học vị, chuyên khoa, khoa phòng, liên hệ cơ bản).</summary>
+    /// <summary>GET /api/v1/doctor/me/profile — Hồ sơ cá nhân của bác sĩ (học hàm/học vị, chuyên khoa, khoa phòng, liên hệ cơ bản).</summary>
     [HttpGet("profile")]
     [ProducesResponseType<DoctorSelfProfileDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

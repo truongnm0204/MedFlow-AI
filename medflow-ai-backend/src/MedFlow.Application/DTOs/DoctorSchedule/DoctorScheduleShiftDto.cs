@@ -5,8 +5,8 @@ namespace MedFlow.Application.DTOs.DoctorSchedule;
 /// (<c>Asia/Ho_Chi_Minh</c>) wall-clock values formatted for direct display.
 /// </summary>
 public sealed record DoctorScheduleShiftDto(
-    long SlotId,
-    string SlotCode,
+    long ShiftId,
+    string ShiftCode,
     string Date,
     string DateDisplay,
     string DayOfWeek,

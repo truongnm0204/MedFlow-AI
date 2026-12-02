@@ -371,7 +371,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
     [Fact]
     public async Task GetSchedule_Unauthenticated_Returns401()
     {
-        var response = await _client.GetAsync("/api/v1/doctor/schedule");
+        var response = await _client.GetAsync("/api/v1/doctor/me/schedule");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -380,7 +380,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
     public async Task GetSchedule_OwnDoctor_ReturnsOnlyRangeShiftsWithRoomServiceStatus()
     {
         using var request = AuthedGet(
-            $"/api/v1/doctor/schedule?fromDate={_from:yyyy-MM-dd}&toDate={_to:yyyy-MM-dd}",
+            $"/api/v1/doctor/me/schedule?fromDate={_from:yyyy-MM-dd}&toDate={_to:yyyy-MM-dd}",
             DoctorToken());
 
         var response = await _client.SendAsync(request);
@@ -396,7 +396,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
         Assert.Equal(_from.ToString("yyyy-MM-dd"), dto.FromDate);
         Assert.Equal(_to.ToString("yyyy-MM-dd"), dto.ToDate);
 
-        var shift = Assert.Single(dto.Shifts, s => s.SlotId == _slotA.Id);
+        var shift = Assert.Single(dto.Shifts, s => s.ShiftId == _slotA.Id);
         Assert.Equal("09:00", shift.StartTime);
         Assert.Equal("09:30", shift.EndTime);
         Assert.Equal(_roomA.RoomCode, shift.RoomCode);
@@ -406,15 +406,15 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
         Assert.Equal(2, shift.BookedCount);
         Assert.Equal("OPEN", shift.Status);
         Assert.Equal("Đang mở", shift.StatusLabel);
-        Assert.DoesNotContain(dto.Shifts, s => s.SlotId == _outsideSlot.Id);
-        Assert.DoesNotContain(dto.Shifts, s => s.SlotId == _slotB.Id);
+        Assert.DoesNotContain(dto.Shifts, s => s.ShiftId == _outsideSlot.Id);
+        Assert.DoesNotContain(dto.Shifts, s => s.ShiftId == _slotB.Id);
     }
 
     [Fact]
     public async Task GetSchedule_DoctorRequestsAnotherDoctor_Returns403()
     {
         using var request = AuthedGet(
-            $"/api/v1/doctor/schedule?doctorId={_doctorB.Id}&fromDate={_from:yyyy-MM-dd}&toDate={_to:yyyy-MM-dd}",
+            $"/api/v1/doctor/me/schedule?doctorId={_doctorB.Id}&fromDate={_from:yyyy-MM-dd}&toDate={_to:yyyy-MM-dd}",
             DoctorToken());
 
         var response = await _client.SendAsync(request);
@@ -426,7 +426,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
     public async Task GetSchedule_HospitalAdminSameHospitalAllowed_OtherHospitalBlocked()
     {
         using var allowed = AuthedGet(
-            $"/api/v1/doctor/schedule?doctorId={_doctorA.Id}&fromDate={_from:yyyy-MM-dd}&toDate={_to:yyyy-MM-dd}",
+            $"/api/v1/doctor/me/schedule?doctorId={_doctorA.Id}&fromDate={_from:yyyy-MM-dd}&toDate={_to:yyyy-MM-dd}",
             AdminAToken());
 
         var allowedResponse = await _client.SendAsync(allowed);
@@ -436,7 +436,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
         Assert.Equal(_doctorA.Id, dto.DoctorId);
 
         using var blocked = AuthedGet(
-            $"/api/v1/doctor/schedule?doctorId={_doctorB.Id}&fromDate={_from:yyyy-MM-dd}&toDate={_to:yyyy-MM-dd}",
+            $"/api/v1/doctor/me/schedule?doctorId={_doctorB.Id}&fromDate={_from:yyyy-MM-dd}&toDate={_to:yyyy-MM-dd}",
             AdminAToken());
 
         var blockedResponse = await _client.SendAsync(blocked);
@@ -447,7 +447,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
     public async Task GetSchedule_InvalidDateRange_Returns400()
     {
         using var request = AuthedGet(
-            $"/api/v1/doctor/schedule?fromDate={_to:yyyy-MM-dd}&toDate={_from:yyyy-MM-dd}",
+            $"/api/v1/doctor/me/schedule?fromDate={_to:yyyy-MM-dd}&toDate={_from:yyyy-MM-dd}",
             DoctorToken());
 
         var response = await _client.SendAsync(request);
@@ -462,7 +462,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
     public async Task GetSchedule_UnknownDoctorForAdmin_Returns404()
     {
         using var request = AuthedGet(
-            "/api/v1/doctor/schedule?doctorId=999999999",
+            "/api/v1/doctor/me/schedule?doctorId=999999999",
             AdminAToken());
 
         var response = await _client.SendAsync(request);
@@ -474,7 +474,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
     public async Task GetShiftPatients_OwnSlot_ReturnsMinimalRegisteredPatients()
     {
         using var request = AuthedGet(
-            $"/api/v1/doctor/schedule/slots/{_slotA.Id}/patients",
+            $"/api/v1/doctor/me/schedule/{_slotA.Id}/patients",
             DoctorToken());
 
         var response = await _client.SendAsync(request);
@@ -482,7 +482,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var dto = await response.Content.ReadFromJsonAsync<ShiftPatientListResponseDto>();
         Assert.NotNull(dto);
-        Assert.Equal(_slotA.Id, dto.SlotId);
+        Assert.Equal(_slotA.Id, dto.ShiftId);
         Assert.Equal(_doctorA.Id, dto.DoctorId);
         Assert.Equal(_roomA.RoomCode, dto.RoomCode);
         Assert.Equal(_serviceA.Name, dto.ServiceName);
@@ -509,7 +509,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
     public async Task GetShiftPatients_SlotOfAnotherDoctor_Returns403()
     {
         using var request = AuthedGet(
-            $"/api/v1/doctor/schedule/slots/{_slotB.Id}/patients",
+            $"/api/v1/doctor/me/schedule/{_slotB.Id}/patients",
             DoctorToken());
 
         var response = await _client.SendAsync(request);
@@ -521,7 +521,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
     public async Task GetShiftPatients_HospitalAdminSameHospitalAllowed_OtherHospitalBlocked()
     {
         using var allowed = AuthedGet(
-            $"/api/v1/doctor/schedule/slots/{_slotA.Id}/patients?doctorId={_doctorA.Id}",
+            $"/api/v1/doctor/me/schedule/{_slotA.Id}/patients?doctorId={_doctorA.Id}",
             AdminAToken());
 
         var allowedResponse = await _client.SendAsync(allowed);
@@ -532,7 +532,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
         Assert.Equal(2, dto.Patients.Count);
 
         using var blocked = AuthedGet(
-            $"/api/v1/doctor/schedule/slots/{_slotB.Id}/patients?doctorId={_doctorB.Id}",
+            $"/api/v1/doctor/me/schedule/{_slotB.Id}/patients?doctorId={_doctorB.Id}",
             AdminAToken());
 
         var blockedResponse = await _client.SendAsync(blocked);
@@ -542,7 +542,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
     [Fact]
     public async Task GetProfile_OwnDoctor_ReturnsProfessionalAndContactFields()
     {
-        using var request = AuthedGet("/api/v1/doctor/profile", DoctorToken());
+        using var request = AuthedGet("/api/v1/doctor/me/profile", DoctorToken());
 
         var response = await _client.SendAsync(request);
 
@@ -569,7 +569,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
     public async Task GetProfile_HospitalAdminSameHospitalAllowed_OtherHospitalBlocked()
     {
         using var allowed = AuthedGet(
-            $"/api/v1/doctor/profile?doctorId={_doctorA.Id}",
+            $"/api/v1/doctor/me/profile?doctorId={_doctorA.Id}",
             AdminAToken());
 
         var allowedResponse = await _client.SendAsync(allowed);
@@ -579,7 +579,7 @@ public sealed class DoctorScheduleEndpointTests : IClassFixture<TestWebAppFactor
         Assert.Equal(_doctorA.Id, dto.DoctorId);
 
         using var blocked = AuthedGet(
-            $"/api/v1/doctor/profile?doctorId={_doctorB.Id}",
+            $"/api/v1/doctor/me/profile?doctorId={_doctorB.Id}",
             AdminAToken());
 
         var blockedResponse = await _client.SendAsync(blocked);

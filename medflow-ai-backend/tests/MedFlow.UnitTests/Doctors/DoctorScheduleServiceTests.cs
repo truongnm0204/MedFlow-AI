@@ -336,7 +336,7 @@ public sealed class DoctorScheduleServiceTests : IDisposable
         Assert.Equal(2, result.Shifts.Count);
 
         var openShift = result.Shifts[0];
-        Assert.Equal(1L, openShift.SlotId);
+        Assert.Equal(1L, openShift.ShiftId);
         Assert.Equal("2026-12-03", openShift.Date);
         Assert.Equal("Thứ Năm", openShift.DayOfWeek);
         Assert.Equal("09:00", openShift.StartTime);
@@ -409,7 +409,7 @@ public sealed class DoctorScheduleServiceTests : IDisposable
     {
         var result = await _sut.GetShiftPatientsAsync(3, 1, new GetShiftPatientsRequest());
 
-        Assert.Equal(1L, result.SlotId);
+        Assert.Equal(1L, result.ShiftId);
         Assert.Equal("2026-12-03", result.Date);
         Assert.Equal("09:00", result.StartTime);
         Assert.Equal("09:30", result.EndTime);

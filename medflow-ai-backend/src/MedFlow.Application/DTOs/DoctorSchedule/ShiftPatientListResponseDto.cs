@@ -1,8 +1,8 @@
 namespace MedFlow.Application.DTOs.DoctorSchedule;
 
 public sealed record ShiftPatientListResponseDto(
-    long SlotId,
-    string SlotCode,
+    long ShiftId,
+    string ShiftCode,
     string Date,
     string StartTime,
     string EndTime,

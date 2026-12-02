@@ -11,7 +11,7 @@ public interface IDoctorScheduleService
 
     Task<ShiftPatientListResponseDto> GetShiftPatientsAsync(
         long actorUserId,
-        long slotId,
+        long shiftId,
         GetShiftPatientsRequest request,
         CancellationToken ct = default);
 
