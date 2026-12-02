@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AppRouter } from '@/app/router/app-router';
+import { RequireAuth, RequireDoctor } from '@/app/router/guards';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { ACCESS_TOKEN_KEY } from '@/shared/lib/auth-storage';
 import { apiClient } from '@/shared/lib/axios';
@@ -21,7 +22,10 @@ import {
   resolveMockDiagnosticOrderCatalog,
 } from '../data/consultation-workspace-mock';
 import { DOCTOR_ASSIGNED_QUEUE_MOCK } from '../data/doctor-assigned-queue-mock';
+import { DoctorAssignedQueuePage } from '../pages/doctor-assigned-queue-page';
 import { DoctorConsultationWorkspacePage } from '../pages/doctor-consultation-workspace-page';
+import { DoctorCreatePrescriptionPage } from '../pages/doctor-create-prescription-page';
+import { DoctorDiagnosisPage } from '../pages/doctor-diagnosis-page';
 import {
   ADDITIONAL_DIAGNOSTIC_REASON_PRESETS,
   buildFollowUpClinicalNoteFromOrder,
@@ -41,6 +45,81 @@ function LocationProbe() {
   return <div data-testid="location-probe">{location.pathname + location.search}</div>;
 }
 
+function Guarded({ children }: { children: ReactNode }) {
+  return (
+    <RequireAuth>
+      <RequireDoctor>{children}</RequireDoctor>
+    </RequireAuth>
+  );
+}
+
+/**
+ * Các trang cũ giờ chỉ còn được test trực tiếp; route app thật đã chuyển về /doctor/workbench.
+ * Harness giữ nguyên nội dung test của màn cũ + guard thật.
+ */
+function LegacyDoctorRoutes() {
+  return (
+    <Routes>
+      <Route
+        path="/doctor/assigned-queue"
+        element={
+          <Guarded>
+            <DoctorAssignedQueuePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/doctor/consultation"
+        element={
+          <Guarded>
+            <DoctorConsultationWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/doctor/consultation/:visitIdOrCode"
+        element={
+          <Guarded>
+            <DoctorConsultationWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/doctor/consultation/:visitIdOrCode/diagnosis"
+        element={
+          <Guarded>
+            <DoctorDiagnosisPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/doctor/consultation/:visitIdOrCode/prescription"
+        element={
+          <Guarded>
+            <DoctorCreatePrescriptionPage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/doctor/consultation/:visitIdOrCode/*"
+        element={
+          <Guarded>
+            <DoctorConsultationWorkspacePage />
+          </Guarded>
+        }
+      />
+      <Route
+        path="/doctor/visits/:visitIdOrCode/*"
+        element={
+          <Guarded>
+            <DoctorConsultationWorkspacePage />
+          </Guarded>
+        }
+      />
+    </Routes>
+  );
+}
+
 function renderWithRouter(initialEntry = '/doctor/consultation/VIS-2026-0212') {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -48,7 +127,7 @@ function renderWithRouter(initialEntry = '/doctor/consultation/VIS-2026-0212') {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[initialEntry]}>
-        <AppRouter />
+        <LegacyDoctorRoutes />
         <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -218,7 +297,7 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     const { unmount } = render(
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={['/doctor/consultation/VIS-2026-0217']}>
-          <AppRouter />
+          <LegacyDoctorRoutes />
         </MemoryRouter>
       </QueryClientProvider>,
     );

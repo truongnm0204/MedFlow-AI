@@ -343,11 +343,11 @@ describe('DoctorAssignedQueuePage', () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: /Hàng đợi phân công/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Bàn khám' }));
 
     await waitFor(() => {
-      expect(screen.getByTestId('location-probe')).toHaveTextContent('/doctor/assigned-queue');
-      expect(screen.getByRole('heading', { name: 'Hàng đợi được phân công' })).toBeInTheDocument();
+      expect(screen.getByTestId('location-probe')).toHaveTextContent('/doctor/workbench');
+      expect(screen.getByRole('heading', { name: 'Bàn khám bác sĩ' })).toBeInTheDocument();
     });
   });
 

@@ -11,6 +11,7 @@ import { apiClient } from '@/shared/lib/axios';
 
 import { DOCTOR_ASSIGNED_QUEUE_MOCK } from '../data/doctor-assigned-queue-mock';
 import { PATIENT_MEDICAL_HISTORY_MOCK } from '../data/medical-history-mock';
+import { DoctorAssignedQueuePage } from '../pages/doctor-assigned-queue-page';
 import { DoctorMedicalHistoryPage } from '../pages/doctor-medical-history-page';
 
 function LocationProbe() {
@@ -329,7 +330,13 @@ describe('DoctorMedicalHistoryPage (UC32)', () => {
     render(
       <QueryClientProvider client={qc3}>
         <MemoryRouter initialEntries={['/doctor/assigned-queue']}>
-          <AppRouter />
+          <Routes>
+            <Route path="/doctor/assigned-queue" element={<DoctorAssignedQueuePage />} />
+            <Route
+              path="/doctor/visits/:visitIdOrCode/medical-history"
+              element={<DoctorMedicalHistoryPage />}
+            />
+          </Routes>
           <LocationProbe />
         </MemoryRouter>
       </QueryClientProvider>,

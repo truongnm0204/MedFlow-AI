@@ -64,13 +64,17 @@ interface SaveNotice {
   conflict: boolean;
 }
 
-interface DiagnosisConclusionContentProps {
+export interface DiagnosisConclusionContentProps {
   workspace: ConsultationWorkspaceResponseDto;
   isSaving: boolean;
   onReload: () => void;
   onSave: (variables: RecordDiagnosisVariables) => Promise<ConsultationWorkspaceResponseDto>;
   onDirtyChange?: (isDirty: boolean) => void;
   onGuardNavigate: (target: string) => void;
+  /** Nhúng trong bàn khám: bỏ padding/menu bước cũ, dùng callback chuyển bước tại chỗ. */
+  embedded?: boolean;
+  onOpenPrescription?: () => void;
+  onOpenComplete?: () => void;
 }
 
 function cloneDiagnosisValues(
@@ -108,13 +112,16 @@ function areDiagnosisValuesEqual(
   return true;
 }
 
-function DiagnosisConclusionContent({
+export function DiagnosisConclusionContent({
   workspace,
   isSaving,
   onReload,
   onSave,
   onDirtyChange,
   onGuardNavigate,
+  embedded = false,
+  onOpenPrescription,
+  onOpenComplete,
 }: DiagnosisConclusionContentProps) {
   const user = useAuthStore((state) => state.user);
   const { hasPermission } = useRoleAccess();
@@ -258,7 +265,7 @@ function DiagnosisConclusionContent({
 
   return (
     <>
-      <main className="flex-1 space-y-5 overflow-y-auto p-6">
+      <main className={embedded ? 'space-y-5' : 'flex-1 space-y-5 overflow-y-auto p-6'}>
         <section
           aria-label="Thông tin bệnh nhân"
           className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-white px-5 py-4 shadow-2xs"
@@ -286,7 +293,7 @@ function DiagnosisConclusionContent({
           )}
         </section>
 
-        <ConsultationStepper />
+        {!embedded && <ConsultationStepper />}
 
         {notice && (
           <div role="status" aria-live="polite" className="space-y-2">
@@ -402,9 +409,13 @@ function DiagnosisConclusionContent({
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() =>
-              onGuardNavigate(`/doctor/consultation/${encodeURIComponent(visitCode)}/prescription`)
-            }
+            onClick={() => {
+              if (onOpenPrescription) {
+                onOpenPrescription();
+                return;
+              }
+              onGuardNavigate(`/doctor/consultation/${encodeURIComponent(visitCode)}/prescription`);
+            }}
             className="gap-1.5"
           >
             <Pill className="h-4 w-4" aria-hidden="true" />
@@ -416,9 +427,13 @@ function DiagnosisConclusionContent({
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() =>
-                onGuardNavigate(`/doctor/consultation/${encodeURIComponent(visitCode)}/complete`)
-              }
+              onClick={() => {
+                if (onOpenComplete) {
+                  onOpenComplete();
+                  return;
+                }
+                onGuardNavigate(`/doctor/consultation/${encodeURIComponent(visitCode)}/complete`);
+              }}
               className="gap-1.5"
             >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -546,9 +561,9 @@ export function DoctorDiagnosisPage() {
                   type="button"
                   variant="primary"
                   size="sm"
-                  onClick={() => navigate('/doctor/assigned-queue')}
+                  onClick={() => navigate('/doctor/workbench')}
                 >
-                  Mở hàng đợi được phân công
+                  Mở bàn khám
                 </Button>
               </CardContent>
             </Card>

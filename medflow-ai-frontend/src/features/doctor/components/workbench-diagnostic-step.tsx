@@ -1,0 +1,142 @@
+import { useState } from 'react';
+
+import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { Alert } from '@/shared/ui/alert';
+
+import { ConsultationDiagnosticOrderPanel } from './consultation-diagnostic-order-panel';
+import {
+  useCompleteClinicalReview,
+  useCreateDiagnosticOrder,
+  useDiagnosticOrderCatalog,
+  useRevalidateDiagnosticOrder,
+} from '../hooks/use-consultation-workspace';
+import type {
+  CompleteClinicalReviewRequest,
+  ConsultationWorkspaceResponseDto,
+  CreateDiagnosticOrderRequest,
+  RevalidateDiagnosticOrderRequest,
+} from '../types/consultation-workspace.types';
+
+export interface WorkbenchDiagnosticStepProps {
+  workspace: ConsultationWorkspaceResponseDto;
+  canOrderDiagnostics: boolean;
+  onOpenPaymentQr: () => void;
+  onPrintOrders: () => void;
+}
+
+/** Bước Chỉ định CLS: tái dùng panel chỉ định + catalog + các mutation hiện có. */
+export function WorkbenchDiagnosticStep({
+  workspace,
+  canOrderDiagnostics,
+  onOpenPaymentQr,
+  onPrintOrders,
+}: WorkbenchDiagnosticStepProps) {
+  const visitCode = workspace.visit.visitCode;
+  const [formOpen, setFormOpen] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const catalogQuery = useDiagnosticOrderCatalog(visitCode);
+  const createMutation = useCreateDiagnosticOrder();
+  const revalidateMutation = useRevalidateDiagnosticOrder();
+  const clinicalReviewMutation = useCompleteClinicalReview();
+
+  const orderAction = workspace.allowedActions.find(
+    (action) =>
+      action.id === 'create-diagnostic-order' ||
+      action.id === 'create-additional-diagnostic-order' ||
+      action.ucCode === 'UC34',
+  );
+  const canCreateOrder =
+    Boolean(orderAction?.enabled) ||
+    (workspace.workspaceState === 'IN_PROGRESS' &&
+      workspace.clinicalContext.medicalRecordStatus !== 'FINALIZED');
+  const disabledReason =
+    orderAction?.disabledReason ??
+    catalogQuery.data?.disabledReason ??
+    workspace.readOnlyReason ??
+    null;
+  const existingOrders =
+    workspace.clinicalContext.diagnosticOrders ?? catalogQuery.data?.existingOrders ?? [];
+
+  const handleCreate = async (payload: CreateDiagnosticOrderRequest): Promise<boolean> => {
+    setSubmitError(null);
+    try {
+      await createMutation.mutateAsync({ idOrCode: visitCode, payload });
+      setFormOpen(false);
+      return true;
+    } catch (error) {
+      setSubmitError(
+        getErrorMessage(error, 'Không thể tạo phiếu chỉ định cận lâm sàng cho lượt khám này.'),
+      );
+      return false;
+    }
+  };
+
+  const handleRevalidate = async (
+    orderIdOrCode: number | string,
+    payload: RevalidateDiagnosticOrderRequest,
+  ): Promise<boolean> => {
+    setSubmitError(null);
+    try {
+      await revalidateMutation.mutateAsync({ idOrCode: visitCode, orderIdOrCode, payload });
+      return true;
+    } catch (error) {
+      setSubmitError(
+        getErrorMessage(error, 'Không thể gia hạn hiệu lực phiếu chỉ định cận lâm sàng.'),
+      );
+      return false;
+    }
+  };
+
+  const handleCompleteClinicalReview = async (
+    payload: CompleteClinicalReviewRequest,
+  ): Promise<boolean> => {
+    setSubmitError(null);
+    try {
+      await clinicalReviewMutation.mutateAsync({ idOrCode: visitCode, payload });
+      return true;
+    } catch (error) {
+      setSubmitError(
+        getErrorMessage(error, 'Không thể kết thúc phiên đánh giá lại chỉ định cận lâm sàng.'),
+      );
+      return false;
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      <Alert tone="info">
+        Chỉ định đã tạo sẽ sang bước thanh toán và thực hiện tại phòng CLS. Bác sĩ không thu tiền
+        tại bàn khám.
+      </Alert>
+      <ConsultationDiagnosticOrderPanel
+        existingOrders={existingOrders}
+        catalogServices={catalogQuery.data?.services ?? []}
+        isCatalogLoading={catalogQuery.isPending}
+        catalogError={
+          catalogQuery.isError
+            ? getErrorMessage(catalogQuery.error, 'Không thể tải danh mục dịch vụ cận lâm sàng.')
+            : null
+        }
+        onRetryCatalog={() => void catalogQuery.refetch()}
+        canCreateOrder={canCreateOrder}
+        hasOrderPermission={canOrderDiagnostics}
+        disabledReason={disabledReason}
+        expectedStateVersion={workspace.queue?.stateVersion ?? null}
+        isSubmitting={createMutation.isPending}
+        submitError={submitError}
+        isFormOpen={formOpen}
+        onToggleForm={setFormOpen}
+        onSubmitOrder={handleCreate}
+        onClearSubmitError={() => setSubmitError(null)}
+        onOpenVietQrModal={onOpenPaymentQr}
+        onPrintDiagnosticOrders={onPrintOrders}
+        onRevalidateOrder={handleRevalidate}
+        isRevalidatingOrder={revalidateMutation.isPending}
+        coordinationPurpose={workspace.queue?.coordinationPurpose ?? null}
+        queueStatus={workspace.queue?.status ?? null}
+        onCompleteClinicalReview={handleCompleteClinicalReview}
+        isCompletingClinicalReview={clinicalReviewMutation.isPending}
+      />
+    </div>
+  );
+}

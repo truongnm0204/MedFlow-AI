@@ -13,12 +13,10 @@ function LocationProbe() {
 
 const NAV_ROUTES: Array<[label: string, href: string]> = [
   ['Tổng quan bàn khám', '/doctor'],
+  ['Bàn khám', '/doctor/workbench'],
   ['Lịch làm việc', '/doctor/schedule'],
-  ['Hàng đợi phân công', '/doctor/assigned-queue'],
   ['KPI bàn khám', '/doctor/kpi'],
-  ['Khám lâm sàng & EMR', '/doctor/consultation'],
-  ['Chỉ định & Kết quả CLS', '/doctor/diagnostic-results'],
-  ['Kê đơn thuốc điện tử', '/doctor/prescriptions/new'],
+  ['Hồ sơ bệnh án', '/doctor/medical-history'],
   ['Thông tin cá nhân', '/doctor/profile'],
 ];
 
@@ -46,10 +44,10 @@ describe('DoctorSidebar navigation', () => {
     expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('highlights the nav item matching the current URL, including nested detail routes', () => {
-    renderSidebar('/doctor/consultation/VIS-2026-0001');
+  it('highlights Bàn khám on the workbench route', () => {
+    renderSidebar('/doctor/workbench?visit=VIS-2026-0001');
 
-    expect(screen.getByRole('button', { name: 'Khám lâm sàng & EMR' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Bàn khám' })).toHaveAttribute(
       'aria-current',
       'page',
     );

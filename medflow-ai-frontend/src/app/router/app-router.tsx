@@ -9,6 +9,7 @@ import {
   PharmacyPrescriptionStepRedirect,
   PharmacyWorkbenchRedirect,
 } from '@/features/pharmacy/pages/pharmacy-legacy-redirect';
+import { WorkbenchRedirect } from '@/features/doctor/components/workbench-redirect';
 import { NotFoundPage } from '@/shared/components/layout/not-found-page';
 import { RouteLoadingFallback } from '@/shared/components/layout/route-loading-fallback';
 
@@ -415,17 +416,10 @@ const DoctorProfilePage = withRouteSuspense(
     })),
   ),
 );
-const DoctorAssignedQueuePage = withRouteSuspense(
+const DoctorWorkbenchPage = withRouteSuspense(
   lazy(() =>
-    import('@/features/doctor/pages/doctor-assigned-queue-page').then((m) => ({
-      default: m.DoctorAssignedQueuePage,
-    })),
-  ),
-);
-const DoctorConsultationWorkspacePage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/doctor/pages/doctor-consultation-workspace-page').then((m) => ({
-      default: m.DoctorConsultationWorkspacePage,
+    import('@/features/doctor/pages/doctor-workbench-page').then((m) => ({
+      default: m.DoctorWorkbenchPage,
     })),
   ),
 );
@@ -433,13 +427,6 @@ const DoctorMedicalHistoryPage = withRouteSuspense(
   lazy(() =>
     import('@/features/doctor/pages/doctor-medical-history-page').then((m) => ({
       default: m.DoctorMedicalHistoryPage,
-    })),
-  ),
-);
-const DoctorDiagnosisPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/doctor/pages/doctor-diagnosis-page').then((m) => ({
-      default: m.DoctorDiagnosisPage,
     })),
   ),
 );
@@ -681,20 +668,6 @@ const SystemAdminDashboardPage = withRouteSuspense(
     })),
   ),
 );
-const DoctorReviewDiagnosticsPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/doctor/pages/doctor-review-diagnostics-page').then((m) => ({
-      default: m.DoctorReviewDiagnosticsPage,
-    })),
-  ),
-);
-const DoctorDiagnosticResultsTrackingPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/doctor/pages/doctor-diagnostic-results-tracking-page').then((m) => ({
-      default: m.DoctorDiagnosticResultsTrackingPage,
-    })),
-  ),
-);
 const DispenseWorkbenchPage = withRouteSuspense(
   lazy(() =>
     import('@/features/pharmacy/pages/dispense-workbench-page').then((m) => ({
@@ -723,13 +696,15 @@ const DispensingResultPage = withRouteSuspense(
     })),
   ),
 );
-const DoctorCreatePrescriptionPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/doctor/pages/doctor-create-prescription-page').then((m) => ({
-      default: m.DoctorCreatePrescriptionPage,
-    })),
-  ),
-);
+function DoctorLegacyRoute({ step, tab }: { step?: string; tab?: string }) {
+  return (
+    <RequireAuth>
+      <RequireDoctor>
+        <WorkbenchRedirect step={step} tab={tab} />
+      </RequireDoctor>
+    </RequireAuth>
+  );
+}
 
 export function AppRouter() {
   return <AppRoutes />;
@@ -1044,12 +1019,13 @@ function AppRoutes() {
           </RequireAuth>
         }
       />
+      <Route path="/doctor/assigned-queue" element={<DoctorLegacyRoute />} />
       <Route
-        path="/doctor/assigned-queue"
+        path="/doctor/workbench"
         element={
           <RequireAuth>
             <RequireDoctor>
-              <DoctorAssignedQueuePage />
+              <DoctorWorkbenchPage />
             </RequireDoctor>
           </RequireAuth>
         }
@@ -1075,165 +1051,68 @@ function AppRoutes() {
           </RequireAuth>
         }
       />
-      <Route
-        path="/doctor/consultation"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/doctor/consultation/:visitIdOrCode"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
-      />
+      <Route path="/doctor/consultation" element={<DoctorLegacyRoute />} />
+      <Route path="/doctor/diagnosis" element={<DoctorLegacyRoute step="diagnosis" />} />
+      <Route path="/doctor/consultation/:visitIdOrCode" element={<DoctorLegacyRoute />} />
       <Route
         path="/doctor/consultation/:visitIdOrCode/clinical-examination"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/doctor/diagnosis"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorDiagnosisPage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="exam" />}
       />
       <Route
         path="/doctor/consultation/:visitIdOrCode/diagnosis"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorDiagnosisPage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/doctor/visits/:visitIdOrCode/clinical-examination"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="conclusion" />}
       />
       <Route
         path="/doctor/consultation/:visitIdOrCode/diagnostic-orders"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/doctor/visits/:visitIdOrCode/diagnostic-orders"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="diagnostic" />}
       />
       <Route
         path="/doctor/consultation/:visitIdOrCode/additional-diagnostic-orders"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="diagnostic" />}
       />
       <Route
         path="/doctor/consultation/:visitIdOrCode/additional-diagnostic-order"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/doctor/visits/:visitIdOrCode/additional-diagnostic-orders"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/doctor/visits/:visitIdOrCode/additional-diagnostic-order"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="diagnostic" />}
       />
       <Route
         path="/doctor/consultation/:visitIdOrCode/complete"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="sign" />}
       />
       <Route
         path="/doctor/consultation/:visitIdOrCode/complete-visit"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="sign" />}
+      />
+      <Route
+        path="/doctor/consultation/:visitIdOrCode/diagnostic-results"
+        element={<DoctorLegacyRoute step="results" />}
+      />
+      <Route
+        path="/doctor/consultation/:visitIdOrCode/prescription"
+        element={<DoctorLegacyRoute step="conclusion" tab="prescription" />}
+      />
+      <Route
+        path="/doctor/visits/:visitIdOrCode/clinical-examination"
+        element={<DoctorLegacyRoute step="exam" />}
+      />
+      <Route
+        path="/doctor/visits/:visitIdOrCode/diagnostic-orders"
+        element={<DoctorLegacyRoute step="diagnostic" />}
+      />
+      <Route
+        path="/doctor/visits/:visitIdOrCode/additional-diagnostic-orders"
+        element={<DoctorLegacyRoute step="diagnostic" />}
+      />
+      <Route
+        path="/doctor/visits/:visitIdOrCode/additional-diagnostic-order"
+        element={<DoctorLegacyRoute step="diagnostic" />}
       />
       <Route
         path="/doctor/visits/:visitIdOrCode/complete"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="sign" />}
       />
       <Route
         path="/doctor/visits/:visitIdOrCode/complete-visit"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorConsultationWorkspacePage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="sign" />}
       />
       <Route
         path="/doctor/medical-history"
@@ -2408,34 +2287,9 @@ function AppRoutes() {
       />
       <Route
         path="/doctor/diagnostic-results/tracking"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorDiagnosticResultsTrackingPage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="results" tab="results" />}
       />
-      <Route
-        path="/doctor/diagnostic-results"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorReviewDiagnosticsPage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/doctor/consultation/:visitIdOrCode/diagnostic-results"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorReviewDiagnosticsPage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
-      />
+      <Route path="/doctor/diagnostic-results" element={<DoctorLegacyRoute step="results" />} />
       <Route
         path="/pharmacy/prepare"
         element={
@@ -2518,23 +2372,7 @@ function AppRoutes() {
       />
       <Route
         path="/doctor/prescriptions/new"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorCreatePrescriptionPage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/doctor/consultation/:visitIdOrCode/prescription"
-        element={
-          <RequireAuth>
-            <RequireDoctor>
-              <DoctorCreatePrescriptionPage />
-            </RequireDoctor>
-          </RequireAuth>
-        }
+        element={<DoctorLegacyRoute step="conclusion" tab="prescription" />}
       />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
