@@ -6,7 +6,12 @@ import { useRealtimeSubscription } from '@/shared/hooks/use-realtime-subscriptio
 import { scheduleCoalescedInvalidation, type RealtimeChannel } from '@/shared/lib/realtime-client';
 
 import { fetchDiagnosticQueueBoard } from '../api/diagnostic.api';
-import { MY_ROOM_QUEUE_TAB_QUERY, type MyRoomQueueTab } from '../lib/diagnostic-my-room-queue';
+import {
+  MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE,
+  MY_ROOM_QUEUE_TAB_QUERY,
+  normalizeMyRoomQueuePagination,
+  type MyRoomQueueTab,
+} from '../lib/diagnostic-my-room-queue';
 import type { GetDiagnosticQueueParams } from '../types/diagnostic.types';
 
 const HOSPITAL_QUEUE_CHANNEL: RealtimeChannel = { type: 'hospital-queue' };
@@ -15,9 +20,11 @@ export interface MyRoomQueueBoardScope {
   servicePointId: string;
   tab: MyRoomQueueTab;
   date: string;
+  page: number;
+  pageSize: number;
 }
 
-/** Query key riêng theo (điểm, tab, ngày) để invalidate/refetch đúng tab đang mở. */
+/** Query key riêng theo (điểm, tab, ngày, trang) để invalidate/refetch đúng trang đang mở. */
 export function myRoomQueueBoardQueryKey(scope: MyRoomQueueBoardScope) {
   return [
     'diagnostic',
@@ -26,6 +33,8 @@ export function myRoomQueueBoardQueryKey(scope: MyRoomQueueBoardScope) {
     scope.servicePointId,
     scope.tab,
     scope.date,
+    scope.page,
+    scope.pageSize,
   ] as const;
 }
 
@@ -38,7 +47,8 @@ export function buildMyRoomQueueBoardParams(
     queueDate: scope.date,
     queueStatus: tabQuery.queueStatus,
     activeOnly: tabQuery.activeOnly,
-    limit: tabQuery.limit,
+    page: Math.max(1, Math.trunc(scope.page)),
+    pageSize: Math.max(1, Math.trunc(scope.pageSize)),
   };
 }
 
@@ -47,22 +57,28 @@ export interface UseMyRoomQueueBoardOptions extends MyRoomQueueBoardScope {
 }
 
 /**
- * Chỉ tải đúng điểm + tab + ngày đang mở. Tab đổi -> key đổi -> request mới.
+ * Chỉ tải đúng điểm + tab + ngày + trang đang mở. Tab/trang đổi -> key đổi -> request mới.
  * `keepPreviousData` giữ bảng cũ trong lúc refetch để không nháy trắng.
  */
 export function useMyRoomQueueBoard({
   servicePointId,
   tab,
   date,
+  page = 1,
+  pageSize = MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE,
   enabled = true,
 }: UseMyRoomQueueBoardOptions) {
   const queryClient = useQueryClient();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const safePage = Math.max(1, Math.trunc(page));
+  const safePageSize = Math.max(1, Math.trunc(pageSize));
 
-  const queryKey = useMemo(
-    () => myRoomQueueBoardQueryKey({ servicePointId, tab, date }),
-    [servicePointId, tab, date],
+  const scope = useMemo<MyRoomQueueBoardScope>(
+    () => ({ servicePointId, tab, date, page: safePage, pageSize: safePageSize }),
+    [servicePointId, tab, date, safePage, safePageSize],
   );
+
+  const queryKey = useMemo(() => myRoomQueueBoardQueryKey(scope), [scope]);
 
   const handleQueueChanged = useCallback(() => {
     scheduleCoalescedInvalidation(queryClient, queryKey);
@@ -78,8 +94,13 @@ export function useMyRoomQueueBoard({
 
   return useQuery({
     queryKey,
-    queryFn: () =>
-      fetchDiagnosticQueueBoard(buildMyRoomQueueBoardParams({ servicePointId, tab, date })),
+    queryFn: async () => {
+      const board = await fetchDiagnosticQueueBoard(buildMyRoomQueueBoardParams(scope));
+      return {
+        ...board,
+        ...normalizeMyRoomQueuePagination(board, { page: safePage, pageSize: safePageSize }),
+      };
+    },
     enabled: enabled && Boolean(servicePointId) && Boolean(date),
     placeholderData: keepPreviousData,
     staleTime: 30_000,

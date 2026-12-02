@@ -17,7 +17,10 @@ import {
 } from '../data/diagnostic-queue-mock';
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
 import { myRoomQueueBoardQueryKey } from '../hooks/use-my-room-queue-board';
-import { buildMyRoomQueueActions } from '../lib/diagnostic-my-room-queue';
+import {
+  buildMyRoomQueueActions,
+  normalizeMyRoomQueuePagination,
+} from '../lib/diagnostic-my-room-queue';
 import type {
   MyDiagnosticAssignment,
   MyDiagnosticAssignmentItem,
@@ -74,14 +77,13 @@ function setAssignment(overrides: Partial<MyDiagnosticAssignment> = {}) {
   } as never);
 }
 
-function mockBoardGet() {
+function mockBoardGet(totalOverride?: number) {
   return vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
     if (url === '/diagnostic/queue') {
-      return {
-        data: resolveMockDiagnosticQueueBoard(
-          config?.params as GetDiagnosticQueueParams | undefined,
-        ),
-      };
+      const board = resolveMockDiagnosticQueueBoard(
+        config?.params as GetDiagnosticQueueParams | undefined,
+      );
+      return { data: totalOverride == null ? board : { ...board, total: totalOverride } };
     }
     const detailMatch = String(url).match(/^\/diagnostic\/queue\/([^/]+)$/);
     if (detailMatch) {
@@ -256,11 +258,20 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
           servicePointId: '201',
           queueStatus: 'READY',
           activeOnly: true,
-          limit: 50,
+          page: 1,
+          pageSize: 20,
           queueDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
         }),
       }),
     );
+    const boardParams = getSpy.mock.calls
+      .filter(([url]) => url === '/diagnostic/queue')
+      .map(([, config]) => config?.params as GetDiagnosticQueueParams | undefined)
+      .filter((params) => Boolean(params?.queueDate));
+    expect(boardParams.length).toBeGreaterThan(0);
+    for (const params of boardParams) {
+      expect(params).not.toHaveProperty('limit');
+    }
 
     fireEvent.click(screen.getByTestId('my-room-tab-waiting'));
 
@@ -319,6 +330,138 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     expect(screen.queryByTestId('my-room-row-QE-00009041')).not.toBeInTheDocument();
   });
 
+  it('đổi trang gửi page tăng và giữ dòng trang cũ khi trang mới đang tải', async () => {
+    const pageOneBoard = resolveMockDiagnosticQueueBoard({ page: 1, pageSize: 100 });
+    const pageOneEntry = pageOneBoard.entries[0];
+    const pageTwoEntry = {
+      ...pageOneEntry,
+      id: 'QE-PAGE-02',
+      queueEntryId: 99002,
+      formattedQueueEntryId: 'QE-PAGE-02',
+      ticketNo: 'T902',
+      patientName: 'Bệnh nhân trang hai',
+    };
+    let resolvePageTwo: ((value: { data: unknown }) => void) | null = null;
+    const pageTwoPromise = new Promise<{ data: unknown }>((resolve) => {
+      resolvePageTwo = resolve;
+    });
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation((url, config) => {
+      if (url !== '/diagnostic/queue') throw new Error(`Unexpected GET ${url}`);
+      const params = config?.params as GetDiagnosticQueueParams | undefined;
+      if ((params?.page ?? 1) > 1) return pageTwoPromise;
+      return Promise.resolve({
+        data: {
+          ...pageOneBoard,
+          entries: [pageOneEntry],
+          items: [pageOneEntry],
+          total: 45,
+          page: 1,
+          pageSize: 20,
+        },
+      });
+    });
+
+    renderPage();
+    expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trang 2' }));
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith(
+        '/diagnostic/queue',
+        expect.objectContaining({
+          params: expect.objectContaining({ page: 2, pageSize: 20 }),
+        }),
+      );
+    });
+    expect(screen.getByTestId('my-room-queue-fetching')).toBeInTheDocument();
+    expect(screen.getByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+    expect(screen.queryByTestId('my-room-row-QE-PAGE-02')).not.toBeInTheDocument();
+
+    resolvePageTwo!({
+      data: {
+        ...pageOneBoard,
+        entries: [pageTwoEntry],
+        items: [pageTwoEntry],
+        total: 45,
+        page: 2,
+        pageSize: 20,
+      },
+    });
+
+    expect(await screen.findByTestId('my-room-row-QE-PAGE-02')).toBeInTheDocument();
+    expect(screen.queryByTestId('my-room-row-QE-00009041')).not.toBeInTheDocument();
+  });
+
+  it('đổi tab reset về trang 1 khi đang ở trang khác', async () => {
+    const board = resolveMockDiagnosticQueueBoard();
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url !== '/diagnostic/queue') throw new Error(`Unexpected GET ${url}`);
+      const params = config?.params as GetDiagnosticQueueParams | undefined;
+      const pageNumber = params?.page ?? 1;
+      const pageEntry = {
+        ...board.entries[0],
+        id: `QE-TAB-P${pageNumber}`,
+        queueEntryId: 98000 + pageNumber,
+        formattedQueueEntryId: `QE-TAB-P${pageNumber}`,
+        ticketNo: `P${pageNumber}`,
+      };
+      return {
+        data: {
+          ...board,
+          entries: [pageEntry],
+          items: [pageEntry],
+          total: 45,
+          page: pageNumber,
+          pageSize: params?.pageSize ?? 20,
+        },
+      };
+    });
+
+    renderPage();
+    expect(await screen.findByTestId('my-room-row-QE-TAB-P1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trang 2' }));
+    expect(await screen.findByTestId('my-room-row-QE-TAB-P2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('my-room-tab-waiting'));
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith(
+        '/diagnostic/queue',
+        expect.objectContaining({
+          params: expect.objectContaining({ queueStatus: 'WAITING', page: 1, pageSize: 20 }),
+        }),
+      );
+    });
+  });
+
+  it('tính tổng số trang từ total của server', async () => {
+    mockBoardGet(45);
+    renderPage();
+
+    expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Trang 3' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Trang 4' })).not.toBeInTheDocument();
+    expect(screen.getByText(/trong tổng số/)).toHaveTextContent('45');
+  });
+
+  it('normalizer phân trang fallback khi response thiếu total', () => {
+    expect(
+      normalizeMyRoomQueuePagination(
+        { total: undefined, entries: [{}, {}] },
+        { page: 3, pageSize: 20 },
+      ),
+    ).toEqual({ total: 2, page: 1, pageSize: 20 });
+
+    expect(
+      normalizeMyRoomQueuePagination(
+        { total: 45, page: 2, pageSize: 20, entries: [{}] },
+        { page: 1, pageSize: 20 },
+      ),
+    ).toEqual({ total: 45, page: 2, pageSize: 20 });
+  });
+
   it('sau thao tác chỉ invalidate đúng query (điểm, tab, ngày) đang mở', async () => {
     mockBoardGet();
     const postSpy = mockQueuePost();
@@ -347,6 +490,8 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
           servicePointId: '201',
           tab: 'ready',
           date: getHospitalTodayIso(),
+          page: 1,
+          pageSize: 20,
         }),
         exact: true,
       });

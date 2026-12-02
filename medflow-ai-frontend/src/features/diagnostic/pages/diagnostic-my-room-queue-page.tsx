@@ -25,6 +25,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
+import { Pagination } from '@/shared/ui/pagination';
 
 import { DiagnosticMyRoomQueueDrawer } from '../components/diagnostic-my-room-queue-drawer';
 import { DiagnosticSidebar } from '../components/diagnostic-sidebar';
@@ -44,6 +45,7 @@ import {
 } from '../lib/diagnostic-assignment';
 import {
   MY_ROOM_QUEUE_ACTION_SUCCESS,
+  MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE,
   MY_ROOM_QUEUE_TAB_QUERY,
   POINT_REQUIRED_REASON,
   buildMyRoomQueueActions,
@@ -222,9 +224,19 @@ export function DiagnosticMyRoomQueuePage() {
   // undefined = người dùng chưa chọn -> preselect điểm mặc định của BE; null = chọn "Tất cả".
   const [selectedPointId, setSelectedPointId] = useState<string | null | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<MyRoomQueueTab>('ready');
+  const [pageState, setPageState] = useState<{ page: number; date: string }>({
+    page: 1,
+    date: queueDate,
+  });
   const [drawerEntryKey, setDrawerEntryKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const pageSize = MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE;
+
+  // Ngày phục vụ đổi (qua nửa đêm) -> dẫn xuất trang 1 cho ngày mới, không cần effect.
+  const page = pageState.date === queueDate ? pageState.page : 1;
+  const setPage = (nextPage: number) =>
+    setPageState({ page: Math.max(1, Math.trunc(nextPage)), date: queueDate });
 
   const assignmentQuery = useMyDiagnosticAssignment();
   const isAssigned = isDiagnosticAssigned(assignmentQuery.data);
@@ -258,8 +270,14 @@ export function DiagnosticMyRoomQueuePage() {
   const actionPointId = effectivePointId === 'ALL' ? null : effectivePointId;
 
   const boardScope = useMemo(
-    () => ({ servicePointId: effectivePointId, tab: activeTab, date: queueDate }),
-    [effectivePointId, activeTab, queueDate],
+    () => ({
+      servicePointId: effectivePointId,
+      tab: activeTab,
+      date: queueDate,
+      page,
+      pageSize,
+    }),
+    [effectivePointId, activeTab, queueDate, page, pageSize],
   );
   const currentBoardQueryKey = useMemo(() => myRoomQueueBoardQueryKey(boardScope), [boardScope]);
 
@@ -291,6 +309,8 @@ export function DiagnosticMyRoomQueuePage() {
     () => boardQuery.data?.entries ?? boardQuery.data?.items ?? [],
     [boardQuery.data?.entries, boardQuery.data?.items],
   );
+  const totalEntries = boardQuery.data?.total ?? entries.length;
+  const activePageSize = boardQuery.data?.pageSize ?? pageSize;
 
   const boardBucket = useMemo(() => {
     const buckets = boardQuery.data?.servicePoints ?? [];
@@ -403,6 +423,14 @@ export function DiagnosticMyRoomQueuePage() {
       const entryKey = result.entry.formattedQueueEntryId;
       const previousEntries = previous.entries ?? previous.items ?? [];
       const belongsToTab = result.entry.status === tabStatus;
+      const wasOnPage = previousEntries.some((entry) => entry.formattedQueueEntryId === entryKey);
+      const previousTotal = previous.total ?? previousEntries.length;
+      const nextTotal =
+        belongsToTab && !wasOnPage
+          ? previousTotal + 1
+          : !belongsToTab && wasOnPage
+            ? Math.max(0, previousTotal - 1)
+            : previousTotal;
       const nextEntries = belongsToTab
         ? previousEntries.some((entry) => entry.formattedQueueEntryId === entryKey)
           ? previousEntries.map((entry) =>
@@ -442,6 +470,7 @@ export function DiagnosticMyRoomQueuePage() {
         entries: nextEntries,
         items: nextEntries,
         servicePoints: nextServicePoints,
+        total: nextTotal,
       };
     });
 
@@ -611,6 +640,7 @@ export function DiagnosticMyRoomQueuePage() {
               value={effectivePointId}
               onChange={(event) => {
                 setSelectedPointId(event.target.value === 'ALL' ? null : event.target.value);
+                setPage(1);
                 setDrawerEntryKey(null);
                 setActionError(null);
                 setActionNotice(null);
@@ -914,7 +944,7 @@ export function DiagnosticMyRoomQueuePage() {
                         Đang cập nhật
                       </span>
                     )}
-                    {entries.length} lượt
+                    {totalEntries} lượt
                   </span>
                 </div>
 
@@ -929,7 +959,10 @@ export function DiagnosticMyRoomQueuePage() {
                       type="button"
                       role="tab"
                       aria-selected={activeTab === tab}
-                      onClick={() => setActiveTab(tab)}
+                      onClick={() => {
+                        setActiveTab(tab);
+                        setPage(1);
+                      }}
                       data-testid={TAB_TEST_IDS[tab]}
                       className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                         activeTab === tab
@@ -948,11 +981,21 @@ export function DiagnosticMyRoomQueuePage() {
                     Đang đồng bộ hàng đợi phòng cận lâm sàng...
                   </div>
                 ) : (
-                  <QueueTable
-                    entries={entries}
-                    testId={`my-room-table-${activeTab}`}
-                    onSelectEntry={openDrawer}
-                  />
+                  <>
+                    <QueueTable
+                      entries={entries}
+                      testId={`my-room-table-${activeTab}`}
+                      onSelectEntry={openDrawer}
+                    />
+                    <Pagination
+                      totalItems={totalEntries}
+                      currentPage={page}
+                      pageSize={activePageSize}
+                      onPageChange={setPage}
+                      itemLabel="lượt"
+                      className="mt-2 rounded-lg border border-border"
+                    />
+                  </>
                 )}
               </CardContent>
             </Card>
