@@ -8,6 +8,8 @@ import type {
   ServicePointQueueDto,
 } from '../types/examination-queue.types';
 import {
+  isQueuePresenceRequiredError,
+  QUEUE_PRESENCE_REQUIRED_CODE,
   QUEUE_PRESENCE_REQUIRED_MESSAGE,
   resolveQueuePresenceErrorMessage,
 } from '../utils/queue-presence-error';
@@ -118,32 +120,47 @@ describe('Return queue presence gate', () => {
 });
 
 describe('resolveQueuePresenceErrorMessage', () => {
-  function makeError(status: number, detail: string): AxiosError {
+  function makeError(status: number, data: Record<string, unknown> | string): AxiosError {
     const config = { headers: {} } as InternalAxiosRequestConfig;
     const response: AxiosResponse = {
-      data: { detail },
+      data,
       status,
       statusText: String(status),
       headers: {},
       config,
     };
-    return new AxiosError(detail, `ERR_BAD_REQUEST_${status}`, config, {}, response);
+    const message = typeof data === 'string' ? data : String(data.detail ?? status);
+    return new AxiosError(message, `ERR_BAD_REQUEST_${status}`, config, {}, response);
   }
 
-  it('map 409 PATIENT_NOT_PRESENT sang thông điệp cần xác nhận có mặt', () => {
-    const error = makeError(
-      409,
-      '[PATIENT_NOT_PRESENT] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.',
-    );
+  it('ưu tiên code QUEUE_PRESENCE_REQUIRED dù message khác', () => {
+    const error = makeError(409, {
+      code: QUEUE_PRESENCE_REQUIRED_CODE,
+      detail: 'Không thể thực hiện thao tác.',
+    });
 
+    expect(isQueuePresenceRequiredError(error)).toBe(true);
     expect(resolveQueuePresenceErrorMessage(error, 'fallback')).toBe(
       QUEUE_PRESENCE_REQUIRED_MESSAGE,
     );
     expect(QUEUE_PRESENCE_REQUIRED_MESSAGE).toBe('Cần xác nhận có mặt trước khi gọi.');
   });
 
+  it('fallback legacy theo message khi 409 không có code', () => {
+    const error = makeError(409, {
+      detail:
+        '[PATIENT_NOT_PRESENT] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.',
+    });
+
+    expect(isQueuePresenceRequiredError(error)).toBe(true);
+    expect(resolveQueuePresenceErrorMessage(error, 'fallback')).toBe(
+      QUEUE_PRESENCE_REQUIRED_MESSAGE,
+    );
+  });
+
   it('giữ fallback cho lỗi không liên quan', () => {
-    const error = makeError(500, 'Máy chủ gặp sự cố.');
+    const error = makeError(500, { detail: 'Máy chủ gặp sự cố.' });
+    expect(isQueuePresenceRequiredError(error)).toBe(false);
     expect(resolveQueuePresenceErrorMessage(error, 'fallback')).toBe('Máy chủ gặp sự cố.');
   });
 });
