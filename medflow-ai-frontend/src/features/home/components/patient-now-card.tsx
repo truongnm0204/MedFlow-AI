@@ -9,6 +9,7 @@ import type { AppointmentListFilterParams } from '@/features/appointment/types/a
 import { normalizeAppointmentJourney } from '@/features/appointment/utils/appointment-journey-normalize';
 import { useVisitChargesQuery } from '@/features/payment/hooks/use-visit-charges';
 import { formatVnd } from '@/features/payment/utils/payment-format';
+import { resolveExaminationFee } from '@/features/reception/utils/examination-fee';
 import { NextActionButton, PatientJourneyStrip, PaymentQrModal } from '@/shared/components/journey';
 
 import { pickRunningAppointment, WAITING_STEPS } from './patient-now-card-model';
@@ -93,6 +94,12 @@ export function PatientNowCard() {
     charges && charges.settlementStatus !== 'PAID'
       ? Math.max(0, charges.amountDue ?? charges.payableTotal ?? 0)
       : 0;
+  const examFee = resolveExaminationFee(charges, chargesQuery.isError);
+  // Bước chờ phí khám: ưu tiên tiền phí khám; chưa có thì giữ số còn nợ từ charges.
+  const payableAmount =
+    step === 'EXAM_PAYMENT_PENDING' && examFee.kind === 'unpaid'
+      ? Math.max(outstanding, examFee.amount)
+      : outstanding;
   const isWaiting = Boolean(WAITING_STEPS[step]);
   const scanHref = appointment.scanCode?.trim()
     ? `/s/${encodeURIComponent(appointment.scanCode.trim())}`
@@ -161,10 +168,10 @@ export function PatientNowCard() {
         {scanHref ? (
           <NextActionButton label="Quét mã QR" href={scanHref} size="lg" tone="primary" />
         ) : null}
-        {outstanding > 0 ? (
+        {payableAmount > 0 ? (
           <NextActionButton
             label="Thanh toán QR"
-            description={`Còn ${formatVnd(outstanding)} chưa thanh toán`}
+            description={`Còn ${formatVnd(payableAmount)} chưa thanh toán`}
             tone="warning"
             size="lg"
             onClick={() => setPaymentOpen(true)}
@@ -190,7 +197,7 @@ export function PatientNowCard() {
 
       <PaymentQrModal
         open={paymentOpen}
-        amount={outstanding}
+        amount={payableAmount}
         visitIdOrCode={visitCode || null}
         onClose={() => setPaymentOpen(false)}
         onPaid={() => {

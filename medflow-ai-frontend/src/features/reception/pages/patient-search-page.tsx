@@ -138,11 +138,18 @@ export function PatientSearchPage() {
     navigate('/booking');
   };
 
-  const handleCheckInSuccess = (result: CheckInSuccessResult) => {
+  const handleCheckInSuccess = () => {
     setCheckInAppointment(null);
     setCheckInDetailError(null);
+    void searchQuery.refetch();
+  };
+
+  /** Chỉ điều phối sau khi cổng phí khám trong CheckInModal mở. */
+  const handleGoToRouting = (result: CheckInSuccessResult) => {
     if (result.visitCode) {
       navigate(`/reception/routing?visitId=${encodeURIComponent(result.visitCode)}`);
+    } else {
+      handleCheckInSuccess();
     }
   };
 
@@ -279,6 +286,7 @@ export function PatientSearchPage() {
         appointment={checkInAppointment}
         onSubmit={handleSubmitCheckIn}
         onSuccess={handleCheckInSuccess}
+        onGoToRouting={handleGoToRouting}
       />
     </div>
   );

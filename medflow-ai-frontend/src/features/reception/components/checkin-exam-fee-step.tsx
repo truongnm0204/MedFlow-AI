@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, BadgeCheck, Banknote, QrCode, RefreshCw } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { PaymentQrModal } from '@/shared/components/journey';
 import { formatVnd } from '@/features/payment/utils/payment-format';
@@ -14,15 +14,63 @@ import {
   fetchReceptionVisitChargesApi,
   generateReceptionQrPaymentApi,
 } from '../api/reception-cash-payment.api';
-import { resolveExaminationFee } from '../utils/examination-fee';
+import type { CheckInExaminationFee } from '../types/checkin.types';
+import { resolveExaminationFee, type ExaminationFeeState } from '../utils/examination-fee';
 import { CheckInExamFeeCashModal } from './checkin-exam-fee-cash-modal';
 
 interface CheckInExamFeeStepProps {
   visitIdOrCode: string;
   patientName: string;
   patientCode?: string;
+  /** Contract fix/exam-fee-gate: ưu tiên cờ BE; null/thiếu mới đọc visit charges (legacy). */
+  isExaminationFeePaid?: boolean | null;
+  examinationFee?: CheckInExaminationFee | null;
   /** Phụ huynh dùng cờ này để khoá nút chuyển sang Chờ khám/routing. */
   onGateChange: (ready: boolean, reason: string | null) => void;
+  /** Sau khi thu tiền thành công (QR/cash) để phụ huynh refetch check-in result/journey. */
+  onPaid?: () => void;
+}
+
+/**
+ * Thứ tự nguồn trạng thái:
+ * 1. `isExaminationFeePaid === true` -> đã trả.
+ * 2. `isExaminationFeePaid === false` -> chưa trả; tiền ưu tiên `examinationFee.amount`,
+ *    thiếu mới rơi về charge EXAMINATION (legacy).
+ * 3. null/thiếu -> đọc visit charges như trước.
+ * Không suy "đã trả" từ `unpaidAmount` của khoản khác.
+ */
+function resolveCheckInFeeState(
+  chargesFee: ExaminationFeeState,
+  isExaminationFeePaid: boolean | null | undefined,
+  examinationFee: CheckInExaminationFee | null | undefined,
+  settledLocally: boolean,
+): ExaminationFeeState {
+  if (settledLocally || isExaminationFeePaid === true) {
+    return { kind: 'paid', amount: 0, chargeIds: [], reason: null };
+  }
+  if (isExaminationFeePaid !== false) return chargesFee;
+
+  const amount =
+    examinationFee?.amount ?? (chargesFee.kind === 'unpaid' ? chargesFee.amount : null);
+  if (amount === null) {
+    return { kind: 'unknown', amount: 0, chargeIds: [], reason: 'Chưa có dữ liệu phí khám' };
+  }
+
+  const rawChargeId = examinationFee?.chargeId;
+  const numericChargeId =
+    typeof rawChargeId === 'number' && Number.isFinite(rawChargeId)
+      ? rawChargeId
+      : typeof rawChargeId === 'string' && rawChargeId.trim()
+        ? Number(rawChargeId)
+        : null;
+  const chargeIds =
+    chargesFee.chargeIds.length > 0
+      ? chargesFee.chargeIds
+      : numericChargeId !== null && Number.isFinite(numericChargeId)
+        ? [numericChargeId]
+        : [];
+
+  return { kind: 'unpaid', amount, chargeIds, reason: 'Chưa thanh toán phí khám' };
 }
 
 /**
@@ -33,10 +81,15 @@ export function CheckInExamFeeStep({
   visitIdOrCode,
   patientName,
   patientCode,
+  isExaminationFeePaid,
+  examinationFee,
   onGateChange,
+  onPaid,
 }: CheckInExamFeeStepProps) {
   const [qrOpen, setQrOpen] = useState(false);
   const [cashOpen, setCashOpen] = useState(false);
+  const [settledLocally, setSettledLocally] = useState(false);
+  const queryClient = useQueryClient();
 
   const chargesQuery = useQuery({
     queryKey: ['reception-visit-charges', visitIdOrCode],
@@ -49,16 +102,32 @@ export function CheckInExamFeeStep({
     },
   });
 
-  const fee = resolveExaminationFee(chargesQuery.data, chargesQuery.isError);
+  const chargesFee = resolveExaminationFee(chargesQuery.data, chargesQuery.isError);
+  const fee = resolveCheckInFeeState(
+    chargesFee,
+    isExaminationFeePaid,
+    examinationFee,
+    settledLocally,
+  );
   const ready = fee.kind === 'paid';
 
   useEffect(() => {
     onGateChange(ready, ready ? null : (fee.reason ?? 'Đang kiểm tra phí khám...'));
   }, [onGateChange, ready, fee.reason]);
 
+  const refetchCharges = chargesQuery.refetch;
   const refetch = useCallback(() => {
-    void chargesQuery.refetch();
-  }, [chargesQuery]);
+    void refetchCharges();
+  }, [refetchCharges]);
+
+  const handlePaid = useCallback(() => {
+    setSettledLocally(true);
+    void refetchCharges();
+    void queryClient.invalidateQueries({ queryKey: ['visit-charges', visitIdOrCode] });
+    void queryClient.invalidateQueries({ queryKey: ['reception-visit-charges', visitIdOrCode] });
+    void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+    onPaid?.();
+  }, [onPaid, queryClient, refetchCharges, visitIdOrCode]);
 
   return (
     <section
@@ -150,7 +219,7 @@ export function CheckInExamFeeStep({
           loadCharges={fetchReceptionVisitChargesApi}
           createQrPayment={generateReceptionQrPaymentApi}
           onClose={() => setQrOpen(false)}
-          onPaid={refetch}
+          onPaid={handlePaid}
         />
       ) : null}
 
@@ -162,7 +231,7 @@ export function CheckInExamFeeStep({
           amount={fee.amount}
           chargeIds={fee.chargeIds}
           onClose={() => setCashOpen(false)}
-          onPaid={refetch}
+          onPaid={handlePaid}
         />
       ) : null}
 

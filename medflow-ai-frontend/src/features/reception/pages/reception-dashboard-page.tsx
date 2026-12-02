@@ -188,6 +188,9 @@ export function ReceptionDashboardPage() {
   const [selectedCheckInResult, setSelectedCheckInResult] = useState<CheckInSuccessResult | null>(
     null,
   );
+  const [selectedCheckInResultAppointmentId, setSelectedCheckInResultAppointmentId] = useState<
+    string | null
+  >(null);
   const [editingPatient, setEditingPatient] = useState<UpdatePatientFormData | null>(null);
   const [updateNotice, setUpdateNotice] = useState<string | null>(null);
   const [transferringTarget, setTransferringTarget] = useState<TransferVisitRoomTarget | null>(
@@ -279,6 +282,7 @@ export function ReceptionDashboardPage() {
     setResultError(null);
     try {
       setSelectedCheckInResult(await fetchCheckInResult(appointmentId));
+      setSelectedCheckInResultAppointmentId(appointmentId);
     } catch (error) {
       setResultError(getErrorMessage(error));
     }
@@ -673,6 +677,7 @@ export function ReceptionDashboardPage() {
         isOpen={!!selectedCheckInResult}
         onClose={() => setSelectedCheckInResult(null)}
         result={selectedCheckInResult}
+        appointmentIdOrCode={selectedCheckInResultAppointmentId}
         withExamFee
         onViewJourney={(result) => {
           setSelectedCheckInResult(null);

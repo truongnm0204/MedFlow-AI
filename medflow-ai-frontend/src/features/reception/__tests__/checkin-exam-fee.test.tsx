@@ -165,6 +165,43 @@ describe('CheckInExamFeeStep', () => {
     );
   });
 
+  it('cờ BE false thắng charges PAID cũ: vẫn chưa trả, tiền ưu tiên examinationFee.amount', async () => {
+    vi.mocked(fetchReceptionVisitChargesApi).mockResolvedValue(makeCharges('PAID'));
+    const onGateChange = vi.fn();
+    renderWithClient(
+      <CheckInExamFeeStep
+        visitIdOrCode={VISIT}
+        patientName={APPOINTMENT.patientName}
+        isExaminationFeePaid={false}
+        examinationFee={{ chargeId: '1001', amount: 350000, currency: 'VND' }}
+        onGateChange={onGateChange}
+      />,
+    );
+
+    expect(await screen.findByTestId('checkin-exam-fee-unpaid')).toBeInTheDocument();
+    expect(screen.getByText('350.000 VNĐ')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(onGateChange).toHaveBeenLastCalledWith(false, 'Chưa thanh toán phí khám'),
+    );
+  });
+
+  it('cờ BE true thắng charges UNPAID: mở gate ngay', async () => {
+    vi.mocked(fetchReceptionVisitChargesApi).mockResolvedValue(makeCharges('UNPAID'));
+    const onGateChange = vi.fn();
+    renderWithClient(
+      <CheckInExamFeeStep
+        visitIdOrCode={VISIT}
+        patientName="Bệnh nhân"
+        isExaminationFeePaid
+        onGateChange={onGateChange}
+      />,
+    );
+
+    expect(await screen.findByTestId('checkin-exam-fee-paid')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Thanh toán QR/i })).toBeNull();
+    await waitFor(() => expect(onGateChange).toHaveBeenLastCalledWith(true, null));
+  });
+
   it('đã trả/waived -> mở gate và không hiện nút thu', async () => {
     vi.mocked(fetchReceptionVisitChargesApi).mockResolvedValue(makeCharges('PAID'));
     const onGateChange = vi.fn();
@@ -234,8 +271,14 @@ describe('CheckInExamFeeStep', () => {
       allocations: [],
     } satisfies CollectCashPaymentResponse);
 
+    const onPaid = vi.fn();
     renderWithClient(
-      <CheckInExamFeeStep visitIdOrCode={VISIT} patientName="Bệnh nhân" onGateChange={vi.fn()} />,
+      <CheckInExamFeeStep
+        visitIdOrCode={VISIT}
+        patientName="Bệnh nhân"
+        onGateChange={vi.fn()}
+        onPaid={onPaid}
+      />,
     );
 
     fireEvent.click(await screen.findByRole('button', { name: /Thu tiền mặt/i }));
@@ -250,6 +293,7 @@ describe('CheckInExamFeeStep', () => {
     );
     expect(await screen.findByTestId('checkin-exam-fee-paid')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Xác nhận đã thu tiền/i })).toBeNull();
+    expect(onPaid).toHaveBeenCalledOnce();
   });
 });
 

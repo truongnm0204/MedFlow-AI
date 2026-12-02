@@ -61,8 +61,9 @@ export function useWorkbenchPrimaryAction({
           .catch((error) => onError(getErrorMessage(error)));
       }
       if (primary.intent.kind === 'checkin-result') {
-        void fetchCheckInResult(String(selection.row.appointment.appointmentId))
-          .then((result) => openDialog({ kind: 'checkin-result', result }))
+        const appointmentIdOrCode = String(selection.row.appointment.appointmentId);
+        void fetchCheckInResult(appointmentIdOrCode)
+          .then((result) => openDialog({ kind: 'checkin-result', result, appointmentIdOrCode }))
           .catch((error) => onError(getErrorMessage(error)));
       }
       return;

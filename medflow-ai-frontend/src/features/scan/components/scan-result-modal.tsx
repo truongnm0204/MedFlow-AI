@@ -570,7 +570,9 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
             // Đóng form ngay khi thành công để hộp kết quả hiện thông báo + STT, không bị che.
             setCheckInAppointment(null);
             setSuccessMessage(
-              `Đã check-in bệnh nhân ${checkInAppointment.patientName} (${checkInAppointment.patientCode}) — STT ${checkInResult.ticketNo}.`,
+              checkInResult.ticketNo
+                ? `Đã check-in bệnh nhân ${checkInAppointment.patientName} (${checkInAppointment.patientCode}) — STT ${checkInResult.ticketNo}.`
+                : `Đã check-in bệnh nhân ${checkInAppointment.patientName} (${checkInAppointment.patientCode}) — chờ thanh toán phí khám để cấp STT.`,
             );
           }}
         />

@@ -5,6 +5,7 @@
  * (null khi chưa có visit). FE chỉ render khối journey khi field này tồn tại.
  */
 export type AppointmentJourneyStep =
+  | 'EXAM_PAYMENT_PENDING'
   | 'WAITING_CONSULTATION'
   | 'IN_CONSULTATION'
   | 'CLS_PAYMENT_PENDING'

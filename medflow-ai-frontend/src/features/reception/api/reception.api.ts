@@ -11,6 +11,7 @@ import type {
 } from '../types/assign-doctor.types';
 import type { AvailableRoomItem } from '../types/assign-room.types';
 import type {
+  CheckInExaminationFee,
   CheckInFormData,
   CheckInSuccessResult,
   ReceptionAppointmentDetail,
@@ -226,44 +227,82 @@ export async function fetchReceptionAppointmentDetailApi(
   return data;
 }
 
+interface CheckInExaminationFeeDto {
+  chargeId?: number | string | null;
+  amount?: number | null;
+  currency?: string | null;
+}
+
 interface CheckInResponseDto {
-  visitId: number;
-  visitCode: string;
-  ticketNo: string;
-  queueNumber: number;
-  priority: string;
-  patientCode: string;
-  patientName: string;
-  departmentName: string;
-  roomName: string;
-  doctorName: string;
-  waitingCountBefore: number;
-  estimatedWaitMinutes: number;
-  checkedInAt: string;
-  nextStepInstructions: string[];
+  visitId?: number | string | null;
+  visitCode?: string | null;
+  ticketNo?: string | null;
+  queueNumber?: number | null;
+  priority?: string | null;
+  patientCode?: string | null;
+  patientName?: string | null;
+  departmentName?: string | null;
+  roomName?: string | null;
+  doctorName?: string | null;
+  waitingCountBefore?: number | null;
+  estimatedWaitMinutes?: number | null;
+  checkedInAt?: string | null;
+  nextStepInstructions?: string[] | null;
   visitPurpose?: string | null;
   followUpOfVisitId?: number | null;
+  visitStatus?: string | null;
+  isExaminationFeePaid?: boolean | null;
+  examinationFee?: CheckInExaminationFeeDto | null;
+}
+
+function stringOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+function finiteNumberOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/** Contract add: `{chargeId, amount, currency}`; thiếu/sai kiểu -> null, không throw. */
+function mapExaminationFee(value: unknown): CheckInExaminationFee | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  const rawChargeId = record.chargeId;
+  const chargeId =
+    typeof rawChargeId === 'number' && Number.isFinite(rawChargeId)
+      ? rawChargeId
+      : stringOrNull(rawChargeId);
+  const amount = finiteNumberOrNull(record.amount);
+  const currency = stringOrNull(record.currency)?.toUpperCase() ?? null;
+  if (chargeId === null && amount === null && currency === null) return null;
+  return { chargeId, amount, currency };
 }
 
 function mapCheckInResponse(data: CheckInResponseDto): CheckInSuccessResult {
   const normalizedPriority = data.priority?.toUpperCase() ?? '';
   return {
-    visitId: String(data.visitId),
-    visitCode: data.visitCode,
-    ticketNo: data.ticketNo,
-    patientName: data.patientName,
-    patientCode: data.patientCode,
-    roomName: data.roomName,
-    departmentName: data.departmentName,
-    doctorName: data.doctorName,
-    checkedInAt: data.checkedInAt,
+    visitId: data.visitId != null ? String(data.visitId) : '',
+    visitCode: stringOrNull(data.visitCode) ?? undefined,
+    ticketNo: stringOrNull(data.ticketNo),
+    patientName: stringOrNull(data.patientName) ?? '',
+    patientCode: stringOrNull(data.patientCode) ?? undefined,
+    roomName: stringOrNull(data.roomName) ?? '',
+    departmentName: stringOrNull(data.departmentName) ?? undefined,
+    doctorName: stringOrNull(data.doctorName) ?? '',
+    checkedInAt: stringOrNull(data.checkedInAt) ?? '',
     priority: isPriorityCode(normalizedPriority) ? normalizedPriority : 'NORMAL',
-    queueNumber: data.queueNumber,
-    waitingCountBefore: data.waitingCountBefore,
-    estimatedWaitMinutes: data.estimatedWaitMinutes,
-    nextStepInstructions: data.nextStepInstructions ?? [],
-    visitPurpose: data.visitPurpose ?? undefined,
-    followUpOfVisitId: data.followUpOfVisitId ?? null,
+    queueNumber: finiteNumberOrNull(data.queueNumber) ?? undefined,
+    waitingCountBefore: finiteNumberOrNull(data.waitingCountBefore) ?? undefined,
+    estimatedWaitMinutes: finiteNumberOrNull(data.estimatedWaitMinutes) ?? undefined,
+    nextStepInstructions: Array.isArray(data.nextStepInstructions)
+      ? data.nextStepInstructions.filter((item): item is string => typeof item === 'string')
+      : [],
+    visitPurpose: stringOrNull(data.visitPurpose) ?? undefined,
+    followUpOfVisitId: finiteNumberOrNull(data.followUpOfVisitId),
+    visitStatus: stringOrNull(data.visitStatus),
+    isExaminationFeePaid:
+      typeof data.isExaminationFeePaid === 'boolean' ? data.isExaminationFeePaid : null,
+    examinationFee: mapExaminationFee(data.examinationFee),
   };
 }
 

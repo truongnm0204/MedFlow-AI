@@ -91,6 +91,25 @@ describe('View Check-in Result Components (Issue #73)', () => {
       expect(screen.getAllByText('—')).toHaveLength(2);
     });
 
+    it('chưa trả phí khám -> ẩn số thứ tự và khối hàng đợi', () => {
+      render(
+        <CheckInResultContent
+          result={{
+            ...mockResult,
+            ticketNo: null,
+            isExaminationFeePaid: false,
+            visitStatus: 'CHECKED_IN',
+          }}
+          onClose={vi.fn()}
+        />,
+      );
+
+      expect(screen.queryByText(/Số Thứ Tự:/i)).toBeNull();
+      expect(screen.queryByText('3 người')).toBeNull();
+      expect(screen.queryByText('~15 phút')).toBeNull();
+      expect(screen.getByTestId('checkin-ticket-pending')).toHaveTextContent('Chưa cấp số thứ tự');
+    });
+
     it('triggers print and close handlers', () => {
       const handleClose = vi.fn();
       const handlePrint = vi.fn();
@@ -112,6 +131,25 @@ describe('View Check-in Result Components (Issue #73)', () => {
     it('does not render dialog when isOpen is false', () => {
       render(<CheckInResultModal isOpen={false} onClose={vi.fn()} result={mockResult} />);
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('modal ẩn khối hàng đợi khi isExaminationFeePaid = false', () => {
+      renderWithProviders(
+        <CheckInResultModal
+          isOpen
+          onClose={vi.fn()}
+          result={{
+            ...mockResult,
+            ticketNo: null,
+            isExaminationFeePaid: false,
+            visitStatus: 'CHECKED_IN',
+          }}
+        />,
+      );
+
+      expect(screen.queryByText(/Số Thứ Tự:/i)).toBeNull();
+      expect(screen.queryByText('3 người')).toBeNull();
+      expect(screen.getByTestId('checkin-ticket-pending')).toBeInTheDocument();
     });
 
     it('renders modal dialog with accessible title and close button', () => {

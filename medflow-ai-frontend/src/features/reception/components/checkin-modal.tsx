@@ -5,6 +5,7 @@ import { formatCheckInOpenLabel, isCheckInWindowLocked } from '@/shared/lib/late
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
+import { fetchCheckInResult } from '../api/reception.api';
 import { checkInSchema } from '../schemas/checkin.schema';
 import { isChildUnderSix } from '@/shared/lib/priority';
 import type {
@@ -250,7 +251,16 @@ export function CheckInModal({
                     visitIdOrCode={successResult.visitCode ?? successResult.visitId}
                     patientName={successResult.patientName}
                     patientCode={successResult.patientCode}
+                    isExaminationFeePaid={successResult.isExaminationFeePaid}
+                    examinationFee={successResult.examinationFee}
                     onGateChange={handleExamFeeGate}
+                    onPaid={() => {
+                      void fetchCheckInResult(
+                        String(activeAppointment.appointmentId ?? activeAppointment.id),
+                      )
+                        .then(setSuccessResult)
+                        .catch(() => undefined);
+                    }}
                   />
                 }
               />

@@ -83,6 +83,8 @@ export interface ExaminationQueueEntryDto {
   unpaidCount?: number | null;
   /** Tổng tiền còn chưa thanh toán của lượt khám (nếu backend trả). */
   unpaidAmount?: number | null;
+  /** Contract fix/exam-fee-gate: false = chưa trả phí khám, chặn chuyển Chờ khám. */
+  isExaminationFeePaid?: boolean | null;
 }
 
 export interface ServicePointQueueDto {

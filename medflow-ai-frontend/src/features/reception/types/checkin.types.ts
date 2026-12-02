@@ -88,10 +88,18 @@ export interface CheckInFormData {
   lateArrivalConfirmed?: boolean;
 }
 
+/** Phí khám BE trả kèm check-in khi chưa thanh toán (contract fix/exam-fee-gate). */
+export interface CheckInExaminationFee {
+  chargeId: number | string | null;
+  amount: number | null;
+  currency: string | null;
+}
+
 export interface CheckInSuccessResult {
   visitId: string;
   visitCode?: string;
-  ticketNo: string;
+  /** null/thiếu khi chưa thanh toán phí khám — chưa cấp số thứ tự. */
+  ticketNo?: string | null;
   patientName: string;
   patientCode?: string;
   roomName: string;
@@ -105,4 +113,10 @@ export interface CheckInSuccessResult {
   nextStepInstructions?: string[];
   visitPurpose?: string;
   followUpOfVisitId?: number | null;
+  /** ADDITIVE: CHECKED_IN khi chưa trả phí khám, WAITING khi đã trả/waived. */
+  visitStatus?: string | null;
+  /** ADDITIVE: false = chưa trả phí khám; null/thiếu = BE chưa xác nhận. */
+  isExaminationFeePaid?: boolean | null;
+  /** ADDITIVE: khoản phí khám cần thu khi `isExaminationFeePaid === false`. */
+  examinationFee?: CheckInExaminationFee | null;
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 
 import {
   ArrowRight,
@@ -18,6 +18,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
 import type { CheckInPriority, CheckInSuccessResult } from '../types/checkin.types';
+import { fetchCheckInResult } from '../api/reception.api';
 import { CheckInExamFeeStep } from './checkin-exam-fee-step';
 import { PRIORITY_LABELS } from '@/shared/lib/priority';
 
@@ -61,6 +62,11 @@ export function CheckInResultContent({
     'Chuẩn bị sẵn thẻ CCCD/BHYT bản gốc trước khi vào phòng khám.',
   ];
 
+  // Chưa trả phí khám -> BE chưa cấp STT/hàng đợi; không render khối số thứ tự.
+  const feePending = result.isExaminationFeePaid === false;
+  const ticketNo = result.ticketNo?.trim() ?? '';
+  const showTicket = !feePending && Boolean(ticketNo);
+
   return (
     <div
       data-testid="checkin-success-view"
@@ -78,9 +84,15 @@ export function CheckInResultContent({
           </span>
           <Badge tone={priorityConfig.tone}>{priorityConfig.label}</Badge>
         </div>
-        <h3 className="text-2xl font-black text-slate-900">
-          Số Thứ Tự: <span className="font-mono text-primary">{result.ticketNo}</span>
-        </h3>
+        {showTicket ? (
+          <h3 className="text-2xl font-black text-slate-900">
+            Số Thứ Tự: <span className="font-mono text-primary">{ticketNo}</span>
+          </h3>
+        ) : feePending ? (
+          <p data-testid="checkin-ticket-pending" className="text-sm font-bold text-amber-700">
+            Chưa cấp số thứ tự — chờ thanh toán phí khám
+          </p>
+        ) : null}
         <p className="text-xs text-slate-500">
           Lượt khám kích hoạt:{' '}
           <span className="font-mono font-bold text-slate-700">
@@ -140,31 +152,33 @@ export function CheckInResultContent({
       </div>
 
       {/* Queue & Estimated Waiting Section */}
-      <div className="max-w-lg mx-auto grid grid-cols-2 gap-3 text-left">
-        <div className="p-3.5 rounded-2xl bg-sky-50/60 border border-sky-100 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
-            <Users className="w-4 h-4" aria-hidden="true" />
-          </div>
-          <div>
-            <div className="text-[11px] text-sky-800 font-semibold">Đang chờ trước</div>
-            <div className="text-sm font-black text-sky-950 font-mono">
-              {result.waitingCountBefore != null ? `${result.waitingCountBefore} người` : '—'}
+      {showTicket ? (
+        <div className="max-w-lg mx-auto grid grid-cols-2 gap-3 text-left">
+          <div className="p-3.5 rounded-2xl bg-sky-50/60 border border-sky-100 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="text-[11px] text-sky-800 font-semibold">Đang chờ trước</div>
+              <div className="text-sm font-black text-sky-950 font-mono">
+                {result.waitingCountBefore != null ? `${result.waitingCountBefore} người` : '—'}
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="p-3.5 rounded-2xl bg-amber-50/60 border border-amber-100 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-            <Clock className="w-4 h-4" aria-hidden="true" />
-          </div>
-          <div>
-            <div className="text-[11px] text-amber-800 font-semibold">Thời gian dự kiến</div>
-            <div className="text-sm font-black text-amber-950 font-mono">
-              {result.estimatedWaitMinutes != null ? `~${result.estimatedWaitMinutes} phút` : '—'}
+          <div className="p-3.5 rounded-2xl bg-amber-50/60 border border-amber-100 flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <div>
+              <div className="text-[11px] text-amber-800 font-semibold">Thời gian dự kiến</div>
+              <div className="text-sm font-black text-amber-950 font-mono">
+                {result.estimatedWaitMinutes != null ? `~${result.estimatedWaitMinutes} phút` : '—'}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      ) : null}
 
       {/* Next Step Instructions for Patient */}
       <div className="max-w-lg mx-auto p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-left space-y-2.5">
@@ -215,6 +229,8 @@ interface CheckInResultModalProps {
   onViewJourney?: (result: CheckInSuccessResult) => void;
   /** Hiện bước thu phí khám thật khi mở lại kết quả check-in (dashboard/workbench). */
   withExamFee?: boolean;
+  /** Có mã lịch hẹn thì refetch check-in result sau khi thu phí để nhận STT mới. */
+  appointmentIdOrCode?: string | null;
 }
 
 export function CheckInResultModal({
@@ -224,8 +240,25 @@ export function CheckInResultModal({
   onPrint,
   onViewJourney,
   withExamFee = false,
+  appointmentIdOrCode,
 }: CheckInResultModalProps) {
-  if (!isOpen || !result) return null;
+  // Kết quả refetch chỉ dùng khi prop `result` gốc chưa đổi — tránh effect đồng bộ state.
+  const [refetched, setRefetched] = useState<{
+    base: CheckInSuccessResult | null;
+    value: CheckInSuccessResult;
+  } | null>(null);
+  const currentResult = refetched?.base === result ? refetched.value : result;
+
+  // Bước thu phí đã invalidate ['visit-charges'] + ['appointments']; ở đây chỉ cần refetch result.
+  const handleFeePaid = useCallback(() => {
+    const id = appointmentIdOrCode?.trim();
+    if (!id) return;
+    void fetchCheckInResult(id)
+      .then((value) => setRefetched({ base: result, value }))
+      .catch(() => undefined);
+  }, [appointmentIdOrCode, result]);
+
+  if (!isOpen || !currentResult) return null;
 
   return (
     <div
@@ -271,17 +304,20 @@ export function CheckInResultModal({
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto">
           <CheckInResultContent
-            result={result}
+            result={currentResult}
             onClose={onClose}
             onPrint={onPrint}
-            onViewJourney={onViewJourney ? () => onViewJourney(result) : undefined}
+            onViewJourney={onViewJourney ? () => onViewJourney(currentResult) : undefined}
             beforeActions={
               withExamFee ? (
                 <CheckInExamFeeStep
-                  visitIdOrCode={result.visitCode ?? result.visitId}
-                  patientName={result.patientName}
-                  patientCode={result.patientCode}
+                  visitIdOrCode={currentResult.visitCode ?? currentResult.visitId}
+                  patientName={currentResult.patientName}
+                  patientCode={currentResult.patientCode}
+                  isExaminationFeePaid={currentResult.isExaminationFeePaid}
+                  examinationFee={currentResult.examinationFee}
                   onGateChange={() => undefined}
+                  onPaid={handleFeePaid}
                 />
               ) : undefined
             }

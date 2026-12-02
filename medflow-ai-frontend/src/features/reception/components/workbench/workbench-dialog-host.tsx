@@ -61,7 +61,11 @@ export function WorkbenchDialogHost({
             })
           }
           onSuccess={(result) => {
-            onNotice(`Đã check-in cho ${result.patientName} — STT ${result.ticketNo}.`);
+            onNotice(
+              result.ticketNo
+                ? `Đã check-in cho ${result.patientName} — STT ${result.ticketNo}.`
+                : `Đã check-in cho ${result.patientName} — chờ thanh toán phí khám để cấp STT.`,
+            );
             onRefresh();
           }}
         />
@@ -71,6 +75,7 @@ export function WorkbenchDialogHost({
         <CheckInResultModal
           isOpen
           result={dialog.result}
+          appointmentIdOrCode={dialog.appointmentIdOrCode}
           onClose={onClose}
           onViewJourney={onClose}
           withExamFee
