@@ -49,7 +49,7 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
         public DbSet<Specialty> Specialties => Set<Specialty>();
         public DbSet<Service> Services => Set<Service>();
         public DbSet<ServicePrice> ServicePrices => throw NotUsed();
-        public DbSet<HospitalPolicy> HospitalPolicies => throw NotUsed();
+        public DbSet<HospitalPolicy> HospitalPolicies => Set<HospitalPolicy>();
         public DbSet<Appointment> Appointments => Set<Appointment>();
         public DbSet<PatientFamilyLink> PatientFamilyLinks => throw NotUsed();
         public DbSet<Visit> Visits => throw NotUsed();
@@ -65,7 +65,6 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
             modelBuilder.Ignore<AuthSession>();
             modelBuilder.Ignore<AuthVerificationChallenge>();
             modelBuilder.Ignore<ServicePrice>();
-            modelBuilder.Ignore<HospitalPolicy>();
             modelBuilder.Ignore<PatientFamilyLink>();
             modelBuilder.Ignore<Visit>();
             modelBuilder.Ignore<QueueEntry>();
@@ -77,6 +76,7 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
             modelBuilder.Entity<UserRole>().HasKey(ur => new { ur.UserId, ur.RoleId });
             modelBuilder.Entity<RolePermission>().HasKey(rp => new { rp.RoleId, rp.PermissionId });
             modelBuilder.Entity<Hospital>().HasKey(h => h.Id);
+            modelBuilder.Entity<HospitalPolicy>().HasKey(p => p.Id);
             modelBuilder.Entity<Department>().HasKey(d => d.Id);
             modelBuilder.Entity<Specialty>().HasKey(s => s.Id);
             modelBuilder.Entity<Patient>().HasKey(p => p.Id);
@@ -152,6 +152,16 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
         _db.Hospitals.AddRange(
             new Hospital { Id = 1, Name = "Bệnh viện MedFlow", IsActive = true },
             new Hospital { Id = 2, Name = "Cơ sở khác", IsActive = true });
+
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 1,
+            HospitalId = 1,
+            PolicyType = "QUEUE",
+            PolicyKey = "grace_minutes",
+            PolicyValue = """{"minutes":12}""",
+            PolicyVersion = 1,
+        });
 
         _db.Users.Add(new User
         {
@@ -335,6 +345,8 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
         Assert.Equal("Khoa Nội Tổng Quát", result.Department);
         Assert.Equal("Phòng 101", result.RoomName);
         Assert.Equal(new DateTime(2026, 12, 1, 9, 0, 0), result.ScheduledAt);
+        Assert.Equal(new DateTime(2026, 12, 1, 9, 12, 0), result.LateAfter);
+        Assert.Equal(new DateTime(2026, 12, 1, 9, 30, 0), result.SlotEndsAt);
         Assert.Equal(new DateOnly(2026, 12, 1), result.AppointmentDate);
         Assert.Equal("09:00 - 09:30", result.TimeRange);
         Assert.Equal("Đau thượng vị kéo dài", result.Reason);
@@ -367,6 +379,58 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
 
         Assert.Equal(500, result.AppointmentId);
         Assert.Equal("APT-202612-0001", result.AppointmentCode);
+    }
+
+    [Fact]
+    public async Task GetAppointmentDetail_ChangedPolicyGrace_ChangesLateAfter()
+    {
+        var before = await _service.GetAppointmentDetailAsync(5, "500");
+        Assert.Equal(new DateTime(2026, 12, 1, 9, 12, 0), before.LateAfter);
+
+        var policy = await _db.HospitalPolicies.SingleAsync(p =>
+            p.HospitalId == 1 && p.PolicyKey == "grace_minutes");
+        policy.PolicyValue = """{"minutes":25}""";
+        policy.PolicyVersion = 2;
+        await _db.SaveChangesAsync();
+
+        var after = await _service.GetAppointmentDetailAsync(5, "500");
+        Assert.Equal(new DateTime(2026, 12, 1, 9, 25, 0), after.LateAfter);
+
+        // Slot không đổi nên SlotEndsAt giữ nguyên; chỉ grace từ policy thay đổi LateAfter.
+        Assert.Equal(before.SlotEndsAt, after.SlotEndsAt);
+        Assert.NotEqual(before.LateAfter, after.LateAfter);
+    }
+
+    [Fact]
+    public async Task GetAppointmentDetail_SlotWithoutStartsAt_LeavesLateAfterNullButKeepsSlotEndsAt()
+    {
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 3,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = null,
+            EndsAt = new DateTime(2026, 12, 1, 9, 45, 0),
+            Capacity = 5,
+            Status = "OPEN",
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 503,
+            AppointmentCode = "APT-NO-START",
+            PatientId = 100,
+            SlotId = 3,
+            Status = "BOOKED",
+            BookingChannel = "COUNTER",
+        });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetAppointmentDetailAsync(5, "APT-NO-START");
+
+        Assert.Null(result.ScheduledAt);
+        Assert.Null(result.LateAfter);
+        Assert.Equal(new DateTime(2026, 12, 1, 9, 45, 0), result.SlotEndsAt);
     }
 
     [Fact]
