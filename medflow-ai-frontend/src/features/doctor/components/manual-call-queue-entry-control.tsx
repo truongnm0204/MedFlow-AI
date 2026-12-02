@@ -9,6 +9,7 @@ import { toast } from '@/shared/ui/toast';
 import { useCallQueueEntryMutation } from '../hooks/use-doctor-assigned-queue';
 import type { DoctorAssignedQueueEntryDto } from '../types/doctor-assigned-queue.types';
 import {
+  MANUAL_CALL_NOTE_MAX_LENGTH,
   resolveManualCallAvailability,
   resolveManualCallErrorMessage,
 } from '../utils/doctor-assigned-queue-entry';
@@ -27,25 +28,32 @@ export function ManualCallQueueEntryControl({ entry }: ManualCallQueueEntryContr
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [noteError, setNoteError] = useState<string | null>(null);
   const callMutation = useCallQueueEntryMutation();
   const availability = resolveManualCallAvailability(entry);
 
   const close = () => {
     setOpen(false);
     setErrorText(null);
+    setNoteError(null);
   };
 
   const handleConfirm = async () => {
+    const trimmedNote = note.trim();
+    if (trimmedNote.length > MANUAL_CALL_NOTE_MAX_LENGTH) {
+      setNoteError(`Ghi chú tối đa ${MANUAL_CALL_NOTE_MAX_LENGTH} ký tự.`);
+      return;
+    }
+    setNoteError(null);
     setErrorText(null);
     try {
       const result = await callMutation.mutateAsync({
         idOrCode: entry.id,
-        note: note.trim() || undefined,
+        note: trimmedNote || undefined,
       });
-      const ticketNo = result.ticketNo || entry.ticketNo;
-      const patientName = result.patient.name ?? entry.patientName;
-      const roomName = result.room.name ?? entry.roomName;
-      toast.success(`Đã gọi ${ticketNo} • ${patientName} • ${roomName}`);
+      const ticketNo = result.ticketNo || entry.ticketNo || '—';
+      const roomName = result.room.name ?? entry.roomName ?? '—';
+      toast.success(`Đã gọi ${ticketNo} – Phòng ${roomName}`);
       setNote('');
       setOpen(false);
     } catch (error) {
@@ -55,23 +63,29 @@ export function ManualCallQueueEntryControl({ entry }: ManualCallQueueEntryContr
 
   return (
     <>
-      <button
-        type="button"
-        disabled={!availability.canCall}
-        title={availability.disabledReason ?? undefined}
-        aria-label={`Gọi bệnh nhân ${entry.patientName} (phiếu ${entry.ticketNo})`}
-        onClick={(event) => {
-          event.stopPropagation();
-          if (!availability.canCall) return;
-          setErrorText(null);
-          setOpen(true);
-        }}
-        onKeyDown={(event) => event.stopPropagation()}
-        className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-semibold text-navy transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        <Megaphone className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-        <span>Gọi</span>
-      </button>
+      <span className="inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={!availability.canCall}
+          title={availability.disabledReason ?? undefined}
+          aria-label={`Gọi bệnh nhân ${entry.patientName} (phiếu ${entry.ticketNo})`}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (!availability.canCall) return;
+            setErrorText(null);
+            setNoteError(null);
+            setOpen(true);
+          }}
+          onKeyDown={(event) => event.stopPropagation()}
+          className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-semibold text-navy transition-colors hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Megaphone className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <span>Gọi</span>
+        </button>
+        {availability.disabledReason && (
+          <span className="text-[10px] font-medium text-sub">{availability.disabledReason}</span>
+        )}
+      </span>
 
       <Modal open={open} onClose={close} maxWidth="max-w-md">
         <div className="space-y-4 p-6">
@@ -89,12 +103,20 @@ export function ManualCallQueueEntryControl({ entry }: ManualCallQueueEntryContr
           <textarea
             id={noteId}
             value={note}
-            onChange={(event) => setNote(event.target.value)}
+            onChange={(event) => {
+              setNote(event.target.value);
+              setNoteError(null);
+            }}
             rows={3}
-            maxLength={500}
+            maxLength={MANUAL_CALL_NOTE_MAX_LENGTH}
             placeholder="Ví dụ: gọi bệnh nhân vào phòng 102"
             className="w-full rounded-xl border border-border bg-white px-3 py-2 text-xs text-ink placeholder:text-sub focus:border-primary focus:outline-none"
           />
+          {noteError && (
+            <p role="alert" className="text-[11px] font-semibold text-rose-600">
+              {noteError}
+            </p>
+          )}
 
           {errorText && <Alert tone="error">{errorText}</Alert>}
 

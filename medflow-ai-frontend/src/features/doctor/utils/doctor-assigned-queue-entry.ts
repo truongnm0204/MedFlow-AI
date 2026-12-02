@@ -151,23 +151,43 @@ export const MANUAL_CALL_QUEUE_NOT_CALLABLE_MESSAGE =
 export const MANUAL_CALL_EXAM_FEE_UNPAID_MESSAGE = 'Bệnh nhân chưa thanh toán phí khám.';
 export const MANUAL_CALL_FORBIDDEN_MESSAGE = 'Bạn không phụ trách phòng của lượt này.';
 
-const MANUAL_CALL_BLOCKED_STATUSES: Record<string, string> = {
+export const MANUAL_CALL_FEE_UNPAID_DISABLED_REASON = 'Chưa thanh toán phí khám';
+export const MANUAL_CALL_NOTE_MAX_LENGTH = 500;
+
+const MANUAL_CALL_ALLOWED_STATUSES: Record<string, true> = {
+  WAITING: true,
+  READY: true,
+};
+
+const MANUAL_CALL_BLOCKED_STATUS_REASONS: Record<string, string> = {
   CALLED: 'Lượt đã gọi',
-  IN_PROGRESS: 'Lượt đang khám',
-  COMPLETED: 'Lượt đã xong',
-  CANCELLED: 'Lượt đã hủy',
+  IN_CONSULTATION: 'Đang khám',
+  IN_PROGRESS: 'Đang khám',
+  COMPLETED: 'Đã xong',
+  CANCELLED: 'Đã hủy',
+  SKIPPED: 'Qua lượt',
+  RESERVED_NOT_ARRIVED: 'Chưa đến quầy',
 };
 
 /**
- * DTO hàng đợi không có `canCall`/`disabledReason`, nên chỉ khóa theo trạng thái đã biết.
- * Các trạng thái còn lại để server quyết định (409 khi đã gọi/chưa trả phí).
+ * PM: nút "Gọi" chỉ bật khi status WAITING/READY và phí khám không phải `false`.
+ * `isExaminationFeePaid === null` nghĩa là BE cũ chưa trả field -> không chặn (server vẫn chặn).
  */
 export function resolveManualCallAvailability(entry: DoctorAssignedQueueEntryDto): {
   canCall: boolean;
   disabledReason: string | null;
 } {
-  const disabledReason = MANUAL_CALL_BLOCKED_STATUSES[normalizeCode(entry.status)];
-  return { canCall: !disabledReason, disabledReason: disabledReason ?? null };
+  const status = normalizeCode(entry.status);
+  if (!MANUAL_CALL_ALLOWED_STATUSES[status]) {
+    return {
+      canCall: false,
+      disabledReason: MANUAL_CALL_BLOCKED_STATUS_REASONS[status] ?? 'Không thể gọi lượt này',
+    };
+  }
+  if (entry.isExaminationFeePaid === false) {
+    return { canCall: false, disabledReason: MANUAL_CALL_FEE_UNPAID_DISABLED_REASON };
+  }
+  return { canCall: true, disabledReason: null };
 }
 
 /** Map lỗi gọi thủ công theo `error.response.data.code`; 403 không có code nên map theo status. */
