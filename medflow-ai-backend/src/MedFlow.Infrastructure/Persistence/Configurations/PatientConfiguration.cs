@@ -44,6 +44,11 @@ public class PatientConfiguration : IEntityTypeConfiguration<Patient>
             .IsUnique()
             .HasDatabaseName("uq_patients_identification_hash");
 
+        builder.Property(p => p.IdentificationLast4)
+            .HasColumnName("identification_last4")
+            .HasMaxLength(4)
+            .IsFixedLength();
+
         builder.Property(p => p.IdentificationHashHmac)
             .HasColumnName("identification_hash_hmac")
             .HasMaxLength(128);

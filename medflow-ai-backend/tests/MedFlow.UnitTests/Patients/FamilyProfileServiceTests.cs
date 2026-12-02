@@ -852,6 +852,9 @@ public sealed class FamilyProfileServiceTests : IDisposable
         Assert.Null(link.VerifiedAt);
         Assert.Equal("PARENT", link.Relationship);
         Assert.True(link.MemberCreatedByOwner);
+
+        var saved = await _db.Patients.SingleAsync(p => p.Id == result.MemberPatientId);
+        Assert.Equal("3456", saved.IdentificationLast4);
     }
 
     [Fact]

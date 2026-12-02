@@ -231,7 +231,8 @@ public sealed class EkycVerificationService : IEkycVerificationService
                     ?? throw new NotFoundException("Patient", session.PatientId ?? 0);
 
                 verifiedPatientStatus = await TryMarkPatientVerifiedAsync(
-                    profile, evaluation.IdentificationHmac, ct);
+                    profile, evaluation.IdentificationHmac,
+                    evaluation.CanonicalIdentificationLast4, ct);
 
                 _db.AuditLogs.Add(BuildAudit(actorUserId, session.Id, EkycConstants.AuditActionReceptionAssisted,
                     "Lễ tân điều khiển phiên eKYC và hồ sơ đã được xác minh bởi engine.",
@@ -275,7 +276,8 @@ public sealed class EkycVerificationService : IEkycVerificationService
                         evaluation.IdentificationHmac,
                         evaluation.OcrFullName,
                         evaluation.OcrBirthDay,
-                        actorUserId, ipAddress, ct);
+                        actorUserId, ipAddress, ct,
+                        evaluation.CanonicalIdentificationLast4);
                 }
                 else
                 {
@@ -297,7 +299,8 @@ public sealed class EkycVerificationService : IEkycVerificationService
                 if (verifiedPatient is not null)
                 {
                     verifiedPatientStatus = await TryMarkPatientVerifiedAsync(
-                        verifiedPatient, evaluation.IdentificationHmac, ct);
+                        verifiedPatient, evaluation.IdentificationHmac,
+                        evaluation.CanonicalIdentificationLast4, ct);
                     session.PatientId ??= verifiedPatient.Id;
                 }
             }
@@ -342,7 +345,8 @@ public sealed class EkycVerificationService : IEkycVerificationService
         byte[]? EvidencePayloadFull,
         string? IdentificationHmac,
         string? OcrFullName,
-        DateOnly? OcrBirthDay);
+        DateOnly? OcrBirthDay,
+        string? CanonicalIdentificationLast4);
 
     internal static EvaluationResult EvaluateEvidence(
         EkycVerificationSession session,
@@ -522,11 +526,13 @@ public sealed class EkycVerificationService : IEkycVerificationService
 
         // identification_hmac — normalized CCCD/CMND id, HMAC byte-identical to patients construction.
         string? identificationHmac = null;
+        string? canonicalIdentificationLast4 = null;
         if (!string.IsNullOrWhiteSpace(ocr.Value.IdNumber))
         {
             try
             {
                 var canonical = IdentificationNumber.Normalize(ocr.Value.IdNumber);
+                canonicalIdentificationLast4 = IdentificationNumber.Last4(canonical);
                 identificationHmac = EkycCrypto.ComputeIdentificationHmac(canonical, hmacKey);
             }
             catch (ValidationException)
@@ -552,7 +558,8 @@ public sealed class EkycVerificationService : IEkycVerificationService
             EvidencePayloadFull: evidenceLog.ResponsePayloadEncrypted,
             IdentificationHmac: identificationHmac,
             OcrFullName: ocr.Value.Name,
-            OcrBirthDay: ocr.Value.BirthDay);
+            OcrBirthDay: ocr.Value.BirthDay,
+            CanonicalIdentificationLast4: canonicalIdentificationLast4);
     }
 
     // ------------------------------------------------------------------
@@ -985,6 +992,7 @@ public sealed class EkycVerificationService : IEkycVerificationService
     private async Task<string?> TryMarkPatientVerifiedAsync(
         Patient patient,
         string? verifiedIdentificationHmac,
+        string? canonicalIdentificationLast4,
         CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(verifiedIdentificationHmac))
@@ -997,6 +1005,7 @@ public sealed class EkycVerificationService : IEkycVerificationService
             }
 
             patient.IdentificationHashHmac = verifiedIdentificationHmac;
+            patient.IdentificationLast4 = canonicalIdentificationLast4;
             patient.HashVersion = 1;
         }
 
@@ -1009,5 +1018,5 @@ public sealed class EkycVerificationService : IEkycVerificationService
         => Microsoft.Extensions.Options.Options.Create(_options);
 
     private static EvaluationResult Fail(string code, string reason)
-        => new(false, code, reason, null, null, null, null, null, null, null, null, null, null);
+        => new(false, code, reason, null, null, null, null, null, null, null, null, null, null, null);
 }

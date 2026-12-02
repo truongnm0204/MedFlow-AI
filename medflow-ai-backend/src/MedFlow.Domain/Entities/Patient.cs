@@ -10,8 +10,16 @@ public class Patient
     public string? Gender { get; set; }
     public string? Phone { get; set; }
     public string? Email { get; set; }
-    /// <summary>SHA-256 HMAC hash of identity number — never store plaintext.</summary>
+    /// <summary>SHA-256 hash of the identity number — dedupe key, never displayed.</summary>
     public string? IdentificationHash { get; set; }
+
+    /// <summary>
+    /// Last 4 digits of the canonical CCCD/CMND (owner decision 2026-12-02). Reception displays
+    /// only <c>********</c> + these 4 digits; the full number is never stored. NULL for legacy rows
+    /// whose plaintext was never captured. Written from the same normalized value that feeds the
+    /// hashes; never inferred from a hash.
+    /// </summary>
+    public string? IdentificationLast4 { get; set; }
     public string? IdentificationHashHmac { get; set; }
     public short? HashVersion { get; set; }
 

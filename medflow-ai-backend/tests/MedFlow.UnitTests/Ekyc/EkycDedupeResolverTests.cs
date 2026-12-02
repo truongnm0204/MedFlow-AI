@@ -186,7 +186,8 @@ public sealed class EkycDedupeResolverTests : IDisposable
         var session = SeedSession(user.Id);
 
         var result = await EkycDedupeResolver.ResolveAsync(
-            _db, user, shell, session, TestHmac, "NGUYEN VAN AN", new DateOnly(1995, 6, 15), user.Id, "127.0.0.1", default);
+            _db, user, shell, session, TestHmac, "NGUYEN VAN AN", new DateOnly(1995, 6, 15), user.Id, "127.0.0.1", default,
+            canonicalIdentificationLast4: "8901");
         await _db.SaveChangesAsync();
 
         Assert.Equal(EkycDedupeOutcomes.NewIdentityActivated, result.Outcome);
@@ -194,6 +195,7 @@ public sealed class EkycDedupeResolverTests : IDisposable
         Assert.Equal(shell.Id, result.LinkedPatientId);
         Assert.Equal(AccountStatus.ACTIVE, user.AccountStatus);
         Assert.Equal(TestHmac, shell.IdentificationHashHmac);
+        Assert.Equal("8901", shell.IdentificationLast4);
         Assert.Equal(shell.Id, session.PatientId);
         Assert.True(await _db.AuditLogs.AnyAsync(a => a.Action == EkycDedupeResolver.AuditActionAccountActivated));
     }

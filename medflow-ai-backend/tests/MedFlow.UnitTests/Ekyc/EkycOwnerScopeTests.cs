@@ -319,6 +319,7 @@ public sealed class EkycOwnerScopeTests : IDisposable
         var verifiedPatient = await _db.Patients.FindAsync(patient.Id);
         Assert.Equal(PatientIdentityStatuses.Verified, verifiedPatient!.IdentityStatus);
         Assert.Equal(Hmac(DeclaredId), verifiedPatient.IdentificationHashHmac);
+        Assert.Equal("8901", verifiedPatient.IdentificationLast4);
     }
 
     // ---------------------------------------------------------------

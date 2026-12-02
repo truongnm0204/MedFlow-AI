@@ -105,7 +105,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
     // =========================================================================
 
     [Fact]
-    public async Task GetAppointmentDetail_ReceptionOwnHospital_Returns200WithCheckInFieldsAndMaskedIdentity()
+    public async Task GetAppointmentDetail_ReceptionOwnHospital_Returns200WithCheckInFieldsAndLast4Identity()
     {
         if (!await DatabaseAvailableAsync())
         {
@@ -131,7 +131,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             Assert.Equal("MALE", dto.Gender);
             Assert.Equal(1988, dto.BirthYear);
             Assert.Equal(new DateOnly(1988, 4, 12), dto.DateOfBirth);
-            Assert.Equal("****** (Đã xác thực CCCD)", dto.IdentityCard);
+            Assert.Equal("********2345", dto.IdentityCard);
             Assert.Equal("Đau thượng vị", dto.Reason);
             Assert.Equal("0909888777", dto.PhoneNumber);
             Assert.Equal("BS Nguyễn Minh Đức", dto.DoctorName);
@@ -386,7 +386,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             Assert.NotNull(detail);
             Assert.Equal(fixture.AppointmentId, detail.AppointmentId);
             Assert.Equal("Bệnh nhân Reception Detail", detail.PatientName);
-            Assert.Equal("****** (Đã xác thực CCCD)", detail.IdentityCard);
+            Assert.Equal("********2345", detail.IdentityCard);
 
             // 3. Build payload check-in từ detail rồi POST check-in.
             var payload = new CheckInScheduledPatientRequest(
@@ -540,6 +540,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             IdentificationHash = identityVerified
                 ? $"hash-{Guid.NewGuid():N}"
                 : null,
+            IdentificationLast4 = identityVerified ? "2345" : null,
             Status = "ACTIVE",
         };
         db.Patients.Add(patient);

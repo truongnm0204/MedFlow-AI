@@ -99,9 +99,11 @@ public sealed class ReceptionPatientProfileService : IReceptionPatientProfileSer
         var auditOccurredAt = _timeProvider.GetUtcNow().UtcDateTime;
 
         string? identityHmac = null;
+        string? identificationLast4 = null;
         if (!string.IsNullOrWhiteSpace(request.IdentityCard))
         {
             var canonical = IdentificationNumber.Normalize(request.IdentityCard);
+            identificationLast4 = IdentificationNumber.Last4(canonical);
             var hmacKey = EkycCrypto.RequireHmacKey(
                 Microsoft.Extensions.Options.Options.Create(_ekycOptions),
                 _identityOptions);
@@ -134,6 +136,7 @@ public sealed class ReceptionPatientProfileService : IReceptionPatientProfileSer
             Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
             Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
             Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
+            IdentificationLast4 = identificationLast4,
             IdentificationHashHmac = identityHmac,
             HashVersion = identityHmac is null ? null : IdentificationNumber.CurrentHashVersion,
             IdentityStatus = PatientIdentityStatuses.Unverified,

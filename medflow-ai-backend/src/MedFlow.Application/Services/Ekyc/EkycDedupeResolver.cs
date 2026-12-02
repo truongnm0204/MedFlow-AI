@@ -58,6 +58,10 @@ public static class EkycDedupeResolver
     /// <param name="actorUserId">Auditing actor.</param>
     /// <param name="ipAddress">Auditing ip.</param>
     /// <param name="ct">Cancellation.</param>
+    /// <param name="canonicalIdentificationLast4">
+    /// Last 4 digits of the CCCD/CMND proved by the verified OCR, when available. Written alongside
+    /// the HMAC; never inferred when only the hash is known.
+    /// </param>
     public static async Task<EkycDedupeResolution> ResolveAsync(
         IApplicationDbContext db,
         User user,
@@ -68,7 +72,8 @@ public static class EkycDedupeResolver
         DateOnly? ocrBirthDay,
         long actorUserId,
         string? ipAddress,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? canonicalIdentificationLast4 = null)
     {
         // No verified identification → the activation question cannot depend on dedupe:
         // treat as case 1 (identity proven by eKYC even without a parseable id — activation is
@@ -90,12 +95,14 @@ public static class EkycDedupeResolver
         switch (candidates.Count)
         {
             case 0:
-                return ResolveCase1(user, registrationPatient, session, identificationHmac, actorUserId, ipAddress, db);
+                return ResolveCase1(user, registrationPatient, session, identificationHmac,
+                    canonicalIdentificationLast4, actorUserId, ipAddress, db);
 
             case 1:
                 return await ResolveSingleMatchAsync(
                     db, user, registrationPatient, session, candidates[0],
-                    identificationHmac, ocrFullName, ocrBirthDay, actorUserId, ipAddress, ct);
+                    identificationHmac, canonicalIdentificationLast4, ocrFullName, ocrBirthDay,
+                    actorUserId, ipAddress, ct);
 
             default:
                 return ResolveCase6(user, registrationPatient, session, candidates, actorUserId, ipAddress, db);
@@ -110,6 +117,7 @@ public static class EkycDedupeResolver
         Patient? registrationPatient,
         EkycVerificationSession session,
         string? identificationHmac,
+        string? canonicalIdentificationLast4,
         long actorUserId,
         string? ipAddress,
         IApplicationDbContext db)
@@ -117,6 +125,7 @@ public static class EkycDedupeResolver
         if (registrationPatient is not null && !string.IsNullOrWhiteSpace(identificationHmac))
         {
             registrationPatient.IdentificationHashHmac = identificationHmac;
+            registrationPatient.IdentificationLast4 = canonicalIdentificationLast4;
             registrationPatient.HashVersion = 1;
         }
 
@@ -145,6 +154,7 @@ public static class EkycDedupeResolver
         EkycVerificationSession session,
         Patient matched,
         string? identificationHmac,
+        string? canonicalIdentificationLast4,
         string? ocrFullName,
         DateOnly? ocrBirthDay,
         long actorUserId,
@@ -233,6 +243,10 @@ public static class EkycDedupeResolver
         }
 
         matched.UserId = user.Id;
+        if (!string.IsNullOrWhiteSpace(canonicalIdentificationLast4))
+        {
+            matched.IdentificationLast4 = canonicalIdentificationLast4;
+        }
         if (string.IsNullOrWhiteSpace(matched.IdentificationHashHmac) &&
             !string.IsNullOrWhiteSpace(identificationHmac))
         {

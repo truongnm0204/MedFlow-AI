@@ -135,6 +135,29 @@ public sealed class UpdatePatientAtReceptionEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task UpdatePatient_WithIdentityCard_PersistsLast4AndKeepsHash()
+    {
+        var patient = await SeedPatientAsync();
+        var card = Random.Shared.NextInt64(100_000_000_000, 999_999_999_999).ToString();
+        try
+        {
+            using var request = AuthedPut($"/api/v1/reception/patients/{patient.PatientCode}", ValidPayload(card));
+            var response = await Client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var stored = await Db.Patients.AsNoTracking().SingleAsync(p => p.Id == patient.Id);
+            Assert.Equal(card[^4..], stored.IdentificationLast4);
+            Assert.NotNull(stored.IdentificationHash);
+            Assert.NotEqual(card, stored.IdentificationHash);
+            Assert.NotNull(stored.IdentificationHashHmac);
+        }
+        finally
+        {
+            await Db.Patients.Where(p => p.Id == patient.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
     public async Task UpdatePatient_DuplicateIdentityCard_Returns409()
     {
         var first = await SeedPatientAsync();

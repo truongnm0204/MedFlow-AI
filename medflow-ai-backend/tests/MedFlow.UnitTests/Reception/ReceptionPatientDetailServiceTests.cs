@@ -258,6 +258,7 @@ public sealed class ReceptionPatientDetailServiceTests : IDisposable
                 Phone = "0901234567",
                 Email = null, // falls back to User.Email
                 IdentificationHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                IdentificationLast4 = "5708",
                 Address = "123 Nguyễn Trãi, Quận 1, TP.HCM",
                 BloodType = "O+",
                 Status = "ACTIVE"
@@ -319,8 +320,8 @@ public sealed class ReceptionPatientDetailServiceTests : IDisposable
         Assert.Equal("14/05/1988", result.DateOfBirth);
         Assert.Equal(new DateOnly(1988, 5, 14), result.DateOfBirthIso);
         Assert.True(result.IsIdentityVerified);
-        Assert.Equal("****** (Đã xác thực CCCD)", result.Cccd);
-        Assert.Equal("****** (Đã xác thực CCCD)", result.IdentityCardMasked);
+        Assert.Equal("********5708", result.Cccd);
+        Assert.Equal("********5708", result.IdentityCardMasked);
         Assert.Equal("0901234567", result.Phone);
         Assert.Equal("patient01@medflow.test", result.Email);
         Assert.Null(result.BhytNumber);

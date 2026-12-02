@@ -65,10 +65,12 @@ public sealed class CreatePatientAtReceptionService : ICreatePatientAtReceptionS
 
         string? legacyHash = null;
         string? hmacHash = null;
+        string? identificationLast4 = null;
         string? masked = null;
         if (normalized.IdentityCard is not null)
         {
             var canonicalId = IdentificationNumber.Normalize(normalized.IdentityCard);
+            identificationLast4 = IdentificationNumber.Last4(canonicalId);
             var key = IdentificationNumber.RequireKey(_hashOptions);
             legacyHash = IdentificationNumber.ComputeSha256(canonicalId);
             hmacHash = IdentificationNumber.ComputeHmac(canonicalId, key);
@@ -109,6 +111,7 @@ public sealed class CreatePatientAtReceptionService : ICreatePatientAtReceptionS
             Phone = normalized.Phone,
             Email = normalized.Email,
             IdentificationHash = legacyHash,
+            IdentificationLast4 = identificationLast4,
             IdentificationHashHmac = hmacHash,
             HashVersion = hmacHash is null ? null : IdentificationNumber.CurrentHashVersion,
             Address = address,

@@ -67,8 +67,8 @@ public sealed class ReceptionPatientDetailEndpointTests : AuthTestBase
                 Age: 38,
                 DateOfBirth: "14/05/1988",
                 DateOfBirthIso: new DateOnly(1988, 5, 14),
-                Cccd: "****** (Đã xác thực CCCD)",
-                IdentityCardMasked: "****** (Đã xác thực CCCD)",
+                Cccd: "********5708",
+                IdentityCardMasked: "********5708",
                 IsIdentityVerified: true,
                 Phone: "0901234567",
                 Email: "patient01@medflow.test",
@@ -236,7 +236,8 @@ public sealed class ReceptionPatientDetailEndpointTests : AuthTestBase
         Assert.Equal("PAT-0001", body.PatientCode);
         Assert.Equal("Nguyễn Văn An", body.FullName);
         Assert.Equal("MALE", body.Gender);
-        Assert.Equal("****** (Đã xác thực CCCD)", body.Cccd);
+        Assert.Equal("********5708", body.Cccd);
+        Assert.Equal("********5708", body.IdentityCardMasked);
         Assert.True(body.IsIdentityVerified);
         Assert.NotNull(body.EmergencyContact);
         Assert.Equal("Lê Minh Chi", body.EmergencyContact!.Name);
@@ -248,6 +249,7 @@ public sealed class ReceptionPatientDetailEndpointTests : AuthTestBase
     [Fact]
     public async Task GetPatientDetail_LiveDatabase_VerifiesTwoLayerAuthAndSeededPatientDetail()
     {
+        string? storedIdentityLast4;
         using (var probeScope = Factory.Services.CreateScope())
         {
             var probeDb = probeScope.ServiceProvider
@@ -257,13 +259,17 @@ public sealed class ReceptionPatientDetailEndpointTests : AuthTestBase
                 return;
             }
 
-            var hasSeededPatient = await probeDb.Patients
+            var seededPatient = await probeDb.Patients
                 .AsNoTracking()
-                .AnyAsync(p => p.PatientCode == "PAT-0001" && p.Status == "ACTIVE");
-            if (!hasSeededPatient)
+                .Where(p => p.PatientCode == "PAT-0001" && p.Status == "ACTIVE")
+                .Select(p => new { p.IdentificationLast4 })
+                .FirstOrDefaultAsync();
+            if (seededPatient is null)
             {
                 return;
             }
+
+            storedIdentityLast4 = seededPatient.IdentificationLast4;
         }
 
         // 1. Forged RECEPTION JWT carrying PATIENT userId = 1 must be rejected by Layer-2 DB check
@@ -294,7 +300,11 @@ public sealed class ReceptionPatientDetailEndpointTests : AuthTestBase
             Assert.NotNull(detail);
             Assert.Equal("PAT-0001", detail.PatientCode);
             Assert.False(string.IsNullOrWhiteSpace(detail.FullName));
-            Assert.Equal("****** (Đã xác thực CCCD)", detail.Cccd);
+            var expectedMaskedIdentity = string.IsNullOrWhiteSpace(storedIdentityLast4)
+                ? null
+                : "********" + storedIdentityLast4;
+            Assert.Equal(expectedMaskedIdentity ?? "Chưa cập nhật", detail.Cccd);
+            Assert.Equal(expectedMaskedIdentity, detail.IdentityCardMasked);
         }
     }
 }

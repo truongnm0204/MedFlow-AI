@@ -266,9 +266,11 @@ public sealed class FamilyProfileService : IFamilyProfileService
         var allowShaFallback = IdentificationNumber.AllowShaFallback(_hashOptions);
         string? legacyHash = null;
         string? hmacHash = null;
+        string? identificationLast4 = null;
         if (!string.IsNullOrWhiteSpace(request.IdentificationNo))
         {
             var normalizedId = IdentificationNumber.Normalize(request.IdentificationNo);
+            identificationLast4 = IdentificationNumber.Last4(normalizedId);
             var key = IdentificationNumber.RequireKey(_hashOptions);
             hmacHash = IdentificationNumber.ComputeHmac(normalizedId, key);
             if (allowShaFallback)
@@ -303,6 +305,9 @@ public sealed class FamilyProfileService : IFamilyProfileService
 
             if (existingPatient != null)
             {
+                // Same hash proves the same number; keep the 4-digit tail once captured.
+                existingPatient.IdentificationLast4 ??= identificationLast4;
+
                 if (existingPatient.Id == self.Id)
                     throw new ValidationException("Không thể thêm chính bản thân vào danh sách hồ sơ người thân.");
 
@@ -403,6 +408,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             Email = cleanedEmail,
             Address = request.Address.Trim(),
             IdentificationHash = allowShaFallback ? legacyHash : null,
+            IdentificationLast4 = identificationLast4,
             IdentificationHashHmac = hmacHash,
             HashVersion = hmacHash is null ? null : IdentificationNumber.CurrentHashVersion,
             BloodType = normalizedBloodType,
