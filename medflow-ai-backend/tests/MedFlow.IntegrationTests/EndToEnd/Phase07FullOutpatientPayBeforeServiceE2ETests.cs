@@ -3080,6 +3080,71 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
         Db.Medicines.Add(medicine);
         await Db.SaveChangesAsync();
 
+        // Room-scoped CLS (owner 02/12): both technicians are assigned to every diagnostic point of
+        // this fixture's hospital so in-room unpaid/expired gates surface Conflict, not Forbidden.
+        Db.DiagnosticStaffAssignments.AddRange(
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = labSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = today,
+                IsActive = true,
+                Reason = "Phase07 E2E scope",
+                CreatedAt = HospitalClock.GetNow(_clock),
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = imagingSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = today,
+                IsActive = true,
+                Reason = "Phase07 E2E scope",
+                CreatedAt = HospitalClock.GetNow(_clock),
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = functionalSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = today,
+                IsActive = true,
+                Reason = "Phase07 E2E scope",
+                CreatedAt = HospitalClock.GetNow(_clock),
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag2Staff.Id,
+                ServicePointId = labSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = today,
+                IsActive = true,
+                Reason = "Phase07 E2E scope",
+                CreatedAt = HospitalClock.GetNow(_clock),
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag2Staff.Id,
+                ServicePointId = imagingSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = today,
+                IsActive = true,
+                Reason = "Phase07 E2E scope",
+                CreatedAt = HospitalClock.GetNow(_clock),
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag2Staff.Id,
+                ServicePointId = functionalSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = today,
+                IsActive = true,
+                Reason = "Phase07 E2E scope",
+                CreatedAt = HospitalClock.GetNow(_clock),
+            });
+        await Db.SaveChangesAsync();
+
         var batchIds = new List<long>(batchQuantities.Count);
         for (var i = 0; i < batchQuantities.Count; i++)
         {
@@ -3387,6 +3452,9 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             await Db.ExaminationSlots.Where(s => fx.CreatedSlotIds.Contains(s.Id)).ExecuteDeleteAsync();
         }
 
+        await Db.DiagnosticStaffAssignments
+            .Where(a => spIds.Contains(a.ServicePointId))
+            .ExecuteDeleteAsync();
         await Db.QueueServicePoints.Where(sp => spIds.Contains(sp.Id)).ExecuteDeleteAsync();
         await Db.DoctorServiceAuthorizations.Where(a => a.DoctorId == fx.Doctor1Id || a.DoctorId == fx.Doctor2Id).ExecuteDeleteAsync();
 

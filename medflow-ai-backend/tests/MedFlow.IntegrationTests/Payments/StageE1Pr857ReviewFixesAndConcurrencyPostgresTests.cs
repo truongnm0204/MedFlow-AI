@@ -175,6 +175,17 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
             };
             Db.QueueServicePoints.Add(sharedLabSp);
             await Db.SaveChangesAsync();
+            Db.DiagnosticStaffAssignments.Add(new DiagnosticStaffAssignment
+            {
+                StaffId = fx.Diag1StaffId,
+                ServicePointId = sharedLabSp.Id,
+                HospitalId = fx.HospitalId,
+                EffectiveFrom = new DateOnly(2026, 10, 1),
+                IsActive = true,
+                Reason = "PR857 dynamic shared room scope",
+                CreatedAt = new DateTime(2026, 10, 1, 8, 0, 0, DateTimeKind.Unspecified),
+            });
+            await Db.SaveChangesAsync();
 
             // DR-10: Even when sharedLabSp is active, passing explicit incompatible ImagingSpId fails 409 [INCOMPATIBLE_DIAGNOSTIC_SERVICE_POINT]!
             var dr10Res = await _client.SendAsync(AuthedPostJson(
@@ -312,6 +323,11 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(q => q.ServicePointId, fx.LabSpId)
                     .SetProperty(q => q.CurrentServicePointId, fx.LabSpId));
+            await Db.DiagnosticStaffAssignments
+                .Where(a => a.ServicePointId == sharedLabSp.Id ||
+                            a.ServicePointId == crossDeptSharedSp.Id ||
+                            a.ServicePointId == roomlessLabSp.Id)
+                .ExecuteDeleteAsync();
             await Db.QueueServicePoints
                 .Where(sp => sp.Id == crossDeptSharedSp.Id || sp.Id == roomlessLabSp.Id || sp.Id == sharedLabSp.Id)
                 .ExecuteDeleteAsync();
@@ -529,6 +545,7 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
                 SelectionStatus = DiagnosticSelectionStatuses.Accepted,
                 RequiredForConclusion = false,
                 OrderedAt = new DateTime(2026, 11, 10, 9, 5, 0, DateTimeKind.Unspecified),
+                AssignedServicePointId = fx.VerifyLabSpId,
                 ConfirmedByStaffId = fx.Diag1StaffId,
                 ConfirmedAt = new DateTime(2026, 11, 10, 9, 10, 0, DateTimeKind.Unspecified),
             };
@@ -2074,6 +2091,70 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
         var imgSp = new QueueServicePoint { HospitalId = hospital.Id, RoomId = imgRoom.Id, ServiceId = imagingService.Id, PointType = "DIAGNOSTIC", Name = "PSA 202", IsActive = true };
         var foreignSp = new QueueServicePoint { HospitalId = foreignHospital.Id, RoomId = foreignRoom.Id, ServiceId = null, PointType = "DIAGNOSTIC", Name = "PXN Viện Khác", IsActive = true };
         Db.QueueServicePoints.AddRange(examSp1, examSp2, labSp, verifyLabSp, imgSp, foreignSp);
+        await Db.SaveChangesAsync();
+        var assignmentFrom = DateOnly.FromDateTime(seedBaseTime);
+        Db.DiagnosticStaffAssignments.AddRange(
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = labSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "PR857 test scope",
+                CreatedAt = seedBaseTime,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = verifyLabSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "PR857 test scope",
+                CreatedAt = seedBaseTime,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = imgSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "PR857 test scope",
+                CreatedAt = seedBaseTime,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag2Staff.Id,
+                ServicePointId = labSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "PR857 test scope",
+                CreatedAt = seedBaseTime,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag2Staff.Id,
+                ServicePointId = verifyLabSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "PR857 test scope",
+                CreatedAt = seedBaseTime,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diagImgStaff.Id,
+                ServicePointId = imgSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                Reason = "PR857 test scope",
+                CreatedAt = seedBaseTime,
+            });
+        await Db.SaveChangesAsync();
 
         var medicine = new Medicine
         {
@@ -2319,6 +2400,7 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
 
         await Db.MedicineBatches.Where(mb => mb.MedicineId == fx.MedicineId).ExecuteDeleteAsync();
         await Db.Medicines.Where(m => m.Id == fx.MedicineId).ExecuteDeleteAsync();
+        await Db.DiagnosticStaffAssignments.Where(a => allHospitalSpIds.Contains(a.ServicePointId)).ExecuteDeleteAsync();
         await Db.QueueServicePoints.Where(sp => allHospitalSpIds.Contains(sp.Id)).ExecuteDeleteAsync();
         await Db.DoctorServiceAuthorizations.Where(a => a.DoctorId == fx.Doctor1Id || a.DoctorId == fx.Doctor2Id).ExecuteDeleteAsync();
         await Db.ServicePrices.Where(sp => sp.ServiceId.HasValue && fx.AllServiceIds.Contains(sp.ServiceId.Value)).ExecuteDeleteAsync();
