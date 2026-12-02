@@ -240,6 +240,13 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
 
                 GenerateQrPaymentService.RequireValidIntegerVnd(totalAmount);
 
+                // BUG-BPH-03: collecting one priced MEDICINE line must not open hand-over while a
+                // sibling line of the same prescription has no price/charge.
+                await MedicinePricingGuard.EnsureSelectedMedicinePrescriptionsPricedAsync(
+                    _db,
+                    selectedCharges,
+                    ct);
+
                 // Promote any explicitly paid UNDECIDED optional DiagnosticOrders -> ACCEPTED
                 if (await PromoteUndecidedOrdersAsync(selectedCharges, ct))
                 {

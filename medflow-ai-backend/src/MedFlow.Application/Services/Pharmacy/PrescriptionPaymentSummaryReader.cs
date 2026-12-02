@@ -44,7 +44,7 @@ public sealed class PrescriptionPaymentSummaryReader : IPrescriptionPaymentSumma
             return new Dictionary<long, PharmacyPaymentSummaryDto>();
         }
 
-        var itemCounts = await TryLoadItemCountsAsync(ids, ct);
+        var prescriptionItems = await TryLoadItemsAsync(ids, ct);
         var charges = await TryLoadMedicineChargesAsync(ids, ct);
         var chargeIds = charges.Select(c => c.Id).ToList();
 
@@ -83,10 +83,13 @@ public sealed class PrescriptionPaymentSummaryReader : IPrescriptionPaymentSumma
                 .OrderBy(c => c.Id)
                 .ToList();
 
-            var medicineItemCount = itemCounts.GetValueOrDefault(prescriptionId);
-            var hasUnpriced = activeCharges.Any(c => c.UnitPrice is null) ||
-                              (medicineItemCount > 0 && activeCharges.Count == 0) ||
-                              activeCharges.Count < medicineItemCount;
+            prescriptionItems.TryGetValue(prescriptionId, out var items);
+            items ??= [];
+
+            // BUG-BPH-03: unpriced is per LINE, not per count. A missing/differently-matched charge
+            // leaves that medicine free even when the number of charges equals the number of items.
+            var hasUnpriced = MedicinePricingGuard.HasUnpricedCharge(activeCharges) ||
+                              MedicinePricingGuard.FindUnpricedItems(items, activeCharges).Count > 0;
 
             var total = activeCharges.Sum(c => c.UnitPrice ?? 0m);
             decimal paid = 0m;
@@ -162,21 +165,25 @@ public sealed class PrescriptionPaymentSummaryReader : IPrescriptionPaymentSumma
         return result;
     }
 
-    private async Task<Dictionary<long, int>> TryLoadItemCountsAsync(
+    private async Task<Dictionary<long, List<PrescriptionItem>>> TryLoadItemsAsync(
         IReadOnlyCollection<long> prescriptionIds,
         CancellationToken ct)
     {
         try
         {
-            return await _db.PrescriptionItems.AsNoTracking()
+            var items = await _db.PrescriptionItems.AsNoTracking()
                 .Where(i => i.PrescriptionId.HasValue && prescriptionIds.Contains(i.PrescriptionId.Value))
+                .OrderBy(i => i.Id)
+                .ToListAsync(ct);
+
+            return items
+                .Where(i => i.PrescriptionId.HasValue)
                 .GroupBy(i => i.PrescriptionId!.Value)
-                .Select(g => new { PrescriptionId = g.Key, Count = g.Count() })
-                .ToDictionaryAsync(x => x.PrescriptionId, x => x.Count, ct);
+                .ToDictionary(g => g.Key, g => g.ToList());
         }
         catch (NotSupportedException)
         {
-            return new Dictionary<long, int>();
+            return new Dictionary<long, List<PrescriptionItem>>();
         }
     }
 

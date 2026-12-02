@@ -840,6 +840,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
                     IsIdentityVerified: true,
                     ChecksConfirmed: true,
                     IdempotencyKey: idempotencyKey,
+                    ScannedCode: rxCode,
                     Items:
                     [
                         new ConfirmDispenseItemRequest(rxItem.Id, batchA, 6m),
@@ -860,6 +861,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
                     IsIdentityVerified: true,
                     ChecksConfirmed: true,
                     IdempotencyKey: idempotencyKey,
+                    ScannedCode: rxCode,
                     Items:
                     [
                         new ConfirmDispenseItemRequest(rxItem.Id, batchA, 6m),
@@ -1235,6 +1237,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
                     IsIdentityVerified: true,
                     ChecksConfirmed: true,
                     IdempotencyKey: $"{extRx.Id}:ext-02",
+                    ScannedCode: extRx.PrescriptionCode,
                     Items: [new ConfirmDispenseItemRequest(extRxItem.Id, fx.BatchIds[0], 14m)]),
                 pharmacyToken))
             {

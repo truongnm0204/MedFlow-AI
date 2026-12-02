@@ -69,6 +69,7 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
                             IsIdentityVerified: true,
                             ChecksConfirmed: true,
                             IdempotencyKey: key,
+                            ScannedCode: rx.PrescriptionCode!,
                             Items:
                             [
                                 new ConfirmDispenseItemRequest(
@@ -145,6 +146,7 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
                             IsIdentityVerified: true,
                             ChecksConfirmed: true,
                             IdempotencyKey: $"idem-1b-sum-{Guid.NewGuid():N}",
+                            ScannedCode: rx.Prescription.PrescriptionCode!,
                             Items:
                             [
                                 new ConfirmDispenseItemRequest(rx.ItemIds[0], batchId, 6m),
@@ -188,6 +190,7 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
                             IsIdentityVerified: true,
                             ChecksConfirmed: true,
                             IdempotencyKey: $"idem-1c-{Guid.NewGuid():N}",
+                            ScannedCode: rx.Prescription.PrescriptionCode!,
                             Items:
                             [
                                 new ConfirmDispenseItemRequest(
@@ -285,7 +288,8 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
                         Relationship: "Bản thân",
                         IsIdentityVerified: true,
                         ChecksConfirmed: true,
-                        IdempotencyKey: $"idem-2a-{Guid.NewGuid():N}"));
+                        IdempotencyKey: $"idem-2a-{Guid.NewGuid():N}",
+                        ScannedCode: rx.Prescription.PrescriptionCode!));
             }
 
             Assert.Equal(2, confirmResult.Items.Count);
@@ -349,6 +353,7 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
                             ReceiverName: "Nguyễn Văn Test",
                             IsIdentityVerified: true,
                             ChecksConfirmed: true,
+                            ScannedCode: rx.Prescription.PrescriptionCode!,
                             Items: [new ConfirmDispenseItemRequest(rx.ItemIds[0], batchId, 0m, ShortageReason: null)])));
             }
 
@@ -365,6 +370,7 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
                             IsIdentityVerified: true,
                             ChecksConfirmed: true,
                             IdempotencyKey: $"idem-2b-{Guid.NewGuid():N}",
+                            ScannedCode: rx.Prescription.PrescriptionCode!,
                             Items:
                             [
                                 new ConfirmDispenseItemRequest(

@@ -3,6 +3,7 @@ using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Pharmacy;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Payments;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
@@ -286,6 +287,9 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
 
         var isPaid = payment.Status == PrescriptionPaymentSummaryReader.StatusPaid;
         var isUnpriced = payment.Status == PrescriptionPaymentSummaryReader.StatusUnpriced;
+        var unpricedNames = isUnpriced
+            ? await DescribeUnpricedMedicinesAsync(items.Select(x => x.Item).ToList(), prescription.Id, ct)
+            : [];
         var canCollectPayment = !dispensed &&
                                 !isUnpriced &&
                                 payment.Status is PrescriptionPaymentSummaryReader.StatusUnpaid or PrescriptionPaymentSummaryReader.StatusPartial &&
@@ -306,10 +310,11 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
             reservationActive,
             holdExpired,
             dispensed,
-            effectiveStatus);
+            effectiveStatus,
+            unpricedNames);
 
         var (blockedCode, blockedMessage) = ResolveBlockedReason(
-            dispensed, isUnpriced, isPaid, preparedComplete, effectiveStatus, reservationActive, holdExpired, stockSufficient);
+            dispensed, isUnpriced, isPaid, preparedComplete, effectiveStatus, reservationActive, holdExpired, stockSufficient, unpricedNames);
 
         return new PharmacyDispenseContextDto(
             PrescriptionId: prescription.Id,
@@ -409,6 +414,28 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
         return new ResolvedContext(record.Prescription, record.Visit, record.Patient, doctorName, departmentRoom);
     }
 
+    private async Task<IReadOnlyList<string>> DescribeUnpricedMedicinesAsync(
+        IReadOnlyList<PrescriptionItem> items,
+        long prescriptionId,
+        CancellationToken ct)
+    {
+        try
+        {
+            var charges = await _db.VisitCharges.AsNoTracking()
+                .Where(c => c.PrescriptionId == prescriptionId)
+                .Where(c => c.ChargeType != null && c.ChargeType.ToUpper() == "MEDICINE")
+                .Where(c => c.Status == null || c.Status.ToUpper() == "ACTIVE")
+                .OrderBy(c => c.Id)
+                .ToListAsync(ct);
+
+            return await MedicinePricingGuard.DescribeUnpricedAsync(_db, items, charges, ct);
+        }
+        catch (NotSupportedException)
+        {
+            return [];
+        }
+    }
+
     private static IReadOnlyList<PharmacyDispenseStepDto> BuildSteps(
         bool isPaid,
         bool isUnpriced,
@@ -417,17 +444,20 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
         bool reservationActive,
         bool holdExpired,
         bool dispensed,
-        string effectiveStatus)
+        string effectiveStatus,
+        IReadOnlyList<string> unpricedNames)
     {
+        var unpricedLabel = string.Join(", ", unpricedNames);
+
         (string? Code, string? Message) reviewReason = isUnpriced
-            ? (ReasonUnpricedMedicine, "Đơn thuốc chưa có đủ giá/khoản phí thuốc; không thể thu tiền.")
+            ? (ReasonUnpricedMedicine, $"Đơn thuốc chưa có đủ giá thuốc cho: {unpricedLabel}. Không thể thu tiền.")
             : isPaid
                 ? (null, null)
                 : (ReasonPaymentRequired, "Chưa thanh toán đủ tiền thuốc của đơn tại quầy thuốc.");
 
         (string? Code, string? Message) prepareReason = !isPaid
             ? (isUnpriced ? ReasonUnpricedMedicine : ReasonPaymentRequired,
-                isUnpriced ? "Chưa thể soạn vì thuốc chưa có giá." : "Phải thu đủ tiền thuốc trước khi soạn.")
+                isUnpriced ? $"Chưa thể soạn vì thuốc chưa có giá: {unpricedLabel}." : "Phải thu đủ tiền thuốc trước khi soạn.")
             : !stockSufficient
                 ? (ReasonStockShortage, "Không đủ tồn kho khả dụng để soạn đủ đơn.")
                 : !preparedComplete
@@ -441,7 +471,7 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
         (string? Code, string? Message) confirmReason = dispensed
             ? (ReasonAlreadyDispensed, "Đơn thuốc đã được phát đủ.")
             : isUnpriced
-                ? (ReasonUnpricedMedicine, "Thuốc chưa có giá; không được coi là miễn phí.")
+                ? (ReasonUnpricedMedicine, $"Thuốc chưa có giá: {unpricedLabel}; không được coi là miễn phí.")
                 : !isPaid
                     ? (ReasonPaymentRequired, "Chưa thanh toán đủ tiền thuốc của đơn.")
                     : !preparedComplete
@@ -499,7 +529,8 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
         string effectiveStatus,
         bool reservationActive,
         bool holdExpired,
-        bool stockSufficient)
+        bool stockSufficient,
+        IReadOnlyList<string> unpricedNames)
     {
         if (dispensed)
         {
@@ -508,7 +539,8 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
 
         if (isUnpriced)
         {
-            return (ReasonUnpricedMedicine, "Đơn thuốc thiếu giá/khoản phí thuốc; không thể thu tiền hoặc phát thuốc.");
+            var names = string.Join(", ", unpricedNames);
+            return (ReasonUnpricedMedicine, $"Đơn thuốc thiếu giá thuốc cho: {names}; không thể thu tiền hoặc phát thuốc.");
         }
 
         if (!isPaid)

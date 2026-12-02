@@ -394,7 +394,8 @@ public sealed class ConfirmMedicineDispensingEndpointTests : IClassFixture<TestW
             Relationship: "Bản thân",
             IsIdentityVerified: true,
             ChecksConfirmed: true,
-            IdempotencyKey: "test-integration-001"
+            IdempotencyKey: "test-integration-001",
+            ScannedCode: "RX-2026-0088"
         ));
 
         var response = await _client.SendAsync(request);
@@ -436,7 +437,8 @@ public sealed class ConfirmMedicineDispensingEndpointTests : IClassFixture<TestW
                     MedicineBatchId: 1,
                     DispensedQuantity: 50m, // Prescribed 56 — ShortageReason must NOT allow partial dispensing
                     ShortageReason: "Kho chỉ còn 50 viên")
-            ]));
+            ],
+            ScannedCode: "RX-2026-0088"));
 
         var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -464,7 +466,8 @@ public sealed class ConfirmMedicineDispensingEndpointTests : IClassFixture<TestW
                     PrescriptionItemId: 1,
                     MedicineBatchId: 2, // On hand 10 < prescribed 56
                     DispensedQuantity: 56m)
-            ]));
+            ],
+            ScannedCode: "RX-2026-0088"));
 
         var response = await _client.SendAsync(request);
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
@@ -540,7 +543,8 @@ public sealed class ConfirmMedicineDispensingEndpointTests : IClassFixture<TestW
             Relationship: "Bản thân",
             IsIdentityVerified: true,
             ChecksConfirmed: true,
-            IdempotencyKey: "test-integration-867-unpaid"
+            IdempotencyKey: "test-integration-867-unpaid",
+            ScannedCode: "RX-2026-0088"
         ));
 
         var response = await _client.SendAsync(request);
