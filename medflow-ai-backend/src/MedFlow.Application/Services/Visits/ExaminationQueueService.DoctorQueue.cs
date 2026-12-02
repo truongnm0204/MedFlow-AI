@@ -27,7 +27,7 @@ public sealed partial class ExaminationQueueService
             throw new UnauthorizedAccessException("Thông tin định danh người dùng không hợp lệ.");
         }
 
-        var explicitQueueDate = ParseAndValidateQueueDate(request?.QueueDate);
+        var explicitQueueDate = ParseAndValidateQueueDate(null, request?.QueueDate);
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
         var (hospital, doctor) = await EnsureDoctorQueueAccessAsync(actorUserId, nowUtc, ct);

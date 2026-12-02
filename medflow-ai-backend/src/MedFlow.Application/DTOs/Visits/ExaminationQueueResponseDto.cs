@@ -6,7 +6,10 @@ public sealed record ExaminationQueueResponseDto(
     string ShiftLabel,
     DateTime GeneratedAtUtc,
     ExaminationQueueStatsDto Stats,
-    IReadOnlyList<ServicePointQueueDto> ServicePoints);
+    IReadOnlyList<ServicePointQueueDto> ServicePoints,
+    int Total,
+    int Page,
+    int PageSize);
 
 public sealed record ExaminationQueueStatsDto(
     int TotalEntries,
@@ -38,6 +41,7 @@ public sealed record ServicePointQueueDto(
 
 public sealed record ExaminationQueueEntryDto(
     string Id,
+    string Date,
     int QueueNumber,
     string TicketNo,
     int ServingOrder,

@@ -598,6 +598,107 @@ public sealed class ExaminationQueueServiceTests : IDisposable
         Assert.Contains(result.ServicePoints, sp => sp.RoomCode == "RM-003" && sp.Entries.Count == 1);
     }
 
+    [Fact]
+    public async Task GetExaminationQueueAsync_PaginatesFilteredEntries_AndReturnsStableTotalAndDates()
+    {
+        var firstPage = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(Page: 1, PageSize: 2));
+
+        Assert.Equal("2026-10-22", firstPage.QueueDate);
+        Assert.Equal(5, firstPage.Total);
+        Assert.Equal(1, firstPage.Page);
+        Assert.Equal(2, firstPage.PageSize);
+        Assert.Equal(5, firstPage.Stats.TotalEntries);
+
+        var firstPageEntries = firstPage.ServicePoints.SelectMany(sp => sp.Entries).ToList();
+        Assert.Equal(2, firstPageEntries.Count);
+        Assert.All(firstPageEntries, entry => Assert.Equal("2026-10-22", entry.Date));
+
+        var secondPage = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(Page: 2, PageSize: 2));
+        Assert.Equal(2, secondPage.ServicePoints.SelectMany(sp => sp.Entries).Count());
+        Assert.Equal(5, secondPage.Total);
+
+        var thirdPage = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(Page: 3, PageSize: 2));
+        Assert.Single(thirdPage.ServicePoints.SelectMany(sp => sp.Entries));
+        Assert.Equal(5, thirdPage.Total);
+
+        var beyondLastPage = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(Page: 99, PageSize: 2));
+        Assert.Empty(beyondLastPage.ServicePoints.SelectMany(sp => sp.Entries));
+        Assert.Equal(5, beyondLastPage.Total);
+        Assert.Equal(99, beyondLastPage.Page);
+
+        var uniqueReturnedIds = new[]
+        {
+            firstPage,
+            secondPage,
+            thirdPage,
+        }.SelectMany(page => page.ServicePoints).SelectMany(sp => sp.Entries).Select(e => e.Id).ToList();
+        Assert.Equal(5, uniqueReturnedIds.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task GetExaminationQueueAsync_DateFilterAndLegacyQueueDateAliasScopeTheBoard()
+    {
+        var byDate = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(Date: "2026-10-22", PageSize: 100));
+        Assert.Equal("2026-10-22", byDate.QueueDate);
+        Assert.Equal(5, byDate.Total);
+        Assert.All(
+            byDate.ServicePoints.SelectMany(sp => sp.Entries),
+            entry => Assert.Equal("2026-10-22", entry.Date));
+
+        var byLegacyQueueDate = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(QueueDate: "2026-10-22", PageSize: 100));
+        Assert.Equal(5, byLegacyQueueDate.Total);
+
+        var noDataDay = await _service.GetExaminationQueueAsync(
+            actorUserId: 5,
+            new GetExaminationQueueRequest(Date: "2026-10-23"));
+        Assert.Equal("2026-10-23", noDataDay.QueueDate);
+        Assert.Equal(0, noDataDay.Total);
+        Assert.Empty(noDataDay.ServicePoints.SelectMany(sp => sp.Entries));
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.GetExaminationQueueAsync(
+                actorUserId: 5,
+                new GetExaminationQueueRequest(Date: "2026-10-22", QueueDate: "2026-10-23")));
+    }
+
+    [Theory]
+    [InlineData(0, 20)]
+    [InlineData(1, 0)]
+    [InlineData(1, 101)]
+    public async Task GetExaminationQueueAsync_InvalidPagination_ThrowsValidationException(int page, int pageSize)
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.GetExaminationQueueAsync(
+                actorUserId: 5,
+                new GetExaminationQueueRequest(Page: page, PageSize: pageSize)));
+    }
+
+    [Fact]
+    public async Task GetExaminationQueueAsync_DefaultDateIsServerToday_WithoutHistoricalFallback()
+    {
+        var nextDayService = new ExaminationQueueService(
+            _db,
+            new FixedTimeProvider(new DateTimeOffset(2026, 10, 23, 2, 0, 0, TimeSpan.Zero)));
+
+        var result = await nextDayService.GetExaminationQueueAsync(actorUserId: 5);
+
+        Assert.Equal("2026-10-23", result.QueueDate);
+        Assert.Equal(0, result.Total);
+        Assert.Empty(result.ServicePoints.SelectMany(sp => sp.Entries));
+    }
+
     [Theory]
     [InlineData("2026-99-99", null, null, null, null, null)]
     [InlineData("invalid-date", null, null, null, null, null)]
