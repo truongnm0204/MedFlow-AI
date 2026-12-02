@@ -127,3 +127,37 @@ Chạy cô lập: `run-e2e-isolated.ps1 -Scenario OVERLOAD-clinic` — exit 0 ng
 | O7 | Hủy lịch tại quầy thiếu lý do | OVERLOAD-clinic::T3 | PASS | API+DB: reason rỗng/toàn khoảng trắng → HTTP 400 problem detail đúng `[CANCEL_REASON_REQUIRED] Vui lòng nhập lý do hủy lịch.` (code `CANCEL_REASON_REQUIRED`); appointment vẫn BOOKED, `cancellation_reason`/`cancelled_at` NULL — không đổi trạng thái. `ReceptionMinReasonLength = 1`, tối đa 500. |
 | O8 | Không có bác sĩ thay thế cùng dịch vụ trong ngày | OVERLOAD-clinic::T4 | PASS | API+DB: lịch Tim mạch (service 2, DOC-002) → `GET .../alternative-slots` trả HTTP 200 `[]` (chỉ DOC-002 được phân quyền EX-CARD-01; DOC-003 chỉ được phân quyền EX-GI-01/EX-GI-02). Không có lựa chọn để đổi — hành vi đúng: lễ tân phải hủy/đặt lại. |
 | O9 | Khung giờ đích đã đủ chỗ | OVERLOAD-clinic::T5 | PASS | API+DB: slot DOC-003 16:00 hạ capacity=1 và đã có 1 booking → `POST .../reassign-slot` trả HTTP 409 problem detail `[REASSIGN_SLOT_FULL] Khung giờ SLT-924 đã đủ chỗ (1/1). Vui lòng chọn khung giờ khác.`; lịch nguồn vẫn BOOKED, slot nguồn vẫn 1 chỗ, slot đích vẫn 1 chỗ, không tạo appointment thay thế (`rescheduled_from_appointment_id` = nguồn: 0 dòng). |
+
+---
+
+## B-pharmacy — dispense workbench (2026-12-02)
+
+Spec `B-pharmacy.spec.ts` (8 test, serial; G3b là expected-failure, G7 là bug expected-failure).
+Chạy cô lập: `run-e2e-isolated.ps1 -Scenario B-pharmacy -Port 5450 -UiUrl http://localhost:5451`.
+
+| # | Nhóm | spec::test | Trạng thái | Bằng chứng |
+|---|------|-----------|-----------|------------|
+| G1 | Thuốc chưa thanh toán chặn soạn | B-pharmacy::G1 | PASS | context `blockedReasonCode=PAYMENT_REQUIRED`, prepare step `canEnter=false` + `disabledReasonCode=PAYMENT_REQUIRED`; POST prepare → 409 code `MEDICINE_PAYMENT_REQUIRED`; 0 dispense/reservation, stock nguyên |
+| G2 | Luồng chuẩn: thu tiền → soạn FEFO → GPP/quét → phát | B-pharmacy::G2 | PASS | cash 201 PAID; prepare 200 READY, allocation lô FEFO `isFefoOverride=false`; confirm thiếu GPP → 400 `GPP_CHECKS_REQUIRED`; sai mã → 400 `SCAN_CODE_MISMATCH`; đúng mã+GPP → 200 `DISP-YYYY-MMDD-NNNN`; prescription DISPENSED, stock −10, stock_transactions DISPENSE −10, queue tab DA_PHAT |
+| G3a | Đơn chỉ có thuốc chưa giá | B-pharmacy::G3a | PASS | context `UNPRICED_MEDICINE`; cash rỗng → 400; prepare → 409 `MEDICINE_UNPRICED` ("Đơn thuốc chưa có khoản phí thuốc (thiếu giá)."); 0 dispense/reservation |
+| G3b | Đơn trộn dòng có giá + chưa giá | B-pharmacy::G3b | BUG (expected-fail) | BUG-BPH-03: cash **201** thu dòng có giá dù đơn vẫn `UNPRICED`; prepare sau đó **200 READY** (soạn cả dòng chưa giá) — phải chặn `UNPRICED_MEDICINE` |
+| G4 | Không phát một phần | B-pharmacy::G4 | PASS (PARTIAL không tồn tại) | prepare thiếu 1 dòng → 400 "chưa được soạn đủ"; confirm xuất 1 < 5 → 400 "Số lượng thực xuất (1) thiếu"; confirm đủ (không gửi ScannedCode) → 200, cả 2 dòng dispensed_quantity = planned; 0 prescription status PARTIAL |
+| G5 | counts khớp DB | B-pharmacy::G5 | PASS | counts.all/byTab (CHO_THANH_TOAN/CHO_SOAN/DANG_SOAN/SAN_SANG_PHAT/DA_PHAT)/byPayment (UNPRICED/PAID/PARTIAL/UNPAID) bằng bộ đếm DB-derived; tab từng đơn đúng |
+| G6 | Stepper khoá kèm lý do + quét mở bước | B-pharmacy::G6 | PASS | unpaid: "Chưa thể sang bước 2: Chưa thanh toán đủ tiền thuốc của đơn tại quầy thuốc." + nút soạn disabled + title "Phải thu đủ tiền thuốc trước khi soạn."; paid chưa soạn: "Chưa thể sang bước 3: Chưa xác nhận soạn đủ thuốc và chọn lô FEFO."; READY: "Chưa thể sang bước 4: Chưa quét đúng mã đơn" → quét đúng → enabled; bước 4 "Chưa tick đủ checklist GPP" → nút phát disabled |
+
+### Bug ghi nhận (không sửa product code)
+
+- **BUG-BPH-01** (FE workbench ↔ API contract): `dispense-workbench.schemas/normalizers` đọc
+  `prescribedQty`/`suggestedBatch`/`batches`, nhưng `GET /api/v1/pharmacy/dispense-context/{idOrCode}`
+  trả `prescribedQuantity`/`suggestedAllocations`/`availableBatches`. Hệ quả: workbench render
+  "0/0 Viên", confirm payload gửi `dispensedQuantity=0` → backend 400 "Khoản thuốc '...' chưa có số
+  lượng thực xuất...". Test expected-fail: `B-pharmacy::G7`. DEMO-06/DEMO-09 vì vậy thực hiện
+  hand-over qua API sau khi UI đạt bước 4.
+- **BUG-BPH-02** (FE queue date): `useServerToday().todayLabel` là chuỗi vi-VN "1/12/2026" và được
+  gửi làm `date` cho `dispense-queue`; backend bind thành 2026-01-12 (hoặc lệch ngày) nên tab
+  "Đã phát" trả 0 dù hôm nay có đơn vừa phát. API với `date=2026-12-01` trả đúng.
+- **BUG-BPH-03** (BE payment gate): `CollectCashPaymentService` chỉ kiểm tra từng charge được chọn;
+  đơn có 1 dòng chưa giá không tạo charge, nên thu dòng có giá vẫn 201 và
+  `CheckPharmacyMedicineEligibilityAsync` chỉ thấy charge đã trả → prepare 200 READY, bỏ qua dòng
+  chưa giá. Vi phạm UNPRICED hard-block.
+
