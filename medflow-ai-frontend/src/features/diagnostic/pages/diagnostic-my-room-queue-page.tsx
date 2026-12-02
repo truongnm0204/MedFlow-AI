@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import {
   AlertCircle,
@@ -17,7 +18,9 @@ import { useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { queueStatusLabel } from '@/shared/lib/status-label';
+import { useServerToday } from '@/shared/hooks/use-server-today';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -28,14 +31,15 @@ import { DiagnosticSidebar } from '../components/diagnostic-sidebar';
 import {
   useCallDiagnosticQueueEntry,
   useCompleteDiagnosticQueueExecution,
-  useDiagnosticQueueBoard,
   useMarkDiagnosticQueueMissedTurn,
   useMarkDiagnosticQueueReady,
   useStartDiagnosticQueueExecution,
 } from '../hooks/use-diagnostic-queue';
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
+import { myRoomQueueBoardQueryKey, useMyRoomQueueBoard } from '../hooks/use-my-room-queue-board';
 import {
   MY_ROOM_QUEUE_ACTION_SUCCESS,
+  MY_ROOM_QUEUE_TAB_QUERY,
   POINT_REQUIRED_REASON,
   buildMyRoomQueueActions,
   formatQueueTime,
@@ -43,40 +47,22 @@ import {
   queueStatusTone,
   type MyRoomQueueActionId,
   type MyRoomQueueActionView,
+  type MyRoomQueueTab,
 } from '../lib/diagnostic-my-room-queue';
 import type {
+  DiagnosticQueueBoardResponseDto,
   DiagnosticQueueEntryItemDto,
   DiagnosticQueueTurnActionRequest,
+  ManageDiagnosticQueueActionResponseDto,
 } from '../types/diagnostic.types';
-
-type QueueTab = 'ready' | 'waiting' | 'history';
 
 const MISSED_TURN_REASON = 'Bệnh nhân vắng mặt khi gọi tên 3 lần tại điểm phục vụ cận lâm sàng.';
 
-const TERMINAL_STATUS: Record<string, true> = {
-  COMPLETED: true,
-  SKIPPED: true,
-  CANCELLED: true,
-};
-const NEXT_QUEUE_STATUS: Record<string, true> = {
-  CALLED: true,
-  READY: true,
-  WAITING: true,
-  RESERVED: true,
-};
-
-const TAB_TEST_IDS: Record<QueueTab, string> = {
+const TAB_TEST_IDS: Record<MyRoomQueueTab, string> = {
   ready: 'my-room-tab-ready',
   waiting: 'my-room-tab-waiting',
   history: 'my-room-tab-history',
 };
-
-function nextCandidateScore(entry: DiagnosticQueueEntryItemDto): number {
-  if (entry.status === 'CALLED') return 0;
-  if (entry.status === 'READY') return 1;
-  if (entry.status === 'WAITING' || entry.status === 'RESERVED') return 2;
-  return 3;
-}
 
 function QueueEmptyState({
   title,
@@ -224,33 +210,18 @@ function QueueTable({
 export function DiagnosticMyRoomQueuePage() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
+  const queryClient = useQueryClient();
+  const { now } = useServerToday();
+  const queueDate = getHospitalTodayIso(now);
 
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<QueueTab>('ready');
+  const [activeTab, setActiveTab] = useState<MyRoomQueueTab>('ready');
   const [drawerEntryKey, setDrawerEntryKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const assignmentQuery = useMyDiagnosticAssignment();
   const isAssigned = assignmentQuery.data?.isAssigned === true;
-
-  const boardQuery = useDiagnosticQueueBoard(
-    { ...(selectedPointId ? { servicePointId: selectedPointId } : {}), limit: 100 },
-    isAssigned,
-  );
-
-  const markReadyMutation = useMarkDiagnosticQueueReady();
-  const callEntryMutation = useCallDiagnosticQueueEntry();
-  const startExecutionMutation = useStartDiagnosticQueueExecution();
-  const completeExecutionMutation = useCompleteDiagnosticQueueExecution();
-  const missedTurnMutation = useMarkDiagnosticQueueMissedTurn();
-
-  const isMutating =
-    markReadyMutation.isPending ||
-    callEntryMutation.isPending ||
-    startExecutionMutation.isPending ||
-    completeExecutionMutation.isPending ||
-    missedTurnMutation.isPending;
 
   /**
    * Contract `GET /diagnostic/me/assignment` hiện trả một điểm phục vụ.
@@ -271,61 +242,111 @@ export function DiagnosticMyRoomQueuePage() {
     ];
   }, [assignmentQuery.data]);
 
+  const assignedPointId = assignedPoints[0]?.id ?? null;
+  const effectivePointId = selectedPointId ?? assignedPointId ?? 'ALL';
+
+  const boardScope = useMemo(
+    () => ({ servicePointId: effectivePointId, tab: activeTab, date: queueDate }),
+    [effectivePointId, activeTab, queueDate],
+  );
+  const currentBoardQueryKey = useMemo(() => myRoomQueueBoardQueryKey(boardScope), [boardScope]);
+
+  const boardQuery = useMyRoomQueueBoard({
+    ...boardScope,
+    enabled: isAssigned && effectivePointId !== 'ALL',
+  });
+
+  const markReadyMutation = useMarkDiagnosticQueueReady({ invalidateRelatedQueries: false });
+  const callEntryMutation = useCallDiagnosticQueueEntry({ invalidateRelatedQueries: false });
+  const startExecutionMutation = useStartDiagnosticQueueExecution({
+    invalidateRelatedQueries: false,
+  });
+  const completeExecutionMutation = useCompleteDiagnosticQueueExecution({
+    invalidateRelatedQueries: false,
+  });
+  const missedTurnMutation = useMarkDiagnosticQueueMissedTurn({
+    invalidateRelatedQueries: false,
+  });
+
+  const isMutating =
+    markReadyMutation.isPending ||
+    callEntryMutation.isPending ||
+    startExecutionMutation.isPending ||
+    completeExecutionMutation.isPending ||
+    missedTurnMutation.isPending;
+
   const entries = useMemo(
     () => boardQuery.data?.entries ?? boardQuery.data?.items ?? [],
     [boardQuery.data?.entries, boardQuery.data?.items],
   );
 
-  const inProgressEntries = useMemo(
-    () => entries.filter((entry) => entry.status === 'IN_PROGRESS'),
-    [entries],
-  );
-  const servingEntry = inProgressEntries[0] ?? null;
-
-  const nextEntry = useMemo(() => {
-    const candidates = entries.filter((entry) => NEXT_QUEUE_STATUS[entry.status]);
+  const boardBucket = useMemo(() => {
+    const buckets = boardQuery.data?.servicePoints ?? [];
     return (
-      [...candidates].sort(
-        (left, right) =>
-          nextCandidateScore(left) - nextCandidateScore(right) ||
-          left.servingOrder - right.servingOrder,
-      )[0] ?? null
+      buckets.find(
+        (bucket) =>
+          bucket.servicePointId != null && String(bucket.servicePointId) === effectivePointId,
+      ) ??
+      buckets[0] ??
+      null
     );
-  }, [entries]);
+  }, [boardQuery.data?.servicePoints, effectivePointId]);
 
-  const readyEntries = useMemo(
-    () => entries.filter((entry) => entry.status === 'READY' || entry.status === 'CALLED'),
-    [entries],
-  );
-  const waitingEntries = useMemo(
-    () => entries.filter((entry) => entry.status === 'WAITING' || entry.status === 'RESERVED'),
-    [entries],
-  );
-  const historyEntries = useMemo(
-    () => entries.filter((entry) => TERMINAL_STATUS[entry.status]),
-    [entries],
-  );
+  const allPointEntries = boardBucket?.entries ?? entries;
 
   const selectedEntry = useMemo(
-    () => entries.find((entry) => entry.formattedQueueEntryId === drawerEntryKey) ?? null,
-    [entries, drawerEntryKey],
+    () =>
+      allPointEntries.find((entry) => entry.formattedQueueEntryId === drawerEntryKey) ??
+      entries.find((entry) => entry.formattedQueueEntryId === drawerEntryKey) ??
+      null,
+    [allPointEntries, entries, drawerEntryKey],
   );
+
+  const servingEntry =
+    boardBucket?.currentServingEntry?.status === 'IN_PROGRESS'
+      ? boardBucket.currentServingEntry
+      : null;
+  const inProgressCount = boardBucket?.inProgressCount ?? (servingEntry ? 1 : 0);
 
   /**
    * Điểm chỉ phục vụ một lượt tại một thời điểm. Lượt CALLED/IN_PROGRESS đang chiếm điểm
    * phải khoá Gọi/Bắt đầu cho các lượt khác trước khi bấm, thay vì chờ backend trả 409.
    */
-  const pointBusyEntry = useMemo(() => {
-    if (!selectedPointId) return null;
-    const pointEntries = entries.filter(
-      (entry) => entry.servicePointId != null && String(entry.servicePointId) === selectedPointId,
-    );
+  const pointBusyEntry =
+    boardBucket?.currentServingEntry &&
+    (boardBucket.currentServingEntry.status === 'CALLED' ||
+      boardBucket.currentServingEntry.status === 'IN_PROGRESS')
+      ? boardBucket.currentServingEntry
+      : null;
+
+  const nextEntry = useMemo(() => {
+    if (boardBucket?.currentServingEntry?.status === 'CALLED') {
+      return boardBucket.currentServingEntry;
+    }
     return (
-      pointEntries.find((entry) => entry.status === 'CALLED') ??
-      pointEntries.find((entry) => entry.status === 'IN_PROGRESS') ??
+      boardBucket?.nextWaitingEntry ??
+      entries.find((entry) => entry.isEligible) ??
+      entries.find((entry) => entry.status === 'CALLED') ??
       null
     );
-  }, [entries, selectedPointId]);
+  }, [boardBucket, entries]);
+
+  const tabCounts = useMemo<Record<MyRoomQueueTab, number>>(() => {
+    if (!boardBucket) {
+      return {
+        ready: entries.filter((entry) => entry.status === 'READY').length,
+        waiting: entries.filter(
+          (entry) => entry.status === 'WAITING' || entry.status === 'RESERVED',
+        ).length,
+        history: entries.filter((entry) => entry.status === 'COMPLETED').length,
+      };
+    }
+    return {
+      ready: boardBucket.readyCount,
+      waiting: boardBucket.waitingCount,
+      history: boardBucket.completedCount,
+    };
+  }, [boardBucket, entries]);
 
   const servingActions = useMemo(
     () =>
@@ -362,6 +383,60 @@ export function DiagnosticMyRoomQueuePage() {
     boardQuery.data?.staffProfile?.hospitalName ||
     '';
 
+  const applyActionToCurrentBoard = (result: ManageDiagnosticQueueActionResponseDto) => {
+    const tabStatus = MY_ROOM_QUEUE_TAB_QUERY[activeTab].queueStatus;
+    queryClient.setQueryData<DiagnosticQueueBoardResponseDto>(currentBoardQueryKey, (previous) => {
+      if (!previous) return previous;
+
+      const entryKey = result.entry.formattedQueueEntryId;
+      const previousEntries = previous.entries ?? previous.items ?? [];
+      const belongsToTab = result.entry.status === tabStatus;
+      const nextEntries = belongsToTab
+        ? previousEntries.some((entry) => entry.formattedQueueEntryId === entryKey)
+          ? previousEntries.map((entry) =>
+              entry.formattedQueueEntryId === entryKey ? result.entry : entry,
+            )
+          : [result.entry, ...previousEntries]
+        : previousEntries.filter((entry) => entry.formattedQueueEntryId !== entryKey);
+
+      const nextServicePoints = previous.servicePoints.map((bucket) => {
+        if (
+          result.servicePointBucket &&
+          bucket.servicePointId === result.servicePointBucket.servicePointId
+        ) {
+          return result.servicePointBucket;
+        }
+        if (bucket.servicePointId !== result.entry.servicePointId) return bucket;
+
+        const entryIsServing =
+          result.entry.status === 'CALLED' || result.entry.status === 'IN_PROGRESS';
+        return {
+          ...bucket,
+          currentServingEntry: entryIsServing
+            ? result.entry
+            : bucket.currentServingEntry?.formattedQueueEntryId === entryKey
+              ? null
+              : bucket.currentServingEntry,
+          nextWaitingEntry: result.entry.isEligible
+            ? result.entry
+            : bucket.nextWaitingEntry?.formattedQueueEntryId === entryKey
+              ? null
+              : bucket.nextWaitingEntry,
+        };
+      });
+
+      return {
+        ...previous,
+        entries: nextEntries,
+        items: nextEntries,
+        servicePoints: nextServicePoints,
+      };
+    });
+
+    // Chỉ refetch đúng (điểm, tab, ngày) đang mở; cache các tab/điểm khác giữ nguyên.
+    void queryClient.invalidateQueries({ queryKey: currentBoardQueryKey, exact: true });
+  };
+
   const runAction = async (entry: DiagnosticQueueEntryItemDto, actionId: MyRoomQueueActionId) => {
     if (!selectedPointId) {
       setActionError(POINT_REQUIRED_REASON);
@@ -378,38 +453,39 @@ export function DiagnosticMyRoomQueuePage() {
     };
 
     try {
-      if (actionId === 'ready') {
-        await markReadyMutation.mutateAsync({
-          idOrCode: entry.formattedQueueEntryId,
-          payload,
-        });
-      } else if (actionId === 'call') {
-        await callEntryMutation.mutateAsync({
-          idOrCode: entry.formattedQueueEntryId,
-          payload,
-        });
-      } else if (actionId === 'start') {
-        await startExecutionMutation.mutateAsync({
-          idOrCode: entry.formattedQueueEntryId,
-          payload,
-        });
-      } else if (actionId === 'complete') {
-        await completeExecutionMutation.mutateAsync({
-          idOrCode: entry.formattedQueueEntryId,
-          payload,
-        });
-      } else {
-        await missedTurnMutation.mutateAsync({
-          idOrCode: entry.formattedQueueEntryId,
-          payload: {
-            servicePointId: selectedPointId,
-            presenceStatus: 'LEFT',
-            reason: MISSED_TURN_REASON,
-            blockedReason: MISSED_TURN_REASON,
-            expectedStateVersion: entry.stateVersion,
-          },
-        });
-      }
+      const result =
+        actionId === 'ready'
+          ? await markReadyMutation.mutateAsync({
+              idOrCode: entry.formattedQueueEntryId,
+              payload,
+            })
+          : actionId === 'call'
+            ? await callEntryMutation.mutateAsync({
+                idOrCode: entry.formattedQueueEntryId,
+                payload,
+              })
+            : actionId === 'start'
+              ? await startExecutionMutation.mutateAsync({
+                  idOrCode: entry.formattedQueueEntryId,
+                  payload,
+                })
+              : actionId === 'complete'
+                ? await completeExecutionMutation.mutateAsync({
+                    idOrCode: entry.formattedQueueEntryId,
+                    payload,
+                  })
+                : await missedTurnMutation.mutateAsync({
+                    idOrCode: entry.formattedQueueEntryId,
+                    payload: {
+                      servicePointId: selectedPointId,
+                      presenceStatus: 'LEFT',
+                      reason: MISSED_TURN_REASON,
+                      blockedReason: MISSED_TURN_REASON,
+                      expectedStateVersion: entry.stateVersion,
+                    },
+                  });
+
+      applyActionToCurrentBoard(result);
       setActionNotice(MY_ROOM_QUEUE_ACTION_SUCCESS[actionId]);
     } catch (error) {
       if (error instanceof AxiosError && error.response?.status === 409) {
@@ -435,12 +511,6 @@ export function DiagnosticMyRoomQueuePage() {
 
   const openDrawer = (entry: DiagnosticQueueEntryItemDto) => {
     openDrawerByKey(entry.formattedQueueEntryId);
-  };
-
-  const tabEntries: Record<QueueTab, DiagnosticQueueEntryItemDto[]> = {
-    ready: readyEntries,
-    waiting: waitingEntries,
-    history: historyEntries,
   };
 
   const renderPrimaryAction = (
@@ -679,9 +749,7 @@ export function DiagnosticMyRoomQueuePage() {
                       </div>
                     </div>
                   </div>
-                  {inProgressEntries.length > 1 && (
-                    <Badge tone="emerald">{inProgressEntries.length} lượt</Badge>
-                  )}
+                  {inProgressCount > 1 && <Badge tone="emerald">{inProgressCount} lượt</Badge>}
                 </CardHeader>
                 <CardContent>
                   {boardQuery.isPending ? (
@@ -823,7 +891,19 @@ export function DiagnosticMyRoomQueuePage() {
                       Bấm vào một dòng để mở chi tiết và thao tác điều phối.
                     </div>
                   </div>
-                  <span className="text-[11px] font-semibold text-sub">{entries.length} lượt</span>
+                  <span className="inline-flex items-center gap-2 text-[11px] font-semibold text-sub">
+                    {boardQuery.isFetching && (
+                      <span
+                        role="status"
+                        data-testid="my-room-queue-fetching"
+                        className="inline-flex items-center gap-1 text-primary"
+                      >
+                        <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
+                        Đang cập nhật
+                      </span>
+                    )}
+                    {entries.length} lượt
+                  </span>
                 </div>
 
                 <div
@@ -831,13 +911,7 @@ export function DiagnosticMyRoomQueuePage() {
                   aria-label="Lọc hàng đợi theo nhóm trạng thái"
                   className="flex flex-wrap gap-1 border-b border-border pb-2"
                 >
-                  {(
-                    [
-                      ['ready', 'Sẵn sàng', readyEntries.length],
-                      ['waiting', 'Chờ tiếp nhận', waitingEntries.length],
-                      ['history', 'Lịch sử', historyEntries.length],
-                    ] as const
-                  ).map(([tab, label, count]) => (
+                  {(['ready', 'waiting', 'history'] as const).map((tab) => (
                     <button
                       key={tab}
                       type="button"
@@ -851,7 +925,7 @@ export function DiagnosticMyRoomQueuePage() {
                           : 'bg-white text-sub hover:text-navy'
                       }`}
                     >
-                      {label} ({count})
+                      {MY_ROOM_QUEUE_TAB_QUERY[tab].label} ({tabCounts[tab]})
                     </button>
                   ))}
                 </div>
@@ -863,7 +937,7 @@ export function DiagnosticMyRoomQueuePage() {
                   </div>
                 ) : (
                   <QueueTable
-                    entries={tabEntries[activeTab]}
+                    entries={entries}
                     testId={`my-room-table-${activeTab}`}
                     onSelectEntry={openDrawer}
                   />

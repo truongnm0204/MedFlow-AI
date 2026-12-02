@@ -4,6 +4,25 @@ import type { DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
 
 export type MyRoomQueueActionId = 'ready' | 'call' | 'start' | 'complete' | 'missed-turn';
 
+export type MyRoomQueueTab = 'ready' | 'waiting' | 'history';
+
+export interface MyRoomQueueTabQueryConfig {
+  label: string;
+  queueStatus: string;
+  activeOnly: boolean;
+  limit: number;
+}
+
+/**
+ * Mỗi tab tải đúng một QueueStatus để tránh kéo cả bảng hàng đợi. Backend hiện nhận một
+ * status/request; lịch sử dùng COMPLETED (CANCELLED/SKIPPED sẽ bổ sung khi BE hỗ trợ list).
+ */
+export const MY_ROOM_QUEUE_TAB_QUERY: Record<MyRoomQueueTab, MyRoomQueueTabQueryConfig> = {
+  ready: { label: 'Sẵn sàng', queueStatus: 'READY', activeOnly: true, limit: 50 },
+  waiting: { label: 'Chờ tiếp nhận', queueStatus: 'WAITING', activeOnly: true, limit: 50 },
+  history: { label: 'Lịch sử', queueStatus: 'COMPLETED', activeOnly: false, limit: 50 },
+};
+
 export interface MyRoomQueueActionView {
   id: MyRoomQueueActionId;
   label: string;

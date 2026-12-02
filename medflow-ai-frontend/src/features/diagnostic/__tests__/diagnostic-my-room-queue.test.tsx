@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { apiClient } from '@/shared/lib/axios';
+import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 
 import {
   resetDiagnosticQueueMockState,
@@ -14,6 +15,7 @@ import {
   updateMockDiagnosticQueueStatus,
 } from '../data/diagnostic-queue-mock';
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
+import { myRoomQueueBoardQueryKey } from '../hooks/use-my-room-queue-board';
 import { buildMyRoomQueueActions } from '../lib/diagnostic-my-room-queue';
 import type { MyDiagnosticAssignment } from '../types/diagnostic-room-scope.types';
 import type { GetDiagnosticQueueParams } from '../types/diagnostic.types';
@@ -80,21 +82,26 @@ function mockQueuePost() {
   });
 }
 
-function renderPage() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
-      mutations: { retry: false },
-    },
-  });
+function renderPage(existingQueryClient?: QueryClient) {
+  const queryClient =
+    existingQueryClient ??
+    new QueryClient({
+      defaultOptions: {
+        queries: { retry: false },
+        mutations: { retry: false },
+      },
+    });
 
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/diagnostic/my-room-queue']}>
-        <DiagnosticMyRoomQueuePage />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/diagnostic/my-room-queue']}>
+          <DiagnosticMyRoomQueuePage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
@@ -170,23 +177,120 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     });
   });
 
-  it('lọc đúng ba tab Sẵn sàng / Chờ tiếp nhận / Lịch sử', async () => {
-    mockBoardGet();
+  it('mỗi tab gửi đúng servicePointId + queueStatus và chỉ tải tab đang mở', async () => {
+    const getSpy = mockBoardGet();
     renderPage();
 
     expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
-    expect(screen.getByTestId('my-room-row-QE-00009043')).toBeInTheDocument();
+    expect(screen.queryByTestId('my-room-row-QE-00009043')).not.toBeInTheDocument();
     expect(screen.queryByTestId('my-room-row-QE-00009042')).not.toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith(
+      '/diagnostic/queue',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          servicePointId: '201',
+          queueStatus: 'READY',
+          activeOnly: true,
+          limit: 50,
+          queueDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+        }),
+      }),
+    );
 
     fireEvent.click(screen.getByTestId('my-room-tab-waiting'));
 
     expect(await screen.findByTestId('my-room-row-QE-00009042')).toBeInTheDocument();
     expect(screen.queryByTestId('my-room-row-QE-00009041')).not.toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith(
+      '/diagnostic/queue',
+      expect.objectContaining({
+        params: expect.objectContaining({ servicePointId: '201', queueStatus: 'WAITING' }),
+      }),
+    );
 
     fireEvent.click(screen.getByTestId('my-room-tab-history'));
 
-    expect(await screen.findByTestId('my-room-row-QE-00009045')).toBeInTheDocument();
-    expect(screen.getByTestId('my-room-row-QE-00009046')).toBeInTheDocument();
+    expect(await screen.findByTestId('my-room-table-history-empty')).toBeInTheDocument();
+    expect(screen.queryByTestId('my-room-row-QE-00009045')).not.toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith(
+      '/diagnostic/queue',
+      expect.objectContaining({
+        params: expect.objectContaining({ servicePointId: '201', queueStatus: 'COMPLETED' }),
+      }),
+    );
+  });
+
+  it('keepPreviousData giữ bảng cũ khi đổi tab đang tải, chỉ hiện spinner nhỏ', async () => {
+    let resolveWaiting: ((value: { data: unknown }) => void) | null = null;
+    const waitingPromise = new Promise<{ data: unknown }>((resolve) => {
+      resolveWaiting = resolve;
+    });
+    vi.spyOn(apiClient, 'get').mockImplementation((url, config) => {
+      const params = config?.params as GetDiagnosticQueueParams | undefined;
+      if (url === '/diagnostic/queue' && params?.queueStatus === 'WAITING') {
+        return waitingPromise;
+      }
+      return Promise.resolve({
+        data: resolveMockDiagnosticQueueBoard(params),
+      });
+    });
+
+    renderPage();
+
+    expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('my-room-tab-waiting'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('my-room-queue-fetching')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+    expect(screen.queryByTestId('my-room-row-QE-00009042')).not.toBeInTheDocument();
+
+    resolveWaiting!({
+      data: resolveMockDiagnosticQueueBoard({ queueStatus: 'WAITING' }),
+    });
+
+    expect(await screen.findByTestId('my-room-row-QE-00009042')).toBeInTheDocument();
+    expect(screen.queryByTestId('my-room-row-QE-00009041')).not.toBeInTheDocument();
+  });
+
+  it('sau thao tác chỉ invalidate đúng query (điểm, tab, ngày) đang mở', async () => {
+    mockBoardGet();
+    const postSpy = mockQueuePost();
+    const { queryClient } = renderPage();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    await screen.findByTestId('my-room-row-QE-00009041');
+    fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
+      target: { value: '201' },
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('my-room-next-primary-action')).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByTestId('my-room-next-primary-action'));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/diagnostic/queue/QE-00009041/call',
+        expect.objectContaining({ servicePointId: '201' }),
+      );
+    });
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: myRoomQueueBoardQueryKey({
+          servicePointId: '201',
+          tab: 'ready',
+          date: getHospitalTodayIso(),
+        }),
+        exact: true,
+      });
+    });
+    expect(
+      invalidateSpy.mock.calls.some(
+        ([arg]) => JSON.stringify(arg?.queryKey) === JSON.stringify(['diagnostic', 'queue']),
+      ),
+    ).toBe(false);
   });
 
   it('mở drawer từ dòng, hiện thông tin nghiệp vụ và nút trong drawer gọi mutation', async () => {
