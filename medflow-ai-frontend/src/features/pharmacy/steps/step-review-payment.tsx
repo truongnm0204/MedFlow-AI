@@ -84,17 +84,25 @@ export function StepReviewPayment({
           <div className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-canvas p-3.5 sm:grid-cols-2">
             <div>
               <p className="text-sub">Bệnh nhân</p>
-              <p className="font-bold text-navy">{queueItem?.patientName || 'Chưa cập nhật'}</p>
+              <p className="font-bold text-navy">
+                {context.patient.fullName || queueItem?.patientName || 'Chưa cập nhật'}
+              </p>
               <p className="font-mono text-[11px] text-sub">
-                STT quầy: {queueItem?.ticketNo || '—'}
+                {context.patient.patientCode || '—'} • STT quầy: {queueItem?.ticketNo || '—'}
               </p>
             </div>
             <div>
               <p className="text-sub">Lượt khám</p>
-              <p className="font-mono font-semibold text-ink">{visitId || '—'}</p>
+              <p className="font-mono font-semibold text-ink">
+                {context.visitCode || visitId || '—'}
+              </p>
               <p className="text-[11px] text-sub">
                 <Stethoscope className="mr-1 inline h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 Mã đơn: {context.prescriptionCode || queueItem?.prescriptionCode || '—'}
+              </p>
+              <p className="text-[11px] text-sub">
+                {context.doctorName || 'Chưa cập nhật bác sĩ'}
+                {context.departmentRoom ? ` • ${context.departmentRoom}` : ''}
               </p>
             </div>
           </div>

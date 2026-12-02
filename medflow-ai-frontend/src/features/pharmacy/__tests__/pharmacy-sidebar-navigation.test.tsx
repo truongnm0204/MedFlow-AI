@@ -15,7 +15,7 @@ const NAV_ROUTES: Array<[label: string, href: string]> = [
   ['Cấp phát thuốc', '/pharmacy/dispense-workbench'],
   ['Tra cứu đơn thuốc', '/pharmacy/prescriptions'],
   ['Lịch sử cấp phát', '/pharmacy/dispense-workbench'],
-  ['Lô thuốc & hạn dùng', '/pharmacy/fefo-batches'],
+  ['Lô thuốc & hạn dùng', '/pharmacy/inventory'],
   ['Tồn kho giữ chỗ', '/pharmacy/inventory'],
   ['Tổng quan nhà thuốc', '/pharmacy/overview'],
 ];

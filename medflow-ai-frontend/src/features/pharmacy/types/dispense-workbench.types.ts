@@ -14,6 +14,8 @@ export interface DispenseStepStatus {
   canEnter: boolean;
   canProceed: boolean;
   disabledReason: string | null;
+  disabledReasonCode?: string | null;
+  label?: string | null;
 }
 
 export interface DispenseStepSummary {
@@ -34,13 +36,27 @@ export interface DispenseQueueItem {
   prescriptionId: number | null;
   prescriptionCode: string;
   patientName: string;
+  patientCode: string;
+  patientAge: number | null;
   visitId: number | null;
+  visitCode: string;
+  prescribingDoctor: string | null;
+  departmentRoom: string;
+  prescribedAt: string | null;
+  itemCount: number | null;
   payment: DispensePaymentInfo;
   queueEntryId: number | string | null;
+  queueNumber: number | null;
   ticketNo: string;
+  /** Trạng thái đơn từ server: PENDING/PREPARING/READY/DISPENSED. */
+  status: string;
+  reservationExpiresAt: string | null;
+  isHoldExpired: boolean;
   canCollectPayment: boolean;
   canPrepare: boolean;
   canDispense: boolean;
+  blockedReasonCode: string | null;
+  blockedReasonMessage: string | null;
   steps: DispenseStepSummary[];
 }
 
@@ -79,6 +95,9 @@ export interface DispenseQueueQueryParams {
 export interface DispenseReservation {
   active: boolean;
   expiresAt: string | null;
+  isPaidHold?: boolean;
+  remainingSeconds?: number | null;
+  holdMinutes?: number;
 }
 
 export interface DispenseStockShortage {
@@ -103,26 +122,52 @@ export interface DispenseBatchSuggestion {
 
 export interface DispenseContextItem {
   prescriptionItemId: number | null;
+  medicineCode: string;
+  strength: string;
   orderIndex: number;
   drugName: string;
   dosageForm: string;
   usageInstruction: string;
   prescribedQty: number;
   unit: string;
+  canSelect: boolean;
+  disabledReason: string | null;
   suggestedBatch: DispenseBatchSuggestion | null;
   batches: DispenseBatchSuggestion[];
+}
+
+export interface DispensePatient {
+  patientId: number | null;
+  patientCode: string;
+  fullName: string;
+  gender: string | null;
+  dateOfBirth: string | null;
+  age: number | null;
+  phone: string | null;
 }
 
 export interface DispenseContext {
   prescriptionId: number | null;
   prescriptionCode: string;
   visitId: number | null;
+  visitCode: string;
+  patient: DispensePatient;
+  doctorName: string | null;
+  departmentRoom: string | null;
+  prescribedAt: string | null;
   status: string;
   payment: DispensePaymentInfo;
   reservation: DispenseReservation;
   stock: DispenseStock;
   items: DispenseContextItem[];
   steps: DispenseStepStatus[];
+  flags: {
+    canCollectPayment: boolean;
+    canPrepare: boolean;
+    canDispense: boolean;
+  };
+  blockedReasonCode: string | null;
+  blockedReasonMessage: string | null;
 }
 
 export interface DispenseStepDescriptor {
@@ -170,8 +215,20 @@ export const DISPENSE_PAYMENT_LABELS: Record<DispensePaymentFilter, string> = {
 
 export const DISPENSE_STEP_META: Record<DispenseStepCode, { label: string; description: string }> =
   {
-    'review-payment': { label: 'Kiểm tra & TT', description: 'Kiểm tra đơn và thu tiền thuốc' },
-    'prepare-fefo': { label: 'Soạn + lô FEFO', description: 'Soạn thuốc theo lô gợi ý FEFO' },
-    'verify-counsel': { label: 'Đối chiếu & tư vấn', description: 'Quét mã đơn, hướng dẫn dùng' },
-    'confirm-dispense': { label: 'Xác nhận phát', description: 'Phát đủ đơn và in phiếu' },
+    'review-payment': {
+      label: 'Kiểm tra đơn & thanh toán',
+      description: 'Kiểm tra đơn và thu tiền thuốc tại quầy dược',
+    },
+    'prepare-fefo': {
+      label: 'Soạn thuốc + chọn lô',
+      description: 'Soạn đủ số lượng và chọn lô FEFO từng dòng',
+    },
+    'verify-counsel': {
+      label: 'Đối chiếu & tư vấn',
+      description: 'Quét mã đơn, hướng dẫn dùng thuốc',
+    },
+    'confirm-dispense': {
+      label: 'Xác nhận phát',
+      description: 'Phát đủ toàn bộ đơn và in phiếu',
+    },
   };

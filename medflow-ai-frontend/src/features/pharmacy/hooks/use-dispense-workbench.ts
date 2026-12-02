@@ -31,11 +31,11 @@ export function useDispenseQueue(params: DispenseQueueQueryParams) {
     placeholderData: keepPreviousData,
     retry: false,
     staleTime: 15_000,
-    // Poll 30s khi tab còn đơn chưa phát; tab Đã phát không cần đồng bộ.
+    // Poll 30s chỉ khi còn đơn chưa phát trong ngày; tab Đã phát không cần đồng bộ.
     refetchInterval: (query) => {
       const data = query.state.data as DispenseQueueResult | undefined;
-      if (!data || params.tab === 'DA_PHAT') return false;
-      return data.items.length > 0 ? 30_000 : false;
+      if (!data) return false;
+      return totalPendingDispenseOrders(data.counts) > 0 ? 30_000 : false;
     },
   });
 }

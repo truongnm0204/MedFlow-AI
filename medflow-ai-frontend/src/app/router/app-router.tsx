@@ -1322,7 +1322,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequirePharmacy>
-              <Navigate to="/pharmacy/dispense-workbench?tab=dispensed" replace />
+              <Navigate to="/pharmacy/dispense-workbench?tab=DA_PHAT" replace />
             </RequirePharmacy>
           </RequireAuth>
         }
@@ -2048,7 +2048,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequirePharmacy>
-              <FefoBatchSelectionPage />
+              <PharmacyWorkbenchRedirect />
             </RequirePharmacy>
           </RequireAuth>
         }

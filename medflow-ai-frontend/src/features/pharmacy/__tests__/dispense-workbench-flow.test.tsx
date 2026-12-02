@@ -11,7 +11,7 @@ import {
   PharmacyWorkbenchRedirect,
 } from '../pages/pharmacy-legacy-redirect';
 import { DispenseWorkbenchPage } from '../pages/dispense-workbench-page';
-import { makeContext } from './dispense-workbench.fixtures';
+import { makeContext, makeSteps } from './dispense-workbench.fixtures';
 import { mockWorkbenchApi } from './dispense-workbench.mock-api';
 
 function makeConflictError(code: string): AxiosError {
@@ -114,6 +114,41 @@ describe('DispenseWorkbenchPage — mutation, GPP và drawer', () => {
     ).toBeInTheDocument();
   });
 
+  it('bước 2 xác nhận soạn gửi đúng lô FEFO + số lượng lên endpoint prepare', async () => {
+    const { postSpy } = mockWorkbenchApi({
+      contextByCode: {
+        'RX-002': makeContext('RX-002', {
+          steps: makeSteps({
+            prepare: false,
+            verify: false,
+            reason: 'Chưa xác nhận soạn đủ thuốc và chọn lô FEFO.',
+          }),
+        }),
+      },
+    });
+    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002&step=2');
+
+    await screen.findByText(/Bảng Kiểm Soát An Toàn Dược Lâm Sàng/);
+    tickAllGppCheckboxes();
+    const submit = await screen.findByRole('button', { name: /Xác nhận soạn & tiếp tục/ });
+    await waitFor(() => expect(submit).toBeEnabled());
+    fireEvent.click(submit);
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith('/pharmacy/prescriptions/RX-002/prepare', {
+        items: [
+          {
+            prescriptionItemId: 11,
+            medicineBatchId: 101,
+            batchCode: 'LO-2601',
+            pickedQuantity: 10,
+            overrideReason: null,
+          },
+        ],
+      });
+    });
+  });
+
   it('thu tiền mặt tại bước 1 gọi mutation thanh toán', async () => {
     const { postSpy } = mockWorkbenchApi();
     renderWorkbench('/pharmacy/dispense-workbench?order=RX-001');
@@ -141,20 +176,18 @@ describe('DispenseWorkbenchPage — mutation, GPP và drawer', () => {
 
     expect(screen.getByText('Chi tiết đơn thuốc')).toBeInTheDocument();
     expect(screen.getByText('Danh sách thuốc (1)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Không lấy thuốc tại viện' })).toBeNull();
     expect(getSpy.mock.calls.length).toBe(getCount);
     expect(postSpy.mock.calls.length).toBe(postCount);
   });
 
-  it('drawer đơn READY gửi not-collected đúng endpoint dược', async () => {
+  it('bước 4 đơn READY gửi not-collected đúng endpoint dược', async () => {
     const { postSpy } = mockWorkbenchApi({
       contextByCode: { 'RX-002': makeContext('RX-002', { status: 'READY' }) },
     });
-    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002');
+    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002&step=4');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Chi tiết' }));
-    const declineButton = await screen.findByRole('button', {
-      name: 'Không lấy thuốc tại viện',
-    });
+    const declineButton = await screen.findByRole('button', { name: 'Không lấy thuốc' });
     await waitFor(() => expect(declineButton).toBeEnabled());
     fireEvent.click(declineButton);
 
@@ -171,17 +204,14 @@ describe('DispenseWorkbenchPage — mutation, GPP và drawer', () => {
     });
   });
 
-  it('map 409 PRESCRIPTION_NOT_COLLECTABLE trên drawer dược', async () => {
+  it('map 409 PRESCRIPTION_NOT_COLLECTABLE ở bước 4', async () => {
     mockWorkbenchApi({
       contextByCode: { 'RX-002': makeContext('RX-002', { status: 'READY' }) },
       notCollectedError: makeConflictError('PRESCRIPTION_NOT_COLLECTABLE'),
     });
-    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002');
+    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002&step=4');
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Chi tiết' }));
-    const declineButton = await screen.findByRole('button', {
-      name: 'Không lấy thuốc tại viện',
-    });
+    const declineButton = await screen.findByRole('button', { name: 'Không lấy thuốc' });
     await waitFor(() => expect(declineButton).toBeEnabled());
     fireEvent.click(declineButton);
 
@@ -209,6 +239,18 @@ describe('Route cũ chuyển về workbench', () => {
       <MemoryRouter initialEntries={['/pharmacy']}>
         <Routes>
           <Route path="/pharmacy" element={<PharmacyWorkbenchRedirect />} />
+          <Route path="/pharmacy/dispense-workbench" element={<SearchProbe />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('search-probe')).toHaveTextContent('/pharmacy/dispense-workbench');
+  });
+
+  it('route rỗng /pharmacy/fefo-batches chuyển tới workbench', () => {
+    render(
+      <MemoryRouter initialEntries={['/pharmacy/fefo-batches']}>
+        <Routes>
+          <Route path="/pharmacy/fefo-batches" element={<PharmacyWorkbenchRedirect />} />
           <Route path="/pharmacy/dispense-workbench" element={<SearchProbe />} />
         </Routes>
       </MemoryRouter>,

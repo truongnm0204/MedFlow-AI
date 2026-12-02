@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { PharmacySidebar } from '../components/pharmacy-sidebar';
 import { PharmacyWorkbenchHeader } from '../components/pharmacy-workbench-header';
 import { paymentLabel, paymentTone } from '../dispense-workbench.logic';
-import { useDispenseQueue } from '../hooks/use-dispense-workbench';
+import { totalPendingDispenseOrders, useDispenseQueue } from '../hooks/use-dispense-workbench';
 import { usePharmacyDashboard } from '../hooks/use-pharmacy-dashboard';
 import type { FefoBatchAlertStatus } from '../types/pharmacy.types';
 
@@ -33,7 +33,10 @@ export function PharmacyInventoryPage() {
   const query = isBatches ? dashboard : reservations;
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <PharmacySidebar activeItem={isBatches ? 'fefo-batches' : 'reservations'} />
+      <PharmacySidebar
+        activeItem={isBatches ? 'fefo-batches' : 'reservations'}
+        pendingCount={totalPendingDispenseOrders(reservations.data?.counts)}
+      />
       <div className="flex min-w-0 flex-1 flex-col">
         <PharmacyWorkbenchHeader
           title="Kho thuốc"

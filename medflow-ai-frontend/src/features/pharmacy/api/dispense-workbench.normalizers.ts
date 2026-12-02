@@ -29,6 +29,14 @@ function toPayment(raw?: z.infer<typeof paymentSchema>): DispensePaymentInfo {
   };
 }
 
+/** `HH:mm` theo giờ máy; trả null để UI ẩn thay vì bịa giờ. */
+function toClockTime(raw: string | null): string | null {
+  if (!raw) return null;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+}
+
 export function toQueueItem(raw: z.infer<typeof queueItemRawSchema>): DispenseQueueItem {
   return {
     id:
@@ -38,13 +46,26 @@ export function toQueueItem(raw: z.infer<typeof queueItemRawSchema>): DispenseQu
     prescriptionId: raw.prescriptionId,
     prescriptionCode: raw.prescriptionCode,
     patientName: raw.patientName || 'Chưa cập nhật',
+    patientCode: raw.patientCode || '—',
+    patientAge: raw.age > 0 ? raw.age : null,
     visitId: raw.visitId,
+    visitCode: raw.visitCode || '',
+    prescribingDoctor: raw.prescribingDoctor?.trim() || null,
+    departmentRoom: raw.departmentRoom?.trim() || '',
+    prescribedAt: toClockTime(raw.prescribedAt),
+    itemCount: raw.itemCount > 0 ? raw.itemCount : null,
     payment: toPayment(raw.payment),
     queueEntryId: raw.queueEntryId ?? null,
+    queueNumber: raw.queueNumber,
     ticketNo: raw.ticketNo?.trim() || '—',
+    status: raw.status || '',
+    reservationExpiresAt: raw.reservationExpiresAt,
+    isHoldExpired: raw.isHoldExpired,
     canCollectPayment: raw.canCollectPayment,
     canPrepare: raw.canPrepare,
     canDispense: raw.canDispense,
+    blockedReasonCode: raw.blockedReasonCode,
+    blockedReasonMessage: raw.blockedReasonMessage,
     steps: raw.steps
       .filter((step) => isStepCode(step.code))
       .map((step) => ({
@@ -110,12 +131,16 @@ function toContextItem(raw: z.infer<typeof contextItemSchema>, index: number): D
 
   return {
     prescriptionItemId: raw.prescriptionItemId ?? null,
+    medicineCode: raw.medicineCode || '',
+    strength: raw.strength || '',
     orderIndex: raw.orderIndex && raw.orderIndex > 0 ? raw.orderIndex : index + 1,
     drugName: raw.drugName || raw.medicineName || 'Chưa cập nhật',
     dosageForm: raw.dosageForm ?? '',
     usageInstruction: raw.usageInstruction ?? '',
     prescribedQty: raw.prescribedQty || raw.prescribedQuantity || 0,
     unit: raw.unit ?? '',
+    canSelect: raw.canSelect ?? true,
+    disabledReason: raw.disabledReason ?? null,
     suggestedBatch,
     batches,
   };
@@ -126,11 +151,27 @@ export function toContext(raw: z.infer<typeof contextResponseSchema>): DispenseC
     prescriptionId: raw.prescriptionId,
     prescriptionCode: raw.prescriptionCode,
     visitId: raw.visitId,
+    visitCode: raw.visitCode || '',
+    patient: {
+      patientId: raw.patient?.patientId ?? null,
+      patientCode: raw.patient?.patientCode || '—',
+      fullName: raw.patient?.fullName || 'Chưa cập nhật',
+      gender: raw.patient?.gender ?? null,
+      dateOfBirth: raw.patient?.dateOfBirth ?? null,
+      age: raw.patient?.age ?? null,
+      phone: raw.patient?.phone ?? null,
+    },
+    doctorName: raw.doctorName?.trim() || null,
+    departmentRoom: raw.departmentRoom?.trim() || null,
+    prescribedAt: raw.prescribedAt,
     status: raw.status,
     payment: toPayment(raw.payment),
     reservation: {
       active: raw.reservation?.active ?? false,
       expiresAt: raw.reservation?.expiresAt ?? null,
+      isPaidHold: raw.reservation?.isPaidHold ?? false,
+      remainingSeconds: raw.reservation?.remainingSeconds ?? null,
+      holdMinutes: raw.reservation?.holdMinutes || 0,
     },
     stock: {
       sufficient: raw.stock?.sufficient ?? true,
@@ -149,6 +190,15 @@ export function toContext(raw: z.infer<typeof contextResponseSchema>): DispenseC
         canEnter: step.canEnter,
         canProceed: step.canProceed,
         disabledReason: step.disabledReason,
+        disabledReasonCode: step.disabledReasonCode,
+        label: step.label,
       })),
+    flags: {
+      canCollectPayment: raw.flags?.canCollectPayment ?? false,
+      canPrepare: raw.flags?.canPrepare ?? false,
+      canDispense: raw.flags?.canDispense ?? false,
+    },
+    blockedReasonCode: raw.blockedReasonCode,
+    blockedReasonMessage: raw.blockedReasonMessage,
   };
 }

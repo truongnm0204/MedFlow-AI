@@ -126,6 +126,67 @@ export function makeSteps(options: StepOptions) {
   ];
 }
 
+/** Raw payload `PreparePrescriptionContextDto` cho GET /pharmacy/prescriptions/:code/prepare. */
+export function makePrepareContext(code: string, override: Record<string, unknown> = {}) {
+  const isUnpaid = code === 'RX-001';
+  return {
+    prescriptionId: isUnpaid ? 1 : 2,
+    rxCode: code,
+    visitId: isUnpaid ? 1 : 2,
+    visitCode: isUnpaid ? 'VIS-001' : 'VIS-002',
+    patientCode: isUnpaid ? 'PAT-001' : 'PAT-002',
+    patientName: isUnpaid ? 'Nguyễn Văn A' : 'Trần Thị B',
+    gender: 'FEMALE',
+    ageLabel: '36 tuổi',
+    doctorName: 'BS. Nguyễn Minh Đức',
+    roomLabel: 'PK-101 • Khoa Dược',
+    primaryDiagnosis: 'Viêm họng',
+    secondaryDiagnosis: null,
+    criticalAllergy: null,
+    paymentBadge: isUnpaid ? 'Chưa thanh toán' : 'Đã thanh toán',
+    status: isUnpaid ? 'CHO_THANH_TOAN' : 'PREPARING',
+    dispenseId: null,
+    issuedAt: '2026-12-02T08:15:00Z',
+    items: [
+      {
+        id: 11,
+        orderIndex: 1,
+        medicineId: 501,
+        medicineCode: 'AMO-500',
+        drugName: 'Amoxicillin 500mg',
+        activeIngredient: 'Amoxicillin',
+        strength: '500mg',
+        dosageForm: 'Viên nang',
+        usageInstruction: 'Uống 2 lần/ngày sau ăn',
+        prescribedQty: 10,
+        pickedQty: 10,
+        unit: 'viên',
+        selectedBatchId: 101,
+        selectedBatchCode: 'LO-2601',
+        isPrepared: true,
+        availableBatches: [
+          {
+            batchId: 101,
+            batchCode: 'LO-2601',
+            expiryDate: '2027-12-01',
+            availableStock: 50,
+            shelfLocation: 'A1',
+            isFefoRecommended: true,
+          },
+        ],
+      },
+    ],
+    gppChecks: [
+      { id: 'gpp-right-drug', title: 'Đúng thuốc, đúng liều', description: '', checked: false },
+      { id: 'gpp-batch', title: 'Đúng lô, còn hạn', description: '', checked: false },
+      { id: 'gpp-label', title: 'Nhãn & hướng dẫn', description: '', checked: false },
+    ],
+    canOverrideFefo: false,
+    reservationHoldMinutes: 60,
+    ...override,
+  };
+}
+
 export function makeContext(code: string, override: Record<string, unknown> = {}) {
   const isUnpaid = code === 'RX-001';
   return {

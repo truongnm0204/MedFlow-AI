@@ -8,7 +8,11 @@ import {
   type DispenseStepDescriptor,
   type DispenseStepStatus,
 } from './types/dispense-workbench.types';
-import type { GppCheckItem, PrepareMedicineItem } from './types/prepare-medicine.types';
+import {
+  isPrepareItemFefoOverride,
+  type GppCheckItem,
+  type PrepareMedicineItem,
+} from './types/prepare-medicine.types';
 
 const STEP_ORDER: DispenseStepCode[] = [
   'review-payment',
@@ -111,11 +115,11 @@ function toPrepareItem(item: DispenseContextItem): PrepareMedicineItem {
     prescriptionItemId: item.prescriptionItemId ?? undefined,
     orderIndex: item.orderIndex,
     drugName: item.drugName,
-    dosageForm: item.dosageForm || 'Chưa cập nhật dạng bào chế',
-    usageInstruction: item.usageInstruction || 'Dùng theo chỉ định của bác sĩ',
+    dosageForm: item.dosageForm || '—',
+    usageInstruction: item.usageInstruction || '—',
     prescribedQty: item.prescribedQty,
     pickedQty: item.prescribedQty,
-    unit: item.unit || 'đơn vị',
+    unit: item.unit || '—',
     availableBatches: batches.map((batch) => ({
       batchId: batch.batchId ?? undefined,
       batchCode: batch.batchCode,
@@ -127,12 +131,45 @@ function toPrepareItem(item: DispenseContextItem): PrepareMedicineItem {
     selectedBatchId: selected?.batchId ?? null,
     selectedBatchCode: selected?.batchCode ?? '',
     overrideReason: '',
-    isPrepared: true,
+    isPrepared: false,
   };
 }
 
 export function contextToPrepareItems(context: DispenseContext | undefined): PrepareMedicineItem[] {
   return (context?.items ?? []).map(toPrepareItem);
+}
+
+/** Mirror điều kiện soạn ở client; BE vẫn là nơi enforce khi POST prepare. */
+export function prepareValidationReason(
+  items: PrepareMedicineItem[],
+  checks: GppCheckItem[],
+  canOverrideFefo: boolean,
+): string | null {
+  if (items.length === 0) return 'Chưa tải được danh sách thuốc của đơn';
+  if (items.some((item) => item.prescriptionItemId == null)) {
+    return 'Thiếu mã dòng thuốc để xác nhận soạn';
+  }
+  if (items.some((item) => !item.selectedBatchCode && item.selectedBatchId == null)) {
+    return 'Thiếu lô thuốc cho một hoặc nhiều dòng';
+  }
+  if (items.some((item) => item.pickedQty !== item.prescribedQty)) {
+    return 'Số lượng thực soạn chưa khớp y lệnh';
+  }
+  if (!canOverrideFefo && items.some(isPrepareItemFefoOverride)) {
+    return 'Tài khoản không có quyền chọn lô lệch FEFO';
+  }
+  if (
+    canOverrideFefo &&
+    items.some(
+      (item) => isPrepareItemFefoOverride(item) && (item.overrideReason?.trim().length ?? 0) < 5,
+    )
+  ) {
+    return 'Thiếu lý do chọn lô lệch FEFO (tối thiểu 5 ký tự)';
+  }
+  const unprepared = items.filter((item) => !item.isPrepared).length;
+  if (unprepared > 0) return `Còn ${unprepared} khoản thuốc chưa đánh dấu đã soạn`;
+  if (!isGppComplete(checks)) return 'Chưa tick đủ checklist GPP';
+  return null;
 }
 
 export function findNextOrderCode(items: DispenseQueueItem[], currentCode: string): string | null {
