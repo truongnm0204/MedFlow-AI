@@ -617,7 +617,9 @@ public sealed class PatientScanResolvePostgresTests : IClassFixture<ScanCodesFre
         db.Patients.AddRange(self, relativeStaff, relativeOtp, pending, revokedLink, expiredLink, legacy, unrelated);
         await db.SaveChangesAsync();
 
-        var nowLocal = AppointmentBookingRulesVietnamNow();
+        // Phải neo theo cùng mốc thời gian với FixedTimeProvider của service; dùng đồng hồ hệ thống
+        // khiến link "hết hạn" trở thành còn hạn sau 2026-12-02 09:00 +07 (bug time-bomb của test).
+        var nowLocal = BaseLocalTime;
         db.PatientFamilyLinks.AddRange(
             new PatientFamilyLink
             {
@@ -632,6 +634,7 @@ public sealed class PatientScanResolvePostgresTests : IClassFixture<ScanCodesFre
                 MemberPatientId = relativeOtp.Id,
                 VerificationStatus = "VERIFIED",
                 VerificationMethod = "OTP",
+                ValidUntil = nowLocal.AddDays(30),
             },
             new PatientFamilyLink
             {
@@ -873,10 +876,6 @@ public sealed class PatientScanResolvePostgresTests : IClassFixture<ScanCodesFre
         });
         return code;
     }
-
-    private static DateTime AppointmentBookingRulesVietnamNow()
-        => MedFlow.Application.Common.Time.HospitalClock.GetNow(TimeProvider.System);
-
 
     private sealed record ScanSeed(
         long HospitalId,
