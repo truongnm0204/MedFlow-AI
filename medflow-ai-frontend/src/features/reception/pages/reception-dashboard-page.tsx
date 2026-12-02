@@ -59,6 +59,7 @@ import {
   resolveAppointmentDateLabel,
   resolveAppointmentLateMinutes,
 } from '../utils/queue-datetime';
+import { sortByScheduledAt } from '../utils/queue-ordering';
 
 const APPOINTMENT_STATUS_LABEL: Record<
   string,
@@ -183,26 +184,28 @@ export function ReceptionDashboardPage() {
   const patientRows = searchQuery.data?.items ?? [];
   const stats: ReceptionStats | null =
     summaryQuery.data ?? searchQuery.data?.dashboardSummary ?? null;
-  const appointments = patientRows
-    .filter((row) => row.todayAppointment)
-    .map((row) => ({
-      id: row.todayAppointment!.id,
-      time: row.todayAppointment!.time,
-      timeRange: row.todayAppointment!.timeRange ?? row.todayAppointment!.time,
-      appointmentDate: row.todayAppointment!.appointmentDate ?? null,
-      scheduledAt: row.todayAppointment!.scheduledAt ?? null,
-      lateAfter: row.todayAppointment!.lateAfter,
-      slotEndsAt: row.todayAppointment!.slotEndsAt,
-      checkInOpensAt: row.todayAppointment!.checkInOpensAt,
-      isLate: row.todayAppointment!.isLate ?? false,
-      lateMinutes: row.todayAppointment!.lateMinutes ?? null,
-      patientName: row.fullName,
-      patientCode: row.patientCode,
-      doctorName: row.todayAppointment!.doctorName,
-      department: row.todayAppointment!.department,
-      roomName: row.todayAppointment!.roomName,
-      status: row.todayAppointment!.status,
-    }));
+  const appointments = sortByScheduledAt(
+    patientRows
+      .filter((row) => row.todayAppointment)
+      .map((row) => ({
+        id: row.todayAppointment!.id,
+        time: row.todayAppointment!.time,
+        timeRange: row.todayAppointment!.timeRange ?? row.todayAppointment!.time,
+        appointmentDate: row.todayAppointment!.appointmentDate ?? null,
+        scheduledAt: row.todayAppointment!.scheduledAt ?? null,
+        lateAfter: row.todayAppointment!.lateAfter,
+        slotEndsAt: row.todayAppointment!.slotEndsAt,
+        checkInOpensAt: row.todayAppointment!.checkInOpensAt,
+        isLate: row.todayAppointment!.isLate ?? false,
+        lateMinutes: row.todayAppointment!.lateMinutes ?? null,
+        patientName: row.fullName,
+        patientCode: row.patientCode,
+        doctorName: row.todayAppointment!.doctorName,
+        department: row.todayAppointment!.department,
+        roomName: row.todayAppointment!.roomName,
+        status: row.todayAppointment!.status,
+      })),
+  );
   const appointmentTotalPages = Math.max(1, Math.ceil(appointments.length / APPOINTMENT_PAGE_SIZE));
   const safeAppointmentPage = Math.min(appointmentPage, appointmentTotalPages);
   const visibleAppointments = appointments.slice(

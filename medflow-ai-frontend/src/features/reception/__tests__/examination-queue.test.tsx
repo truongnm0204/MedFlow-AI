@@ -165,12 +165,12 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
     expect(screen.getByText('Hoàn tất / Qua lượt')).toBeInTheDocument();
 
     // Service points & room headers
-    expect(screen.getByText('P.102')).toBeInTheDocument();
-    expect(screen.getByText('Phòng khám Nội tổng quát 1')).toBeInTheDocument();
-    expect(screen.getByText('P.103')).toBeInTheDocument();
-    expect(screen.getByText('Phòng khám Tim mạch 1')).toBeInTheDocument();
-    expect(screen.getByText('P.104')).toBeInTheDocument();
-    expect(screen.getByText('Phòng khám Tai Mũi Họng')).toBeInTheDocument();
+    expect(screen.getAllByText('P.102').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Phòng khám Nội tổng quát 1').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('P.103').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Phòng khám Tim mạch 1').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('P.104').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Phòng khám Tai Mũi Họng').length).toBeGreaterThan(0);
 
     // Current serving tickets & entries
     expect(screen.getAllByText('A012').length).toBeGreaterThan(0);
