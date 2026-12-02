@@ -22,21 +22,27 @@ public static class VisitJourneySteps
 public static class VisitJourneyLabels
 {
     /// <summary>Nhãn trạng thái tổng hợp hiển thị cho bệnh nhân, suy từ journey (nguồn sự thật khi đã có visit).</summary>
-    public static string StatusBannerLabel(string currentStep) => currentStep switch
+    public static string StatusBannerLabel(string currentStep, bool allRequiredResultsReady = false)
     {
-        VisitJourneySteps.WaitingConsultation => "ĐÃ CHECK-IN - ĐANG CHỜ KHÁM",
-        VisitJourneySteps.InConsultation => "ĐANG KHÁM",
-        VisitJourneySteps.ClsPaymentPending => "CHỜ THANH TOÁN PHÍ CẬN LÂM SÀNG",
-        VisitJourneySteps.ClsInProgress => "ĐANG THỰC HIỆN CẬN LÂM SÀNG",
-        VisitJourneySteps.AwaitingResults => "ĐANG CHỜ KẾT QUẢ CẬN LÂM SÀNG",
-        VisitJourneySteps.ReturnConsultation => "QUAY LẠI BÁC SĨ ĐỌC KẾT QUẢ",
-        VisitJourneySteps.PrescriptionPaymentPending => "CHỜ THANH TOÁN TIỀN THUỐC",
-        VisitJourneySteps.Pharmacy => "CHỜ NHẬN THUỐC",
-        VisitJourneySteps.Completed => "ĐÃ HOÀN TẤT KHÁM",
-        VisitJourneySteps.Cancelled => "ĐÃ HỦY LỊCH",
-        VisitJourneySteps.NoShow => "VẮNG MẶT - KHÔNG ĐẾN KHÁM",
-        _ => "ĐANG CẬP NHẬT LỘ TRÌNH KHÁM"
-    };
+        if (allRequiredResultsReady)
+            return "ĐÃ CÓ KẾT QUẢ - CHỜ QUAY LẠI BÁC SĨ";
+
+        return currentStep switch
+        {
+            VisitJourneySteps.WaitingConsultation => "ĐÃ CHECK-IN - ĐANG CHỜ KHÁM",
+            VisitJourneySteps.InConsultation => "ĐANG KHÁM",
+            VisitJourneySteps.ClsPaymentPending => "CHỜ THANH TOÁN PHÍ CẬN LÂM SÀNG",
+            VisitJourneySteps.ClsInProgress => "ĐANG THỰC HIỆN CẬN LÂM SÀNG",
+            VisitJourneySteps.AwaitingResults => "ĐANG CHỜ KẾT QUẢ CẬN LÂM SÀNG",
+            VisitJourneySteps.ReturnConsultation => "QUAY LẠI BÁC SĨ ĐỌC KẾT QUẢ",
+            VisitJourneySteps.PrescriptionPaymentPending => "CHỜ THANH TOÁN TIỀN THUỐC",
+            VisitJourneySteps.Pharmacy => "CHỜ NHẬN THUỐC",
+            VisitJourneySteps.Completed => "ĐÃ HOÀN TẤT KHÁM",
+            VisitJourneySteps.Cancelled => "ĐÃ HỦY LỊCH",
+            VisitJourneySteps.NoShow => "VẮNG MẶT - KHÔNG ĐẾN KHÁM",
+            _ => "ĐANG CẬP NHẬT LỘ TRÌNH KHÁM"
+        };
+    }
 }
 
 public static class VisitJourneyDestinationTypes
@@ -45,6 +51,7 @@ public static class VisitJourneyDestinationTypes
     public const string DiagnosticRoom = "DIAGNOSTIC_ROOM";
     public const string Cashier = "CASHIER";
     public const string Pharmacy = "PHARMACY";
+    public const string Reception = "RECEPTION";
 }
 
 public static class VisitJourneyDiagnosticPaymentStatuses
@@ -100,6 +107,7 @@ public sealed record VisitJourneyDto(
     string VisitCode,
     string VisitStatus,
     string CurrentStep,
+    string StatusLabel,
     VisitJourneyNextActionDto? NextAction,
     IReadOnlyList<VisitJourneyDiagnosticItemDto> PendingDiagnostics,
     IReadOnlyList<VisitJourneyPendingResultDto> PendingResults,

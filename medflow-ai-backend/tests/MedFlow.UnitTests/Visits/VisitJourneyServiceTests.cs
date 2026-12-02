@@ -410,18 +410,48 @@ public sealed class VisitJourneyServiceTests : IDisposable
         var journey = await CreateSut().GetJourneyAsync(visit);
 
         Assert.NotNull(journey);
-        Assert.Equal(VisitJourneySteps.AwaitingResults, journey!.CurrentStep);
+        Assert.Equal(VisitJourneySteps.ReturnConsultation, journey!.CurrentStep);
+        Assert.Equal("ĐÃ CÓ KẾT QUẢ - CHỜ QUAY LẠI BÁC SĨ", journey.StatusLabel);
         Assert.Empty(journey.PendingResults);
         Assert.Null(journey.ReturnQueue);
-        Assert.Contains("đủ kết quả", journey.NextAction!.Instruction, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(VisitJourneyDestinationTypes.Reception, journey.NextAction!.DestinationType);
+        Assert.Contains("Đã đủ kết quả", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("lễ tân", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("quay lại", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+        Assert.Equal(VisitTimelinePhases.ReturnConsultation, timeline.CurrentStageCode);
+
+        var waitingResult = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsResults);
+        Assert.Equal(VisitTimelineStates.Done, waitingResult.State);
+        Assert.NotNull(waitingResult.CompletedAt);
+
+        var returnStage = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ReturnConsultation);
+        Assert.Equal(VisitTimelineStates.Current, returnStage.State);
+
+        var conclusion = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Conclusion);
+        Assert.Equal(VisitTimelineStates.Upcoming, conclusion.State);
+        Assert.Null(conclusion.StartedAt);
+        Assert.Null(conclusion.CompletedAt);
+
+        Assert.DoesNotContain(
+            timeline.Stages,
+            p => p.State == VisitTimelineStates.Current && p.CompletedAt.HasValue);
     }
 
     [Fact]
     public async Task GetJourneyAsync_ActiveReturnConsultationQueue_ExposesReturnQueueWithRoom()
     {
         var visit = AddVisit(916, "VIS-JNY-916", "RETURN_CONSULTATION");
+        var order = AddOrder(visit.Id, 5, "COMPLETED");
+        await _db.SaveChangesAsync();
+        _db.DiagnosticResults.Add(new DiagnosticResult
+        {
+            DiagnosticOrderId = order.Id,
+            Status = "VERIFIED",
+            FinalizedAt = new DateTime(2026, 11, 2, 9, 0, 0),
+        });
+        await _db.SaveChangesAsync();
         var point = AddDiagnosticPoint(916);
         var queue = new QueueEntry
         {
@@ -440,6 +470,9 @@ public sealed class VisitJourneyServiceTests : IDisposable
 
         Assert.NotNull(journey);
         Assert.Equal(VisitJourneySteps.ReturnConsultation, journey!.CurrentStep);
+        Assert.Equal("ĐÃ CÓ KẾT QUẢ - CHỜ QUAY LẠI BÁC SĨ", journey.StatusLabel);
+        Assert.Contains("Số thứ tự C007", journey.NextAction!.Instruction, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("chờ gọi", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
         Assert.NotNull(journey.ReturnQueue);
         Assert.Equal("C007", journey.ReturnQueue!.TicketNo);
         Assert.Equal("WAITING", journey.ReturnQueue.Status);
