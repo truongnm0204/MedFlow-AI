@@ -156,6 +156,89 @@ public sealed class DoctorCapacityGuardTests : IDisposable
         Assert.Contains(DoctorCapacityGuard.DailyCapacityReachedCode, ex.Message);
     }
 
+    [Fact]
+    public async Task EvaluateManyAsync_GroupsByEffectiveDoctor_AndMatchesSingleEvaluation()
+    {
+        const long reassignedDoctorId = 902;
+        _db.DoctorCapacitySettings.Add(new DoctorCapacitySetting
+        {
+            HospitalId = 1,
+            DoctorId = reassignedDoctorId,
+            DailyLimit = 5,
+            ShiftLimit = 2,
+            Version = 1,
+            EffectiveFrom = LocalNow.AddDays(-1),
+            EffectiveTo = null,
+        });
+        _db.ExaminationSlots.AddRange(
+            new ExaminationSlot
+            {
+                Id = 101,
+                ServiceId = 1,
+                DoctorId = DoctorId,
+                RoomId = 1,
+                StartsAt = new DateTime(2026, 12, 3, 9, 0, 0),
+                EndsAt = new DateTime(2026, 12, 3, 9, 30, 0),
+                Capacity = 5,
+                Status = "OPEN",
+            },
+            new ExaminationSlot
+            {
+                Id = 102,
+                ServiceId = 1,
+                DoctorId = reassignedDoctorId,
+                RoomId = 1,
+                StartsAt = new DateTime(2026, 12, 3, 14, 0, 0),
+                EndsAt = new DateTime(2026, 12, 3, 14, 30, 0),
+                Capacity = 5,
+                Status = "OPEN",
+            });
+        _db.Appointments.AddRange(
+            new Appointment
+            {
+                Id = 101,
+                PatientId = 1,
+                SlotId = 101,
+                Status = "CHECKED_IN",
+                BookingChannel = "ONLINE",
+                BookedAt = LocalNow.AddDays(-1),
+            },
+            new Appointment
+            {
+                Id = 102,
+                PatientId = 2,
+                SlotId = 102,
+                Status = "BOOKED",
+                BookingChannel = "ONLINE",
+                BookedAt = LocalNow.AddDays(-1),
+            });
+        _db.Visits.Add(new Visit
+        {
+            Id = 101,
+            AppointmentId = 101,
+            AssignedDoctorId = reassignedDoctorId,
+            Status = "CHECKED_IN",
+            CheckedInAt = new DateTime(2026, 12, 3, 8, 55, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var usages = await _guard.EvaluateManyAsync(
+            [DoctorId, reassignedDoctorId],
+            new DateTime(2026, 12, 3, 10, 0, 0));
+
+        Assert.Equal(2, usages.Count);
+        Assert.Equal(0, usages[DoctorId].DailyUsed);
+        Assert.Equal(2, usages[reassignedDoctorId].DailyUsed);
+        Assert.Equal(1, usages[reassignedDoctorId].ShiftUsed);
+        Assert.Equal(5, usages[reassignedDoctorId].DailyLimit);
+        Assert.Equal(2, usages[reassignedDoctorId].ShiftLimit);
+
+        var single = await _guard.EvaluateAsync(
+            reassignedDoctorId,
+            new DateTime(2026, 12, 3, 10, 0, 0));
+        Assert.Equal(single, usages[reassignedDoctorId]);
+    }
+
     private void AddSetting(int? dailyLimit, int? shiftLimit)
     {
         _db.DoctorCapacitySettings.Add(new DoctorCapacitySetting
