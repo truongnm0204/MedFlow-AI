@@ -227,7 +227,7 @@ export function resolveArrivalTiming(
   const scheduledStartAt = startMs === null ? null : new Date(startMs);
   const lateAfterMs = window.lateAfter.getTime();
   const slotEndsAtMs = window.slotEndsAt.getTime();
-  const checkInOpensAt = parseIsoInstant(source.checkInOpensAt);
+  const checkInOpensAt = parseAppointmentInstant(source.checkInOpensAt);
 
   if (checkInOpensAt && nowMs < checkInOpensAt.getTime()) {
     return {
