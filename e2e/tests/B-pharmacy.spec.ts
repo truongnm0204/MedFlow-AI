@@ -754,17 +754,11 @@ test.describe('B-pharmacy — dispense workbench contracts', () => {
   });
 
   // -------------------------------------------------------------------------
-  // G7 — known UI defect: workbench confirm payload is built from a mismatched context schema
+  // G7 — workbench confirm must send the real dispensed quantity from the context contract
   // -------------------------------------------------------------------------
-  test('G7 BUG workbench UI: hand-over sends dispensedQuantity=0 (FE schema vs API contract)', async ({
+  test('G7 workbench UI: hand-over sends the correct dispensed quantity and shows the receipt', async ({
     page,
   }) => {
-    test.fail(
-      true,
-      'BUG-BPH-01: the workbench context normalizer reads prescribedQty/batches while ' +
-        'GET /api/v1/pharmacy/dispense-context returns prescribedQuantity/availableBatches, so the ' +
-        'confirm payload sends dispensedQuantity=0 and the backend refuses the hand-over.',
-    );
     await attachSession(page, pharmacy);
     await page.goto(
       `/pharmacy/dispense-workbench?tab=SAN_SANG_PHAT&order=${encodeURIComponent(
@@ -782,8 +776,7 @@ test.describe('B-pharmacy — dispense workbench contracts', () => {
     await page.getByRole('button', { name: /Tiếp tục xác nhận/ }).click();
     await page.getByRole('button', { name: /Xác nhận phát thuốc/ }).click();
 
-    // A working hand-over would render the receipt; the current UI shows the backend's
-    // "chưa có số lượng thực xuất" error instead.
+    // A correct dispensed quantity lets the hand-over succeed and render the receipt.
     await expect(
       page.getByRole('heading', { name: /XÁC NHẬN BÀN GIAO THUỐC NGOẠI TRÚ THÀNH CÔNG/ }),
     ).toBeVisible({ timeout: 5_000 });
