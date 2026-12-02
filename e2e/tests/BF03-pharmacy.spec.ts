@@ -201,6 +201,9 @@ test.describe('BF-03 Pharmacy — stock check, FEFO/reservation, no partial disp
     const rx = case16;
     const stockBefore = await batchQty(MED_001.batchId);
 
+    // New dispense flow: collection precedes preparation, so settle the medicine bill first.
+    await markFeePaid(pool, { visitCode: rx.visitCode });
+
     // Required quantity (2000) exceeds the on-hand stock of every MED-001 batch.
     const prepare = await api.post(`/api/v1/pharmacy/prescriptions/${rx.prescriptionCode}/prepare`, {
       headers: authHeader(pharmacy),
@@ -227,15 +230,16 @@ test.describe('BF-03 Pharmacy — stock check, FEFO/reservation, no partial disp
     await expectNoNewStockTx(MED_001.batchId);
     expect(await prescriptionStatus(rx.prescriptionId)).toBe('ISSUED');
 
-    // The hand-over path enforces the same rule server-side (not only the prepare screen).
-    await markFeePaid(pool, { visitCode: rx.visitCode });
+    // The hand-over path enforces the same all-or-nothing rule server-side (not only the prepare
+    // screen): the order is still ISSUED because preparation never succeeded, so hand-over is
+    // refused as NOT_PREPARED and no stock moves.
     const dispense = await api.post(`/api/v1/pharmacy/prescriptions/${rx.prescriptionCode}/dispense`, {
       headers: authHeader(pharmacy),
       data: dispensePayload(rx, 'bf03-16-insufficient-stock', []),
     });
 
     expect(dispense.status(), await safeText(dispense)).toBe(409);
-    expect((await failureDetail(dispense)).toLowerCase()).toContain('không đủ');
+    expect(await failureDetail(dispense)).toContain('[PRESCRIPTION_NOT_PREPARED]');
 
     expect(await batchQty(MED_001.batchId)).toBe(stockBefore);
     expect(await countRows('medication_dispenses', rx.prescriptionId)).toBe(0);
@@ -247,6 +251,9 @@ test.describe('BF-03 Pharmacy — stock check, FEFO/reservation, no partial disp
   test('17 FEFO selects the earliest valid batch and reserves the prepared quantity', async () => {
     const rx = case17;
     const item = rx.items[0];
+
+    // New dispense flow: paid preparation is required before the FEFO/prepare step runs.
+    await markFeePaid(pool, { visitCode: rx.visitCode });
 
     // ---- FEFO candidate list: expired and locked batches are never selectable ----------------
     const fefoResponse = await api.get(
@@ -351,7 +358,7 @@ test.describe('BF-03 Pharmacy — stock check, FEFO/reservation, no partial disp
     expect(Number(reservations.rows[0].medicine_batch_id)).toBe(batchIds.fefo);
     expect(Number(reservations.rows[0].quantity)).toBe(10);
     expect(reservations.rows[0].status).toBe('ACTIVE');
-    expect(reservations.rows[0].is_paid_hold).toBe(false);
+    expect(reservations.rows[0].is_paid_hold).toBe(true);
     expect(Number(reservations.rows[0].hold_seconds)).toBe(60 * 60);
 
     const dispenseRow = await pool.query<{ status: string }>(
@@ -399,6 +406,9 @@ test.describe('BF-03 Pharmacy — stock check, FEFO/reservation, no partial disp
     const med1StockBefore = await batchQty(MED_001.batchId);
     const med2StockBefore = await batchQty(MED_002.batchId);
 
+    // New dispense flow: collection precedes preparation.
+    await markFeePaid(pool, { visitCode: rx.visitCode });
+
     const med1Item = rx.items.find((i) => i.medicineId === MED_001.id)!;
     const med2Item = rx.items.find((i) => i.medicineId === MED_002.id)!;
     expect(med1Item.quantity).toBe(5);
@@ -440,15 +450,15 @@ test.describe('BF-03 Pharmacy — stock check, FEFO/reservation, no partial disp
     await expectNoNewStockTx(MED_002.batchId);
     expect(await prescriptionStatus(rx.prescriptionId)).toBe('ISSUED');
 
-    // The hand-over API rejects the same prescription: no line is dispensed, no stock is moved.
-    await markFeePaid(pool, { visitCode: rx.visitCode });
+    // The hand-over API rejects the same prescription: preparation never succeeded, so no line is
+    // dispensed and no stock is moved.
     const dispense = await api.post(`/api/v1/pharmacy/prescriptions/${rx.prescriptionCode}/dispense`, {
       headers: authHeader(pharmacy),
       data: dispensePayload(rx, 'bf03-21-no-partial', []),
     });
 
     expect(dispense.status(), await safeText(dispense)).toBe(409);
-    expect((await failureDetail(dispense)).toLowerCase()).toContain('không đủ');
+    expect(await failureDetail(dispense)).toContain('[PRESCRIPTION_NOT_PREPARED]');
 
     expect(await batchQty(MED_001.batchId)).toBe(med1StockBefore);
     expect(await batchQty(MED_002.batchId)).toBe(med2StockBefore);
