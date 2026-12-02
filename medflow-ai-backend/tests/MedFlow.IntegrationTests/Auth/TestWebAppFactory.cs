@@ -23,6 +23,10 @@ public sealed class TestWebAppFactory : WebApplicationFactory<Program>
 
     public FakeEmailSender EmailSender { get; } = new();
 
+    /// <summary>Per-test-process root for diagnostic result attachments; cleaned by their tests.</summary>
+    public static readonly string DiagnosticResultStorageRoot =
+        Path.Combine(Path.GetTempPath(), $"medflow-it-diagnostic-results-{Environment.ProcessId}");
+
     private TimeProvider? _businessClock;
 
     /// <summary>
@@ -64,6 +68,7 @@ public sealed class TestWebAppFactory : WebApplicationFactory<Program>
                 ["Identity:HashKey"] = "IntegrationTest_IdentityHash_Key_2026",
                 ["Identity:Mode"] = "dual",
                 ["ScheduleJobs:Enabled"] = "false",
+                ["Storage:DiagnosticResults"] = DiagnosticResultStorageRoot,
             }));
 
         builder.ConfigureTestServices(services =>

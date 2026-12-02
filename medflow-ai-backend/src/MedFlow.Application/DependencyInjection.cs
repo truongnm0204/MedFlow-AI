@@ -100,6 +100,7 @@ public static class DependencyInjection
         services.AddScoped<IDiagnosticQueueService, DiagnosticQueueService>();
         services.AddScoped<IDiagnosticServiceExecutionService, DiagnosticServiceExecutionService>();
         services.AddScoped<IDiagnosticResultEntryService, DiagnosticResultEntryService>();
+        services.AddScoped<IDiagnosticResultFileService, DiagnosticResultFileService>();
         services.AddScoped<IRoleCatalogService, RoleCatalogService>();
         services.AddScoped<IStaffAccountAdminService, StaffAccountAdminService>();
         services.AddScoped<IStaffAccountUpdateService, StaffAccountUpdateService>();
