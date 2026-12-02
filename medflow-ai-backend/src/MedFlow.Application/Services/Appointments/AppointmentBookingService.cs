@@ -10,6 +10,7 @@ using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Notifications;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Services;
+using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
@@ -576,16 +577,30 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
 
         try
         {
-            var authorizedPairs = (await db.DoctorServiceAuthorizations
-                    .AsNoTracking()
-                    .Where(a =>
-                        doctorIds.Contains(a.DoctorId) &&
-                        serviceIds.Contains(a.ServiceId) &&
-                        a.IsActive == true)
-                    .Select(a => new { a.DoctorId, a.ServiceId })
-                    .ToListAsync(ct))
-                .Select(x => (x.DoctorId, x.ServiceId))
-                .ToHashSet();
+            var authorizedPairs = new HashSet<(long DoctorId, long ServiceId)>();
+            foreach (var serviceId in serviceIds)
+            {
+                var serviceDoctorIds = structurallyActive
+                    .Where(s => s.ServiceId == serviceId && s.DoctorId.HasValue)
+                    .Select(s => s.DoctorId!.Value)
+                    .Distinct()
+                    .ToList();
+                var authorizedDoctorIds = await DoctorServiceEligibility.LoadActiveAuthorizedDoctorIdsAsync(
+                    db,
+                    serviceDoctorIds,
+                    serviceId,
+                    ct);
+
+                if (authorizedDoctorIds is null)
+                {
+                    return structurallyActive;
+                }
+
+                foreach (var doctorId in authorizedDoctorIds)
+                {
+                    authorizedPairs.Add((doctorId, serviceId));
+                }
+            }
 
             return structurallyActive
                 .Where(s =>
@@ -757,9 +772,11 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
             var resolvedDoctorId = long.Parse(doctorDto.Id, CultureInfo.InvariantCulture);
             doctorId = resolvedDoctorId;
 
-            var isAuthorized = await _db.DoctorServiceAuthorizations
-                .AsNoTracking()
-                .AnyAsync(a => a.DoctorId == resolvedDoctorId && a.ServiceId == serviceId && a.IsActive == true, ct);
+            var isAuthorized = await DoctorServiceEligibility.HasActiveAuthorizationAsync(
+                _db,
+                resolvedDoctorId,
+                serviceId,
+                ct);
 
             if (!isAuthorized)
                 throw new ValidationException("Bác sĩ không thực hiện dịch vụ khám này.");

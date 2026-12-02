@@ -223,7 +223,13 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             ct);
 
         var candidateDoctors = await LoadHospitalDoctorsAsync(effectiveHospitalId, ct);
-        var authorizedDoctorIds = await ResolveAuthorizedDoctorIdsAsync(requiredService?.Id, candidateDoctors, ct);
+        var authorizedDoctorIds = requiredService is null
+            ? null
+            : await DoctorServiceEligibility.LoadActiveAuthorizedDoctorIdsAsync(
+                _db,
+                candidateDoctors.Select(d => d.Id).ToList(),
+                requiredService.Id,
+                ct);
         var roomsInHospital = await _db.HospitalRooms
             .AsNoTracking()
             .Include(r => r.Department)
@@ -254,25 +260,24 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
         {
             var staff = doctor.Staff;
             var dept = staff?.Department;
-            var isDoctorActive = doctor.IsActive &&
-                                 (staff is null || string.Equals(staff.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase));
-            var isDeptActive = dept?.IsActive != false;
-
             var isServiceAuthorized = authorizedDoctorIds is null || authorizedDoctorIds.Contains(doctor.Id);
+            var eligibility = DoctorServiceEligibility.Evaluate(
+                doctor,
+                department: dept,
+                isServiceAuthorized: isServiceAuthorized);
+            var isDoctorActive = eligibility.IsDoctorAndStaffActive;
+            var isDeptActive = eligibility.IsDepartmentActive;
+
             var isDepartmentCompatible = !requiredDepartmentId.HasValue ||
                                          staff?.DepartmentId is null ||
                                          staff.DepartmentId.Value == requiredDepartmentId.Value;
             var isRoomDepartmentCompatible = currentRoom?.DepartmentId is null ||
                                              staff?.DepartmentId is null ||
                                              staff.DepartmentId.Value == currentRoom.DepartmentId.Value;
-            var isSpecialtyCompatible = requiredService?.SpecialtyId is null ||
-                                        !doctor.SpecialtyId.HasValue ||
-                                        doctor.SpecialtyId.Value == requiredService.SpecialtyId.Value;
 
-            var isCompatible = isServiceAuthorized &&
+            var isCompatible = eligibility.IsEligible &&
                                isDepartmentCompatible &&
-                               isRoomDepartmentCompatible &&
-                               isSpecialtyCompatible;
+                               isRoomDepartmentCompatible;
 
             string? unavailableReason = null;
             if (!isDoctorActive)
@@ -291,12 +296,12 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             {
                 unavailableReason = $"Bác sĩ không thuộc cùng khoa phòng với buồng khám hiện tại '{currentRoom.RoomCode}'.";
             }
-            else if (!isDepartmentCompatible || !isSpecialtyCompatible)
+            else if (!isDepartmentCompatible)
             {
-                unavailableReason = "Bác sĩ không thuộc chuyên khoa / khoa phòng yêu cầu của lượt khám.";
+                unavailableReason = "Bác sĩ không thuộc khoa phòng yêu cầu của lượt khám.";
             }
 
-            var isAvailable = isCompatible && isDoctorActive && isDeptActive;
+            var isAvailable = isCompatible;
 
             var (resolvedRoom, resolvedServicePoint) = ResolveDoctorRoomAndServicePoint(
                 doctor,
@@ -558,20 +563,6 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             throw new ValidationException("Bác sĩ được chọn không thuộc cùng cơ sở y tế với lượt khám.");
         }
 
-        if (!targetDoctor.IsActive ||
-            (targetDoctor.Staff is not null &&
-             !string.Equals(targetDoctor.Staff.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase)))
-        {
-            throw new ConflictException($"Bác sĩ '{targetDoctor.DoctorCode}' hiện đang tạm ngưng hoạt động.");
-        }
-
-        if (targetDoctor.Staff?.Department is not null &&
-            targetDoctor.Staff.Department.IsActive == false)
-        {
-            throw new ConflictException(
-                $"Khoa phòng '{targetDoctor.Staff.Department.Name}' của bác sĩ '{targetDoctor.DoctorCode}' đang tạm ngưng hoạt động.");
-        }
-
         var requiredService = await ResolveRequiredServiceAsync(
             request.ServiceId,
             targetServiceCode,
@@ -580,34 +571,34 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             effectiveHospitalId,
             ct);
 
-        if (requiredService is not null)
+        var eligibility = await DoctorServiceEligibility.EvaluateAsync(
+            _db,
+            targetDoctor,
+            requiredService?.Id,
+            ct: ct);
+
+        switch (eligibility.Status)
         {
-            var isAuthorized = await IsDoctorAuthorizedForServiceAsync(
-                targetDoctor.Id,
-                requiredService.Id,
-                ct);
-
-            if (!isAuthorized)
-            {
+            case DoctorServiceEligibilityStatus.DoctorInactive:
+            case DoctorServiceEligibilityStatus.StaffInactive:
+                throw new ConflictException($"Bác sĩ '{targetDoctor.DoctorCode}' hiện đang tạm ngưng hoạt động.");
+            case DoctorServiceEligibilityStatus.DepartmentInactive:
+                throw new ConflictException(
+                    $"Khoa phòng '{targetDoctor.Staff?.Department?.Name ?? "của bác sĩ"}' của bác sĩ '{targetDoctor.DoctorCode}' đang tạm ngưng hoạt động.");
+            case DoctorServiceEligibilityStatus.RoomInactive:
+                throw new ConflictException($"Buồng khám của bác sĩ '{targetDoctor.DoctorCode}' hiện đang tạm ngưng hoạt động.");
+            case DoctorServiceEligibilityStatus.ServiceNotAuthorized:
                 throw new ValidationException(
-                    $"Bác sĩ '{targetDoctor.DoctorCode}' chưa được phân quyền thực hiện dịch vụ '{requiredService.Name}'.");
-            }
+                    $"Bác sĩ '{targetDoctor.DoctorCode}' chưa được phân quyền thực hiện dịch vụ '{requiredService!.Name}'.");
+        }
 
-            if (requiredService.DepartmentId.HasValue &&
-                targetDoctor.Staff?.DepartmentId.HasValue == true &&
-                targetDoctor.Staff.DepartmentId.Value != requiredService.DepartmentId.Value)
-            {
-                throw new ValidationException(
-                    $"Bác sĩ '{targetDoctor.DoctorCode}' không thuộc cùng khoa phòng với dịch vụ khám '{requiredService.Name}'.");
-            }
-
-            if (requiredService.SpecialtyId.HasValue &&
-                targetDoctor.SpecialtyId.HasValue &&
-                targetDoctor.SpecialtyId.Value != requiredService.SpecialtyId.Value)
-            {
-                throw new ValidationException(
-                    $"Bác sĩ '{targetDoctor.DoctorCode}' không thuộc chuyên khoa yêu cầu của dịch vụ '{requiredService.Name}'.");
-            }
+        if (requiredService is not null &&
+            requiredService.DepartmentId.HasValue &&
+            targetDoctor.Staff?.DepartmentId.HasValue == true &&
+            targetDoctor.Staff.DepartmentId.Value != requiredService.DepartmentId.Value)
+        {
+            throw new ValidationException(
+                $"Bác sĩ '{targetDoctor.DoctorCode}' không thuộc cùng khoa phòng với dịch vụ khám '{requiredService.Name}'.");
         }
 
         HospitalRoom? effectiveRoom = currentRoom;
@@ -1682,84 +1673,6 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             .Where(d =>
                 (d.HospitalId ?? d.Staff?.HospitalId) == hospitalId)
             .ToList();
-    }
-
-    private async Task<HashSet<long>?> ResolveAuthorizedDoctorIdsAsync(
-        long? requiredServiceId,
-        IReadOnlyCollection<Doctor> candidateDoctors,
-        CancellationToken ct)
-    {
-        if (!requiredServiceId.HasValue || candidateDoctors.Count == 0)
-        {
-            return null;
-        }
-
-        try
-        {
-            var doctorIds = candidateDoctors.Select(d => d.Id).ToList();
-            var authorizations = await _db.DoctorServiceAuthorizations
-                .AsNoTracking()
-                .Where(a => doctorIds.Contains(a.DoctorId) || a.ServiceId == requiredServiceId.Value)
-                .ToListAsync(ct);
-
-            if (authorizations.Count == 0)
-            {
-                return null;
-            }
-
-            var result = new HashSet<long>();
-            foreach (var doctor in candidateDoctors)
-            {
-                var doctorAuths = authorizations.Where(a => a.DoctorId == doctor.Id).ToList();
-                if (doctorAuths.Count == 0)
-                {
-                    // If other doctors have explicit service authorizations configured in the catalog,
-                    // require an active authorization row for this required service.
-                    continue;
-                }
-
-                if (doctorAuths.Any(a => a.ServiceId == requiredServiceId.Value && a.IsActive == true))
-                {
-                    result.Add(doctor.Id);
-                }
-            }
-
-            return result;
-        }
-        catch (NotSupportedException)
-        {
-            return null;
-        }
-    }
-
-    private async Task<bool> IsDoctorAuthorizedForServiceAsync(
-        long doctorId,
-        long serviceId,
-        CancellationToken ct)
-    {
-        try
-        {
-            var anyConfigured = await _db.DoctorServiceAuthorizations
-                .AsNoTracking()
-                .AnyAsync(a => a.DoctorId == doctorId || a.ServiceId == serviceId, ct);
-
-            if (!anyConfigured)
-            {
-                return true;
-            }
-
-            return await _db.DoctorServiceAuthorizations
-                .AsNoTracking()
-                .AnyAsync(
-                    a => a.DoctorId == doctorId &&
-                         a.ServiceId == serviceId &&
-                         a.IsActive == true,
-                    ct);
-        }
-        catch (NotSupportedException)
-        {
-            return true;
-        }
     }
 
     private async Task<List<QueueServicePoint>> LoadHospitalServicePointsAsync(

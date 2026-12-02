@@ -1313,23 +1313,12 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
 
         // Service authorization set for the visit's required examination service (when any).
         var requiredServiceId = await ResolveRequiredServiceIdAsync(visit, ct);
-        HashSet<long>? authorizedDoctorIds = null;
-        if (requiredServiceId.HasValue)
-        {
-            var auths = await _db.DoctorServiceAuthorizations.AsNoTracking()
-                .Where(a => a.ServiceId == requiredServiceId.Value || doctorIds.Contains(a.DoctorId))
-                .ToListAsync(ct);
-            if (auths.Count > 0)
-            {
-                authorizedDoctorIds = auths
-                    .Where(a => a.ServiceId == requiredServiceId.Value && a.IsActive != false)
-                    .Select(a => a.DoctorId)
-                    .ToHashSet();
-            }
-        }
-
-        var requiredService = requiredServiceId.HasValue
-            ? await _db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == requiredServiceId.Value, ct)
+        HashSet<long>? authorizedDoctorIds = requiredServiceId.HasValue
+            ? await DoctorServiceEligibility.LoadActiveAuthorizedDoctorIdsAsync(
+                _db,
+                doctorIds,
+                requiredServiceId.Value,
+                ct)
             : null;
 
         var candidates = new List<ReturnCoordinationDoctorCandidateDto>(doctors.Count);
@@ -1398,28 +1387,24 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                 doctorSlots);
 
             var ineligibleReasons = new List<string>();
-            var staffActive = staff is null ||
-                              string.Equals(staff.Status?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase);
-            if (!doctor.IsActive || !staffActive)
+            var isServiceAuthorized = authorizedDoctorIds is null || authorizedDoctorIds.Contains(doctor.Id);
+            var eligibility = DoctorServiceEligibility.Evaluate(
+                doctor,
+                department: dept,
+                isServiceAuthorized: isServiceAuthorized);
+            if (!eligibility.IsDoctorAndStaffActive)
             {
                 ineligibleReasons.Add("Bác sĩ hiện đang nghỉ trực hoặc ngừng hoạt động.");
             }
 
-            if (dept is not null && dept.IsActive == false)
+            if (!eligibility.IsDepartmentActive)
             {
-                ineligibleReasons.Add($"Khoa phòng '{dept.Name}' đang tạm ngưng hoạt động.");
+                ineligibleReasons.Add($"Khoa phòng '{dept?.Name ?? "của bác sĩ"}' đang tạm ngưng hoạt động.");
             }
 
-            if (authorizedDoctorIds is not null && !authorizedDoctorIds.Contains(doctor.Id))
+            if (!isServiceAuthorized)
             {
                 ineligibleReasons.Add("Bác sĩ chưa được phân quyền thực hiện dịch vụ khám của lượt khám này.");
-            }
-
-            if (requiredService?.SpecialtyId is long reqSpecId &&
-                doctor.SpecialtyId.HasValue &&
-                doctor.SpecialtyId.Value != reqSpecId)
-            {
-                ineligibleReasons.Add("Bác sĩ không thuộc chuyên khoa yêu cầu của dịch vụ khám.");
             }
 
             if (resolvedSp is null && resolvedRoom is null)
