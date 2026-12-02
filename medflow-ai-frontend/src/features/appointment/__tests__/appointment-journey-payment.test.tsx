@@ -16,6 +16,7 @@ vi.mock('@/shared/components/journey', async (importOriginal) => {
       amount: number;
       visitChargeIds?: number[] | null;
       visitIdOrCode?: string | null;
+      qrEndpoint?: string | null;
       onPaid: () => void;
     }) =>
       props.open ? (
@@ -24,6 +25,7 @@ vi.mock('@/shared/components/journey', async (importOriginal) => {
           data-amount={props.amount}
           data-charge-ids={(props.visitChargeIds ?? []).join(',')}
           data-visit={props.visitIdOrCode ?? ''}
+          data-endpoint={props.qrEndpoint ?? ''}
         >
           <button type="button" onClick={props.onPaid}>
             mock-paid
@@ -131,6 +133,7 @@ describe('AppointmentJourneyPaymentBlock', () => {
     expect(modal).toHaveAttribute('data-amount', '250000');
     expect(modal).toHaveAttribute('data-charge-ids', '11');
     expect(modal).toHaveAttribute('data-visit', 'VIS-1');
+    expect(modal).toHaveAttribute('data-endpoint', '/api/v1/visits/VIS-1/payments/qr');
   });
 
   it('qrAvailable=false: hiện reason và không có nút thanh toán', () => {
@@ -143,7 +146,39 @@ describe('AppointmentJourneyPaymentBlock', () => {
     expect(screen.getByTestId('journey-payment-total')).toHaveTextContent('250.000 VNĐ');
   });
 
-  it('không hiện số khi outstandingAmount = 0', () => {
+  it('MEDICINE thu tại quầy: hiện reason, không có nút QR', () => {
+    renderBlock(
+      buildPayment({
+        stage: 'MEDICINE',
+        charges: [
+          {
+            chargeId: 21,
+            chargeType: 'PRESCRIPTION',
+            serviceName: 'Đơn thuốc',
+            amount: 80000,
+            paidAmount: 0,
+            outstandingAmount: 80000,
+            status: 'UNPAID',
+            canPayByQr: false,
+          },
+        ],
+        totalAmount: 80000,
+        outstandingAmount: 80000,
+        qrAvailable: false,
+        reason: 'Thanh toán và nhận thuốc tại quầy thuốc',
+      }),
+    );
+
+    expect(screen.getByTestId('journey-payment-title')).toHaveTextContent(
+      'Cần thanh toán tiền thuốc',
+    );
+    expect(screen.getByTestId('journey-payment-reason')).toHaveTextContent(
+      'Thanh toán và nhận thuốc tại quầy thuốc',
+    );
+    expect(screen.queryByTestId('journey-payment-pay')).toBeNull();
+  });
+
+  it('không hiện khối khi outstandingAmount = 0', () => {
     renderBlock(
       buildPayment({
         charges: [
@@ -164,7 +199,7 @@ describe('AppointmentJourneyPaymentBlock', () => {
       }),
     );
 
-    expect(screen.queryByTestId('journey-payment-total')).toBeNull();
+    expect(screen.queryByTestId('journey-payment')).toBeNull();
     expect(screen.queryByText(/200\.000 VNĐ/)).toBeNull();
     expect(screen.queryByTestId('journey-payment-pay')).toBeNull();
   });
