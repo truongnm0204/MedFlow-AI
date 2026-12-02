@@ -15,6 +15,7 @@ const NAV_ROUTES: Array<[label: string, href: string]> = [
   ['Tổng quan quầy tiếp đón', '/reception'],
   ['Check-in & Tiếp nhận', '/reception/patients'],
   ['Hàng đợi khám', '/reception/queue'],
+  ['KPI tiếp đón', '/reception/kpi'],
   ['Hồ sơ bệnh nhân', '/reception/patients'],
   ['Xác minh hồ sơ', '/reception/identity-claims'],
   ['Lịch hẹn hôm nay', '/reception/patients'],

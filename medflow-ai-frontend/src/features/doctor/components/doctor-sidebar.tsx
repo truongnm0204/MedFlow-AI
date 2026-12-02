@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
+  BarChart3,
   ChevronsLeft,
   ChevronsRight,
   FileText,
@@ -41,6 +42,12 @@ const DOCTOR_NAV_ITEMS: DoctorNavItem[] = [
     label: 'Hàng đợi phân công',
     href: '/doctor/assigned-queue',
     icon: Layers,
+  },
+  {
+    id: 'kpi',
+    label: 'KPI bàn khám',
+    href: '/doctor/kpi',
+    icon: BarChart3,
   },
   {
     id: 'consultation',
