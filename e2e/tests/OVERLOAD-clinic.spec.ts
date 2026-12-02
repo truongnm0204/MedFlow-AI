@@ -587,6 +587,10 @@ test.describe('OVERLOAD-clinic — overload + doctor change', () => {
 
     await pool.query(`UPDATE doctors SET is_active = FALSE WHERE id = $1`, [DOCTOR1_ID]);
 
+    // Migration 052: check-in opens 120 minutes before the 15:00 slot; without moving the clock
+    // the early-window gate (not the inactive-doctor gate under test) would answer first.
+    await setDemoClock(`${today}T14:00`, api);
+
     const checkIn = await api.post(
       `/api/v1/reception/appointments/${s4AppointmentId}/check-in`,
       { headers: authHeader(reception), data: CHECK_IN_DATA },
@@ -985,6 +989,12 @@ test.describe('RECEPTION reassign/cancel at desk', () => {
     const source = await bookInto(patient1, '1', doc1Slot1530, DOCTOR1_ID, SERVICE_GI);
 
     await pool.query(`UPDATE doctors SET is_active = FALSE WHERE id = $1`, [DOCTOR1_ID]);
+
+    // Migration 052: 14:00 is inside the 15:30 slot's 120-minute check-in window, so the
+    // inactive-doctor gate (not CHECKIN_TOO_EARLY) answers. Restored before T1 ends because
+    // later T-cases book 13:30 slots under the 2-hour booking lead.
+    await setDemoClock(`${today}T14:00`, api);
+
     const blocked = await api.post(
       `/api/v1/reception/appointments/${source.appointmentId}/check-in`,
       { headers: authHeader(reception), data: CHECK_IN_DATA },
@@ -1094,6 +1104,9 @@ test.describe('RECEPTION reassign/cancel at desk', () => {
         WHERE appointment_id = $1 AND completed_at IS NULL`,
       [reassigned.newAppointmentId],
     );
+
+    // Back to the morning clock so the later T-cases can book 13:30+ slots (2-hour lead).
+    await setDemoClock(WALK_IN_CLOCK, api);
   });
 
   test('T2 cancel at desk: valid reason → CANCELLED, reason recorded, slot freed, patient notified', async () => {

@@ -351,10 +351,12 @@ test.describe('DEMO-08 — policy configuration', () => {
     page,
     request,
   }) => {
-    const clock = await setDemoClock(`${plan.today}T11:30`, request);
+    const clock = await setDemoClock(`${plan.today}T12:00`, request);
     expect(clock.status).toBe(200);
 
     // protected appointment at 13:30, early arrival at 14:00 (120-minute gap from "now").
+    // Migration 052 allows check-in at most 120 minutes before the slot, so 12:00 is the
+    // earliest instant that admits the 14:00 arrival.
     visits.patient03 = await checkIn(request, sessions.reception, plan.appointments.patient03.appointmentId);
     visits.patient01 = await checkIn(request, sessions.reception, plan.appointments.patient01.appointmentId);
     expect(visits.patient03.arrivalClass).toBe('EARLY');

@@ -257,6 +257,18 @@ test.describe('DEMO-10 — QR scan', () => {
     // GET /api/v1/reception/appointments/{idOrCode}; the check-in dialog opens with the CCCD already
     // masked by the backend (reception cross-checks the physical card, never plaintext).
 
+    // Migration 052: the dialog's button is disabled until 120 minutes before the slot. The
+    // booking targets 11:00 at clock 08:30, so pin the clock 60 minutes before that slot
+    // (later tests create a 10:30 return schedule, which must stay in the future).
+    const slotClock = await pool.query<{ local_time: string }>(
+      `SELECT to_char(s.starts_at - interval '60 minutes', 'HH24:MI') AS local_time
+         FROM appointments a
+         JOIN examination_slots s ON s.id = a.slot_id
+        WHERE a.id = $1`,
+      [Number(appointmentId)],
+    );
+    expect(slotClock.rowCount).toBe(1);
+    await setDemoClock(`${demoToday}T${slotClock.rows[0].local_time}`, api);
 
     const { context, page } = await newSessionPage(browser, sessions.reception);
     try {
