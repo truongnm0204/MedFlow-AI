@@ -859,11 +859,23 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
                 throw new ForbiddenException("Bác sĩ được chọn không thuộc cơ sở y tế của lượt khám.");
             }
 
-            if (!targetDoctor.IsActive ||
-                (targetDoctor.Staff is not null &&
-                 !string.Equals(targetDoctor.Staff.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase)))
+            var eligibility = await DoctorServiceEligibility.EvaluateAsync(
+                _db,
+                targetDoctor,
+                requiredServiceId,
+                ct: ct);
+
+            switch (eligibility.Status)
             {
-                throw new ConflictException("Bác sĩ được chọn hiện không ở trạng thái hoạt động.");
+                case DoctorServiceEligibilityStatus.DoctorInactive:
+                case DoctorServiceEligibilityStatus.StaffInactive:
+                    throw new ConflictException("Bác sĩ được chọn hiện không ở trạng thái hoạt động.");
+                case DoctorServiceEligibilityStatus.DepartmentInactive:
+                    throw new ConflictException("Khoa phòng của bác sĩ được chọn đang ngừng hoạt động.");
+                case DoctorServiceEligibilityStatus.RoomInactive:
+                    throw new ConflictException("Buồng khám của bác sĩ được chọn đang ngừng hoạt động.");
+                case DoctorServiceEligibilityStatus.ServiceNotAuthorized:
+                    throw new ValidationException("Bác sĩ được chọn chưa được phân quyền thực hiện dịch vụ khám của lượt khám này.");
             }
 
             if (targetRoom.DepartmentId.HasValue &&
@@ -871,29 +883,6 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
                 docDeptId != targetRoom.DepartmentId.Value)
             {
                 throw new ValidationException("Bác sĩ được chọn không thuộc cùng khoa phòng với buồng khám đích.");
-            }
-
-            if (requiredServiceId.HasValue)
-            {
-                var hasAnyAuth = await _db.DoctorServiceAuthorizations
-                    .AsNoTracking()
-                    .AnyAsync(a => a.DoctorId == targetDoctor.Id, ct);
-
-                if (hasAnyAuth)
-                {
-                    var isAuthorized = await _db.DoctorServiceAuthorizations
-                        .AsNoTracking()
-                        .AnyAsync(
-                            a => a.DoctorId == targetDoctor.Id &&
-                                 a.ServiceId == requiredServiceId.Value &&
-                                 a.IsActive == true,
-                            ct);
-
-                    if (!isAuthorized)
-                    {
-                        throw new ValidationException("Bác sĩ được chọn chưa được phân quyền thực hiện dịch vụ khám của lượt khám này.");
-                    }
-                }
             }
 
             return targetDoctor;
@@ -987,32 +976,13 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
             .Where(d => candidateDoctorIds.Contains(d.Id))
             .ToListAsync(ct);
 
-        HashSet<long>? authorizedDoctorIds = null;
-        if (requiredServiceId.HasValue)
-        {
-            try
-            {
-                var authRows = await _db.DoctorServiceAuthorizations
-                    .AsNoTracking()
-                    .Where(a => candidateDoctorIds.Contains(a.DoctorId))
-                    .ToListAsync(ct);
-
-                if (authRows.Count > 0)
-                {
-                    authorizedDoctorIds = candidateDoctorIds
-                        .Where(docId =>
-                        {
-                            var docAuths = authRows.Where(a => a.DoctorId == docId).ToList();
-                            return docAuths.Count == 0 || docAuths.Any(a => a.ServiceId == requiredServiceId.Value && a.IsActive == true);
-                        })
-                        .ToHashSet();
-                }
-            }
-            catch (NotSupportedException)
-            {
-                authorizedDoctorIds = null;
-            }
-        }
+        var authorizedDoctorIds = requiredServiceId.HasValue
+            ? await DoctorServiceEligibility.LoadActiveAuthorizedDoctorIdsAsync(
+                _db,
+                candidateDoctorIds,
+                requiredServiceId.Value,
+                ct)
+            : null;
 
         var validDoctorsById = doctors
             .Where(d =>
@@ -1020,13 +990,18 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
                 var docHospId = d.HospitalId ?? d.Staff?.HospitalId;
                 if (docHospId.HasValue && docHospId.Value != hospitalId)
                     return false;
-                if (!d.IsActive)
+
+                var isServiceAuthorized = authorizedDoctorIds is null || authorizedDoctorIds.Contains(d.Id);
+                var eligibility = DoctorServiceEligibility.Evaluate(
+                    d,
+                    department: d.Staff?.Department,
+                    isServiceAuthorized: isServiceAuthorized);
+                if (!eligibility.IsDoctorAndStaffActive || !eligibility.IsDepartmentActive)
                     return false;
-                if (d.Staff is not null && !string.Equals(d.Staff.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
-                    return false;
+
                 if (requiredDepartmentId.HasValue && d.Staff?.DepartmentId is long deptId && deptId != requiredDepartmentId.Value)
                     return false;
-                if (authorizedDoctorIds is not null && !authorizedDoctorIds.Contains(d.Id))
+                if (requiredServiceId.HasValue && !isServiceAuthorized)
                     return false;
                 return true;
             })

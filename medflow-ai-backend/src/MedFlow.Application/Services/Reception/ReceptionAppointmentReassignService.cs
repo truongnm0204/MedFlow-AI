@@ -100,15 +100,11 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
             .Select(s => s.DoctorId!.Value)
             .Distinct()
             .ToList();
-        var authorizedDoctorIds = await _db.DoctorServiceAuthorizations
-            .AsNoTracking()
-            .Where(a => candidateDoctorIds.Contains(a.DoctorId) &&
-                        a.ServiceId == serviceId &&
-                        a.IsActive == true)
-            .Select(a => a.DoctorId)
-            .Distinct()
-            .ToListAsync(ct);
-        var authorizedSet = authorizedDoctorIds.ToHashSet();
+        var authorizedSet = await DoctorServiceEligibility.LoadActiveAuthorizedDoctorIdsAsync(
+            _db,
+            candidateDoctorIds,
+            serviceId,
+            ct) ?? [];
 
         var slotIds = candidates.Select(s => s.Id).ToList();
         var activeCounts = await _db.Appointments
@@ -250,11 +246,11 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                 $"[REASSIGN_SLOT_UNAVAILABLE] Khung giờ SLT-{target.Id:D3} không còn khả dụng (bác sĩ/phòng/dịch vụ không hoạt động).");
         }
 
-        var isDoctorAuthorized = await _db.DoctorServiceAuthorizations
-            .AsNoTracking()
-            .AnyAsync(a => a.DoctorId == target.DoctorId.Value &&
-                           a.ServiceId == serviceId &&
-                           a.IsActive == true, ct);
+        var isDoctorAuthorized = await DoctorServiceEligibility.HasActiveAuthorizationAsync(
+            _db,
+            target.DoctorId.Value,
+            serviceId,
+            ct);
         if (!isDoctorAuthorized)
         {
             throw new ValidationException("[REASSIGN_DOCTOR_UNAUTHORIZED] Bác sĩ của khung giờ đích chưa được phân quyền dịch vụ khám này.");

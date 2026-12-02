@@ -1417,10 +1417,10 @@ public sealed class ClinicalSessionRecoveryService : IClinicalSessionRecoverySer
     }
 
     /// <summary>
-    /// Machine-checkable clinical scope (decision D2): the visit's examination service department/specialty
-    /// (or the examination room's owning department) must match the doctor; service authorizations, when
-    /// present, must include the doctor. If no mapping can be resolved for the visit, no physician is in
-    /// scope (fail closed, RA-25) — no invented competency table.
+    /// Machine-checkable clinical scope (decision D2): the visit's examination service department
+    /// (or the examination room's owning department) must match the doctor, and an active service
+    /// authorization must include the doctor. Specialty ids are NOT compared (VIS-202612-1151).
+    /// If no mapping can be resolved for the visit, no physician is in scope (fail closed, RA-25).
     /// </summary>
     private async Task<bool> IsDoctorInClinicalScopeAsync(Doctor doctor, Visit visit, CancellationToken ct)
     {
@@ -1433,10 +1433,9 @@ public sealed class ClinicalSessionRecoveryService : IClinicalSessionRecoverySer
             ? await _db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == requiredServiceId.Value, ct)
             : null;
 
-        var requiredSpecialtyId = service?.SpecialtyId;
         var requiredDepartmentId = service?.DepartmentId;
 
-        if (!requiredSpecialtyId.HasValue && !requiredDepartmentId.HasValue)
+        if (!requiredDepartmentId.HasValue)
         {
             // Ambiguity guard: fall back to the visit examination room's owning department.
             requiredDepartmentId = await ResolveVisitRoomDepartmentIdAsync(visit, ct);
@@ -1444,13 +1443,7 @@ public sealed class ClinicalSessionRecoveryService : IClinicalSessionRecoverySer
 
         // Fail closed: when the repository has no machine-checkable clinical mapping for this visit,
         // no physician is considered in scope (decision D2 / RA-25). No invented competency table.
-        if (!requiredSpecialtyId.HasValue && !requiredDepartmentId.HasValue)
-        {
-            return false;
-        }
-
-        if (requiredSpecialtyId.HasValue
-            && (!doctor.SpecialtyId.HasValue || doctor.SpecialtyId.Value != requiredSpecialtyId.Value))
+        if (!requiredServiceId.HasValue && !requiredDepartmentId.HasValue)
         {
             return false;
         }
@@ -1461,16 +1454,10 @@ public sealed class ClinicalSessionRecoveryService : IClinicalSessionRecoverySer
             return false;
         }
 
-        if (requiredServiceId.HasValue)
+        if (requiredServiceId.HasValue &&
+            !await DoctorServiceEligibility.HasActiveAuthorizationAsync(_db, doctor.Id, requiredServiceId.Value, ct))
         {
-            var authorizations = await _db.DoctorServiceAuthorizations.AsNoTracking()
-                .Where(a => a.ServiceId == requiredServiceId.Value)
-                .ToListAsync(ct);
-            if (authorizations.Count > 0 &&
-                !authorizations.Any(a => a.DoctorId == doctor.Id && a.IsActive != false))
-            {
-                return false;
-            }
+            return false;
         }
 
         return true;

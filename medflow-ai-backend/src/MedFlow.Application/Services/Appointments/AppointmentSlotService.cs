@@ -9,6 +9,7 @@ using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Patients;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Services;
+using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -76,9 +77,11 @@ public sealed class AppointmentSlotService : IAppointmentSlotService
             serviceDto = await _serviceCatalog.GetByIdOrCodeAsync(request.ServiceId, ct);
             serviceId = long.Parse(serviceDto.Id, CultureInfo.InvariantCulture);
 
-            var isAuthorized = await _db.DoctorServiceAuthorizations
-                .AsNoTracking()
-                .AnyAsync(a => a.DoctorId == doctorId && a.ServiceId == serviceId && a.IsActive == true, ct);
+            var isAuthorized = await DoctorServiceEligibility.HasActiveAuthorizationAsync(
+                _db,
+                doctorId,
+                serviceId,
+                ct);
 
             if (!isAuthorized)
                 throw new ValidationException("Bác sĩ không thực hiện dịch vụ khám này.");

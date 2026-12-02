@@ -503,6 +503,95 @@ public sealed class VisitDoctorAssignmentServiceTests : IDisposable
                     ServiceCode: "EX-GI-02")));
     }
 
+    // VIS-202612-1151: DOC-006 is "Tiêu hóa - Nội soi" (specialty 6) while EX-GI-01 requires
+    // specialty 1 "Tiêu hóa". The active DoctorServiceAuthorization is the only clinical gate.
+    [Fact]
+    public async Task AssignDoctorAsync_AuthorizedDoctorWithDifferentSpecialty_Succeeds()
+    {
+        SeedDifferentSpecialtyDoctor(authorized: true);
+
+        var response = await _service.AssignDoctorAsync(
+            5L,
+            "VIS-202610-0100",
+            new AssignDoctorToVisitRequest(DoctorCode: "DOC-006"));
+
+        Assert.Equal(6L, response.AssignedDoctorId);
+        Assert.Equal("DOC-006", response.AssignedDoctorCode);
+    }
+
+    [Fact]
+    public async Task AssignDoctorAsync_AuthorizedDoctorWithDifferentSpecialty_IsAvailableForService()
+    {
+        SeedDifferentSpecialtyDoctor(authorized: true);
+
+        var result = await _service.GetAssignableDoctorsAsync(5L, "VIS-202610-0100");
+
+        var doctor = Assert.Single(result.Doctors, d => d.DoctorCode == "DOC-006");
+        Assert.True(doctor.IsServiceAuthorized);
+        Assert.True(doctor.IsCompatible);
+        Assert.True(doctor.IsAvailable);
+        Assert.Null(doctor.UnavailableReason);
+    }
+
+    [Fact]
+    public async Task AssignDoctorAsync_UnauthorizedDoctor_IsBlockedByAuthorizationMessage()
+    {
+        SeedDifferentSpecialtyDoctor(authorized: false);
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.AssignDoctorAsync(
+                5L,
+                "VIS-202610-0100",
+                new AssignDoctorToVisitRequest(DoctorCode: "DOC-006")));
+
+        Assert.Contains("chưa được phân quyền", ex.Message);
+    }
+
+    [Fact]
+    public async Task GetAssignableDoctorsAsync_UnauthorizedDoctor_ReportsAuthorizationReason()
+    {
+        SeedDifferentSpecialtyDoctor(authorized: false);
+
+        var result = await _service.GetAssignableDoctorsAsync(5L, "VIS-202610-0100");
+
+        var doctor = Assert.Single(result.Doctors, d => d.DoctorCode == "DOC-006");
+        Assert.False(doctor.IsServiceAuthorized);
+        Assert.False(doctor.IsAvailable);
+        Assert.Contains("chưa được phân quyền", doctor.UnavailableReason);
+    }
+
+    [Fact]
+    public async Task AssignDoctorAsync_InactiveDepartmentDoctor_ThrowsConflictException()
+    {
+        var department = await _db.Departments.SingleAsync(d => d.Id == 2);
+        department.IsActive = false;
+        await _db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.AssignDoctorAsync(
+                5L,
+                "VIS-202610-0100",
+                new AssignDoctorToVisitRequest(DoctorCode: "DOC-003")));
+
+        Assert.Contains("tạm ngưng", ex.Message);
+    }
+
+    [Fact]
+    public async Task AssignDoctorAsync_InactiveTargetRoom_ThrowsConflictException()
+    {
+        var room = await _db.HospitalRooms.SingleAsync(r => r.Id == 2);
+        room.Status = "MAINTENANCE";
+        await _db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.AssignDoctorAsync(
+                5L,
+                "VIS-202610-0100",
+                new AssignDoctorToVisitRequest(DoctorCode: "DOC-003", RoomCode: "RM-002")));
+
+        Assert.Contains("không khả dụng", ex.Message);
+    }
+
     [Fact]
     public async Task AssignDoctorAsync_IncompatibleDepartmentDoctor_ThrowsValidationException()
     {
@@ -642,6 +731,48 @@ public sealed class VisitDoctorAssignmentServiceTests : IDisposable
                 5L,
                 "VIS-202610-0100",
                 new AssignDoctorToVisitRequest(DoctorCode: "DOC-999")));
+    }
+
+    private void SeedDifferentSpecialtyDoctor(bool authorized)
+    {
+        _db.Specialties.Add(new Specialty
+        {
+            Id = 6,
+            SpecialtyCode = "GI-ENDO",
+            Name = "Tiêu hóa - Nội soi",
+            IsActive = true,
+        });
+        _db.Staff.Add(new Staff
+        {
+            Id = 6,
+            HospitalId = 1,
+            DepartmentId = 2,
+            StaffCode = "STF-006",
+            FullName = "BS Huỳnh Phương Nhi",
+            Status = "ACTIVE",
+        });
+        _db.Doctors.Add(new Doctor
+        {
+            Id = 6,
+            StaffId = 6,
+            HospitalId = 1,
+            DoctorCode = "DOC-006",
+            SpecialtyId = 6,
+            ProfessionalTitle = "BS.CKI",
+            IsActive = true,
+        });
+
+        if (authorized)
+        {
+            _db.DoctorServiceAuthorizations.Add(new DoctorServiceAuthorization
+            {
+                DoctorId = 6,
+                ServiceId = 1,
+                IsActive = true,
+            });
+        }
+
+        _db.SaveChanges();
     }
 
     [Fact]
