@@ -25,15 +25,20 @@ export function HomePage() {
       <AppHeader />
 
       <main className="flex-1">
-        {isPatientPortalView && <PatientHomeHub user={user} />}
-        <HeroSection />
-        <HospitalHighlightsSection />
-        <AiTriageBanner />
-        <SpecialtiesSection />
-        <DoctorsSection />
-        <JourneySection />
-        <NewsHighlightsSection />
-        <GuaranteeSection />
+        {isPatientPortalView ? (
+          <PatientHomeHub user={user} />
+        ) : (
+          <>
+            <HeroSection />
+            <HospitalHighlightsSection />
+            <AiTriageBanner />
+            <SpecialtiesSection />
+            <DoctorsSection />
+            <JourneySection />
+            <NewsHighlightsSection />
+            <GuaranteeSection />
+          </>
+        )}
       </main>
 
       <PatientFooter />

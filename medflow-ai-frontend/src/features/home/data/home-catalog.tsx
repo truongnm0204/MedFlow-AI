@@ -148,7 +148,7 @@ export const HOSPITAL_NEWS: HospitalNewsItem[] = [
     title: 'Đồng bộ kết quả cận lâm sàng PACS/LIS trực tiếp vào Hồ sơ bệnh án điện tử EMR',
     summary:
       'Người bệnh xem ngay kết quả xét nghiệm máu, siêu âm và đơn thuốc điện tử ngay sau khi bác sĩ ký số.',
-    href: '/medical-records',
+    href: '/emr',
   },
   {
     id: 'news-3',

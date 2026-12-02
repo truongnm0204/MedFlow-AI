@@ -115,8 +115,27 @@ describe('HomePage & PatientHomeHub (M1-009)', () => {
     for (const link of screen.getAllByRole('link', { name: /Đặt lịch khám mới/ })) {
       expect(link).toHaveAttribute('href', '/booking');
     }
+    expect(
+      screen.getByText('Đặt lịch và xem kết quả khám online'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Đặt Lịch Khám Chuyên Khoa Nhanh Chóng, Không Chờ Đợi'),
+    ).toBeNull();
     expect(screen.getAllByText('Hồ sơ cá nhân').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Hồ sơ người thân').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: /Lịch hẹn & Mã QR/i })).toHaveAttribute(
+      'href',
+      '/appointments',
+    );
+    expect(screen.getByRole('link', { name: /Hóa đơn điện tử/i })).toHaveAttribute(
+      'href',
+      '/payments',
+    );
+    expect(screen.getByRole('link', { name: /Hồ sơ sức khỏe/i })).toHaveAttribute('href', '/emr');
+    expect(screen.getByRole('link', { name: /Mở phiếu hẹn & Mã QR check-in/i })).toHaveAttribute(
+      'href',
+      '/appointments',
+    );
   });
 
   it('xử lý trạng thái Empty và Error khi tải dữ liệu tổng quan Patient Home', async () => {
