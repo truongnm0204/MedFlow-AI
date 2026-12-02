@@ -72,4 +72,8 @@ public sealed record ExaminationQueueEntryDto(
     string? BackfillReason = null,
     string? BackfillUpdatedAt = null,
     string? QueueGroup = null,
-    string? IneligibleReason = null);
+    string? IneligibleReason = null,
+    string? VisitStatus = null,
+    string? CurrentStep = null,
+    decimal UnpaidAmount = 0m,
+    int UnpaidCount = 0);

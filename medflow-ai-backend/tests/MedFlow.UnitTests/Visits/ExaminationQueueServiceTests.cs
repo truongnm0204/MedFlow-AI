@@ -1,6 +1,8 @@
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Visits;
+using MedFlow.Application.Services.Visits.Journey;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
@@ -63,6 +65,9 @@ public sealed class ExaminationQueueServiceTests : IDisposable
         public DbSet<DiagnosticResult> DiagnosticResults => _enableBillingAndDiagnosticSets ? Set<DiagnosticResult>() : throw NotUsed();
         public DbSet<QueueEntry> QueueEntries => Set<QueueEntry>();
         public DbSet<Payment> Payments => _enableBillingAndDiagnosticSets ? Set<Payment>() : throw NotUsed();
+        public DbSet<PaymentAllocation> PaymentAllocations => _enableBillingAndDiagnosticSets ? Set<PaymentAllocation>() : throw NotUsed();
+        public DbSet<Prescription> Prescriptions => _enableBillingAndDiagnosticSets ? Set<Prescription>() : throw NotUsed();
+        public DbSet<MedicationDispense> MedicationDispenses => _enableBillingAndDiagnosticSets ? Set<MedicationDispense>() : throw NotUsed();
 
         public DbSet<QueueServicePoint> QueueServicePoints =>
             _throwOnQueueServicePoints
@@ -83,6 +88,9 @@ public sealed class ExaminationQueueServiceTests : IDisposable
             modelBuilder.Entity<ServicePrice>().HasKey(p => p.Id);
             modelBuilder.Entity<VisitCharge>().HasKey(c => c.Id);
             modelBuilder.Entity<Payment>().HasKey(p => p.Id);
+            modelBuilder.Entity<PaymentAllocation>().HasKey(a => a.Id);
+            modelBuilder.Entity<Prescription>().HasKey(p => p.Id);
+            modelBuilder.Entity<MedicationDispense>().HasKey(d => d.Id);
             modelBuilder.Entity<DiagnosticOrder>().HasKey(o => o.Id);
             modelBuilder.Entity<DiagnosticResult>().HasKey(r => r.Id);
 
@@ -2970,5 +2978,62 @@ public sealed class ExaminationQueueServiceTests : IDisposable
 
         var onlySpRoom15 = await svc.GetExaminationQueueAsync(actorUserId: 5, new GetExaminationQueueRequest(ServicePointId: "sp-room-15"));
         Assert.Equal("sp-room-15", Assert.Single(onlySpRoom15.ServicePoints).ServicePointId);
+    }
+
+    [Fact]
+    public async Task GetExaminationQueue_MultipleVisits_CallsJourneyAndUnpaidBatchOncePerRequest()
+    {
+        var stub = new CountingJourneyService();
+        var svc = new ExaminationQueueService(_db, _timeProvider, journeyService: stub);
+
+        var board = await svc.GetExaminationQueueAsync(actorUserId: 5);
+
+        Assert.Equal(1, stub.JourneyBatchCalls);
+        Assert.Equal(1, stub.UnpaidBatchCalls);
+        Assert.True(stub.LastJourneyVisitCount > 1);
+        Assert.True(stub.LastUnpaidVisitCount > 1);
+        Assert.Contains(
+            board.ServicePoints.SelectMany(sp => sp.Entries),
+            e => e.CurrentStep == "IN_CONSULTATION" && e.UnpaidCount == 1);
+    }
+
+    private sealed class CountingJourneyService : IVisitJourneyService
+    {
+        public int JourneyBatchCalls { get; private set; }
+        public int UnpaidBatchCalls { get; private set; }
+        public int LastJourneyVisitCount { get; private set; }
+        public int LastUnpaidVisitCount { get; private set; }
+
+        public Task<IReadOnlyDictionary<long, VisitJourneyDto>> GetJourneysAsync(
+            IReadOnlyCollection<Visit> visits,
+            CancellationToken ct = default)
+        {
+            JourneyBatchCalls++;
+            LastJourneyVisitCount = visits.Count;
+            IReadOnlyDictionary<long, VisitJourneyDto> result = visits.ToDictionary(
+                v => v.Id,
+                v => new VisitJourneyDto(
+                    VisitCode: v.VisitCode ?? string.Empty,
+                    VisitStatus: v.Status ?? string.Empty,
+                    CurrentStep: VisitJourneySteps.InConsultation,
+                    NextAction: null,
+                    PendingDiagnostics: []));
+            return Task.FromResult(result);
+        }
+
+        public Task<VisitJourneyDto?> GetJourneyAsync(Visit visit, CancellationToken ct = default)
+            => Task.FromResult<VisitJourneyDto?>(null);
+
+        public Task<IReadOnlyDictionary<long, VisitUnpaidSummaryDto>> GetUnpaidSummariesAsync(
+            IReadOnlyCollection<long> visitIds,
+            CancellationToken ct = default)
+        {
+            UnpaidBatchCalls++;
+            LastUnpaidVisitCount = visitIds.Count;
+            IReadOnlyDictionary<long, VisitUnpaidSummaryDto> result = visitIds.ToDictionary(
+                id => id,
+                _ => new VisitUnpaidSummaryDto(100_000m, 1));
+            return Task.FromResult(result);
+        }
     }
 }

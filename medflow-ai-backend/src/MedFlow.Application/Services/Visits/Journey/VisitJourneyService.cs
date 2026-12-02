@@ -83,6 +83,76 @@ public sealed class VisitJourneyService : IVisitJourneyService
         return journeys.TryGetValue(visit.Id, out var journey) ? journey : null;
     }
 
+    public async Task<IReadOnlyDictionary<long, VisitUnpaidSummaryDto>> GetUnpaidSummariesAsync(
+        IReadOnlyCollection<long> visitIds,
+        CancellationToken ct = default)
+    {
+        var ids = visitIds.Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0)
+            return new Dictionary<long, VisitUnpaidSummaryDto>();
+
+        var charges = await _db.VisitCharges.AsNoTracking()
+            .Where(c => c.VisitId != null && ids.Contains(c.VisitId.Value))
+            .OrderBy(c => c.Id)
+            .ToListAsync(ct);
+        var payments = await _db.Payments.AsNoTracking()
+            .Where(p => p.VisitId != null && ids.Contains(p.VisitId.Value))
+            .OrderByDescending(p => p.Id)
+            .ToListAsync(ct);
+        var allocations = await _db.PaymentAllocations.AsNoTracking()
+            .Where(a => ids.Contains(a.VisitId))
+            .OrderByDescending(a => a.Id)
+            .ToListAsync(ct);
+
+        var chargesByVisitId = charges
+            .Where(c => c.VisitId.HasValue)
+            .GroupBy(c => c.VisitId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var paymentsByVisitId = payments
+            .Where(p => p.VisitId.HasValue)
+            .GroupBy(p => p.VisitId!.Value)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var allocationsByVisitId = allocations
+            .GroupBy(a => a.VisitId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var nowLocal = GetNowLocal();
+        var result = new Dictionary<long, VisitUnpaidSummaryDto>(ids.Count);
+        foreach (var visitId in ids)
+        {
+            var visitCharges = chargesByVisitId.GetValueOrDefault(visitId) ?? [];
+            var visitPayments = paymentsByVisitId.GetValueOrDefault(visitId) ?? [];
+            var visitAllocations = allocationsByVisitId.GetValueOrDefault(visitId) ?? [];
+            var activeCharges = visitCharges
+                .Where(c => VisitBillingReadModel.Normalize(c.Status) == VisitChargeStatuses.Active)
+                .ToList();
+            var (effectiveAllocations, _) =
+                PaymentAllocationLookup.BuildEffectiveAllocations(visitId, visitPayments, visitAllocations);
+
+            decimal unpaidAmount = 0m;
+            var unpaidCount = 0;
+            foreach (var charge in activeCharges)
+            {
+                var settlement = VisitBillingReadModel.Resolve(
+                    charge,
+                    effectiveAllocations,
+                    activeCharges,
+                    visitPayments,
+                    nowLocal);
+                if (settlement.Status is VisitJourneyDiagnosticPaymentStatuses.Unpaid or
+                    VisitJourneyDiagnosticPaymentStatuses.PaymentPending)
+                {
+                    unpaidAmount += charge.UnitPrice ?? 0m;
+                    unpaidCount++;
+                }
+            }
+
+            result[visitId] = new VisitUnpaidSummaryDto(unpaidAmount, unpaidCount);
+        }
+
+        return result;
+    }
+
     private async Task<JourneyBatch> LoadBatchAsync(
         IReadOnlyCollection<Visit> visits,
         CancellationToken ct)

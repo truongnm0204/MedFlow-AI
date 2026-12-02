@@ -6,6 +6,7 @@ using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Realtime;
+using MedFlow.Application.Services.Visits.Journey;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -72,6 +73,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
     private readonly IVisitChargeSettlementReader _settlementReader;
     private readonly IReturnCoordinationService? _returnCoordination;
+    private readonly IVisitJourneyService? _journeyService;
 
     public const string UnpaidExaminationFeeReason = "UNPAID_EXAMINATION_FEE";
 
@@ -80,13 +82,15 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         TimeProvider timeProvider,
         IRealtimeNotificationPublisher? realtimePublisher = null,
         IVisitChargeSettlementReader? settlementReader = null,
-        IReturnCoordinationService? returnCoordination = null)
+        IReturnCoordinationService? returnCoordination = null,
+        IVisitJourneyService? journeyService = null)
     {
         _db = db;
         _timeProvider = timeProvider;
         _realtimePublisher = realtimePublisher ?? NullRealtimeNotificationPublisher.Instance;
         _settlementReader = settlementReader ?? new MedFlow.Application.Services.Payments.VisitChargeSettlementReader(_db, _timeProvider);
         _returnCoordination = returnCoordination;
+        _journeyService = journeyService;
     }
 
     private Task PublishExaminationQueueChangedAsync(
@@ -536,6 +540,19 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             .Distinct()
             .ToHashSet();
 
+        IReadOnlyDictionary<long, VisitJourneyDto> journeyByVisitId =
+            new Dictionary<long, VisitJourneyDto>();
+        IReadOnlyDictionary<long, VisitUnpaidSummaryDto> unpaidByVisitId =
+            new Dictionary<long, VisitUnpaidSummaryDto>();
+        if (_journeyService is not null && candidateVisitIds.Count > 0)
+        {
+            var journeyVisits = hospitalVisits
+                .Where(v => candidateVisitIds.Contains(v.Id))
+                .ToList();
+            journeyByVisitId = await _journeyService.GetJourneysAsync(journeyVisits, ct);
+            unpaidByVisitId = await _journeyService.GetUnpaidSummariesAsync(candidateVisitIds, ct);
+        }
+
         var visitsWithOpenDiagnostics = await LoadVisitsWithPendingDiagnosticsAsync(
             candidateVisitIds,
             ct);
@@ -700,6 +717,14 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                     ? $"q-{q.Id:D3}"
                     : $"vis-{v!.Id:D3}";
 
+                VisitJourneyDto? journey = null;
+                VisitUnpaidSummaryDto? unpaid = null;
+                if (v is not null)
+                {
+                    journeyByVisitId.TryGetValue(v.Id, out journey);
+                    unpaidByVisitId.TryGetValue(v.Id, out unpaid);
+                }
+
                 var dto = new ExaminationQueueEntryDto(
                     Id: entryId,
                     Date: effectiveQueueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -727,7 +752,11 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                     BlockedReason: blockedReason,
                     IsBackfilled: q?.BackfilledAt != null,
                     BackfillReason: q?.BackfillReason,
-                    BackfillUpdatedAt: q?.BackfilledAt?.ToString("HH:mm", CultureInfo.InvariantCulture));
+                    BackfillUpdatedAt: q?.BackfilledAt?.ToString("HH:mm", CultureInfo.InvariantCulture),
+                    VisitStatus: journey?.VisitStatus ?? v?.Status?.Trim().ToUpperInvariant(),
+                    CurrentStep: journey?.CurrentStep,
+                    UnpaidAmount: unpaid?.UnpaidAmount ?? 0m,
+                    UnpaidCount: unpaid?.UnpaidCount ?? 0);
 
                 rawEntries.Add((dto, q, checkedInDateTime));
                 orderingItems.Add(new QueueOrderingItem(

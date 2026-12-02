@@ -17,4 +17,12 @@ public interface IVisitJourneyService
     Task<VisitJourneyDto?> GetJourneyAsync(
         Visit visit,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Tổng hợp khoản chưa thanh toán (khám/CLS/thuốc chưa thu) cho nhiều lượt khám bằng query batch.
+    /// Trả dictionary theo visitId; lượt không có khoản chưa trả có mặt với Amount=0.
+    /// </summary>
+    Task<IReadOnlyDictionary<long, VisitUnpaidSummaryDto>> GetUnpaidSummariesAsync(
+        IReadOnlyCollection<long> visitIds,
+        CancellationToken ct = default);
 }
