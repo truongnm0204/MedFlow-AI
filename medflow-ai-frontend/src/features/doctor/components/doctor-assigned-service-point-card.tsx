@@ -1,4 +1,4 @@
-import { FileText, History, Megaphone, Stethoscope } from 'lucide-react';
+import { FileText, History, Megaphone, Route, Stethoscope } from 'lucide-react';
 
 import { CanAccess } from '@/features/auth/hooks/use-role-access';
 import { formatLateQueueOrderNote } from '@/shared/lib/late-recovery';
@@ -33,6 +33,8 @@ interface DoctorAssignedServicePointCardProps {
   isCallingNext?: boolean;
   onOpenConsultation?: (entry: DoctorAssignedQueueEntryDto) => void;
   onViewMedicalHistory?: (entry: DoctorAssignedQueueEntryDto) => void;
+  /** Mở lộ trình lượt khám (chỉ đọc) ở route bác sĩ. */
+  onViewJourney?: (entry: DoctorAssignedQueueEntryDto) => void;
 }
 
 export function DoctorAssignedServicePointCard({
@@ -42,6 +44,7 @@ export function DoctorAssignedServicePointCard({
   isCallingNext,
   onOpenConsultation,
   onViewMedicalHistory,
+  onViewJourney,
 }: DoctorAssignedServicePointCardProps) {
   return (
     <Card>
@@ -113,7 +116,7 @@ export function DoctorAssignedServicePointCard({
                 <th className="py-2.5 font-semibold">Ưu tiên</th>
                 <th className="py-2.5 font-semibold">Nhóm hàng đợi</th>
                 <th className="py-2.5 font-semibold">Trạng thái</th>
-                {(onOpenConsultation || onViewMedicalHistory) && (
+                {(onOpenConsultation || onViewMedicalHistory || onViewJourney) && (
                   <th className="py-2.5 font-semibold text-right">Thao tác</th>
                 )}
               </tr>
@@ -221,9 +224,23 @@ export function DoctorAssignedServicePointCard({
                     <td className="py-3">
                       <Badge tone={entryStatus.tone}>{entryStatus.label}</Badge>
                     </td>
-                    {(onOpenConsultation || onViewMedicalHistory) && (
+                    {(onOpenConsultation || onViewMedicalHistory || onViewJourney) && (
                       <td className="py-3 text-right">
                         <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          {onViewJourney && (
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onViewJourney(entry);
+                              }}
+                              aria-label={`Xem lộ trình lượt khám của ${entry.patientName} (${entry.visitCode})`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-canvas"
+                            >
+                              <Route className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Xem lộ trình</span>
+                            </button>
+                          )}
                           {onOpenConsultation && (
                             <button
                               type="button"

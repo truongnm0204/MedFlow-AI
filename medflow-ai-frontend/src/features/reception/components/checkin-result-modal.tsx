@@ -5,6 +5,7 @@ import {
   FileText,
   MapPin,
   Printer,
+  Route,
   ShieldCheck,
   User,
   Users,
@@ -34,12 +35,15 @@ interface CheckInResultContentProps {
   result: CheckInSuccessResult;
   onClose: () => void;
   onPrint?: () => void;
+  /** Mở lộ trình lượt khám — do trang cha quyết định điều hướng theo vai trò. */
+  onViewJourney?: () => void;
 }
 
 export function CheckInResultContent({
   result,
   onClose,
   onPrint = () => window.print(),
+  onViewJourney,
 }: CheckInResultContentProps) {
   const priorityConfig = result.priority
     ? PRIORITY_BADGE_CONFIG[result.priority]
@@ -175,7 +179,13 @@ export function CheckInResultContent({
       </div>
 
       {/* Action Buttons */}
-      <div className="flex items-center justify-center gap-3 pt-2">
+      <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+        {onViewJourney ? (
+          <Button variant="secondary" size="sm" onClick={onViewJourney} className="gap-2">
+            <Route className="w-4 h-4" aria-hidden="true" />
+            Xem lộ trình
+          </Button>
+        ) : null}
         <Button variant="secondary" size="sm" onClick={onPrint} className="gap-2">
           <Printer className="w-4 h-4" aria-hidden="true" />
           In phiếu tiếp nhận (STT)
@@ -194,9 +204,16 @@ interface CheckInResultModalProps {
   onClose: () => void;
   result: CheckInSuccessResult | null;
   onPrint?: () => void;
+  onViewJourney?: (result: CheckInSuccessResult) => void;
 }
 
-export function CheckInResultModal({ isOpen, onClose, result, onPrint }: CheckInResultModalProps) {
+export function CheckInResultModal({
+  isOpen,
+  onClose,
+  result,
+  onPrint,
+  onViewJourney,
+}: CheckInResultModalProps) {
   if (!isOpen || !result) return null;
 
   return (
@@ -242,7 +259,12 @@ export function CheckInResultModal({ isOpen, onClose, result, onPrint }: CheckIn
 
         {/* Modal Body */}
         <div className="p-6 overflow-y-auto">
-          <CheckInResultContent result={result} onClose={onClose} onPrint={onPrint} />
+          <CheckInResultContent
+            result={result}
+            onClose={onClose}
+            onPrint={onPrint}
+            onViewJourney={onViewJourney ? () => onViewJourney(result) : undefined}
+          />
         </div>
       </div>
     </div>

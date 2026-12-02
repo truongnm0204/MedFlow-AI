@@ -669,6 +669,9 @@ export function ExaminationQueuePage() {
             servicePoint={servicePoint}
             canManageQueue={canManageQueue}
             onSelectPatient={setSelectedPatientCode}
+            onViewJourney={(entry) =>
+              navigate(`/reception/visits/${encodeURIComponent(entry.visitCode)}/timeline`)
+            }
             onCallNext={canManageQueue ? (sp) => void handleCallNext(sp) : undefined}
             isCallingNext={callingServicePointId === servicePoint.servicePointId}
             onOpenEarlyArrivalBackfill={(entry, sp) =>

@@ -39,6 +39,7 @@ function renderQueuePage() {
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/reception/queue']}>
         <ExaminationQueuePage />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -260,6 +261,19 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
     expect(screen.getAllByText('#2').length).toBe(2);
     expect(screen.getAllByText('#3').length).toBe(2);
     expect(screen.getAllByText('#4').length).toBe(1);
+  });
+
+  it('dieu huong toi lo trinh luot kham tu the hang doi le tan', async () => {
+    renderQueuePage();
+
+    const journeyButtons = await screen.findAllByRole('button', {
+      name: /Xem lộ trình lượt khám của/i,
+    });
+    fireEvent.click(journeyButtons[0]);
+
+    expect(screen.getByTestId('location-probe')).toHaveTextContent(
+      /^\/reception\/visits\/.+\/timeline$/,
+    );
   });
 
   it('filters queue entries by service point, status, priority, visitType, and keyword and resets filters from empty state', async () => {

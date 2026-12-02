@@ -6,6 +6,7 @@ import {
   MapPin,
   Phone,
   Play,
+  Route,
   ShieldAlert,
   Stethoscope,
   UserRound,
@@ -37,6 +38,8 @@ export interface ConsultationPatientHeaderCardProps {
   openAction: ConsultationWorkspaceActionDto | undefined;
   isOpening: boolean;
   onOpenSession: (notes?: string) => void;
+  /** Mở lộ trình lượt khám của bệnh nhân hiện tại. */
+  onViewJourney?: () => void;
 }
 
 const WORKSPACE_STATE_BADGE: Record<
@@ -62,6 +65,7 @@ export function ConsultationPatientHeaderCard({
   openAction,
   isOpening,
   onOpenSession,
+  onViewJourney,
 }: ConsultationPatientHeaderCardProps) {
   const [notes, setNotes] = useState('');
   const [notesError, setNotesError] = useState<string | null>(null);
@@ -165,6 +169,19 @@ export function ConsultationPatientHeaderCard({
             <div className="text-[10px] font-semibold uppercase text-sub">Bác sĩ phụ trách</div>
             <div className="text-xs font-bold text-navy">{visit.assignedDoctorName}</div>
           </div>
+          {onViewJourney ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              className="gap-1.5"
+              onClick={onViewJourney}
+              aria-label={`Xem lộ trình lượt khám ${visit.visitCode}`}
+            >
+              <Route className="h-3.5 w-3.5" aria-hidden="true" />
+              Xem lộ trình
+            </Button>
+          ) : null}
         </div>
       </CardHeader>
 

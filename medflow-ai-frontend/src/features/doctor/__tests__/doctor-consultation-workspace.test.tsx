@@ -1461,4 +1461,21 @@ describe('DoctorConsultationWorkspacePage (Issue #105 / UC31)', () => {
     expect(await screen.findByRole('heading', { name: 'Nguyễn Văn An' })).toBeInTheDocument();
     expect(await screen.findByText(/chưa ký trả kết quả/i)).toBeInTheDocument();
   });
+
+  it('dieu huong toi lo trinh luot kham tu workspace bac si', async () => {
+    authenticateAsDoctor();
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK,
+    });
+
+    renderWithRouter('/doctor/consultation/VIS-2026-0212');
+
+    expect(await screen.findByRole('heading', { name: 'Nguyễn Văn An' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Xem lộ trình lượt khám VIS-2026-0212/ }));
+
+    expect(screen.getByTestId('location-probe')).toHaveTextContent(
+      '/doctor/visits/VIS-2026-0212/timeline',
+    );
+  });
 });
