@@ -904,18 +904,6 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         }
 
         var previousStatus = NormalizeQueueStatus(queueEntry.Status);
-        if (previousStatus is not ("CALLED" or "IN_PROGRESS"))
-        {
-            throw new ConflictException(
-                $"Chỉ gỡ điểm cho lượt cận lâm sàng đang ở trạng thái gọi tên/đang thực hiện; trạng thái hiện tại là '{FormatQueueStatusLabel(previousStatus)}'.");
-        }
-
-        if (request.ExpectedStateVersion.HasValue &&
-            request.ExpectedStateVersion.Value != (queueEntry.StateVersion ?? 1))
-        {
-            throw new ConflictException(
-                "Dữ liệu hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
-        }
 
         DiagnosticOrder? order = null;
         if (queueEntry.DiagnosticOrderId.HasValue)
@@ -934,6 +922,59 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         if (adminHospitalId.HasValue && adminHospitalId.Value != hospitalId.Value)
         {
             throw new ForbiddenException("Không được gỡ điểm hàng đợi ngoài cơ sở y tế được quản trị.");
+        }
+
+        var currentStateVersion = queueEntry.StateVersion is > 0 ? queueEntry.StateVersion.Value : 1;
+        if (previousStatus == "SKIPPED")
+        {
+            var entityId = queueEntry.Id.ToString(CultureInfo.InvariantCulture);
+            var alreadyReleased = await _db.AuditLogs.AsNoTracking()
+                .AnyAsync(a => a.Action == DiagnosticQueueAdminReleasedAction &&
+                               a.EntityType == QueueEntryEntityType &&
+                               a.EntityId == entityId, ct);
+            if (!alreadyReleased)
+            {
+                throw new ConflictException(
+                    $"Lượt xếp hàng cận lâm sàng đã ở trạng thái '{FormatQueueStatusLabel(previousStatus)}', không thể gỡ điểm.");
+            }
+
+            string replayPaymentStatus;
+            if (order is not null)
+            {
+                var replayGate = await _settlementReader.CheckDiagnosticOrderEligibilityAsync(order.Id, ct);
+                replayPaymentStatus = replayGate.StatusCode;
+            }
+            else
+            {
+                replayPaymentStatus = "MISSING_ORDER";
+            }
+
+            return new AdminReleaseDiagnosticQueueEntryResponseDto(
+                QueueEntryId: queueEntry.Id,
+                FormattedQueueEntryId: $"q-{queueEntry.Id:D3}",
+                TicketNo: queueEntry.QueueNumber is int replayQueueNumber ? $"C{replayQueueNumber:D3}" : null,
+                PreviousStatus: "SKIPPED",
+                CurrentStatus: "SKIPPED",
+                PreviousStateVersion: currentStateVersion,
+                StateVersion: currentStateVersion,
+                PaymentStatus: replayPaymentStatus,
+                Reason: queueEntry.BlockedReason,
+                Notes: null,
+                UpdatedAtUtc: nowUtc,
+                HospitalId: hospitalId.Value);
+        }
+
+        if (previousStatus is not ("CALLED" or "IN_PROGRESS"))
+        {
+            throw new ConflictException(
+                $"Chỉ gỡ điểm cho lượt cận lâm sàng đang ở trạng thái gọi tên/đang thực hiện; trạng thái hiện tại là '{FormatQueueStatusLabel(previousStatus)}'.");
+        }
+
+        if (request.ExpectedStateVersion.HasValue &&
+            request.ExpectedStateVersion.Value != currentStateVersion)
+        {
+            throw new ConflictException(
+                "Dữ liệu hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
         }
 
         string paymentStatus;
@@ -955,12 +996,13 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 "[DIAGNOSTIC_QUEUE_NOT_STUCK] Lượt cận lâm sàng đã hoàn tất thanh toán, không thuộc diện gỡ điểm do kẹt thanh toán. Vui lòng dùng thao tác hoàn tất/qua lượt thông thường.");
         }
 
-        var previousStateVersion = queueEntry.StateVersion is > 0 ? queueEntry.StateVersion.Value : 1;
+        var previousStateVersion = currentStateVersion;
         var nextStateVersion = previousStateVersion + 1;
         var servicePointId = queueEntry.CurrentServicePointId ?? queueEntry.ServicePointId ?? order?.AssignedServicePointId;
 
         queueEntry.Status = "SKIPPED";
         queueEntry.StartedAt = null;
+        queueEntry.CurrentServicePointId = null;
         queueEntry.BlockedReason = reason;
         queueEntry.PresenceStatus = "LEFT";
         queueEntry.StateVersion = nextStateVersion;
@@ -1524,6 +1566,15 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     var targetEffSpId = overrideServicePointId
                                         ?? trackedQueueEntry.CurrentServicePointId
                                         ?? trackedQueueEntry.ServicePointId;
+
+                    await DiagnosticPatientConcurrencyGuard.EnsureNotServingAtAnotherPointAsync(
+                        _db,
+                        postLockVisit?.PatientId ?? 0,
+                        targetCandidate.VisitId,
+                        postLockVisit?.AppointmentId,
+                        trackedQueueEntry.Id,
+                        targetEffSpId,
+                        ct);
 
                     if (targetStatus == "IN_PROGRESS" &&
                         postLockVisitQueues.Any(q =>
@@ -3020,11 +3071,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
     {
         var buckets = new List<DiagnosticServicePointQueueBucketDto>();
         allSortedEntries = new List<DiagnosticQueueEntryItemDto>(preliminaryItems.Count);
-        var handledSpIds = new HashSet<long>();
 
         foreach (var sp in hospitalServicePoints)
         {
-            handledSpIds.Add(sp.Id);
             var rawSpEntries = preliminaryItems
                 .Where(e => e.ServicePointId == sp.Id)
                 .ToList();
@@ -3039,60 +3088,6 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 servicesById,
                 specialtiesById,
                 sortedSpEntries));
-        }
-
-        var unassignedGroups = preliminaryItems
-            .Where(e => !e.ServicePointId.HasValue || !handledSpIds.Contains(e.ServicePointId.Value))
-            .GroupBy(e => e.ServicePointId ?? -(e.RoomId ?? e.ServiceId));
-
-        foreach (var group in unassignedGroups)
-        {
-            var sortedGroupEntries = SortAndRankBucketEntries(group.ToList());
-            allSortedEntries.AddRange(sortedGroupEntries);
-            var sample = sortedGroupEntries[0];
-
-            var currentServing = sortedGroupEntries
-                .FirstOrDefault(e => e.Status is "IN_PROGRESS" or "CALLED");
-            var nextWaiting = sortedGroupEntries
-                .FirstOrDefault(e => e.Status is "READY" or "WAITING" && e.IsEligible);
-
-            var activeLoad = sortedGroupEntries.Count(e =>
-                e.Status is "IN_PROGRESS" or "CALLED" ||
-                (e.Status is "READY" or "WAITING" && e.PresenceStatus == "PRESENT"));
-
-            buckets.Add(new DiagnosticServicePointQueueBucketDto(
-                ServicePointId: sample.ServicePointId,
-                FormattedServicePointId: sample.FormattedServicePointId,
-                ServicePointName: sample.ServicePointName,
-                RoomId: sample.RoomId,
-                RoomCode: sample.RoomCode,
-                RoomName: sample.RoomName,
-                RoomLocation: sample.RoomLocation,
-                DepartmentId: sample.DepartmentId,
-                DepartmentCode: sample.DepartmentCode,
-                DepartmentName: sample.DepartmentName,
-                ServiceId: sample.ServiceId,
-                ServiceCode: sample.ServiceCode,
-                ServiceName: sample.ServiceName,
-                Category: sample.Category,
-                CategoryLabel: sample.CategoryLabel,
-                IsActive: true,
-                IsRoomActive: true,
-                Capacity: 1,
-                CurrentServingTicketNo: currentServing?.TicketNo,
-                CurrentServingEntry: currentServing,
-                NextWaitingTicketNo: nextWaiting?.TicketNo,
-                NextWaitingEntry: nextWaiting,
-                WaitingCount: sortedGroupEntries.Count(e => e.Status is "WAITING" or "RESERVED"),
-                ReadyCount: sortedGroupEntries.Count(e => e.Status == "READY"),
-                CalledCount: sortedGroupEntries.Count(e => e.Status == "CALLED"),
-                InProgressCount: sortedGroupEntries.Count(e => e.Status == "IN_PROGRESS"),
-                CompletedCount: sortedGroupEntries.Count(e => e.Status == "COMPLETED"),
-                SkippedCount: sortedGroupEntries.Count(e => e.Status == "SKIPPED"),
-                CancelledCount: sortedGroupEntries.Count(e => e.Status == "CANCELLED"),
-                TotalEntriesCount: sortedGroupEntries.Count,
-                EstimatedWaitMinutes: activeLoad * 10,
-                Entries: sortedGroupEntries));
         }
 
         allSortedEntries = SortEntriesGlobal(allSortedEntries);

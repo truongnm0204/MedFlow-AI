@@ -942,6 +942,32 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetDiagnosticQueueAsync_ExcludesEntriesWithoutResolvableServicePoint()
+    {
+        _dbContext.QueueEntries.Add(new QueueEntry
+        {
+            Id = 9301,
+            VisitId = 10,
+            ServicePointId = null,
+            CurrentServicePointId = null,
+            QueueDate = new DateOnly(2026, 10, 20),
+            QueueNumber = 92,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            StateVersion = 1,
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var board = await _service.GetDiagnosticQueueAsync(
+            7,
+            new GetDiagnosticQueueRequest(QueueDate: "2026-10-20"));
+
+        Assert.DoesNotContain(board.Entries, entry => entry.QueueEntryId == 9301);
+        Assert.DoesNotContain(board.ServicePoints, bucket => bucket.ServicePointId is null);
+    }
+
+    [Fact]
     public async Task GetDiagnosticQueueAsync_DefaultsToTodayAndExcludesOlderQueueDates()
     {
         var board = await _service.GetDiagnosticQueueAsync(7);
@@ -1286,6 +1312,41 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
             _service.GetDiagnosticQueueAsync(7));
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.CallNextDiagnosticPatientAsync(7, "sp-501"));
+    }
+
+    [Fact]
+    public async Task UpdateDiagnosticQueueEntryStatusAsync_BlocksPatientServingAtAnotherPointOnAnotherVisit()
+    {
+        _dbContext.Visits.Add(new Visit
+        {
+            Id = 9002,
+            VisitCode = "TEST-V-9002",
+            PatientId = 2,
+            Status = "AWAITING_RESULTS",
+            CheckedInAt = FixedNowUtc.AddMinutes(-15),
+        });
+        _dbContext.QueueEntries.Add(new QueueEntry
+        {
+            Id = 9202,
+            VisitId = 9002,
+            ServicePointId = 502,
+            CurrentServicePointId = 502,
+            QueueDate = DateOnly.FromDateTime(FixedNowUtc),
+            QueueNumber = 91,
+            QueueType = "DIAGNOSTIC",
+            Status = "IN_PROGRESS",
+            PresenceStatus = "PRESENT",
+            StateVersion = 1,
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.UpdateDiagnosticQueueEntryStatusAsync(
+                7,
+                "13",
+                new UpdateDiagnosticQueueStatusRequest(TargetStatus: "CALLED")));
+
+        Assert.Contains("PATIENT_BUSY_AT_ANOTHER_POINT", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

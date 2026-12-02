@@ -388,6 +388,8 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
         var persisted = await _db.QueueEntries.AsNoTracking().FirstAsync(q => q.Id == queueEntryId);
         Assert.Equal("SKIPPED", persisted.Status);
         Assert.Null(persisted.StartedAt);
+        Assert.Null(persisted.CurrentServicePointId);
+        Assert.Equal(assignedPoint.Id, persisted.ServicePointId);
         Assert.Equal("Gỡ điểm do kẹt thanh toán", persisted.BlockedReason);
 
         var audit = await _db.AuditLogs.AsNoTracking()
@@ -397,6 +399,20 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
         Assert.Equal("Gỡ điểm do kẹt thanh toán", audit.Reason);
         Assert.Equal(adminUserId, audit.ActorUserId);
         Assert.Contains("UNPAID", audit.ChangeData, StringComparison.OrdinalIgnoreCase);
+
+        var replay = await service.AdminReleaseStuckQueueEntryAsync(
+            adminUserId,
+            queueEntryId.ToString(),
+            new AdminReleaseDiagnosticQueueEntryRequest("Gỡ điểm do kẹt thanh toán"));
+        Assert.Equal(queueEntryId, replay.QueueEntryId);
+        Assert.Equal("SKIPPED", replay.CurrentStatus);
+        Assert.Equal(persisted.StateVersion, replay.StateVersion);
+
+        var auditCount = await _db.AuditLogs.AsNoTracking()
+            .CountAsync(a => a.Action == DiagnosticQueueService.DiagnosticQueueAdminReleasedAction &&
+                             a.EntityType == DiagnosticQueueService.QueueEntryEntityType &&
+                             a.EntityId == queueEntryId.ToString());
+        Assert.Equal(1, auditCount);
     }
 
     [Fact]
