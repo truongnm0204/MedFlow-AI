@@ -8,9 +8,9 @@ import type { VisitTimelineAudience } from '../api/visit-timeline.api';
 import { VisitJourneyDetailContent } from '../components/visit-journey-detail-content';
 import { useVisitTimelineQuery } from '../hooks/use-visit-timeline';
 
-export type VisitJourneyDetailVariant = 'patient' | 'reception' | 'doctor';
-
-interface VariantMeta {
+interface AudienceMeta {
+  /** Cổng bệnh nhân có chrome riêng; nhân viên dùng chrome làm việc tối giản. */
+  isPatientPortal: boolean;
   /** Trang làm việc/breadcrumb gốc. */
   homeTo: string;
   homeLabel: string;
@@ -19,59 +19,65 @@ interface VariantMeta {
   queueLabel: string;
 }
 
-const VARIANT_META: Record<VisitJourneyDetailVariant, VariantMeta> = {
+/**
+ * BE chốt 4 alias timeline cùng payload; `audience` vừa chọn alias API vừa chọn breadcrumb/back link
+ * để màn dùng chung vẫn quay đúng về nguồn (cổng bệnh nhân / hàng đợi lễ tân / hàng đợi bác sĩ).
+ */
+const AUDIENCE_META: Record<VisitTimelineAudience, AudienceMeta> = {
   patient: {
+    isPatientPortal: true,
     homeTo: '/',
     homeLabel: 'Trang chủ',
     queueTo: '/patient/visits',
     queueLabel: 'Lượt khám của tôi',
   },
   reception: {
+    isPatientPortal: false,
     homeTo: '/reception',
     homeLabel: 'Lễ tân',
     queueTo: '/reception/queue',
     queueLabel: 'Hàng đợi lễ tân',
   },
   doctor: {
+    isPatientPortal: false,
     homeTo: '/doctor',
     homeLabel: 'Bác sĩ',
     queueTo: '/doctor/assigned-queue',
     queueLabel: 'Hàng đợi bác sĩ',
   },
+  staff: {
+    isPatientPortal: false,
+    homeTo: '/',
+    homeLabel: 'Trang chủ',
+    queueTo: '/',
+    queueLabel: 'Trang làm việc',
+  },
 };
 
-interface VisitJourneyDetailPageProps {
-  /** Chọn nguồn quay lại + có hiển thị chrome cổng bệnh nhân hay không. */
-  variant?: VisitJourneyDetailVariant;
+export interface VisitJourneyDetailPageProps {
+  /** Vai trò người xem -> chọn alias API timeline và chrome tương ứng. */
+  audience?: VisitTimelineAudience;
 }
 
-/** Variant quyết định cả chrome lẫn alias API timeline (BE chốt 4 path cùng payload). */
-const AUDIENCE_BY_VARIANT: Record<VisitJourneyDetailVariant, VisitTimelineAudience> = {
-  patient: 'patient',
-  reception: 'reception',
-  doctor: 'doctor',
-};
-
 /**
- * Màn chi tiết lượt khám (UI-first) dùng chung cho bệnh nhân, lễ tân và bác sĩ.
+ * Màn chi tiết lượt khám dùng chung cho bệnh nhân, lễ tân và bác sĩ.
  *
- * Dữ liệu lấy từ alias timeline theo vai trò (patient/reception/doctor — BE chốt 4 path cùng payload),
- * shape chuẩn hóa tại `schemas/visit-timeline.schema.ts`.
+ * Dữ liệu lấy từ alias timeline theo vai trò (patient/reception/doctor/staff — BE chốt 4 path cùng
+ * payload); shape chuẩn hóa tại `schemas/visit-timeline.schema.ts`. Không tự ghép path trong component.
  */
-export function VisitJourneyDetailPage({ variant = 'patient' }: VisitJourneyDetailPageProps) {
+export function VisitJourneyDetailPage({ audience = 'patient' }: VisitJourneyDetailPageProps) {
   const { visitIdOrCode = '' } = useParams<{ visitIdOrCode: string }>();
-  const meta = VARIANT_META[variant];
-  const isPatientPortal = variant === 'patient';
+  const meta = AUDIENCE_META[audience];
   const { data, isPending, isError, error, refetch, isFetching } = useVisitTimelineQuery(
     visitIdOrCode,
-    AUDIENCE_BY_VARIANT[variant],
+    audience,
   );
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas font-sans text-ink antialiased">
-      {isPatientPortal ? <AppHeader /> : null}
+      {meta.isPatientPortal ? <AppHeader /> : null}
 
-      <main className={isPatientPortal ? 'flex-1 pb-16 pt-5' : 'flex-1 py-6'}>
+      <main className={meta.isPatientPortal ? 'flex-1 pb-16 pt-5' : 'flex-1 py-6'}>
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
           <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-2 text-xs text-sub">
             <Link
@@ -103,7 +109,7 @@ export function VisitJourneyDetailPage({ variant = 'patient' }: VisitJourneyDeta
         </div>
       </main>
 
-      {isPatientPortal ? <PatientFooter /> : null}
+      {meta.isPatientPortal ? <PatientFooter /> : null}
     </div>
   );
 }

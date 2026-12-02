@@ -805,7 +805,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequirePatientPortal>
-              <VisitJourneyDetailPage />
+              <VisitJourneyDetailPage audience="patient" />
             </RequirePatientPortal>
           </RequireAuth>
         }
@@ -985,7 +985,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireReception>
-              <VisitJourneyDetailPage variant="reception" />
+              <VisitJourneyDetailPage audience="reception" />
             </RequireReception>
           </RequireAuth>
         }
@@ -1055,7 +1055,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireDoctor>
-              <VisitJourneyDetailPage variant="doctor" />
+              <VisitJourneyDetailPage audience="doctor" />
             </RequireDoctor>
           </RequireAuth>
         }

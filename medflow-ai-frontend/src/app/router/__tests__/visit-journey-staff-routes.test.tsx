@@ -10,6 +10,12 @@ import { apiClient } from '@/shared/lib/axios';
 vi.mock('@/features/home/pages/home-page', () => ({
   HomePage: () => <div>Trang chủ</div>,
 }));
+vi.mock('@/shared/components/layout/app-header', () => ({
+  AppHeader: () => <div data-testid="app-header" />,
+}));
+vi.mock('@/shared/components/layout/patient-footer', () => ({
+  PatientFooter: () => <div data-testid="patient-footer" />,
+}));
 
 const TIMELINE_PAYLOAD = {
   visitCode: 'VIS-2026-0212',
@@ -95,6 +101,21 @@ describe('Visit journey staff routes', () => {
     expect(screen.getByTestId('location-probe')).toHaveTextContent(
       '/reception/visits/VIS-2026-0212/timeline',
     );
+    await waitFor(() =>
+      expect(apiClient.get).toHaveBeenCalledWith('/reception/visits/VIS-2026-0212/timeline'),
+    );
+  });
+
+  it('renders the shared stepper on the patient route with the patient timeline alias', async () => {
+    authenticateAs('PATIENT');
+    renderAt('/patient/visits/VIS-2026-0212/timeline');
+
+    expect(await screen.findByTestId('visit-timeline-stepper')).toBeInTheDocument();
+    expect(screen.getByTestId('app-header')).toBeInTheDocument();
+    expect(screen.getByTestId('patient-footer')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(apiClient.get).toHaveBeenCalledWith('/patients/me/visits/VIS-2026-0212/timeline'),
+    );
   });
 
   it('renders the shared stepper on the doctor route with doctor breadcrumb chrome', async () => {
@@ -106,6 +127,9 @@ describe('Visit journey staff routes', () => {
     expect(screen.queryByText('Lượt khám của tôi')).not.toBeInTheDocument();
     expect(screen.getByTestId('location-probe')).toHaveTextContent(
       '/doctor/visits/VIS-2026-0212/timeline',
+    );
+    await waitFor(() =>
+      expect(apiClient.get).toHaveBeenCalledWith('/doctor/visits/VIS-2026-0212/timeline'),
     );
   });
 
