@@ -952,8 +952,9 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
                 var chargesDto = (await chargesResp.Content.ReadFromJsonAsync<VisitChargesResponseDto>(WebJson))!;
                 Assert.Equal(VisitChargesService.SettlementPaid, chargesDto.SettlementStatus);
                 Assert.Equal(0m, chargesDto.AmountDue);
-                Assert.Equal(500_000m, chargesDto.RecognizedPaidTotal);
-                Assert.Equal(3, chargesDto.Charges.Count);
+                // Item 175: medicine 25,000 is now a fourth paid charge in this visit.
+                Assert.Equal(525_000m, chargesDto.RecognizedPaidTotal);
+                Assert.Equal(4, chargesDto.Charges.Count);
                 Assert.All(chargesDto.Charges, line =>
                 {
                     Assert.Equal(VisitChargesService.SettlementPaid, line.LineSettlementStatus);
@@ -968,9 +969,9 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             var dbPaidAllocations = await Db.PaymentAllocations.AsNoTracking()
                 .Where(pa => pa.VisitId == visit.Id && pa.Status == PaymentAllocationStatuses.Paid)
                 .ToListAsync();
-            Assert.Equal(3, dbPayments.Count);
-            Assert.Equal(3, dbPaidAllocations.Count);
-            Assert.Equal(500_000m, dbPaidAllocations.Sum(pa => pa.AllocatedAmount));
+            Assert.Equal(4, dbPayments.Count);
+            Assert.Equal(4, dbPaidAllocations.Count);
+            Assert.Equal(525_000m, dbPaidAllocations.Sum(pa => pa.AllocatedAmount));
         }
         finally
         {
@@ -3540,6 +3541,14 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             fx.OptionalUltrasoundServiceId,
             fx.FreeBpServiceId,
         };
+        await Db.ExaminationPriceRanges
+            .Where(r => serviceIds.Contains(r.ServiceId))
+            .ExecuteDeleteAsync();
+        await Db.DoctorServicePrices
+            .Where(p => serviceIds.Contains(p.ServiceId) ||
+                        p.DoctorId == fx.Doctor1Id ||
+                        p.DoctorId == fx.Doctor2Id)
+            .ExecuteDeleteAsync();
         await Db.ServicePrices.Where(sp => sp.ServiceId.HasValue && serviceIds.Contains(sp.ServiceId.Value)).ExecuteDeleteAsync();
 
         if (fx.BatchIds.Count > 0)
