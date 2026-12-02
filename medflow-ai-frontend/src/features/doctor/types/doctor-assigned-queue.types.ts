@@ -53,6 +53,13 @@ export interface DoctorAssignedQueueEntryDto {
   date?: string;
   // Fallback tối thiểu cho dữ liệu cũ.
   queueDate?: string | null;
+  /**
+   * BE additive: lượt khám đã có charge khám được thanh toán chưa.
+   * Chưa có charge khám -> `false`. Field vắng/sai kiểu (BE chưa merge) -> `null`, KHÔNG mặc định false.
+   */
+  isExaminationFeePaid?: boolean | null;
+  /** Tổng tiền còn nợ của lượt khám (nếu backend trả) — chỉ dùng làm fallback khi thiếu cờ phí khám. */
+  unpaidAmount?: number | null;
 }
 
 export interface DoctorAssignedQueueStatsDto {

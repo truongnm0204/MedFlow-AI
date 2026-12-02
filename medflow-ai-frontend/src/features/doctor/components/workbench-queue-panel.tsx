@@ -5,7 +5,11 @@ import { RoleQueueList, type RoleQueueTab } from '@/shared/components/journey';
 import { Badge } from '@/shared/ui/badge';
 
 import type { DoctorAssignedQueueEntryDto } from '../types/doctor-assigned-queue.types';
-import { entryStatusMeta, isEntryCheckedIn } from '../utils/doctor-assigned-queue-entry';
+import {
+  entryStatusMeta,
+  isEntryCheckedIn,
+  resolveExaminationFeeBadge,
+} from '../utils/doctor-assigned-queue-entry';
 import { resolvePriorityMeta } from '../utils/doctor-assigned-queue-meta';
 
 type QueueTabId = 'in-progress' | 'waiting' | 'done';
@@ -111,6 +115,10 @@ export function WorkbenchQueuePanel({
               const status = entryStatusMeta(entry);
               const priority = resolvePriorityMeta(entry.priority);
               const checkedIn = isEntryCheckedIn(entry);
+              const feeBadge = resolveExaminationFeeBadge(
+                entry.isExaminationFeePaid,
+                entry.unpaidAmount,
+              );
               return (
                 <li key={`${entry.servicePointId}:${entry.id}`}>
                   <button
@@ -142,6 +150,7 @@ export function WorkbenchQueuePanel({
                         <Badge tone={priority.tone}>{priority.label}</Badge>
                       ) : null}
                       {!checkedIn ? <Badge tone="amber">Chưa check-in</Badge> : null}
+                      {feeBadge ? <Badge tone={feeBadge.tone}>{feeBadge.label}</Badge> : null}
                     </div>
                   </button>
                 </li>

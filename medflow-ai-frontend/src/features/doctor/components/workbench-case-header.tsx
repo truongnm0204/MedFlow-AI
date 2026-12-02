@@ -3,6 +3,7 @@ import { CalendarClock, MapPin, Route, UserRound } from 'lucide-react';
 import { Badge } from '@/shared/ui/badge';
 
 import type { ConsultationWorkspaceResponseDto } from '../types/consultation-workspace.types';
+import { resolveExaminationFeeBadge } from '../utils/doctor-assigned-queue-entry';
 import { resolvePriorityMeta } from '../utils/doctor-assigned-queue-meta';
 
 export interface WorkbenchCaseHeaderProps {
@@ -33,6 +34,7 @@ export function WorkbenchCaseHeader({ workspace, onOpenJourney }: WorkbenchCaseH
   const { patient, visit, queue } = workspace;
   const priority = resolvePriorityMeta(queue?.priority);
   const ticketNo = queue?.ticketNo?.trim() || '—';
+  const feeBadge = resolveExaminationFeeBadge(queue?.isExaminationFeePaid, queue?.unpaidAmount);
 
   return (
     <section
@@ -52,6 +54,7 @@ export function WorkbenchCaseHeader({ workspace, onOpenJourney }: WorkbenchCaseH
               </span>
               <Badge tone={priority.tone}>{priority.label}</Badge>
               <Badge tone="slate">STT {ticketNo}</Badge>
+              {feeBadge ? <Badge tone={feeBadge.tone}>{feeBadge.label}</Badge> : null}
             </div>
             <p className="text-xs text-sub">
               {patient.genderLabel || '—'} • {ageLabel(workspace)} •{' '}

@@ -1,11 +1,32 @@
 import { apiClient } from '@/shared/lib/axios';
 
 import type {
+  DoctorAssignedQueueEntryDto,
   DoctorAssignedQueueQueryParams,
   DoctorAssignedQueueResponseDto,
   DoctorCallNextRequestPayload,
   DoctorCallNextResponseDto,
 } from '../types/doctor-assigned-queue.types';
+import { normalizeIsExaminationFeePaid } from '../utils/doctor-assigned-queue-entry';
+
+function normalizeEntry(entry: DoctorAssignedQueueEntryDto): DoctorAssignedQueueEntryDto {
+  if (typeof entry.isExaminationFeePaid === 'boolean') return entry;
+  return {
+    ...entry,
+    isExaminationFeePaid: normalizeIsExaminationFeePaid(entry.isExaminationFeePaid),
+  };
+}
+
+/** Chuẩn hóa additive: vắng/sai kiểu -> `null`; boolean giữ nguyên. */
+function normalizeResponse(data: DoctorAssignedQueueResponseDto): DoctorAssignedQueueResponseDto {
+  return {
+    ...data,
+    servicePoints: data.servicePoints.map((point) => ({
+      ...point,
+      entries: point.entries.map(normalizeEntry),
+    })),
+  };
+}
 
 /**
  * Lấy danh sách hàng đợi được phân công của Bác sĩ (`GET /doctor/assigned-queue`).
@@ -17,7 +38,7 @@ export async function fetchDoctorAssignedQueue(
     '/doctor/assigned-queue',
     params ? { params } : undefined,
   );
-  return data;
+  return normalizeResponse(data);
 }
 
 export async function callNextDoctorPatient(
