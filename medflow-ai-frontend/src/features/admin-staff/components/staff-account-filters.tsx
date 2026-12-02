@@ -2,15 +2,12 @@ import { Download, Plus, Search } from 'lucide-react';
 
 import { Button } from '@/shared/ui/button';
 
-import {
-  STAFF_DEPARTMENTS,
-  STAFF_ROLES,
-  STAFF_STATUS_LABELS,
-} from '../data/staff-account-mock-data';
+import { STAFF_ROLES, STAFF_STATUS_LABELS } from '../data/staff-account-mock-data';
 import type { StaffAccountFilters } from '../types/staff-account.types';
 
 interface StaffAccountFiltersProps {
   filters: StaffAccountFilters;
+  departments: string[];
   onChange: (patch: Partial<StaffAccountFilters>) => void;
   onExport: () => void;
   onAdd?: () => void;
@@ -21,6 +18,7 @@ const SELECT_CLASS =
 
 export function StaffAccountFilterBar({
   filters,
+  departments,
   onChange,
   onExport,
   onAdd,
@@ -48,7 +46,7 @@ export function StaffAccountFilterBar({
         className={SELECT_CLASS}
       >
         <option value="">Tất cả khoa phòng</option>
-        {STAFF_DEPARTMENTS.map((department) => (
+        {departments.map((department) => (
           <option key={department} value={department}>
             {department}
           </option>

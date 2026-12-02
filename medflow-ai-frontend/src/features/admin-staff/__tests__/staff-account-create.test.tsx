@@ -9,6 +9,7 @@ import { staffCreateSchema } from '../schemas/staff-create.schema';
 
 vi.mock('@/shared/lib/axios', () => ({
   apiClient: {
+    get: vi.fn(),
     post: vi.fn(),
   },
 }));
@@ -54,12 +55,62 @@ describe('staffCreateSchema', () => {
 describe('StaffAccountCreatePage (SCR-ADM-STAFF-02 real API)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (String(url).includes('/hospitals')) {
+        return {
+          data: [{ id: 1, hospitalCode: 'HOS-DEMO-01', name: 'Bệnh viện MedFlow (giả lập)' }],
+        };
+      }
+      if (String(url).includes('/admin/departments')) {
+        return {
+          data: {
+            data: [
+              {
+                id: 1,
+                code: 'OPD',
+                name: 'Khoa Khám bệnh',
+                hospitalId: 1,
+                facility: 'Bệnh viện MedFlow (giả lập)',
+                isActive: true,
+                status: 'ACTIVE',
+              },
+              {
+                id: 2,
+                code: 'GI',
+                name: 'Khoa Tiêu hóa',
+                hospitalId: 1,
+                facility: 'Bệnh viện MedFlow (giả lập)',
+                isActive: true,
+                status: 'ACTIVE',
+              },
+              {
+                id: 9,
+                code: 'OLD',
+                name: 'Khoa Đã Ngừng',
+                hospitalId: 1,
+                facility: 'Bệnh viện MedFlow (giả lập)',
+                isActive: false,
+                status: 'INACTIVE',
+              },
+            ],
+          },
+        };
+      }
+      return { data: [] };
+    });
     vi.mocked(apiClient.post).mockResolvedValue({ data: { staffId: 250 } });
   });
 
-  it('renders title, updates live preview, and validates empty submit', async () => {
+  it('loads facilities & active departments from DB without hardcoded defaults and validates empty submit', async () => {
     renderPage();
     expect(screen.getByRole('heading', { name: 'Tạo tài khoản nhân sự' })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'Khoa Tiêu hóa' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Bệnh viện MedFlow (giả lập)' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Khoa Đã Ngừng' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: 'MedFlow Cơ sở 1 - Hà Nội' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Khoa Nội Tiêu hóa' })).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Họ tên nhân sự/), { target: { value: 'Lê Minh An' } });
     fireEvent.click(screen.getByRole('button', { name: 'Vai trò Điều dưỡng' }));
@@ -69,18 +120,28 @@ describe('StaffAccountCreatePage (SCR-ADM-STAFF-02 real API)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
     expect(await screen.findByText('Vui lòng nhập mã nhân sự')).toBeInTheDocument();
+    expect(screen.getByText('Vui lòng chọn cơ sở')).toBeInTheDocument();
+    expect(screen.getByText('Vui lòng chọn khoa công tác')).toBeInTheDocument();
     expect(apiClient.post).not.toHaveBeenCalled();
   });
 
-  it('calls POST /admin/staff-accounts and navigates to /admin/staff', async () => {
+  it('calls POST /admin/staff-accounts with selected DB facility & department and navigates to /admin/staff', async () => {
     const first = renderPage();
+    expect(await screen.findByRole('option', { name: 'Khoa Tiêu hóa' })).toBeInTheDocument();
+
     fireEvent.change(screen.getByLabelText(/Mã nhân sự/), { target: { value: 'STF-0250' } });
     fireEvent.change(screen.getByLabelText(/Họ tên nhân sự/), { target: { value: 'Lê Minh An' } });
+    fireEvent.change(screen.getByLabelText(/Cơ sở/), {
+      target: { value: 'Bệnh viện MedFlow (giả lập)' },
+    });
     fireEvent.change(screen.getByLabelText(/Email đăng nhập/), {
       target: { value: 'an.le@medflow.vn' },
     });
     fireEvent.change(screen.getByLabelText(/Mật khẩu tạm thời/), {
-      target: { value: 'password1' },
+      target: { value: 'Password1' },
+    });
+    fireEvent.change(screen.getByLabelText(/Khoa công tác/), {
+      target: { value: 'Khoa Tiêu hóa' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }));
 
@@ -90,6 +151,8 @@ describe('StaffAccountCreatePage (SCR-ADM-STAFF-02 real API)', () => {
         expect.objectContaining({
           staffCode: 'STF-0250',
           fullName: 'Lê Minh An',
+          facility: 'Bệnh viện MedFlow (giả lập)',
+          department: 'Khoa Tiêu hóa',
           email: 'an.le@medflow.vn',
         }),
       );

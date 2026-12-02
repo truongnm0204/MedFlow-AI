@@ -10,7 +10,11 @@ import { RoomDeactivateModal } from '../components/room-deactivate-modal';
 import { RoomFilters } from '../components/room-filters';
 import { RoomMetrics } from '../components/room-metrics';
 import { RoomTable } from '../components/room-table';
-import { useAdminRooms, useUpdateRoomMutation } from '../hooks/use-rooms';
+import {
+  useAdminRooms,
+  useDeactivateRoomMutation,
+  useReactivateRoomMutation,
+} from '../hooks/use-rooms';
 import type {
   RoomFilters as RoomFiltersType,
   RoomItem,
@@ -29,7 +33,8 @@ const EMPTY_METRICS: RoomMetricsType = {
 export function RoomListPage() {
   const navigate = useNavigate();
   const { data, isLoading, isError, error, refetch } = useAdminRooms();
-  const updateRoomMutation = useUpdateRoomMutation();
+  const deactivateRoomMutation = useDeactivateRoomMutation();
+  const reactivateRoomMutation = useReactivateRoomMutation();
 
   const rooms = data?.rooms ?? EMPTY_ROOMS;
   const metrics = data?.metrics ?? EMPTY_METRICS;
@@ -41,6 +46,7 @@ export function RoomListPage() {
   });
 
   const [deactivatingRoom, setDeactivatingRoom] = useState<RoomItem | null>(null);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -87,28 +93,21 @@ export function RoomListPage() {
     const room = rooms.find((item) => item.id === roomId);
     if (!room) {
       setDeactivatingRoom(null);
+      setDeactivateError(null);
       return;
     }
 
     setActionError(null);
+    setDeactivateError(null);
     try {
-      await updateRoomMutation.mutateAsync({
-        id: room.id,
-        payload: {
-          roomCode: room.roomCode,
-          name: room.roomName,
-          department: room.department,
-          location: room.location,
-          capacity: room.capacityPerSlot,
-          status: 'INACTIVE',
-        },
-      });
+      await deactivateRoomMutation.mutateAsync({ id: room.id });
       setFeedbackMessage(`Đã chuyển trạng thái buồng khám ${room.roomName} sang Ngừng hoạt động.`);
       setTimeout(() => setFeedbackMessage(null), 4000);
       setDeactivatingRoom(null);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Không thể ngừng hoạt động buồng khám.');
-      setDeactivatingRoom(null);
+      const msg = err instanceof Error ? err.message : 'Không thể ngừng hoạt động buồng khám.';
+      setDeactivateError(msg);
+      setActionError(msg);
     }
   };
 
@@ -116,23 +115,14 @@ export function RoomListPage() {
     const room = rooms.find((item) => item.id === id);
     if (!room) return;
     if (room.status === 'ACTIVE' || room.status === 'MAINTENANCE') {
+      setDeactivateError(null);
       setDeactivatingRoom(room);
       return;
     }
 
     setActionError(null);
     try {
-      await updateRoomMutation.mutateAsync({
-        id: room.id,
-        payload: {
-          roomCode: room.roomCode,
-          name: room.roomName,
-          department: room.department,
-          location: room.location,
-          capacity: room.capacityPerSlot,
-          status: 'ACTIVE',
-        },
-      });
+      await reactivateRoomMutation.mutateAsync({ id: room.id });
       setFeedbackMessage(`Đã kích hoạt lại hoạt động cho buồng khám ${room.roomName}.`);
       setTimeout(() => setFeedbackMessage(null), 4000);
     } catch (err) {
@@ -191,7 +181,10 @@ export function RoomListPage() {
           <RoomTable
             rooms={filteredRooms}
             onViewRoom={handleViewRoom}
-            onRequestDeactivate={(room) => setDeactivatingRoom(room)}
+            onRequestDeactivate={(room) => {
+              setDeactivateError(null);
+              setDeactivatingRoom(room);
+            }}
             onToggleStatus={(id) => void handleToggleStatus(id)}
           />
         )}
@@ -200,8 +193,13 @@ export function RoomListPage() {
       <RoomDeactivateModal
         room={deactivatingRoom}
         open={Boolean(deactivatingRoom)}
-        onClose={() => setDeactivatingRoom(null)}
+        onClose={() => {
+          setDeactivateError(null);
+          setDeactivatingRoom(null);
+        }}
         onConfirm={(roomId) => void handleConfirmDeactivate(roomId)}
+        isSubmitting={deactivateRoomMutation.isPending}
+        error={deactivateError}
       />
 
       {feedbackMessage && (

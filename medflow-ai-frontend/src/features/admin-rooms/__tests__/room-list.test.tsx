@@ -21,7 +21,7 @@ const INITIAL_API_ROOMS = [
     id: 1,
     roomCode: 'RM-101',
     name: 'Phòng khám Nội tiêu hóa 1',
-    departmentName: 'Khoa Nội Tiêu hóa',
+    departmentName: null,
     location: 'Nhà A - Tầng 1',
     facility: 'MedFlow Cơ sở 1',
     roomType: 'OUTPATIENT',
@@ -101,7 +101,7 @@ describe('RoomListPage (SCR-ADM-ROOM-01 real API)', () => {
       if (String(url).includes('/admin/rooms')) {
         const active = roomsDb.filter((r) => r.status === 'ACTIVE').length;
         const inactive = roomsDb.length - active;
-        const departments = new Set(roomsDb.map((r) => r.departmentName)).size;
+        const departments = new Set(roomsDb.map((r) => r.departmentName).filter(Boolean)).size;
         return {
           data: {
             data: roomsDb,
@@ -115,6 +115,24 @@ describe('RoomListPage (SCR-ADM-ROOM-01 real API)', () => {
         };
       }
       return { data: [] };
+    });
+
+    vi.mocked(apiClient.post).mockImplementation(async (url) => {
+      const match = String(url).match(/\/admin\/rooms\/(\d+)\/(deactivate|reactivate)/);
+      if (match) {
+        const id = Number(match[1]);
+        const action = match[2];
+        const idx = roomsDb.findIndex((r) => r.id === id);
+        if (idx >= 0) {
+          roomsDb[idx] = {
+            ...roomsDb[idx],
+            status: action === 'deactivate' ? 'INACTIVE' : 'ACTIVE',
+            isActive: action !== 'deactivate',
+          };
+        }
+        return { data: roomsDb[idx] };
+      }
+      return { data: {} };
     });
 
     vi.mocked(apiClient.put).mockImplementation(async (url, body) => {
@@ -185,7 +203,7 @@ describe('RoomListPage (SCR-ADM-ROOM-01 real API)', () => {
     expect(screen.queryByText('RM-101')).not.toBeInTheDocument();
   });
 
-  it('calls PUT /admin/rooms/:id on deactivation and reactivation and blocks active dependencies', async () => {
+  it('calls POST /admin/rooms/:id/deactivate and /reactivate without sending fallback department and keeps modal open on error', async () => {
     renderRoomPage();
     expect(await screen.findByText('RM-101')).toBeInTheDocument();
 
@@ -201,7 +219,7 @@ describe('RoomListPage (SCR-ADM-ROOM-01 real API)', () => {
     expect(screen.getByRole('button', { name: 'Ngừng hoạt động' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: /Hủy|Giữ/i }));
 
-    // Unblocked room RM-101
+    // Unblocked room RM-101 with null departmentName ('Chưa phân khoa' fallback in UI)
     fireEvent.click(
       screen.getByRole('button', {
         name: /Ngừng hoạt động buồng khám Phòng khám Nội tiêu hóa 1/i,
@@ -210,11 +228,12 @@ describe('RoomListPage (SCR-ADM-ROOM-01 real API)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ngừng hoạt động' }));
 
     await waitFor(() => {
-      expect(apiClient.put).toHaveBeenCalledWith(
-        '/admin/rooms/1',
-        expect.objectContaining({ status: 'INACTIVE', isActive: false }),
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/admin/rooms/1/deactivate',
+        expect.objectContaining({ confirmUnderstood: false }),
       );
     });
+    expect(apiClient.put).not.toHaveBeenCalled();
     expect(
       await screen.findByText(/Đã chuyển trạng thái buồng khám.*sang Ngừng hoạt động/i),
     ).toBeInTheDocument();
@@ -226,10 +245,26 @@ describe('RoomListPage (SCR-ADM-ROOM-01 real API)', () => {
       }),
     );
     await waitFor(() => {
-      expect(apiClient.put).toHaveBeenCalledWith(
-        '/admin/rooms/5',
-        expect.objectContaining({ status: 'ACTIVE', isActive: true }),
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/admin/rooms/5/reactivate',
+        expect.objectContaining({ reason: null }),
       );
     });
+
+    // Deactivation error keeps modal open and shows error inside modal
+    vi.mocked(apiClient.post).mockRejectedValueOnce(new Error('Buồng khám còn ca khám đang mở.'));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Ngừng hoạt động buồng khám Phòng khám Tim mạch 1/i,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ngừng hoạt động' }));
+    expect(
+      await screen.findByRole('heading', { name: /Ngừng hoạt động buồng khám/i }),
+    ).toBeInTheDocument();
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((el) => el.textContent?.includes('Buồng khám còn ca khám đang mở.'))).toBe(
+      true,
+    );
   });
 });

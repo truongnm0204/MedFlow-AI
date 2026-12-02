@@ -11,6 +11,7 @@ interface RoomDeactivateModalProps {
   onClose: () => void;
   onConfirm: (roomId: string) => Promise<void> | void;
   isSubmitting?: boolean;
+  error?: string | null;
 }
 
 /**
@@ -22,6 +23,7 @@ export function RoomDeactivateModal({
   onClose,
   onConfirm,
   isSubmitting = false,
+  error = null,
 }: RoomDeactivateModalProps) {
   const [internalSubmitting, setInternalSubmitting] = useState(false);
 
@@ -112,6 +114,15 @@ export function RoomDeactivateModal({
         <p className="mt-3 text-xs leading-normal text-sub">
           Xóa cứng không áp dụng: hồ sơ và mọi liên kết lịch sử tiếp đón được bảo toàn để kiểm tra.
         </p>
+
+        {error ? (
+          <div
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+          >
+            {error}
+          </div>
+        ) : null}
 
         {/* Nút thao tác chân modal */}
         <div className="mt-6 flex items-center justify-end gap-3 pt-2">

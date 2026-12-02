@@ -7,15 +7,6 @@ export const STAFF_ROLE_OPTIONS = [
   { value: 'RECEPTIONIST', label: 'Nhân viên quầy' },
 ] as const;
 
-export const STAFF_FACILITIES = ['MedFlow Cơ sở 1 - Hà Nội', 'MedFlow Cơ sở 2 - TP.HCM'] as const;
-
-export const STAFF_DEPARTMENTS = [
-  'Khoa Nội Tiêu hóa',
-  'Khoa Tim mạch',
-  'Khoa Khám bệnh',
-  'Khoa CĐHA',
-] as const;
-
 export const staffCreateSchema = z
   .object({
     staffCode: z

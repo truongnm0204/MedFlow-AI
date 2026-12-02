@@ -162,4 +162,20 @@ describe('RoomDeactivateModal (SCR-ADM-ROOM-05)', () => {
     expect(screen.getByRole('button', { name: 'Đang xử lý...' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Giữ buồng khám' })).toBeDisabled();
   });
+
+  it('renders error alert inside modal when error prop is provided', () => {
+    render(
+      <RoomDeactivateModal
+        room={unblockedRoom}
+        open={true}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+        error="Không thể ngừng hoạt động do còn ca khám."
+      />,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Không thể ngừng hoạt động do còn ca khám.',
+    );
+  });
 });

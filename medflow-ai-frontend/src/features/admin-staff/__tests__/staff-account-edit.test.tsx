@@ -31,23 +31,56 @@ const renderPage = (id = 'STF-0142') => {
 describe('StaffAccountEditPage (real API)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(apiClient.get).mockResolvedValue({
-      data: {
-        data: [
-          {
-            staffId: 142,
-            code: 'STF-0142',
-            fullName: 'Lê Hoàng Minh',
-            email: 'minh.le@medflow.vn',
-            roleCode: 'DOCTOR',
-            role: 'Bác sĩ',
-            department: 'Khoa Nội Tiêu hóa',
-            facility: 'MedFlow Cơ sở 1 - Hà Nội',
-            status: 'ACTIVE',
-            authProvider: 'LOCAL',
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (String(url).includes('/hospitals')) {
+        return {
+          data: [{ id: 1, hospitalCode: 'HOS-DEMO-01', name: 'Bệnh viện MedFlow (giả lập)' }],
+        };
+      }
+      if (String(url).includes('/admin/departments')) {
+        return {
+          data: {
+            data: [
+              {
+                id: 2,
+                code: 'GI',
+                name: 'Khoa Tiêu hóa',
+                hospitalId: 1,
+                facility: 'Bệnh viện MedFlow (giả lập)',
+                isActive: true,
+                status: 'ACTIVE',
+              },
+              {
+                id: 3,
+                code: 'CARD',
+                name: 'Khoa Tim mạch',
+                hospitalId: 1,
+                facility: 'Bệnh viện MedFlow (giả lập)',
+                isActive: true,
+                status: 'ACTIVE',
+              },
+            ],
           },
-        ],
-      },
+        };
+      }
+      return {
+        data: {
+          data: [
+            {
+              staffId: 142,
+              code: 'STF-0142',
+              fullName: 'Lê Hoàng Minh',
+              email: 'minh.le@medflow.vn',
+              roleCode: 'DOCTOR',
+              role: 'Bác sĩ',
+              department: 'Khoa Tiêu hóa',
+              facility: 'Bệnh viện MedFlow (giả lập)',
+              status: 'ACTIVE',
+              authProvider: 'LOCAL',
+            },
+          ],
+        },
+      };
     });
     vi.mocked(apiClient.put).mockResolvedValue({ data: { staffId: 142 } });
   });
