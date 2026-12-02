@@ -98,8 +98,11 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
             nowLocal,
             todayLocal,
             ct);
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
 
-        var allHospitalItems = dataset.HospitalItems;
+        var allHospitalItems = roomScope.IsUnrestricted
+            ? dataset.HospitalItems
+            : dataset.HospitalItems.Where(item => roomScope.Allows(item.ServicePointId)).ToList();
 
         var dateScopedItems = filter.FilterDate.HasValue
             ? allHospitalItems
@@ -112,7 +115,11 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
         var effectiveReferenceDate = filter.FilterDate ?? todayLocal;
         var stats = BuildWorklistStats(sortedDateScopedItems, effectiveReferenceDate);
         var servicePoints = BuildServicePointBuckets(
-            dataset.HospitalDiagnosticServicePoints,
+            roomScope.IsUnrestricted
+                ? dataset.HospitalDiagnosticServicePoints
+                : dataset.HospitalDiagnosticServicePoints
+                    .Where(sp => roomScope.ServicePointIds.Contains(sp.Id))
+                    .ToList(),
             dataset.RoomsById,
             dataset.ServicesById,
             dataset.SpecialtiesById,
@@ -151,7 +158,8 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
             Orders: pagedItems,
             Queue: pagedItems,
             QuickActions: quickActions,
-            StaffProfile: actorContext.StaffProfile);
+            StaffProfile: actorContext.StaffProfile,
+            ScopeMessage: roomScope.Message);
     }
 
     public async Task<DiagnosticWorklistItemDto> GetWorklistOrderDetailAsync(
@@ -176,12 +184,16 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
             nowLocal,
             todayLocal,
             ct);
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
 
         var matchedHospitalItem = dataset.HospitalItems
             .FirstOrDefault(item => MatchesOrderItemIdentifier(item, normalizedIdentifier));
 
         if (matchedHospitalItem is not null)
         {
+            roomScope.EnsureAllows(
+                matchedHospitalItem.ServicePointId,
+                "Phiếu chỉ định cận lâm sàng không thuộc phòng CLS được phân công của bạn.");
             return matchedHospitalItem;
         }
 

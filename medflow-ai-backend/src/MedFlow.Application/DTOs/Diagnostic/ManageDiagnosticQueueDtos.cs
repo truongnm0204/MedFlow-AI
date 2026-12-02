@@ -219,7 +219,8 @@ public sealed record DiagnosticQueueBoardResponseDto(
     IReadOnlyList<DiagnosticServicePointQueueBucketDto> ServicePoints,
     IReadOnlyList<DiagnosticQueueEntryItemDto> Entries,
     IReadOnlyList<DiagnosticQueueEntryItemDto> Items,
-    IReadOnlyList<DiagnosticQuickActionDto> QuickActions);
+    IReadOnlyList<DiagnosticQuickActionDto> QuickActions,
+    string? ScopeMessage = null);
 
 public sealed record DiagnosticQueueEntryDetailResponseDto(
     long HospitalId,

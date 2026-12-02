@@ -116,6 +116,7 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
             requireQueueManagePermission: false,
             ct);
         var hospitalId = staffAccess.Hospital.Id;
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
 
         var allOrders = await TryLoadAllDiagnosticOrdersAsync(ct);
         var lookupBundle = await LoadOrderLookupBundleAsync(allOrders, hospitalId, nowLocal, ct);
@@ -138,10 +139,19 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
             allHospitalItems.Add(item);
         }
 
+        if (!roomScope.IsUnrestricted)
+        {
+            allHospitalItems = allHospitalItems
+                .Where(item => roomScope.Allows(item.ServicePointId))
+                .ToList();
+        }
+
         var summary = BuildSummaryStats(allHospitalItems);
         var filteredItems = ApplyListFilters(allHospitalItems, filter);
         var availableServicePoints = BuildServicePointOptions(
-            lookupBundle.HospitalDiagnosticServicePoints,
+            lookupBundle.HospitalDiagnosticServicePoints
+                .Where(sp => roomScope.IsUnrestricted || roomScope.ServicePointIds.Contains(sp.Id))
+                .ToList(),
             lookupBundle.RoomsById);
 
         return new DiagnosticPatientReceiveListResponseDto(
@@ -154,7 +164,8 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
             StaffProfile: staffAccess.Profile,
             Summary: summary,
             AvailableServicePoints: availableServicePoints,
-            Items: filteredItems);
+            Items: filteredItems,
+            ScopeMessage: roomScope.Message);
     }
 
     public async Task<DiagnosticPatientReceiveDetailResponseDto> GetOrderForReceiveByIdOrCodeAsync(
@@ -174,6 +185,7 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
             requireQueueManagePermission: false,
             ct);
         var hospitalId = staffAccess.Hospital.Id;
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
 
         var order = await ResolveDiagnosticOrderAsync(parsedId, hospitalId, referenceDate, asTracking: false, ct);
         var visitOrders = order.VisitId.HasValue
@@ -193,6 +205,9 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
             lookupBundle,
             referenceDate,
             nowLocal);
+        roomScope.EnsureAllows(
+            itemDto.ServicePointId,
+            "Phiếu chỉ định cận lâm sàng không thuộc phòng CLS được phân công của bạn.");
 
         var visit = order.VisitId.HasValue && lookupBundle.VisitsById.TryGetValue(order.VisitId.Value, out var foundVisit)
             ? foundVisit
@@ -206,7 +221,8 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
             ct);
         var availableServicePoints = BuildServicePointOptions(
             lookupBundle.HospitalDiagnosticServicePoints
-                .Where(sp => !sp.ServiceId.HasValue || sp.ServiceId.Value == itemDto.ServiceId)
+                .Where(sp => (roomScope.IsUnrestricted || roomScope.ServicePointIds.Contains(sp.Id)) &&
+                             (!sp.ServiceId.HasValue || sp.ServiceId.Value == itemDto.ServiceId))
                 .ToList(),
             lookupBundle.RoomsById);
 
@@ -362,11 +378,16 @@ public sealed class DiagnosticPatientReceiveService : IDiagnosticPatientReceiveS
         }
 
         var lookupBundle = await LoadOrderLookupBundleAsync(allRelatedOrders, hospitalId, nowLocal, ct);
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
 
         var executionPlans = new List<ResolvedPatientReceptionPlan>(targetOrders.Count);
         foreach (var order in targetOrders)
         {
             EnsureOrderHospitalOwnership(order, hospitalId, lookupBundle);
+            lookupBundle.QueueEntriesById.TryGetValue(order.QueueEntryId ?? 0, out var scopeQueueEntry);
+            roomScope.EnsureAllows(
+                DiagnosticRoomScope.ResolveEffectiveServicePointId(order, scopeQueueEntry),
+                "Phiếu chỉ định cận lâm sàng không thuộc phòng CLS được phân công của bạn.");
             var plan = await ValidateOrderForReceptionAsync(
                 order,
                 validated,

@@ -51,6 +51,7 @@ public interface IApplicationDbContext
     DbSet<DispenseItem> DispenseItems => throw new NotSupportedException("DispenseItems DbSet is not configured in this test context.");
     DbSet<StockTransaction> StockTransactions => throw new NotSupportedException("StockTransactions DbSet is not configured in this test context.");
     DbSet<QueueServicePoint> QueueServicePoints => throw new NotSupportedException("QueueServicePoints DbSet is not configured in this test context.");
+    DbSet<DiagnosticStaffAssignment> DiagnosticStaffAssignments => throw new NotSupportedException("DiagnosticStaffAssignments DbSet is not configured in this test context.");
     DbSet<QueueFairnessState> QueueFairnessStates => throw new NotSupportedException("QueueFairnessStates DbSet is not configured in this test context.");
     DbSet<MedicalRecord> MedicalRecords => throw new NotSupportedException("MedicalRecords DbSet is not configured in this test context.");
     DbSet<MedicalRecordRevision> MedicalRecordRevisions => throw new NotSupportedException("MedicalRecordRevisions DbSet is not configured in this test context.");

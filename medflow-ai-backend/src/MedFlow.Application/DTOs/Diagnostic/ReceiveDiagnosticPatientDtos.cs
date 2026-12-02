@@ -152,7 +152,8 @@ public sealed record DiagnosticPatientReceiveListResponseDto(
     DiagnosticStaffProfileDto StaffProfile,
     DiagnosticPatientReceiveSummaryStatsDto Summary,
     IReadOnlyList<DiagnosticServicePointOptionDto> AvailableServicePoints,
-    IReadOnlyList<DiagnosticPatientReceiveItemDto> Items);
+    IReadOnlyList<DiagnosticPatientReceiveItemDto> Items,
+    string? ScopeMessage = null);
 
 public sealed record DiagnosticPatientReceiveDetailResponseDto(
     long HospitalId,

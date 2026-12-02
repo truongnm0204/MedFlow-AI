@@ -1284,6 +1284,48 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
             IsActive = true,
         };
         Db.QueueServicePoints.AddRange(examSp1, examSp2, labSp, imagingSp);
+        await Db.SaveChangesAsync();
+
+        // Room-scoping: CLS staff are assigned to the diagnostic rooms used by this fixture.
+        var assignmentFrom = DateOnly.FromDateTime(nowLocal);
+        Db.DiagnosticStaffAssignments.AddRange(
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = labSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                CreatedAt = nowLocal,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag1Staff.Id,
+                ServicePointId = imagingSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                CreatedAt = nowLocal,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag2Staff.Id,
+                ServicePointId = labSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                CreatedAt = nowLocal,
+            },
+            new DiagnosticStaffAssignment
+            {
+                StaffId = diag2Staff.Id,
+                ServicePointId = imagingSp.Id,
+                HospitalId = hospital.Id,
+                EffectiveFrom = assignmentFrom,
+                IsActive = true,
+                CreatedAt = nowLocal,
+            });
+        await Db.SaveChangesAsync();
 
         var patient = new Patient
         {
@@ -1603,6 +1645,9 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
             await Db.SaveChangesAsync();
         }
 
+        Db.DiagnosticStaffAssignments.RemoveRange(
+            await Db.DiagnosticStaffAssignments.Where(a => spIds.Contains(a.ServicePointId)).ToListAsync());
+        await Db.SaveChangesAsync();
         Db.QueueServicePoints.RemoveRange(await Db.QueueServicePoints.Where(sp => spIds.Contains(sp.Id)).ToListAsync());
         await Db.SaveChangesAsync();
 

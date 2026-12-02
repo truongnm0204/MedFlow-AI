@@ -192,7 +192,8 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             ServicePoints: filteredServicePoints,
             Entries: filteredEntries,
             Items: filteredEntries,
-            QuickActions: quickActions);
+            QuickActions: quickActions,
+            ScopeMessage: dataset.RoomScope.Message);
     }
 
     public async Task<DiagnosticQueueEntryDetailResponseDto> GetDiagnosticQueueEntryByIdOrCodeAsync(
@@ -306,6 +307,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             effectiveSpInput,
             staffAccess.Hospital.Id,
             dataset);
+        dataset.RoomScope.EnsureAllows(
+            resolvedServicePoint.Id,
+            "Điểm phục vụ cận lâm sàng không thuộc phòng CLS được phân công của bạn.");
 
         if (!DiagnosticServicePointResolver.IsOperational(
                 resolvedServicePoint,
@@ -1653,6 +1657,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         CancellationToken ct)
     {
         var hospitalId = staffAccess.Hospital.Id;
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, staffAccess.Profile.UserId, nowLocal, ct);
 
         List<DiagnosticOrder> allOrders;
         try
@@ -1938,7 +1943,8 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         var hospitalDiagServicePoints = allServicePoints
             .Where(sp =>
                 string.Equals(sp.PointType?.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase) &&
-                ResolveServicePointHospitalId(sp) == hospitalId)
+                ResolveServicePointHospitalId(sp) == hospitalId &&
+                (roomScope.IsUnrestricted || roomScope.ServicePointIds.Contains(sp.Id)))
             .OrderBy(sp => sp.Id)
             .ToList();
 
@@ -2119,6 +2125,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             out var allSortedEntries);
 
         return new HospitalDiagnosticQueueDataset(
+            RoomScope: roomScope,
             EffectiveQueueDate: effectiveQueueDate,
             HospitalDiagnosticServicePoints: hospitalDiagServicePoints,
             AllServicePointsById: servicePointsById,
@@ -2936,6 +2943,11 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             MatchesRawOrderIdentifier(o, trimmed));
         if (hospitalOrder is not null)
         {
+            dataset.QueueEntriesById.TryGetValue(hospitalOrder.QueueEntryId ?? 0, out var scopedQueueEntry);
+            dataset.RoomScope.EnsureAllows(
+                DiagnosticRoomScope.ResolveEffectiveServicePointId(hospitalOrder, scopedQueueEntry),
+                "Phiếu chỉ định cận lâm sàng không thuộc phòng CLS được phân công của bạn.");
+
             var matchedByOrder = dataset.AllSortedEntries.FirstOrDefault(e => e.OrderId == hospitalOrder.Id);
             if (matchedByOrder is not null)
             {
@@ -4304,6 +4316,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         DiagnosticOrder? Order);
 
     private sealed record HospitalDiagnosticQueueDataset(
+        DiagnosticRoomScope RoomScope,
         DateOnly EffectiveQueueDate,
         IReadOnlyList<QueueServicePoint> HospitalDiagnosticServicePoints,
         IReadOnlyDictionary<long, QueueServicePoint> AllServicePointsById,
