@@ -1,5 +1,7 @@
 using MedFlow.Application.DTOs.Appointments;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Policies;
+using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 namespace MedFlow.UnitTests.Appointments;
 
@@ -180,5 +182,69 @@ public sealed class AppointmentListServiceTests : IDisposable
             {
                 Tab = "FOO",
             }));
+    }
+
+    [Fact]
+    public async Task GetMyAppointmentsAsync_WithSlot_MapsScheduledAtSlotEndsAtAndLateAfterFromQueuePolicy()
+    {
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 9001,
+            HospitalId = 1,
+            PolicyType = QueuePolicyKeys.PolicyType,
+            PolicyKey = QueuePolicyKeys.GraceMinutes,
+            PolicyValue = "{\"minutes\":7}",
+            PolicyVersion = 2,
+            EffectiveFrom = new DateTime(2026, 1, 1),
+        });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var result = await sut.GetMyAppointmentsAsync(1, new GetMyAppointmentsRequest());
+
+        var upcoming = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202611-0102");
+        Assert.Equal(new DateTime(2026, 11, 3, 9, 0, 0), upcoming.ScheduledAt);
+        Assert.Equal(new DateTime(2026, 11, 3, 9, 30, 0), upcoming.SlotEndsAt);
+        Assert.Equal(new DateTime(2026, 11, 3, 9, 7, 0), upcoming.LateAfter);
+
+        var completed = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202610-0101");
+        Assert.Equal(new DateTime(2026, 10, 20, 8, 0, 0), completed.ScheduledAt);
+        Assert.Equal(new DateTime(2026, 10, 20, 8, 30, 0), completed.SlotEndsAt);
+        Assert.Equal(new DateTime(2026, 10, 20, 8, 7, 0), completed.LateAfter);
+    }
+
+    [Fact]
+    public async Task GetMyAppointmentsAsync_WithSlotButUnknownHospital_KeepsTimesAndNullLateAfter()
+    {
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 20,
+            ServiceId = null,
+            DoctorId = null,
+            RoomId = null,
+            StartsAt = new DateTime(2026, 11, 5, 10, 0, 0),
+            EndsAt = new DateTime(2026, 11, 5, 10, 30, 0),
+            Capacity = 1,
+            Status = "OPEN",
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 200,
+            AppointmentCode = "APT-202611-0200",
+            PatientId = 1,
+            SlotId = 20,
+            BookingChannel = "ONLINE",
+            Status = "BOOKED",
+            BookedAt = new DateTime(2026, 11, 1, 9, 0, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var result = await sut.GetMyAppointmentsAsync(1, new GetMyAppointmentsRequest());
+
+        var item = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202611-0200");
+        Assert.Equal(new DateTime(2026, 11, 5, 10, 0, 0), item.ScheduledAt);
+        Assert.Equal(new DateTime(2026, 11, 5, 10, 30, 0), item.SlotEndsAt);
+        Assert.Null(item.LateAfter);
     }
 }

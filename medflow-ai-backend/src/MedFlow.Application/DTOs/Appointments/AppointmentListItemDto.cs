@@ -45,4 +45,7 @@ public sealed record AppointmentListItemDto(
     string? RebookSpecialtyLabel,
     string BookedAt,
     long? VisitId,
-    string? VisitCode);
+    string? VisitCode,
+    DateTime? ScheduledAt,
+    DateTime? LateAfter,
+    DateTime? SlotEndsAt);

@@ -52,4 +52,7 @@ public sealed record AppointmentDetailDto(
     long? VisitId,
     string? VisitCode,
     string? ScanCode = null,
-    string? ScanUrl = null);
+    string? ScanUrl = null,
+    DateTime? ScheduledAt = null,
+    DateTime? LateAfter = null,
+    DateTime? SlotEndsAt = null);

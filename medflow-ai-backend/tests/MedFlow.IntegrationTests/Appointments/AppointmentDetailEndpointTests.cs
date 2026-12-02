@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using MedFlow.Application.DTOs.Appointments;
+using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Scan;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -193,6 +194,76 @@ public sealed class AppointmentDetailEndpointTests : AuthTestBase
         {
             await Db.Appointments.Where(a => a.Id == appointment.Id).ExecuteDeleteAsync();
             await Db.ExaminationSlots.Where(s => s.Id == slot.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task GetDetail_WithSlot_ReturnsScheduledAtSlotEndsAtAndLateAfterFromQueuePolicy()
+    {
+        var vnNow = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
+        var targetDate = DateOnly.FromDateTime(vnNow).AddDays(2);
+        var startsAt = targetDate.ToDateTime(new TimeOnly(6, 45), DateTimeKind.Unspecified);
+        var endsAt = startsAt.AddMinutes(30);
+
+        var slot = new ExaminationSlot
+        {
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = startsAt,
+            EndsAt = endsAt,
+            Capacity = 2,
+            Status = "OPEN",
+        };
+        Db.ExaminationSlots.Add(slot);
+        await Db.SaveChangesAsync();
+
+        var apptCode = $"APT-LD-{Guid.NewGuid():N}"[..30];
+        var appointment = new Appointment
+        {
+            PatientId = 1,
+            SlotId = slot.Id,
+            AppointmentCode = apptCode,
+            BookingChannel = "ONLINE",
+            Status = "BOOKED",
+            BookedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified),
+        };
+        Db.Appointments.Add(appointment);
+
+        var graceOverride = new HospitalPolicy
+        {
+            HospitalId = 1,
+            PolicyType = QueuePolicyKeys.PolicyType,
+            PolicyKey = QueuePolicyKeys.GraceMinutes,
+            PolicyValue = "{\"minutes\":11}",
+            PolicyVersion = 424243,
+            EffectiveFrom = DateTime.UtcNow.AddDays(-1),
+        };
+        Db.HospitalPolicies.Add(graceOverride);
+        await Db.SaveChangesAsync();
+
+        try
+        {
+            var tokens = await LoginAsync("patient01@medflow.test", "Demo@12345");
+
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{BasePath}/{appointment.Id}");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+
+            var response = await Client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var dto = await response.Content.ReadFromJsonAsync<AppointmentDetailDto>();
+            Assert.NotNull(dto);
+
+            Assert.Equal(startsAt, dto.ScheduledAt);
+            Assert.Equal(endsAt, dto.SlotEndsAt);
+            Assert.Equal(startsAt.AddMinutes(11), dto.LateAfter);
+        }
+        finally
+        {
+            await Db.Appointments.Where(a => a.Id == appointment.Id).ExecuteDeleteAsync();
+            await Db.ExaminationSlots.Where(s => s.Id == slot.Id).ExecuteDeleteAsync();
+            await Db.HospitalPolicies.Where(p => p.Id == graceOverride.Id).ExecuteDeleteAsync();
         }
     }
 }

@@ -222,6 +222,12 @@ public sealed class ClinicalRealtimeAccessService : IClinicalRealtimeAccessServi
             "Bạn không có quyền xem hàng đợi của lịch hẹn này.",
             ct);
 
+        var graceMinutes = await AppointmentReadModel.LoadLateGraceMinutesAsync(
+            _db,
+            [view.Appointment],
+            _timeProvider.GetUtcNow().UtcDateTime,
+            ct);
+
         var item = AppointmentReadModel.MapItem(
             view.Appointment,
             view.ScopeMember,
@@ -229,7 +235,8 @@ public sealed class ClinicalRealtimeAccessService : IClinicalRealtimeAccessServi
             view.Queue,
             view.Paid,
             nowLocal,
-            today);
+            today,
+            graceMinutes.TryGetValue(view.Appointment.Id, out var lateGrace) ? lateGrace : null);
 
         var appointmentId = view.Appointment.Id;
         var visitId = view.Visit?.Id;

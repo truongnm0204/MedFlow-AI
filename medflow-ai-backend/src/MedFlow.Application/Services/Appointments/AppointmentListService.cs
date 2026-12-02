@@ -75,6 +75,11 @@ public sealed class AppointmentListService : IAppointmentListService
             .ToListAsync(ct);
 
         var related = await AppointmentReadModel.LoadRelatedAsync(_db, appointments.Select(a => a.Id).ToList(), ct);
+        var graceMinutes = await AppointmentReadModel.LoadLateGraceMinutesAsync(
+            _db,
+            appointments,
+            _timeProvider.GetUtcNow().UtcDateTime,
+            ct);
 
         var mappedItems = new List<MappedAppointment>(appointments.Count);
         foreach (var appointment in appointments)
@@ -97,7 +102,8 @@ public sealed class AppointmentListService : IAppointmentListService
                 queueEntry,
                 paid,
                 nowLocal,
-                today);
+                today,
+                graceMinutes.TryGetValue(appointment.Id, out var lateGrace) ? lateGrace : null);
 
             mappedItems.Add(new MappedAppointment(
                 appointment.Id,

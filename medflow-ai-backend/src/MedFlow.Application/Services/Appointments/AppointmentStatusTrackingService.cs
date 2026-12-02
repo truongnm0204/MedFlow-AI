@@ -44,6 +44,12 @@ public sealed class AppointmentStatusTrackingService : IAppointmentStatusTrackin
             "Bạn không có quyền theo dõi trạng thái lịch hẹn này.",
             ct);
 
+        var graceMinutes = await AppointmentReadModel.LoadLateGraceMinutesAsync(
+            _db,
+            [view.Appointment],
+            _timeProvider.GetUtcNow().UtcDateTime,
+            ct);
+
         var item = AppointmentReadModel.MapItem(
             view.Appointment,
             view.ScopeMember,
@@ -51,7 +57,8 @@ public sealed class AppointmentStatusTrackingService : IAppointmentStatusTrackin
             view.Queue,
             view.Paid,
             nowLocal,
-            today);
+            today,
+            graceMinutes.TryGetValue(view.Appointment.Id, out var lateGrace) ? lateGrace : null);
 
         var queueNumber = await AppointmentReadModel.ResolveDisplayQueueNumberAsync(
             _db,

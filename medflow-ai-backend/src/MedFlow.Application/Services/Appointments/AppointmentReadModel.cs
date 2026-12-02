@@ -4,6 +4,7 @@ using MedFlow.Application.DTOs.Appointments;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Services;
+using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -207,6 +208,80 @@ internal static class AppointmentReadModel
         return new OwnedAppointmentView(appointment, scopeMember, visit, queue, paid);
     }
 
+    /// <summary>
+    /// Grace (hạn đến muộn) theo queue policy cho từng lịch hẹn. Nạp một lần cho mỗi
+    /// hospitalId để danh sách nhiều lịch không phát sinh N+1.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<long, int>> LoadLateGraceMinutesAsync(
+        IApplicationDbContext db,
+        IReadOnlyCollection<Appointment> appointments,
+        DateTime nowUtc,
+        CancellationToken ct)
+    {
+        var result = new Dictionary<long, int>();
+        if (appointments.Count == 0)
+            return result;
+
+        Dictionary<long, List<long>> idsByHospital = [];
+        foreach (var appointment in appointments)
+        {
+            var hospitalId = ResolveAppointmentHospitalId(appointment);
+            if (!hospitalId.HasValue)
+                continue;
+
+            if (!idsByHospital.TryGetValue(hospitalId.Value, out var appointmentIds))
+            {
+                appointmentIds = [];
+                idsByHospital[hospitalId.Value] = appointmentIds;
+            }
+
+            appointmentIds.Add(appointment.Id);
+        }
+
+        foreach (var (hospitalId, appointmentIds) in idsByHospital)
+        {
+            var policySet = await QueueOrderingPolicyLoader.LoadAsync(db, hospitalId, nowUtc, ct);
+            var graceMinutes = policySet.ForServicePoint(null).GraceMinutes;
+            foreach (var appointmentId in appointmentIds)
+                result[appointmentId] = graceMinutes;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Slot graph: Service.HospitalId → Service.Department.HospitalId → Room.HospitalId.
+    /// Trả null khi không có slot/giờ bắt đầu hoặc không xác định được cơ sở.
+    /// </summary>
+    public static long? ResolveAppointmentHospitalId(Appointment appointment)
+    {
+        var slot = appointment.Slot;
+        if (slot?.StartsAt is null)
+            return null;
+
+        return slot.Service?.HospitalId
+            ?? slot.Service?.Department?.HospitalId
+            ?? slot.Room?.HospitalId;
+    }
+
+    /// <summary>
+    /// Ba mốc thời gian dạng máy đọc cho lịch hẹn. Toàn bộ null khi không có slot/giờ bắt đầu;
+    /// LateAfter chỉ có giá trị khi xác định được graceMinutes.
+    /// </summary>
+    public static (DateTime? ScheduledAt, DateTime? LateAfter, DateTime? SlotEndsAt) ResolveSlotTimeline(
+        ExaminationSlot? slot,
+        int? graceMinutes)
+    {
+        if (slot?.StartsAt is not { } startsAt)
+            return (null, null, null);
+
+        DateTime? lateAfter = graceMinutes.HasValue
+            ? startsAt.AddMinutes(graceMinutes.Value)
+            : null;
+
+        return (startsAt, lateAfter, slot.EndsAt);
+    }
+
     public static async Task<string?> ResolveDisplayQueueNumberAsync(
         IApplicationDbContext db,
         AppointmentListItemDto item,
@@ -250,10 +325,12 @@ internal static class AppointmentReadModel
         QueueEntry? queue,
         Payment? paid,
         DateTime nowLocal,
-        DateOnly today)
+        DateOnly today,
+        int? lateGraceMinutes = null)
     {
         var vi = CultureInfo.InvariantCulture;
         var s = a.Slot!;
+        var timeline = ResolveSlotTimeline(s, lateGraceMinutes);
         var start = s.StartsAt!.Value;
         var end = s.EndsAt!.Value;
         var svc = s.Service;
@@ -409,7 +486,10 @@ internal static class AppointmentReadModel
             RebookSpecialtyLabel: null,
             BookedAt: bookedAt,
             VisitId: visit?.Id,
-            VisitCode: string.IsNullOrWhiteSpace(visit?.VisitCode) ? null : visit!.VisitCode!.Trim());
+            VisitCode: string.IsNullOrWhiteSpace(visit?.VisitCode) ? null : visit!.VisitCode!.Trim(),
+            ScheduledAt: timeline.ScheduledAt,
+            LateAfter: timeline.LateAfter,
+            SlotEndsAt: timeline.SlotEndsAt);
     }
 
     public static string ResolveEffectiveStatus(Appointment appointment, Visit? visit)
