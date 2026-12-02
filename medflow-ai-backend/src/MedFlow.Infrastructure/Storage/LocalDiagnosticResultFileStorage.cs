@@ -1,33 +1,42 @@
 using MedFlow.Application.Interfaces.Services;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Hosting;
 
 namespace MedFlow.Infrastructure.Storage;
 
 /// <summary>
-/// Writes diagnostic result files under <c>Storage:DiagnosticResults</c> (default
-/// <c>contentRoot/storage/diagnostic-results</c>) using <c>{hospitalId}/{orderId}/{guid}.{ext}</c>.
-/// No component under the API's web root is used and there is no static-file middleware, so a
-/// key can never be fetched directly; every read goes through the audited content endpoint.
+/// Writes diagnostic result files under <c>Storage:DiagnosticResults</c>. The default root is
+/// outside the repository (<c>%LOCALAPPDATA%/MedFlow/diagnostic-results</c>; temp-directory
+/// fallback), so patient bytes can never be committed accidentally. Relative configured paths
+/// resolve under the same app-data root, never under the web content root. Keys look like
+/// <c>{hospitalId}/{orderId}/{guid}.{ext}</c>; no static-file middleware serves them.
 /// </summary>
 public sealed class LocalDiagnosticResultFileStorage : IDiagnosticResultFileStorage
 {
     private const string ConfigurationKey = "Storage:DiagnosticResults";
-    private const string DefaultRelativePath = "storage/diagnostic-results";
+    private const string DefaultFolderName = "diagnostic-results";
 
     private readonly string _rootPath;
 
-    public LocalDiagnosticResultFileStorage(IConfiguration configuration, IHostEnvironment environment)
+    public LocalDiagnosticResultFileStorage(IConfiguration configuration)
     {
+        var appDataRoot = ResolveAppDataRoot();
         var configured = configuration[ConfigurationKey];
         var relativeOrAbsolute = string.IsNullOrWhiteSpace(configured)
-            ? DefaultRelativePath
+            ? DefaultFolderName
             : configured.Trim();
 
         _rootPath = Path.GetFullPath(
             Path.IsPathRooted(relativeOrAbsolute)
                 ? relativeOrAbsolute
-                : Path.Combine(environment.ContentRootPath, relativeOrAbsolute));
+                : Path.Combine(appDataRoot, relativeOrAbsolute));
+    }
+
+    private static string ResolveAppDataRoot()
+    {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return string.IsNullOrWhiteSpace(localAppData)
+            ? Path.Combine(Path.GetTempPath(), "medflow-result-files")
+            : Path.Combine(localAppData, "MedFlow");
     }
 
     public async Task<string> SaveAsync(
