@@ -902,6 +902,10 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
 
         // Today (2026-10-20) in Hospital 1 has entries 11, 12, 13, 14 (excludes entry 15 on 2026-10-15, entry 20 in Hospital 2, and entry 30 APPOINTMENT)
         Assert.Equal(4, board.Stats.TotalEntries);
+        Assert.Equal(4, board.Total);
+        Assert.Equal(1, board.Page);
+        Assert.Equal(20, board.PageSize);
+        Assert.Equal(4, board.Entries.Count);
         Assert.DoesNotContain(board.Entries, e => e.QueueEntryId == 20);
         Assert.DoesNotContain(board.Entries, e => e.QueueEntryId == 30);
 
@@ -935,6 +939,37 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
         var imagingEntry = Assert.Single(imagingBoard.Entries);
         Assert.Equal(12, imagingEntry.QueueEntryId);
         Assert.Equal("IMAGING", imagingEntry.Category);
+    }
+
+    [Fact]
+    public async Task GetDiagnosticQueueAsync_PaginatesFilteredEntries_WithTotalAndStatusTab()
+    {
+        var secondPage = await _service.GetDiagnosticQueueAsync(
+            7,
+            new GetDiagnosticQueueRequest(
+                QueueDate: "2026-10-20",
+                ServicePointId: "sp-501",
+                Page: 2,
+                PageSize: 2));
+
+        Assert.Equal(3, secondPage.Total);
+        Assert.Equal(2, secondPage.Page);
+        Assert.Equal(2, secondPage.PageSize);
+        Assert.Single(secondPage.Entries);
+        Assert.Equal(14, secondPage.Entries[0].QueueEntryId);
+
+        var readyTab = await _service.GetDiagnosticQueueAsync(
+            7,
+            new GetDiagnosticQueueRequest(
+                QueueDate: "2026-10-20",
+                Tab: "READY",
+                Page: 1,
+                PageSize: 10));
+
+        Assert.Equal(2, readyTab.Total);
+        Assert.Equal(2, readyTab.Entries.Count);
+        Assert.All(readyTab.Entries, entry => Assert.Equal("READY", entry.Status));
+        Assert.Contains(readyTab.Entries, entry => entry.QueueEntryId == 13);
     }
 
     [Fact]
@@ -1248,5 +1283,18 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
     {
         await Assert.ThrowsAsync<ValidationException>(() =>
             _service.GetDiagnosticQueueAsync(7, new GetDiagnosticQueueRequest(Limit: invalidLimit)));
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(-1, null)]
+    [InlineData(1, 0)]
+    [InlineData(1, 101)]
+    public async Task GetDiagnosticQueueAsync_InvalidPageOrPageSize_ThrowsValidationException(int page, int? pageSize)
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.GetDiagnosticQueueAsync(
+                7,
+                new GetDiagnosticQueueRequest(Page: page, PageSize: pageSize)));
     }
 }

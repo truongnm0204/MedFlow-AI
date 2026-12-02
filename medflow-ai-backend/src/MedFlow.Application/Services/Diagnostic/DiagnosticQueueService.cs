@@ -163,13 +163,29 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             filter.FilterDate,
             ct);
 
+        var visibleEntries = dataset.RoomScope.IsUnrestricted
+            ? dataset.AllSortedEntries
+            : dataset.AllSortedEntries
+                .Where(e => !e.ServicePointId.HasValue ||
+                            dataset.RoomScope.ServicePointIds.Contains(e.ServicePointId.Value))
+                .ToList();
+        var visibleServicePoints = dataset.RoomScope.IsUnrestricted
+            ? dataset.ServicePointBuckets
+            : dataset.ServicePointBuckets
+                .Where(b => !b.ServicePointId.HasValue ||
+                            dataset.RoomScope.ServicePointIds.Contains(b.ServicePointId.Value))
+                .ToList();
+
         var boardDate = filter.FilterDate ?? dataset.EffectiveQueueDate;
-        var filteredServicePoints = FilterServicePointBuckets(dataset.ServicePointBuckets, filter);
-        var filteredEntries = ApplyEntryFilters(dataset.AllSortedEntries, filter)
-            .Take(filter.Limit)
+        var filteredServicePoints = FilterServicePointBuckets(visibleServicePoints, filter);
+        var matchingEntries = ApplyEntryFilters(visibleEntries, filter).ToList();
+        var totalMatchingEntries = matchingEntries.Count;
+        var filteredEntries = matchingEntries
+            .Skip((filter.Page - 1) * filter.PageSize)
+            .Take(filter.PageSize)
             .ToList();
 
-        var stats = BuildSummaryStats(dataset.AllSortedEntries, dataset.ServicePointBuckets);
+        var stats = BuildSummaryStats(visibleEntries, visibleServicePoints);
         var availableServicePoints = BuildAvailableServicePoints(
             dataset.HospitalDiagnosticServicePoints,
             dataset.RoomsById);
@@ -193,6 +209,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             Entries: filteredEntries,
             Items: filteredEntries,
             QuickActions: quickActions,
+            Total: totalMatchingEntries,
+            Page: filter.Page,
+            PageSize: filter.PageSize,
             ScopeMessage: dataset.RoomScope.Message);
     }
 
@@ -3804,6 +3823,18 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             throw new ValidationException("Số lượng lượt xếp hàng cận lâm sàng hiển thị phải từ 1 đến 100.");
         }
 
+        var page = req.Page ?? 1;
+        if (page is < 1 or > 1_000_000)
+        {
+            throw new ValidationException("Trang hàng đợi cận lâm sàng phải từ 1 trở lên.");
+        }
+
+        var pageSize = req.PageSize ?? req.Limit;
+        if (pageSize is < 1 or > 100)
+        {
+            throw new ValidationException("Số lượt xếp hàng mỗi trang phải từ 1 đến 100.");
+        }
+
         DateOnly? filterDate = null;
         if (!string.IsNullOrWhiteSpace(req.QueueDate) &&
             !string.Equals(req.QueueDate.Trim(), "ALL", StringComparison.OrdinalIgnoreCase))
@@ -3835,6 +3866,22 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         var rawQueueStatus = !string.IsNullOrWhiteSpace(req.QueueStatus)
             ? req.QueueStatus.Trim()
             : req.Status?.Trim();
+
+        var activeOnly = req.ActiveOnly;
+        if (string.IsNullOrWhiteSpace(rawQueueStatus) &&
+            !string.IsNullOrWhiteSpace(req.Tab) &&
+            !string.Equals(req.Tab.Trim(), "ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            var tab = req.Tab.Trim();
+            if (string.Equals(tab, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                activeOnly = true;
+            }
+            else
+            {
+                rawQueueStatus = tab;
+            }
+        }
 
         string? queueStatus = null;
         if (!string.IsNullOrWhiteSpace(rawQueueStatus) &&
@@ -3900,9 +3947,10 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             VisitId: visitId,
             PatientId: patientId,
             RequiredForConclusion: req.RequiredForConclusion,
-            ActiveOnly: req.ActiveOnly,
+            ActiveOnly: activeOnly,
             Keyword: keyword,
-            Limit: req.Limit);
+            Page: page,
+            PageSize: pageSize);
     }
 
     private static string? ValidateOptionalFilterToken(string? raw, string fieldName)
@@ -4309,7 +4357,8 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         bool? RequiredForConclusion,
         bool ActiveOnly,
         string? Keyword,
-        int Limit);
+        int Page,
+        int PageSize);
 
     private sealed record RawDiagnosticQueueCandidate(
         QueueEntry? QueueEntry,

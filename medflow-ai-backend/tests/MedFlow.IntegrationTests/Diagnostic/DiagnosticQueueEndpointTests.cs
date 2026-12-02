@@ -128,6 +128,10 @@ public sealed class DiagnosticQueueEndpointTests : AuthTestBase
     [InlineData("/api/v1/diagnostic/queue?priority=INVALID_PRIORITY")]
     [InlineData("/api/v1/diagnostic/queue?presenceStatus=INVALID_PRESENCE")]
     [InlineData("/api/v1/diagnostic/queue?queueDate=not-a-date")]
+    [InlineData("/api/v1/diagnostic/queue?page=0")]
+    [InlineData("/api/v1/diagnostic/queue?pageSize=0")]
+    [InlineData("/api/v1/diagnostic/queue?pageSize=101")]
+    [InlineData("/api/v1/diagnostic/queue?tab=INVALID_TAB")]
     public async Task GetDiagnosticQueue_InvalidQueryParameters_Return400(string url)
     {
         var token = GenerateToken(7, "diagnostic_staff01@medflow.test", "DIAGNOSTIC_STAFF");
@@ -195,6 +199,9 @@ public sealed class DiagnosticQueueEndpointTests : AuthTestBase
         Assert.NotNull(boardPayload);
         Assert.Equal(7, boardPayload.StaffProfile.UserId);
         Assert.NotEmpty(boardPayload.ServicePoints);
+        Assert.Equal(1, boardPayload.Page);
+        Assert.Equal(20, boardPayload.PageSize);
+        Assert.True(boardPayload.Total >= boardPayload.Entries.Count);
 
         var aliasBoardResponse = await GetWithTokenAsync($"{QueueBoardAliasRoute}?limit=10", token);
         Assert.Equal(HttpStatusCode.OK, aliasBoardResponse.StatusCode);

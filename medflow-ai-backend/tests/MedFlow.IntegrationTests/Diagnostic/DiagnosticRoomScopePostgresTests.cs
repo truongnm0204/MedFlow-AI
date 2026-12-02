@@ -34,6 +34,7 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
     private readonly List<long> _servicePointIds = [];
     private readonly List<long> _slotIds = [];
     private readonly List<long> _doctorIds = [];
+    private readonly List<long> _queueEntryIds = [];
 
     public DiagnosticRoomScopePostgresTests()
     {
@@ -135,8 +136,10 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
 
         var me = await service.GetMyAssignmentAsync(clsUserId);
         Assert.True(me.IsAssigned);
-        Assert.Equal(point.Id, me.ServicePointId);
-        Assert.Equal(created.AssignmentId, me.AssignmentId);
+        var meAssignment = Assert.Single(me.Assignments);
+        Assert.Equal(point.Id, meAssignment.ServicePointId);
+        Assert.Equal(created.AssignmentId, meAssignment.AssignmentId);
+        Assert.Equal(point.Id, me.DefaultServicePointId);
 
         var adminList = await service.GetAssignmentsAsync(adminUserId, null, staffId, null);
         Assert.Single(adminList.Items);
@@ -161,6 +164,153 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
         Assert.Contains(DiagnosticStaffAssignmentService.AssignmentCreatedAction, audits);
         Assert.Contains(DiagnosticStaffAssignmentService.AssignmentUpdatedAction, audits);
         Assert.Contains(DiagnosticStaffAssignmentService.AssignmentDeactivatedAction, audits);
+    }
+
+    [Fact]
+    public async Task MyAssignment_ReturnsAllEffectiveRooms_ExcludesExpiredFutureInactive_AndDefaultsToEarliest()
+    {
+        var (userId, staffId, _) = await CreateClsStaffAsync();
+        var pointA = await FindDiagnosticPointAsync("DIA-CBC");
+        var pointB = await FindDiagnosticPointAsync("DIA-ECG");
+        var pointC = await FindDiagnosticPointAsync("DIA-GLU");
+        var pointD = await FindDiagnosticPointAsync("DIA-US");
+        var today = DateOnly.FromDateTime(HospitalClock.GetNow(TimeProvider.System));
+
+        var earlyId = await CreateAssignmentRowAsync(
+            staffId,
+            pointA.Id,
+            today.AddDays(-5),
+            effectiveTo: null,
+            isActive: true);
+        var laterId = await CreateAssignmentRowAsync(
+            staffId,
+            pointB.Id,
+            today,
+            effectiveTo: today.AddDays(5),
+            isActive: true);
+        var expiredId = await CreateAssignmentRowAsync(
+            staffId,
+            pointC.Id,
+            today.AddDays(-10),
+            effectiveTo: today.AddDays(-1),
+            isActive: true);
+        var futureId = await CreateAssignmentRowAsync(
+            staffId,
+            pointD.Id,
+            today.AddDays(1),
+            effectiveTo: null,
+            isActive: true);
+        var inactiveId = await CreateAssignmentRowAsync(
+            staffId,
+            pointC.Id,
+            today,
+            effectiveTo: null,
+            isActive: false);
+
+        var service = new DiagnosticStaffAssignmentService(_db);
+        var me = await service.GetMyAssignmentAsync(userId);
+
+        Assert.True(me.IsAssigned);
+        Assert.Equal(2, me.Assignments.Count);
+        Assert.Equal([earlyId, laterId], me.Assignments.Select(a => a.AssignmentId).ToArray());
+        Assert.DoesNotContain(me.Assignments, a => a.AssignmentId == expiredId);
+        Assert.DoesNotContain(me.Assignments, a => a.AssignmentId == futureId);
+        Assert.DoesNotContain(me.Assignments, a => a.AssignmentId == inactiveId);
+        Assert.All(me.Assignments, a =>
+        {
+            Assert.True(a.IsActive);
+            Assert.False(string.IsNullOrWhiteSpace(a.ServicePointName));
+            Assert.False(string.IsNullOrWhiteSpace(a.ServicePointCode));
+        });
+        Assert.Equal(pointA.Id, me.Assignments[0].ServicePointId);
+        Assert.Equal(pointA.Id, me.DefaultServicePointId);
+
+        var (unassignedUserId, _, _) = await CreateClsStaffAsync();
+        var empty = await service.GetMyAssignmentAsync(unassignedUserId);
+        Assert.False(empty.IsAssigned);
+        Assert.Empty(empty.Assignments);
+        Assert.Null(empty.DefaultServicePointId);
+    }
+
+    [Fact]
+    public async Task DiagnosticQueue_FiltersByAssignedServicePointAndPaginatesWithTotal()
+    {
+        var (userId, staffId, _) = await CreateClsStaffAsync();
+        var (assignedPoint, otherPoint) = await CreateDiagnosticServicePointsAsync();
+        var today = DateOnly.FromDateTime(HospitalClock.GetNow(TimeProvider.System));
+        await CreateAssignmentRowAsync(staffId, assignedPoint.Id, today, effectiveTo: null, isActive: true);
+
+        await CreateConfirmedQueueEntryAsync(assignedPoint, "WAITING", 1);
+        await CreateConfirmedQueueEntryAsync(assignedPoint, "WAITING", 2);
+        await CreateConfirmedQueueEntryAsync(assignedPoint, "WAITING", 3);
+        await CreateConfirmedQueueEntryAsync(assignedPoint, "READY", 4);
+        await CreateConfirmedQueueEntryAsync(assignedPoint, "COMPLETED", 5);
+        await CreateConfirmedQueueEntryAsync(otherPoint, "WAITING", 6);
+
+        var service = new DiagnosticQueueService(_db, TimeProvider.System);
+        var queueDate = today.ToString("yyyy-MM-dd");
+
+        var firstPage = await service.GetDiagnosticQueueAsync(
+            userId,
+            new GetDiagnosticQueueRequest(
+                QueueDate: queueDate,
+                ServicePointId: assignedPoint.Id.ToString(),
+                Page: 1,
+                PageSize: 2));
+
+        Assert.Equal(5, firstPage.Total);
+        Assert.Equal(1, firstPage.Page);
+        Assert.Equal(2, firstPage.PageSize);
+        Assert.Equal(2, firstPage.Entries.Count);
+        Assert.All(firstPage.Entries, entry => Assert.Equal(assignedPoint.Id, entry.ServicePointId));
+
+        var secondPage = await service.GetDiagnosticQueueAsync(
+            userId,
+            new GetDiagnosticQueueRequest(
+                QueueDate: queueDate,
+                ServicePointId: assignedPoint.Id.ToString(),
+                Page: 2,
+                PageSize: 2));
+        Assert.Equal(5, secondPage.Total);
+        Assert.Equal(2, secondPage.Entries.Count);
+
+        var thirdPage = await service.GetDiagnosticQueueAsync(
+            userId,
+            new GetDiagnosticQueueRequest(
+                QueueDate: queueDate,
+                ServicePointId: assignedPoint.Id.ToString(),
+                Page: 3,
+                PageSize: 2));
+        Assert.Equal(5, thirdPage.Total);
+        Assert.Single(thirdPage.Entries);
+
+        var waitingOnly = await service.GetDiagnosticQueueAsync(
+            userId,
+            new GetDiagnosticQueueRequest(
+                QueueDate: queueDate,
+                ServicePointId: assignedPoint.Id.ToString(),
+                Status: "WAITING",
+                Page: 1,
+                PageSize: 10));
+        Assert.Equal(3, waitingOnly.Total);
+        Assert.Equal(3, waitingOnly.Entries.Count);
+        Assert.All(waitingOnly.Entries, entry => Assert.Equal("WAITING", entry.Status));
+
+        var otherPointBoard = await service.GetDiagnosticQueueAsync(
+            userId,
+            new GetDiagnosticQueueRequest(
+                QueueDate: queueDate,
+                ServicePointId: otherPoint.Id.ToString(),
+                Page: 1,
+                PageSize: 10));
+        Assert.Equal(0, otherPointBoard.Total);
+        Assert.Empty(otherPointBoard.Entries);
+
+        var assignedOnly = await service.GetDiagnosticQueueAsync(
+            userId,
+            new GetDiagnosticQueueRequest(QueueDate: queueDate, Page: 1, PageSize: 10));
+        Assert.Equal(5, assignedOnly.Total);
+        Assert.All(assignedOnly.Entries, entry => Assert.Equal(assignedPoint.Id, entry.ServicePointId));
     }
 
     [Fact]
@@ -378,6 +528,124 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
         return (order.Id, order.OrderCode!, visit.Id, patient.Id);
     }
 
+    private async Task<long> CreateAssignmentRowAsync(
+        long staffId,
+        long servicePointId,
+        DateOnly effectiveFrom,
+        DateOnly? effectiveTo,
+        bool isActive)
+    {
+        var hospitalId = await _db.Staff.AsNoTracking()
+            .Where(s => s.Id == staffId)
+            .Select(s => s.HospitalId!.Value)
+            .FirstAsync();
+        var assignment = new DiagnosticStaffAssignment
+        {
+            StaffId = staffId,
+            ServicePointId = servicePointId,
+            HospitalId = hospitalId,
+            EffectiveFrom = effectiveFrom,
+            EffectiveTo = effectiveTo,
+            IsActive = isActive,
+            Reason = "postgres-list-test",
+            CreatedAt = HospitalClock.GetNow(TimeProvider.System),
+            CreatedByUserId = await GetHospitalAdminUserIdAsync(),
+        };
+        _db.DiagnosticStaffAssignments.Add(assignment);
+        await _db.SaveChangesAsync();
+        _assignmentIds.Add(assignment.Id);
+        return assignment.Id;
+    }
+
+    private async Task<(QueueServicePoint Assigned, QueueServicePoint Other)> CreateDiagnosticServicePointsAsync()
+    {
+        var hospitalId = await _db.Hospitals.AsNoTracking()
+            .Where(h => h.IsActive == true)
+            .Select(h => h.Id)
+            .FirstAsync();
+        var departmentId = await _db.Departments.AsNoTracking()
+            .Where(d => d.HospitalId == hospitalId && d.IsActive == true)
+            .Select(d => d.Id)
+            .FirstAsync();
+        var templatePoint = await FindDiagnosticPointAsync("DIA-CBC");
+        var serviceId = templatePoint.ServiceId
+            ?? throw new InvalidOperationException("Seed diagnostic point must have a service.");
+
+        var assigned = await CreateDiagnosticServicePointAsync(hospitalId, departmentId, serviceId, "A");
+        var other = await CreateDiagnosticServicePointAsync(hospitalId, departmentId, serviceId, "B");
+        return (assigned, other);
+    }
+
+    private async Task<QueueServicePoint> CreateDiagnosticServicePointAsync(
+        long hospitalId,
+        long departmentId,
+        long serviceId,
+        string suffix)
+    {
+        var room = new HospitalRoom
+        {
+            HospitalId = hospitalId,
+            DepartmentId = departmentId,
+            RoomCode = $"TSQ-{_suffix}-{suffix}",
+            Name = $"Phòng CLS queue {_suffix}-{suffix}",
+            RoomType = "DIAGNOSTIC",
+            Status = "ACTIVE",
+            Capacity = 3,
+        };
+        _db.HospitalRooms.Add(room);
+        await _db.SaveChangesAsync();
+        _roomIds.Add(room.Id);
+
+        var servicePoint = new QueueServicePoint
+        {
+            HospitalId = hospitalId,
+            RoomId = room.Id,
+            ServiceId = serviceId,
+            PointType = "DIAGNOSTIC",
+            Name = $"Điểm CLS queue {_suffix}-{suffix}",
+            IsActive = true,
+        };
+        _db.QueueServicePoints.Add(servicePoint);
+        await _db.SaveChangesAsync();
+        _servicePointIds.Add(servicePoint.Id);
+        return servicePoint;
+    }
+
+    private async Task<long> CreateConfirmedQueueEntryAsync(
+        QueueServicePoint servicePoint,
+        string status,
+        int queueNumber)
+    {
+        var (orderId, _, visitId, _) = await CreateOrderAsync(servicePoint);
+        var nowLocal = HospitalClock.GetNow(TimeProvider.System);
+        var queueEntry = new QueueEntry
+        {
+            VisitId = visitId,
+            ServicePointId = servicePoint.Id,
+            CurrentServicePointId = servicePoint.Id,
+            QueueDate = DateOnly.FromDateTime(nowLocal),
+            QueueNumber = queueNumber,
+            QueueType = "DIAGNOSTIC",
+            Status = status,
+            PresenceStatus = status == "COMPLETED" ? "LEFT" : "PRESENT",
+            ArrivedAt = nowLocal.AddMinutes(-20 + queueNumber),
+            StartedAt = status is "IN_PROGRESS" or "COMPLETED" ? nowLocal.AddMinutes(-5) : null,
+            CompletedAt = status == "COMPLETED" ? nowLocal.AddMinutes(-1) : null,
+            StateVersion = 1,
+            DiagnosticOrderId = orderId,
+        };
+        _db.QueueEntries.Add(queueEntry);
+        await _db.SaveChangesAsync();
+        _queueEntryIds.Add(queueEntry.Id);
+
+        var order = await _db.DiagnosticOrders.FirstAsync(o => o.Id == orderId);
+        order.Status = "CONFIRMED";
+        order.QueueEntryId = queueEntry.Id;
+        order.ConfirmedAt = nowLocal.AddMinutes(-10);
+        await _db.SaveChangesAsync();
+        return queueEntry.Id;
+    }
+
     private async Task<QueueServicePoint> FindDiagnosticPointAsync(string serviceCode)
     {
         return await _db.QueueServicePoints.AsNoTracking()
@@ -423,6 +691,14 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
         if (_orderIds.Count > 0)
         {
             await _db.VisitCharges.Where(c => c.DiagnosticOrderId.HasValue && _orderIds.Contains(c.DiagnosticOrderId.Value)).ExecuteDeleteAsync();
+            await _db.DiagnosticOrders
+                .Where(o => _orderIds.Contains(o.Id) && o.QueueEntryId != null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(o => o.QueueEntryId, (long?)null));
+        }
+
+        if (_queueEntryIds.Count > 0)
+        {
+            await _db.QueueEntries.Where(q => _queueEntryIds.Contains(q.Id)).ExecuteDeleteAsync();
         }
 
         await _db.DiagnosticOrders.Where(o => _orderIds.Contains(o.Id)).ExecuteDeleteAsync();

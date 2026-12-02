@@ -1,17 +1,22 @@
 namespace MedFlow.Application.DTOs.Diagnostic;
 
 public sealed record DiagnosticMeAssignmentDto(
-    long? AssignmentId,
     bool IsAssigned,
-    long? ServicePointId,
+    IReadOnlyList<DiagnosticMeAssignmentItemDto> Assignments,
+    long? DefaultServicePointId);
+
+public sealed record DiagnosticMeAssignmentItemDto(
+    long AssignmentId,
+    long ServicePointId,
     string? ServicePointCode,
-    string? ServicePointName,
+    string ServicePointName,
     long? RoomId,
     string? RoomCode,
     string? RoomName,
     string? RoomLocation,
-    DateOnly? EffectiveFrom,
-    DateOnly? EffectiveTo);
+    DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo,
+    bool IsActive);
 
 public sealed record DiagnosticStaffAssignmentItemDto(
     long AssignmentId,

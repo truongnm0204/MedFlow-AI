@@ -18,7 +18,10 @@ public sealed record GetDiagnosticQueueRequest(
     bool? RequiredForConclusion = null,
     bool ActiveOnly = false,
     string? Keyword = null,
-    int Limit = 100);
+    int Limit = 20,
+    string? Tab = null,
+    int? Page = null,
+    int? PageSize = null);
 
 public sealed record UpdateDiagnosticQueueStatusRequest(
     string? TargetStatus = null,
@@ -220,6 +223,9 @@ public sealed record DiagnosticQueueBoardResponseDto(
     IReadOnlyList<DiagnosticQueueEntryItemDto> Entries,
     IReadOnlyList<DiagnosticQueueEntryItemDto> Items,
     IReadOnlyList<DiagnosticQuickActionDto> QuickActions,
+    int Total,
+    int Page,
+    int PageSize,
     string? ScopeMessage = null);
 
 public sealed record DiagnosticQueueEntryDetailResponseDto(
