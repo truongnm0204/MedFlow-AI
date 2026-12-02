@@ -942,6 +942,18 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetDiagnosticQueueAsync_DefaultsToTodayAndExcludesOlderQueueDates()
+    {
+        var board = await _service.GetDiagnosticQueueAsync(7);
+
+        Assert.Equal("2026-10-20", board.QueueDate);
+        Assert.Equal(4, board.Total);
+        Assert.Equal(4, board.Entries.Count);
+        Assert.DoesNotContain(board.Entries, entry => entry.QueueEntryId == 15);
+        Assert.Equal("2026-10-20", board.ServicePoints.First(b => b.ServicePointId == 501).Entries[0].QueueDate);
+    }
+
+    [Fact]
     public async Task GetDiagnosticQueueAsync_PaginatesFilteredEntries_WithTotalAndStatusTab()
     {
         var secondPage = await _service.GetDiagnosticQueueAsync(

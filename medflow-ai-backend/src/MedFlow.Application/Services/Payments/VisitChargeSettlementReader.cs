@@ -172,6 +172,121 @@ public sealed class VisitChargeSettlementReader : IVisitChargeSettlementReader
                 "Không tìm thấy chỉ định cận lâm sàng.");
         }
 
+        Visit? visit = null;
+        IReadOnlyList<VisitCharge> charges = [];
+        IReadOnlyList<Payment> payments = [];
+        IReadOnlyList<PaymentAllocation> persistedAllocations = [];
+        if (order.VisitId.HasValue)
+        {
+            visit = await _db.Visits.AsNoTracking()
+                .FirstOrDefaultAsync(v => v.Id == order.VisitId.Value, ct);
+            if (visit is not null)
+            {
+                charges = await _db.VisitCharges.AsNoTracking()
+                    .Where(c => c.VisitId == visit.Id)
+                    .OrderBy(c => c.Id)
+                    .ToListAsync(ct);
+                payments = await _db.Payments.AsNoTracking()
+                    .Where(p => p.VisitId == visit.Id)
+                    .OrderByDescending(p => p.Id)
+                    .ToListAsync(ct);
+                persistedAllocations = await PaymentAllocationLookup.TryLoadNoTrackingForVisitAsync(_db, visit.Id, ct);
+            }
+        }
+
+        return EvaluateDiagnosticOrderEligibility(order, visit, charges, payments, persistedAllocations);
+    }
+
+    public async Task<IReadOnlyDictionary<long, VisitChargeGateResult>> CheckDiagnosticOrdersEligibilityAsync(
+        IReadOnlyCollection<long> diagnosticOrderIds,
+        CancellationToken ct = default)
+    {
+        var result = new Dictionary<long, VisitChargeGateResult>();
+        var orderIds = diagnosticOrderIds
+            .Where(id => id > 0)
+            .Distinct()
+            .ToList();
+        if (orderIds.Count == 0)
+        {
+            return result;
+        }
+
+        var orders = await _db.DiagnosticOrders.AsNoTracking()
+            .Where(o => orderIds.Contains(o.Id))
+            .ToListAsync(ct);
+        var ordersById = orders.ToDictionary(o => o.Id);
+
+        var visitIds = orders
+            .Where(o => o.VisitId.HasValue)
+            .Select(o => o.VisitId!.Value)
+            .Distinct()
+            .ToList();
+        var visitsById = visitIds.Count == 0
+            ? new Dictionary<long, Visit>()
+            : (await _db.Visits.AsNoTracking()
+                .Where(v => visitIds.Contains(v.Id))
+                .ToListAsync(ct))
+                .ToDictionary(v => v.Id);
+        var chargesByVisitId = visitIds.Count == 0
+            ? new Dictionary<long, List<VisitCharge>>()
+            : (await _db.VisitCharges.AsNoTracking()
+                .Where(c => c.VisitId.HasValue && visitIds.Contains(c.VisitId.Value))
+                .OrderBy(c => c.Id)
+                .ToListAsync(ct))
+                .GroupBy(c => c.VisitId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList());
+        var paymentsByVisitId = visitIds.Count == 0
+            ? new Dictionary<long, List<Payment>>()
+            : (await _db.Payments.AsNoTracking()
+                .Where(p => p.VisitId.HasValue && visitIds.Contains(p.VisitId.Value))
+                .OrderByDescending(p => p.Id)
+                .ToListAsync(ct))
+                .GroupBy(p => p.VisitId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList());
+        var allocationsByVisitId = (await PaymentAllocationLookup.TryLoadNoTrackingForVisitsAsync(_db, visitIds, ct))
+            .GroupBy(a => a.VisitId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<PaymentAllocation>)g.ToList());
+
+        foreach (var orderId in orderIds)
+        {
+            if (!ordersById.TryGetValue(orderId, out var order))
+            {
+                result[orderId] = new VisitChargeGateResult(
+                    false,
+                    StatusOrderNotFound,
+                    null,
+                    null,
+                    "Không tìm thấy chỉ định cận lâm sàng.");
+                continue;
+            }
+
+            var visitId = order.VisitId;
+            var visit = visitId.HasValue && visitsById.TryGetValue(visitId.Value, out var loadedVisit)
+                ? loadedVisit
+                : null;
+            var charges = visitId.HasValue && chargesByVisitId.TryGetValue(visitId.Value, out var loadedCharges)
+                ? loadedCharges
+                : [];
+            var payments = visitId.HasValue && paymentsByVisitId.TryGetValue(visitId.Value, out var loadedPayments)
+                ? loadedPayments
+                : [];
+            var allocations = visitId.HasValue && allocationsByVisitId.TryGetValue(visitId.Value, out var loadedAllocations)
+                ? loadedAllocations
+                : [];
+
+            result[orderId] = EvaluateDiagnosticOrderEligibility(order, visit, charges, payments, allocations);
+        }
+
+        return result;
+    }
+
+    private static VisitChargeGateResult EvaluateDiagnosticOrderEligibility(
+        DiagnosticOrder order,
+        Visit? visit,
+        IReadOnlyList<VisitCharge> charges,
+        IReadOnlyList<Payment> payments,
+        IReadOnlyList<PaymentAllocation> persistedAllocations)
+    {
         if (IsStatus(order.Status, "CANCELLED") ||
             IsStatus(order.SelectionStatus, DiagnosticSelectionStatuses.Declined) ||
             IsStatus(order.SelectionStatus, DiagnosticSelectionStatuses.SkippedAfterPaid))
@@ -204,9 +319,6 @@ public sealed class VisitChargeSettlementReader : IVisitChargeSettlementReader
                 "Chỉ định cận lâm sàng chưa gắn lượt khám hợp lệ.");
         }
 
-        var visit = await _db.Visits.AsNoTracking()
-            .FirstOrDefaultAsync(v => v.Id == order.VisitId.Value, ct);
-
         if (visit is null)
         {
             return new VisitChargeGateResult(
@@ -227,12 +339,7 @@ public sealed class VisitChargeSettlementReader : IVisitChargeSettlementReader
                 "Lượt khám đã hủy hoặc không đến.");
         }
 
-        var charges = await _db.VisitCharges.AsNoTracking()
-            .Where(c => c.VisitId == visit.Id)
-            .OrderBy(c => c.Id)
-            .ToListAsync(ct);
-
-        var diagCharge = charges.FirstOrDefault(c => c.DiagnosticOrderId == diagnosticOrderId);
+        var diagCharge = charges.FirstOrDefault(c => c.DiagnosticOrderId == order.Id);
         if (diagCharge is null)
         {
             return new VisitChargeGateResult(
@@ -266,12 +373,6 @@ public sealed class VisitChargeSettlementReader : IVisitChargeSettlementReader
                 "Khoản phí cận lâm sàng đã bị hủy hoặc đang chờ hoàn tiền.");
         }
 
-        var payments = await _db.Payments.AsNoTracking()
-            .Where(p => p.VisitId == visit.Id)
-            .OrderByDescending(p => p.Id)
-            .ToListAsync(ct);
-
-        var persistedAllocations = await PaymentAllocationLookup.TryLoadNoTrackingForVisitAsync(_db, visit.Id, ct);
         var (effectiveAllocations, allocatedPaymentIds) = PaymentAllocationLookup.BuildEffectiveAllocations(
             visit.Id,
             payments,

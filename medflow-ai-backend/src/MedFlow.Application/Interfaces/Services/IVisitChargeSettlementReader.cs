@@ -22,6 +22,13 @@ public interface IVisitChargeSettlementReader
         CancellationToken ct = default);
 
     /// <summary>
+    /// Batch variant used by queue read models to avoid one payment-gate query set per order.
+    /// </summary>
+    Task<IReadOnlyDictionary<long, VisitChargeGateResult>> CheckDiagnosticOrdersEligibilityAsync(
+        IReadOnlyCollection<long> diagnosticOrderIds,
+        CancellationToken ct = default);
+
+    /// <summary>
     /// Visit-level financial clearance for pharmacy HANDOVER (#867): examination/diagnostic fees AND every
     /// active MEDICINE charge of the visit must be settled. This is the gate used by dispense context/confirm.
     /// </summary>

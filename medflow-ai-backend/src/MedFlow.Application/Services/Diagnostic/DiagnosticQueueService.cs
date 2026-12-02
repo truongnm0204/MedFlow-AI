@@ -157,38 +157,26 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             requireManagePermission: false,
             ct);
 
-        var dataset = await LoadHospitalDiagnosticQueueDatasetAsync(
+        var dataset = await LoadDiagnosticQueueReadDatasetAsync(
             staffAccess,
             nowLocal,
             todayLocal,
             filter.FilterDate,
+            filter.ServicePointId,
             ct);
 
-        var visibleEntries = dataset.RoomScope.IsUnrestricted
-            ? dataset.AllSortedEntries
-            : dataset.AllSortedEntries
-                .Where(e => !e.ServicePointId.HasValue ||
-                            dataset.RoomScope.ServicePointIds.Contains(e.ServicePointId.Value))
-                .ToList();
-        var visibleServicePoints = dataset.RoomScope.IsUnrestricted
-            ? dataset.ServicePointBuckets
-            : dataset.ServicePointBuckets
-                .Where(b => !b.ServicePointId.HasValue ||
-                            dataset.RoomScope.ServicePointIds.Contains(b.ServicePointId.Value))
-                .ToList();
-
         var boardDate = filter.FilterDate ?? dataset.EffectiveQueueDate;
-        var filteredServicePoints = FilterServicePointBuckets(visibleServicePoints, filter);
-        var matchingEntries = ApplyEntryFilters(visibleEntries, filter).ToList();
+        var filteredServicePoints = FilterServicePointBuckets(dataset.ServicePointBuckets, filter);
+        var matchingEntries = ApplyEntryFilters(dataset.AllSortedEntries, filter).ToList();
         var totalMatchingEntries = matchingEntries.Count;
         var filteredEntries = matchingEntries
             .Skip((filter.Page - 1) * filter.PageSize)
             .Take(filter.PageSize)
             .ToList();
 
-        var stats = BuildSummaryStats(visibleEntries, visibleServicePoints);
+        var stats = BuildSummaryStats(dataset.AllSortedEntries, dataset.ServicePointBuckets);
         var availableServicePoints = BuildAvailableServicePoints(
-            dataset.HospitalDiagnosticServicePoints,
+            dataset.DiagnosticServicePoints,
             dataset.RoomsById);
         var quickActions = BuildQuickActions(staffAccess.Profile.Permissions);
 
@@ -1801,18 +1789,19 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 ct);
         }
 
-        var refreshedDataset = await LoadHospitalDiagnosticQueueDatasetAsync(
+        var refreshedDataset = await LoadDiagnosticQueueReadDatasetAsync(
             staffAccess,
             nowLocal,
             todayLocal,
-            explicitDate: entryQueueDate,
+            entryQueueDate,
+            effectiveSpId?.ToString(CultureInfo.InvariantCulture),
             ct);
 
         var updatedEntry = refreshedDataset.AllSortedEntries
             .FirstOrDefault(e => e.QueueEntryId == persistedQueueEntryId)
-            ?? refreshedDataset.AllSortedEntries.First(e =>
-                (targetCandidate.OrderId.HasValue && e.OrderId == targetCandidate.OrderId.Value) ||
-                e.QueueEntryId == persistedQueueEntryId);
+            ?? refreshedDataset.AllSortedEntries.FirstOrDefault(e =>
+                targetCandidate.OrderId.HasValue && e.OrderId == targetCandidate.OrderId.Value)
+            ?? targetCandidate;
 
         var updatedBucket = refreshedDataset.ServicePointBuckets
             .FirstOrDefault(b => b.ServicePointId == updatedEntry.ServicePointId);
@@ -1846,6 +1835,325 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             UpdatedByStaff: staffAccess.Profile,
             Entry: updatedEntry,
             ServicePointBucket: updatedBucket);
+    }
+
+    private async Task<DiagnosticQueueReadDataset> LoadDiagnosticQueueReadDatasetAsync(
+        DiagnosticStaffAccessContext staffAccess,
+        DateTime nowLocal,
+        DateOnly todayLocal,
+        DateOnly? explicitDate,
+        string? servicePointFilter,
+        CancellationToken ct)
+    {
+        var hospitalId = staffAccess.Hospital.Id;
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, staffAccess.Profile.UserId, nowLocal, ct);
+
+        var departments = await _db.Departments.AsNoTracking()
+            .Where(d => d.HospitalId == hospitalId)
+            .OrderBy(d => d.Id)
+            .ToListAsync(ct);
+        var departmentsById = departments.ToDictionary(d => d.Id);
+        var departmentIds = departmentsById.Keys.ToList();
+
+        var rooms = await _db.HospitalRooms.AsNoTracking()
+            .Where(r => r.HospitalId == hospitalId ||
+                        (r.DepartmentId.HasValue && departmentIds.Contains(r.DepartmentId.Value)))
+            .OrderBy(r => r.Id)
+            .ToListAsync(ct);
+        var roomsById = rooms.ToDictionary(r => r.Id);
+        var roomIds = roomsById.Keys.ToList();
+
+        var services = await _db.Services.AsNoTracking()
+            .Where(s => s.HospitalId == hospitalId ||
+                        (s.DepartmentId.HasValue && departmentIds.Contains(s.DepartmentId.Value)))
+            .OrderBy(s => s.Id)
+            .ToListAsync(ct);
+        var servicesById = services.ToDictionary(s => s.Id);
+        var serviceIds = servicesById.Keys.ToList();
+
+        var specialtyIds = services
+            .Where(s => s.SpecialtyId.HasValue)
+            .Select(s => s.SpecialtyId!.Value)
+            .Distinct()
+            .ToList();
+        var specialties = specialtyIds.Count == 0
+            ? []
+            : await _db.Specialties.AsNoTracking()
+                .Where(s => specialtyIds.Contains(s.Id))
+                .OrderBy(s => s.Id)
+                .ToListAsync(ct);
+        var specialtiesById = specialties.ToDictionary(s => s.Id);
+
+        IQueryable<QueueServicePoint> pointQuery = _db.QueueServicePoints.AsNoTracking()
+            .Where(sp => sp.PointType != null && sp.PointType.ToUpper() == "DIAGNOSTIC")
+            .Where(sp => sp.HospitalId == hospitalId ||
+                         (sp.HospitalId == null &&
+                          ((sp.RoomId.HasValue && roomIds.Contains(sp.RoomId.Value)) ||
+                           (sp.ServiceId.HasValue && serviceIds.Contains(sp.ServiceId.Value)))));
+        if (!roomScope.IsUnrestricted)
+        {
+            var allowedPointIds = roomScope.ServicePointIds.ToList();
+            pointQuery = pointQuery.Where(sp => allowedPointIds.Contains(sp.Id));
+        }
+
+        var diagnosticServicePoints = await pointQuery
+            .OrderBy(sp => sp.Id)
+            .ToListAsync(ct);
+        if (!string.IsNullOrWhiteSpace(servicePointFilter))
+        {
+            diagnosticServicePoints = diagnosticServicePoints
+                .Where(sp => MatchesDiagnosticServicePointFilter(sp, servicePointFilter))
+                .ToList();
+        }
+
+        var servicePointsById = diagnosticServicePoints.ToDictionary(sp => sp.Id);
+        var servicePointIds = diagnosticServicePoints.Select(sp => sp.Id).ToList();
+
+        var effectiveDate = explicitDate ?? todayLocal;
+        var queueEntries = new List<QueueEntry>();
+        if (servicePointIds.Count > 0)
+        {
+            var queueEntryQuery = _db.QueueEntries.AsNoTracking()
+                .Where(q =>
+                    (q.CurrentServicePointId.HasValue && servicePointIds.Contains(q.CurrentServicePointId.Value)) ||
+                    (q.ServicePointId.HasValue && servicePointIds.Contains(q.ServicePointId.Value)));
+
+            if (!explicitDate.HasValue)
+            {
+                var hasToday = await queueEntryQuery.AnyAsync(q => q.QueueDate == todayLocal, ct);
+                if (!hasToday)
+                {
+                    var latestDate = await queueEntryQuery
+                        .Where(q => q.QueueDate.HasValue)
+                        .OrderByDescending(q => q.QueueDate)
+                        .Select(q => q.QueueDate)
+                        .FirstOrDefaultAsync(ct);
+                    if (latestDate.HasValue)
+                    {
+                        effectiveDate = latestDate.Value;
+                    }
+                }
+            }
+
+            queueEntries = await queueEntryQuery
+                .Where(q => q.QueueDate == effectiveDate)
+                .OrderBy(q => q.Id)
+                .ToListAsync(ct);
+        }
+
+        var queueEntryIds = queueEntries.Select(q => q.Id).ToList();
+        var queueVisitIds = queueEntries
+            .Where(q => q.VisitId.HasValue)
+            .Select(q => q.VisitId!.Value)
+            .Distinct()
+            .ToList();
+        var directOrderIds = queueEntries
+            .Where(q => q.DiagnosticOrderId.HasValue)
+            .Select(q => q.DiagnosticOrderId!.Value)
+            .Distinct()
+            .ToList();
+
+        var orders = new List<DiagnosticOrder>();
+        if (queueEntryIds.Count > 0 || queueVisitIds.Count > 0 || diagnosticServicePoints.Count > 0)
+        {
+            orders = await _db.DiagnosticOrders.AsNoTracking()
+                .Where(o =>
+                    (o.QueueEntryId.HasValue && queueEntryIds.Contains(o.QueueEntryId.Value)) ||
+                    (o.VisitId.HasValue && queueVisitIds.Contains(o.VisitId.Value)) ||
+                    directOrderIds.Contains(o.Id) ||
+                    (o.AssignedServicePointId.HasValue &&
+                     servicePointIds.Contains(o.AssignedServicePointId.Value) &&
+                     (o.Status == "CONFIRMED" || o.Status == "IN_PROGRESS")))
+                .OrderBy(o => o.Id)
+                .ToListAsync(ct);
+        }
+
+        var visitIds = queueEntries
+            .Where(q => q.VisitId.HasValue)
+            .Select(q => q.VisitId!.Value)
+            .Concat(orders.Where(o => o.VisitId.HasValue).Select(o => o.VisitId!.Value))
+            .Distinct()
+            .ToList();
+        var visits = visitIds.Count == 0
+            ? []
+            : await _db.Visits.AsNoTracking()
+                .Where(v => visitIds.Contains(v.Id))
+                .OrderBy(v => v.Id)
+                .ToListAsync(ct);
+        var visitsById = visits.ToDictionary(v => v.Id);
+
+        var patientIds = visits.Select(v => v.PatientId).Distinct().ToList();
+        var patients = patientIds.Count == 0
+            ? []
+            : await _db.Patients.AsNoTracking()
+                .Where(p => patientIds.Contains(p.Id))
+                .OrderBy(p => p.Id)
+                .ToListAsync(ct);
+        var patientsById = patients.ToDictionary(p => p.Id);
+
+        var doctorIds = orders
+            .Where(o => o.OrderingDoctorId.HasValue)
+            .Select(o => o.OrderingDoctorId!.Value)
+            .Concat(visits.Where(v => v.AssignedDoctorId.HasValue).Select(v => v.AssignedDoctorId!.Value))
+            .Distinct()
+            .ToList();
+        var doctors = doctorIds.Count == 0
+            ? []
+            : await _db.Doctors.AsNoTracking()
+                .Include(d => d.Staff)
+                .Where(d => doctorIds.Contains(d.Id))
+                .OrderBy(d => d.Id)
+                .ToListAsync(ct);
+        var doctorsById = doctors.ToDictionary(d => d.Id);
+
+        var confirmedByStaffIds = orders
+            .Where(o => o.ConfirmedByStaffId.HasValue)
+            .Select(o => o.ConfirmedByStaffId!.Value)
+            .Distinct()
+            .ToList();
+        var confirmedByStaff = confirmedByStaffIds.Count == 0
+            ? []
+            : await _db.Staff.AsNoTracking()
+                .Where(s => confirmedByStaffIds.Contains(s.Id))
+                .OrderBy(s => s.Id)
+                .ToListAsync(ct);
+        var confirmedByStaffById = confirmedByStaff.ToDictionary(s => s.Id);
+
+        var resultsByOrderId = await TryLoadDiagnosticResultsByOrderIdAsync(orders, ct);
+        var paymentGatesByOrderId = await _settlementReader.CheckDiagnosticOrdersEligibilityAsync(
+            orders.Select(o => o.Id).ToList(),
+            ct);
+        var crossDayPolicy = await MedFlow.Application.Services.Policies.CrossDayVisitPolicyReader.LoadAsync(
+            _db,
+            hospitalId,
+            _timeProvider.GetUtcNow().UtcDateTime,
+            ct);
+
+        var ordersByQueueEntryId = orders
+            .Where(o => o.QueueEntryId.HasValue)
+            .GroupBy(o => o.QueueEntryId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderBy(o => o.Id).First());
+        var ordersByVisitId = orders
+            .Where(o => o.VisitId.HasValue)
+            .GroupBy(o => o.VisitId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderBy(o => o.Id).ToList());
+
+        var preliminaryItems = new List<DiagnosticQueueEntryItemDto>();
+        var handledQueueEntryIds = new HashSet<long>();
+        var explicitDateText = explicitDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        foreach (var queueEntry in queueEntries)
+        {
+            handledQueueEntryIds.Add(queueEntry.Id);
+            ordersByQueueEntryId.TryGetValue(queueEntry.Id, out var linkedOrder);
+
+            if (linkedOrder is null &&
+                queueEntry.VisitId.HasValue &&
+                ordersByVisitId.TryGetValue(queueEntry.VisitId.Value, out var visitOrders))
+            {
+                var servicePointId = queueEntry.CurrentServicePointId ?? queueEntry.ServicePointId;
+                servicePointsById.TryGetValue(servicePointId ?? 0, out var servicePoint);
+                linkedOrder = visitOrders
+                    .Where(o => !o.QueueEntryId.HasValue || o.QueueEntryId == queueEntry.Id)
+                    .OrderByDescending(o => servicePoint?.ServiceId != null && o.ServiceId == servicePoint.ServiceId)
+                    .ThenBy(o => o.Id)
+                    .FirstOrDefault();
+            }
+
+            VisitChargeGateResult? paymentGate = null;
+            if (linkedOrder is not null)
+            {
+                paymentGatesByOrderId.TryGetValue(linkedOrder.Id, out paymentGate);
+            }
+
+            var item = BuildPreliminaryEntryDto(
+                queueEntry,
+                linkedOrder,
+                effectiveDate,
+                todayLocal,
+                diagnosticServicePoints,
+                servicePointsById,
+                roomsById,
+                departmentsById,
+                servicesById,
+                specialtiesById,
+                visitsById,
+                patientsById,
+                doctorsById,
+                confirmedByStaffById,
+                resultsByOrderId,
+                paymentGate,
+                crossDayPolicy.DiagnosticOrderValidityDays,
+                nowLocal);
+
+            if (explicitDateText is not null &&
+                !string.Equals(item.QueueDate, explicitDateText, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            preliminaryItems.Add(item);
+        }
+
+        foreach (var order in orders)
+        {
+            if (order.QueueEntryId.HasValue && handledQueueEntryIds.Contains(order.QueueEntryId.Value))
+            {
+                continue;
+            }
+
+            var normalizedOrderStatus = NormalizeOrderStatus(order.Status);
+            if (normalizedOrderStatus is not ("CONFIRMED" or "IN_PROGRESS"))
+            {
+                continue;
+            }
+
+            paymentGatesByOrderId.TryGetValue(order.Id, out var paymentGate);
+            var item = BuildPreliminaryEntryDto(
+                null,
+                order,
+                effectiveDate,
+                todayLocal,
+                diagnosticServicePoints,
+                servicePointsById,
+                roomsById,
+                departmentsById,
+                servicesById,
+                specialtiesById,
+                visitsById,
+                patientsById,
+                doctorsById,
+                confirmedByStaffById,
+                resultsByOrderId,
+                paymentGate,
+                crossDayPolicy.DiagnosticOrderValidityDays,
+                nowLocal);
+
+            if (explicitDateText is not null &&
+                !string.Equals(item.QueueDate, explicitDateText, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            preliminaryItems.Add(item);
+        }
+
+        var buckets = BuildServicePointQueueBuckets(
+            diagnosticServicePoints,
+            roomsById,
+            departmentsById,
+            servicesById,
+            specialtiesById,
+            preliminaryItems,
+            out var allSortedEntries);
+
+        return new DiagnosticQueueReadDataset(
+            RoomScope: roomScope,
+            EffectiveQueueDate: effectiveDate,
+            DiagnosticServicePoints: diagnosticServicePoints,
+            RoomsById: roomsById,
+            ServicePointBuckets: buckets,
+            AllSortedEntries: allSortedEntries);
     }
 
     private async Task<HospitalDiagnosticQueueDataset> LoadHospitalDiagnosticQueueDatasetAsync(
@@ -3474,6 +3782,23 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         return query.ToList();
     }
 
+    private static bool MatchesDiagnosticServicePointFilter(QueueServicePoint servicePoint, string filter)
+    {
+        if (long.TryParse(filter, NumberStyles.None, CultureInfo.InvariantCulture, out var numericId))
+        {
+            return servicePoint.Id == numericId;
+        }
+
+        if (filter.StartsWith("sp-", StringComparison.OrdinalIgnoreCase) &&
+            long.TryParse(filter[3..], NumberStyles.None, CultureInfo.InvariantCulture, out var spNumericId))
+        {
+            return servicePoint.Id == spNumericId;
+        }
+
+        return string.Equals($"sp-{servicePoint.Id:D3}", filter, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(servicePoint.Name, filter, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool MatchesBucketServicePointFilter(DiagnosticServicePointQueueBucketDto bucket, string filter)
     {
         if (long.TryParse(filter, NumberStyles.None, CultureInfo.InvariantCulture, out var numericId))
@@ -4614,6 +4939,14 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
     private sealed record RawDiagnosticQueueCandidate(
         QueueEntry? QueueEntry,
         DiagnosticOrder? Order);
+
+    private sealed record DiagnosticQueueReadDataset(
+        DiagnosticRoomScope RoomScope,
+        DateOnly EffectiveQueueDate,
+        IReadOnlyList<QueueServicePoint> DiagnosticServicePoints,
+        IReadOnlyDictionary<long, HospitalRoom> RoomsById,
+        IReadOnlyList<DiagnosticServicePointQueueBucketDto> ServicePointBuckets,
+        IReadOnlyList<DiagnosticQueueEntryItemDto> AllSortedEntries);
 
     private sealed record HospitalDiagnosticQueueDataset(
         DiagnosticRoomScope RoomScope,
