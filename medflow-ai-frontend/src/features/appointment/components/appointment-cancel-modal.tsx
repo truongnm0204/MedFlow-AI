@@ -69,7 +69,7 @@ export function AppointmentCancelModal({
           </p>
           <p className="mt-1 leading-relaxed">
             Sau khi xác nhận hủy, số thứ tự giữ trước{' '}
-            <strong className="font-mono">STT {appointment.queueNumber ?? '012'}</strong> tại{' '}
+            <strong className="font-mono">STT {appointment.queueNumber?.trim() || '—'}</strong> tại{' '}
             <strong>{appointment.roomName}</strong> sẽ được giải phóng ngay để phục vụ người bệnh
             khác. Không phát sinh chi phí hủy lịch.
           </p>

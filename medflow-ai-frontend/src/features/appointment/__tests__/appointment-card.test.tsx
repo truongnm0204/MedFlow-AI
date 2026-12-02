@@ -110,7 +110,7 @@ describe('AppointmentCard (SCR-APT-08)', () => {
     expect(screen.getByText('Siêu âm ổ bụng tổng quát')).toBeInTheDocument();
     expect(screen.getByText('Phòng Siêu âm Tổng quát 205')).toBeInTheDocument();
     expect(screen.getByText('Tầng 2 - Khu B')).toBeInTheDocument();
-    expect(screen.getByText('220.000 VNĐ')).toBeInTheDocument();
+    expect(screen.getAllByText('220.000 VNĐ').length).toBeGreaterThan(0);
     expect(screen.getByText('Chờ thanh toán')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Xem QR thanh toán/i })).toBeInTheDocument();
 
@@ -220,5 +220,30 @@ describe('AppointmentCard (SCR-APT-08)', () => {
 
     fireEvent.click(screen.getByText('Đặt lại chuyên khoa Tim Mạch'));
     expect(onRebookSpecialty).toHaveBeenCalledWith(cancelledApt);
+  });
+
+  it('không bịa kết luận lâm sàng khi COMPLETED thiếu clinicalSummary', () => {
+    const completedApt = { ...MOCK_APPOINTMENTS[1], clinicalSummary: null };
+
+    render(<AppointmentCard appointment={completedApt} onViewTicketModal={vi.fn()} />);
+
+    expect(screen.queryByText('Kết luận lâm sàng tóm tắt:')).toBeNull();
+    expect(screen.queryByText('Đã hoàn tất khám và lưu hồ sơ bệnh án ngoại trú.')).toBeNull();
+  });
+
+  it('hiện nút Đặt lịch lại cho lịch COMPLETED và gọi handler REBOOK', () => {
+    const onRebookSpecialty = vi.fn();
+    const completedApt = MOCK_APPOINTMENTS[1];
+
+    render(
+      <AppointmentCard
+        appointment={completedApt}
+        onViewTicketModal={vi.fn()}
+        onRebookSpecialty={onRebookSpecialty}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt lịch lại' }));
+    expect(onRebookSpecialty).toHaveBeenCalledWith(completedApt);
   });
 });

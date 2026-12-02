@@ -14,7 +14,8 @@ export interface AppointmentQueueStatus {
   appointmentId: string;
   appointmentCode: string;
   visitCode: string;
-  queueNumber: string;
+  /** null khi BE chưa cấp số thứ tự — UI hiển thị '—', không bịa số. */
+  queueNumber: string | null;
   status: QueueTrackingStatus;
   statusLabel: string;
   roomName: string;

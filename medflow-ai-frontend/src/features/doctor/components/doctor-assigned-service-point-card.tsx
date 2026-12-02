@@ -1,4 +1,5 @@
 import { FileText, History, Megaphone, Route, Stethoscope } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import { CanAccess } from '@/features/auth/hooks/use-role-access';
 import { formatLateQueueOrderNote } from '@/shared/lib/late-recovery';
@@ -182,7 +183,14 @@ export function DoctorAssignedServicePointCard({
                     <td className="py-3">
                       <div className="flex flex-wrap items-center gap-1">
                         {entry.queueType === 'RETURN_CONSULTATION' && (
-                          <Badge tone="emerald">Đọc KQ CLS</Badge>
+                          <Link
+                            to={`/doctor/consultation/${encodeURIComponent(entry.visitCode)}/diagnostic-results`}
+                            onClick={(event) => event.stopPropagation()}
+                            className="inline-flex"
+                            aria-label={`Đọc kết quả cận lâm sàng cho lượt khám ${entry.visitCode}`}
+                          >
+                            <Badge tone="emerald">Đọc KQ CLS</Badge>
+                          </Link>
                         )}
                         <Badge tone={entry.visitType === 'SCHEDULED' ? 'sky' : 'slate'}>
                           {entry.visitType === 'SCHEDULED' ? 'Hẹn trước' : 'Walk-in'}

@@ -18,7 +18,11 @@ import {
 } from 'lucide-react';
 
 import { useServerToday } from '@/shared/hooks/use-server-today';
-import { resolveArrivalTiming } from '@/shared/lib/appointment-timing';
+import {
+  formatClockTime,
+  parseAppointmentInstant,
+  resolveArrivalTiming,
+} from '@/shared/lib/appointment-timing';
 import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
 
 import { CANCELLED_STATUSES, COMPLETED_STATUSES } from '../data/appointment-list-mock';
@@ -63,7 +67,10 @@ export function AppointmentCard({
   const timingSource = toAppointmentTimingSource(appointment);
   const timing = resolvePatientAppointmentTimeState(timingSource, now);
   const arrivalTiming = resolveArrivalTiming(timingSource, now.getTime());
-  const isCheckInLocked = arrivalTiming?.state === 'not-open';
+  const checkInOpensAt = parseAppointmentInstant(appointment.checkInOpensAt);
+  const checkInOpensLabel = checkInOpensAt
+    ? `Check-in mở từ ${formatClockTime(checkInOpensAt)}`
+    : null;
   const isAwaiting = isPatientAwaitingStatus(appointment.status);
   const isLate = isAwaiting && timing.state === 'late';
   const isNoShow = isPatientNoShowDisplay(appointment.status, timing);
@@ -83,6 +90,9 @@ export function AppointmentCard({
   const canReschedule = Array.isArray(appointment.availableActions)
     ? !isNoShow && appointment.availableActions.includes('RESCHEDULE')
     : legacyCanModify;
+  const canRebook = Array.isArray(appointment.availableActions)
+    ? !isNoShow && appointment.availableActions.includes('REBOOK')
+    : isCompleted;
   if (isCompleted) {
     return (
       <article
@@ -132,19 +142,31 @@ export function AppointmentCard({
             <p className="mt-0.5 text-xs text-sub">{appointment.roomName}</p>
           </div>
 
-          <div className="rounded-xl border border-slate-100 bg-canvas p-3 lg:col-span-5">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
-              <FileText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-              <span>Kết luận lâm sàng tóm tắt:</span>
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-sub">
-              {appointment.clinicalSummary ?? 'Đã hoàn tất khám và lưu hồ sơ bệnh án ngoại trú.'}
-            </p>
-          </div>
+          {appointment.clinicalSummary?.trim() ? (
+            <div className="rounded-xl border border-slate-100 bg-canvas p-3 lg:col-span-5">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-ink">
+                <FileText className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                <span>Kết luận lâm sàng tóm tắt:</span>
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-sub">
+                {appointment.clinicalSummary.trim()}
+              </p>
+            </div>
+          ) : null}
         </div>
 
         {/* Completed Footer */}
         <div className="mt-3.5 flex items-center justify-end gap-2 pt-1">
+          {canRebook && onRebookSpecialty && (
+            <button
+              type="button"
+              onClick={() => onRebookSpecialty(appointment)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-primary-dark"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{appointment.rebookSpecialtyLabel ?? 'Đặt lịch lại'}</span>
+            </button>
+          )}
           {onViewDetail && (
             <button
               type="button"
@@ -454,8 +476,10 @@ export function AppointmentCard({
             )
           )}
 
-          {isCheckInLocked && arrivalTiming ? (
+          {arrivalTiming ? (
             <ArrivalStatusPanel compact timing={arrivalTiming} />
+          ) : checkInOpensLabel ? (
+            <p className="text-[10px] font-semibold text-sub">{checkInOpensLabel}</p>
           ) : null}
         </div>
 

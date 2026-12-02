@@ -22,11 +22,15 @@ export interface PrescriptionQueueEntry {
   ticketNo: string; // số thứ tự quầy dược, vd "P014"
   patientName: string;
   patientCode: string;
-  patientAge: number;
-  prescribingDoctor: string;
+  /** null khi DTO cấp phát chưa có tuổi — ẩn khỏi UI, không bịa. */
+  patientAge: number | null;
+  /** null khi DTO cấp phát chưa có bác sĩ kê đơn — ẩn khỏi UI, không bịa. */
+  prescribingDoctor: string | null;
   departmentRoom: string;
-  prescribedAt: string;
-  itemCount: number;
+  /** null khi DTO cấp phát chưa có giờ kê đơn — ẩn khỏi UI, không bịa. */
+  prescribedAt: string | null;
+  /** null khi DTO cấp phát chưa có số khoản thuốc — KHÔNG suy từ số bước soạn. */
+  itemCount: number | null;
   fefoSummary: string;
   paymentStatus: PaymentVerificationStatus;
   /** Nhãn thanh toán theo khoản thuốc từ contract mới (PAID/PARTIAL/UNPAID/UNPRICED). */

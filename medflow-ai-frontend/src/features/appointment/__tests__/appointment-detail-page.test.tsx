@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AxiosError } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -229,7 +229,7 @@ describe('AppointmentDetailPage (SCR-APT-09 — Issue #53 & #812)', () => {
     expect(screen.getByText('Xét nghiệm công thức máu')).toBeInTheDocument();
     expect(screen.getByText('Quầy Xét nghiệm Huyết học')).toBeInTheDocument();
     expect(screen.getByText('Tầng 1 - Nhà C')).toBeInTheDocument();
-    expect(screen.getByText('120.000 VNĐ')).toBeInTheDocument();
+    expect(screen.getAllByText('120.000 VNĐ').length).toBeGreaterThan(0);
     expect(screen.getByText('Chưa thanh toán')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Xem QR thanh toán/i })).toBeNull();
   });
@@ -252,6 +252,16 @@ describe('AppointmentDetailPage (SCR-APT-09 — Issue #53 & #812)', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Chưa cập nhật')).toBeInTheDocument();
     expect(screen.queryByText('0912 345 678')).not.toBeInTheDocument();
+  });
+
+  it('hiển thị — thay vì số thứ tự giả khi BE chưa cấp STT', async () => {
+    const target = MOCK_APPOINTMENTS.find((a) => a.id === 'apt-1013-0902')!;
+    target.queueNumber = null;
+
+    renderAppointmentDetailPage('/appointments/apt-1013-0902');
+
+    const queueCard = await screen.findByLabelText('Số thứ tự giữ trước và Check-in');
+    expect(within(queueCard).getByText('—')).toBeInTheDocument();
   });
 
   it('hides reschedule and cancel actions for COMPLETED appointments and shows clinical conclusion', async () => {

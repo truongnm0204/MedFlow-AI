@@ -104,6 +104,73 @@ describe('AppointmentJourneyPanel — kết quả CLS & lượt quay lại', () 
     expect(screen.queryByTestId('journey-pending-results')).toBeNull();
   });
 
+  it('cộng tổng tiền chỉ định CLS, nhóm theo trạng thái và mở thanh toán QR của lượt khám', () => {
+    render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          pendingDiagnostics: [
+            {
+              orderCode: 'DIA-701',
+              serviceName: 'Siêu âm ổ bụng',
+              orderStatus: 'IN_PROGRESS',
+              paymentStatus: 'UNPAID',
+              amount: 120000,
+            },
+            {
+              orderCode: 'DIA-702',
+              serviceName: 'Xét nghiệm máu',
+              orderStatus: 'ORDERED',
+              paymentStatus: 'UNPAID',
+              amount: 80000,
+            },
+            {
+              serviceCode: 'CLS-NO-AMOUNT',
+              serviceName: 'Đo điện tim',
+              orderStatus: 'ORDERED',
+              paymentStatus: 'UNPAID',
+              amount: null,
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('journey-diagnostics-total')).toHaveTextContent('200.000 VNĐ');
+    expect(screen.getByRole('link', { name: /Thanh toán QR/i })).toHaveAttribute(
+      'href',
+      '/patient/payments/visits/VIS-2026-1202-001',
+    );
+    expect(screen.getByTestId('journey-diagnostics-in-progress')).toHaveTextContent('Đang làm');
+    expect(screen.getByTestId('journey-diagnostics-next')).toHaveTextContent('Tiếp theo');
+    expect(screen.queryByTestId('journey-diagnostics-done')).toBeNull();
+  });
+
+  it('chỉ định CLS đã có kết quả có orderCode thì mở link xem kết quả', () => {
+    render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          pendingDiagnostics: [
+            {
+              orderCode: 'DIA-777',
+              serviceName: 'X-quang ngực',
+              orderStatus: 'COMPLETED',
+              paymentStatus: 'PAID',
+              amount: 90000,
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('journey-diagnostics-done')).toHaveTextContent('Đã xong');
+    expect(screen.getByRole('link', { name: /Xem kết quả/i })).toHaveAttribute(
+      'href',
+      '/patient/diagnostic-results/DIA-777',
+    );
+  });
+
   it('note đã đủ kết quả khi pendingResults rỗng và returnQueue null', () => {
     render(
       <AppointmentJourneyPanel

@@ -26,7 +26,11 @@ import {
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
 import { useServerToday } from '@/shared/hooks/use-server-today';
-import { resolveArrivalTiming } from '@/shared/lib/appointment-timing';
+import {
+  formatClockTime,
+  parseAppointmentInstant,
+  resolveArrivalTiming,
+} from '@/shared/lib/appointment-timing';
 import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
@@ -88,6 +92,10 @@ export function AppointmentDetailPage() {
   const timingSource = appointment ? toAppointmentTimingSource(appointment) : null;
   const timing = timingSource ? resolvePatientAppointmentTimeState(timingSource, now) : null;
   const arrivalTiming = timingSource ? resolveArrivalTiming(timingSource, now.getTime()) : null;
+  const checkInOpensAt = appointment ? parseAppointmentInstant(appointment.checkInOpensAt) : null;
+  const checkInOpensLabel = checkInOpensAt
+    ? `Check-in mở từ ${formatClockTime(checkInOpensAt)}`
+    : null;
   const isCheckInLocked = arrivalTiming?.state === 'not-open';
   const isAwaiting = appointment ? isPatientAwaitingStatus(appointment.status) : false;
   const isLate = isAwaiting && timing?.state === 'late';
@@ -168,7 +176,7 @@ export function AppointmentDetailPage() {
         onSuccess: (updated) => {
           setIsRescheduleModalOpen(false);
           setFeedbackBanner(
-            `Đổi lịch khám thành công sang khung giờ ${updated.scheduledTimeRange} (${updated.scheduledDateFullLabel}) • STT giữ trước mới: ${updated.queueNumber ?? '005'}.`,
+            `Đổi lịch khám thành công sang khung giờ ${updated.scheduledTimeRange} (${updated.scheduledDateFullLabel})${updated.queueNumber ? ` • STT giữ trước mới: ${updated.queueNumber}` : ''}.`,
           );
           toast.success('Đổi lịch khám thành công sang khung giờ mới.');
           if (updated.id && updated.id !== appointment.id) {
@@ -692,8 +700,10 @@ export function AppointmentDetailPage() {
 
                 {/* RIGHT COLUMN (lg:col-span-4) */}
                 <div className="space-y-6 lg:col-span-4">
-                  {isCheckInLocked && arrivalTiming ? (
+                  {arrivalTiming ? (
                     <ArrivalStatusPanel timing={arrivalTiming} />
+                  ) : checkInOpensLabel ? (
+                    <p className="text-xs font-semibold text-sub">{checkInOpensLabel}</p>
                   ) : null}
 
                   {/* Card 3: Dark Sky Queue Number & Check-in Card (Figma 17:1340) */}
@@ -712,7 +722,7 @@ export function AppointmentDetailPage() {
 
                     <div className="mt-3 flex items-baseline gap-2">
                       <span className="font-mono text-4xl font-extrabold tracking-tight text-white">
-                        {isNoShow || isCancelled ? '---' : (appointment.queueNumber ?? '012')}
+                        {isNoShow || isCancelled ? '—' : appointment.queueNumber?.trim() || '—'}
                       </span>
                       <span className="text-sm font-semibold text-sky-100">
                         / {appointment.roomCode.replace('P.', 'Buồng ')}
@@ -724,7 +734,7 @@ export function AppointmentDetailPage() {
                         ? 'Lịch hẹn đã kết thúc khung giờ tiếp đón.'
                         : isCancelled
                           ? 'Số thứ tự giữ trước đã được giải phóng sau khi hủy lịch hẹn.'
-                          : `Vui lòng có mặt tại ${appointment.roomCode.replace('P.', 'Phòng ')} trước ${appointment.checkInDeadlineTime ?? '08:45'} để nhân viên tiếp đón xác nhận và điều dưỡng đo sinh hiệu.`}
+                          : `Vui lòng có mặt tại ${appointment.roomCode.replace('P.', 'Phòng ')}${appointment.checkInDeadlineTime ? ` trước ${appointment.checkInDeadlineTime}` : ''} để nhân viên tiếp đón xác nhận và điều dưỡng đo sinh hiệu.`}
                     </p>
 
                     {/* White Inner Check-in Box (SRS v1 Counter Check-in aligned) */}

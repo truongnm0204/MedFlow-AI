@@ -241,7 +241,8 @@ describe('AppointmentDetailPage — nhãn quá giờ/vắng mặt theo giờ ser
 
     setClock(new Date(2026, 9, 13, 9, 0));
 
-    expect(screen.queryByText('Check-in mở từ 09:00')).toBeNull();
+    // Giờ mở check-in vẫn hiển thị sau khi mở cổng — chỉ nút QR đổi trạng thái.
+    expect(screen.getByText('Check-in mở từ 09:00')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mở mã QR và phiếu hẹn khám' })).toBeEnabled();
   });
 

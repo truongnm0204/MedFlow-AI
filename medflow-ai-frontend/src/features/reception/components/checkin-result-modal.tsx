@@ -142,7 +142,7 @@ export function CheckInResultContent({
           <div>
             <div className="text-[11px] text-sky-800 font-semibold">Đang chờ trước</div>
             <div className="text-sm font-black text-sky-950 font-mono">
-              {result.waitingCountBefore ?? 3} người
+              {result.waitingCountBefore != null ? `${result.waitingCountBefore} người` : '—'}
             </div>
           </div>
         </div>
@@ -154,7 +154,7 @@ export function CheckInResultContent({
           <div>
             <div className="text-[11px] text-amber-800 font-semibold">Thời gian dự kiến</div>
             <div className="text-sm font-black text-amber-950 font-mono">
-              ~{result.estimatedWaitMinutes ?? 15} phút
+              {result.estimatedWaitMinutes != null ? `~${result.estimatedWaitMinutes} phút` : '—'}
             </div>
           </div>
         </div>
