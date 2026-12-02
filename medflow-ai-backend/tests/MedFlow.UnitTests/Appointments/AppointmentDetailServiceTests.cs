@@ -1,6 +1,7 @@
 using MedFlow.Application.DTOs.Policies;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 
 namespace MedFlow.UnitTests.Appointments;
@@ -220,5 +221,28 @@ public sealed class AppointmentDetailServiceTests : IDisposable
 
         Assert.DoesNotContain("RESCHEDULE", detail.AvailableActions);
         Assert.Contains("CANCEL", detail.AvailableActions);
+    }
+
+    [Fact]
+    public async Task GetMyAppointmentDetailAsync_WithSlot_MapsScheduledAtSlotEndsAtAndLateAfterFromQueuePolicy()
+    {
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 9001,
+            HospitalId = 1,
+            PolicyType = QueuePolicyKeys.PolicyType,
+            PolicyKey = QueuePolicyKeys.GraceMinutes,
+            PolicyValue = "{\"minutes\":7}",
+            PolicyVersion = 2,
+            EffectiveFrom = new DateTime(2026, 1, 1),
+        });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var detail = await sut.GetMyAppointmentDetailAsync(1, "103");
+
+        Assert.Equal(new DateTime(2026, 11, 4, 14, 0, 0), detail.ScheduledAt);
+        Assert.Equal(new DateTime(2026, 11, 4, 14, 30, 0), detail.SlotEndsAt);
+        Assert.Equal(new DateTime(2026, 11, 4, 14, 7, 0), detail.LateAfter);
     }
 }
