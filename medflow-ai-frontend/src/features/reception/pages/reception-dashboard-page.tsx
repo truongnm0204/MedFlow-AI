@@ -60,7 +60,12 @@ import type {
 } from '../types/reception.types';
 import type { UpdatePatientFormData } from '../types/update-patient.types';
 import type { TransferVisitRoomTarget } from '../types/visit-room-transfer.types';
-import { formatScheduledClock, resolveAppointmentDateLabel } from '../utils/queue-datetime';
+import {
+  formatScheduledClock,
+  isAppointmentLate,
+  resolveAppointmentDateLabel,
+  resolveAppointmentLateMinutes,
+} from '../utils/queue-datetime';
 
 const APPOINTMENT_STATUS_LABEL: Record<
   string,
@@ -205,23 +210,23 @@ export function ReceptionDashboardPage() {
   // Server đã sắp scheduledAt tăng dần; FE chỉ phân trang hiển thị.
   // DTO upcoming không có lateAfter/slotEndsAt/checkInOpensAt → join theo appointmentId với
   // danh sách tìm kiếm hôm nay; thiếu dữ liệu thì ẩn panel tình trạng đến (không tự suy đoán).
-  const appointments: DashboardAppointment[] = (
-    upcomingAppointmentsQuery.data?.items ?? []
-  ).map((appointment) => {
-    const todayAppointment = patientRows.find(
-      (row) => row.todayAppointment?.id === String(appointment.appointmentId),
-    )?.todayAppointment;
-    return {
-      ...appointment,
-      appointmentDate: todayAppointment?.appointmentDate ?? null,
-      timeRange: todayAppointment?.timeRange ?? null,
-      lateAfter: todayAppointment?.lateAfter ?? null,
-      slotEndsAt: todayAppointment?.slotEndsAt ?? null,
-      checkInOpensAt: todayAppointment?.checkInOpensAt ?? null,
-      isLate: todayAppointment?.isLate ?? false,
-      lateMinutes: todayAppointment?.lateMinutes ?? null,
-    };
-  });
+  const appointments: DashboardAppointment[] = (upcomingAppointmentsQuery.data?.items ?? []).map(
+    (appointment) => {
+      const todayAppointment = patientRows.find(
+        (row) => row.todayAppointment?.id === String(appointment.appointmentId),
+      )?.todayAppointment;
+      return {
+        ...appointment,
+        appointmentDate: todayAppointment?.appointmentDate ?? null,
+        timeRange: todayAppointment?.timeRange ?? null,
+        lateAfter: todayAppointment?.lateAfter ?? null,
+        slotEndsAt: todayAppointment?.slotEndsAt ?? null,
+        checkInOpensAt: todayAppointment?.checkInOpensAt ?? null,
+        isLate: todayAppointment?.isLate ?? false,
+        lateMinutes: todayAppointment?.lateMinutes ?? null,
+      };
+    },
+  );
   const appointmentTotal = upcomingAppointmentsQuery.data?.total ?? appointments.length;
   const appointmentTotalPages = Math.max(1, Math.ceil(appointments.length / APPOINTMENT_PAGE_SIZE));
   const safeAppointmentPage = Math.min(appointmentPage, appointmentTotalPages);
@@ -230,9 +235,7 @@ export function ReceptionDashboardPage() {
     safeAppointmentPage * APPOINTMENT_PAGE_SIZE,
   );
 
-  const toScheduledCheckIn = (
-    appointment: DashboardAppointment,
-  ): ScheduledCheckInAppointment => ({
+  const toScheduledCheckIn = (appointment: DashboardAppointment): ScheduledCheckInAppointment => ({
     id: String(appointment.appointmentId),
     appointmentId: appointment.appointmentId,
     appointmentCode: appointment.appointmentCode ?? `#${appointment.appointmentId}`,
