@@ -19,6 +19,7 @@ public sealed class DiagnosticQueueEndpointTests : AuthTestBase
     private const string MissedTurnRoute = "/api/v1/diagnostic/queue/DIA-202610-0001/missed-turn";
     private const string RestoreTurnRoute = "/api/v1/diagnostic/queue/DIA-202610-0001/restore-turn";
     private const string CancelRoute = "/api/v1/diagnostic/queue/DIA-202610-0001/cancel";
+    private const string AdminReleaseRoute = "/api/v1/admin/diagnostic-queue/q-1/release";
 
     private readonly TestWebAppFactory _factory;
 
@@ -73,6 +74,12 @@ public sealed class DiagnosticQueueEndpointTests : AuthTestBase
         using var cancelRequest = new HttpRequestMessage(HttpMethod.Post, CancelRoute);
         var cancelResponse = await Client.SendAsync(cancelRequest);
         Assert.Equal(HttpStatusCode.Unauthorized, cancelResponse.StatusCode);
+
+        var adminReleaseResponse = await PostWithTokenAsync(
+            AdminReleaseRoute,
+            string.Empty,
+            new { reason = "Gỡ điểm do kẹt thanh toán" });
+        Assert.Equal(HttpStatusCode.Unauthorized, adminReleaseResponse.StatusCode);
     }
 
     [Theory]
@@ -120,6 +127,19 @@ public sealed class DiagnosticQueueEndpointTests : AuthTestBase
         Assert.Equal(HttpStatusCode.Forbidden, cancelResponse.StatusCode);
     }
 
+    [Fact]
+    public async Task AdminRelease_DiagnosticStaff_Returns403()
+    {
+        var token = GenerateToken(7, "diagnostic_staff01@medflow.test", "DIAGNOSTIC_STAFF");
+
+        var response = await PostWithTokenAsync(
+            AdminReleaseRoute,
+            token,
+            new { reason = "Gỡ điểm do kẹt thanh toán" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     [Theory]
     [InlineData("/api/v1/diagnostic/queue?limit=0")]
     [InlineData("/api/v1/diagnostic/queue?limit=201")]
@@ -128,6 +148,10 @@ public sealed class DiagnosticQueueEndpointTests : AuthTestBase
     [InlineData("/api/v1/diagnostic/queue?priority=INVALID_PRIORITY")]
     [InlineData("/api/v1/diagnostic/queue?presenceStatus=INVALID_PRESENCE")]
     [InlineData("/api/v1/diagnostic/queue?queueDate=not-a-date")]
+    [InlineData("/api/v1/diagnostic/queue?page=0")]
+    [InlineData("/api/v1/diagnostic/queue?pageSize=0")]
+    [InlineData("/api/v1/diagnostic/queue?pageSize=101")]
+    [InlineData("/api/v1/diagnostic/queue?tab=INVALID_TAB")]
     public async Task GetDiagnosticQueue_InvalidQueryParameters_Return400(string url)
     {
         var token = GenerateToken(7, "diagnostic_staff01@medflow.test", "DIAGNOSTIC_STAFF");
@@ -195,6 +219,9 @@ public sealed class DiagnosticQueueEndpointTests : AuthTestBase
         Assert.NotNull(boardPayload);
         Assert.Equal(7, boardPayload.StaffProfile.UserId);
         Assert.NotEmpty(boardPayload.ServicePoints);
+        Assert.Equal(1, boardPayload.Page);
+        Assert.Equal(20, boardPayload.PageSize);
+        Assert.True(boardPayload.Total >= boardPayload.Entries.Count);
 
         var aliasBoardResponse = await GetWithTokenAsync($"{QueueBoardAliasRoute}?limit=10", token);
         Assert.Equal(HttpStatusCode.OK, aliasBoardResponse.StatusCode);

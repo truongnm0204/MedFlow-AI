@@ -28,6 +28,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
     public const string DiagnosticQueueMissedTurnAction = "DIAGNOSTIC_QUEUE_MISSED_TURN";
     public const string DiagnosticQueueTurnRestoredAction = "DIAGNOSTIC_QUEUE_TURN_RESTORED";
     public const string DiagnosticQueueEntryCancelledAction = "DIAGNOSTIC_QUEUE_ENTRY_CANCELLED";
+    public const string DiagnosticQueueAdminReleasedAction = "DIAGNOSTIC_QUEUE_ADMIN_RELEASED";
     public const string QueueEntryEntityType = "QUEUE_ENTRY";
     public const string DiagnosticOrderEntityType = "DIAGNOSTIC_ORDER";
 
@@ -156,22 +157,26 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             requireManagePermission: false,
             ct);
 
-        var dataset = await LoadHospitalDiagnosticQueueDatasetAsync(
+        var dataset = await LoadDiagnosticQueueReadDatasetAsync(
             staffAccess,
             nowLocal,
             todayLocal,
             filter.FilterDate,
+            filter.ServicePointId,
             ct);
 
         var boardDate = filter.FilterDate ?? dataset.EffectiveQueueDate;
         var filteredServicePoints = FilterServicePointBuckets(dataset.ServicePointBuckets, filter);
-        var filteredEntries = ApplyEntryFilters(dataset.AllSortedEntries, filter)
-            .Take(filter.Limit)
+        var matchingEntries = ApplyEntryFilters(dataset.AllSortedEntries, filter).ToList();
+        var totalMatchingEntries = matchingEntries.Count;
+        var filteredEntries = matchingEntries
+            .Skip((filter.Page - 1) * filter.PageSize)
+            .Take(filter.PageSize)
             .ToList();
 
         var stats = BuildSummaryStats(dataset.AllSortedEntries, dataset.ServicePointBuckets);
         var availableServicePoints = BuildAvailableServicePoints(
-            dataset.HospitalDiagnosticServicePoints,
+            dataset.DiagnosticServicePoints,
             dataset.RoomsById);
         var quickActions = BuildQuickActions(staffAccess.Profile.Permissions);
 
@@ -193,6 +198,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             Entries: filteredEntries,
             Items: filteredEntries,
             QuickActions: quickActions,
+            Total: totalMatchingEntries,
+            Page: filter.Page,
+            PageSize: filter.PageSize,
             ScopeMessage: dataset.RoomScope.Message);
     }
 
@@ -344,7 +352,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         }
 
         var candidateDto = bucket.Entries
-            .Where(e => e.IsEligible && e.Status is "READY" or "WAITING")
+            .Where(e => e.IsEligible && e.IsPaymentSettled && e.OrderId.HasValue && e.Status is "READY" or "WAITING")
             .Where(e => normalizedCategory is null || string.Equals(e.Category, normalizedCategory, StringComparison.OrdinalIgnoreCase))
             .FirstOrDefault();
 
@@ -362,6 +370,17 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     MedFlow.Application.Services.Policies.CrossDayVisitPolicyReader.ExpiredOrderDoctorApprovalRequiredMessage);
             }
 
+            var missingOrderBlockedExists = bucket.Entries
+                .Where(e => e.Status is "READY" or "WAITING")
+                .Where(e => normalizedCategory is null || string.Equals(e.Category, normalizedCategory, StringComparison.OrdinalIgnoreCase))
+                .Any(e => !e.OrderId.HasValue && e.PresenceStatus == "PRESENT");
+
+            if (missingOrderBlockedExists)
+            {
+                throw new ConflictException(
+                    "[DIAGNOSTIC_PAYMENT_REQUIRED] Có lượt chờ cận lâm sàng chưa gắn chỉ định hợp lệ để xác định thanh toán, chưa thể gọi vào phòng thực hiện.");
+            }
+
             var unpaidBlockedExists = bucket.Entries
                 .Where(e => e.Status is "READY" or "WAITING")
                 .Where(e => normalizedCategory is null || string.Equals(e.Category, normalizedCategory, StringComparison.OrdinalIgnoreCase))
@@ -370,7 +389,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             if (unpaidBlockedExists)
             {
                 throw new ConflictException(
-                    "Các lượt chờ cận lâm sàng hiện có chưa hoàn tất thanh toán phí dịch vụ, chưa thể gọi vào phòng thực hiện.");
+                    "[DIAGNOSTIC_PAYMENT_REQUIRED] Các lượt chờ cận lâm sàng hiện có chưa hoàn tất thanh toán phí dịch vụ, chưa thể gọi vào phòng thực hiện.");
             }
 
             return new CallNextDiagnosticPatientResponseDto(
@@ -830,6 +849,212 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             cancelDisposition: request.CancelDisposition);
     }
 
+    public async Task<AdminReleaseDiagnosticQueueEntryResponseDto> AdminReleaseStuckQueueEntryAsync(
+        long actorUserId,
+        string idOrCode,
+        AdminReleaseDiagnosticQueueEntryRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        ValidateEntryIdentifier(idOrCode);
+        if (request is null)
+        {
+            throw new ValidationException("Dữ liệu gỡ điểm hàng đợi cận lâm sàng không được để trống.");
+        }
+
+        if (request.ExpectedStateVersion is < 1)
+        {
+            throw new ValidationException("Phiên bản trạng thái (ExpectedStateVersion) phải lớn hơn hoặc bằng 1.");
+        }
+
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason) ||
+            reason.Length < 5 ||
+            reason.Length > 500 ||
+            reason.Contains('<') ||
+            reason.Contains('>'))
+        {
+            throw new ValidationException("Lý do gỡ điểm hàng đợi cận lâm sàng phải từ 5 đến 500 ký tự.");
+        }
+
+        var notes = ValidateOptionalNotes(request.Notes);
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var (_, adminHospitalId) = await EnsureAdminAccessAsync(actorUserId, ct);
+
+        var parsed = QueueEntryRequestParsing.ParseIdentifier(idOrCode);
+        QueueEntry? queueEntry = null;
+        if (parsed.Id is long queueEntryId)
+        {
+            queueEntry = await _db.QueueEntries.FirstOrDefaultAsync(q => q.Id == queueEntryId, ct);
+        }
+        else if (!string.IsNullOrWhiteSpace(parsed.Code))
+        {
+            var orderCode = parsed.Code;
+            var matchedOrder = await _db.DiagnosticOrders.AsNoTracking()
+                .FirstOrDefaultAsync(o => o.OrderCode != null && o.OrderCode.ToUpper() == orderCode, ct);
+            if (matchedOrder?.QueueEntryId is long linkedQueueEntryId)
+            {
+                queueEntry = await _db.QueueEntries.FirstOrDefaultAsync(q => q.Id == linkedQueueEntryId, ct);
+            }
+        }
+
+        if (queueEntry is null)
+        {
+            throw new NotFoundException("DiagnosticQueueEntry", idOrCode);
+        }
+
+        var previousStatus = NormalizeQueueStatus(queueEntry.Status);
+
+        DiagnosticOrder? order = null;
+        if (queueEntry.DiagnosticOrderId.HasValue)
+        {
+            order = await _db.DiagnosticOrders.FirstOrDefaultAsync(o => o.Id == queueEntry.DiagnosticOrderId.Value, ct);
+        }
+
+        order ??= await _db.DiagnosticOrders.FirstOrDefaultAsync(o => o.QueueEntryId == queueEntry.Id, ct);
+
+        var hospitalId = await ResolveQueueEntryHospitalIdAsync(queueEntry, order, ct);
+        if (!hospitalId.HasValue)
+        {
+            throw new ConflictException("Không xác định được cơ sở y tế của lượt cận lâm sàng cần gỡ điểm.");
+        }
+
+        if (adminHospitalId.HasValue && adminHospitalId.Value != hospitalId.Value)
+        {
+            throw new ForbiddenException("Không được gỡ điểm hàng đợi ngoài cơ sở y tế được quản trị.");
+        }
+
+        var currentStateVersion = queueEntry.StateVersion is > 0 ? queueEntry.StateVersion.Value : 1;
+        if (previousStatus == "SKIPPED")
+        {
+            var entityId = queueEntry.Id.ToString(CultureInfo.InvariantCulture);
+            var alreadyReleased = await _db.AuditLogs.AsNoTracking()
+                .AnyAsync(a => a.Action == DiagnosticQueueAdminReleasedAction &&
+                               a.EntityType == QueueEntryEntityType &&
+                               a.EntityId == entityId, ct);
+            if (!alreadyReleased)
+            {
+                throw new ConflictException(
+                    $"Lượt xếp hàng cận lâm sàng đã ở trạng thái '{FormatQueueStatusLabel(previousStatus)}', không thể gỡ điểm.");
+            }
+
+            string replayPaymentStatus;
+            if (order is not null)
+            {
+                var replayGate = await _settlementReader.CheckDiagnosticOrderEligibilityAsync(order.Id, ct);
+                replayPaymentStatus = replayGate.StatusCode;
+            }
+            else
+            {
+                replayPaymentStatus = "MISSING_ORDER";
+            }
+
+            return new AdminReleaseDiagnosticQueueEntryResponseDto(
+                QueueEntryId: queueEntry.Id,
+                FormattedQueueEntryId: $"q-{queueEntry.Id:D3}",
+                TicketNo: queueEntry.QueueNumber is int replayQueueNumber ? $"C{replayQueueNumber:D3}" : null,
+                PreviousStatus: "SKIPPED",
+                CurrentStatus: "SKIPPED",
+                PreviousStateVersion: currentStateVersion,
+                StateVersion: currentStateVersion,
+                PaymentStatus: replayPaymentStatus,
+                Reason: queueEntry.BlockedReason,
+                Notes: null,
+                UpdatedAtUtc: nowUtc,
+                HospitalId: hospitalId.Value);
+        }
+
+        if (previousStatus is not ("CALLED" or "IN_PROGRESS"))
+        {
+            throw new ConflictException(
+                $"Chỉ gỡ điểm cho lượt cận lâm sàng đang ở trạng thái gọi tên/đang thực hiện; trạng thái hiện tại là '{FormatQueueStatusLabel(previousStatus)}'.");
+        }
+
+        if (request.ExpectedStateVersion.HasValue &&
+            request.ExpectedStateVersion.Value != currentStateVersion)
+        {
+            throw new ConflictException(
+                "Dữ liệu hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
+        }
+
+        string paymentStatus;
+        var isUnpaid = true;
+        if (order is not null)
+        {
+            var paymentGate = await _settlementReader.CheckDiagnosticOrderEligibilityAsync(order.Id, ct);
+            paymentStatus = paymentGate.StatusCode;
+            isUnpaid = !paymentGate.IsUnlocked;
+        }
+        else
+        {
+            paymentStatus = "MISSING_ORDER";
+        }
+
+        if (!isUnpaid)
+        {
+            throw new ConflictException(
+                "[DIAGNOSTIC_QUEUE_NOT_STUCK] Lượt cận lâm sàng đã hoàn tất thanh toán, không thuộc diện gỡ điểm do kẹt thanh toán. Vui lòng dùng thao tác hoàn tất/qua lượt thông thường.");
+        }
+
+        var previousStateVersion = currentStateVersion;
+        var nextStateVersion = previousStateVersion + 1;
+        var servicePointId = queueEntry.CurrentServicePointId ?? queueEntry.ServicePointId ?? order?.AssignedServicePointId;
+
+        queueEntry.Status = "SKIPPED";
+        queueEntry.StartedAt = null;
+        queueEntry.CurrentServicePointId = null;
+        queueEntry.BlockedReason = reason;
+        queueEntry.PresenceStatus = "LEFT";
+        queueEntry.StateVersion = nextStateVersion;
+
+        if (order is not null && NormalizeOrderStatus(order.Status) == "IN_PROGRESS")
+        {
+            order.Status = "CONFIRMED";
+        }
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            HospitalId = hospitalId.Value,
+            Action = DiagnosticQueueAdminReleasedAction,
+            EntityType = QueueEntryEntityType,
+            EntityId = queueEntry.Id.ToString(CultureInfo.InvariantCulture),
+            Reason = reason,
+            ChangeData = JsonSerializer.Serialize(new
+            {
+                queueEntryId = queueEntry.Id,
+                orderId = order?.Id,
+                servicePointId,
+                previousStatus,
+                currentStatus = "SKIPPED",
+                previousStateVersion,
+                stateVersion = nextStateVersion,
+                paymentStatus,
+                reason,
+                notes,
+                releasedAtUtc = nowUtc,
+            }, AuditJsonOptions),
+            IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+            OccurredAt = nowUtc,
+        });
+
+        await _db.SaveChangesAsync(ct);
+
+        return new AdminReleaseDiagnosticQueueEntryResponseDto(
+            QueueEntryId: queueEntry.Id,
+            FormattedQueueEntryId: $"q-{queueEntry.Id:D3}",
+            TicketNo: queueEntry.QueueNumber is int queueNumber ? $"C{queueNumber:D3}" : null,
+            PreviousStatus: previousStatus,
+            CurrentStatus: "SKIPPED",
+            PreviousStateVersion: previousStateVersion,
+            StateVersion: nextStateVersion,
+            PaymentStatus: paymentStatus,
+            Reason: reason,
+            Notes: notes,
+            UpdatedAtUtc: nowUtc,
+            HospitalId: hospitalId.Value);
+    }
+
     private async Task<ManageDiagnosticQueueActionResponseDto> ExecuteDiagnosticQueueMutationAsync(
         long actorUserId,
         DiagnosticStaffAccessContext staffAccess,
@@ -913,10 +1138,14 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 if (!paymentEligibility.IsUnlocked)
                 {
                     throw new ConflictException(
-                        paymentEligibility.Message
-                        ?? "Phiếu chỉ định cận lâm sàng chưa hoàn tất thanh toán phí dịch vụ.");
+                        $"[DIAGNOSTIC_PAYMENT_REQUIRED] {paymentEligibility.Message ?? "Phiếu chỉ định cận lâm sàng chưa hoàn tất thanh toán phí dịch vụ."}");
                 }
             }
+        }
+        else if (targetStatus is "CALLED" or "IN_PROGRESS" or "COMPLETED")
+        {
+            throw new ConflictException(
+                "[DIAGNOSTIC_PAYMENT_REQUIRED] Lượt xếp hàng cận lâm sàng chưa gắn chỉ định hợp lệ để xác định thanh toán phí dịch vụ, không thể gọi hoặc bắt đầu thực hiện.");
         }
 
         var hospitalServicePoints = await TryLoadHospitalDiagnosticServicePointsAsync(staffAccess.Hospital.Id, ct);
@@ -1338,6 +1567,15 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                                         ?? trackedQueueEntry.CurrentServicePointId
                                         ?? trackedQueueEntry.ServicePointId;
 
+                    await DiagnosticPatientConcurrencyGuard.EnsureNotServingAtAnotherPointAsync(
+                        _db,
+                        postLockVisit?.PatientId ?? 0,
+                        targetCandidate.VisitId,
+                        postLockVisit?.AppointmentId,
+                        trackedQueueEntry.Id,
+                        targetEffSpId,
+                        ct);
+
                     if (targetStatus == "IN_PROGRESS" &&
                         postLockVisitQueues.Any(q =>
                         {
@@ -1602,18 +1840,19 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 ct);
         }
 
-        var refreshedDataset = await LoadHospitalDiagnosticQueueDatasetAsync(
+        var refreshedDataset = await LoadDiagnosticQueueReadDatasetAsync(
             staffAccess,
             nowLocal,
             todayLocal,
-            explicitDate: entryQueueDate,
+            entryQueueDate,
+            effectiveSpId?.ToString(CultureInfo.InvariantCulture),
             ct);
 
         var updatedEntry = refreshedDataset.AllSortedEntries
             .FirstOrDefault(e => e.QueueEntryId == persistedQueueEntryId)
-            ?? refreshedDataset.AllSortedEntries.First(e =>
-                (targetCandidate.OrderId.HasValue && e.OrderId == targetCandidate.OrderId.Value) ||
-                e.QueueEntryId == persistedQueueEntryId);
+            ?? refreshedDataset.AllSortedEntries.FirstOrDefault(e =>
+                targetCandidate.OrderId.HasValue && e.OrderId == targetCandidate.OrderId.Value)
+            ?? targetCandidate;
 
         var updatedBucket = refreshedDataset.ServicePointBuckets
             .FirstOrDefault(b => b.ServicePointId == updatedEntry.ServicePointId);
@@ -1647,6 +1886,325 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             UpdatedByStaff: staffAccess.Profile,
             Entry: updatedEntry,
             ServicePointBucket: updatedBucket);
+    }
+
+    private async Task<DiagnosticQueueReadDataset> LoadDiagnosticQueueReadDatasetAsync(
+        DiagnosticStaffAccessContext staffAccess,
+        DateTime nowLocal,
+        DateOnly todayLocal,
+        DateOnly? explicitDate,
+        string? servicePointFilter,
+        CancellationToken ct)
+    {
+        var hospitalId = staffAccess.Hospital.Id;
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, staffAccess.Profile.UserId, nowLocal, ct);
+
+        var departments = await _db.Departments.AsNoTracking()
+            .Where(d => d.HospitalId == hospitalId)
+            .OrderBy(d => d.Id)
+            .ToListAsync(ct);
+        var departmentsById = departments.ToDictionary(d => d.Id);
+        var departmentIds = departmentsById.Keys.ToList();
+
+        var rooms = await _db.HospitalRooms.AsNoTracking()
+            .Where(r => r.HospitalId == hospitalId ||
+                        (r.DepartmentId.HasValue && departmentIds.Contains(r.DepartmentId.Value)))
+            .OrderBy(r => r.Id)
+            .ToListAsync(ct);
+        var roomsById = rooms.ToDictionary(r => r.Id);
+        var roomIds = roomsById.Keys.ToList();
+
+        var services = await _db.Services.AsNoTracking()
+            .Where(s => s.HospitalId == hospitalId ||
+                        (s.DepartmentId.HasValue && departmentIds.Contains(s.DepartmentId.Value)))
+            .OrderBy(s => s.Id)
+            .ToListAsync(ct);
+        var servicesById = services.ToDictionary(s => s.Id);
+        var serviceIds = servicesById.Keys.ToList();
+
+        var specialtyIds = services
+            .Where(s => s.SpecialtyId.HasValue)
+            .Select(s => s.SpecialtyId!.Value)
+            .Distinct()
+            .ToList();
+        var specialties = specialtyIds.Count == 0
+            ? []
+            : await _db.Specialties.AsNoTracking()
+                .Where(s => specialtyIds.Contains(s.Id))
+                .OrderBy(s => s.Id)
+                .ToListAsync(ct);
+        var specialtiesById = specialties.ToDictionary(s => s.Id);
+
+        IQueryable<QueueServicePoint> pointQuery = _db.QueueServicePoints.AsNoTracking()
+            .Where(sp => sp.PointType != null && sp.PointType.ToUpper() == "DIAGNOSTIC")
+            .Where(sp => sp.HospitalId == hospitalId ||
+                         (sp.HospitalId == null &&
+                          ((sp.RoomId.HasValue && roomIds.Contains(sp.RoomId.Value)) ||
+                           (sp.ServiceId.HasValue && serviceIds.Contains(sp.ServiceId.Value)))));
+        if (!roomScope.IsUnrestricted)
+        {
+            var allowedPointIds = roomScope.ServicePointIds.ToList();
+            pointQuery = pointQuery.Where(sp => allowedPointIds.Contains(sp.Id));
+        }
+
+        var diagnosticServicePoints = await pointQuery
+            .OrderBy(sp => sp.Id)
+            .ToListAsync(ct);
+        if (!string.IsNullOrWhiteSpace(servicePointFilter))
+        {
+            diagnosticServicePoints = diagnosticServicePoints
+                .Where(sp => MatchesDiagnosticServicePointFilter(sp, servicePointFilter))
+                .ToList();
+        }
+
+        var servicePointsById = diagnosticServicePoints.ToDictionary(sp => sp.Id);
+        var servicePointIds = diagnosticServicePoints.Select(sp => sp.Id).ToList();
+
+        var effectiveDate = explicitDate ?? todayLocal;
+        var queueEntries = new List<QueueEntry>();
+        if (servicePointIds.Count > 0)
+        {
+            var queueEntryQuery = _db.QueueEntries.AsNoTracking()
+                .Where(q =>
+                    (q.CurrentServicePointId.HasValue && servicePointIds.Contains(q.CurrentServicePointId.Value)) ||
+                    (q.ServicePointId.HasValue && servicePointIds.Contains(q.ServicePointId.Value)));
+
+            if (!explicitDate.HasValue)
+            {
+                var hasToday = await queueEntryQuery.AnyAsync(q => q.QueueDate == todayLocal, ct);
+                if (!hasToday)
+                {
+                    var latestDate = await queueEntryQuery
+                        .Where(q => q.QueueDate.HasValue)
+                        .OrderByDescending(q => q.QueueDate)
+                        .Select(q => q.QueueDate)
+                        .FirstOrDefaultAsync(ct);
+                    if (latestDate.HasValue)
+                    {
+                        effectiveDate = latestDate.Value;
+                    }
+                }
+            }
+
+            queueEntries = await queueEntryQuery
+                .Where(q => q.QueueDate == effectiveDate)
+                .OrderBy(q => q.Id)
+                .ToListAsync(ct);
+        }
+
+        var queueEntryIds = queueEntries.Select(q => q.Id).ToList();
+        var queueVisitIds = queueEntries
+            .Where(q => q.VisitId.HasValue)
+            .Select(q => q.VisitId!.Value)
+            .Distinct()
+            .ToList();
+        var directOrderIds = queueEntries
+            .Where(q => q.DiagnosticOrderId.HasValue)
+            .Select(q => q.DiagnosticOrderId!.Value)
+            .Distinct()
+            .ToList();
+
+        var orders = new List<DiagnosticOrder>();
+        if (queueEntryIds.Count > 0 || queueVisitIds.Count > 0 || diagnosticServicePoints.Count > 0)
+        {
+            orders = await _db.DiagnosticOrders.AsNoTracking()
+                .Where(o =>
+                    (o.QueueEntryId.HasValue && queueEntryIds.Contains(o.QueueEntryId.Value)) ||
+                    (o.VisitId.HasValue && queueVisitIds.Contains(o.VisitId.Value)) ||
+                    directOrderIds.Contains(o.Id) ||
+                    (o.AssignedServicePointId.HasValue &&
+                     servicePointIds.Contains(o.AssignedServicePointId.Value) &&
+                     (o.Status == "CONFIRMED" || o.Status == "IN_PROGRESS")))
+                .OrderBy(o => o.Id)
+                .ToListAsync(ct);
+        }
+
+        var visitIds = queueEntries
+            .Where(q => q.VisitId.HasValue)
+            .Select(q => q.VisitId!.Value)
+            .Concat(orders.Where(o => o.VisitId.HasValue).Select(o => o.VisitId!.Value))
+            .Distinct()
+            .ToList();
+        var visits = visitIds.Count == 0
+            ? []
+            : await _db.Visits.AsNoTracking()
+                .Where(v => visitIds.Contains(v.Id))
+                .OrderBy(v => v.Id)
+                .ToListAsync(ct);
+        var visitsById = visits.ToDictionary(v => v.Id);
+
+        var patientIds = visits.Select(v => v.PatientId).Distinct().ToList();
+        var patients = patientIds.Count == 0
+            ? []
+            : await _db.Patients.AsNoTracking()
+                .Where(p => patientIds.Contains(p.Id))
+                .OrderBy(p => p.Id)
+                .ToListAsync(ct);
+        var patientsById = patients.ToDictionary(p => p.Id);
+
+        var doctorIds = orders
+            .Where(o => o.OrderingDoctorId.HasValue)
+            .Select(o => o.OrderingDoctorId!.Value)
+            .Concat(visits.Where(v => v.AssignedDoctorId.HasValue).Select(v => v.AssignedDoctorId!.Value))
+            .Distinct()
+            .ToList();
+        var doctors = doctorIds.Count == 0
+            ? []
+            : await _db.Doctors.AsNoTracking()
+                .Include(d => d.Staff)
+                .Where(d => doctorIds.Contains(d.Id))
+                .OrderBy(d => d.Id)
+                .ToListAsync(ct);
+        var doctorsById = doctors.ToDictionary(d => d.Id);
+
+        var confirmedByStaffIds = orders
+            .Where(o => o.ConfirmedByStaffId.HasValue)
+            .Select(o => o.ConfirmedByStaffId!.Value)
+            .Distinct()
+            .ToList();
+        var confirmedByStaff = confirmedByStaffIds.Count == 0
+            ? []
+            : await _db.Staff.AsNoTracking()
+                .Where(s => confirmedByStaffIds.Contains(s.Id))
+                .OrderBy(s => s.Id)
+                .ToListAsync(ct);
+        var confirmedByStaffById = confirmedByStaff.ToDictionary(s => s.Id);
+
+        var resultsByOrderId = await TryLoadDiagnosticResultsByOrderIdAsync(orders, ct);
+        var paymentGatesByOrderId = await _settlementReader.CheckDiagnosticOrdersEligibilityAsync(
+            orders.Select(o => o.Id).ToList(),
+            ct);
+        var crossDayPolicy = await MedFlow.Application.Services.Policies.CrossDayVisitPolicyReader.LoadAsync(
+            _db,
+            hospitalId,
+            _timeProvider.GetUtcNow().UtcDateTime,
+            ct);
+
+        var ordersByQueueEntryId = orders
+            .Where(o => o.QueueEntryId.HasValue)
+            .GroupBy(o => o.QueueEntryId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderBy(o => o.Id).First());
+        var ordersByVisitId = orders
+            .Where(o => o.VisitId.HasValue)
+            .GroupBy(o => o.VisitId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderBy(o => o.Id).ToList());
+
+        var preliminaryItems = new List<DiagnosticQueueEntryItemDto>();
+        var handledQueueEntryIds = new HashSet<long>();
+        var explicitDateText = explicitDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        foreach (var queueEntry in queueEntries)
+        {
+            handledQueueEntryIds.Add(queueEntry.Id);
+            ordersByQueueEntryId.TryGetValue(queueEntry.Id, out var linkedOrder);
+
+            if (linkedOrder is null &&
+                queueEntry.VisitId.HasValue &&
+                ordersByVisitId.TryGetValue(queueEntry.VisitId.Value, out var visitOrders))
+            {
+                var servicePointId = queueEntry.CurrentServicePointId ?? queueEntry.ServicePointId;
+                servicePointsById.TryGetValue(servicePointId ?? 0, out var servicePoint);
+                linkedOrder = visitOrders
+                    .Where(o => !o.QueueEntryId.HasValue || o.QueueEntryId == queueEntry.Id)
+                    .OrderByDescending(o => servicePoint?.ServiceId != null && o.ServiceId == servicePoint.ServiceId)
+                    .ThenBy(o => o.Id)
+                    .FirstOrDefault();
+            }
+
+            VisitChargeGateResult? paymentGate = null;
+            if (linkedOrder is not null)
+            {
+                paymentGatesByOrderId.TryGetValue(linkedOrder.Id, out paymentGate);
+            }
+
+            var item = BuildPreliminaryEntryDto(
+                queueEntry,
+                linkedOrder,
+                effectiveDate,
+                todayLocal,
+                diagnosticServicePoints,
+                servicePointsById,
+                roomsById,
+                departmentsById,
+                servicesById,
+                specialtiesById,
+                visitsById,
+                patientsById,
+                doctorsById,
+                confirmedByStaffById,
+                resultsByOrderId,
+                paymentGate,
+                crossDayPolicy.DiagnosticOrderValidityDays,
+                nowLocal);
+
+            if (explicitDateText is not null &&
+                !string.Equals(item.QueueDate, explicitDateText, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            preliminaryItems.Add(item);
+        }
+
+        foreach (var order in orders)
+        {
+            if (order.QueueEntryId.HasValue && handledQueueEntryIds.Contains(order.QueueEntryId.Value))
+            {
+                continue;
+            }
+
+            var normalizedOrderStatus = NormalizeOrderStatus(order.Status);
+            if (normalizedOrderStatus is not ("CONFIRMED" or "IN_PROGRESS"))
+            {
+                continue;
+            }
+
+            paymentGatesByOrderId.TryGetValue(order.Id, out var paymentGate);
+            var item = BuildPreliminaryEntryDto(
+                null,
+                order,
+                effectiveDate,
+                todayLocal,
+                diagnosticServicePoints,
+                servicePointsById,
+                roomsById,
+                departmentsById,
+                servicesById,
+                specialtiesById,
+                visitsById,
+                patientsById,
+                doctorsById,
+                confirmedByStaffById,
+                resultsByOrderId,
+                paymentGate,
+                crossDayPolicy.DiagnosticOrderValidityDays,
+                nowLocal);
+
+            if (explicitDateText is not null &&
+                !string.Equals(item.QueueDate, explicitDateText, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            preliminaryItems.Add(item);
+        }
+
+        var buckets = BuildServicePointQueueBuckets(
+            diagnosticServicePoints,
+            roomsById,
+            departmentsById,
+            servicesById,
+            specialtiesById,
+            preliminaryItems,
+            out var allSortedEntries);
+
+        return new DiagnosticQueueReadDataset(
+            RoomScope: roomScope,
+            EffectiveQueueDate: effectiveDate,
+            DiagnosticServicePoints: diagnosticServicePoints,
+            RoomsById: roomsById,
+            ServicePointBuckets: buckets,
+            AllSortedEntries: allSortedEntries);
     }
 
     private async Task<HospitalDiagnosticQueueDataset> LoadHospitalDiagnosticQueueDatasetAsync(
@@ -2318,21 +2876,23 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             orderStatus,
             visitStatus);
 
-        var isPaymentSettled = paymentGate?.IsUnlocked ?? true;
-        var paymentStatus = paymentGate?.StatusCode ?? (order is not null ? "WAIVED" : null);
+        var isPaymentSettled = order is not null && paymentGate?.IsUnlocked == true;
+        var paymentStatus = paymentGate?.StatusCode ?? (order is not null ? "MISSING_PAYMENT_GATE" : "MISSING_ORDER");
         var effectiveBlockedReason = qe?.BlockedReason;
 
-        if (order is not null &&
-            !isPaymentSettled &&
+        if (!isPaymentSettled &&
             orderStatus is not ("CANCELLED" or "COMPLETED") &&
             !IsTerminalVisitStatus(visitStatus))
         {
             isEligible = false;
-            ineligibleReason = paymentGate?.Message
-                ?? "Chưa hoàn tất thanh toán phí dịch vụ cận lâm sàng.";
+            ineligibleReason = order is null
+                ? "Lượt cận lâm sàng chưa gắn chỉ định hợp lệ để xác định thanh toán phí dịch vụ."
+                : paymentGate?.Message ?? "Chưa hoàn tất thanh toán phí dịch vụ cận lâm sàng.";
             if (string.IsNullOrWhiteSpace(effectiveBlockedReason))
             {
-                effectiveBlockedReason = "UNPAID_DIAGNOSTIC_FEE";
+                effectiveBlockedReason = order is null
+                    ? "MISSING_DIAGNOSTIC_ORDER"
+                    : "UNPAID_DIAGNOSTIC_FEE";
             }
 
             allowedTargetStatuses = allowedTargetStatuses
@@ -2511,11 +3071,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
     {
         var buckets = new List<DiagnosticServicePointQueueBucketDto>();
         allSortedEntries = new List<DiagnosticQueueEntryItemDto>(preliminaryItems.Count);
-        var handledSpIds = new HashSet<long>();
 
         foreach (var sp in hospitalServicePoints)
         {
-            handledSpIds.Add(sp.Id);
             var rawSpEntries = preliminaryItems
                 .Where(e => e.ServicePointId == sp.Id)
                 .ToList();
@@ -2530,60 +3088,6 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 servicesById,
                 specialtiesById,
                 sortedSpEntries));
-        }
-
-        var unassignedGroups = preliminaryItems
-            .Where(e => !e.ServicePointId.HasValue || !handledSpIds.Contains(e.ServicePointId.Value))
-            .GroupBy(e => e.ServicePointId ?? -(e.RoomId ?? e.ServiceId));
-
-        foreach (var group in unassignedGroups)
-        {
-            var sortedGroupEntries = SortAndRankBucketEntries(group.ToList());
-            allSortedEntries.AddRange(sortedGroupEntries);
-            var sample = sortedGroupEntries[0];
-
-            var currentServing = sortedGroupEntries
-                .FirstOrDefault(e => e.Status is "IN_PROGRESS" or "CALLED");
-            var nextWaiting = sortedGroupEntries
-                .FirstOrDefault(e => e.Status is "READY" or "WAITING" && e.IsEligible);
-
-            var activeLoad = sortedGroupEntries.Count(e =>
-                e.Status is "IN_PROGRESS" or "CALLED" ||
-                (e.Status is "READY" or "WAITING" && e.PresenceStatus == "PRESENT"));
-
-            buckets.Add(new DiagnosticServicePointQueueBucketDto(
-                ServicePointId: sample.ServicePointId,
-                FormattedServicePointId: sample.FormattedServicePointId,
-                ServicePointName: sample.ServicePointName,
-                RoomId: sample.RoomId,
-                RoomCode: sample.RoomCode,
-                RoomName: sample.RoomName,
-                RoomLocation: sample.RoomLocation,
-                DepartmentId: sample.DepartmentId,
-                DepartmentCode: sample.DepartmentCode,
-                DepartmentName: sample.DepartmentName,
-                ServiceId: sample.ServiceId,
-                ServiceCode: sample.ServiceCode,
-                ServiceName: sample.ServiceName,
-                Category: sample.Category,
-                CategoryLabel: sample.CategoryLabel,
-                IsActive: true,
-                IsRoomActive: true,
-                Capacity: 1,
-                CurrentServingTicketNo: currentServing?.TicketNo,
-                CurrentServingEntry: currentServing,
-                NextWaitingTicketNo: nextWaiting?.TicketNo,
-                NextWaitingEntry: nextWaiting,
-                WaitingCount: sortedGroupEntries.Count(e => e.Status is "WAITING" or "RESERVED"),
-                ReadyCount: sortedGroupEntries.Count(e => e.Status == "READY"),
-                CalledCount: sortedGroupEntries.Count(e => e.Status == "CALLED"),
-                InProgressCount: sortedGroupEntries.Count(e => e.Status == "IN_PROGRESS"),
-                CompletedCount: sortedGroupEntries.Count(e => e.Status == "COMPLETED"),
-                SkippedCount: sortedGroupEntries.Count(e => e.Status == "SKIPPED"),
-                CancelledCount: sortedGroupEntries.Count(e => e.Status == "CANCELLED"),
-                TotalEntriesCount: sortedGroupEntries.Count,
-                EstimatedWaitMinutes: activeLoad * 10,
-                Entries: sortedGroupEntries));
         }
 
         allSortedEntries = SortEntriesGlobal(allSortedEntries);
@@ -3273,6 +3777,23 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         return query.ToList();
     }
 
+    private static bool MatchesDiagnosticServicePointFilter(QueueServicePoint servicePoint, string filter)
+    {
+        if (long.TryParse(filter, NumberStyles.None, CultureInfo.InvariantCulture, out var numericId))
+        {
+            return servicePoint.Id == numericId;
+        }
+
+        if (filter.StartsWith("sp-", StringComparison.OrdinalIgnoreCase) &&
+            long.TryParse(filter[3..], NumberStyles.None, CultureInfo.InvariantCulture, out var spNumericId))
+        {
+            return servicePoint.Id == spNumericId;
+        }
+
+        return string.Equals($"sp-{servicePoint.Id:D3}", filter, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(servicePoint.Name, filter, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool MatchesBucketServicePointFilter(DiagnosticServicePointQueueBucketDto bucket, string filter)
     {
         if (long.TryParse(filter, NumberStyles.None, CultureInfo.InvariantCulture, out var numericId))
@@ -3638,6 +4159,75 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         return history;
     }
 
+    private async Task<(bool IsSystemAdmin, long? HospitalId)> EnsureAdminAccessAsync(
+        long actorUserId,
+        CancellationToken ct)
+    {
+        if (actorUserId <= 0)
+        {
+            throw new ForbiddenException("Thông tin định danh người dùng không hợp lệ.");
+        }
+
+        var roleCodes = await (
+                from userRole in _db.UserRoles.AsNoTracking()
+                join role in _db.Roles.AsNoTracking() on userRole.RoleId equals role.Id
+                where userRole.UserId == actorUserId
+                select role.Code)
+            .ToListAsync(ct);
+
+        if (roleCodes.Any(code => string.Equals(code, RoleNames.SystemAdmin, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (true, null);
+        }
+
+        if (!roleCodes.Any(code => string.Equals(code, RoleNames.HospitalAdmin, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ForbiddenException("Chỉ quản trị bệnh viện hoặc quản trị hệ thống được gỡ điểm hàng đợi cận lâm sàng.");
+        }
+
+        var staff = await _db.Staff.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.UserId == actorUserId, ct);
+        if (staff?.HospitalId is not long hospitalId)
+        {
+            throw new ForbiddenException("Tài khoản quản trị chưa được gán cơ sở y tế.");
+        }
+
+        return (false, hospitalId);
+    }
+
+    private async Task<long?> ResolveQueueEntryHospitalIdAsync(
+        QueueEntry queueEntry,
+        DiagnosticOrder? order,
+        CancellationToken ct)
+    {
+        var servicePointId = queueEntry.CurrentServicePointId
+            ?? queueEntry.ServicePointId
+            ?? order?.AssignedServicePointId;
+        if (!servicePointId.HasValue)
+        {
+            return null;
+        }
+
+        var servicePoint = await _db.QueueServicePoints.AsNoTracking()
+            .FirstOrDefaultAsync(sp => sp.Id == servicePointId.Value, ct);
+        if (servicePoint?.HospitalId is long hospitalId)
+        {
+            return hospitalId;
+        }
+
+        if (servicePoint?.RoomId is long roomId)
+        {
+            var room = await _db.HospitalRooms.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == roomId, ct);
+            if (room?.HospitalId is long roomHospitalId)
+            {
+                return roomHospitalId;
+            }
+        }
+
+        return null;
+    }
+
     private async Task<DiagnosticStaffAccessContext> EnsureDiagnosticStaffAccessAsync(
         long actorUserId,
         DateTime nowUtc,
@@ -3804,6 +4394,18 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             throw new ValidationException("Số lượng lượt xếp hàng cận lâm sàng hiển thị phải từ 1 đến 100.");
         }
 
+        var page = req.Page ?? 1;
+        if (page is < 1 or > 1_000_000)
+        {
+            throw new ValidationException("Trang hàng đợi cận lâm sàng phải từ 1 trở lên.");
+        }
+
+        var pageSize = req.PageSize ?? req.Limit;
+        if (pageSize is < 1 or > 100)
+        {
+            throw new ValidationException("Số lượt xếp hàng mỗi trang phải từ 1 đến 100.");
+        }
+
         DateOnly? filterDate = null;
         if (!string.IsNullOrWhiteSpace(req.QueueDate) &&
             !string.Equals(req.QueueDate.Trim(), "ALL", StringComparison.OrdinalIgnoreCase))
@@ -3835,6 +4437,22 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         var rawQueueStatus = !string.IsNullOrWhiteSpace(req.QueueStatus)
             ? req.QueueStatus.Trim()
             : req.Status?.Trim();
+
+        var activeOnly = req.ActiveOnly;
+        if (string.IsNullOrWhiteSpace(rawQueueStatus) &&
+            !string.IsNullOrWhiteSpace(req.Tab) &&
+            !string.Equals(req.Tab.Trim(), "ALL", StringComparison.OrdinalIgnoreCase))
+        {
+            var tab = req.Tab.Trim();
+            if (string.Equals(tab, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                activeOnly = true;
+            }
+            else
+            {
+                rawQueueStatus = tab;
+            }
+        }
 
         string? queueStatus = null;
         if (!string.IsNullOrWhiteSpace(rawQueueStatus) &&
@@ -3900,9 +4518,10 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             VisitId: visitId,
             PatientId: patientId,
             RequiredForConclusion: req.RequiredForConclusion,
-            ActiveOnly: req.ActiveOnly,
+            ActiveOnly: activeOnly,
             Keyword: keyword,
-            Limit: req.Limit);
+            Page: page,
+            PageSize: pageSize);
     }
 
     private static string? ValidateOptionalFilterToken(string? raw, string fieldName)
@@ -4309,11 +4928,20 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         bool? RequiredForConclusion,
         bool ActiveOnly,
         string? Keyword,
-        int Limit);
+        int Page,
+        int PageSize);
 
     private sealed record RawDiagnosticQueueCandidate(
         QueueEntry? QueueEntry,
         DiagnosticOrder? Order);
+
+    private sealed record DiagnosticQueueReadDataset(
+        DiagnosticRoomScope RoomScope,
+        DateOnly EffectiveQueueDate,
+        IReadOnlyList<QueueServicePoint> DiagnosticServicePoints,
+        IReadOnlyDictionary<long, HospitalRoom> RoomsById,
+        IReadOnlyList<DiagnosticServicePointQueueBucketDto> ServicePointBuckets,
+        IReadOnlyList<DiagnosticQueueEntryItemDto> AllSortedEntries);
 
     private sealed record HospitalDiagnosticQueueDataset(
         DiagnosticRoomScope RoomScope,

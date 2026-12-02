@@ -655,6 +655,15 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
                                         ?? linkedQueueEntry?.CurrentServicePointId
                                         ?? linkedQueueEntry?.ServicePointId;
 
+                    await DiagnosticPatientConcurrencyGuard.EnsureNotServingAtAnotherPointAsync(
+                        _db,
+                        visit.PatientId ?? 0,
+                        visit.Id,
+                        visit.AppointmentId,
+                        linkedQueueEntry?.Id ?? 0,
+                        targetEffSpId,
+                        ct);
+
                     var busyAtAnotherPoint = postLockVisitQueues.Any(q =>
                     {
                         if (linkedQueueEntry is not null && q.Id == linkedQueueEntry.Id)

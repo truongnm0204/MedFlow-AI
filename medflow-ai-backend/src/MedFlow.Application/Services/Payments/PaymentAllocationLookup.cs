@@ -52,6 +52,29 @@ internal static class PaymentAllocationLookup
         }
     }
 
+    public static async Task<List<PaymentAllocation>> TryLoadNoTrackingForVisitsAsync(
+        IApplicationDbContext db,
+        IReadOnlyCollection<long> visitIds,
+        CancellationToken ct)
+    {
+        if (visitIds.Count == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            return await db.PaymentAllocations.AsNoTracking()
+                .Where(pa => visitIds.Contains(pa.VisitId))
+                .OrderByDescending(pa => pa.Id)
+                .ToListAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            return [];
+        }
+    }
+
     public static void TryAddAllocations(
         IApplicationDbContext db,
         IEnumerable<PaymentAllocation> allocations)

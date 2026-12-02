@@ -11,7 +11,22 @@ public sealed record DiagnosticMeAssignmentDto(
     string? RoomName,
     string? RoomLocation,
     DateOnly? EffectiveFrom,
-    DateOnly? EffectiveTo);
+    DateOnly? EffectiveTo,
+    IReadOnlyList<DiagnosticMeAssignmentItemDto> Assignments,
+    long? DefaultServicePointId);
+
+public sealed record DiagnosticMeAssignmentItemDto(
+    long AssignmentId,
+    long ServicePointId,
+    string? ServicePointCode,
+    string ServicePointName,
+    long? RoomId,
+    string? RoomCode,
+    string? RoomName,
+    string? RoomLocation,
+    DateOnly EffectiveFrom,
+    DateOnly? EffectiveTo,
+    bool IsActive);
 
 public sealed record DiagnosticStaffAssignmentItemDto(
     long AssignmentId,

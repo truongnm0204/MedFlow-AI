@@ -247,7 +247,10 @@ public sealed class DiagnosticServiceExecutionServiceTests : IDisposable
             new Patient { Id = 2, PatientCode = "PAT-0002", FullName = "Trần Thị Bích", DateOfBirth = new DateOnly(1992, 8, 20), Gender = "FEMALE", Phone = "0987654321", BloodType = "A+", Status = "ACTIVE" },
             // Patient 3 has no prior queue entries anywhere -> safe for mint-path tests under the
             // strict single-active-queue invariant (ADR-0061).
-            new Patient { Id = 3, PatientCode = "PAT-0003", FullName = "Lê Hoàng Cường", DateOfBirth = new DateOnly(1950, 2, 15), Gender = "MALE", Phone = "0905112233", BloodType = "B+", Status = "ACTIVE" });
+            new Patient { Id = 3, PatientCode = "PAT-0003", FullName = "Lê Hoàng Cường", DateOfBirth = new DateOnly(1950, 2, 15), Gender = "MALE", Phone = "0905112233", BloodType = "B+", Status = "ACTIVE" },
+            // Patient 4 is dedicated to the multi-order batch-start fixture so no other active
+            // queue for the patient can trip the QD5 patient-wide concurrency guard.
+            new Patient { Id = 4, PatientCode = "PAT-0004", FullName = "Phạm Minh Batch", DateOfBirth = new DateOnly(1988, 3, 3), Gender = "FEMALE", Phone = "0901222333", BloodType = "AB+", Status = "ACTIVE" });
 
         db.Visits.AddRange(
             new Visit { Id = 10, VisitCode = "VIS-202610-0010", PatientId = 1, AssignedDoctorId = 1, ExaminationRoomId = 104, ReasonForVisit = "Đau ngực", Status = "AWAITING_RESULTS", CheckedInAt = new DateTime(2026, 10, 20, 8, 0, 0) },
@@ -255,7 +258,7 @@ public sealed class DiagnosticServiceExecutionServiceTests : IDisposable
             new Visit { Id = 12, VisitCode = "VIS-202610-0012", PatientId = 1, AssignedDoctorId = 1, ExaminationRoomId = 104, ReasonForVisit = "Đã xong", Status = "COMPLETED", CheckedInAt = new DateTime(2026, 10, 15, 8, 0, 0), CompletedAt = new DateTime(2026, 10, 15, 11, 0, 0) },
             new Visit { Id = 13, VisitCode = "VIS-202610-0013", PatientId = 2, AssignedDoctorId = 1, ExaminationRoomId = 104, ReasonForVisit = "Khám hủy", Status = "CANCELLED", CheckedInAt = new DateTime(2026, 10, 16, 8, 0, 0) },
             new Visit { Id = 20, VisitCode = "VIS-202610-0020", PatientId = 2, AssignedDoctorId = 1, ExaminationRoomId = 201, ReasonForVisit = "Khám cơ sở 2", Status = "AWAITING_RESULTS", CheckedInAt = new DateTime(2026, 10, 20, 8, 30, 0) },
-            new Visit { Id = 30, VisitCode = "VIS-202610-0030", PatientId = 2, AssignedDoctorId = 1, ExaminationRoomId = 104, ReasonForVisit = "Khám batch CLS", Status = "IN_PROGRESS", CheckedInAt = new DateTime(2026, 10, 20, 8, 10, 0) },
+            new Visit { Id = 30, VisitCode = "VIS-202610-0030", PatientId = 4, AssignedDoctorId = 1, ExaminationRoomId = 104, ReasonForVisit = "Khám batch CLS", Status = "IN_PROGRESS", CheckedInAt = new DateTime(2026, 10, 20, 8, 10, 0) },
             // Visit 14: clean visit for patient 3 (no other active queues) -> order 18 can mint
             // a queue entry on execution start without tripping the single-active guard.
             new Visit { Id = 14, VisitCode = "VIS-202610-0014", PatientId = 3, AssignedDoctorId = 1, ExaminationRoomId = 104, ReasonForVisit = "Chụp bổ sung theo chỉ định", Status = "IN_PROGRESS", CheckedInAt = new DateTime(2026, 10, 20, 8, 45, 0) });

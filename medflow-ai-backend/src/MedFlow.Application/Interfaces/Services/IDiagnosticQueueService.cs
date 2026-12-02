@@ -48,4 +48,11 @@ public interface IDiagnosticQueueService
         CancelDiagnosticQueueEntryRequest request,
         string? ipAddress = null,
         CancellationToken ct = default);
+
+    Task<AdminReleaseDiagnosticQueueEntryResponseDto> AdminReleaseStuckQueueEntryAsync(
+        long actorUserId,
+        string idOrCode,
+        AdminReleaseDiagnosticQueueEntryRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default);
 }

@@ -5834,7 +5834,8 @@ INSERT INTO "payments" ("id", "payment_code", "visit_id", "amount", "external_re
 (1131, 'PAY-2026-1131', 1147, 380000, NULL, 'PAID', '2026-09-07 10:25:00', '2026-09-07 10:25:00', NULL, 'LEGACY_VISIT', NULL, NULL, NULL),
 (1132, 'PAY-2026-1132', 1148, 290000, NULL, 'PAID', '2026-09-09 11:25:00', '2026-09-09 11:25:00', NULL, 'LEGACY_VISIT', NULL, NULL, NULL),
 (1133, 'PAY-2026-1133', 1149, 330000, NULL, 'PAID', '2026-09-12 12:25:00', '2026-09-12 12:25:00', NULL, 'LEGACY_VISIT', NULL, NULL, NULL),
-(1134, 'PAY-2026-1134', 1150, 420000, NULL, 'PAID', '2026-09-15 09:25:00', '2026-09-15 09:25:00', NULL, 'LEGACY_VISIT', NULL, NULL, NULL);
+(1134, 'PAY-2026-1134', 1150, 420000, NULL, 'PAID', '2026-09-15 09:25:00', '2026-09-15 09:25:00', NULL, 'LEGACY_VISIT', NULL, NULL, NULL),
+(1200, 'CASH1200', 1014, 310000, NULL, 'PAID', '2026-12-03 09:10:00', '2026-12-03 09:10:00', NULL, 'ALLOCATED', 'CASH', 68, 'seed-pay-1014');
 
 INSERT INTO "payment_allocations" ("id", "payment_id", "visit_charge_id", "visit_id", "allocated_amount", "status", "created_at") VALUES
 (1001, 1001, 1012, 1012, 220000, 'PAID', '2026-12-03 07:50'),
@@ -5859,7 +5860,9 @@ INSERT INTO "payment_allocations" ("id", "payment_id", "visit_charge_id", "visit
 (1020, 1012, 1025, 1025, 200000, 'RECONCILE', '2026-12-03 08:20'),
 (1021, 1012, 1049, 1025, 100000, 'RECONCILE', '2026-12-03 08:20'),
 (1022, 1013, 1029, 1029, 20000, 'PENDING', '2026-12-03 13:25'),
-(1023, 1013, 1051, 1029, 90000, 'PENDING', '2026-12-03 13:25');
+(1023, 1013, 1051, 1029, 90000, 'PENDING', '2026-12-03 13:25'),
+(2000, 1200, 1014, 1014, 220000, 'PAID', '2026-12-03 09:10:00'),
+(2001, 1200, 1042, 1014, 90000, 'PAID', '2026-12-03 09:10:00');
 
 INSERT INTO "payment_gateway_events" ("id", "provider", "external_id", "payment_id", "payment_code", "transfer_amount", "reference_code", "outcome", "received_at") VALUES
 (1001, 'SEPAY', 'SEPAY-20261203-000042', 1012, 'MF1012', 400000, 'MF1012', 'OVERPAID', '2026-12-03 09:08:00+07'),

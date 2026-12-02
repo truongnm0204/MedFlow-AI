@@ -42,7 +42,7 @@ public sealed class DiagnosticStaffAssignmentService : IDiagnosticStaffAssignmen
             return EmptyMeAssignment();
         }
 
-        var assignment = await (
+        var rows = await (
                 from row in _db.DiagnosticStaffAssignments.AsNoTracking()
                 join servicePoint in _db.QueueServicePoints.AsNoTracking() on row.ServicePointId equals servicePoint.Id
                 join room in _db.HospitalRooms.AsNoTracking() on servicePoint.RoomId equals (long?)room.Id into rooms
@@ -51,7 +51,7 @@ public sealed class DiagnosticStaffAssignmentService : IDiagnosticStaffAssignmen
                       row.IsActive &&
                       row.EffectiveFrom <= today &&
                       (row.EffectiveTo == null || row.EffectiveTo >= today)
-                orderby row.EffectiveFrom descending, row.Id descending
+                orderby row.EffectiveFrom ascending, row.Id ascending
                 select new
                 {
                     row.Id,
@@ -65,25 +65,43 @@ public sealed class DiagnosticStaffAssignmentService : IDiagnosticStaffAssignmen
                     row.EffectiveFrom,
                     row.EffectiveTo,
                 })
-            .FirstOrDefaultAsync(ct);
+            .ToListAsync(ct);
 
-        if (assignment is null)
+        if (rows.Count == 0)
         {
             return EmptyMeAssignment();
         }
 
+        var assignments = rows
+            .Select(row => new DiagnosticMeAssignmentItemDto(
+                AssignmentId: row.Id,
+                ServicePointId: row.ServicePointId,
+                ServicePointCode: FormatServicePointCode(row.ServicePointId),
+                ServicePointName: row.ServicePointName,
+                RoomId: row.RoomId ?? row.ServicePointRoomId,
+                RoomCode: row.RoomCode,
+                RoomName: row.RoomName,
+                RoomLocation: row.RoomLocation,
+                EffectiveFrom: row.EffectiveFrom,
+                EffectiveTo: row.EffectiveTo,
+                IsActive: true))
+            .ToList();
+
+        var defaultAssignment = assignments[0];
         return new DiagnosticMeAssignmentDto(
-            AssignmentId: assignment.Id,
+            AssignmentId: defaultAssignment.AssignmentId,
             IsAssigned: true,
-            ServicePointId: assignment.ServicePointId,
-            ServicePointCode: FormatServicePointCode(assignment.ServicePointId),
-            ServicePointName: assignment.ServicePointName,
-            RoomId: assignment.RoomId ?? assignment.ServicePointRoomId,
-            RoomCode: assignment.RoomCode,
-            RoomName: assignment.RoomName,
-            RoomLocation: assignment.RoomLocation,
-            EffectiveFrom: assignment.EffectiveFrom,
-            EffectiveTo: assignment.EffectiveTo);
+            ServicePointId: defaultAssignment.ServicePointId,
+            ServicePointCode: defaultAssignment.ServicePointCode,
+            ServicePointName: defaultAssignment.ServicePointName,
+            RoomId: defaultAssignment.RoomId,
+            RoomCode: defaultAssignment.RoomCode,
+            RoomName: defaultAssignment.RoomName,
+            RoomLocation: defaultAssignment.RoomLocation,
+            EffectiveFrom: defaultAssignment.EffectiveFrom,
+            EffectiveTo: defaultAssignment.EffectiveTo,
+            Assignments: assignments,
+            DefaultServicePointId: defaultAssignment.ServicePointId);
     }
 
     public async Task<DiagnosticStaffAssignmentListResponseDto> GetAssignmentsAsync(
@@ -497,5 +515,5 @@ public sealed class DiagnosticStaffAssignmentService : IDiagnosticStaffAssignmen
         => "SP-" + servicePointId.ToString("D4");
 
     private static DiagnosticMeAssignmentDto EmptyMeAssignment()
-        => new(null, false, null, null, null, null, null, null, null, null, null);
+        => new(null, false, null, null, null, null, null, null, null, null, null, [], null);
 }

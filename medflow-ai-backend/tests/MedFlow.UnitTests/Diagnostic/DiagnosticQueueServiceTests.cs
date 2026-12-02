@@ -902,6 +902,10 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
 
         // Today (2026-10-20) in Hospital 1 has entries 11, 12, 13, 14 (excludes entry 15 on 2026-10-15, entry 20 in Hospital 2, and entry 30 APPOINTMENT)
         Assert.Equal(4, board.Stats.TotalEntries);
+        Assert.Equal(4, board.Total);
+        Assert.Equal(1, board.Page);
+        Assert.Equal(20, board.PageSize);
+        Assert.Equal(4, board.Entries.Count);
         Assert.DoesNotContain(board.Entries, e => e.QueueEntryId == 20);
         Assert.DoesNotContain(board.Entries, e => e.QueueEntryId == 30);
 
@@ -935,6 +939,75 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
         var imagingEntry = Assert.Single(imagingBoard.Entries);
         Assert.Equal(12, imagingEntry.QueueEntryId);
         Assert.Equal("IMAGING", imagingEntry.Category);
+    }
+
+    [Fact]
+    public async Task GetDiagnosticQueueAsync_ExcludesEntriesWithoutResolvableServicePoint()
+    {
+        _dbContext.QueueEntries.Add(new QueueEntry
+        {
+            Id = 9301,
+            VisitId = 10,
+            ServicePointId = null,
+            CurrentServicePointId = null,
+            QueueDate = new DateOnly(2026, 10, 20),
+            QueueNumber = 92,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            StateVersion = 1,
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var board = await _service.GetDiagnosticQueueAsync(
+            7,
+            new GetDiagnosticQueueRequest(QueueDate: "2026-10-20"));
+
+        Assert.DoesNotContain(board.Entries, entry => entry.QueueEntryId == 9301);
+        Assert.DoesNotContain(board.ServicePoints, bucket => bucket.ServicePointId is null);
+    }
+
+    [Fact]
+    public async Task GetDiagnosticQueueAsync_DefaultsToTodayAndExcludesOlderQueueDates()
+    {
+        var board = await _service.GetDiagnosticQueueAsync(7);
+
+        Assert.Equal("2026-10-20", board.QueueDate);
+        Assert.Equal(4, board.Total);
+        Assert.Equal(4, board.Entries.Count);
+        Assert.DoesNotContain(board.Entries, entry => entry.QueueEntryId == 15);
+        Assert.Equal("2026-10-20", board.ServicePoints.First(b => b.ServicePointId == 501).Entries[0].QueueDate);
+    }
+
+    [Fact]
+    public async Task GetDiagnosticQueueAsync_PaginatesFilteredEntries_WithTotalAndStatusTab()
+    {
+        var secondPage = await _service.GetDiagnosticQueueAsync(
+            7,
+            new GetDiagnosticQueueRequest(
+                QueueDate: "2026-10-20",
+                ServicePointId: "sp-501",
+                Page: 2,
+                PageSize: 2));
+
+        Assert.Equal(3, secondPage.Total);
+        Assert.Equal(2, secondPage.Page);
+        Assert.Equal(2, secondPage.PageSize);
+        Assert.Single(secondPage.Entries);
+        Assert.Equal(14, secondPage.Entries[0].QueueEntryId);
+
+        var readyTab = await _service.GetDiagnosticQueueAsync(
+            7,
+            new GetDiagnosticQueueRequest(
+                QueueDate: "2026-10-20",
+                Tab: "READY",
+                Page: 1,
+                PageSize: 10));
+
+        Assert.Equal(2, readyTab.Total);
+        Assert.Equal(2, readyTab.Entries.Count);
+        Assert.All(readyTab.Entries, entry => Assert.Equal("READY", entry.Status));
+        Assert.Contains(readyTab.Entries, entry => entry.QueueEntryId == 13);
     }
 
     [Fact]
@@ -1241,6 +1314,90 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
             _service.CallNextDiagnosticPatientAsync(7, "sp-501"));
     }
 
+    [Fact]
+    public async Task UpdateDiagnosticQueueEntryStatusAsync_BlocksPatientServingAtAnotherPointOnAnotherVisit()
+    {
+        _dbContext.Visits.Add(new Visit
+        {
+            Id = 9002,
+            VisitCode = "TEST-V-9002",
+            PatientId = 2,
+            Status = "AWAITING_RESULTS",
+            CheckedInAt = FixedNowUtc.AddMinutes(-15),
+        });
+        _dbContext.QueueEntries.Add(new QueueEntry
+        {
+            Id = 9202,
+            VisitId = 9002,
+            ServicePointId = 502,
+            CurrentServicePointId = 502,
+            QueueDate = DateOnly.FromDateTime(FixedNowUtc),
+            QueueNumber = 91,
+            QueueType = "DIAGNOSTIC",
+            Status = "IN_PROGRESS",
+            PresenceStatus = "PRESENT",
+            StateVersion = 1,
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var error = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.UpdateDiagnosticQueueEntryStatusAsync(
+                7,
+                "13",
+                new UpdateDiagnosticQueueStatusRequest(TargetStatus: "CALLED")));
+
+        Assert.Contains("PATIENT_BUSY_AT_ANOTHER_POINT", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UpdateDiagnosticQueueEntryStatusAsync_BlocksCalledAndInProgress_WhenNoLinkedOrder()
+    {
+        _dbContext.Patients.Add(new Patient
+        {
+            Id = 9001,
+            PatientCode = "TEST-P-9001",
+            FullName = "Bệnh nhân chưa gắn chỉ định",
+            Status = "ACTIVE",
+        });
+        _dbContext.Visits.Add(new Visit
+        {
+            Id = 9001,
+            VisitCode = "TEST-V-9001",
+            PatientId = 9001,
+            Status = "AWAITING_RESULTS",
+            CheckedInAt = FixedNowUtc.AddMinutes(-10),
+        });
+        _dbContext.QueueEntries.Add(new QueueEntry
+        {
+            Id = 9101,
+            VisitId = 9001,
+            ServicePointId = 501,
+            CurrentServicePointId = 501,
+            QueueDate = DateOnly.FromDateTime(FixedNowUtc),
+            QueueNumber = 90,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            StateVersion = 1,
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var callError = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.UpdateDiagnosticQueueEntryStatusAsync(
+                7,
+                "9101",
+                new UpdateDiagnosticQueueStatusRequest(TargetStatus: "CALLED")));
+        Assert.Contains("chỉ định", callError.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("DIAGNOSTIC_PAYMENT_REQUIRED", callError.Message, StringComparison.Ordinal);
+
+        var startError = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.UpdateDiagnosticQueueEntryStatusAsync(
+                7,
+                "9101",
+                new UpdateDiagnosticQueueStatusRequest(TargetStatus: "IN_PROGRESS")));
+        Assert.Contains("chỉ định", startError.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(201)]
@@ -1248,5 +1405,18 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
     {
         await Assert.ThrowsAsync<ValidationException>(() =>
             _service.GetDiagnosticQueueAsync(7, new GetDiagnosticQueueRequest(Limit: invalidLimit)));
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(-1, null)]
+    [InlineData(1, 0)]
+    [InlineData(1, 101)]
+    public async Task GetDiagnosticQueueAsync_InvalidPageOrPageSize_ThrowsValidationException(int page, int? pageSize)
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.GetDiagnosticQueueAsync(
+                7,
+                new GetDiagnosticQueueRequest(Page: page, PageSize: pageSize)));
     }
 }

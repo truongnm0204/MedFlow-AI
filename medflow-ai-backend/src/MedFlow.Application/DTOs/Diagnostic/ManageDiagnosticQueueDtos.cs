@@ -18,7 +18,10 @@ public sealed record GetDiagnosticQueueRequest(
     bool? RequiredForConclusion = null,
     bool ActiveOnly = false,
     string? Keyword = null,
-    int Limit = 100);
+    int Limit = 20,
+    string? Tab = null,
+    int? Page = null,
+    int? PageSize = null);
 
 public sealed record UpdateDiagnosticQueueStatusRequest(
     string? TargetStatus = null,
@@ -220,6 +223,9 @@ public sealed record DiagnosticQueueBoardResponseDto(
     IReadOnlyList<DiagnosticQueueEntryItemDto> Entries,
     IReadOnlyList<DiagnosticQueueEntryItemDto> Items,
     IReadOnlyList<DiagnosticQuickActionDto> QuickActions,
+    int Total,
+    int Page,
+    int PageSize,
     string? ScopeMessage = null);
 
 public sealed record DiagnosticQueueEntryDetailResponseDto(
@@ -260,6 +266,25 @@ public sealed record ManageDiagnosticQueueActionResponseDto(
     DiagnosticStaffProfileDto UpdatedByStaff,
     DiagnosticQueueEntryItemDto Entry,
     DiagnosticServicePointQueueBucketDto? ServicePointBucket);
+
+public sealed record AdminReleaseDiagnosticQueueEntryRequest(
+    string? Reason,
+    int? ExpectedStateVersion = null,
+    string? Notes = null);
+
+public sealed record AdminReleaseDiagnosticQueueEntryResponseDto(
+    long QueueEntryId,
+    string FormattedQueueEntryId,
+    string? TicketNo,
+    string PreviousStatus,
+    string CurrentStatus,
+    int PreviousStateVersion,
+    int StateVersion,
+    string? PaymentStatus,
+    string? Reason,
+    string? Notes,
+    DateTime UpdatedAtUtc,
+    long HospitalId);
 
 public sealed record CallNextDiagnosticPatientResponseDto(
     long? ServicePointId,
