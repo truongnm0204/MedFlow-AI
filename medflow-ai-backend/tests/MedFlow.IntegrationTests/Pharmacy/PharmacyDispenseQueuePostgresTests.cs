@@ -344,6 +344,60 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
     }
 
     [Fact]
+    public async Task Queue_Sort_DefaultsToTicketAscending_AndSupportsPrescribedDescending()
+    {
+        var scenarios = new List<Scenario>();
+        try
+        {
+            var token = await CreatePharmacyTokenAsync();
+            var keyword = $"Z{UniqueSuffix()}";
+            const int baseNumber = 900_000;
+
+            var a = await CreateScenarioAsync(
+                keyword + "A", "ISSUED", paidPortion: 100_000m, withQueueEntry: true, queueNumber: baseNumber + 30);
+            var b = await CreateScenarioAsync(
+                keyword + "B", "ISSUED", paidPortion: 100_000m, withQueueEntry: true, queueNumber: baseNumber + 10);
+            var c = await CreateScenarioAsync(
+                keyword + "C", "ISSUED", paidPortion: 100_000m, withQueueEntry: true, queueNumber: baseNumber + 20);
+            scenarios.AddRange([a, b, c]);
+
+            var now = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified);
+            await Db.Prescriptions.Where(p => p.Id == a.PrescriptionId)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.IssuedAt, now.AddMinutes(-30)));
+            await Db.Prescriptions.Where(p => p.Id == b.PrescriptionId)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.IssuedAt, now.AddMinutes(-20)));
+            await Db.Prescriptions.Where(p => p.Id == c.PrescriptionId)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.IssuedAt, now.AddMinutes(-10)));
+
+            var defaultPage = await GetQueueAsync(token, $"tab=ALL&page=1&pageSize=20&keyword={keyword}");
+            Assert.Equal(
+                [b.PrescriptionCode, c.PrescriptionCode, a.PrescriptionCode],
+                defaultPage.Items.Select(i => i.PrescriptionCode).ToArray());
+
+            var ticketPage = await GetQueueAsync(token, $"tab=ALL&page=1&pageSize=20&keyword={keyword}&sort=ticket");
+            Assert.Equal(
+                [b.PrescriptionCode, c.PrescriptionCode, a.PrescriptionCode],
+                ticketPage.Items.Select(i => i.PrescriptionCode).ToArray());
+
+            var prescribedPage = await GetQueueAsync(token, $"tab=ALL&page=1&pageSize=20&keyword={keyword}&sort=prescribed");
+            Assert.Equal(
+                [c.PrescriptionCode, b.PrescriptionCode, a.PrescriptionCode],
+                prescribedPage.Items.Select(i => i.PrescriptionCode).ToArray());
+
+            using var invalidRequest = AuthedRequest(
+                HttpMethod.Get,
+                $"/api/v1/pharmacy/dispense-queue?tab=ALL&keyword={keyword}&sort=unknown",
+                token);
+            var invalidResponse = await _client.SendAsync(invalidRequest);
+            Assert.Equal(HttpStatusCode.BadRequest, invalidResponse.StatusCode);
+        }
+        finally
+        {
+            await CleanupAsync(scenarios);
+        }
+    }
+
+    [Fact]
     public async Task Search_IncludesNonCompletedVisit_AndReturnsMedicinePayment()
     {
         var scenarios = new List<Scenario>();

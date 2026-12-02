@@ -24,6 +24,9 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
     public const string TabReady = "SAN_SANG_PHAT";
     public const string TabDispensed = "DA_PHAT";
 
+    public const string SortTicket = "ticket";
+    public const string SortPrescribed = "prescribed";
+
     private static readonly string[] TabCodes =
         [TabAll, TabToPay, TabToPrepare, TabPreparing, TabReady, TabDispensed];
 
@@ -67,6 +70,7 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
         var tab = NormalizeTab(request.Tab);
         var paymentFilter = NormalizePaymentFilter(request.PaymentStatus);
         var statusFilter = NormalizeStatusFilter(request.Status);
+        var sort = NormalizeSort(request.Sort);
 
         if (request.Page < 1)
         {
@@ -183,16 +187,21 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
         var pageQuery = ApplyTab(baseQuery, tab, request.Date ?? today, request.IncludeDispensedHistory);
         var totalCount = tab == TabAll ? allCount : byStatus.GetValueOrDefault(tab, 0);
 
-        var rows = await pageQuery
-            .OrderBy(r =>
-                r.RawStatus != null && r.RawStatus.ToUpper() == "READY" ? 0 :
-                r.RawStatus != null && r.RawStatus.ToUpper() == "PREPARING" ? 1 :
-                r.RawStatus != null && r.RawStatus.ToUpper() == "ISSUED" ? 2 : 3)
-            .ThenByDescending(r => r.IssuedAt ?? r.CreatedAt)
-            .ThenByDescending(r => r.PrescriptionId)
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
-            .ToListAsync(ct);
+        var rows = sort == SortPrescribed
+            ? await pageQuery
+                .OrderByDescending(r => r.IssuedAt ?? r.CreatedAt)
+                .ThenByDescending(r => r.PrescriptionId)
+                .Skip((request.Page - 1) * request.PageSize)
+                .Take(request.PageSize)
+                .ToListAsync(ct)
+            : await pageQuery
+                .OrderBy(r => r.TicketNumber == null ? 1 : 0)
+                .ThenBy(r => r.TicketNumber)
+                .ThenBy(r => r.IssuedAt ?? r.CreatedAt)
+                .ThenBy(r => r.PrescriptionId)
+                .Skip((request.Page - 1) * request.PageSize)
+                .Take(request.PageSize)
+                .ToListAsync(ct);
 
         var prescriptionIds = rows.Select(r => r.PrescriptionId).ToList();
         var paymentSummaries = await _paymentReader.LoadAsync(prescriptionIds, ct);
@@ -487,6 +496,25 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                     .OrderByDescending(md => md.DispensedAt ?? md.PreparedAt)
                     .ThenByDescending(md => md.Id)
                     .Select(md => md.DispensedAt ?? md.PreparedAt)
+                    .FirstOrDefault(),
+                TicketNumber = _db.QueueEntries.AsNoTracking()
+                    .Where(q =>
+                        q.VisitId == x.v.Id &&
+                        q.QueueType != null &&
+                        q.QueueType.ToUpper() == "PHARMACY" &&
+                        (q.PrescriptionId == null || q.PrescriptionId == x.p.Id))
+                    .OrderByDescending(q =>
+                        q.Status != null &&
+                        (q.Status.ToUpper() == "WAITING" ||
+                         q.Status.ToUpper() == "READY" ||
+                         q.Status.ToUpper() == "CALLED" ||
+                         q.Status.ToUpper() == "IN_PROGRESS" ||
+                         q.Status.ToUpper() == "IN_CONSULTATION" ||
+                         q.Status.ToUpper() == "SERVING")
+                            ? 1
+                            : 0)
+                    .ThenByDescending(q => q.Id)
+                    .Select(q => (int?)q.QueueNumber)
                     .FirstOrDefault(),
                 RawStatus = x.p.Status,
             });
@@ -815,6 +843,22 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
         return normalized;
     }
 
+    private static string NormalizeSort(string? sort)
+    {
+        if (string.IsNullOrWhiteSpace(sort))
+        {
+            return SortTicket;
+        }
+
+        var normalized = sort.Trim().ToLowerInvariant();
+        return normalized switch
+        {
+            SortTicket => SortTicket,
+            SortPrescribed => SortPrescribed,
+            _ => throw new ValidationException("Kiểu sắp xếp hàng đợi nhà thuốc không hợp lệ. Chỉ chấp nhận ticket hoặc prescribed."),
+        };
+    }
+
     private static string? NormalizePaymentFilter(string? paymentStatus)
     {
         if (string.IsNullOrWhiteSpace(paymentStatus) ||
@@ -964,6 +1008,7 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
         public decimal ChargeTotal { get; set; }
         public decimal PaidTotal { get; set; }
         public DateTime? LatestDispenseAt { get; set; }
+        public int? TicketNumber { get; set; }
         public long? QueueEntryId { get; set; }
         public int? QueueNumber { get; set; }
         public string? QueueStatus { get; set; }

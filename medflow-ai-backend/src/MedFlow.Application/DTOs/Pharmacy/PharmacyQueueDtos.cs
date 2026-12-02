@@ -13,7 +13,8 @@ public sealed record GetPharmacyDispenseQueueRequest(
     string? Keyword = null,
     string? PaymentStatus = null,
     string? Status = null,
-    bool IncludeDispensedHistory = false);
+    bool IncludeDispensedHistory = false,
+    string? Sort = null);
 
 /// <summary>Per-prescription medicine payment summary (never derived from unrelated visit payments).</summary>
 public sealed record PharmacyPaymentSummaryDto(

@@ -113,6 +113,8 @@ public static class DependencyInjection
         services.AddScoped<IDispensingResultService, DispensingResultService>();
         services.AddScoped<IPrepareMedicinesService, PrepareMedicinesService>();
         services.AddScoped<IConfirmMedicineDispensingService, ConfirmMedicineDispensingService>();
+        services.AddScoped<IPharmacyAutoEnrollmentService, PharmacyAutoEnrollmentService>();
+        services.AddScoped<IPrescriptionNotCollectedService, PrescriptionNotCollectedService>();
         services.AddScoped<IVisitRoomTransferService, VisitRoomTransferService>();
         services.AddScoped<IVisitTicketService, VisitTicketService>();
         services.AddScoped<IJourneySlipService, JourneySlipService>();

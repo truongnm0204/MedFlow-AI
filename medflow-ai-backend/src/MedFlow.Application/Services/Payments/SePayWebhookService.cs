@@ -7,6 +7,7 @@ using MedFlow.Application.DTOs.Payments;
 using MedFlow.Application.DTOs.Realtime;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Pharmacy;
 using MedFlow.Application.Services.Realtime;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -48,6 +49,7 @@ public sealed class SePayWebhookService : ISePayWebhookService
     private readonly TimeProvider _timeProvider;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
     private readonly IPaymentEnrollmentIntentProcessor _intentProcessor;
+    private readonly IPharmacyAutoEnrollmentService _pharmacyAutoEnrollment;
     private readonly ILogger<SePayWebhookService>? _logger;
 
     public SePayWebhookService(
@@ -56,7 +58,8 @@ public sealed class SePayWebhookService : ISePayWebhookService
         TimeProvider? timeProvider = null,
         IRealtimeNotificationPublisher? realtimePublisher = null,
         IPaymentEnrollmentIntentProcessor? intentProcessor = null,
-        ILogger<SePayWebhookService>? logger = null)
+        ILogger<SePayWebhookService>? logger = null,
+        IPharmacyAutoEnrollmentService? pharmacyAutoEnrollment = null)
     {
         _db = db;
         _store = store;
@@ -65,6 +68,8 @@ public sealed class SePayWebhookService : ISePayWebhookService
         _intentProcessor = intentProcessor
             ?? new PaymentEnrollmentIntentProcessor(db, _timeProvider, realtimePublisher: _realtimePublisher);
         _logger = logger;
+        _pharmacyAutoEnrollment = pharmacyAutoEnrollment
+            ?? new PharmacyAutoEnrollmentService(db, _timeProvider, realtimePublisher: _realtimePublisher);
     }
 
     public async Task<SePayWebhookResult> HandleAsync(
@@ -90,6 +95,7 @@ public sealed class SePayWebhookService : ISePayWebhookService
         var outcome = PaymentGatewayOutcomes.Unmatched;
         long? notifyVisitId = null;
         long? settledPaymentIdForEnrollment = null;
+        long? settledPaymentIdForPharmacyQueue = null;
         var shouldPublishPaymentChanged = false;
         var queueNotifications = new List<QueueChangedNotification>();
         PaymentExceptionDraft? exceptionDraft = null;
@@ -578,14 +584,19 @@ public sealed class SePayWebhookService : ISePayWebhookService
                 }
 
                 var nowUtcForGateway = HospitalClock.GetUtcNow(_timeProvider);
-                if (outcome == PaymentGatewayOutcomes.Paid && thisPaymentIntent is not null)
+                if (outcome == PaymentGatewayOutcomes.Paid)
                 {
-                    if (Normalize(thisPaymentIntent.Status) == PaymentEnrollmentIntentStatuses.PendingSettlement)
+                    settledPaymentIdForPharmacyQueue = payment?.Id;
+                    if (thisPaymentIntent is not null &&
+                        Normalize(thisPaymentIntent.Status) == PaymentEnrollmentIntentStatuses.PendingSettlement)
                     {
                         thisPaymentIntent.Status = PaymentEnrollmentIntentStatuses.PendingPostCommit;
                     }
 
-                    settledPaymentIdForEnrollment = payment.Id;
+                    if (thisPaymentIntent is not null)
+                    {
+                        settledPaymentIdForEnrollment = payment.Id;
+                    }
                 }
                 else if (status != PaymentStatuses.Paid &&
                          outcome != PaymentGatewayOutcomes.Paid &&
@@ -691,6 +702,18 @@ public sealed class SePayWebhookService : ISePayWebhookService
             {
                 // QE-13 / E-BR28: Post-commit enrollment failure MUST NEVER roll back or fail the committed PAID webhook!
                 postCommitEnrollment = null;
+            }
+        }
+
+        if (settledPaymentIdForPharmacyQueue is long settledPharmacyPaymentId)
+        {
+            try
+            {
+                await _pharmacyAutoEnrollment.ProcessPostPaymentAsync(settledPharmacyPaymentId, ct: ct);
+            }
+            catch
+            {
+                // Cấp STT nhà thuốc sau thanh toán KHÔNG được làm hỏng webhook PAID đã commit.
             }
         }
 

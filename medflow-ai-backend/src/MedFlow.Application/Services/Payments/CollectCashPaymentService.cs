@@ -7,6 +7,7 @@ using MedFlow.Application.DTOs.Payments;
 using MedFlow.Application.DTOs.Realtime;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Pharmacy;
 using MedFlow.Application.Services.Realtime;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -35,18 +36,22 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
     private readonly TimeProvider _timeProvider;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
     private readonly IPaymentEnrollmentIntentProcessor _intentProcessor;
+    private readonly IPharmacyAutoEnrollmentService _pharmacyAutoEnrollment;
 
     public CollectCashPaymentService(
         IApplicationDbContext db,
         TimeProvider? timeProvider = null,
         IRealtimeNotificationPublisher? realtimePublisher = null,
-        IPaymentEnrollmentIntentProcessor? intentProcessor = null)
+        IPaymentEnrollmentIntentProcessor? intentProcessor = null,
+        IPharmacyAutoEnrollmentService? pharmacyAutoEnrollment = null)
     {
         _db = db;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _realtimePublisher = realtimePublisher ?? NullRealtimeNotificationPublisher.Instance;
         _intentProcessor = intentProcessor
             ?? new PaymentEnrollmentIntentProcessor(db, _timeProvider, realtimePublisher: _realtimePublisher);
+        _pharmacyAutoEnrollment = pharmacyAutoEnrollment
+            ?? new PharmacyAutoEnrollmentService(db, _timeProvider, realtimePublisher: _realtimePublisher);
     }
 
     public async Task<CollectCashPaymentResponseDto> CollectAsync(
@@ -96,6 +101,7 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
         var visitId = visit.Id;
         CollectCashPaymentResponseDto response;
         long? settledPaymentIdForEnrollment = null;
+        long? settledPaymentIdForPharmacyQueue = null;
         var shouldPublishRealtime = false;
         var queueNotifications = new List<QueueChangedNotification>();
 
@@ -279,6 +285,7 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
 
                 _db.Payments.Add(cashPayment);
                 await _db.SaveChangesAsync(ct);
+                settledPaymentIdForPharmacyQueue = cashPayment.Id;
 
                 cashPayment.PaymentCode = "CASH" + cashPayment.Id.ToString(CultureInfo.InvariantCulture);
 
@@ -398,6 +405,8 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
                         racedReplayDto = await AttachPostCommitEnrollmentSafeAsync(racedReplayDto, racedByKey.Id, ipAddress, ct);
                     }
 
+                    await TryRunAutoPharmacySafeAsync(racedByKey.Id, ipAddress, ct);
+
                     return racedReplayDto;
                 }
 
@@ -422,6 +431,11 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
             response = await AttachPostCommitEnrollmentSafeAsync(response, settledPaymentId, ipAddress, ct);
         }
 
+        if (settledPaymentIdForPharmacyQueue is long settledPaymentIdForPharmacy)
+        {
+            await TryRunAutoPharmacySafeAsync(settledPaymentIdForPharmacy, ipAddress, ct);
+        }
+
         if (shouldPublishRealtime)
         {
             await _realtimePublisher.TryPublishVisitPaymentChangedSafeAsync(
@@ -435,6 +449,21 @@ public sealed class CollectCashPaymentService : ICollectCashPaymentService
         }
 
         return response;
+    }
+
+    private async Task TryRunAutoPharmacySafeAsync(
+        long paymentId,
+        string? ipAddress,
+        CancellationToken ct)
+    {
+        try
+        {
+            await _pharmacyAutoEnrollment.ProcessPostPaymentAsync(paymentId, ipAddress, ct);
+        }
+        catch
+        {
+            // Cấp STT nhà thuốc sau thanh toán KHÔNG được làm hỏng giao dịch PAID đã commit.
+        }
     }
 
     private async Task<CollectCashPaymentResponseDto> AttachPostCommitEnrollmentSafeAsync(
