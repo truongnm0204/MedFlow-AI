@@ -27,8 +27,8 @@ export function KpiErrorState({ error, endpoint, onRetry }: KpiErrorStateProps) 
         <p>{getErrorMessage(error, 'Không thể tải dữ liệu KPI từ máy chủ.')}</p>
         {unavailable && (
           <p className="text-[11px]">
-            Endpoint <code className="font-mono">{endpoint}</code> chưa sẵn sàng trên môi trường này
-            (PROVISIONAL). Không hiển thị số liệu thay thế.
+            Endpoint <code className="font-mono">{endpoint}</code> chưa sẵn sàng trên môi trường
+            này. Không hiển thị số liệu thay thế.
           </p>
         )}
         <Button variant="danger" size="sm" onClick={onRetry}>

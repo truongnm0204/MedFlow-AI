@@ -24,7 +24,6 @@ export function KpiRangeSummary({ range, details }: KpiRangeSummaryProps) {
         <span className="text-xs text-sub" title={`UTC: ${range.generatedAtUtc}`}>
           Cập nhật {formatGeneratedAtLocal(range.generatedAtLocal)} (giờ server)
         </span>
-        <Badge tone="amber">PROVISIONAL API</Badge>
       </div>
       {details && <div className="text-xs text-sub">{details}</div>}
     </Card>

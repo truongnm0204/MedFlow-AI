@@ -35,7 +35,6 @@ export function AdminKpiDashboardPage() {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="sky">Quản trị bệnh viện</Badge>
-              <Badge tone="amber">PROVISIONAL API</Badge>
             </div>
             <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">
               KPI quản trị bệnh viện
