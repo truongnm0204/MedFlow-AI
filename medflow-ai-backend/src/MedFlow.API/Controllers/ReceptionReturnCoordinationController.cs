@@ -50,6 +50,29 @@ public sealed class ReceptionReturnCoordinationController : ControllerBase
         CancellationToken ct = default)
         => Ok(await _returnCoordinationService.EnrollReturnConsultationAsync(GetUserId(), idOrCode, request, GetIp(), ct));
 
+    /// <summary>
+    /// POST /api/v1/reception/visits/{idOrCode}/presence — Xác nhận bệnh nhân đã có mặt tại
+    /// phòng khám (QR/điều dưỡng) để lượt AUTO_RETURN được phép gọi. Ghi audit QUEUE_PRESENCE_CONFIRMED.
+    /// </summary>
+    [HttpPost("/api/v1/reception/visits/{idOrCode}/presence")]
+    [Authorize(Roles = $"{RoleNames.Reception},{RoleNames.ClinicalNurse},{RoleNames.HospitalAdmin}")]
+    [ProducesResponseType<VisitQueueEnrollmentTicketDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<VisitQueueEnrollmentTicketDto>> ConfirmPresence(
+        [FromRoute] string idOrCode,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ConfirmVisitPresenceRequestDto? request = null,
+        CancellationToken ct = default)
+        => Ok(await _returnCoordinationService.ConfirmVisitPresenceAsync(
+            GetUserId(),
+            idOrCode,
+            request,
+            GetIp(),
+            ct));
+
     private long GetUserId()
     {
         var sub = User.FindFirstValue(ClaimTypes.NameIdentifier)

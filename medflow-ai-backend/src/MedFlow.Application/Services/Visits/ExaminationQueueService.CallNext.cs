@@ -225,6 +225,12 @@ public sealed partial class ExaminationQueueService
             }
         }
 
+        if (ClinicalQueueRules.IsAwaitingPresenceConfirmation(target))
+        {
+            throw new ConflictException(
+                "[PATIENT_NOT_PRESENT] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.");
+        }
+
         if (normalizedStatus is not ("WAITING" or "READY") ||
             normalizedPresence != "PRESENT" ||
             target.StateVersion != selected.QueueEntry!.StateVersion)
@@ -440,7 +446,8 @@ public sealed partial class ExaminationQueueService
         {
             if (!entry.Evaluation.IsEligible ||
                 entry.QueueEntry is null ||
-                !(entry.Evaluation.IsDueProtected || entry.Evaluation.CanSafeBackfill))
+                !(entry.Evaluation.IsDueProtected || entry.Evaluation.CanSafeBackfill) ||
+                ClinicalQueueRules.IsAwaitingPresenceConfirmation(entry.QueueEntry))
             {
                 continue;
             }

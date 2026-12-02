@@ -1,4 +1,5 @@
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 
@@ -101,6 +102,24 @@ internal static class ClinicalQueueRules
     {
         var normalized = AppointmentBookingRules.NormalizeStatusKey(queueType);
         return string.IsNullOrEmpty(normalized) || ValidQueueTypes.Contains(normalized);
+    }
+
+    /// <summary>
+    /// A queue entry that was minted before the patient reached the room is not callable until
+    /// reception/nurse confirms presence (migration 061). Legacy/manual entries that already carry
+    /// PRESENT keep their old behaviour.
+    /// </summary>
+    public static bool IsAwaitingPresenceConfirmation(QueueEntry entry)
+    {
+        if (entry.PresenceConfirmedAt.HasValue)
+        {
+            return false;
+        }
+
+        var presence = AppointmentBookingRules.NormalizeStatusKey(entry.PresenceStatus);
+        var source = QueueEntrySources.Normalize(entry.Source);
+        return string.Equals(source, QueueEntrySources.AutoReturn, StringComparison.OrdinalIgnoreCase) ||
+               presence is "NOT_ARRIVED" or "LEFT";
     }
 
     public static string ResolveQueueType(string? storedQueueType, string? visitStatus)

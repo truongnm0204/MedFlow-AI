@@ -1845,11 +1845,15 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             Assert.DoesNotContain("7.6", singleNotif.Body ?? string.Empty, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("Gan nhiễm mỡ", singleNotif.Body ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 
-            // ZERO active callable RETURN_CONSULTATION queues while absent -> CallNext at exam room cannot call absent patient!
+            // P2 mục A: the finalize auto-enroller mints one AUTO_RETURN ticket even while the patient
+            // is absent, but it is not callable until presence is confirmed at the room.
             var activeReturnBeforeResume = await Db.QueueEntries.AsNoTracking()
                 .Where(q => q.VisitId == visit.Id && q.QueueType == "RETURN_CONSULTATION" && q.CompletedAt == null)
                 .ToListAsync();
-            Assert.Empty(activeReturnBeforeResume);
+            var autoReturnBeforeResume = Assert.Single(activeReturnBeforeResume);
+            Assert.Equal("AUTO_RETURN", autoReturnBeforeResume.Source);
+            Assert.Equal("WAITING", autoReturnBeforeResume.Status);
+            Assert.Null(autoReturnBeforeResume.PresenceConfirmedAt);
 
             using (var callAbsentResp = await SendJsonAsync(
                 HttpMethod.Post,

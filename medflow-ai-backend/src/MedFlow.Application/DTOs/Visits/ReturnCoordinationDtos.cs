@@ -59,6 +59,24 @@ public sealed record CreateReturnEnrollmentRequestDto(
     string? IdempotencyKey = null,
     bool? ConfirmPresent = null);
 
+public sealed record ConfirmVisitPresenceRequestDto(
+    string? Method = null,
+    string? Note = null);
+
+public sealed record ReturnQueueSweepResultDto(
+    int Scanned,
+    int Created,
+    int Skipped);
+
+public sealed record ReturnAutoEnrollmentOutcomeDto(
+    long VisitId,
+    string OutcomeCode,
+    long? QueueEntryId,
+    string? TicketNo,
+    int? QueueNumber,
+    long? ServicePointId,
+    string? Message);
+
 public sealed record ReturnEnrollmentResponseDto(
     long VisitId,
     string VisitCode,

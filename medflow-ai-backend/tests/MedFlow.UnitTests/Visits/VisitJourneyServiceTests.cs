@@ -544,6 +544,8 @@ public sealed class VisitJourneyServiceTests : IDisposable
             Status = "WAITING",
             ServicePointId = point.Id,
             CurrentServicePointId = point.Id,
+            PresenceStatus = "PRESENT",
+            PresenceConfirmedAt = new DateTime(2026, 11, 2, 8, 55, 0),
         };
         _db.QueueEntries.Add(queue);
         await _db.SaveChangesAsync();
@@ -553,10 +555,11 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.NotNull(journey);
         Assert.Equal(VisitJourneySteps.ReturnConsultation, journey!.CurrentStep);
         Assert.Equal("ĐÃ CÓ KẾT QUẢ - CHỜ QUAY LẠI BÁC SĨ", journey.StatusLabel);
-        Assert.Contains("Số thứ tự C007", journey.NextAction!.Instruction, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("STT R007", journey.NextAction!.Instruction, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("chờ gọi", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
         Assert.NotNull(journey.ReturnQueue);
-        Assert.Equal("C007", journey.ReturnQueue!.TicketNo);
+        Assert.True(journey.ReturnQueue!.PresenceConfirmed);
+        Assert.Equal("R007", journey.ReturnQueue.TicketNo);
         Assert.Equal("WAITING", journey.ReturnQueue.Status);
         Assert.Equal("Phòng Cận lâm sàng 205", journey.ReturnQueue.RoomName);
         Assert.Equal("Tầng 2, Khu A", journey.ReturnQueue.RoomLocation);

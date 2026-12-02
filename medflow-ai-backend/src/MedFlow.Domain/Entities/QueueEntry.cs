@@ -28,4 +28,13 @@ public class QueueEntry
     public string? CoordinationPurpose { get; set; }
     public long? DiagnosticOrderId { get; set; }
     public long? PrescriptionId { get; set; }
+
+    /// <summary>MANUAL | AUTO_RETURN | AUTO_CLS | AUTO_PHARMACY (migration 061).</summary>
+    public string Source { get; set; } = "MANUAL";
+
+    /// <summary>
+    /// Stamped when reception/nurse explicitly confirms the patient is at the examination room.
+    /// AUTO_RETURN entries are not callable before this timestamp (migration 061).
+    /// </summary>
+    public DateTime? PresenceConfirmedAt { get; set; }
 }

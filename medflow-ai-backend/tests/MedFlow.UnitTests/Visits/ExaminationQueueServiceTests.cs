@@ -525,7 +525,7 @@ public sealed class ExaminationQueueServiceTests : IDisposable
         // Verify sp-2 (RM-003)
         var sp2 = Assert.Single(result.ServicePoints, sp => sp.ServicePointId == "sp-2");
         Assert.Equal("RM-003", sp2.RoomCode);
-        Assert.Equal("B001", sp2.CurrentServingTicketNo);
+        Assert.Equal("R001", sp2.CurrentServingTicketNo);
         Assert.Null(sp2.NextTicketNo);
         Assert.Single(sp2.Entries);
         Assert.Equal("CALLED", sp2.Entries[0].Status);
@@ -1731,9 +1731,9 @@ public sealed class ExaminationQueueServiceTests : IDisposable
         var entries = Assert.Single(result.ServicePoints).Entries.ToDictionary(e => e.TicketNo);
 
         Assert.Equal("NOT_ARRIVED", entries["A002"].IneligibleReason);
-        Assert.Equal("AWAITING_RESULTS", entries["A005"].IneligibleReason);
+        Assert.Equal("AWAITING_RESULTS", entries["R005"].IneligibleReason);
         Assert.Equal("BLOCKED", entries["A006"].IneligibleReason);
-        Assert.All(new[] { "A002", "A005", "A006" }, t => Assert.Equal("NOT_ELIGIBLE", entries[t].QueueGroup));
+        Assert.All(new[] { "A002", "R005", "A006" }, t => Assert.Equal("NOT_ELIGIBLE", entries[t].QueueGroup));
         Assert.Equal(3, result.Stats.NotEligibleCount);
 
         var diagnostic = await _db.QueueEntries.SingleAsync(q => q.Id == 31);
@@ -1742,7 +1742,7 @@ public sealed class ExaminationQueueServiceTests : IDisposable
         await _db.SaveChangesAsync();
 
         var afterResults = await _service.GetDoctorAssignedQueueAsync(actorUserId: 3);
-        var returnEntry = Assert.Single(Assert.Single(afterResults.ServicePoints).Entries, e => e.TicketNo == "A005");
+        var returnEntry = Assert.Single(Assert.Single(afterResults.ServicePoints).Entries, e => e.TicketNo == "R005");
         Assert.Equal("ELIGIBLE", returnEntry.QueueGroup);
         Assert.Null(returnEntry.IneligibleReason);
     }

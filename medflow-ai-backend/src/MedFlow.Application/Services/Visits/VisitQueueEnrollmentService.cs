@@ -1519,7 +1519,10 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
             PrescriptionId: entry.PrescriptionId,
             CoordinationPurpose: entry.CoordinationPurpose,
             StateVersion: entry.StateVersion is > 0 ? entry.StateVersion.Value : 1,
-            IsIdempotentReplay: isIdempotentReplay);
+            IsIdempotentReplay: isIdempotentReplay,
+            PresenceConfirmed: entry.PresenceConfirmedAt.HasValue,
+            PresenceConfirmedAt: entry.PresenceConfirmedAt,
+            Source: QueueEntrySources.Normalize(entry.Source));
     }
 
     internal static string FormatTicketNo(string queueType, int? queueNumber)

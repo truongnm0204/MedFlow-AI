@@ -767,12 +767,15 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
 
         return new VisitJourneyReturnQueueDto(
             TicketNo: returnQueue.QueueNumber is int queueNumber && queueNumber > 0
-                ? $"C{queueNumber:D3}"
+                ? VisitQueueEnrollmentService.FormatTicketNo(
+                    QueueEnrollmentTargets.ReturnConsultation,
+                    queueNumber)
                 : null,
             Status: VisitBillingReadModel.Normalize(returnQueue.Status),
             RoomName: room?.Name ?? point?.Name,
             RoomLocation: room?.Location,
-            QueueEntryId: returnQueue.Id);
+            QueueEntryId: returnQueue.Id,
+            PresenceConfirmed: returnQueue.PresenceConfirmedAt.HasValue);
     }
 
     private static List<VisitJourneyDiagnosticItemDto> BuildPendingDiagnostics(
@@ -1129,10 +1132,22 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                         var roomName = string.IsNullOrWhiteSpace(returnQueue.RoomName)
                             ? examinationDestination
                             : returnQueue.RoomName!;
+                        if (!returnQueue.PresenceConfirmed)
+                        {
+                            return new VisitJourneyNextActionDto(
+                                string.IsNullOrWhiteSpace(returnQueue.TicketNo)
+                                    ? $"Đã đủ kết quả — quay lại phòng {roomName}; quét QR khi đến."
+                                    : $"Đã đủ kết quả — STT {returnQueue.TicketNo}, quay lại phòng {roomName}; quét QR khi đến.",
+                                VisitJourneyDestinationTypes.ExaminationRoom,
+                                roomName,
+                                examinationCode,
+                                returnQueue.RoomLocation ?? examinationLocation);
+                        }
+
                         return new VisitJourneyNextActionDto(
                             string.IsNullOrWhiteSpace(returnQueue.TicketNo)
                                 ? $"Vui lòng chờ gọi tại {roomName} để bác sĩ đọc kết quả và kết luận."
-                                : $"Số thứ tự {returnQueue.TicketNo}, chờ gọi tại {roomName}.",
+                                : $"STT {returnQueue.TicketNo}, chờ gọi tại {roomName}.",
                             VisitJourneyDestinationTypes.ExaminationRoom,
                             roomName,
                             examinationCode,

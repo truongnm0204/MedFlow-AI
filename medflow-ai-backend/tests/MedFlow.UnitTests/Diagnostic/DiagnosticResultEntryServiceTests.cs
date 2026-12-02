@@ -1130,12 +1130,14 @@ public sealed class DiagnosticResultEntryServiceTests : IDisposable
         Assert.Equal(95, finalizeResponse.Order.FinalizedByStaffId);
         Assert.False(finalizeResponse.Order.CanEnterResult);
 
-        // Stage E2 (QE-10): finalizing the last order stamps ReadyForReturnAt and holds the visit in
-        // AWAITING_RESULTS — the RETURN_CONSULTATION ticket is minted later by Reception return coordination,
-        // not auto-enqueued on UC43 finalize (BUG-P6-02 / ADR-0061).
+        // P2 mục A: finalizing the last required order stamps ReadyForReturnAt and the post-commit
+        // auto-enroller mints the RETURN_CONSULTATION ticket (source AUTO_RETURN, presence not yet
+        // confirmed) — superseding the Stage E2 "reception must mint it" rule.
         var visitAfter = await _dbContext.Visits.AsNoTracking().FirstAsync(v => v.Id == 100);
-        Assert.Equal("AWAITING_RESULTS", visitAfter.Status);
+        Assert.Equal("RETURN_CONSULTATION", visitAfter.Status);
         Assert.NotNull(visitAfter.ReadyForReturnAt);
+        Assert.True(await _dbContext.QueueEntries.AsNoTracking().AnyAsync(q =>
+            q.VisitId == 100 && q.QueueType == "RETURN_CONSULTATION" && q.Source == "AUTO_RETURN"));
 
         // Verify AuditLog was persisted with DIAGNOSTIC_RESULT_VERIFIED
         var auditLog = await _dbContext.AuditLogs

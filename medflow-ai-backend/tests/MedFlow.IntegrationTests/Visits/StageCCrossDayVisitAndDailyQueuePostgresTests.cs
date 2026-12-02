@@ -471,16 +471,22 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                 resultText: "HbA1c = 7.9%, LDL-C = 4.6 mmol/L, Glucose = 9.4 mmol/L",
                 conclusion: "Đái tháo đường típ 2 chưa kiểm soát tốt đường huyết");
 
-            // CD-T05 Assertions: ReadyForReturnAt stamped, Visit stays AWAITING_RESULTS, ZERO active RETURN_CONSULTATION queue
+            // CD-T05 (P2 mục A): ReadyForReturnAt stamped and the auto-enroller mints exactly one
+            // AUTO_RETURN ticket even while the patient is at home; it stays uncallable until presence
+            // is confirmed at the room.
             Db.ChangeTracker.Clear();
             var visitOnD1 = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == visit.Id);
             Assert.NotNull(visitOnD1.ReadyForReturnAt);
-            Assert.Equal("AWAITING_RESULTS", visitOnD1.Status);
+            Assert.Equal("RETURN_CONSULTATION", visitOnD1.Status);
 
             var activeReturnQueuesD1 = await Db.QueueEntries.AsNoTracking()
                 .Where(q => q.VisitId == visit.Id && q.QueueType == "RETURN_CONSULTATION" && q.CompletedAt == null)
                 .ToListAsync();
-            Assert.Empty(activeReturnQueuesD1);
+            var autoReturnD1 = Assert.Single(activeReturnQueuesD1);
+            Assert.Equal("AUTO_RETURN", autoReturnD1.Source);
+            Assert.Equal("WAITING", autoReturnD1.Status);
+            Assert.Equal("NOT_ARRIVED", autoReturnD1.PresenceStatus);
+            Assert.Null(autoReturnD1.PresenceConfirmedAt);
 
             // CallNext on ExamSp1 MUST NOT call the absent patient
             var callNextAbsentRes = await _client.SendAsync(AuthedPostJson(
@@ -582,18 +588,22 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
 
             Db.ChangeTracker.Clear();
             var reloadedVisit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == visit.Id);
-            // QE-10: UC43 finalize stamps ReadyForReturnAt and holds the visit in AWAITING_RESULTS;
-            // it no longer auto-mints a RETURN_CONSULTATION ticket (Reception coordinates the return).
+            // P2 mục A: UC43 finalize auto-mints one AUTO_RETURN ticket (WAITING, presence not yet
+            // confirmed); Reception still coordinates doctor/room and activates it.
             Assert.NotNull(reloadedVisit.ReadyForReturnAt);
-            Assert.Equal("AWAITING_RESULTS", reloadedVisit.Status);
-            Assert.Equal(
-                0,
-                await Db.QueueEntries.AsNoTracking().CountAsync(q =>
+            Assert.Equal("RETURN_CONSULTATION", reloadedVisit.Status);
+            var autoEntry = Assert.Single(await Db.QueueEntries.AsNoTracking()
+                .Where(q =>
                     q.VisitId == visit.Id &&
                     q.QueueType == "RETURN_CONSULTATION" &&
-                    q.CompletedAt == null));
+                    q.CompletedAt == null)
+                .ToListAsync());
+            Assert.Equal("AUTO_RETURN", autoEntry.Source);
+            Assert.Equal("WAITING", autoEntry.Status);
+            Assert.Equal("NOT_ARRIVED", autoEntry.PresenceStatus);
+            Assert.Null(autoEntry.PresenceConfirmedAt);
 
-            // Reception coordinates the return consultation → exactly one READY ticket.
+            // Reception coordinates the return consultation → the same ticket becomes READY/PRESENT.
             var enrollRes = await _client.SendAsync(AuthedPostJson(
                 $"/api/v1/reception/visits/{visit.VisitCode}/return-enrollment",
                 new CreateReturnEnrollmentRequestDto(
@@ -615,6 +625,7 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
             var singleReturn = Assert.Single(activeReturnEntries);
             Assert.Equal("READY", singleReturn.Status);
             Assert.Equal("PRESENT", singleReturn.PresenceStatus);
+            Assert.NotNull(singleReturn.PresenceConfirmedAt);
         }
         finally
         {
@@ -693,7 +704,9 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                 ConfirmPresent: true,
                 IdempotencyKey: "idem-cd08-rc-different"));
 
-            Assert.False(rc1.IsIdempotentReplay);
+            // The finalize auto-enroller already minted today's AUTO_RETURN ticket, so the first
+            // resume is a replay of that ticket (no duplicate).
+            Assert.True(rc1.IsIdempotentReplay);
             Assert.True(rc2.IsIdempotentReplay);
             Assert.True(rc3.IsIdempotentReplay);
             Assert.Equal(rc1.ResumedQueues[0].QueueEntryId, rc2.ResumedQueues[0].QueueEntryId);
@@ -1107,7 +1120,7 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                 RoleNames.Reception));
             var ctxD28 = await ctxD28Res.Content.ReadFromJsonAsync<VisitResumeContextResponseDto>(WebJson);
             Assert.NotNull(ctxD28);
-            Assert.Equal("AWAITING_RESULTS", ctxD28!.VisitStatus); // Never auto-cancelled!
+            Assert.Equal("RETURN_CONSULTATION", ctxD28!.VisitStatus); // Never auto-cancelled!
             Assert.True(ctxD28.IsOverdueForReview);
             Assert.Contains("RETURN_CONSULTATION_OVERDUE_REVIEW", ctxD28.OverdueReviewReasons);
 

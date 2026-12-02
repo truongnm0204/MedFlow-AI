@@ -440,6 +440,7 @@ public sealed class PharmacyAutoEnrollmentService : IPharmacyAutoEnrollmentServi
                         ArrivalClass = "WALK_IN",
                         ManualPriority = ClinicalQueueRules.NormalizeStoredPriority(null),
                         IdempotencyKey = idempotencyKey,
+                        Source = QueueEntrySources.AutoPharmacy,
                         StateVersion = 1,
                     };
 

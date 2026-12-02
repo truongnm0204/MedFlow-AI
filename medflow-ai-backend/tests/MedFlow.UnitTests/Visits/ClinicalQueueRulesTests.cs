@@ -118,6 +118,43 @@ public sealed class ClinicalQueueRulesTests
     }
 
     [Fact]
+    public void IsAwaitingPresenceConfirmation_BlocksAutoReturnUntilConfirmed()
+    {
+        var autoReturn = new QueueEntry
+        {
+            QueueType = "RETURN_CONSULTATION",
+            Source = "AUTO_RETURN",
+            PresenceStatus = "NOT_ARRIVED",
+            PresenceConfirmedAt = null,
+        };
+        Assert.True(ClinicalQueueRules.IsAwaitingPresenceConfirmation(autoReturn));
+
+        autoReturn.PresenceConfirmedAt = new DateTime(2026, 12, 3, 9, 0, 0, DateTimeKind.Unspecified);
+        Assert.False(ClinicalQueueRules.IsAwaitingPresenceConfirmation(autoReturn));
+    }
+
+    [Fact]
+    public void IsAwaitingPresenceConfirmation_KeepsLegacyManualPresentTicketsCallable()
+    {
+        var legacyManual = new QueueEntry
+        {
+            QueueType = "RETURN_CONSULTATION",
+            Source = "MANUAL",
+            PresenceStatus = "PRESENT",
+            PresenceConfirmedAt = null,
+        };
+        Assert.False(ClinicalQueueRules.IsAwaitingPresenceConfirmation(legacyManual));
+
+        var notArrivedManual = new QueueEntry
+        {
+            QueueType = "RETURN_CONSULTATION",
+            Source = "MANUAL",
+            PresenceStatus = "NOT_ARRIVED",
+        };
+        Assert.True(ClinicalQueueRules.IsAwaitingPresenceConfirmation(notArrivedManual));
+    }
+
+    [Fact]
     public void EnsurePatientEligible_KeepsElderlyAndPregnantRulesUnchanged()
     {
         var under75 = new Patient { DateOfBirth = new DateOnly(1952, 1, 1), Gender = "FEMALE" };

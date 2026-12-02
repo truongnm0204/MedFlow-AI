@@ -112,15 +112,18 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
+    private readonly IReturnAutoEnrollmentService? _returnAutoEnrollmentService;
 
     public DiagnosticResultEntryService(
         IApplicationDbContext dbContext,
         TimeProvider? timeProvider = null,
-        IRealtimeNotificationPublisher? realtimePublisher = null)
+        IRealtimeNotificationPublisher? realtimePublisher = null,
+        IReturnAutoEnrollmentService? returnAutoEnrollmentService = null)
     {
         _db = dbContext;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _realtimePublisher = realtimePublisher ?? MedFlow.Application.Services.Realtime.NullRealtimeNotificationPublisher.Instance;
+        _returnAutoEnrollmentService = returnAutoEnrollmentService;
     }
 
     public async Task<DiagnosticResultEntryListResponseDto> GetOrdersForResultEntryAsync(
@@ -904,6 +907,11 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             }
         }
 
+        if (isFinalized)
+        {
+            await TryAutoEnrollReturnSafeAsync(visit.Id, ipAddress, ct);
+        }
+
         await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(
             _realtimePublisher,
             new MedFlow.Application.DTOs.Realtime.QueueChangedNotification(
@@ -1364,6 +1372,11 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             {
                 await tx.DisposeAsync();
             }
+        }
+
+        if (role == "FINALIZE" && target.Visit is not null)
+        {
+            await TryAutoEnrollReturnSafeAsync(target.Visit.Id, ipAddress, ct);
         }
 
         await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(
@@ -5718,6 +5731,28 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         bool IsResultFinalized,
         string ResultStatus,
         DateTime? ResultFinalizedAt);
+
+    /// <summary>
+    /// Post-commit auto-return trigger. A failure here must never roll back the already-committed
+    /// diagnostic result finalization; the sweeper endpoint repairs missed tickets later.
+    /// </summary>
+    private async Task TryAutoEnrollReturnSafeAsync(long visitId, string? ipAddress, CancellationToken ct)
+    {
+        try
+        {
+            var service = _returnAutoEnrollmentService ??
+                          new ReturnAutoEnrollmentService(_db, _timeProvider, _realtimePublisher);
+            await service.TryAutoEnrollAsync(visitId, ipAddress, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            // Intentionally swallowed: result finalization is already committed.
+        }
+    }
 
     private sealed record DiagnosticOrderAuditMetadata(
         bool IsAdditionalOrder,

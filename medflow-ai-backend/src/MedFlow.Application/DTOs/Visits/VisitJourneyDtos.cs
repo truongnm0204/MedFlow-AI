@@ -123,7 +123,8 @@ public sealed record VisitJourneyReturnQueueDto(
     string Status,
     string? RoomName,
     string? RoomLocation,
-    long QueueEntryId);
+    long QueueEntryId,
+    bool PresenceConfirmed = false);
 
 /// <summary>Hẹn quay lại/trả kết quả đọc từ visit_return_schedules thật.</summary>
 public sealed record VisitJourneyFollowUpDto(

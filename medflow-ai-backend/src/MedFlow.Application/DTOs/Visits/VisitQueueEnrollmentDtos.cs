@@ -26,7 +26,10 @@ public sealed record VisitQueueEnrollmentTicketDto(
     long? PrescriptionId,
     string? CoordinationPurpose,
     int StateVersion,
-    bool IsIdempotentReplay = false);
+    bool IsIdempotentReplay = false,
+    bool PresenceConfirmed = false,
+    DateTime? PresenceConfirmedAt = null,
+    string? Source = null);
 
 public sealed record VisitQueueEnrollmentDiagnosticItemDto(
     long OrderId,

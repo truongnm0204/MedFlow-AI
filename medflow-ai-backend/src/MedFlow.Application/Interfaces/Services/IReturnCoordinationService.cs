@@ -19,4 +19,11 @@ public interface IReturnCoordinationService
         string? legacyAuditReason = null,
         bool legacyReadinessOverride = false,
         long? legacySourceQueueEntryId = null);
+
+    Task<VisitQueueEnrollmentTicketDto> ConfirmVisitPresenceAsync(
+        long actorUserId,
+        string visitIdOrCode,
+        ConfirmVisitPresenceRequestDto? request = null,
+        string? ipAddress = null,
+        CancellationToken ct = default);
 }
