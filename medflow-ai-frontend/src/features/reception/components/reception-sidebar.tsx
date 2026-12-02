@@ -8,6 +8,7 @@ import {
   Layers,
   LayoutDashboard,
   ShieldCheck,
+  Stethoscope,
   Users,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -48,6 +49,12 @@ const NAV_ITEMS: ReceptionNavItem[] = [
     label: 'Hàng đợi khám',
     href: '/reception/queue',
     icon: Layers,
+  },
+  {
+    id: 'routing',
+    label: 'Điều phối bác sĩ',
+    href: '/reception/routing',
+    icon: Stethoscope,
   },
   {
     id: 'kpi',

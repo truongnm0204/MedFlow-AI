@@ -898,12 +898,12 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/reception/routing"
+        path="/reception/routing/:visitIdOrCode?"
         element={
           <RequireAuth>
-            <RequireReception>
+            <RequireRole allowedRoles={['RECEPTION', 'HOSPITAL_ADMIN']}>
               <VisitRoutingPage />
-            </RequireReception>
+            </RequireRole>
           </RequireAuth>
         }
       />

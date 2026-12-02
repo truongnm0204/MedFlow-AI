@@ -1,0 +1,458 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { apiClient } from '@/shared/lib/axios';
+
+import { VisitRoutingPage } from '../pages/visit-routing-page';
+import type {
+  DispatchCapacity,
+  DispatchDoctor,
+  DispatchPrice,
+  DoctorDispatchResponse,
+  ServiceDoctorDispatchResponse,
+} from '../types/doctor-dispatch.types';
+
+function capacity(overrides: Partial<DispatchCapacity> = {}): DispatchCapacity {
+  return {
+    date: '2026-12-02',
+    shiftCode: 'MORNING',
+    dailyUsed: 3,
+    dailyLimit: 10,
+    dailyRemaining: 7,
+    shiftUsed: 2,
+    shiftLimit: 5,
+    shiftRemaining: 3,
+    isDailyFull: false,
+    isShiftFull: false,
+    isOverCapacity: false,
+    isNearCapacity: false,
+    ...overrides,
+  };
+}
+
+function price(overrides: Partial<DispatchPrice> = {}): DispatchPrice {
+  return { amount: 250000, priceSource: 'DOCTOR_SERVICE', version: 'v1', ...overrides };
+}
+
+function doctor(overrides: Partial<DispatchDoctor> = {}): DispatchDoctor {
+  return {
+    doctorId: 7,
+    doctorCode: 'BS-0007',
+    doctorName: 'Nguyễn Văn Hùng',
+    professionalTitle: 'ThS.BS',
+    specialtyId: 2,
+    specialtyCode: 'CK-TH',
+    specialtyName: 'Tiêu hóa',
+    departmentId: 1,
+    departmentCode: 'K-TH',
+    departmentName: 'Khoa Tiêu hóa',
+    isActive: true,
+    isServiceAuthorized: true,
+    isEligible: true,
+    eligibilityStatus: 'ELIGIBLE',
+    exclusionReason: null,
+    capacity: capacity(),
+    estimatedPrice: price(),
+    reason: null,
+    ...overrides,
+  };
+}
+
+const SERVICE = {
+  serviceId: 12,
+  serviceCode: 'DV-EX-01',
+  serviceName: 'Khám chuyên khoa Tiêu hóa',
+  departmentId: 1,
+  departmentName: 'Khoa Tiêu hóa',
+};
+
+const VISIT_CONTEXT = {
+  visitId: 1,
+  visitCode: 'VIS-1',
+  visitStatus: 'CHECKED_IN',
+  assignedDoctorId: 7,
+  assignedDoctorName: 'BS. Trần Văn Cũ',
+  patient: {
+    visitNumericId: 1,
+    fullName: 'Trần Minh Đức',
+    gender: 'MALE',
+    age: 41,
+    patientCode: 'BN-2024-0021',
+    cccdVerified: true,
+    serviceId: 11,
+    serviceName: 'Khám Nội tổng quát',
+    serviceCode: 'DV-01',
+    price: 250000,
+  },
+  doctors: [],
+};
+
+const VISIT_CONTEXT_NO_DOCTOR = {
+  ...VISIT_CONTEXT,
+  assignedDoctorId: null,
+  assignedDoctorName: null,
+};
+
+const VISIT_CHARGES = {
+  activePendingQrPaymentId: 88,
+  charges: [
+    { chargeType: 'EXAMINATION', chargeStatus: 'ACTIVE', unitPrice: 250000, serviceId: 11 },
+  ],
+};
+
+const ASSIGN_RESPONSE = {
+  visitId: 1,
+  visitCode: 'VIS-1',
+  visitStatus: 'CHECKED_IN',
+  previousDoctorId: 7,
+  previousDoctorName: 'BS. Trần Văn Cũ',
+  assignedDoctorId: 8,
+  assignedDoctorName: 'BS.CKI Trần Quốc Tuấn',
+  roomName: 'Phòng 204',
+  confirmedPriceAmount: 350000,
+  priceSource: 'DOCTOR_SERVICE',
+};
+
+function doctorModeResponse(
+  overrides: Partial<DoctorDispatchResponse> = {},
+): DoctorDispatchResponse {
+  return {
+    mode: 'DOCTOR',
+    hospitalId: 1,
+    scheduledAt: '2026-12-02T09:00:00',
+    shiftCode: 'MORNING',
+    service: SERVICE,
+    doctor: doctor(),
+    isOverCapacity: false,
+    isNearCapacity: false,
+    requiresAlternative: false,
+    warnings: [],
+    suggestions: [],
+    ...overrides,
+  };
+}
+
+function serviceModeResponse(
+  overrides: Partial<ServiceDoctorDispatchResponse> = {},
+): ServiceDoctorDispatchResponse {
+  return {
+    mode: 'SERVICE',
+    hospitalId: 1,
+    scheduledAt: '2026-12-02T09:00:00',
+    shiftCode: 'MORNING',
+    service: SERVICE,
+    page: 1,
+    pageSize: 20,
+    total: 1,
+    totalPages: 1,
+    items: [doctor()],
+    excludedDoctors: [],
+    ...overrides,
+  };
+}
+
+interface MockRoutingApiOptions {
+  dispatch?: DoctorDispatchResponse | Error;
+  service?: ServiceDoctorDispatchResponse | Error;
+  visitContext?: typeof VISIT_CONTEXT | typeof VISIT_CONTEXT_NO_DOCTOR;
+  charges?: typeof VISIT_CHARGES | { activePendingQrPaymentId: number | null };
+}
+
+function mockRoutingApi({
+  dispatch = doctorModeResponse(),
+  service = serviceModeResponse(),
+  visitContext = VISIT_CONTEXT_NO_DOCTOR,
+  charges = VISIT_CHARGES,
+}: MockRoutingApiOptions = {}) {
+  return vi.spyOn(apiClient, 'get').mockImplementation((url) => {
+    const path = String(url);
+    if (path.includes('/available-doctors'))
+      return Promise.resolve({ data: visitContext } as never);
+    if (path.includes('/charges')) return Promise.resolve({ data: charges } as never);
+    if (path.startsWith('/reception/dispatch/services/')) {
+      return service instanceof Error
+        ? Promise.reject(service)
+        : Promise.resolve({ data: service } as never);
+    }
+    if (path.startsWith('/reception/dispatch/doctors/')) {
+      return dispatch instanceof Error
+        ? Promise.reject(dispatch)
+        : Promise.resolve({ data: dispatch } as never);
+    }
+    return Promise.reject(new Error(`Unexpected GET ${path}`));
+  });
+}
+
+function renderPage(entry: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route path="/reception/routing/:visitIdOrCode?" element={<VisitRoutingPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('Reception doctor dispatch (B5 real contract)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('doctor mode accepts visitIdOrCode and shows capacity, estimated price and price source', async () => {
+    const get = mockRoutingApi();
+
+    renderPage('/reception/routing/VIS-1?doctorId=7&serviceId=12&scheduledAt=2026-12-02T09:00');
+
+    expect(await screen.findByText(/ThS.BS Nguyễn Văn Hùng/)).toBeInTheDocument();
+    const card = screen.getByTestId('dispatch-doctor-BS-0007');
+    expect(card).toHaveTextContent(/Trong ngày 3 \/ 10/);
+    expect(card).toHaveTextContent(/Còn 7/);
+    expect(card).toHaveTextContent(/Ca MORNING 2 \/ 5/);
+    expect(card).toHaveTextContent(/250\.000 VNĐ/);
+    expect(card).toHaveTextContent('Giá riêng bác sĩ – dịch vụ');
+    expect(card).toHaveTextContent(/Phiên bản v1/);
+    expect(screen.getByText(/Bác sĩ đã đăng ký còn công suất/)).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Gợi ý bác sĩ thay thế' })).not.toBeInTheDocument();
+
+    const dispatchCall = get.mock.calls.find(([url]) =>
+      String(url).startsWith('/reception/dispatch/doctors/'),
+    );
+    expect(dispatchCall?.[0]).toBe('/reception/dispatch/doctors/7');
+    expect(dispatchCall?.[1]).toMatchObject({
+      params: {
+        serviceId: '12',
+        scheduledAt: '2026-12-02T09:00:00',
+        includeSuggestions: true,
+      },
+    });
+  });
+
+  it('preselects the registered doctor and only reassigns after a manual suggestion pick', async () => {
+    const suggestion = doctor({
+      doctorId: 8,
+      doctorCode: 'BS-0008',
+      doctorName: 'Trần Quốc Tuấn',
+      estimatedPrice: price({ amount: 350000, priceSource: 'DOCTOR_SERVICE' }),
+      reason: 'Ca sáng còn 2 chỗ trống',
+    });
+    mockRoutingApi({
+      dispatch: doctorModeResponse({
+        doctor: doctor({
+          capacity: capacity({
+            dailyUsed: 10,
+            dailyRemaining: 0,
+            shiftUsed: 5,
+            shiftRemaining: 0,
+            isDailyFull: true,
+            isShiftFull: true,
+            isOverCapacity: true,
+          }),
+          reason: 'Bác sĩ đã quá công suất trong ca',
+        }),
+        isOverCapacity: true,
+        requiresAlternative: true,
+        warnings: ['Bác sĩ đã đạt giới hạn 10 bệnh nhân trong ngày.'],
+        suggestions: [suggestion],
+      }),
+      visitContext: VISIT_CONTEXT,
+    });
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: ASSIGN_RESPONSE } as never);
+
+    renderPage('/reception/routing?visitId=VIS-1');
+
+    expect(
+      await screen.findByText(/Bác sĩ đã đạt giới hạn 10 bệnh nhân trong ngày/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Gợi ý bác sĩ thay thế' })).toBeInTheDocument();
+    expect(screen.getByText(/Ca sáng còn 2 chỗ trống/)).toBeInTheDocument();
+    expect(screen.getByText(/Lượt khám đang có QR chờ thanh toán/)).toBeInTheDocument();
+    expect(screen.getByTestId('dispatch-selection')).toHaveTextContent(
+      'bác sĩ đã đăng ký — mặc định',
+    );
+
+    const confirm = screen.getByRole('button', { name: 'Xác nhận đổi bác sĩ' });
+    expect(confirm).toBeDisabled();
+    expect(put).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Chọn Trần Quốc Tuấn' }));
+    expect(screen.getByTestId('dispatch-selection')).toHaveTextContent('thay đổi thủ công');
+    expect(confirm).toBeEnabled();
+
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0]?.[0]).toBe('/reception/visits/VIS-1/doctor');
+    expect(put.mock.calls[0]?.[1]).toEqual({
+      doctorId: 8,
+      changeSource: 'HOSPITAL',
+      reason: null,
+    });
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('Đã đổi BS.CKI Trần Quốc Tuấn');
+    expect(status).toHaveTextContent(/chênh \+100\.000 VNĐ/);
+    expect(screen.getByText(/Mọi QR thanh toán đang chờ/)).toBeInTheDocument();
+  });
+
+  it('requires patient price confirmation when the patient requests the doctor change', async () => {
+    const suggestion = doctor({
+      doctorId: 8,
+      doctorCode: 'BS-0008',
+      doctorName: 'Trần Quốc Tuấn',
+      estimatedPrice: price({ amount: 350000 }),
+      reason: 'Ca sáng còn chỗ',
+    });
+    mockRoutingApi({
+      dispatch: doctorModeResponse({
+        isNearCapacity: true,
+        requiresAlternative: true,
+        suggestions: [suggestion],
+      }),
+      visitContext: VISIT_CONTEXT,
+      charges: { activePendingQrPaymentId: null },
+    });
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: ASSIGN_RESPONSE } as never);
+
+    renderPage('/reception/routing?visitId=VIS-1');
+
+    fireEvent.click(await screen.findByRole('radio', { name: 'Chọn Trần Quốc Tuấn' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Bệnh nhân yêu cầu/ }));
+
+    const confirm = screen.getByRole('button', { name: 'Xác nhận đổi bác sĩ' });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('Xác nhận giá khám mới với bệnh nhân'));
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0]?.[1]).toMatchObject({ changeSource: 'PATIENT' });
+  });
+
+  it('service mode pages through eligible doctors on the server and shows exclusion reasons', async () => {
+    const get = mockRoutingApi({
+      visitContext: VISIT_CONTEXT_NO_DOCTOR,
+      charges: { activePendingQrPaymentId: null },
+    });
+    get.mockImplementation((url, config) => {
+      const path = String(url);
+      if (path.includes('/available-doctors')) {
+        return Promise.resolve({ data: VISIT_CONTEXT_NO_DOCTOR } as never);
+      }
+      if (path.includes('/charges')) {
+        return Promise.resolve({ data: { activePendingQrPaymentId: null } } as never);
+      }
+      expect(path).toBe('/reception/dispatch/services/12/doctors');
+      const requestedPage = (config?.params as { page?: number } | undefined)?.page ?? 1;
+      const data = serviceModeResponse({
+        page: requestedPage,
+        pageSize: 20,
+        total: 21,
+        totalPages: 2,
+        items: [
+          requestedPage === 1
+            ? doctor()
+            : doctor({ doctorId: 9, doctorCode: 'BS-0009', doctorName: 'Phạm Minh Trí' }),
+        ],
+        excludedDoctors: [
+          doctor({
+            doctorId: 15,
+            doctorCode: 'BS-0015',
+            doctorName: 'Lê Văn Bị Loại',
+            isEligible: false,
+            isServiceAuthorized: false,
+            eligibilityStatus: 'SERVICE_NOT_AUTHORIZED',
+            exclusionReason: 'Chưa được phân quyền dịch vụ',
+          }),
+        ],
+      });
+      return Promise.resolve({ data } as never);
+    });
+
+    renderPage(
+      '/reception/routing?visitId=VIS-1&mode=SERVICE&serviceId=12&scheduledAt=2026-12-02T09:00',
+    );
+
+    expect(await screen.findByText(/ThS.BS Nguyễn Văn Hùng/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Bác sĩ bị loại' })).toBeInTheDocument();
+    expect(screen.getByText('Chưa được phân quyền dịch vụ')).toBeInTheDocument();
+    expect(screen.getByTestId('dispatch-doctor-BS-0007')).toHaveTextContent(
+      'Giá riêng bác sĩ – dịch vụ',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trang 2' }));
+
+    expect(await screen.findByText(/Phạm Minh Trí/)).toBeInTheDocument();
+    const secondCall = get.mock.calls.find(
+      ([, config]) => (config?.params as { page?: number } | undefined)?.page === 2,
+    );
+    expect(secondCall?.[1]).toMatchObject({
+      params: { scheduledAt: '2026-12-02T09:00:00', page: 2, pageSize: 20 },
+    });
+  });
+
+  it('does not render a suggestions block when the server returns none', async () => {
+    mockRoutingApi({
+      dispatch: doctorModeResponse({
+        doctor: doctor({
+          capacity: capacity({
+            dailyUsed: 10,
+            dailyRemaining: 0,
+            isDailyFull: true,
+            isOverCapacity: true,
+          }),
+        }),
+        isOverCapacity: true,
+        requiresAlternative: true,
+        warnings: ['Bác sĩ đã đạt giới hạn trong ngày.'],
+        suggestions: [],
+      }),
+      visitContext: VISIT_CONTEXT,
+    });
+
+    renderPage('/reception/routing?visitId=VIS-1');
+
+    expect(
+      await screen.findByText(/Không có bác sĩ thay thế còn công suất cho ca này/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Gợi ý bác sĩ thay thế' })).not.toBeInTheDocument();
+  });
+
+  it('service mode renders the real empty state', async () => {
+    mockRoutingApi({
+      service: serviceModeResponse({
+        total: 0,
+        totalPages: 0,
+        items: [],
+        excludedDoctors: [],
+      }),
+      visitContext: VISIT_CONTEXT_NO_DOCTOR,
+      charges: { activePendingQrPaymentId: null },
+    });
+
+    renderPage(
+      '/reception/routing?visitId=VIS-1&mode=SERVICE&serviceId=12&scheduledAt=2026-12-02T09:00',
+    );
+
+    expect(
+      await screen.findByText('Không có bác sĩ đủ điều kiện và còn công suất cho dịch vụ này.'),
+    ).toBeInTheDocument();
+  });
+
+  it('surfaces a real API error without falling back to mock doctors', async () => {
+    mockRoutingApi({
+      dispatch: new Error('Máy chủ điều phối không phản hồi'),
+      visitContext: VISIT_CONTEXT,
+    });
+
+    renderPage('/reception/routing?visitId=VIS-1');
+
+    expect(await screen.findByText('Máy chủ điều phối không phản hồi')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Chọn/ })).not.toBeInTheDocument();
+  });
+});
