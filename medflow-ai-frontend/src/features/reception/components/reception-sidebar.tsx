@@ -51,9 +51,9 @@ const NAV_ITEMS: ReceptionNavItem[] = [
     icon: Layers,
   },
   {
-    id: 'dispatch',
+    id: 'routing',
     label: 'Điều phối bác sĩ',
-    href: '/reception/dispatch',
+    href: '/reception/routing',
     icon: Stethoscope,
   },
   {

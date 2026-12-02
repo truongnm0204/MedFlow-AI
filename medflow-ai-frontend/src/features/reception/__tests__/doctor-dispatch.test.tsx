@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient } from '@/shared/lib/axios';
 
-import { DoctorDispatchPage } from '../pages/doctor-dispatch-page';
+import { VisitRoutingPage } from '../pages/visit-routing-page';
 import type {
   DispatchCapacity,
   DispatchDoctor,
@@ -113,7 +113,7 @@ function renderPage(entry: string) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[entry]}>
-        <DoctorDispatchPage />
+        <VisitRoutingPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -130,7 +130,7 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
     } as never);
 
     renderPage(
-      '/reception/dispatch?visitId=VIS-1&doctorId=7&serviceId=12&scheduledAt=2026-12-02T09:00',
+      '/reception/routing?visitId=VIS-1&doctorId=7&serviceId=12&scheduledAt=2026-12-02T09:00',
     );
 
     expect(await screen.findByText(/ThS.BS Nguyễn Văn Hùng/)).toBeInTheDocument();
@@ -191,7 +191,7 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
     } as never);
 
     renderPage(
-      '/reception/dispatch?visitId=VIS-1&doctorId=7&serviceId=12&scheduledAt=2026-12-02T09:00',
+      '/reception/routing?visitId=VIS-1&doctorId=7&serviceId=12&scheduledAt=2026-12-02T09:00',
     );
 
     expect(
@@ -252,7 +252,9 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
       return Promise.resolve({ data } as never);
     });
 
-    renderPage('/reception/dispatch?mode=SERVICE&serviceId=12&scheduledAt=2026-12-02T09:00');
+    renderPage(
+      '/reception/routing?visitId=VIS-1&mode=SERVICE&serviceId=12&scheduledAt=2026-12-02T09:00',
+    );
 
     expect(await screen.findByText(/ThS.BS Nguyễn Văn Hùng/)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Bác sĩ bị loại' })).toBeInTheDocument();
@@ -275,12 +277,42 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
     });
   });
 
+  it('does not render a suggestions block when the server returns none', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: doctorModeResponse({
+        doctor: doctor({
+          capacity: capacity({
+            dailyUsed: 10,
+            dailyRemaining: 0,
+            isDailyFull: true,
+            isOverCapacity: true,
+          }),
+        }),
+        isOverCapacity: true,
+        requiresAlternative: true,
+        warnings: ['Bác sĩ đã đạt giới hạn trong ngày.'],
+        suggestions: [],
+      }),
+    } as never);
+
+    renderPage(
+      '/reception/routing?visitId=VIS-1&doctorId=7&serviceId=12&scheduledAt=2026-12-02T09:00',
+    );
+
+    expect(
+      await screen.findByText(/Không có bác sĩ thay thế còn công suất cho ca này/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Gợi ý bác sĩ thay thế' })).not.toBeInTheDocument();
+  });
+
   it('service mode renders the real empty state', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({
       data: serviceModeResponse({ total: 0, totalPages: 0, items: [], excludedDoctors: [] }),
     } as never);
 
-    renderPage('/reception/dispatch?mode=SERVICE&serviceId=12&scheduledAt=2026-12-02T09:00');
+    renderPage(
+      '/reception/routing?visitId=VIS-1&mode=SERVICE&serviceId=12&scheduledAt=2026-12-02T09:00',
+    );
 
     expect(
       await screen.findByText('Không có bác sĩ đủ điều kiện và còn công suất cho dịch vụ này.'),
@@ -291,7 +323,7 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
     vi.spyOn(apiClient, 'get').mockRejectedValue(new Error('Máy chủ điều phối không phản hồi'));
 
     renderPage(
-      '/reception/dispatch?visitId=VIS-1&doctorId=7&serviceId=12&scheduledAt=2026-12-02T09:00',
+      '/reception/routing?visitId=VIS-1&doctorId=7&serviceId=12&scheduledAt=2026-12-02T09:00',
     );
 
     expect(await screen.findByText('Máy chủ điều phối không phản hồi')).toBeInTheDocument();

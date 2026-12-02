@@ -1,7 +1,7 @@
-import { ArrowLeft, RefreshCw, Search, Stethoscope, Users } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
+import { RefreshCw, Search, Stethoscope, Users } from 'lucide-react';
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useServerToday } from '@/shared/hooks/use-server-today';
 import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
@@ -13,8 +13,7 @@ import { Input } from '@/shared/ui/input';
 import { Pagination } from '@/shared/ui/pagination';
 import { Spinner } from '@/shared/ui/spinner';
 
-import { DispatchDoctorCard } from '../components/dispatch-doctor-card';
-import { ReceptionSidebar } from '../components/reception-sidebar';
+import { DispatchDoctorCard } from './dispatch-doctor-card';
 import {
   DOCTOR_DISPATCH_QUERY_ROOT,
   useDoctorDispatch,
@@ -56,12 +55,11 @@ function readInitialMode(params: URLSearchParams): DispatchMode {
   return params.get('mode')?.toUpperCase() === 'SERVICE' ? 'SERVICE' : 'DOCTOR';
 }
 
-export function DoctorDispatchPage() {
+export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { now } = useServerToday();
-  const visitId = searchParams.get('visitId')?.trim() ?? '';
   const fallbackScheduledAt = formatHospitalDateTimeInput(now);
 
   const [mode, setMode] = useState<DispatchMode>(() => readInitialMode(searchParams));
@@ -75,38 +73,37 @@ export function DoctorDispatchPage() {
   const [pageSize, setPageSize] = useState(20);
   const [selectedDoctorId, setSelectedDoctorId] = useState<number | null>(null);
 
-  const needsVisitSeed = Boolean(visitId && (!applied.doctorIdOrCode || !applied.serviceIdOrCode));
+  const needsVisitSeed = Boolean(
+    visitId && (!applied.serviceIdOrCode || (mode === 'DOCTOR' && !applied.doctorIdOrCode)),
+  );
   const ticketQuery = useExaminationTicket(needsVisitSeed ? visitId : null);
-  const seededFromTicket = useRef(false);
+  const ticket = ticketQuery.data;
+  const ticketDoctor = ticket
+    ? ticket.doctorId
+      ? String(ticket.doctorId)
+      : ticket.doctorCode
+    : '';
+  const ticketService = ticket
+    ? ticket.serviceId
+      ? String(ticket.serviceId)
+      : (ticket.serviceCode ?? '')
+    : '';
 
-  useEffect(() => {
-    if (seededFromTicket.current || !ticketQuery.data) return;
-    const ticketDoctor = ticketQuery.data.doctorId
-      ? String(ticketQuery.data.doctorId)
-      : ticketQuery.data.doctorCode;
-    const ticketService = ticketQuery.data.serviceId
-      ? String(ticketQuery.data.serviceId)
-      : (ticketQuery.data.serviceCode ?? '');
-    seededFromTicket.current = true;
-    if (!ticketDoctor && !ticketService) return;
+  // Seed missing context from the visit ticket without writing state during an effect.
+  const effectiveFilters = useMemo<DispatchFilters>(
+    () => ({
+      ...applied,
+      doctorIdOrCode: applied.doctorIdOrCode || ticketDoctor,
+      serviceIdOrCode: applied.serviceIdOrCode || ticketService,
+    }),
+    [applied, ticketDoctor, ticketService],
+  );
+  const displayedDoctor = filters.doctorIdOrCode || ticketDoctor;
+  const displayedService = filters.serviceIdOrCode || ticketService;
 
-    const fill = (previous: DispatchFilters): DispatchFilters => ({
-      ...previous,
-      doctorIdOrCode: previous.doctorIdOrCode || ticketDoctor,
-      serviceIdOrCode: previous.serviceIdOrCode || ticketService,
-    });
-    setFilters(fill);
-    setApplied(fill);
-  }, [ticketQuery.data]);
-
-  useEffect(() => {
-    setSelectedDoctorId(null);
-    setPage(1);
-  }, [applied, mode]);
-
-  const scheduledAt = normalizeScheduledAtParam(applied.scheduledAt);
-  const doctorRef = applied.doctorIdOrCode.trim();
-  const serviceRef = applied.serviceIdOrCode.trim();
+  const scheduledAt = normalizeScheduledAtParam(effectiveFilters.scheduledAt);
+  const doctorRef = effectiveFilters.doctorIdOrCode.trim();
+  const serviceRef = effectiveFilters.serviceIdOrCode.trim();
 
   const doctorQuery = useDoctorDispatch(
     mode === 'DOCTOR' && doctorRef && serviceRef && scheduledAt
@@ -114,7 +111,7 @@ export function DoctorDispatchPage() {
           doctorIdOrCode: doctorRef,
           ...(/^\d+$/.test(serviceRef) ? { serviceId: serviceRef } : { serviceCode: serviceRef }),
           scheduledAt,
-          includeSuggestions: applied.includeSuggestions,
+          includeSuggestions: effectiveFilters.includeSuggestions,
         }
       : null,
   );
@@ -146,7 +143,21 @@ export function DoctorDispatchPage() {
 
   const handleApply = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setApplied({ ...filters, scheduledAt: filters.scheduledAt.trim() });
+    const next = {
+      ...filters,
+      doctorIdOrCode: displayedDoctor,
+      serviceIdOrCode: displayedService,
+      scheduledAt: filters.scheduledAt.trim(),
+    };
+    setFilters(next);
+    setApplied(next);
+    setSelectedDoctorId(null);
+    setPage(1);
+  };
+
+  const handleModeChange = (nextMode: DispatchMode) => {
+    setMode(nextMode);
+    setSelectedDoctorId(null);
     setPage(1);
   };
 
@@ -173,248 +184,208 @@ export function DoctorDispatchPage() {
     selectedDoctor?.isEligible !== false;
 
   return (
-    <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <ReceptionSidebar activeItem="dispatch" />
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 items-center gap-3 border-b border-border bg-white px-6">
-          <button
-            type="button"
-            onClick={() => navigate('/reception')}
-            aria-label="Quay lại dashboard tiếp đón"
-            className="rounded-xl p-2 text-sub transition-colors hover:bg-canvas hover:text-navy"
-          >
-            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-          </button>
+    <div className="space-y-4">
+      <section
+        aria-label="Bối cảnh điều phối"
+        className="rounded-2xl border border-border bg-white p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-bold text-navy">Điều phối bác sĩ theo công suất</div>
-            <div className="text-[11px] text-sub">
-              Bảng công suất ngày/ca và danh sách bác sĩ đủ điều kiện
-            </div>
+            <h2 className="text-sm font-bold text-navy">Bối cảnh điều phối</h2>
+            <p className="text-[11px] text-sub">
+              Ca và khung giờ do máy chủ quyết định theo thời điểm khám bên dưới.
+            </p>
           </div>
-          {visitId ? (
-            <Badge tone="sky" className="ml-auto">
-              Lượt khám {visitId}
-            </Badge>
+          <div role="tablist" aria-label="Chế độ điều phối" className="flex gap-2">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'DOCTOR'}
+              onClick={() => handleModeChange('DOCTOR')}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                mode === 'DOCTOR'
+                  ? 'border-primary bg-primary text-white'
+                  : 'border-border bg-white text-navy hover:bg-canvas'
+              }`}
+            >
+              <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
+              Theo bác sĩ
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'SERVICE'}
+              onClick={() => handleModeChange('SERVICE')}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                mode === 'SERVICE'
+                  ? 'border-primary bg-primary text-white'
+                  : 'border-border bg-white text-navy hover:bg-canvas'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              Theo dịch vụ
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={handleApply} className="mt-4 grid gap-3 md:grid-cols-4">
+          <Input
+            label="Thời điểm khám"
+            type="datetime-local"
+            required
+            value={filters.scheduledAt}
+            onChange={(event) =>
+              setFilters((previous) => ({ ...previous, scheduledAt: event.target.value }))
+            }
+          />
+          <Input
+            label="Dịch vụ (ID hoặc mã)"
+            required
+            placeholder="Ví dụ: 12 hoặc DV-EX-01"
+            value={displayedService}
+            onChange={(event) =>
+              setFilters((previous) => ({
+                ...previous,
+                serviceIdOrCode: event.target.value,
+              }))
+            }
+          />
+          {mode === 'DOCTOR' ? (
+            <Input
+              label="Bác sĩ đã đăng ký (ID hoặc mã)"
+              required
+              placeholder="Ví dụ: 7 hoặc BS-0007"
+              value={displayedDoctor}
+              onChange={(event) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  doctorIdOrCode: event.target.value,
+                }))
+              }
+            />
           ) : null}
-        </header>
-
-        <main className="mx-auto w-full max-w-6xl flex-1 space-y-4 p-6">
-          {!visitId ? (
-            <Alert tone="warning">
-              Chưa gắn lượt khám. Bạn vẫn xem được công suất/gợi ý, nhưng chỉ phân bổ được bác sĩ
-              khi mở màn này từ luồng tiếp đón có mã lượt khám.
-            </Alert>
-          ) : null}
-
-          <section
-            aria-label="Bối cảnh điều phối"
-            className="rounded-2xl border border-border bg-white p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-bold text-navy">Bối cảnh điều phối</h2>
-                <p className="text-[11px] text-sub">
-                  Ca và khung giờ do máy chủ quyết định theo thời điểm khám bên dưới.
-                </p>
-              </div>
-              <div role="tablist" aria-label="Chế độ điều phối" className="flex gap-2">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'DOCTOR'}
-                  onClick={() => setMode('DOCTOR')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    mode === 'DOCTOR'
-                      ? 'border-primary bg-primary text-white'
-                      : 'border-border bg-white text-navy hover:bg-canvas'
-                  }`}
-                >
-                  <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
-                  Theo bác sĩ
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'SERVICE'}
-                  onClick={() => setMode('SERVICE')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    mode === 'SERVICE'
-                      ? 'border-primary bg-primary text-white'
-                      : 'border-border bg-white text-navy hover:bg-canvas'
-                  }`}
-                >
-                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                  Theo dịch vụ
-                </button>
-              </div>
-            </div>
-
-            <form onSubmit={handleApply} className="mt-4 grid gap-3 md:grid-cols-4">
-              <Input
-                label="Thời điểm khám"
-                type="datetime-local"
-                required
-                value={filters.scheduledAt}
-                onChange={(event) =>
-                  setFilters((previous) => ({ ...previous, scheduledAt: event.target.value }))
-                }
-              />
-              <Input
-                label="Dịch vụ (ID hoặc mã)"
-                required
-                placeholder="Ví dụ: 12 hoặc DV-EX-01"
-                value={filters.serviceIdOrCode}
-                onChange={(event) =>
-                  setFilters((previous) => ({
-                    ...previous,
-                    serviceIdOrCode: event.target.value,
-                  }))
-                }
-              />
-              {mode === 'DOCTOR' ? (
-                <Input
-                  label="Bác sĩ đã đăng ký (ID hoặc mã)"
-                  required
-                  placeholder="Ví dụ: 7 hoặc BS-0007"
-                  value={filters.doctorIdOrCode}
+          <div className="flex flex-col justify-end gap-2">
+            {mode === 'DOCTOR' ? (
+              <label className="flex items-center gap-2 text-[11px] font-semibold text-sub">
+                <input
+                  type="checkbox"
+                  checked={filters.includeSuggestions}
                   onChange={(event) =>
                     setFilters((previous) => ({
                       ...previous,
-                      doctorIdOrCode: event.target.value,
+                      includeSuggestions: event.target.checked,
                     }))
                   }
                 />
-              ) : null}
-              <div className="flex flex-col justify-end gap-2">
-                {mode === 'DOCTOR' ? (
-                  <label className="flex items-center gap-2 text-[11px] font-semibold text-sub">
-                    <input
-                      type="checkbox"
-                      checked={filters.includeSuggestions}
-                      onChange={(event) =>
-                        setFilters((previous) => ({
-                          ...previous,
-                          includeSuggestions: event.target.checked,
-                        }))
-                      }
-                    />
-                    Gợi ý bác sĩ thay thế khi quá tải
-                  </label>
-                ) : null}
-                <Button type="submit" size="sm" variant="secondary" className="self-start">
-                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                  Áp dụng bối cảnh
-                </Button>
-              </div>
-            </form>
-
-            {ticketQuery.data ? (
-              <p className="mt-3 text-[11px] text-sub">
-                Đã nạp bối cảnh từ phiếu khám <strong>{ticketQuery.data.visitCode}</strong>.
-              </p>
+                Gợi ý bác sĩ thay thế khi quá tải
+              </label>
             ) : null}
-            {ticketQuery.isError ? (
-              <Alert tone="warning" className="mt-3">
-                Không nạp được phiếu khám: {getErrorMessage(ticketQuery.error)}. Nhập bối cảnh thủ
-                công bên trên.
-              </Alert>
-            ) : null}
-          </section>
-
-          {mode === 'DOCTOR' ? (
-            <DoctorModeSection
-              ready={isReadyForDoctorMode}
-              isPending={doctorQuery.isPending}
-              isError={doctorQuery.isError}
-              error={doctorQuery.error}
-              isFetching={doctorQuery.isFetching}
-              data={doctorData}
-              selectedDoctorId={selectedDoctorId}
-              onSelect={setSelectedDoctorId}
-              onRetry={() => void doctorQuery.refetch()}
-            />
-          ) : (
-            <ServiceModeSection
-              ready={isReadyForServiceMode}
-              isPending={serviceQuery.isPending}
-              isError={serviceQuery.isError}
-              error={serviceQuery.error}
-              isFetching={serviceQuery.isFetching}
-              data={serviceData}
-              page={page}
-              pageSize={pageSize}
-              selectedDoctorId={selectedDoctorId}
-              onSelect={setSelectedDoctorId}
-              onPageChange={(nextPage) => {
-                setSelectedDoctorId(null);
-                setPage(nextPage);
-              }}
-              onPageSizeChange={(nextPageSize) => {
-                setSelectedDoctorId(null);
-                setPageSize(nextPageSize);
-                setPage(1);
-              }}
-              onRetry={() => void serviceQuery.refetch()}
-            />
-          )}
-
-          {assignDoctor.isError ? (
-            <Alert tone="error">
-              {resolveDoctorCapacityError(assignDoctor.error) ??
-                getErrorMessage(assignDoctor.error)}
-            </Alert>
-          ) : null}
-
-          {assignDoctor.data ? (
-            <div
-              role="status"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
-            >
-              <span>
-                Đã phân bổ {assignDoctor.data.doctorName}
-                {assignDoctor.data.roomName ? ` — ${assignDoctor.data.roomName}` : ''}
-              </span>
-              {visitId ? (
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    navigate(`/reception/assign-room?visitId=${encodeURIComponent(visitId)}`)
-                  }
-                >
-                  Gán buồng khám
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-white p-4">
-            <div className="text-sm text-sub" data-testid="dispatch-selection">
-              {selectedDoctor ? (
-                <>
-                  Đang chọn: <strong className="text-navy">{selectedDoctor.doctorName}</strong>
-                  {isRegisteredDefault ? ' (bác sĩ đã đăng ký — mặc định)' : ' (thay đổi thủ công)'}
-                </>
-              ) : (
-                'Chưa chọn bác sĩ'
-              )}
-            </div>
-            <div className="flex items-center gap-3">
-              {mode === 'DOCTOR' && isRegisteredDefault ? (
-                <span className="text-[11px] text-sub">
-                  Hệ thống không tự đổi; chọn một gợi ý để đổi thủ công.
-                </span>
-              ) : null}
-              <Button
-                onClick={handleConfirm}
-                disabled={!canConfirm}
-                loading={assignDoctor.isPending}
-              >
-                Xác nhận phân/đổi bác sĩ
-              </Button>
-            </div>
+            <Button type="submit" size="sm" variant="secondary" className="self-start">
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              Áp dụng bối cảnh
+            </Button>
           </div>
-        </main>
+        </form>
+
+        {ticketQuery.data ? (
+          <p className="mt-3 text-[11px] text-sub">
+            Đã nạp bối cảnh từ phiếu khám <strong>{ticketQuery.data.visitCode}</strong>.
+          </p>
+        ) : null}
+        {ticketQuery.isError ? (
+          <Alert tone="warning" className="mt-3">
+            Không nạp được phiếu khám: {getErrorMessage(ticketQuery.error)}. Nhập bối cảnh thủ công
+            bên trên.
+          </Alert>
+        ) : null}
+      </section>
+
+      {mode === 'DOCTOR' ? (
+        <DoctorModeSection
+          ready={isReadyForDoctorMode}
+          isPending={doctorQuery.isPending}
+          isError={doctorQuery.isError}
+          error={doctorQuery.error}
+          isFetching={doctorQuery.isFetching}
+          data={doctorData}
+          selectedDoctorId={selectedDoctorId}
+          onSelect={setSelectedDoctorId}
+          onRetry={() => void doctorQuery.refetch()}
+        />
+      ) : (
+        <ServiceModeSection
+          ready={isReadyForServiceMode}
+          isPending={serviceQuery.isPending}
+          isError={serviceQuery.isError}
+          error={serviceQuery.error}
+          isFetching={serviceQuery.isFetching}
+          data={serviceData}
+          page={page}
+          pageSize={pageSize}
+          selectedDoctorId={selectedDoctorId}
+          onSelect={setSelectedDoctorId}
+          onPageChange={(nextPage) => {
+            setSelectedDoctorId(null);
+            setPage(nextPage);
+          }}
+          onPageSizeChange={(nextPageSize) => {
+            setSelectedDoctorId(null);
+            setPageSize(nextPageSize);
+            setPage(1);
+          }}
+          onRetry={() => void serviceQuery.refetch()}
+        />
+      )}
+
+      {assignDoctor.isError ? (
+        <Alert tone="error">
+          {resolveDoctorCapacityError(assignDoctor.error) ?? getErrorMessage(assignDoctor.error)}
+        </Alert>
+      ) : null}
+
+      {assignDoctor.data ? (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+        >
+          <span>
+            Đã phân bổ {assignDoctor.data.doctorName}
+            {assignDoctor.data.roomName ? ` — ${assignDoctor.data.roomName}` : ''}
+          </span>
+          {visitId ? (
+            <Button
+              size="sm"
+              onClick={() =>
+                navigate(`/reception/assign-room?visitId=${encodeURIComponent(visitId)}`)
+              }
+            >
+              Gán buồng khám
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-white p-4">
+        <div className="text-sm text-sub" data-testid="dispatch-selection">
+          {selectedDoctor ? (
+            <>
+              Đang chọn: <strong className="text-navy">{selectedDoctor.doctorName}</strong>
+              {isRegisteredDefault ? ' (bác sĩ đã đăng ký — mặc định)' : ' (thay đổi thủ công)'}
+            </>
+          ) : (
+            'Chưa chọn bác sĩ'
+          )}
+        </div>
+        <div className="flex items-center gap-3">
+          {mode === 'DOCTOR' && isRegisteredDefault ? (
+            <span className="text-[11px] text-sub">
+              Hệ thống không tự đổi; chọn một gợi ý để đổi thủ công.
+            </span>
+          ) : null}
+          <Button onClick={handleConfirm} disabled={!canConfirm} loading={assignDoctor.isPending}>
+            Xác nhận phân/đổi bác sĩ
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -469,7 +440,7 @@ function DoctorModeSection({
 
   const registeredSelected = selectedDoctorId === null || selectedDoctorId === data.doctor.doctorId;
   const hasSuggestions = data.suggestions.length > 0;
-  const requiresAlternative =
+  const showCapacityWarning =
     data.requiresAlternative || data.isOverCapacity || data.isNearCapacity;
 
   return (
@@ -509,31 +480,35 @@ function DoctorModeSection({
         </div>
       </section>
 
-      {requiresAlternative ? (
+      {showCapacityWarning ? (
+        <Alert tone="warning">
+          Bác sĩ đã đăng ký đang quá tải/gần đầy.{' '}
+          {hasSuggestions
+            ? 'Chọn thủ công một bác sĩ gợi ý bên dưới nếu cần đổi.'
+            : 'Không có bác sĩ thay thế còn công suất cho ca này.'}
+        </Alert>
+      ) : null}
+
+      {hasSuggestions ? (
         <section aria-label="Gợi ý bác sĩ thay thế" className="space-y-2">
-          <Alert tone="warning">
-            Bác sĩ đã đăng ký đang quá tải/gần đầy.{' '}
-            {hasSuggestions
-              ? 'Chọn thủ công một bác sĩ gợi ý bên dưới nếu cần đổi.'
-              : 'Không có bác sĩ thay thế còn công suất cho ca này.'}
-          </Alert>
-          {hasSuggestions ? (
-            <div role="radiogroup" aria-label="Bác sĩ gợi ý" className="space-y-2">
-              {data.suggestions.map((doctor) => (
-                <DispatchDoctorCard
-                  key={doctor.doctorId}
-                  doctor={doctor}
-                  selected={selectedDoctorId === doctor.doctorId}
-                  selectable={doctor.isEligible}
-                  onSelect={onSelect}
-                />
-              ))}
-            </div>
-          ) : null}
+          <h3 className="text-sm font-bold text-navy">Gợi ý bác sĩ thay thế từ máy chủ</h3>
+          <div role="radiogroup" aria-label="Bác sĩ gợi ý" className="space-y-2">
+            {data.suggestions.map((doctor) => (
+              <DispatchDoctorCard
+                key={doctor.doctorId}
+                doctor={doctor}
+                selected={selectedDoctorId === doctor.doctorId}
+                selectable={doctor.isEligible}
+                onSelect={onSelect}
+              />
+            ))}
+          </div>
         </section>
-      ) : (
+      ) : null}
+
+      {!showCapacityWarning && !hasSuggestions ? (
         <Alert tone="success">Bác sĩ đã đăng ký còn công suất; không cần đổi bác sĩ.</Alert>
-      )}
+      ) : null}
     </div>
   );
 }
