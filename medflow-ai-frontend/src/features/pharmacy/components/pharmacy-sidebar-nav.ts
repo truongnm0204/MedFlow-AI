@@ -44,7 +44,7 @@ export const PHARMACY_NAV_GROUPS: PharmacyNavGroup[] = [
         id: 'history',
         label: 'Lịch sử cấp phát',
         href: '/pharmacy/dispense-workbench',
-        query: '?tab=dispensed',
+        query: '?tab=DA_PHAT',
         icon: History,
       },
     ],
@@ -56,7 +56,8 @@ export const PHARMACY_NAV_GROUPS: PharmacyNavGroup[] = [
       {
         id: 'fefo-batches',
         label: 'Lô thuốc & hạn dùng',
-        href: '/pharmacy/fefo-batches',
+        href: '/pharmacy/inventory',
+        query: '?view=batches',
         icon: PackageCheck,
       },
       {

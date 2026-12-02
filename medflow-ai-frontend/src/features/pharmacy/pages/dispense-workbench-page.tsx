@@ -90,7 +90,12 @@ export function DispenseWorkbenchPage() {
                         <Badge tone="slate">STT: {c.selectedItem?.ticketNo || '—'}</Badge>
                       </div>
                       <p className="mt-0.5 truncate text-[11px] text-sub">
-                        {c.selectedItem?.patientName || 'Đang tải bệnh nhân'}
+                        {c.context?.patient.fullName ||
+                          c.selectedItem?.patientName ||
+                          'Đang tải bệnh nhân'}
+                        {c.context?.patient.patientCode
+                          ? ` • ${c.context.patient.patientCode}`
+                          : ''}
                       </p>
                     </div>
                     <Button
@@ -134,11 +139,11 @@ export function DispenseWorkbenchPage() {
                   <StepPrepareFefo
                     items={c.items}
                     checks={c.gppChecks}
-                    canOverrideFefo={false}
+                    canOverrideFefo={c.canOverrideFefo}
                     reservation={c.reservation}
                     shortages={c.stockShortages}
-                    isSubmitting={false}
-                    errorMessage={null}
+                    isSubmitting={c.prepareMutation.isPending}
+                    errorMessage={c.prepareError}
                     nextLockReason={c.step2Reason}
                     onPickedQtyChange={c.handlePickedQtyChange}
                     onBatchChange={c.handleBatchChange}
@@ -146,7 +151,7 @@ export function DispenseWorkbenchPage() {
                     onTogglePrepared={c.handleTogglePrepared}
                     onToggleCheck={c.handleToggleGppCheck}
                     onBack={() => c.setActiveStep(1)}
-                    onNext={() => c.setActiveStep(3)}
+                    onNext={() => void c.handlePrepareNext()}
                   />
                 )}
 
@@ -171,15 +176,17 @@ export function DispenseWorkbenchPage() {
                 {c.activeStep === 4 && c.prepareView && (
                   <StepConfirmDispense
                     context={c.prepareView}
-                    receipt={null}
                     canDispense={!c.step4Reason}
                     disabledReason={c.step4Reason}
                     isSubmitting={c.confirmMutation.isPending}
                     errorMessage={c.confirmError}
+                    canMarkNotCollected={allowNotCollected}
+                    onMarkNotCollected={() => {
+                      notCollectedMutation.reset();
+                      setNotCollectedOpen(true);
+                    }}
                     onBack={() => c.setActiveStep(3)}
                     onConfirm={() => void c.handleConfirmDispense()}
-                    onPrint={() => window.print()}
-                    onNextOrder={() => c.setReceipt(null)}
                   />
                 )}
               </div>
@@ -193,11 +200,6 @@ export function DispenseWorkbenchPage() {
         item={c.selectedItem}
         context={c.context}
         prepare={c.prepareView}
-        canMarkNotCollected={allowNotCollected}
-        onMarkNotCollected={() => {
-          notCollectedMutation.reset();
-          setNotCollectedOpen(true);
-        }}
         onClose={() => c.setDrawerOpen(false)}
       />
 
@@ -219,6 +221,7 @@ export function DispenseWorkbenchPage() {
                 onSuccess: () => {
                   setNotCollectedOpen(false);
                   c.setDrawerOpen(false);
+                  c.selectOrder('');
                   c.refresh();
                 },
               },

@@ -7,6 +7,18 @@ import { paymentLabel, paymentTone } from './dispense-workbench.logic';
 import type { PrescriptionQueueEntry, PrescriptionQueueStatus } from './types/pharmacy.types';
 
 function toQueueStatus(item: DispenseQueueItem, tab: DispenseQueueTab): PrescriptionQueueStatus {
+  switch (item.status.toUpperCase()) {
+    case 'PREPARING':
+      return 'PREPARING';
+    case 'READY':
+    case 'PREPARED':
+    case 'READY_FOR_DISPENSE':
+      return 'READY';
+    case 'DISPENSED':
+      return 'DISPENSED';
+    default:
+      break;
+  }
   if (tab === 'DANG_SOAN') return 'PREPARING';
   if (tab === 'SAN_SANG_PHAT') return 'READY';
   if (tab === 'DA_PHAT') return 'DISPENSED';
@@ -28,14 +40,18 @@ export function toPrescriptionQueueEntry(
     prescriptionCode: item.prescriptionCode || item.id,
     ticketNo: item.ticketNo,
     patientName: item.patientName,
-    patientCode: '—',
-    // DTO cấp phát chưa trả các field này: để null cho UI ẩn ô, không bịa.
-    patientAge: null,
-    prescribingDoctor: null,
-    departmentRoom: item.visitId != null ? `Lượt khám ${item.visitId}` : 'Chờ xử lý',
-    prescribedAt: null,
-    itemCount: null,
-    fefoSummary: item.canPrepare ? 'Đủ điều kiện soạn' : 'Chưa đủ điều kiện soạn',
+    patientCode: item.patientCode,
+    patientAge: item.patientAge,
+    prescribingDoctor: item.prescribingDoctor,
+    departmentRoom:
+      item.departmentRoom || (item.visitCode ? `Lượt ${item.visitCode}` : 'Chưa cập nhật khoa'),
+    prescribedAt: item.prescribedAt,
+    itemCount: item.itemCount,
+    fefoSummary: item.isHoldExpired
+      ? 'Hết hạn giữ chỗ'
+      : item.canPrepare
+        ? 'Đủ điều kiện soạn'
+        : 'Chưa đủ điều kiện soạn',
     paymentStatus: toPaymentStatus(item.payment),
     paymentLabel: paymentLabel(item.payment),
     paymentTone: paymentTone(item.payment),

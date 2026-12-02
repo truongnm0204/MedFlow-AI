@@ -1,8 +1,7 @@
-import { Ban, FileText, X } from 'lucide-react';
+import { FileText, X } from 'lucide-react';
 import { useEffect } from 'react';
 
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
 
 import { paymentLabel, paymentTone } from '../dispense-workbench.logic';
 import type { DispenseContext, DispenseQueueItem } from '../types/dispense-workbench.types';
@@ -13,19 +12,15 @@ interface DispenseOrderDrawerProps {
   item: DispenseQueueItem | null;
   context?: DispenseContext;
   prepare?: PreparePrescriptionContext;
-  canMarkNotCollected?: boolean;
-  onMarkNotCollected?: () => void;
   onClose: () => void;
 }
 
-/** Drawer chi tiết đơn — chỉ đọc dữ liệu đã có, thao tác đóng đơn do page truyền vào. */
+/** Drawer chi tiết đơn — chỉ đọc dữ liệu đã có, không chạy thao tác. */
 export function DispenseOrderDrawer({
   open,
   item,
   context,
   prepare,
-  canMarkNotCollected = false,
-  onMarkNotCollected,
   onClose,
 }: DispenseOrderDrawerProps) {
   useEffect(() => {
@@ -77,12 +72,19 @@ export function DispenseOrderDrawer({
               <div>
                 <p className="text-sub">Bệnh nhân</p>
                 <p className="font-bold text-navy">{item.patientName}</p>
-                <p className="font-mono text-[11px] text-sub">STT: {item.ticketNo || '—'}</p>
+                <p className="font-mono text-[11px] text-sub">
+                  {item.patientCode} • STT: {item.ticketNo || '—'}
+                </p>
               </div>
               <div>
                 <p className="text-sub">Lượt khám</p>
-                <p className="font-mono font-semibold text-ink">{item.visitId ?? '—'}</p>
+                <p className="font-mono font-semibold text-ink">
+                  {item.visitCode || item.visitId || '—'}
+                </p>
                 <p className="text-[11px] text-sub">Mã đơn: {item.prescriptionCode}</p>
+                <p className="text-[11px] text-sub">
+                  {item.prescribingDoctor || 'Chưa cập nhật bác sĩ'}
+                </p>
               </div>
               <div>
                 <p className="text-sub">Thanh toán thuốc</p>
@@ -121,24 +123,10 @@ export function DispenseOrderDrawer({
               )}
             </div>
 
-            {canMarkNotCollected && onMarkNotCollected ? (
-              <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3">
-                <p className="font-bold text-ink">Người bệnh không lấy thuốc tại viện</p>
-                <p className="mt-0.5 text-[11px] text-sub">
-                  Đóng đơn sau khi đã/đang soạn thuốc. Thao tác này không thể hoàn tác.
-                </p>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="mt-2 border-rose-200 text-danger hover:bg-rose-50"
-                  onClick={onMarkNotCollected}
-                >
-                  <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                  Không lấy thuốc tại viện
-                </Button>
-              </div>
-            ) : null}
+            <p className="rounded-xl border border-border bg-canvas px-3 py-2 text-[11px] text-sub">
+              Drawer chỉ để xem chi tiết. Mọi thao tác thu tiền, soạn, đối chiếu và phát nằm trong
+              quy trình 4 bước.
+            </p>
           </div>
         )}
       </aside>

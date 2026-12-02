@@ -3,12 +3,19 @@ import { vi } from 'vitest';
 
 import { apiClient } from '@/shared/lib/axios';
 
-import { BASE_QUEUE, PAYABLE_CHARGES, RECEIPT, makeContext } from './dispense-workbench.fixtures';
+import {
+  BASE_QUEUE,
+  PAYABLE_CHARGES,
+  RECEIPT,
+  makeContext,
+  makePrepareContext,
+} from './dispense-workbench.fixtures';
 
 interface MockOptions {
   queue?: unknown;
   queueError?: boolean;
   contextByCode?: Record<string, unknown>;
+  prepareByCode?: Record<string, unknown>;
   charges?: unknown;
   notCollectedError?: unknown;
 }
@@ -28,6 +35,10 @@ export function mockWorkbenchApi(options: MockOptions = {}) {
       const code = decodeURIComponent(value.split('/').at(-1) ?? '');
       return { data: options.contextByCode?.[code] ?? makeContext(code) } as AxiosResponse;
     }
+    if (value.endsWith('/prepare')) {
+      const code = decodeURIComponent(value.split('/').at(-2) ?? '');
+      return { data: options.prepareByCode?.[code] ?? makePrepareContext(code) } as AxiosResponse;
+    }
     throw new Error(`Unexpected GET ${value}`);
   }) as typeof apiClient.get);
 
@@ -46,6 +57,23 @@ export function mockWorkbenchApi(options: MockOptions = {}) {
           queueEntryStatus: 'SKIPPED',
           visitStatus: 'COMPLETED',
           closedAt: '2026-12-02T10:00:00Z',
+        },
+      } as AxiosResponse;
+    }
+    if (value.endsWith('/prepare')) {
+      const code = decodeURIComponent(value.split('/').at(-2) ?? '');
+      return {
+        data: {
+          prescriptionId: 2,
+          prescriptionCode: code,
+          dispenseId: 9,
+          status: 'PREPARED',
+          preparedAt: '2026-12-02T09:00:00Z',
+          preparedByStaffName: 'DS. Trần Thu Hương',
+          preparedItemCount: 1,
+          message: 'Đã soạn đơn',
+          reservationExpiresAt: null,
+          reservationHoldMinutes: 60,
         },
       } as AxiosResponse;
     }

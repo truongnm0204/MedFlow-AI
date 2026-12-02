@@ -48,6 +48,8 @@ const stepStatusSchema = z
     canEnter: bool,
     canProceed: bool,
     disabledReason: nullableText,
+    disabledReasonCode: nullableText,
+    label: nullableText,
   })
   .passthrough();
 
@@ -56,13 +58,26 @@ export const queueItemRawSchema = z
     prescriptionId: numberOrNull,
     prescriptionCode: text,
     patientName: text,
+    patientCode: text,
+    age: coercedNumber,
     visitId: numberOrNull,
+    visitCode: text,
+    prescribingDoctor: nullableText,
+    departmentRoom: nullableText,
+    prescribedAt: nullableText,
+    itemCount: coercedNumber,
     payment: paymentSchema.optional(),
     queueEntryId: z.union([z.string(), z.number()]).nullish().catch(null),
+    queueNumber: numberOrNull,
     ticketNo: nullableText,
+    status: text,
+    reservationExpiresAt: nullableText,
+    isHoldExpired: bool,
     canCollectPayment: bool,
     canPrepare: bool,
     canDispense: bool,
+    blockedReasonCode: nullableText,
+    blockedReasonMessage: nullableText,
     steps: z.array(stepSummarySchema).catch([]),
   })
   .passthrough();
@@ -120,14 +135,18 @@ export const contextItemSchema = z
   .object({
     prescriptionItemId: numberOrNull,
     medicineId: numberOrNull,
+    medicineCode: text,
+    medicineName: text,
+    strength: text,
     orderIndex: coercedNumber,
     drugName: text,
-    medicineName: text,
     dosageForm: text,
     usageInstruction: text,
     prescribedQty: coercedNumber,
     prescribedQuantity: coercedNumber,
     unit: text,
+    canSelect: bool,
+    disabledReason: nullableText,
     suggestedBatch: batchSchema.nullable().catch(null),
     suggestedAllocations: z.array(batchSchema).catch([]),
     batches: z.array(batchSchema).catch([]),
@@ -154,9 +173,34 @@ export const contextResponseSchema = z
     prescriptionId: numberOrNull,
     prescriptionCode: text,
     visitId: numberOrNull,
+    visitCode: text,
+    patient: z
+      .object({
+        patientId: numberOrNull,
+        patientCode: text,
+        fullName: text,
+        gender: nullableText,
+        dateOfBirth: nullableText,
+        age: numberOrNull,
+        phone: nullableText,
+      })
+      .partial()
+      .optional(),
+    doctorName: nullableText,
+    departmentRoom: nullableText,
+    prescribedAt: nullableText,
     status: text,
     payment: paymentSchema.optional(),
-    reservation: z.object({ active: bool, expiresAt: nullableText }).partial().optional(),
+    reservation: z
+      .object({
+        active: bool,
+        expiresAt: nullableText,
+        isPaidHold: bool,
+        remainingSeconds: numberOrNull,
+        holdMinutes: coercedNumber,
+      })
+      .partial()
+      .optional(),
     stock: z
       .object({
         sufficient: bool,
@@ -166,6 +210,12 @@ export const contextResponseSchema = z
       .optional(),
     items: z.array(contextItemSchema).catch([]),
     steps: z.array(stepStatusSchema).catch([]),
+    flags: z
+      .object({ canCollectPayment: bool, canPrepare: bool, canDispense: bool })
+      .partial()
+      .optional(),
+    blockedReasonCode: nullableText,
+    blockedReasonMessage: nullableText,
   })
   .passthrough();
 

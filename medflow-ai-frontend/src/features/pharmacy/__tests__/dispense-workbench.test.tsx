@@ -58,9 +58,9 @@ describe('DispenseWorkbenchPage — hàng đợi và khoá bước theo contract
     fireEvent.click(screen.getByText('RX-002'));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /Kiểm tra & TT/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Kiểm tra đơn & thanh toán/ })).toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: /Soạn \+ lô FEFO/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Soạn thuốc \+ chọn lô/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Đối chiếu & tư vấn/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Xác nhận phát/ })).toBeInTheDocument();
     expect(screen.getAllByText('Trần Thị B').length).toBeGreaterThan(0);

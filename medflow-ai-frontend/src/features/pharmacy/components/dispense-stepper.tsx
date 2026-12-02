@@ -19,13 +19,15 @@ export function DispenseStepper({ steps, activeStep, onSelectStep }: DispenseSte
         {steps.map((step) => {
           const isActive = step.id === activeStep;
           const isDone = step.id < activeStep && !step.locked;
+          const reasonId = `dispense-step-reason-${step.id}`;
           return (
-            <li key={step.id}>
+            <li key={step.id} className="min-w-0">
               <button
                 type="button"
                 onClick={() => !step.locked && onSelectStep(step.id)}
                 disabled={step.locked}
                 aria-current={isActive ? 'step' : undefined}
+                aria-describedby={step.locked && step.lockReason ? reasonId : undefined}
                 title={step.locked ? (step.lockReason ?? 'Bước bị khoá') : step.description}
                 className={`flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors ${
                   isActive
@@ -47,10 +49,15 @@ export function DispenseStepper({ steps, activeStep, onSelectStep }: DispenseSte
                   {isDone ? <Check className="h-3 w-3" aria-hidden="true" /> : step.id}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[11px] font-bold">{step.label}</span>
+                  <span className="block text-[11px] leading-tight font-bold">{step.label}</span>
                 </span>
                 {step.locked && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
               </button>
+              {step.locked && step.lockReason && (
+                <p id={reasonId} className="mt-1 px-1 text-[10px] leading-tight text-amber-700">
+                  {step.lockReason}
+                </p>
+              )}
             </li>
           );
         })}

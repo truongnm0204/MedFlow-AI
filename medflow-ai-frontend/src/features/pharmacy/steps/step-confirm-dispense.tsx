@@ -1,65 +1,36 @@
-import { ArrowLeft, CheckCircle2, Printer, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Ban, CheckCircle2, ShieldCheck } from 'lucide-react';
 
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
-import { DispensingReceiptCard } from '../components/dispensing-receipt-card';
-import type { DispensingResultDetail } from '../types/dispensing-result.types';
 import type { PreparePrescriptionContext } from '../types/prepare-medicine.types';
 
 interface StepConfirmDispenseProps {
   context: PreparePrescriptionContext;
-  receipt: DispensingResultDetail | null;
   canDispense: boolean;
   disabledReason: string | null;
   isSubmitting: boolean;
   errorMessage: string | null;
+  canMarkNotCollected: boolean;
+  onMarkNotCollected: () => void;
   onBack: () => void;
   onConfirm: () => void;
-  onPrint: () => void;
-  onNextOrder: () => void;
 }
 
-/** Bước 4 — xác nhận phát TOÀN BỘ đơn (không phát từng phần), in phiếu, chuyển đơn kế. */
+/** Bước 4 — xác nhận phát TOÀN BỘ đơn (không phát từng phần); phiếu in ở modal sau khi phát. */
 export function StepConfirmDispense({
   context,
-  receipt,
   canDispense,
   disabledReason,
   isSubmitting,
   errorMessage,
+  canMarkNotCollected,
+  onMarkNotCollected,
   onBack,
   onConfirm,
-  onPrint,
-  onNextOrder,
 }: StepConfirmDispenseProps) {
-  if (receipt) {
-    return (
-      <div className="space-y-4">
-        <Alert tone="success">
-          <span className="flex items-center gap-1.5 font-bold">
-            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Đã cấp phát đủ toàn bộ đơn {receipt.rxCode}. Hệ thống đã chuyển đơn sang "Đã phát".
-          </span>
-        </Alert>
-        <div id="dispense-receipt-print">
-          <DispensingReceiptCard detail={receipt} />
-        </div>
-        <div className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-border bg-white px-4 py-3">
-          <Button type="button" variant="secondary" onClick={onPrint}>
-            <Printer className="h-4 w-4" aria-hidden="true" />
-            In phiếu cấp phát
-          </Button>
-          <Button type="button" onClick={onNextOrder}>
-            Đơn kế tiếp
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   const blocked = !canDispense || Boolean(disabledReason);
 
   return (
@@ -110,10 +81,24 @@ export function StepConfirmDispense({
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-white px-4 py-3">
-        <Button type="button" variant="secondary" onClick={onBack}>
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Quay lại tư vấn
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={onBack}>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Quay lại tư vấn
+          </Button>
+          {canMarkNotCollected && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="border-rose-200 text-danger hover:bg-rose-50"
+              onClick={onMarkNotCollected}
+              disabled={isSubmitting}
+            >
+              <Ban className="h-4 w-4" aria-hidden="true" />
+              Không lấy thuốc
+            </Button>
+          )}
+        </div>
         <Button
           type="button"
           onClick={onConfirm}
