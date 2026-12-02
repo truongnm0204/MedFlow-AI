@@ -622,9 +622,10 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
         Assert.Equal("BS Nguyễn Minh Đức", result.DoctorName);
         Assert.Equal(1L, result.ServicePointId);
         Assert.Equal("Đau thượng vị kèm ợ chua nhiều ngày", result.ReasonForVisit);
-        Assert.Equal("120/80", result.BloodPressure);
-        Assert.Equal(76, result.HeartRate);
-        Assert.Equal(36.6, result.Temperature);
+        // Sinh hiệu gửi kèm bị bỏ qua: chỉ bác sĩ nhập sinh hiệu.
+        Assert.Null(result.BloodPressure);
+        Assert.Null(result.HeartRate);
+        Assert.Null(result.Temperature);
         Assert.True(result.IsIdentityVerified);
         Assert.True(result.IsInsuranceVerified);
         Assert.Equal(0, result.WaitingCountBefore);
@@ -663,10 +664,31 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
 
         using var doc = JsonDocument.Parse(auditLog.ChangeData!);
         Assert.Equal("CHECKED_IN", doc.RootElement.GetProperty("updatedAppointmentStatus").GetString());
-        Assert.Equal("120/80", doc.RootElement.GetProperty("vitals").GetProperty("bloodPressure").GetString());
-        Assert.Equal(76, doc.RootElement.GetProperty("vitals").GetProperty("heartRate").GetInt32());
+        Assert.False(doc.RootElement.TryGetProperty("vitals", out _));
         Assert.True(doc.RootElement.GetProperty("isIdentityVerified").GetBoolean());
         Assert.True(doc.RootElement.GetProperty("isInsuranceVerified").GetBoolean());
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_InvalidVitals_AreIgnoredAndCheckInSucceeds()
+    {
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: "APT-202610-0100",
+            request: new CheckInScheduledPatientRequest(
+                BloodPressure: "not-a-pressure",
+                HeartRate: 999,
+                Temperature: 99.9,
+                IsIdentityVerified: true));
+
+        Assert.True(result.VisitId > 0);
+        Assert.Null(result.BloodPressure);
+        Assert.Null(result.HeartRate);
+        Assert.Null(result.Temperature);
+
+        var auditLog = await _db.AuditLogs.AsNoTracking()
+            .SingleAsync(a => a.Action == CheckInScheduledPatientService.PatientCheckedInAction);
+        Assert.DoesNotContain("vitals", auditLog.ChangeData!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -897,49 +919,6 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
                 request: new CheckInScheduledPatientRequest(
                     IsIdentityVerified: true,
                     ReasonForVisit: new string('A', 301))));
-
-        // Invalid BloodPressure format
-        await Assert.ThrowsAsync<ValidationException>(() =>
-            _service.CheckInScheduledPatientAsync(
-                actorUserId: 5,
-                appointmentIdOrCode: "APT-202610-0100",
-                request: new CheckInScheduledPatientRequest(
-                    IsIdentityVerified: true,
-                    BloodPressure: "120-80")));
-
-        // Out-of-range HeartRate
-        await Assert.ThrowsAsync<ValidationException>(() =>
-            _service.CheckInScheduledPatientAsync(
-                actorUserId: 5,
-                appointmentIdOrCode: "APT-202610-0100",
-                request: new CheckInScheduledPatientRequest(
-                    IsIdentityVerified: true,
-                    HeartRate: 30)));
-
-        await Assert.ThrowsAsync<ValidationException>(() =>
-            _service.CheckInScheduledPatientAsync(
-                actorUserId: 5,
-                appointmentIdOrCode: "APT-202610-0100",
-                request: new CheckInScheduledPatientRequest(
-                    IsIdentityVerified: true,
-                    HeartRate: 250)));
-
-        // Out-of-range Temperature
-        await Assert.ThrowsAsync<ValidationException>(() =>
-            _service.CheckInScheduledPatientAsync(
-                actorUserId: 5,
-                appointmentIdOrCode: "APT-202610-0100",
-                request: new CheckInScheduledPatientRequest(
-                    IsIdentityVerified: true,
-                    Temperature: 32.0)));
-
-        await Assert.ThrowsAsync<ValidationException>(() =>
-            _service.CheckInScheduledPatientAsync(
-                actorUserId: 5,
-                appointmentIdOrCode: "APT-202610-0100",
-                request: new CheckInScheduledPatientRequest(
-                    IsIdentityVerified: true,
-                    Temperature: 45.0)));
 
         // Invalid appointment identifiers
         foreach (var badId in new[] { "", "0", "-1", "invalid@code" })
@@ -1227,7 +1206,7 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetCheckInResultByAppointmentAndVisitAsync_ReturnsFullResultWithReconstructedAuditVitals_AndIsReadOnly()
+    public async Task GetCheckInResultByAppointmentAndVisitAsync_ReturnsFullResultWithoutVitals_AndIsReadOnly()
     {
         var checkInResult = await _service.CheckInScheduledPatientAsync(
             actorUserId: 5,
@@ -1273,9 +1252,9 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
         Assert.Equal("Khám Tiêu hóa 101", byApptCode.RoomName);
         Assert.Equal("BS Nguyễn Minh Đức", byApptCode.DoctorName);
         Assert.Equal("Đau thượng vị kèm ợ chua", byApptCode.ReasonForVisit);
-        Assert.Equal("125/82", byApptCode.BloodPressure);
-        Assert.Equal(78, byApptCode.HeartRate);
-        Assert.Equal(36.8, byApptCode.Temperature);
+        Assert.Null(byApptCode.BloodPressure);
+        Assert.Null(byApptCode.HeartRate);
+        Assert.Null(byApptCode.Temperature);
         Assert.True(byApptCode.IsIdentityVerified);
         Assert.True(byApptCode.IsInsuranceVerified);
         Assert.Equal("08:50", byApptCode.CheckedInAt);
@@ -1286,13 +1265,13 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
         // 2. Lookup by numeric appointment ID
         var byApptId = await _service.GetCheckInResultByAppointmentAsync(5, "100");
         Assert.Equal(checkInResult.VisitId, byApptId.VisitId);
-        Assert.Equal("125/82", byApptId.BloodPressure);
+        Assert.Null(byApptId.BloodPressure);
 
         // 3. Lookup by visit code and numeric visit ID
         var byVisitCode = await _service.GetCheckInResultByVisitAsync(5, checkInResult.VisitCode);
         Assert.Equal(checkInResult.VisitId, byVisitCode.VisitId);
         Assert.Equal("A001", byVisitCode.TicketNo);
-        Assert.Equal("125/82", byVisitCode.BloodPressure);
+        Assert.Null(byVisitCode.BloodPressure);
 
         var byVisitId = await _service.GetCheckInResultByVisitAsync(5, checkInResult.VisitId.ToString());
         Assert.Equal(checkInResult.VisitCode, byVisitId.VisitCode);

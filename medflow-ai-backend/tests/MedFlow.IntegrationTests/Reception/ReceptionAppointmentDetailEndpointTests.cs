@@ -129,13 +129,16 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             Assert.Equal("Bệnh nhân Reception Detail", dto.PatientName);
             Assert.Equal("MALE", dto.Gender);
             Assert.Equal(1988, dto.BirthYear);
+            Assert.Equal(new DateOnly(1988, 4, 12), dto.DateOfBirth);
             Assert.Equal("****** (Đã xác thực CCCD)", dto.IdentityCard);
+            Assert.Equal("Đau thượng vị", dto.Reason);
             Assert.Equal("0909888777", dto.PhoneNumber);
             Assert.Equal("BS Nguyễn Minh Đức", dto.DoctorName);
             Assert.Equal("Khoa Tiêu hóa", dto.Department);
             Assert.Equal("Khám Tiêu hóa 101", dto.RoomName);
             Assert.NotNull(dto.ScheduledAt);
             Assert.Matches(@"^\d{2}:\d{2} - \d{2}:\d{2}$", dto.TimeRange);
+            Assert.Equal(DateOnly.FromDateTime(dto.ScheduledAt!.Value), dto.AppointmentDate);
             Assert.Equal("BOOKED", dto.Status);
             Assert.False(dto.RescheduleRequired);
 
@@ -196,7 +199,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
     }
 
     [Fact]
-    public async Task GetAppointmentDetail_UnverifiedPatient_ReturnsEmptyIdentityCard()
+    public async Task GetAppointmentDetail_UnverifiedPatient_ReturnsNullIdentityCard()
     {
         if (!await DatabaseAvailableAsync())
         {
@@ -214,7 +217,9 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var dto = await response.Content.ReadFromJsonAsync<ReceptionAppointmentDetailDto>();
             Assert.NotNull(dto);
-            Assert.Equal(string.Empty, dto.IdentityCard);
+            Assert.Null(dto.IdentityCard);
+            Assert.Equal(new DateOnly(1988, 4, 12), dto.DateOfBirth);
+            Assert.Equal("Đau thượng vị", dto.Reason);
         }
         finally
         {

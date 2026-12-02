@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
@@ -29,10 +28,6 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
     private const int MaxReasonLength = 300;
     private const int MaxNotesLength = 500;
     private const int DefaultWaitMinutesPerPatient = 15;
-
-    private static readonly Regex BloodPressureRegex = new(
-        @"^\d{2,3}/\d{2,3}$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly string[] HospitalAdminAllowedPermissions =
     [
@@ -94,30 +89,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
                 "Bắt buộc xác nhận đã đối chiếu giấy tờ tùy thân của bệnh nhân (isIdentityVerified = true).");
         }
 
-        string? normalizedBloodPressure = null;
-        if (!string.IsNullOrWhiteSpace(request.BloodPressure))
-        {
-            normalizedBloodPressure = request.BloodPressure.Trim();
-            if (!BloodPressureRegex.IsMatch(normalizedBloodPressure))
-            {
-                throw new ValidationException("Huyết áp phải có định dạng chuẩn (ví dụ: 120/80).");
-            }
-        }
-
-        if (request.HeartRate.HasValue && (request.HeartRate.Value < 40 || request.HeartRate.Value > 220))
-        {
-            throw new ValidationException("Mạch không hợp lệ (phải từ 40 đến 220 bpm).");
-        }
-
-        if (request.Temperature.HasValue &&
-            (double.IsNaN(request.Temperature.Value) ||
-             double.IsInfinity(request.Temperature.Value) ||
-             request.Temperature.Value < 34.0 ||
-             request.Temperature.Value > 43.0))
-        {
-            throw new ValidationException("Thân nhiệt không hợp lệ (phải từ 34.0°C đến 43.0°C).");
-        }
-
+        // Sinh hiệu chỉ nhập ở bác sĩ: mọi field vitals gửi kèm bị bỏ qua (không validate, không lưu).
         var normalizedPriority = string.IsNullOrWhiteSpace(request.Priority)
             ? ClinicalQueueRules.PriorityNormal
             : ClinicalQueueRules.NormalizePriorityOrThrow(request.Priority)!;
@@ -565,12 +537,6 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             manualPriority = queueEntry.ManualPriority,
             effectivePriority,
             reasonForVisit = resolvedReason,
-            vitals = new
-            {
-                bloodPressure = normalizedBloodPressure,
-                heartRate = request.HeartRate,
-                temperature = request.Temperature,
-            },
             isIdentityVerified = true,
             isInsuranceVerified = request.IsInsuranceVerified == true,
             notes = trimmedNotes,
@@ -713,9 +679,10 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             ServicePointId: effectiveSpId,
             ServicePointName: servicePointName,
             ReasonForVisit: resolvedReason,
-            BloodPressure: normalizedBloodPressure,
-            HeartRate: request.HeartRate,
-            Temperature: request.Temperature,
+            // Deprecated: sinh hiệu không còn được ghi nhận ở check-in (chỉ bác sĩ nhập).
+            BloodPressure: null,
+            HeartRate: null,
+            Temperature: null,
             IsIdentityVerified: true,
             IsInsuranceVerified: request.IsInsuranceVerified == true,
             WaitingCountBefore: waitingCountBefore,

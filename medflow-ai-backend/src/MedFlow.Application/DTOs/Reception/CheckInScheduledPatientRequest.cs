@@ -1,5 +1,10 @@
 namespace MedFlow.Application.DTOs.Reception;
 
+/// <summary>
+/// Payload check-in tại quầy. Sinh hiệu CHỈ nhập ở bác sĩ; các field
+/// <see cref="BloodPressure"/>, <see cref="HeartRate"/>, <see cref="Temperature"/>
+/// được giữ để tương thích ngược nhưng bị bỏ qua hoàn toàn (không validate, không lưu).
+/// </summary>
 public sealed record CheckInScheduledPatientRequest(
     string? ReasonForVisit = null,
     string? BloodPressure = null,
