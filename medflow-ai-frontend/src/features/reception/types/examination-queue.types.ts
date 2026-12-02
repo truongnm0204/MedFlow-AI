@@ -72,6 +72,17 @@ export interface ExaminationQueueEntryDto {
   backfillUpdatedAt?: string | null;
   queueGroup?: ExaminationQueueGroup | null;
   ineligibleReason?: ExaminationQueueIneligibleReason | null;
+  /**
+   * Bước hiện tại của lượt khám (backend bổ sung sau). Chỉ render khi có giá trị;
+   * FE không suy diễn từ queue status khi field vắng mặt.
+   */
+  currentStep?: string | null;
+  /** Trạng thái lượt khám tổng hợp từ backend (nếu có). */
+  visitStatus?: string | null;
+  /** Số khoản phí còn chưa thanh toán của lượt khám (nếu backend trả). */
+  unpaidCount?: number | null;
+  /** Tổng tiền còn chưa thanh toán của lượt khám (nếu backend trả). */
+  unpaidAmount?: number | null;
 }
 
 export interface ServicePointQueueDto {

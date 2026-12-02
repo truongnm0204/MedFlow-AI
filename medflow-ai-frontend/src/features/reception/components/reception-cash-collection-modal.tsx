@@ -1,18 +1,23 @@
-import { Banknote, CheckCircle2, Printer, RefreshCw, XCircle } from 'lucide-react';
+import { Banknote, CheckCircle2, Printer, QrCode, RefreshCw, XCircle } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { PaymentQrCard } from '@/features/payment/components/payment-qr-card';
 import { PaymentReceiptModal } from '@/features/payment/components/payment-receipt-modal';
+import { useRemainingMs } from '@/features/payment/hooks/use-remaining-ms';
 import type {
   CollectCashPaymentResponse,
+  GenerateQrPaymentResponse,
   VisitChargeLine,
 } from '@/features/payment/types/payment.types';
 import {
+  PAYMENT_QR_TTL_MS,
   formatPaidAt,
   formatVnd,
   lineSettlementLabel,
 } from '@/features/payment/utils/payment-format';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getNowMs } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -23,6 +28,7 @@ import {
   collectReceptionCashPaymentApi,
   declineReceptionDiagnosticOrderApi,
   fetchReceptionVisitChargesApi,
+  generateReceptionQrPaymentApi,
 } from '../api/reception-cash-payment.api';
 
 export interface ReceptionCashCollectionTarget {
@@ -60,9 +66,14 @@ export function ReceptionCashCollectionModal({
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
   const [skipConfirmOrderId, setSkipConfirmOrderId] = useState<number | null>(null);
   const [skipReason, setSkipReason] = useState('');
+  const [qr, setQr] = useState<GenerateQrPaymentResponse | null>(null);
+  const [qrExpiresAt, setQrExpiresAt] = useState<number | null>(null);
+  const qrRemainingMs = useRemainingMs(qrExpiresAt);
+  const isQrExpired = qrExpiresAt !== null && qrRemainingMs === 0;
 
   // Keep stable idempotencyKey per sorted charge selection so retries never double-collect
   const idempotencyKeysRef = useRef<Record<string, string>>({});
+  const qrIdempotencyKeysRef = useRef<Record<string, string>>({});
 
   const chargesQuery = useQuery({
     queryKey: ['reception-visit-charges', visitIdOrCode],
@@ -89,6 +100,19 @@ export function ReceptionCashCollectionModal({
       setReceipt(res);
       void queryClient.invalidateQueries({ queryKey: ['reception-visit-charges', visitIdOrCode] });
       onCollected?.(res);
+    },
+  });
+
+  const qrMutation = useMutation({
+    mutationFn: ({ chargeIds, idempotencyKey }: { chargeIds: number[]; idempotencyKey: string }) =>
+      generateReceptionQrPaymentApi(visitIdOrCode, {
+        visitChargeIds: chargeIds,
+        idempotencyKey,
+      }),
+    onSuccess: (created) => {
+      setQr(created);
+      setQrExpiresAt(getNowMs() + PAYMENT_QR_TTL_MS);
+      void queryClient.invalidateQueries({ queryKey: ['reception-visit-charges', visitIdOrCode] });
     },
   });
 
@@ -157,6 +181,23 @@ export function ReceptionCashCollectionModal({
       });
     } catch {
       /* Error rendered via collectMutation.error */
+    }
+  };
+
+  const handleGenerateQr = async () => {
+    if (selectedIds.length === 0) return;
+    const selectionKey = `${visitIdOrCode}:${selectedIds.join(',')}`;
+    if (!qrIdempotencyKeysRef.current[selectionKey]) {
+      qrIdempotencyKeysRef.current[selectionKey] = generateIdempotencyKey();
+    }
+
+    try {
+      await qrMutation.mutateAsync({
+        chargeIds: selectedIds,
+        idempotencyKey: qrIdempotencyKeysRef.current[selectionKey],
+      });
+    } catch {
+      /* Error rendered via qrMutation.error */
     }
   };
 
@@ -256,6 +297,57 @@ export function ReceptionCashCollectionModal({
                   <Button type="button" variant="primary" size="sm" onClick={onClose}>
                     Hoàn tất
                   </Button>
+                </div>
+              </div>
+            ) : qr ? (
+              <div className="space-y-3">
+                {qrMutation.isError ? (
+                  <Alert tone="error">{getErrorMessage(qrMutation.error)}</Alert>
+                ) : null}
+                <p className="rounded-xl border border-border bg-canvas px-3.5 py-2 text-xs text-sub">
+                  Quét VietQR cho {selectedIds.length} khoản đã chọn. Bệnh nhân chuyển khoản đúng
+                  nội dung; trạng thái thanh toán tự cập nhật qua cổng ngân hàng.
+                </p>
+                <PaymentQrCard qr={qr} remainingMs={qrRemainingMs} isExpired={isQrExpired} />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setQr(null);
+                      setQrExpiresAt(null);
+                    }}
+                  >
+                    Chọn lại danh sách khoản
+                  </Button>
+                  <div className="flex items-center gap-2">
+                    {(isQrExpired ||
+                      (qr.status.trim().toUpperCase() !== 'PENDING' &&
+                        qr.status.trim().toUpperCase() !== 'PAID')) &&
+                    selectedIds.length > 0 ? (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        loading={qrMutation.isPending}
+                        onClick={() => void handleGenerateQr()}
+                      >
+                        <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Tạo mã VietQR mới</span>
+                      </Button>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      loading={chargesQuery.isFetching}
+                      onClick={() => void chargesQuery.refetch()}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Làm mới trạng thái</span>
+                    </Button>
+                  </div>
                 </div>
               </div>
             ) : (
@@ -425,7 +517,18 @@ export function ReceptionCashCollectionModal({
                       {formatVnd(selectedTotal)}
                     </strong>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={selectedIds.length === 0 || !charges.canPayByQr}
+                      loading={qrMutation.isPending}
+                      onClick={() => void handleGenerateQr()}
+                    >
+                      <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Tạo QR VietQR ({selectedIds.length})</span>
+                    </Button>
                     <Button
                       type="button"
                       variant="secondary"

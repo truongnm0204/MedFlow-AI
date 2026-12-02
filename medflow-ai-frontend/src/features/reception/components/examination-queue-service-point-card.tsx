@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 
 import { formatLateQueueOrderNote } from '@/shared/lib/late-recovery';
-import { blockedReasonLabel } from '@/shared/lib/status-label';
+import { blockedReasonLabel, visitStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -121,6 +121,40 @@ export const EXAMINATION_QUEUE_INELIGIBLE_REASON_META: Record<
   BLOCKED: { label: 'Giữ chỗ theo giờ hẹn', tone: 'amber' },
   AWAITING_RESULTS: { label: 'Chờ kết quả CLS', tone: 'rose' },
 };
+
+/**
+ * Bước lượt khám do backend trả trong `currentStep` (contract đang bổ sung).
+ * Không suy diễn khi field vắng mặt; mã lạ hiển thị nguyên văn để không che dữ liệu.
+ */
+export const VISIT_STEP_LABELS: Record<string, string> = {
+  WAITING_CONSULTATION: 'Chờ khám',
+  IN_CONSULTATION: 'Đang khám',
+  CLS_PAYMENT_PENDING: 'Chờ thanh toán CLS',
+  CLS_IN_PROGRESS: 'Đang làm CLS',
+  AWAITING_RESULTS: 'Chờ kết quả',
+  RETURN_CONSULTATION: 'Quay lại phòng khám',
+  PRESCRIPTION_PAYMENT_PENDING: 'Chờ thanh toán thuốc',
+  PHARMACY: 'Nhận thuốc tại quầy',
+  COMPLETED: 'Hoàn tất',
+};
+
+// oxlint-disable-next-line react/only-export-components
+export function resolveVisitStepLabel(step: string | null | undefined): string | null {
+  const normalized = step?.trim();
+  if (!normalized) return null;
+  return VISIT_STEP_LABELS[normalized.toUpperCase()] ?? normalized;
+}
+
+/**
+ * Còn khoản chưa thanh toán? Chỉ kết luận khi backend trả `unpaidCount`/`unpaidAmount`.
+ * Thiếu dữ liệu → vẫn hiện nút Thu tiền để modal tự lọc khoản (không ẩn theo queue status).
+ */
+// oxlint-disable-next-line react/only-export-components
+export function shouldShowCollectCashAction(entry: ExaminationQueueEntryDto): boolean {
+  // Backend chốt unpaidCount là điều kiện chính; field chưa có → vẫn hiện để modal tự lọc.
+  if (entry.unpaidCount != null) return entry.unpaidCount > 0;
+  return true;
+}
 
 // oxlint-disable-next-line react/only-export-components
 export function resolveCallNextSelectionReasonMeta(reason: string | null | undefined): {
@@ -291,6 +325,17 @@ export function ExaminationQueueServicePointCard({
                   : null;
                 const isServingOrCalled =
                   entry.status === 'IN_PROGRESS' || entry.status === 'CALLED';
+                const stepLabel = resolveVisitStepLabel(entry.currentStep);
+                const visitStatusText = entry.visitStatus
+                  ? visitStatusLabel(entry.visitStatus)
+                  : null;
+                const unpaidParts: string[] = [];
+                if ((entry.unpaidCount ?? 0) > 0) unpaidParts.push(`${entry.unpaidCount} khoản`);
+                if ((entry.unpaidAmount ?? 0) > 0) {
+                  unpaidParts.push(`${entry.unpaidAmount!.toLocaleString('vi-VN')} đ`);
+                }
+                const unpaidText =
+                  unpaidParts.length > 0 ? `Chưa TT: ${unpaidParts.join(' • ')}` : null;
 
                 return (
                   <tr key={entry.id} className="hover:bg-canvas/60">
@@ -394,6 +439,19 @@ export function ExaminationQueueServicePointCard({
                       {entry.isBackfilled && entry.backfillReason && (
                         <div className="text-[10px] text-emerald-700 mt-1 max-w-44">
                           {entry.backfillReason}
+                        </div>
+                      )}
+                      {stepLabel && (
+                        <div className="mt-1 text-[10px] font-semibold text-primary max-w-44">
+                          {stepLabel}
+                          {visitStatusText && visitStatusText !== stepLabel
+                            ? ` • ${visitStatusText}`
+                            : ''}
+                        </div>
+                      )}
+                      {unpaidText && (
+                        <div className="mt-0.5 text-[10px] font-semibold text-rose-600">
+                          {unpaidText}
                         </div>
                       )}
                     </td>
@@ -534,15 +592,15 @@ export function ExaminationQueueServicePointCard({
                               Chuyển phòng
                             </Button>
                           )}
-                          {onCollectCash && entry.status !== 'COMPLETED' && (
+                          {onCollectCash && shouldShowCollectCashAction(entry) && (
                             <Button
                               variant="secondary"
                               size="sm"
                               onClick={() => onCollectCash(entry)}
-                              aria-label={`Thu tiền mặt cho ${entry.patientName}`}
+                              aria-label={`Thu tiền cho ${entry.patientName}`}
                             >
                               <Banknote className="w-3.5 h-3.5" aria-hidden="true" />
-                              Thu tiền mặt
+                              Thu tiền
                             </Button>
                           )}
                           {onCheckOut && (

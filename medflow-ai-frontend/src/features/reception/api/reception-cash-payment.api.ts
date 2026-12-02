@@ -4,6 +4,8 @@ import type {
   CollectCashPaymentResponse,
   DeclineDiagnosticOrderRequest,
   DeclineDiagnosticOrderResponse,
+  GenerateQrPaymentRequest,
+  GenerateQrPaymentResponse,
   VisitChargesResponse,
 } from '@/features/payment/types/payment.types';
 
@@ -22,6 +24,18 @@ export async function collectReceptionCashPaymentApi(
 ): Promise<CollectCashPaymentResponse> {
   const { data } = await apiClient.post<CollectCashPaymentResponse>(
     `/reception/visits/${encodeURIComponent(visitIdOrCode.trim())}/payments/cash`,
+    payload,
+  );
+  return data;
+}
+
+/** POST /reception/visits/{idOrCode}/payments/qr — cùng endpoint VietQR đang dùng cho bệnh nhân/bác sĩ. */
+export async function generateReceptionQrPaymentApi(
+  visitIdOrCode: string,
+  payload: GenerateQrPaymentRequest,
+): Promise<GenerateQrPaymentResponse> {
+  const { data } = await apiClient.post<GenerateQrPaymentResponse>(
+    `/reception/visits/${encodeURIComponent(visitIdOrCode.trim())}/payments/qr`,
     payload,
   );
   return data;

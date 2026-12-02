@@ -170,6 +170,7 @@ export function ExaminationQueuePage() {
   const [isJourneySlipOpen, setIsJourneySlipOpen] = useState(false);
   const defaultQueueDate = useMemo(() => getHospitalTodayIso(), []);
 
+  const [showIdleRooms, setShowIdleRooms] = useState(false);
   const [filters, setFilters] = useState<ExaminationQueueFilterFormValues>(() =>
     buildInitialQueueFilters(defaultQueueDate),
   );
@@ -357,6 +358,11 @@ export function ExaminationQueuePage() {
   }, [data, appliedFilters.queueDate, entryOverridesByServicePoint, statusOverrides]);
 
   const roomGridRooms = roomSummaryQuery.data?.rooms ?? [];
+  const activeRoomGridRooms = roomGridRooms.filter(
+    (room) => room.waitingCount + room.inProgressCount + room.completedCount > 0,
+  );
+  const idleRoomCount = roomGridRooms.length - activeRoomGridRooms.length;
+  const visibleRoomGridRooms = showIdleRooms ? roomGridRooms : activeRoomGridRooms;
 
   const effectiveStats = data?.stats ?? null;
 
@@ -654,6 +660,145 @@ export function ExaminationQueuePage() {
     [visibleServicePoints],
   );
 
+  const queueResultsContent = (
+    <>
+      {totalMatchingEntries > 0 ? (
+        visibleServicePoints.map((servicePoint) => (
+          <ExaminationQueueServicePointCard
+            key={servicePoint.servicePointId}
+            servicePoint={servicePoint}
+            canManageQueue={canManageQueue}
+            onSelectPatient={setSelectedPatientCode}
+            onCallNext={canManageQueue ? (sp) => void handleCallNext(sp) : undefined}
+            isCallingNext={callingServicePointId === servicePoint.servicePointId}
+            onOpenEarlyArrivalBackfill={(entry, sp) =>
+              setBackfillTarget({ entry, servicePoint: sp })
+            }
+            onUpdateStatus={canManageQueue ? handleOpenUpdateStatus : undefined}
+            onApplyPriority={
+              canManageQueue
+                ? (entry) => {
+                    setUpdateNotice(null);
+                    setPriorityTarget(entry);
+                  }
+                : undefined
+            }
+            onOpenMissedTurn={
+              canManageQueue
+                ? (entry, sp) => {
+                    setUpdateNotice(null);
+                    setTurnActionTarget({
+                      entry,
+                      servicePoint: sp,
+                      mode: 'MISSED_TURN',
+                    });
+                  }
+                : undefined
+            }
+            onOpenRestoreTurn={
+              canManageQueue
+                ? (entry, sp) => {
+                    setUpdateNotice(null);
+                    setTurnActionTarget({
+                      entry,
+                      servicePoint: sp,
+                      mode: 'RESTORE_TURN',
+                    });
+                  }
+                : undefined
+            }
+            onOpenReturnToDoctor={
+              canManageQueue
+                ? (entry, sp, mode) => {
+                    setUpdateNotice(null);
+                    setReturnToDoctorTarget({ entry, servicePoint: sp, mode });
+                  }
+                : undefined
+            }
+            onOpenCancelEntry={
+              canManageQueue
+                ? (entry, sp) => {
+                    setUpdateNotice(null);
+                    setCancelTarget({ entry, servicePoint: sp });
+                  }
+                : undefined
+            }
+            onCollectCash={
+              canCollectCash
+                ? (entry) => {
+                    setUpdateNotice(null);
+                    setCashTarget({
+                      visitIdOrCode: entry.visitCode,
+                      patientName: entry.patientName,
+                      patientCode: entry.patientCode,
+                    });
+                  }
+                : undefined
+            }
+            onCheckOut={(entry) => {
+              setUpdateNotice(null);
+              setCheckoutTarget({
+                visitCode: entry.visitCode,
+                patientName: entry.patientName,
+              });
+            }}
+            onPrintTicket={(entry) => {
+              setUpdateNotice(null);
+              setPrintingVisitCode(entry.visitCode);
+            }}
+            onAssignRoom={
+              canAssignVisit
+                ? (entry, sp) => {
+                    setUpdateNotice(null);
+                    setAssigningVisitTarget({
+                      visitIdOrCode: entry.visitCode,
+                      patientCode: entry.patientCode,
+                      patientName: entry.patientName,
+                      currentRoomCode: entry.roomCode,
+                      priority: entry.priority,
+                      assignedDoctorName: sp.doctorName,
+                      departmentName: entry.departmentName,
+                    });
+                  }
+                : undefined
+            }
+            onTransferRoom={
+              canAssignVisit
+                ? (entry) => {
+                    setUpdateNotice(null);
+                    setTransferringTarget({
+                      visitIdOrCode: entry.visitCode,
+                      patientCode: entry.patientCode,
+                      patientName: entry.patientName,
+                      currentRoomCode: entry.roomCode,
+                      ticketNo: entry.ticketNo,
+                      departmentName: entry.departmentName,
+                      assignedDoctorName: entry.doctorName,
+                    });
+                  }
+                : undefined
+            }
+          />
+        ))
+      ) : (
+        <ExaminationQueueEmptyState keyword={appliedFilters.keyword} onReset={handleResetFilters} />
+      )}
+
+      {data && data.total > 0 && (
+        <Pagination
+          totalItems={data.total}
+          currentPage={data.page}
+          pageSize={data.pageSize}
+          onPageChange={setPage}
+          onPageSizeChange={handlePageSizeChange}
+          itemLabel="lượt"
+          pageSizeOptions={[10, 20, 50]}
+          className="rounded-2xl border"
+        />
+      )}
+    </>
+  );
+
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
       <ReceptionSidebar />
@@ -818,269 +963,165 @@ export function ExaminationQueuePage() {
                   onReset={handleResetFilters}
                 />
 
-                <section aria-label="Lưới phòng khám theo khoa" className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="text-sm font-bold text-navy">Phòng khám theo khoa</div>
-                      <div className="text-[11px] text-sub">
-                        {isSearchingAllRooms
-                          ? 'Đang tìm trên toàn bộ phòng khám — bấm thẻ phòng để mở hàng đợi riêng.'
-                          : 'Bấm thẻ phòng để mở hàng đợi của phòng đó.'}
+                {!isSearchingAllRooms && (
+                  <section aria-label="Lưới phòng khám theo khoa" className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-bold text-navy">Phòng khám theo khoa</div>
+                        <div className="text-[11px] text-sub">
+                          Chỉ hiện phòng có hoạt động hôm nay — bấm thẻ phòng để mở hàng đợi của
+                          phòng đó.
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(idleRoomCount > 0 || showIdleRooms) && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setShowIdleRooms((prev) => !prev)}
+                            aria-pressed={showIdleRooms}
+                          >
+                            {showIdleRooms
+                              ? 'Ẩn phòng trống'
+                              : `Hiện cả phòng trống (${idleRoomCount})`}
+                          </Button>
+                        )}
+                        <Badge tone="sky">{visibleRoomGridRooms.length} phòng</Badge>
                       </div>
                     </div>
-                    <Badge tone="sky">{roomGridRooms.length} phòng</Badge>
-                  </div>
-                  <ExaminationQueueRoomGrid
-                    rooms={roomGridRooms}
-                    selectedServicePointId={
-                      isSearchingAllRooms ? 'ALL' : appliedFilters.servicePointId
-                    }
-                    onOpenRoom={(room) =>
-                      handleFilterChange({
-                        servicePointId: room.servicePointId,
-                        keyword: '',
-                      })
-                    }
-                  />
-                </section>
+                    <ExaminationQueueRoomGrid
+                      rooms={visibleRoomGridRooms}
+                      selectedServicePointId={appliedFilters.servicePointId}
+                      onOpenRoom={(room) =>
+                        handleFilterChange({
+                          servicePointId: room.servicePointId,
+                          keyword: '',
+                        })
+                      }
+                    />
+                  </section>
+                )}
 
-                <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-                  {/* Left: Service point queue tables */}
-                  <div className="xl:col-span-8 space-y-6">
-                    {totalMatchingEntries > 0 ? (
-                      visibleServicePoints.map((servicePoint) => (
-                        <ExaminationQueueServicePointCard
-                          key={servicePoint.servicePointId}
-                          servicePoint={servicePoint}
-                          canManageQueue={canManageQueue}
-                          onSelectPatient={setSelectedPatientCode}
-                          onCallNext={canManageQueue ? (sp) => void handleCallNext(sp) : undefined}
-                          isCallingNext={callingServicePointId === servicePoint.servicePointId}
-                          onOpenEarlyArrivalBackfill={(entry, sp) =>
-                            setBackfillTarget({ entry, servicePoint: sp })
-                          }
-                          onUpdateStatus={canManageQueue ? handleOpenUpdateStatus : undefined}
-                          onApplyPriority={
-                            canManageQueue
-                              ? (entry) => {
-                                  setUpdateNotice(null);
-                                  setPriorityTarget(entry);
-                                }
-                              : undefined
-                          }
-                          onOpenMissedTurn={
-                            canManageQueue
-                              ? (entry, sp) => {
-                                  setUpdateNotice(null);
-                                  setTurnActionTarget({
-                                    entry,
-                                    servicePoint: sp,
-                                    mode: 'MISSED_TURN',
-                                  });
-                                }
-                              : undefined
-                          }
-                          onOpenRestoreTurn={
-                            canManageQueue
-                              ? (entry, sp) => {
-                                  setUpdateNotice(null);
-                                  setTurnActionTarget({
-                                    entry,
-                                    servicePoint: sp,
-                                    mode: 'RESTORE_TURN',
-                                  });
-                                }
-                              : undefined
-                          }
-                          onOpenReturnToDoctor={
-                            canManageQueue
-                              ? (entry, sp, mode) => {
-                                  setUpdateNotice(null);
-                                  setReturnToDoctorTarget({ entry, servicePoint: sp, mode });
-                                }
-                              : undefined
-                          }
-                          onOpenCancelEntry={
-                            canManageQueue
-                              ? (entry, sp) => {
-                                  setUpdateNotice(null);
-                                  setCancelTarget({ entry, servicePoint: sp });
-                                }
-                              : undefined
-                          }
-                          onCollectCash={
-                            canCollectCash
-                              ? (entry) => {
-                                  setUpdateNotice(null);
-                                  setCashTarget({
-                                    visitIdOrCode: entry.visitCode,
-                                    patientName: entry.patientName,
-                                    patientCode: entry.patientCode,
-                                  });
-                                }
-                              : undefined
-                          }
-                          onCheckOut={(entry) => {
-                            setUpdateNotice(null);
-                            setCheckoutTarget({
-                              visitCode: entry.visitCode,
-                              patientName: entry.patientName,
-                            });
-                          }}
-                          onPrintTicket={(entry) => {
-                            setUpdateNotice(null);
-                            setPrintingVisitCode(entry.visitCode);
-                          }}
-                          onAssignRoom={
-                            canAssignVisit
-                              ? (entry, sp) => {
-                                  setUpdateNotice(null);
-                                  setAssigningVisitTarget({
-                                    visitIdOrCode: entry.visitCode,
-                                    patientCode: entry.patientCode,
-                                    patientName: entry.patientName,
-                                    currentRoomCode: entry.roomCode,
-                                    priority: entry.priority,
-                                    assignedDoctorName: sp.doctorName,
-                                    departmentName: entry.departmentName,
-                                  });
-                                }
-                              : undefined
-                          }
-                          onTransferRoom={
-                            canAssignVisit
-                              ? (entry) => {
-                                  setUpdateNotice(null);
-                                  setTransferringTarget({
-                                    visitIdOrCode: entry.visitCode,
-                                    patientCode: entry.patientCode,
-                                    patientName: entry.patientName,
-                                    currentRoomCode: entry.roomCode,
-                                    ticketNo: entry.ticketNo,
-                                    departmentName: entry.departmentName,
-                                    assignedDoctorName: entry.doctorName,
-                                  });
-                                }
-                              : undefined
-                          }
-                        />
-                      ))
-                    ) : (
-                      <ExaminationQueueEmptyState
-                        keyword={appliedFilters.keyword}
-                        onReset={handleResetFilters}
-                      />
-                    )}
-
-                    {data.total > 0 && (
-                      <Pagination
-                        totalItems={data.total}
-                        currentPage={data.page}
-                        pageSize={data.pageSize}
-                        onPageChange={setPage}
-                        onPageSizeChange={handlePageSizeChange}
-                        itemLabel="lượt"
-                        pageSizeOptions={[10, 20, 50]}
-                        className="rounded-2xl border"
-                      />
-                    )}
-                  </div>
-
-                  {/* Right: Room summary & Serving order legend */}
-                  <div className="xl:col-span-4 space-y-6">
-                    <Card>
-                      <CardHeader className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Building2 className="w-4 h-4 text-primary" aria-hidden="true" />
-                          <div className="text-sm font-bold text-navy">
-                            Tổng hợp theo phòng khám
-                          </div>
+                {isSearchingAllRooms && (
+                  <section aria-label="Kết quả tìm kiếm hàng đợi khám" className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-sm font-bold text-navy">Kết quả tìm kiếm</div>
+                        <div className="text-[11px] text-sub">
+                          {totalMatchingEntries} lượt khớp trên toàn bộ phòng khám — kèm phòng đang
+                          xử lý.
                         </div>
-                        <Badge tone="sky">{servicePoints.length} phòng</Badge>
-                      </CardHeader>
-                      <CardContent className="p-0">
-                        <ul className="divide-y divide-border">
-                          {servicePoints.map((sp) => {
-                            const isSelected = appliedFilters.servicePointId === sp.servicePointId;
-                            return (
-                              <li key={sp.servicePointId}>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleFilterChange({
-                                      servicePointId: isSelected ? 'ALL' : sp.servicePointId,
-                                    })
-                                  }
-                                  className={`w-full px-6 py-3.5 text-left flex items-center justify-between gap-3 transition-colors ${
-                                    isSelected ? 'bg-primary/5' : 'hover:bg-canvas/60'
-                                  }`}
-                                >
-                                  <div className="min-w-0">
-                                    <div className="text-xs font-bold text-navy truncate">
-                                      {sp.roomCode} — {sp.roomName}
-                                    </div>
-                                    <div className="text-[11px] text-sub truncate mt-0.5">
-                                      {sp.doctorName} • {sp.departmentName}
-                                    </div>
-                                  </div>
-                                  <div className="text-right shrink-0">
-                                    <div className="text-[11px] font-mono font-bold text-emerald-700">
-                                      Phục vụ: {sp.currentServingTicketNo ?? 'Chưa gọi'}
-                                    </div>
-                                    <div className="text-[10px] text-sub">
-                                      {sp.waitingCount} đang chờ
-                                    </div>
-                                  </div>
-                                </button>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </CardContent>
-                    </Card>
+                      </div>
+                      <Badge tone="sky">{visibleServicePoints.length} phòng</Badge>
+                    </div>
+                    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                      <div className="xl:col-span-12 space-y-6">{queueResultsContent}</div>
+                    </div>
+                  </section>
+                )}
 
-                    <Card>
-                      <CardHeader className="flex items-center gap-2">
-                        <ListOrdered className="w-4 h-4 text-primary" aria-hidden="true" />
-                        <div className="text-sm font-bold text-navy">Quy tắc thứ tự phục vụ</div>
-                      </CardHeader>
-                      <CardContent className="space-y-2.5 text-xs text-sub leading-relaxed">
-                        <p>
-                          Thứ tự phục vụ (#1, #2, ...) tại mỗi điểm dịch vụ được sắp xếp tự động
-                          theo nguyên tắc:
-                        </p>
-                        <ol className="list-decimal list-inside space-y-1.5 text-ink font-medium">
-                          <li>Lượt đang khám và đã gọi số</li>
-                          <li>
-                            Ưu tiên theo quy định: Người cao tuổi (≥ 75 tuổi), Thai phụ — không áp
-                            dụng cấp cứu
-                          </li>
-                          <li>Bệnh nhân đặt lịch hẹn đúng giờ</li>
-                          <li>Thời điểm check-in thực tế tại quầy tiếp đón</li>
-                          <li>
-                            Bệnh nhân đến sớm chỉ được Safe Backfill khi phòng trống lịch hẹn đúng
-                            giờ (Appointment Protection) và giữ nguyên số phiếu đã cấp
-                          </li>
-                          <li>
-                            Bệnh nhân đến muộn ngoài thời gian ân hạn mất quyền bảo vệ khung giờ hẹn
-                            cũ; lượt qua lượt được khôi phục sang Sẵn sàng khi xác nhận có mặt, giữ
-                            nguyên số phiếu và tính lại thứ tự phục vụ từ Backend
-                          </li>
-                          <li>
-                            Lượt bị hủy được loại khỏi hàng đợi; số phiếu đã cấp không được cấp lại
-                            và thứ tự phục vụ các lượt còn lại được tính lại từ Backend
-                          </li>
-                          <li>
-                            Bệnh nhân quay lại đọc kết quả cận lâm sàng tách biệt khỏi ưu tiên lâm
-                            sàng; chỉ đủ điều kiện gọi khám khi hoàn tất kết quả CLS bắt buộc và có
-                            mặt, được luân phiên công bằng từ Backend mà không phá vỡ lịch hẹn được
-                            bảo vệ
-                          </li>
-                        </ol>
-                      </CardContent>
-                    </Card>
+                {!isSearchingAllRooms && (
+                  <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+                    {/* Left: Service point queue tables */}
+                    <div className="xl:col-span-8 space-y-6">{queueResultsContent}</div>
+
+                    {/* Right: Room summary & Serving order legend */}
+                    <div className="xl:col-span-4 space-y-6">
+                      <Card>
+                        <CardHeader className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <Building2 className="w-4 h-4 text-primary" aria-hidden="true" />
+                            <div className="text-sm font-bold text-navy">
+                              Tổng hợp theo phòng khám
+                            </div>
+                          </div>
+                          <Badge tone="sky">{servicePoints.length} phòng</Badge>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                          <ul className="divide-y divide-border">
+                            {servicePoints.map((sp) => {
+                              const isSelected =
+                                appliedFilters.servicePointId === sp.servicePointId;
+                              return (
+                                <li key={sp.servicePointId}>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      handleFilterChange({
+                                        servicePointId: isSelected ? 'ALL' : sp.servicePointId,
+                                      })
+                                    }
+                                    className={`w-full px-6 py-3.5 text-left flex items-center justify-between gap-3 transition-colors ${
+                                      isSelected ? 'bg-primary/5' : 'hover:bg-canvas/60'
+                                    }`}
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-bold text-navy truncate">
+                                        {sp.roomCode} — {sp.roomName}
+                                      </div>
+                                      <div className="text-[11px] text-sub truncate mt-0.5">
+                                        {sp.doctorName} • {sp.departmentName}
+                                      </div>
+                                    </div>
+                                    <div className="text-right shrink-0">
+                                      <div className="text-[11px] font-mono font-bold text-emerald-700">
+                                        Phục vụ: {sp.currentServingTicketNo ?? 'Chưa gọi'}
+                                      </div>
+                                      <div className="text-[10px] text-sub">
+                                        {sp.waitingCount} đang chờ
+                                      </div>
+                                    </div>
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </CardContent>
+                      </Card>
+
+                      <Card>
+                        <CardHeader className="flex items-center gap-2">
+                          <ListOrdered className="w-4 h-4 text-primary" aria-hidden="true" />
+                          <div className="text-sm font-bold text-navy">Quy tắc thứ tự phục vụ</div>
+                        </CardHeader>
+                        <CardContent className="space-y-2.5 text-xs text-sub leading-relaxed">
+                          <p>
+                            Thứ tự phục vụ (#1, #2, ...) tại mỗi điểm dịch vụ được sắp xếp tự động
+                            theo nguyên tắc:
+                          </p>
+                          <ol className="list-decimal list-inside space-y-1.5 text-ink font-medium">
+                            <li>Lượt đang khám và đã gọi số</li>
+                            <li>
+                              Ưu tiên theo quy định: Người cao tuổi (≥ 75 tuổi), Thai phụ — không áp
+                              dụng cấp cứu
+                            </li>
+                            <li>Bệnh nhân đặt lịch hẹn đúng giờ</li>
+                            <li>Thời điểm check-in thực tế tại quầy tiếp đón</li>
+                            <li>
+                              Bệnh nhân đến sớm chỉ được Safe Backfill khi phòng trống lịch hẹn đúng
+                              giờ (Appointment Protection) và giữ nguyên số phiếu đã cấp
+                            </li>
+                            <li>
+                              Bệnh nhân đến muộn ngoài thời gian ân hạn mất quyền bảo vệ khung giờ
+                              hẹn cũ; lượt qua lượt được khôi phục sang Sẵn sàng khi xác nhận có
+                              mặt, giữ nguyên số phiếu và tính lại thứ tự phục vụ từ Backend
+                            </li>
+                            <li>
+                              Lượt bị hủy được loại khỏi hàng đợi; số phiếu đã cấp không được cấp
+                              lại và thứ tự phục vụ các lượt còn lại được tính lại từ Backend
+                            </li>
+                            <li>
+                              Bệnh nhân quay lại đọc kết quả cận lâm sàng tách biệt khỏi ưu tiên lâm
+                              sàng; chỉ đủ điều kiện gọi khám khi hoàn tất kết quả CLS bắt buộc và
+                              có mặt, được luân phiên công bằng từ Backend mà không phá vỡ lịch hẹn
+                              được bảo vệ
+                            </li>
+                          </ol>
+                        </CardContent>
+                      </Card>
+                    </div>
                   </div>
-                </div>
+                )}
               </>
             )
           )}
