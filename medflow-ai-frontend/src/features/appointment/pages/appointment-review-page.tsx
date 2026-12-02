@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, ChevronRight, Loader2, RotateCcw } 
 
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
+import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { toast } from '@/shared/ui/toast';
@@ -144,7 +145,7 @@ export function AppointmentReviewPage() {
         });
       },
       onError: (err) => {
-        const errMsg = getErrorMessage(err);
+        const errMsg = resolveDoctorCapacityError(err) ?? getErrorMessage(err);
         setSubmitError(errMsg);
         toast.error(errMsg, 'Đặt lịch không thành công');
       },

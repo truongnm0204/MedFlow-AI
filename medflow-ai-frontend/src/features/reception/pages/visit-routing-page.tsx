@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
@@ -102,7 +103,10 @@ export function VisitRoutingPage() {
           ) : null}
 
           {assignDoctor.isError ? (
-            <Alert tone="error">{getErrorMessage(assignDoctor.error)}</Alert>
+            <Alert tone="error">
+              {resolveDoctorCapacityError(assignDoctor.error) ??
+                getErrorMessage(assignDoctor.error)}
+            </Alert>
           ) : null}
 
           {patient && doctors.length > 0 ? (

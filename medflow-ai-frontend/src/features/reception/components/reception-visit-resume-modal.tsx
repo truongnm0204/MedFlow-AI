@@ -13,6 +13,7 @@ import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { formatVnd } from '@/features/payment/utils/payment-format';
+import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { queueStatusLabel, queueTypeLabel, visitStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
@@ -307,8 +308,12 @@ export function ReceptionVisitResumeModal({
 
   const activeError =
     localValidationError ??
-    (resumeMutation.error ? getErrorMessage(resumeMutation.error) : null) ??
-    (deferMutation.error ? getErrorMessage(deferMutation.error) : null);
+    (resumeMutation.error
+      ? (resolveDoctorCapacityError(resumeMutation.error) ?? getErrorMessage(resumeMutation.error))
+      : null) ??
+    (deferMutation.error
+      ? (resolveDoctorCapacityError(deferMutation.error) ?? getErrorMessage(deferMutation.error))
+      : null);
 
   return (
     <Modal open={open} onClose={onClose} maxWidth="max-w-3xl">

@@ -1,0 +1,30 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+import { fetchDoctorCapacityApi, updateDoctorCapacityApi } from '../api/capacity.api';
+import type { DoctorCapacityFormValues } from '../schemas/doctor-capacity.schema';
+import type { DoctorCapacityConfig } from '../types/capacity.types';
+
+export const doctorCapacityQueryKey = (doctorId: string) =>
+  ['admin', 'doctor-capacity', doctorId] as const;
+
+export function useDoctorCapacity(doctorId: string) {
+  return useQuery({
+    queryKey: doctorCapacityQueryKey(doctorId),
+    queryFn: () => fetchDoctorCapacityApi(doctorId),
+    enabled: Boolean(doctorId),
+    retry: false,
+  });
+}
+
+export function useUpdateDoctorCapacityMutation(doctorId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (values: DoctorCapacityFormValues): Promise<DoctorCapacityConfig> =>
+      updateDoctorCapacityApi(doctorId, values),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(doctorCapacityQueryKey(doctorId), saved);
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'doctor-capacity'] });
+    },
+  });
+}

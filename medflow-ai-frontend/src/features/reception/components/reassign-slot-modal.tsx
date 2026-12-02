@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CalendarClock, RefreshCw, Stethoscope } from 'lucide-react';
 
+import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -108,7 +109,8 @@ export function ReassignSlotModal({
           onReassigned?.(result);
           onClose();
         },
-        onError: (error) => setSubmitError(resolveReassignRequestError(error)),
+        onError: (error) =>
+          setSubmitError(resolveDoctorCapacityError(error) ?? resolveReassignRequestError(error)),
       },
     );
   };

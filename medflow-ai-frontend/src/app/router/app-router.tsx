@@ -74,6 +74,13 @@ const DoctorListPage = withRouteSuspense(
     })),
   ),
 );
+const DoctorCapacityPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/admin-doctor-capacity/pages/doctor-capacity-page').then((m) => ({
+      default: m.DoctorCapacityPage,
+    })),
+  ),
+);
 const RoomCreatePage = withRouteSuspense(
   lazy(() =>
     import('@/features/admin-rooms/pages/room-create-page').then((m) => ({
@@ -1594,6 +1601,16 @@ function AppRoutes() {
           <RequireAuth>
             <RequireAdmin>
               <RoleListPage initialView="access-check" />
+            </RequireAdmin>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/doctors/capacity"
+        element={
+          <RequireAuth>
+            <RequireAdmin>
+              <DoctorCapacityPage />
             </RequireAdmin>
           </RequireAuth>
         }

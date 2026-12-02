@@ -1,4 +1,12 @@
-import { CheckCircle2, Download, Loader2, Search, SlidersHorizontal, UserPlus } from 'lucide-react';
+import {
+  CheckCircle2,
+  Download,
+  Gauge,
+  Loader2,
+  Search,
+  SlidersHorizontal,
+  UserPlus,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Outlet, useNavigate } from 'react-router-dom';
 
@@ -254,6 +262,13 @@ export function DoctorListPage() {
               >
                 <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
               </Button>
+              <Link
+                to="/admin/doctors/capacity"
+                className="inline-flex items-center gap-2 rounded-lg border border-border bg-white px-3.5 py-2 text-xs font-bold text-navy shadow-xs transition-colors hover:bg-canvas"
+              >
+                <Gauge className="h-4 w-4" aria-hidden="true" />
+                Cấu hình công suất
+              </Link>
               <Link
                 to="/admin/doctors/new"
                 className="inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-primary-dark transition-colors"
