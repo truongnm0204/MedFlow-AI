@@ -41,4 +41,6 @@ public sealed record AssignDoctorToVisitResponseDto(
     string WorkloadLevel,
     long? CheckedInByStaffId,
     DateTime? CheckedInAt,
-    DateTime AssignedAtUtc);
+    DateTime AssignedAtUtc,
+    decimal? ConfirmedPriceAmount = null,
+    string? PriceSource = null);

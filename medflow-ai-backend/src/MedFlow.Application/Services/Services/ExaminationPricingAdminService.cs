@@ -90,7 +90,7 @@ public sealed class ExaminationPricingAdminService : IExaminationPricingAdminSer
             throw new ValidationException("Giá tối thiểu không được lớn hơn giá tối đa.");
         }
 
-        var reason = NormalizeReason(request.Reason);
+        var reason = NormalizeReason(request.Reason, "Cập nhật khung giá dịch vụ khám");
         var (_, actorHospitalId, actorName) = await EnsureAdminAccessAsync(actorUserId, HospitalClock.GetUtcNow(_timeProvider), ct);
         var initialService = await ResolveServiceAsync(serviceIdOrCode, hospitalId, actorHospitalId, ct);
         if (!string.Equals(initialService.ServiceType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
@@ -303,7 +303,7 @@ public sealed class ExaminationPricingAdminService : IExaminationPricingAdminSer
             throw new ValidationException("Giá khám theo bác sĩ phải lớn hơn 0.");
         }
 
-        var reason = NormalizeReason(request.Reason);
+        var reason = NormalizeReason(request.Reason, "Cập nhật giá khám theo bác sĩ");
         var (_, actorHospitalId, actorName) = await EnsureAdminAccessAsync(actorUserId, HospitalClock.GetUtcNow(_timeProvider), ct);
         var initialService = await ResolveServiceAsync(serviceIdOrCode, hospitalId, actorHospitalId, ct);
         if (!string.Equals(initialService.ServiceType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
@@ -466,6 +466,116 @@ public sealed class ExaminationPricingAdminService : IExaminationPricingAdminSer
             await AppointmentBookingService.RollbackAndClearTrackerAsync(_db, tx, ct);
             throw;
         }
+    }
+
+    public async Task<DoctorServicePriceByDoctorDto> GetDoctorServicePricesByDoctorAsync(
+        long actorUserId,
+        string doctorIdOrCode,
+        long? hospitalId = null,
+        CancellationToken ct = default)
+    {
+        var (_, actorHospitalId, _) = await EnsureAdminAccessAsync(actorUserId, HospitalClock.GetUtcNow(_timeProvider), ct);
+        var doctor = await ResolveDoctorAsync(doctorIdOrCode, null, actorHospitalId, ct);
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+
+        var authorizedServiceIds = await _db.DoctorServiceAuthorizations
+            .AsNoTracking()
+            .Where(a => a.DoctorId == doctor.Id && a.IsActive == true)
+            .Select(a => a.ServiceId)
+            .Distinct()
+            .ToListAsync(ct);
+
+        var services = await _db.Services
+            .AsNoTracking()
+            .Where(s =>
+                authorizedServiceIds.Contains(s.Id) &&
+                s.ServiceType != null &&
+                s.ServiceType.ToUpper() == "EXAMINATION" &&
+                s.IsActive != false)
+            .OrderBy(s => s.ServiceCode)
+            .ThenBy(s => s.Id)
+            .ToListAsync(ct);
+
+        var entries = new List<DoctorServicePriceEntryDto>(services.Count);
+        foreach (var service in services)
+        {
+            var range = await ExaminationPriceResolver.TryGetActiveRangeAsync(_db, service.Id, nowLocal, ct);
+            var doctorPrice = await ExaminationPriceResolver.TryGetActiveDoctorPriceAsync(_db, doctor.Id, service.Id, nowLocal, ct);
+            var servicePrice = await ExaminationPriceResolver.TryGetActiveServicePriceAsync(_db, service.Id, nowLocal, ct);
+
+            entries.Add(new DoctorServicePriceEntryDto(
+                doctor.Id,
+                service.Id,
+                service.ServiceCode,
+                service.Name,
+                doctorPrice?.PriceAmount ?? servicePrice?.PriceAmount,
+                doctorPrice?.EffectiveFrom ?? servicePrice?.EffectiveFrom,
+                doctorPrice?.EffectiveTo ?? servicePrice?.EffectiveTo,
+                doctorPrice is not null
+                    ? ExaminationPriceSources.DoctorService
+                    : servicePrice is not null ? ExaminationPriceSources.ServiceDefault : null,
+                range?.MinPrice,
+                range?.MaxPrice));
+        }
+
+        return new DoctorServicePriceByDoctorDto(
+            doctor.Id,
+            doctor.DoctorCode,
+            string.IsNullOrWhiteSpace(doctor.Staff?.FullName) ? doctor.DoctorCode : doctor.Staff!.FullName,
+            doctor.ProfessionalTitle,
+            entries);
+    }
+
+    public async Task<DoctorServicePriceEntryDto> SetDoctorServicePriceForDoctorAsync(
+        long actorUserId,
+        string doctorIdOrCode,
+        SetDoctorServicePriceByDoctorRequest request,
+        long? hospitalId = null,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var serviceIdentifier = !string.IsNullOrWhiteSpace(request.ServiceId)
+            ? request.ServiceId.Trim()
+            : request.ServiceCode?.Trim();
+
+        if (string.IsNullOrWhiteSpace(serviceIdentifier))
+        {
+            throw new ValidationException("Vui lòng chỉ định dịch vụ khám cần đặt giá (serviceId hoặc serviceCode).");
+        }
+
+        var item = await SetDoctorServicePriceAsync(
+            actorUserId,
+            serviceIdentifier,
+            doctorIdOrCode,
+            new SetDoctorServicePriceRequest(
+                PriceAmount: request.PriceAmount,
+                Price: request.Price,
+                ValidFrom: request.ValidFrom,
+                EffectiveFrom: request.EffectiveFrom,
+                ValidTo: request.ValidTo,
+                Reason: request.Reason),
+            hospitalId,
+            ipAddress,
+            ct);
+
+        var (_, actorHospitalId, _) = await EnsureAdminAccessAsync(actorUserId, HospitalClock.GetUtcNow(_timeProvider), ct);
+        var service = await ResolveServiceAsync(serviceIdentifier, hospitalId, actorHospitalId, ct);
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+        var range = await ExaminationPriceResolver.TryGetActiveRangeAsync(_db, service.Id, nowLocal, ct);
+
+        return new DoctorServicePriceEntryDto(
+            item.DoctorId,
+            service.Id,
+            service.ServiceCode,
+            service.Name,
+            item.CurrentPriceAmount,
+            item.EffectiveFrom,
+            item.EffectiveTo,
+            item.CurrentSource ?? ExaminationPriceSources.DoctorService,
+            range?.MinPrice,
+            range?.MaxPrice);
     }
 
     private async Task ValidateRangeAgainstPricesAsync(
@@ -851,11 +961,16 @@ public sealed class ExaminationPricingAdminService : IExaminationPricingAdminSer
         return value;
     }
 
-    private static string NormalizeReason(string? raw)
+    private static string NormalizeReason(string? raw, string defaultReason)
     {
-        if (string.IsNullOrWhiteSpace(raw) || raw.Trim().Length < 3)
+        if (string.IsNullOrWhiteSpace(raw))
         {
-            throw new ValidationException("Vui lòng nhập lý do cấu hình giá (tối thiểu 3 ký tự).");
+            return defaultReason;
+        }
+
+        if (raw.Trim().Length < 3)
+        {
+            throw new ValidationException("Lý do cấu hình giá phải có ít nhất 3 ký tự.");
         }
 
         var trimmed = raw.Trim();

@@ -49,4 +49,5 @@ public sealed record AppointmentListItemDto(
     DateTime? ScheduledAt,
     DateTime? LateAfter,
     DateTime? SlotEndsAt,
-    DateTime? CheckInOpensAt = null);
+    DateTime? CheckInOpensAt = null,
+    string? PriceSource = null);

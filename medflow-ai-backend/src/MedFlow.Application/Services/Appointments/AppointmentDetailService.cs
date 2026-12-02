@@ -338,5 +338,6 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
             ScheduledAt: item.ScheduledAt,
             LateAfter: item.LateAfter,
             SlotEndsAt: item.SlotEndsAt,
-            CheckInOpensAt: item.CheckInOpensAt);
+            CheckInOpensAt: item.CheckInOpensAt,
+            PriceSource: item.PriceSource);
 }

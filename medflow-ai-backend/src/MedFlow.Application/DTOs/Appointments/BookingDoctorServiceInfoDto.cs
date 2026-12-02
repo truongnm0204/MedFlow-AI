@@ -13,4 +13,5 @@ public sealed record BookingDoctorServiceInfoDto(
     decimal Price,
     string AvatarUrl,
     string AvailabilityLabel,
-    string DutyNote);
+    string DutyNote,
+    string? PriceSource = null);

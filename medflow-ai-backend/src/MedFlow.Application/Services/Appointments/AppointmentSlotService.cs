@@ -785,7 +785,9 @@ public sealed class AppointmentSlotService : IAppointmentSlotService
                 shortRoom = room[..sepIndex];
         }
 
-        var price = serviceDto.Price >= 0 ? serviceDto.Price : (doctorDto.Price ?? 0m);
+        var price = doctorDto.Price is > 0m ? doctorDto.Price!.Value : serviceDto.Price;
+        var priceSource = doctorDto.PriceSource
+            ?? Domain.Constants.ExaminationPriceSources.ServiceDefault;
         var availabilityLabel = bookableSlots.Any(s => s.Remaining > 0)
             ? "Sẵn sàng"
             : "Tạm hết lịch";
@@ -807,7 +809,8 @@ public sealed class AppointmentSlotService : IAppointmentSlotService
             Price: price,
             AvatarUrl: doctorDto.AvatarUrl,
             AvailabilityLabel: availabilityLabel,
-            DutyNote: dutyNote);
+            DutyNote: dutyNote,
+            PriceSource: priceSource);
     }
 
     private static BookingServiceInfoDto BuildServiceInfo(ExaminationServiceDto serviceDto)
@@ -821,7 +824,8 @@ public sealed class AppointmentSlotService : IAppointmentSlotService
             DurationMinutes: serviceDto.DurationMinutes,
             DurationDescription: serviceDto.DurationDescription,
             Price: serviceDto.Price,
-            OnlineBadgeLabel: serviceDto.BadgeLabel ?? "Đặt online nhanh");
+            OnlineBadgeLabel: serviceDto.BadgeLabel ?? "Đặt online nhanh",
+            PriceSource: Domain.Constants.ExaminationPriceSources.ServiceDefault);
     }
 
     private static IReadOnlyList<ServiceShiftOptionDto> BuildServiceShifts(List<BookableSlotItem> effectiveDaySlots)

@@ -1209,7 +1209,9 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             WorkloadLevel: doctorWorkload.WorkloadLevel,
             CheckedInByStaffId: visit.CheckedInByStaffId,
             CheckedInAt: visit.CheckedInAt,
-            AssignedAtUtc: nowUtc);
+            AssignedAtUtc: nowUtc,
+            ConfirmedPriceAmount: visit.ConfirmedPriceAmount,
+            PriceSource: priceChange?.PriceSource ?? visit.ConfirmedPriceSource);
     }
 
     public static string ClassifyWorkloadLevel(int waitingCount)

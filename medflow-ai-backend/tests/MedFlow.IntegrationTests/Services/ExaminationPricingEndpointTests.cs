@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using MedFlow.Application.DTOs.Payments;
 using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.DTOs.Services;
+using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Entities;
@@ -93,12 +94,12 @@ public sealed class ExaminationPricingEndpointTests : AuthTestBase
                 $"/api/v1/admin/examination-services/{serviceCode}/price-range",
                 new SetExaminationPriceRangeRequest(
                     MinPrice: 200_000m,
-                    MaxPrice: 600_000m,
-                    Reason: "Khung giá khám đợt B3"));
+                    MaxPrice: 600_000m));
             Assert.Equal(HttpStatusCode.OK, setRange.StatusCode);
             var range = await setRange.Content.ReadFromJsonAsync<ExaminationPriceRangeDto>();
             Assert.NotNull(range);
             Assert.True(range!.HasActiveRange);
+            Assert.Equal(serviceId, range.ServiceId);
             Assert.Equal(200_000m, range.MinPrice);
 
             // In-frame doctor price succeeds.
@@ -145,6 +146,32 @@ public sealed class ExaminationPricingEndpointTests : AuthTestBase
             var problem = await blockedRange.Content.ReadAsStringAsync();
             Assert.Contains(doctorCode, problem, StringComparison.OrdinalIgnoreCase);
 
+            // FE B3 contract: doctor-scoped list + set by serviceId, no reason required.
+            var byDoctor = await SendAdminAsync(
+                HttpMethod.Get,
+                $"/api/v1/admin/doctors/{doctorCode}/service-prices");
+            Assert.Equal(HttpStatusCode.OK, byDoctor.StatusCode);
+            var byDoctorDto = await byDoctor.Content.ReadFromJsonAsync<DoctorServicePriceByDoctorDto>();
+            Assert.NotNull(byDoctorDto);
+            var doctorServiceEntry = Assert.Single(byDoctorDto!.Services.Where(s => s.ServiceId == serviceId!.Value));
+            Assert.Equal(300_000m, doctorServiceEntry.PriceAmount);
+            Assert.Equal(MedFlow.Domain.Constants.ExaminationPriceSources.DoctorService, doctorServiceEntry.PriceSource);
+            Assert.Equal(200_000m, doctorServiceEntry.MinPrice);
+            Assert.Equal(600_000m, doctorServiceEntry.MaxPrice);
+
+            var setByDoctor = await SendAdminAsync(
+                HttpMethod.Put,
+                $"/api/v1/admin/doctors/{doctorCode}/service-prices",
+                new SetDoctorServicePriceByDoctorRequest(
+                    ServiceId: serviceId!.Value.ToString(),
+                    PriceAmount: 320_000m));
+            Assert.Equal(HttpStatusCode.OK, setByDoctor.StatusCode);
+            var setByDoctorDto = await setByDoctor.Content.ReadFromJsonAsync<DoctorServicePriceEntryDto>();
+            Assert.NotNull(setByDoctorDto);
+            Assert.Equal(serviceId, setByDoctorDto!.ServiceId);
+            Assert.Equal(320_000m, setByDoctorDto.PriceAmount);
+            Assert.Equal(MedFlow.Domain.Constants.ExaminationPriceSources.DoctorService, setByDoctorDto.PriceSource);
+
             // Doctor price list reports current price.
             var list = await SendAdminAsync(
                 HttpMethod.Get,
@@ -152,7 +179,7 @@ public sealed class ExaminationPricingEndpointTests : AuthTestBase
             Assert.Equal(HttpStatusCode.OK, list.StatusCode);
             var listDto = await list.Content.ReadFromJsonAsync<DoctorServicePriceListDto>();
             Assert.NotNull(listDto);
-            Assert.Contains(listDto!.Doctors, d => d.DoctorCode == doctorCode && d.CurrentPriceAmount == 300_000m);
+            Assert.Contains(listDto!.Doctors, d => d.DoctorCode == doctorCode && d.CurrentPriceAmount == 320_000m);
 
             Assert.True(await Db.AuditLogs.AsNoTracking().AnyAsync(a =>
                 a.Action == MedFlow.Application.Services.Services.ExaminationPricingAdminService.RangeUpdatedAction &&
@@ -300,6 +327,10 @@ public sealed class ExaminationPricingEndpointTests : AuthTestBase
             // PATIENT explicitly requests the expensive doctor: new price confirmed (unpaid).
             var expensivePatient = await AssignDoctorAsync(visitId!.Value, expensiveDoctorId!.Value, "PATIENT");
             Assert.Equal(HttpStatusCode.OK, expensivePatient.StatusCode);
+            var expensivePatientDto = await expensivePatient.Content.ReadFromJsonAsync<AssignDoctorToVisitResponseDto>();
+            Assert.NotNull(expensivePatientDto);
+            Assert.Equal(550_000m, expensivePatientDto!.ConfirmedPriceAmount);
+            Assert.Equal(MedFlow.Domain.Constants.ExaminationPriceSources.DoctorService, expensivePatientDto.PriceSource);
             Assert.Equal(550_000m, (await Db.Visits.AsNoTracking().FirstAsync(v => v.Id == visitId!.Value)).ConfirmedPriceAmount);
             Assert.False(await Db.Payments.AsNoTracking()
                 .AnyAsync(p => p.VisitId == visitId!.Value && p.Status == "PENDING"));
@@ -494,7 +525,7 @@ public sealed class ExaminationPricingEndpointTests : AuthTestBase
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             Token(5, "reception01@medflow.test", "RECEPTION"));
-        request.Content = JsonContent.Create(new MedFlow.Application.DTOs.Visits.AssignDoctorToVisitRequest(
+        request.Content = JsonContent.Create(new AssignDoctorToVisitRequest(
             DoctorId: doctorId,
             Reason: "Đổi bác sĩ kiểm thử B3",
             ChangeSource: changeSource));

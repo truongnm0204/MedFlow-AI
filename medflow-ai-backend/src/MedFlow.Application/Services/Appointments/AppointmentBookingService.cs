@@ -389,7 +389,9 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
             AppointmentId: appointmentIdStr,
             AppointmentCode: appointment.AppointmentCode,
             QueueNumber: queueNumber,
-            Status: AppointmentBookingRules.BookedStatus);
+            Status: AppointmentBookingRules.BookedStatus,
+            PriceSource: appointment.QuotedPriceSource,
+            ConfirmedPriceAmount: appointment.QuotedPriceAmount);
     }
 
     public async Task<AppointmentReviewPreviewResponse> PreviewAsync(
@@ -459,6 +461,14 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
             relationship = link.Relationship;
         }
 
+        var pricingDoctorId = selection.IsDoctorMode ? selection.Slot.DoctorId : null;
+        var quote = await ExaminationPriceResolver.TryResolveCurrentAsync(
+            _db,
+            selection.ServiceId,
+            pricingDoctorId,
+            selection.NowLocal,
+            ct);
+
         return AppointmentReviewPreviewMapper.Map(
             patient,
             relationship,
@@ -473,7 +483,9 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
             room,
             selection.Policy,
             selection.Today,
-            selection.HasExplicitSlotId);
+            selection.HasExplicitSlotId,
+            quote?.Source,
+            quote?.Amount);
     }
 
     internal static IQueryable<ExaminationSlot> IncludeResourceGraph(IQueryable<ExaminationSlot> query)

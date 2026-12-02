@@ -233,6 +233,7 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
         string QualificationsSummary,
         string Room,
         decimal? Price,
+        string? PriceSource,
         string PriceFormatted,
         int YearsOfExperience,
         string AvatarUrl);
@@ -257,7 +258,7 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
             : "Bác sĩ chuyên khoa";
 
         var room = ResolveDoctorRoom(doctor);
-        var price = ResolveConsultationPrice(doctor, nowLocal);
+        var price = ResolveConsultationPrice(doctor, nowLocal, out var priceSource);
         var priceFormatted = FormatConsultationPrice(price);
         var yearsOfExperience = Math.Max(0, (int)(doctor.YearsOfExperience ?? 0));
         var avatarUrl = !string.IsNullOrWhiteSpace(doctor.ProfileImageUrl)
@@ -273,6 +274,7 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
             QualificationsSummary: qualificationsSummary,
             Room: room,
             Price: price,
+            PriceSource: priceSource,
             PriceFormatted: priceFormatted,
             YearsOfExperience: yearsOfExperience,
             AvatarUrl: avatarUrl);
@@ -441,7 +443,8 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
             Biography: biography,
             Hashtags: hashtags,
             WeeklySchedule: weeklySchedule,
-            PriceFormatted: core.PriceFormatted);
+            PriceFormatted: core.PriceFormatted,
+            PriceSource: core.PriceSource);
     }
 
     private static string NormalizeAcademicTitle(string rawTitle)
@@ -528,8 +531,9 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
         return room.RoomCode?.Trim() ?? string.Empty;
     }
 
-    private static decimal? ResolveConsultationPrice(Doctor doctor, DateTime now)
+    private static decimal? ResolveConsultationPrice(Doctor doctor, DateTime now, out string? priceSource)
     {
+        priceSource = null;
         var authorizedExamServices = doctor.ServiceAuthorizations?
             .Where(a =>
                 a.IsActive == true &&
@@ -558,7 +562,10 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
                 .FirstOrDefault();
 
             if (doctorPrice is not null)
+            {
+                priceSource = Domain.Constants.ExaminationPriceSources.DoctorService;
                 return doctorPrice.PriceAmount;
+            }
 
             var activePrice = service.ServicePrices?
                 .Where(p =>
@@ -571,7 +578,10 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
                 .FirstOrDefault();
 
             if (activePrice?.PriceAmount is >= 0m)
+            {
+                priceSource = Domain.Constants.ExaminationPriceSources.ServiceDefault;
                 return activePrice.PriceAmount.Value;
+            }
         }
 
         return null;

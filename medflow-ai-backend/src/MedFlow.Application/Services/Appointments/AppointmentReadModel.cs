@@ -553,7 +553,8 @@ internal static class AppointmentReadModel
             ScheduledAt: timeline.ScheduledAt,
             LateAfter: timeline.LateAfter,
             SlotEndsAt: timeline.SlotEndsAt,
-            CheckInOpensAt: checkInOpensAt);
+            CheckInOpensAt: checkInOpensAt,
+            PriceSource: a.QuotedPriceSource);
     }
 
     public static string ResolveEffectiveStatus(Appointment appointment, Visit? visit)

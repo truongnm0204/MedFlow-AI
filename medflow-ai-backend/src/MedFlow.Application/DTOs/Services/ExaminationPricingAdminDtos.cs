@@ -67,3 +67,33 @@ public sealed record DoctorServicePriceListDto(
     decimal? MinPrice,
     decimal? MaxPrice,
     IReadOnlyList<DoctorServicePriceItemDto> Doctors);
+
+/// <summary>FE B3 contract: one effective price row for a doctor+service pair.</summary>
+public sealed record DoctorServicePriceEntryDto(
+    long DoctorId,
+    long ServiceId,
+    string ServiceCode,
+    string ServiceName,
+    decimal? PriceAmount,
+    DateTime? EffectiveFrom,
+    DateTime? EffectiveTo,
+    string? PriceSource,
+    decimal? MinPrice,
+    decimal? MaxPrice);
+
+public sealed record DoctorServicePriceByDoctorDto(
+    long DoctorId,
+    string DoctorCode,
+    string DoctorName,
+    string? ProfessionalTitle,
+    IReadOnlyList<DoctorServicePriceEntryDto> Services);
+
+public sealed record SetDoctorServicePriceByDoctorRequest(
+    string? ServiceId = null,
+    string? ServiceCode = null,
+    decimal? PriceAmount = null,
+    decimal? Price = null,
+    string? ValidFrom = null,
+    string? EffectiveFrom = null,
+    string? ValidTo = null,
+    string? Reason = null);

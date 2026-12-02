@@ -56,6 +56,34 @@ public sealed class AdminExaminationPricingController(IExaminationPricingAdminSe
         CancellationToken ct = default)
         => Ok(await service.GetDoctorServicePricesAsync(RequireUserId(), idOrCode, hospitalId, ct));
 
+    /// <summary>GET /api/v1/admin/doctors/{doctorIdOrCode}/service-prices — FE B3 contract: prices per service for one doctor.</summary>
+    [HttpGet("doctors/{doctorIdOrCode}/service-prices")]
+    [ProducesResponseType<DoctorServicePriceByDoctorDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DoctorServicePriceByDoctorDto>> GetDoctorServicePricesByDoctor(
+        [FromRoute] string doctorIdOrCode,
+        [FromQuery] long? hospitalId = null,
+        CancellationToken ct = default)
+        => Ok(await service.GetDoctorServicePricesByDoctorAsync(RequireUserId(), doctorIdOrCode, hospitalId, ct));
+
+    /// <summary>PUT|POST /api/v1/admin/doctors/{doctorIdOrCode}/service-prices — FE B3 contract: set/update a doctor price.</summary>
+    [HttpPut("doctors/{doctorIdOrCode}/service-prices")]
+    [HttpPost("doctors/{doctorIdOrCode}/service-prices")]
+    [ProducesResponseType<DoctorServicePriceEntryDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DoctorServicePriceEntryDto>> SetDoctorServicePriceByDoctor(
+        [FromRoute] string doctorIdOrCode,
+        [FromBody] SetDoctorServicePriceByDoctorRequest request,
+        [FromQuery] long? hospitalId = null,
+        CancellationToken ct = default)
+        => Ok(await service.SetDoctorServicePriceForDoctorAsync(RequireUserId(), doctorIdOrCode, request, hospitalId, GetIp(), ct));
+
     /// <summary>POST|PUT /api/v1/admin/examination-services/{idOrCode}/doctor-prices/{doctorIdOrCode} — set a doctor price.</summary>
     [HttpPost("examination-services/{idOrCode}/doctor-prices/{doctorIdOrCode}")]
     [HttpPut("examination-services/{idOrCode}/doctor-prices/{doctorIdOrCode}")]

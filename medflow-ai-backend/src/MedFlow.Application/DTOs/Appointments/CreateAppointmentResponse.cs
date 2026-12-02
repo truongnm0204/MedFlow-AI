@@ -4,4 +4,6 @@ public sealed record CreateAppointmentResponse(
     string AppointmentId,
     string AppointmentCode,
     string QueueNumber,
-    string Status);
+    string Status,
+    string? PriceSource = null,
+    decimal? ConfirmedPriceAmount = null);

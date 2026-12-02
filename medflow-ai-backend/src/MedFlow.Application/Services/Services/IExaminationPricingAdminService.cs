@@ -32,4 +32,18 @@ public interface IExaminationPricingAdminService
         long? hospitalId = null,
         string? ipAddress = null,
         CancellationToken ct = default);
+
+    Task<DoctorServicePriceByDoctorDto> GetDoctorServicePricesByDoctorAsync(
+        long actorUserId,
+        string doctorIdOrCode,
+        long? hospitalId = null,
+        CancellationToken ct = default);
+
+    Task<DoctorServicePriceEntryDto> SetDoctorServicePriceForDoctorAsync(
+        long actorUserId,
+        string doctorIdOrCode,
+        SetDoctorServicePriceByDoctorRequest request,
+        long? hospitalId = null,
+        string? ipAddress = null,
+        CancellationToken ct = default);
 }
