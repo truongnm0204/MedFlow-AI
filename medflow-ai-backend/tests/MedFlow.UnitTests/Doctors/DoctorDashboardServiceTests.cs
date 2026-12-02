@@ -825,6 +825,165 @@ public sealed class DoctorDashboardServiceTests : IDisposable
             _service.GetDashboardAsync(actorUserId, new GetDoctorDashboardRequest()));
     }
 
+    [Fact]
+    public async Task GetDashboardAsync_ReservedAppointmentNotArrived_ReturnsDedicatedStatusWithDate_AndKeepsOtherStatuses()
+    {
+        _dbContext.Patients.Add(new Patient
+        {
+            Id = 106,
+            PatientCode = "PAT-0106",
+            FullName = "Phạm Gia Hân",
+            DateOfBirth = new DateOnly(1990, 6, 1),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        });
+        _dbContext.ExaminationSlots.AddRange(
+            new ExaminationSlot
+            {
+                Id = 30,
+                ServiceId = 1,
+                DoctorId = 1,
+                RoomId = 101,
+                StartsAt = new DateTime(2026, 4, 20, 9, 30, 0),
+                EndsAt = new DateTime(2026, 4, 20, 10, 0, 0),
+                Capacity = 1,
+                Status = "BOOKED",
+            },
+            new ExaminationSlot
+            {
+                Id = 31,
+                ServiceId = 1,
+                DoctorId = 1,
+                RoomId = 101,
+                StartsAt = new DateTime(2026, 4, 19, 9, 30, 0),
+                EndsAt = new DateTime(2026, 4, 19, 10, 0, 0),
+                Capacity = 1,
+                Status = "BOOKED",
+            });
+        _dbContext.Appointments.AddRange(
+            new Appointment
+            {
+                Id = 601,
+                AppointmentCode = "APT-601",
+                PatientId = 106,
+                SlotId = 30,
+                ReasonForVisit = "Khám hẹn trước hôm nay",
+                Status = "CONFIRMED",
+                BookedAt = new DateTime(2026, 4, 19, 8, 0, 0),
+            },
+            new Appointment
+            {
+                Id = 602,
+                AppointmentCode = "APT-602",
+                PatientId = 106,
+                SlotId = 31,
+                ReasonForVisit = "Khám hẹn trước hôm qua",
+                Status = "CONFIRMED",
+                BookedAt = new DateTime(2026, 4, 18, 8, 0, 0),
+            });
+        _dbContext.QueueEntries.AddRange(
+            new QueueEntry
+            {
+                Id = 930,
+                AppointmentId = 601,
+                QueueDate = new DateOnly(2026, 4, 20),
+                QueueNumber = 21,
+                QueueType = "EXAMINATION",
+                Status = "RESERVED",
+                PresenceStatus = "NOT_ARRIVED",
+                ManualPriority = "NORMAL",
+                ArrivalClass = "ON_TIME",
+                ScheduledAt = new DateTime(2026, 4, 20, 9, 30, 0),
+                StateVersion = 1,
+            },
+            new QueueEntry
+            {
+                Id = 931,
+                AppointmentId = 602,
+                QueueDate = new DateOnly(2026, 4, 19),
+                QueueNumber = 22,
+                QueueType = "EXAMINATION",
+                Status = "RESERVED",
+                PresenceStatus = "NOT_ARRIVED",
+                ManualPriority = "NORMAL",
+                ArrivalClass = "ON_TIME",
+                ScheduledAt = new DateTime(2026, 4, 19, 9, 30, 0),
+                StateVersion = 1,
+            });
+        await _dbContext.SaveChangesAsync();
+
+        var result = await _service.GetDashboardAsync(3, new GetDoctorDashboardRequest());
+
+        var reserved = Assert.Single(
+            result.AssignedQueue,
+            q => q.Id == "apt-601");
+        Assert.Equal("RESERVED_NOT_ARRIVED", reserved.Status);
+        Assert.Equal("2026-04-20", reserved.Date);
+        Assert.NotEqual("WAITING", reserved.Status);
+
+        Assert.DoesNotContain(result.AssignedQueue, q => q.Id == "apt-602");
+        Assert.All(result.AssignedQueue.Where(q => q.Id.StartsWith("vis-", StringComparison.Ordinal)),
+            q => Assert.Equal("2026-04-20", q.Date));
+
+        // Reserved-not-arrived is not counted as a patient present and waiting to be called.
+        Assert.Equal(2, result.Stats.AssignedWaiting);
+
+        var filtered = await _service.GetDashboardAsync(
+            3,
+            new GetDoctorDashboardRequest(Status: "RESERVED_NOT_ARRIVED"));
+        var filteredRow = Assert.Single(filtered.AssignedQueue);
+        Assert.Equal("apt-601", filteredRow.Id);
+    }
+
+    [Fact]
+    public async Task GetDashboardAsync_NoTodayRows_DoesNotFallBackToPreviousDays()
+    {
+        var seededVisitIds = _dbContext.Visits.Select(v => v.Id).ToList();
+        _dbContext.QueueEntries.RemoveRange(
+            _dbContext.QueueEntries.Where(q => q.VisitId.HasValue && seededVisitIds.Contains(q.VisitId.Value)));
+        _dbContext.Visits.RemoveRange(_dbContext.Visits);
+        _dbContext.Appointments.RemoveRange(_dbContext.Appointments);
+
+        _dbContext.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 31,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 101,
+            StartsAt = new DateTime(2026, 4, 19, 9, 30, 0),
+            EndsAt = new DateTime(2026, 4, 19, 10, 0, 0),
+            Capacity = 1,
+            Status = "BOOKED",
+        });
+        _dbContext.Appointments.Add(new Appointment
+        {
+            Id = 603,
+            AppointmentCode = "APT-603",
+            PatientId = 101,
+            SlotId = 31,
+            ReasonForVisit = "Lịch hẹn của ngày hôm qua",
+            Status = "CONFIRMED",
+            BookedAt = new DateTime(2026, 4, 18, 8, 0, 0),
+        });
+        _dbContext.QueueEntries.Add(new QueueEntry
+        {
+            Id = 932,
+            AppointmentId = 603,
+            QueueDate = new DateOnly(2026, 4, 19),
+            QueueNumber = 23,
+            QueueType = "EXAMINATION",
+            Status = "RESERVED",
+            PresenceStatus = "NOT_ARRIVED",
+            ScheduledAt = new DateTime(2026, 4, 19, 9, 30, 0),
+            StateVersion = 1,
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var result = await _service.GetDashboardAsync(3, new GetDoctorDashboardRequest());
+
+        Assert.Empty(result.AssignedQueue);
+    }
+
     public void Dispose()
     {
         _dbContext.Dispose();

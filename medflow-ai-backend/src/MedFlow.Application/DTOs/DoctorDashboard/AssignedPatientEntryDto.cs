@@ -9,6 +9,7 @@ public sealed record AssignedPatientEntryDto(
     string Gender,
     string ChiefComplaint,
     string AssignedAt,
+    string Date,
     string Priority,
     string QueueType,
     string Status

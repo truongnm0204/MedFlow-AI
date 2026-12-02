@@ -28,6 +28,9 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
     private const string PermissionDiagnosticOrder = PermissionCodes.DiagnosticOrder;
     private const string PermissionPrescriptionIssue = PermissionCodes.PrescriptionIssue;
 
+    public const string PatientNotCheckedInMessage =
+        "[PATIENT_NOT_CHECKED_IN] Bệnh nhân chưa check-in tại quầy tiếp đón";
+
     private static readonly string[] AllowedWorkspacePermissions =
     [
         PermissionCodes.MedicalRecordWrite,
@@ -5521,6 +5524,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 }
                 else
                 {
+                    await ThrowIfScheduledAppointmentNotCheckedInAsync(doctorAccess, numericId, null, ct);
                     throw new NotFoundException("Visit", rawIdOrCode.Trim());
                 }
             }
@@ -5540,12 +5544,14 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
             if (visit is null)
             {
+                await ThrowIfScheduledAppointmentNotCheckedInAsync(doctorAccess, null, code, ct);
                 throw new NotFoundException("Visit", rawIdOrCode.Trim());
             }
         }
 
         if (visit is null)
         {
+            await ThrowIfScheduledAppointmentNotCheckedInAsync(doctorAccess, numericId, code, ct);
             throw new NotFoundException("Visit", rawIdOrCode.Trim());
         }
 
@@ -5764,11 +5770,99 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
 
         if (visit is null)
         {
-            throw new ConflictException(
-                "Bệnh nhân chưa hoàn tất tiếp nhận lượt khám (Visit), không thể mở không gian khám lâm sàng.");
+            throw new ConflictException(PatientNotCheckedInMessage);
         }
 
         return visit;
+    }
+
+    /// <summary>
+    /// Resolves a scheduled appointment identifier when no visit exists yet. If the appointment
+    /// belongs to the acting doctor's hospital and is still awaiting check-in, the workspace entry
+    /// is rejected with 409 PATIENT_NOT_CHECKED_IN instead of a misleading 404 Visit.
+    /// </summary>
+    private async Task ThrowIfScheduledAppointmentNotCheckedInAsync(
+        DoctorAccessContext doctorAccess,
+        long? numericId,
+        string? code,
+        CancellationToken ct)
+    {
+        var appointmentId = numericId;
+        if (code is not null)
+        {
+            var trimmedCode = code.Trim();
+            if (trimmedCode.StartsWith("APT-", StringComparison.OrdinalIgnoreCase) ||
+                trimmedCode.StartsWith("APPT-", StringComparison.OrdinalIgnoreCase) ||
+                trimmedCode.StartsWith("APT_", StringComparison.OrdinalIgnoreCase) ||
+                trimmedCode.StartsWith("APPT_", StringComparison.OrdinalIgnoreCase))
+            {
+                var separatorIndex = trimmedCode.IndexOfAny(['-', '_']);
+                var suffix = separatorIndex >= 0 ? trimmedCode[(separatorIndex + 1)..] : string.Empty;
+                if (suffix.Length > 0 &&
+                    suffix.All(char.IsAsciiDigit) &&
+                    long.TryParse(suffix, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedAppointmentId) &&
+                    parsedAppointmentId > 0)
+                {
+                    appointmentId ??= parsedAppointmentId;
+                }
+            }
+        }
+
+        Appointment? appointment = null;
+        if (!string.IsNullOrEmpty(code))
+        {
+            appointment = await _db.Appointments
+                .AsNoTracking()
+                .Include(a => a.Slot)
+                    .ThenInclude(s => s!.Service)
+                .Include(a => a.Slot)
+                    .ThenInclude(s => s!.Room)
+                .FirstOrDefaultAsync(a => a.AppointmentCode != null && a.AppointmentCode.ToUpper() == code, ct);
+        }
+
+        if (appointment is null && appointmentId.HasValue)
+        {
+            appointment = await _db.Appointments
+                .AsNoTracking()
+                .Include(a => a.Slot)
+                    .ThenInclude(s => s!.Service)
+                .Include(a => a.Slot)
+                    .ThenInclude(s => s!.Room)
+                .FirstOrDefaultAsync(a => a.Id == appointmentId.Value, ct);
+        }
+
+        if (appointment is null)
+        {
+            return;
+        }
+
+        var slot = appointment.Slot;
+        if (slot?.DoctorId != doctorAccess.Doctor.Id)
+        {
+            return;
+        }
+
+        var appointmentHospitalId = slot.Room?.HospitalId ?? slot.Service?.HospitalId;
+        if (appointmentHospitalId.HasValue && appointmentHospitalId.Value != doctorAccess.Hospital.Id)
+        {
+            return;
+        }
+
+        var appointmentStatus = AppointmentBookingRules.NormalizeStatusKey(appointment.Status);
+        if (appointmentStatus is "CHECKED_IN" or "COMPLETED" or "CANCELLED" or "NO_SHOW")
+        {
+            return;
+        }
+
+        var hasVisit = await _db.Visits
+            .AsNoTracking()
+            .AnyAsync(v => v.AppointmentId == appointment.Id, ct);
+        if (hasVisit)
+        {
+            return;
+        }
+
+        throw new ConflictException(PatientNotCheckedInMessage);
     }
 
     private async Task<QueueServicePoint?> TryFindMatchingServicePointAsync(
