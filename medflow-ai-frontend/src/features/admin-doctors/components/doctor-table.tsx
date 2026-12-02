@@ -1,4 +1,4 @@
-import { BadgeCheck, Calendar, MoreVertical, Power, SquarePen } from 'lucide-react';
+import { BadgeCheck, Calendar, Gauge, MoreVertical, Power, SquarePen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -208,6 +208,14 @@ export function DoctorTable({
                             Kích hoạt lại
                           </button>
                         )}
+                        <Link
+                          to={`/admin/doctors/capacity?doctorId=${encodeURIComponent(doctor.id)}`}
+                          onClick={() => setOpenMenuId(null)}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                        >
+                          <Gauge className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                          Cấu hình công suất
+                        </Link>
                         <Link
                           to={`/admin/doctors/${doctor.id}/edit`}
                           onClick={() => setOpenMenuId(null)}

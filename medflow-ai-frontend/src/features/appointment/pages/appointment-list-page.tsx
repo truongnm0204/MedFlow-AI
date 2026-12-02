@@ -4,6 +4,7 @@ import { AlertCircle, ChevronRight, Home, PlusCircle, RotateCcw } from 'lucide-r
 
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
+import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { toast } from '@/shared/ui/toast';
 
@@ -167,7 +168,9 @@ export function AppointmentListPage() {
         },
         onError: (err) => {
           setSelectedRescheduleAppointment(null);
-          const errMsg = getErrorMessage(err, 'Không thể đổi lịch khám lúc này.');
+          const errMsg =
+            resolveDoctorCapacityError(err) ??
+            getErrorMessage(err, 'Không thể đổi lịch khám lúc này.');
           setActionBannerMessage(errMsg);
           toast.error(errMsg);
         },

@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
@@ -136,7 +137,7 @@ export function WalkInVisitPage() {
       });
       setSuccessResult(result);
     } catch (error) {
-      setErrors({ form: getErrorMessage(error) });
+      setErrors({ form: resolveDoctorCapacityError(error) ?? getErrorMessage(error) });
     }
   };
 

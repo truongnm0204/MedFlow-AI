@@ -26,6 +26,7 @@ import {
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
 import { useServerToday } from '@/shared/hooks/use-server-today';
+import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { toast } from '@/shared/ui/toast';
 
@@ -170,7 +171,10 @@ export function AppointmentDetailPage() {
           }
         },
         onError: (err) => {
-          toast.error(getErrorMessage(err, 'Không thể đổi lịch khám lúc này.'));
+          toast.error(
+            resolveDoctorCapacityError(err) ??
+              getErrorMessage(err, 'Không thể đổi lịch khám lúc này.'),
+          );
         },
       },
     );
