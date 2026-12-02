@@ -55,4 +55,5 @@ public sealed record AppointmentDetailDto(
     string? ScanUrl = null,
     DateTime? ScheduledAt = null,
     DateTime? LateAfter = null,
-    DateTime? SlotEndsAt = null);
+    DateTime? SlotEndsAt = null,
+    DateTime? CheckInOpensAt = null);

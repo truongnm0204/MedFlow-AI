@@ -58,10 +58,16 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
             "Bạn không có quyền xem chi tiết lịch hẹn này.",
             ct);
 
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var graceMinutes = await AppointmentReadModel.LoadLateGraceMinutesAsync(
             _db,
             [view.Appointment],
-            _timeProvider.GetUtcNow().UtcDateTime,
+            nowUtc,
+            ct);
+        var checkinEarlyMinutes = await AppointmentReadModel.LoadCheckinEarlyMinutesAsync(
+            _db,
+            [view.Appointment],
+            nowUtc,
             ct);
 
         var item = AppointmentReadModel.MapItem(
@@ -72,7 +78,8 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
             view.Paid,
             nowLocal,
             today,
-            graceMinutes.TryGetValue(view.Appointment.Id, out var lateGrace) ? lateGrace : null);
+            graceMinutes.TryGetValue(view.Appointment.Id, out var lateGrace) ? lateGrace : null,
+            checkinEarlyMinutes.TryGetValue(view.Appointment.Id, out var earlyMinutes) ? earlyMinutes : null);
 
         var queueNumber = await AppointmentReadModel.ResolveDisplayQueueNumberAsync(
             _db,
@@ -330,5 +337,6 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
             ScanUrl: scanUrl,
             ScheduledAt: item.ScheduledAt,
             LateAfter: item.LateAfter,
-            SlotEndsAt: item.SlotEndsAt);
+            SlotEndsAt: item.SlotEndsAt,
+            CheckInOpensAt: item.CheckInOpensAt);
 }

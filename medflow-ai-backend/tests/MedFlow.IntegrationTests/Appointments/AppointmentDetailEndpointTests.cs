@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MedFlow.IntegrationTests.Appointments;
 
+[Collection("ArrivalFieldsSerial")]
 public sealed class AppointmentDetailEndpointTests : AuthTestBase
 {
     private const string BasePath = "/api/v1/appointments";
@@ -264,6 +265,161 @@ public sealed class AppointmentDetailEndpointTests : AuthTestBase
             await Db.Appointments.Where(a => a.Id == appointment.Id).ExecuteDeleteAsync();
             await Db.ExaminationSlots.Where(s => s.Id == slot.Id).ExecuteDeleteAsync();
             await Db.HospitalPolicies.Where(p => p.Id == graceOverride.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task GetDetail_CheckInOpensAt_TracksCheckinEarlyPolicyAndIsNullWithoutHospital()
+    {
+        var vnNow = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
+        var startsAt = DateOnly.FromDateTime(vnNow).AddDays(2)
+            .ToDateTime(new TimeOnly(12, 7), DateTimeKind.Unspecified)
+            .AddMilliseconds(Guid.NewGuid().ToByteArray()[0]);
+        var endsAt = startsAt.AddMinutes(30);
+
+        ExaminationSlot? slot = null;
+        ExaminationSlot? orphanSlot = null;
+        Appointment? appointment = null;
+        Appointment? orphanAppointment = null;
+        HospitalPolicy? policy45 = null;
+        HospitalPolicy? policy15 = null;
+        try
+        {
+            slot = new ExaminationSlot
+            {
+                ServiceId = 1,
+                DoctorId = 1,
+                RoomId = 1,
+                StartsAt = startsAt,
+                EndsAt = endsAt,
+                Capacity = 2,
+                Status = "OPEN",
+            };
+            Db.ExaminationSlots.Add(slot);
+            await Db.SaveChangesAsync();
+
+            appointment = new Appointment
+            {
+                PatientId = 1,
+                SlotId = slot.Id,
+                AppointmentCode = $"APT-COA-{Guid.NewGuid():N}"[..30],
+                BookingChannel = "ONLINE",
+                Status = "BOOKED",
+                BookedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified),
+            };
+            Db.Appointments.Add(appointment);
+
+            orphanSlot = new ExaminationSlot
+            {
+                ServiceId = null,
+                DoctorId = null,
+                RoomId = null,
+                StartsAt = startsAt.AddHours(2),
+                EndsAt = endsAt.AddHours(2),
+                Capacity = 1,
+                Status = "OPEN",
+            };
+            Db.ExaminationSlots.Add(orphanSlot);
+            await Db.SaveChangesAsync();
+
+            orphanAppointment = new Appointment
+            {
+                PatientId = 1,
+                SlotId = orphanSlot.Id,
+                AppointmentCode = $"APT-COA-{Guid.NewGuid():N}"[..30],
+                BookingChannel = "ONLINE",
+                Status = "BOOKED",
+                BookedAt = DateTime.SpecifyKind(DateTime.UtcNow, DateTimeKind.Unspecified),
+            };
+            Db.Appointments.Add(orphanAppointment);
+
+            policy45 = new HospitalPolicy
+            {
+                HospitalId = 1,
+                PolicyType = "APPOINTMENT",
+                PolicyKey = "checkin_early_minutes",
+                PolicyValue = "{\"minutes\":45}",
+                PolicyVersion = 424247,
+                EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            };
+            Db.HospitalPolicies.Add(policy45);
+            await Db.SaveChangesAsync();
+
+            var tokens = await LoginAsync("patient01@medflow.test", "Demo@12345");
+
+            using var firstRequest = new HttpRequestMessage(HttpMethod.Get, $"{BasePath}/{appointment.Id}");
+            firstRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            var firstResponse = await Client.SendAsync(firstRequest);
+
+            Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+            var firstDto = await firstResponse.Content.ReadFromJsonAsync<AppointmentDetailDto>();
+            Assert.NotNull(firstDto);
+            Assert.Equal(startsAt, firstDto.ScheduledAt);
+            Assert.Equal(startsAt.AddMinutes(-45), firstDto.CheckInOpensAt);
+
+            policy15 = new HospitalPolicy
+            {
+                HospitalId = 1,
+                PolicyType = "APPOINTMENT",
+                PolicyKey = "checkin_early_minutes",
+                PolicyValue = "{\"minutes\":15}",
+                PolicyVersion = 424248,
+                EffectiveFrom = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            };
+            Db.HospitalPolicies.Add(policy15);
+            await Db.SaveChangesAsync();
+
+            using var changedRequest = new HttpRequestMessage(HttpMethod.Get, $"{BasePath}/{appointment.Id}");
+            changedRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            var changedResponse = await Client.SendAsync(changedRequest);
+
+            Assert.Equal(HttpStatusCode.OK, changedResponse.StatusCode);
+            var changedDto = await changedResponse.Content.ReadFromJsonAsync<AppointmentDetailDto>();
+            Assert.NotNull(changedDto);
+            Assert.Equal(startsAt.AddMinutes(-15), changedDto.CheckInOpensAt);
+
+            using var orphanRequest = new HttpRequestMessage(HttpMethod.Get, $"{BasePath}/{orphanAppointment.Id}");
+            orphanRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            var orphanResponse = await Client.SendAsync(orphanRequest);
+
+            Assert.Equal(HttpStatusCode.OK, orphanResponse.StatusCode);
+            var orphanDto = await orphanResponse.Content.ReadFromJsonAsync<AppointmentDetailDto>();
+            Assert.NotNull(orphanDto);
+            Assert.Null(orphanDto.CheckInOpensAt);
+        }
+        finally
+        {
+            var appointmentIds = new[] { appointment?.Id, orphanAppointment?.Id }
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value)
+                .ToList();
+            if (appointmentIds.Count > 0)
+            {
+                await Db.ScanCodes
+                    .Where(s => s.TargetType == ScanCodeTargetTypes.Appointment
+                        && appointmentIds.Contains(s.TargetId))
+                    .ExecuteDeleteAsync();
+                await Db.Appointments.Where(a => appointmentIds.Contains(a.Id)).ExecuteDeleteAsync();
+            }
+
+            var slotIds = new[] { slot?.Id, orphanSlot?.Id }
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value)
+                .ToList();
+            if (slotIds.Count > 0)
+            {
+                await Db.ExaminationSlots.Where(s => slotIds.Contains(s.Id)).ExecuteDeleteAsync();
+            }
+
+            if (policy45 is not null)
+            {
+                await Db.HospitalPolicies.Where(p => p.Id == policy45.Id).ExecuteDeleteAsync();
+            }
+
+            if (policy15 is not null)
+            {
+                await Db.HospitalPolicies.Where(p => p.Id == policy15.Id).ExecuteDeleteAsync();
+            }
         }
     }
 }

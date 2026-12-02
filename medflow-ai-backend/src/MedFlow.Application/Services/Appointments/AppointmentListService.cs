@@ -75,10 +75,16 @@ public sealed class AppointmentListService : IAppointmentListService
             .ToListAsync(ct);
 
         var related = await AppointmentReadModel.LoadRelatedAsync(_db, appointments.Select(a => a.Id).ToList(), ct);
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var graceMinutes = await AppointmentReadModel.LoadLateGraceMinutesAsync(
             _db,
             appointments,
-            _timeProvider.GetUtcNow().UtcDateTime,
+            nowUtc,
+            ct);
+        var checkinEarlyMinutes = await AppointmentReadModel.LoadCheckinEarlyMinutesAsync(
+            _db,
+            appointments,
+            nowUtc,
             ct);
 
         var mappedItems = new List<MappedAppointment>(appointments.Count);
@@ -103,7 +109,8 @@ public sealed class AppointmentListService : IAppointmentListService
                 paid,
                 nowLocal,
                 today,
-                graceMinutes.TryGetValue(appointment.Id, out var lateGrace) ? lateGrace : null);
+                graceMinutes.TryGetValue(appointment.Id, out var lateGrace) ? lateGrace : null,
+                checkinEarlyMinutes.TryGetValue(appointment.Id, out var earlyMinutes) ? earlyMinutes : null);
 
             mappedItems.Add(new MappedAppointment(
                 appointment.Id,

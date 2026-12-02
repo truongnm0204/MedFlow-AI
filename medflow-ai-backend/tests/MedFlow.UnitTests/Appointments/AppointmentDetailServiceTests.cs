@@ -224,6 +224,31 @@ public sealed class AppointmentDetailServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetMyAppointmentDetailAsync_CheckInOpensAt_UsesCheckinEarlyPolicyAndReactsToPolicyChange()
+    {
+        var sut = CreateSut();
+
+        var before = await sut.GetMyAppointmentDetailAsync(1, "103");
+        Assert.Equal(new DateTime(2026, 11, 4, 14, 0, 0), before.ScheduledAt);
+        Assert.Equal(new DateTime(2026, 11, 4, 12, 0, 0), before.CheckInOpensAt);
+
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 9102,
+            HospitalId = 1,
+            PolicyType = "APPOINTMENT",
+            PolicyKey = "checkin_early_minutes",
+            PolicyValue = "{\"minutes\":45}",
+            PolicyVersion = 2,
+            EffectiveFrom = new DateTime(2026, 1, 1),
+        });
+        await _db.SaveChangesAsync();
+
+        var after = await sut.GetMyAppointmentDetailAsync(1, "103");
+        Assert.Equal(new DateTime(2026, 11, 4, 13, 15, 0), after.CheckInOpensAt);
+    }
+
+    [Fact]
     public async Task GetMyAppointmentDetailAsync_WithSlot_MapsScheduledAtSlotEndsAtAndLateAfterFromQueuePolicy()
     {
         _db.HospitalPolicies.Add(new HospitalPolicy

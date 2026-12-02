@@ -3,6 +3,7 @@ using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Appointments;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Doctors;
+using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Services;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Entities;
@@ -250,6 +251,47 @@ internal static class AppointmentReadModel
     }
 
     /// <summary>
+    /// Giờ mở check-in sớm (APPOINTMENT/checkin_early_minutes) cho từng lịch hẹn, nạp một lần cho mỗi
+    /// hospitalId để danh sách nhiều lịch không phát sinh N+1. Cùng nguồn policy với scan resolve.
+    /// Lịch không xác định được cơ sở y tế không có entry (CheckInOpensAt null).
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<long, int>> LoadCheckinEarlyMinutesAsync(
+        IApplicationDbContext db,
+        IReadOnlyCollection<Appointment> appointments,
+        DateTime nowUtc,
+        CancellationToken ct)
+    {
+        var result = new Dictionary<long, int>();
+        if (appointments.Count == 0)
+            return result;
+
+        Dictionary<long, List<long>> idsByHospital = [];
+        foreach (var appointment in appointments)
+        {
+            var hospitalId = ResolveAppointmentHospitalId(appointment);
+            if (!hospitalId.HasValue)
+                continue;
+
+            if (!idsByHospital.TryGetValue(hospitalId.Value, out var appointmentIds))
+            {
+                appointmentIds = [];
+                idsByHospital[hospitalId.Value] = appointmentIds;
+            }
+
+            appointmentIds.Add(appointment.Id);
+        }
+
+        foreach (var (hospitalId, appointmentIds) in idsByHospital)
+        {
+            var minutes = await CheckinEarlyPolicyLoader.LoadMinutesAsync(db, hospitalId, nowUtc, ct);
+            foreach (var appointmentId in appointmentIds)
+                result[appointmentId] = minutes;
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Slot graph: Service.HospitalId → Service.Department.HospitalId → Room.HospitalId.
     /// Trả null khi không có slot/giờ bắt đầu hoặc không xác định được cơ sở.
     /// </summary>
@@ -326,11 +368,15 @@ internal static class AppointmentReadModel
         Payment? paid,
         DateTime nowLocal,
         DateOnly today,
-        int? lateGraceMinutes = null)
+        int? lateGraceMinutes = null,
+        int? checkinEarlyMinutes = null)
     {
         var vi = CultureInfo.InvariantCulture;
         var s = a.Slot!;
         var timeline = ResolveSlotTimeline(s, lateGraceMinutes);
+        DateTime? checkInOpensAt = timeline.ScheduledAt.HasValue && checkinEarlyMinutes.HasValue
+            ? timeline.ScheduledAt.Value.AddMinutes(-checkinEarlyMinutes.Value)
+            : null;
         var start = s.StartsAt!.Value;
         var end = s.EndsAt!.Value;
         var svc = s.Service;
@@ -489,7 +535,8 @@ internal static class AppointmentReadModel
             VisitCode: string.IsNullOrWhiteSpace(visit?.VisitCode) ? null : visit!.VisitCode!.Trim(),
             ScheduledAt: timeline.ScheduledAt,
             LateAfter: timeline.LateAfter,
-            SlotEndsAt: timeline.SlotEndsAt);
+            SlotEndsAt: timeline.SlotEndsAt,
+            CheckInOpensAt: checkInOpensAt);
     }
 
     public static string ResolveEffectiveStatus(Appointment appointment, Visit? visit)
