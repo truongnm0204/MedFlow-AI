@@ -81,7 +81,9 @@ describe('DiagnosticWorklistPage (UC39 — View Diagnostic Worklist)', () => {
       await screen.findByText('Danh sách công việc cận lâm sàng (Diagnostic Worklist)'),
     ).toBeInTheDocument();
 
-    expect(screen.getByTestId('worklist-stat-pendingOrders')).toHaveTextContent('2');
+    await waitFor(() => {
+      expect(screen.getByTestId('worklist-stat-pendingOrders')).toHaveTextContent('2');
+    });
     expect(screen.getByTestId('worklist-stat-inQueue')).toHaveTextContent('3');
     expect(screen.getByTestId('worklist-stat-inExecution')).toHaveTextContent('1');
     expect(screen.getByTestId('worklist-stat-completedToday')).toHaveTextContent('1');

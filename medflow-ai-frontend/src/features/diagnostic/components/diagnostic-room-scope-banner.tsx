@@ -1,7 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { MapPin } from 'lucide-react';
 
-import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getErrorDetail } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 
 import type { MyDiagnosticAssignment } from '../types/diagnostic-room-scope.types';
@@ -21,6 +21,7 @@ export function DiagnosticRoomScopeBanner({
   className = '',
 }: DiagnosticRoomScopeBannerProps) {
   const { data, isPending, isError, error, refetch } = query;
+  const errorDetail = getErrorDetail(error);
 
   if (isPending) {
     return (
@@ -39,12 +40,10 @@ export function DiagnosticRoomScopeBanner({
       <div className={className}>
         <Alert tone="error">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {getErrorMessage(
-                error,
-                'Không thể tải phòng cận lâm sàng đang phụ trách. Vui lòng thử lại.',
-              )}
-            </span>
+            <div className="space-y-1">
+              <div className="text-sm font-bold">Không tải được phạm vi phòng CLS</div>
+              {errorDetail && <div>{errorDetail}</div>}
+            </div>
             <button
               type="button"
               onClick={() => void refetch()}

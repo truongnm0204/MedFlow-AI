@@ -1,7 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Clock, Stethoscope } from 'lucide-react';
 
-import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getErrorDetail } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 
 import type { DoctorDutyRoom } from '../types/doctor-duty-room.types';
@@ -18,6 +18,7 @@ interface DoctorDutyRoomBannerProps {
  */
 export function DoctorDutyRoomBanner({ query, className = '' }: DoctorDutyRoomBannerProps) {
   const { data, isPending, isError, error, refetch } = query;
+  const errorDetail = getErrorDetail(error);
 
   if (isPending) {
     return (
@@ -36,9 +37,10 @@ export function DoctorDutyRoomBanner({ query, className = '' }: DoctorDutyRoomBa
       <div className={className}>
         <Alert tone="error">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {getErrorMessage(error, 'Không thể tải phòng đang trực. Vui lòng thử lại.')}
-            </span>
+            <div className="space-y-1">
+              <div className="text-sm font-bold">Không tải được phòng đang trực</div>
+              {errorDetail && <div>{errorDetail}</div>}
+            </div>
             <button
               type="button"
               onClick={() => void refetch()}

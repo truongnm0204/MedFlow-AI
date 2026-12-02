@@ -35,7 +35,11 @@ export function DiagnosticStatCards({ stats }: DiagnosticStatCardsProps) {
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
       {CARDS.map((card) => (
-        <div key={card.key} className={`rounded-2xl border p-4 ${card.tone} flex flex-col gap-1`}>
+        <div
+          key={card.key}
+          data-testid={`diagnostic-stat-${card.key}`}
+          className={`rounded-2xl border p-4 ${card.tone} flex flex-col gap-1`}
+        >
           <div className="text-3xl font-bold tabular-nums">{stats[card.key]}</div>
           <div className="text-xs font-semibold">{card.label}</div>
           <div className="text-[10px] opacity-70">{card.hint}</div>

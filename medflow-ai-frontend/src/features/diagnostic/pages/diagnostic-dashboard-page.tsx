@@ -13,12 +13,6 @@ import { DiagnosticQuickActions } from '../components/diagnostic-quick-actions';
 import { DiagnosticRoomScopeBanner } from '../components/diagnostic-room-scope-banner';
 import { DiagnosticSidebar } from '../components/diagnostic-sidebar';
 import { DiagnosticStatCards } from '../components/diagnostic-stat-cards';
-import {
-  DIAGNOSTIC_QUEUE_MOCK,
-  DIAGNOSTIC_QUICK_ACTIONS_MOCK,
-  DIAGNOSTIC_STATS_MOCK,
-  PENDING_RESULTS_MOCK,
-} from '../data/diagnostic-mock-data';
 import { useDiagnosticDashboard } from '../hooks/use-diagnostic-dashboard';
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
 import type {
@@ -66,12 +60,12 @@ export function DiagnosticDashboardPage() {
   const [selectedCategory, setSelectedCategory] = useState<'ALL' | DiagnosticCategory>('ALL');
 
   const isUnassigned = assignmentQuery.data?.isAssigned === false;
-  const stats = isUnassigned ? EMPTY_STATS : (data?.stats ?? DIAGNOSTIC_STATS_MOCK);
-  const queue = isUnassigned ? EMPTY_QUEUE : (data?.queue ?? DIAGNOSTIC_QUEUE_MOCK);
+  const stats = isUnassigned ? EMPTY_STATS : (data?.stats ?? EMPTY_STATS);
+  const queue = isUnassigned ? EMPTY_QUEUE : (data?.queue ?? EMPTY_QUEUE);
   const pendingResults = isUnassigned
     ? EMPTY_PENDING_RESULTS
-    : (data?.pendingResults ?? PENDING_RESULTS_MOCK);
-  const quickActions = data?.quickActions ?? DIAGNOSTIC_QUICK_ACTIONS_MOCK;
+    : (data?.pendingResults ?? EMPTY_PENDING_RESULTS);
+  const quickActions = data?.quickActions ?? [];
 
   const staffDisplayName =
     user?.fullName?.trim() || data?.staffProfile?.fullName?.trim() || 'KTV. Cận lâm sàng';
@@ -273,6 +267,11 @@ export function DiagnosticDashboardPage() {
                 </CardHeader>
                 <CardContent className="p-0">
                   <ul className="divide-y divide-slate-100">
+                    {pendingResults.length === 0 && (
+                      <li className="px-6 py-6 text-center text-xs text-slate-500">
+                        Không có kết quả chờ duyệt.
+                      </li>
+                    )}
                     {pendingResults.map((item) => {
                       const resultStatusMeta = RESULT_STATUS_LABEL[item.status] ?? {
                         label: item.status,

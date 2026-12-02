@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
+import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -71,6 +72,33 @@ describe('DoctorDutyRoom — phòng đang trực (PROVISIONAL)', () => {
     expect(
       await screen.findByText('Phòng đang trực: Phòng khám Nội 101 (07:30–11:30)'),
     ).toBeInTheDocument();
+    expect(screen.queryByText('Ngoài ca trực')).not.toBeInTheDocument();
+  });
+
+  it('lỗi tải duty-room: alert lỗi + Thử lại, không báo ngoài ca trực', async () => {
+    const notFound = new AxiosError(
+      'Request failed with status code 404',
+      'ERR_BAD_REQUEST',
+      undefined,
+      undefined,
+      {
+        status: 404,
+        statusText: 'Not Found',
+        headers: {},
+        config: { headers: {} } as InternalAxiosRequestConfig,
+        data: undefined,
+      },
+    );
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/doctor/me/duty-room') throw notFound;
+      if (url === '/doctor/dashboard/summary') return { data: DOCTOR_DASHBOARD_MOCK };
+      throw new Error(`Unmocked endpoint: ${String(url)}`);
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('Không tải được phòng đang trực')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
     expect(screen.queryByText('Ngoài ca trực')).not.toBeInTheDocument();
   });
 });

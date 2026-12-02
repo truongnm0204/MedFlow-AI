@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
+import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -106,6 +107,32 @@ describe('DiagnosticRoomScope — phạm vi phòng CLS (PROVISIONAL)', () => {
     renderPage();
 
     expect(await screen.findByText('Không tải được phân công phòng CLS')).toBeInTheDocument();
+    expect(screen.queryByText(/Phòng đang phụ trách:/)).not.toBeInTheDocument();
+  });
+
+  it('assignment trả 404: banner lỗi + Thử lại, không hiện "Chưa được phân công"', async () => {
+    const notFound = new AxiosError(
+      'Request failed with status code 404',
+      'ERR_BAD_REQUEST',
+      undefined,
+      undefined,
+      {
+        status: 404,
+        statusText: 'Not Found',
+        headers: {},
+        config: { headers: {} } as InternalAxiosRequestConfig,
+        data: undefined,
+      },
+    );
+    mockAssignment(async () => {
+      throw notFound;
+    });
+
+    renderPage();
+
+    expect(await screen.findByText('Không tải được phạm vi phòng CLS')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+    expect(screen.queryByText('Chưa được phân công phòng CLS')).not.toBeInTheDocument();
     expect(screen.queryByText(/Phòng đang phụ trách:/)).not.toBeInTheDocument();
   });
 });

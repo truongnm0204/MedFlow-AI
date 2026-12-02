@@ -15,6 +15,14 @@ const ACCENT_STYLES: Record<DiagnosticQuickAction['accent'], string> = {
 };
 
 export function DiagnosticQuickActions({ actions, onAction }: DiagnosticQuickActionsProps) {
+  if (actions.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-border bg-canvas px-4 py-6 text-center text-xs text-sub">
+        Chưa có thao tác nghiệp vụ khả dụng.
+      </div>
+    );
+  }
+
   return (
     <div className="grid grid-cols-2 gap-3">
       {actions.map((action) => (
