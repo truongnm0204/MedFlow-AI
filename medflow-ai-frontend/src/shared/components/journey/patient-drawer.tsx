@@ -52,7 +52,8 @@ export function PatientDrawer({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-navy/50 backdrop-blur-sm"
+      // z-40 để mọi dialog (overlay z-50, kể cả dialog không portal) luôn nằm trên drawer.
+      className="fixed inset-0 z-40 flex justify-end bg-navy/50 backdrop-blur-sm"
       data-testid="patient-drawer-overlay"
       onClick={onClose}
       role="presentation"

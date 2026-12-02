@@ -31,6 +31,8 @@ interface WorkbenchSearchModalProps {
   onNotice: (message: string) => void;
   onWalkIn: (patientCode?: string) => void;
   onBookAppointment: () => void;
+  /** Check-in chưa trả phí khám -> mở kết quả + bước thu phí ở trang cha. */
+  onOpenCheckInResult: (result: CheckInSuccessResult, appointmentIdOrCode: string) => void;
 }
 
 export function WorkbenchSearchModal({
@@ -40,6 +42,7 @@ export function WorkbenchSearchModal({
   onNotice,
   onWalkIn,
   onBookAppointment,
+  onOpenCheckInResult,
 }: WorkbenchSearchModalProps) {
   const { todayLabel } = useServerToday();
   const [query, setQuery] = useState('');
@@ -168,8 +171,14 @@ export function WorkbenchSearchModal({
         appointment={checkInAppointment}
         onSubmit={submitCheckIn}
         onSuccess={(result) => {
+          const appointmentIdOrCode = String(
+            checkInAppointment?.appointmentId ?? checkInAppointment?.id ?? '',
+          );
           setCheckInAppointment(null);
           onNotice(`Đã check-in cho ${result.patientName ?? 'bệnh nhân'}.`);
+          if (result.isExaminationFeePaid !== true && appointmentIdOrCode) {
+            onOpenCheckInResult(result, appointmentIdOrCode);
+          }
         }}
       />
     </>

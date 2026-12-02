@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarClock, CheckCircle2, Sparkles, UserCheck, X, XCircle } from 'lucide-react';
 
 import { formatCheckInOpenLabel, isCheckInWindowLocked } from '@/shared/lib/late-recovery';
@@ -196,7 +197,7 @@ export function CheckInModal({
     onClose();
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -393,6 +394,7 @@ export function CheckInModal({
           onCancelled={handleCancelled}
         />
       ) : null}
-    </div>
+    </div>,
+    document.body,
   );
 }

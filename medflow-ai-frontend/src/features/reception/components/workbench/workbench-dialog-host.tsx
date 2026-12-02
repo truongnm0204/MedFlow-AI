@@ -9,6 +9,7 @@ import { ReceptionVisitResumeModal } from '../reception-visit-resume-modal';
 import { ReassignSlotModal } from '../reassign-slot-modal';
 import { ReturnCoordinationModal } from '../return-coordination-modal';
 import { useCheckInMutation } from '../../hooks/use-reception-api';
+import type { CheckInSuccessResult } from '../../types/checkin.types';
 import type { WorkbenchDialog } from '../../types/workbench.types';
 import { WorkbenchPatientDialogHost } from './workbench-patient-dialog-host';
 
@@ -19,6 +20,10 @@ interface WorkbenchDialogHostProps {
   onNotice: (message: string) => void;
   onError: (message: string) => void;
   onOpenRecovery: (visitCode: string) => void;
+  /** Mở kết quả check-in kèm bước thu phí khám (khi phí chưa thanh toán). */
+  onOpenCheckInResult: (result: CheckInSuccessResult, appointmentIdOrCode: string) => void;
+  /** Điều phối bác sĩ sau khi đã thanh toán phí khám. */
+  onGoToRouting: (result: CheckInSuccessResult) => void;
 }
 
 export function WorkbenchDialogHost({
@@ -28,6 +33,8 @@ export function WorkbenchDialogHost({
   onNotice,
   onError,
   onOpenRecovery,
+  onOpenCheckInResult,
+  onGoToRouting,
 }: WorkbenchDialogHostProps) {
   const checkInMutation = useCheckInMutation();
 
@@ -61,12 +68,20 @@ export function WorkbenchDialogHost({
             })
           }
           onSuccess={(result) => {
+            const appointmentIdOrCode = String(
+              dialog.appointment.appointmentId ?? dialog.appointment.id,
+            );
             onNotice(
               result.ticketNo
                 ? `Đã check-in cho ${result.patientName} — STT ${result.ticketNo}.`
                 : `Đã check-in cho ${result.patientName} — chờ thanh toán phí khám để cấp STT.`,
             );
             onRefresh();
+            // Chưa xác nhận đã trả/waived (false hoặc thiếu cờ) -> mở kết quả kèm bước thu phí.
+            // Bước phí tự đọc visit charges nếu BE chưa trả examinationFee.
+            if (result.isExaminationFeePaid !== true) {
+              onOpenCheckInResult(result, appointmentIdOrCode);
+            }
           }}
         />
       );
@@ -78,6 +93,7 @@ export function WorkbenchDialogHost({
           appointmentIdOrCode={dialog.appointmentIdOrCode}
           onClose={onClose}
           onViewJourney={onClose}
+          onGoToRouting={onGoToRouting}
           withExamFee
         />
       );

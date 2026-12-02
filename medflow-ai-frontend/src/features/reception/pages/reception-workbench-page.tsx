@@ -17,6 +17,7 @@ import { useWorkbenchCallNext } from '../hooks/use-workbench-call-next';
 import { useWorkbenchPrimaryAction } from '../hooks/use-workbench-primary-action';
 import { useWorkbenchSecondaryActions } from '../hooks/use-workbench-secondary-actions';
 import { useWorkbenchTabs } from '../hooks/use-workbench-tabs';
+import type { CheckInSuccessResult } from '../types/checkin.types';
 import type { WorkbenchDialog, WorkbenchSelection } from '../types/workbench.types';
 import { WORKBENCH_TABS } from '../types/workbench.types';
 
@@ -67,6 +68,18 @@ export function ReceptionWorkbenchPage() {
     openDialog: setDialog,
     onError: setErrorText,
   });
+
+  const openCheckInResult = (result: CheckInSuccessResult, appointmentIdOrCode: string) => {
+    setDialog({ kind: 'checkin-result', result, appointmentIdOrCode });
+  };
+
+  const goToRouting = (result: CheckInSuccessResult) => {
+    const visitIdOrCode = result.visitCode ?? result.visitId;
+    setDialog(null);
+    if (visitIdOrCode) {
+      navigate(`/reception/routing?visitId=${encodeURIComponent(visitIdOrCode)}`);
+    }
+  };
 
   const tabs = WORKBENCH_TABS.map((tab) => ({ ...tab, count: workbench.counts[tab.id] }));
   const overviewError = workbench.overviewQuery.isError
@@ -167,6 +180,8 @@ export function ReceptionWorkbenchPage() {
         onNotice={showNotice}
         onError={setErrorText}
         onOpenRecovery={(visitCode) => setDialog({ kind: 'recovery', visitCode })}
+        onOpenCheckInResult={openCheckInResult}
+        onGoToRouting={goToRouting}
         searchOpen={searchOpen}
         onCloseSearch={closeSearch}
         onWalkIn={(patientCode) =>
