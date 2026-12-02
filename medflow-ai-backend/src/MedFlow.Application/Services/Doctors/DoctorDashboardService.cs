@@ -874,7 +874,9 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                     QueueType: queueType,
                     Status: status,
                     ArrivalClass: arrivalClass,
-                    CheckedInAt: visit.CheckedInAt),
+                    CheckedInAt: visit.CheckedInAt,
+                    PresenceStatus: examQueue?.PresenceStatus,
+                    PresenceConfirmed: examQueue?.PresenceConfirmedAt != null),
                 tierOrder));
         }
 
@@ -968,7 +970,9 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                     QueueType: queueType,
                     Status: status,
                     ArrivalClass: arrivalClass,
-                    CheckedInAt: null),
+                    CheckedInAt: null,
+                    PresenceStatus: examQueue?.PresenceStatus,
+                    PresenceConfirmed: examQueue?.PresenceConfirmedAt != null),
                 tierOrder));
         }
 

@@ -14,5 +14,7 @@ public sealed record AssignedPatientEntryDto(
     string QueueType,
     string Status,
     string? ArrivalClass = null,
-    DateTime? CheckedInAt = null
+    DateTime? CheckedInAt = null,
+    string? PresenceStatus = null,
+    bool PresenceConfirmed = false
 );
