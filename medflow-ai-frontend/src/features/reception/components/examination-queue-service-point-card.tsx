@@ -338,7 +338,7 @@ export function ExaminationQueueServicePointCard({
                   entry.isExaminationFeePaid === true
                     ? null
                     : entry.isExaminationFeePaid === false
-                      ? 'Chưa trả phí khám'
+                      ? 'Chưa thanh toán phí khám'
                       : 'Chưa có dữ liệu phí khám';
                 const examinationFeeBlocked = examinationFeeBlockedLabel !== null;
                 const stepLabel = resolveVisitStepLabel(entry.currentStep);

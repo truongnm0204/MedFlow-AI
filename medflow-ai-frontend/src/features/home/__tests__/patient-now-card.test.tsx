@@ -169,6 +169,34 @@ describe('PatientNowCard', () => {
     expect(screen.getByText(/Còn 200\.000 VNĐ chưa thanh toán/)).toBeInTheDocument();
   });
 
+  it('EXAM_PAYMENT_PENDING ưu tiên số còn thiếu (amountDue) trước tiền phí khám', async () => {
+    const appointment = {
+      ...RUNNING_APPOINTMENT,
+      queueNumber: null,
+      journey: {
+        visitCode: 'VIS-1',
+        visitStatus: 'CHECKED_IN',
+        currentStep: 'EXAM_PAYMENT_PENDING',
+        nextAction: { instruction: 'Thanh toán phần phí khám còn thiếu' },
+      },
+    } as AppointmentListItem;
+    mockApi([appointment], 50000, [
+      {
+        chargeId: 1001,
+        chargeType: 'EXAMINATION',
+        unitPrice: 100000,
+        lineSettlementStatus: 'UNPAID',
+        baselineStatus: 'UNPAID',
+        chargeStatus: 'ACTIVE',
+      },
+    ]);
+    renderNowCard();
+
+    expect(await screen.findByRole('button', { name: 'Thanh toán QR' })).toBeInTheDocument();
+    expect(screen.getByText(/Còn 50\.000 VNĐ chưa thanh toán/)).toBeInTheDocument();
+    expect(screen.queryByText(/Còn 100\.000 VNĐ chưa thanh toán/)).toBeNull();
+  });
+
   it('EXAM_PAYMENT_PENDING thiếu dòng EXAMINATION -> báo thiếu dữ liệu, không hiện QR', async () => {
     const appointment = {
       ...RUNNING_APPOINTMENT,

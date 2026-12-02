@@ -33,7 +33,7 @@ function queueEntryDisabledReason(entry: ExaminationQueueEntryDto): string | nul
   // Chỉ mở khi BE xác nhận đã trả/waived; null/thiếu không được coi là "không chặn".
   if (entry.isExaminationFeePaid !== true) {
     return entry.isExaminationFeePaid === false
-      ? 'Bệnh nhân chưa trả phí khám — không thể gọi khám.'
+      ? 'Bệnh nhân chưa thanh toán phí khám — không thể gọi khám.'
       : 'Chưa có dữ liệu phí khám — không thể gọi khám.';
   }
   if (entry.blockedReason) return blockedReasonLabel(entry.blockedReason);

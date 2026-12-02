@@ -611,14 +611,14 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
     }
   });
 
-  it('isExaminationFeePaid=false -> badge "Chưa trả phí khám" và khoá chuyển Chờ khám', async () => {
+  it('isExaminationFeePaid=false -> badge "Chưa thanh toán phí khám" và khoá chuyển Chờ khám', async () => {
     const entry = ALL_SERVICE_POINTS[0]!.entries[0]!;
     entry.isExaminationFeePaid = false;
 
     try {
       renderPage();
 
-      expect(await screen.findByText('Chưa trả phí khám')).toBeInTheDocument();
+      expect(await screen.findByText('Chưa thanh toán phí khám')).toBeInTheDocument();
       expect(
         screen.getByRole('button', { name: 'Cập nhật trạng thái hàng đợi cho Bệnh nhân P101' }),
       ).toBeDisabled();
@@ -641,7 +641,7 @@ describe('ExaminationQueuePage — tab Hàng đợi khám theo khoa/phòng', () 
       expect(
         screen.getByRole('button', { name: 'Cập nhật trạng thái hàng đợi cho Bệnh nhân P101' }),
       ).toBeEnabled();
-      expect(screen.queryByText('Chưa trả phí khám')).toBeNull();
+      expect(screen.queryByText('Chưa thanh toán phí khám')).toBeNull();
     } finally {
       delete entry.isExaminationFeePaid;
     }

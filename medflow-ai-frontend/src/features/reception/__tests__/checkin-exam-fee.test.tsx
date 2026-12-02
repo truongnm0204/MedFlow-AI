@@ -175,8 +175,8 @@ describe('CheckInExamFeeStep', () => {
         isExaminationFeePaid={false}
         examinationFee={{
           chargeId: '1001',
-          amount: 350000,
-          outstandingAmount: 150000,
+          amount: 100000,
+          outstandingAmount: 50000,
           currency: 'VND',
         }}
         onGateChange={onGateChange}
@@ -184,8 +184,8 @@ describe('CheckInExamFeeStep', () => {
     );
 
     expect(await screen.findByTestId('checkin-exam-fee-unpaid')).toBeInTheDocument();
-    expect(screen.getByText('150.000 VNĐ')).toBeInTheDocument();
-    expect(screen.queryByText('350.000 VNĐ')).toBeNull();
+    expect(screen.getByText('50.000 VNĐ')).toBeInTheDocument();
+    expect(screen.queryByText('100.000 VNĐ')).toBeNull();
     await waitFor(() =>
       expect(onGateChange).toHaveBeenLastCalledWith(false, 'Chưa thanh toán phí khám'),
     );
