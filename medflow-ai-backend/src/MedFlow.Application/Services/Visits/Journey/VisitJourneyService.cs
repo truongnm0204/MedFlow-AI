@@ -612,7 +612,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                  examinationFee.HasActiveCharge &&
                  !examinationFee.IsSettled &&
                  !HasActiveQueue(queues, "EXAMINATION"))
-            currentStep = VisitJourneySteps.CheckInPaymentPending;
+            currentStep = VisitJourneySteps.ExamPaymentPending;
         else if (hasUnpaidMedicine)
             currentStep = VisitJourneySteps.PrescriptionPaymentPending;
         else if (pharmacyPending)
@@ -965,7 +965,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
 
         switch (currentStep)
         {
-            case VisitJourneySteps.CheckInPaymentPending:
+            case VisitJourneySteps.ExamPaymentPending:
                 {
                     var amountLabel = examinationFee.AmountDue > 0m
                         ? $" {ExaminationServiceCatalogService.FormatVndPrice(examinationFee.AmountDue)}"

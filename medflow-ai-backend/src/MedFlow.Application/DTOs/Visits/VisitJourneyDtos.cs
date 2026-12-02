@@ -6,7 +6,7 @@ namespace MedFlow.Application.DTOs.Visits;
 /// </summary>
 public static class VisitJourneySteps
 {
-    public const string CheckInPaymentPending = "CHECK_IN_PAYMENT_PENDING";
+    public const string ExamPaymentPending = "EXAM_PAYMENT_PENDING";
     public const string WaitingConsultation = "WAITING_CONSULTATION";
     public const string InConsultation = "IN_CONSULTATION";
     public const string ClsPaymentPending = "CLS_PAYMENT_PENDING";
@@ -30,7 +30,7 @@ public static class VisitJourneyLabels
 
         return currentStep switch
         {
-            VisitJourneySteps.CheckInPaymentPending => "ĐÃ CHECK-IN - CHỜ THANH TOÁN PHÍ KHÁM",
+            VisitJourneySteps.ExamPaymentPending => "CHỜ THANH TOÁN PHÍ KHÁM",
             VisitJourneySteps.WaitingConsultation => "ĐÃ CHECK-IN - ĐANG CHỜ KHÁM",
             VisitJourneySteps.InConsultation => "ĐANG KHÁM",
             VisitJourneySteps.ClsPaymentPending => "CHỜ THANH TOÁN PHÍ CẬN LÂM SÀNG",

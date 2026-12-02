@@ -68,7 +68,7 @@ public sealed class ExaminationFeeGatePostgresTests : AuthTestBase
             Assert.Equal(200_000m, charge.UnitPrice);
 
             var journey = await GetJourneyAsync(result.VisitId);
-            Assert.Equal(VisitJourneySteps.CheckInPaymentPending, journey.CurrentStep);
+            Assert.Equal(VisitJourneySteps.ExamPaymentPending, journey.CurrentStep);
             Assert.Equal(VisitJourneyDestinationTypes.Reception, journey.NextAction!.DestinationType);
             Assert.Contains("200.000 VNĐ", journey.NextAction.Instruction, StringComparison.Ordinal);
         }

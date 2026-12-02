@@ -25,9 +25,9 @@ public sealed class ExaminationQueueAutoEnroller : IExaminationQueueAutoEnroller
 
     public const string OutcomeEnqueued = "ENQUEUED";
     public const string OutcomeAlreadyEnqueued = "ALREADY_ENQUEUED";
+    public const string OutcomeSkippedVisitNotAwaitingFee = "SKIPPED_VISIT_NOT_AWAITING_FEE";
     public const string OutcomeSkippedNoExaminationCharge = "SKIPPED_NO_EXAMINATION_CHARGE";
     public const string OutcomeSkippedFeeNotSettled = "SKIPPED_FEE_NOT_SETTLED";
-    public const string OutcomeSkippedVisitNotAwaitingFee = "SKIPPED_VISIT_NOT_AWAITING_FEE";
     public const string OutcomeSkippedVisitClosed = "SKIPPED_VISIT_CLOSED";
 
     private static readonly HashSet<string> ActiveQueueStatuses = new(StringComparer.OrdinalIgnoreCase)

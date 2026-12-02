@@ -267,8 +267,8 @@ public sealed class VisitJourneyServiceTests : IDisposable
         var journey = await CreateSut().GetJourneyAsync(visit);
 
         Assert.NotNull(journey);
-        Assert.Equal(VisitJourneySteps.CheckInPaymentPending, journey!.CurrentStep);
-        Assert.Equal("ĐÃ CHECK-IN - CHỜ THANH TOÁN PHÍ KHÁM", journey.StatusLabel);
+        Assert.Equal(VisitJourneySteps.ExamPaymentPending, journey!.CurrentStep);
+        Assert.Equal("CHỜ THANH TOÁN PHÍ KHÁM", journey.StatusLabel);
         Assert.Equal(VisitJourneyDestinationTypes.Reception, journey.NextAction!.DestinationType);
         Assert.Contains("Thanh toán phí khám", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("200.000 VNĐ", journey.NextAction.Instruction, StringComparison.Ordinal);
