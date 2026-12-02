@@ -17,7 +17,10 @@ public sealed record PrescriptionSearchItemDto(
     string? DoctorName,
     string Status,
     DateTime? IssuedAt,
-    int ItemCount);
+    int ItemCount,
+    long VisitId = 0,
+    long PatientId = 0,
+    PharmacyPaymentSummaryDto? Payment = null);
 
 public sealed record PrescriptionSearchResponseDto(
     IReadOnlyList<PrescriptionSearchItemDto> Items,

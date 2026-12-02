@@ -52,6 +52,7 @@ public sealed class PharmacyPrescriptionsController(
     /// </summary>
     [HttpPost("{idOrCode}/dispense")]
     [HttpPost("{idOrCode}/confirm-dispense")]
+    [HttpPost("/api/v1/pharmacy/dispense")]
     [HttpPost("/api/v1/pharmacy/dispenses/confirm")]
     [HttpPost("/api/v1/pharmacy/dispense/confirm")]
     [ProducesResponseType<DispensingResultDetailDto>(StatusCodes.Status200OK)]

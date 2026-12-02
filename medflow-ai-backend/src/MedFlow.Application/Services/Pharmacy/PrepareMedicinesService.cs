@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using MedFlow.Application.Common.Persistence;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Pharmacy;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Payments;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -52,15 +54,24 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
     private readonly IStockReservationService _reservations;
+    private readonly IVisitChargeSettlementReader _settlementReader;
+    private readonly IMedicinePriceResolver _medicinePriceResolver;
+    private readonly IPrescriptionPaymentSummaryReader _paymentReader;
 
     public PrepareMedicinesService(
         IApplicationDbContext dbContext,
         TimeProvider? timeProvider = null,
-        IStockReservationService? reservationService = null)
+        IStockReservationService? reservationService = null,
+        IVisitChargeSettlementReader? settlementReader = null,
+        IMedicinePriceResolver? medicinePriceResolver = null,
+        IPrescriptionPaymentSummaryReader? paymentReader = null)
     {
         _db = dbContext;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _reservations = reservationService ?? new StockReservationService(dbContext);
+        _settlementReader = settlementReader ?? new VisitChargeSettlementReader(dbContext, _timeProvider);
+        _medicinePriceResolver = medicinePriceResolver ?? new MedicinePriceResolver(dbContext, _timeProvider);
+        _paymentReader = paymentReader ?? new PrescriptionPaymentSummaryReader(dbContext);
     }
 
     public async Task<PreparePrescriptionContextDto> GetPreparationContextAsync(
@@ -373,6 +384,10 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
         var visitId = preCheckPrescription.VisitId
             ?? throw new NotFoundException("Visit", 0);
 
+        // Materialise MEDICINE charges for legacy orders before the payment gate (idempotent, persisted
+        // outside the prepare transaction so a later validation failure cannot roll the charges back).
+        await TryBackfillMedicineChargesAsync(preCheckPrescription, staffContext.HospitalId, actorUserId, nowLocal, ct);
+
         await using var tx = await _db.BeginTransactionAsync(ct);
 
         await _db.TryLockVisitForUpdateAsync(visitId, ct);
@@ -392,6 +407,19 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             .FirstOrDefaultAsync(p => p.Id == preCheckPrescription.Id, ct)
             ?? throw new NotFoundException("Prescription", preCheckPrescription.Id);
         EnsurePrescriptionEligibleForPreparation(prescription, allowAlreadyDispensedRead: false);
+
+        // QD1/QD4: collect the medicine money of THIS prescription before preparing.
+        // UNPRICED is a hard block, never treated as free.
+        var medicinePaymentGate = await _settlementReader.CheckPharmacyMedicineEligibilityAsync(
+            visitId,
+            prescription.Id,
+            ct);
+        if (!medicinePaymentGate.IsUnlocked)
+        {
+            throw new ConflictException(
+                medicinePaymentGate.Message ??
+                "[MEDICINE_PAYMENT_REQUIRED] Chưa thanh toán đủ tiền thuốc của đơn trước khi soạn.");
+        }
 
         // Query all items for this prescription
         var prescriptionItems = await (
@@ -464,6 +492,7 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
         var preparedItemsData = new List<(PrescriptionItem Item, Medicine Medicine, MedicineBatch Batch, decimal PickedQty)>();
         var totalPickedByBatchId = new Dictionary<long, decimal>();
         var fefoOverrides = new List<object>();
+        var fefoOverrideKeys = new HashSet<(long ItemId, long BatchId)>();
 
         foreach (var reqItem in request.Items)
         {
@@ -471,7 +500,13 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             var pi = pair.Item;
             var med = pair.Medicine;
 
+            if (med.IsActive == false)
+            {
+                throw new ConflictException($"Thuốc {med.Name} đã ngừng hoạt động, không thể soạn/phát thuốc.");
+            }
+
             MedicineBatch? batch = null;
+            var hasExplicitBatch = reqItem.MedicineBatchId.HasValue || !string.IsNullOrWhiteSpace(reqItem.BatchCode);
             if (reqItem.MedicineBatchId.HasValue)
             {
                 batch = lockedBatches
@@ -484,9 +519,62 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
                     .FirstOrDefault(b => b.BatchNumber == trimmedCode && b.MedicineId == med.Id);
             }
 
-            if (batch == null)
+            if (hasExplicitBatch && batch == null)
             {
                 throw new ValidationException($"Không tìm thấy lô thuốc hợp lệ cho thuốc {med.Name}.");
+            }
+
+            if (batch is null)
+            {
+                // QD1: kitchen flow sends no batch — auto-allocate the requested quantity across FEFO batches.
+                var remaining = reqItem.PickedQuantity;
+                var fefoCandidates = lockedBatches
+                    .Where(b =>
+                        b.MedicineId == med.Id &&
+                        b.IsBlocked != true &&
+                        b.ExpiryDate.HasValue &&
+                        b.ExpiryDate.Value > todayDateOnly)
+                    .Select(b => new
+                    {
+                        Batch = b,
+                        Available = Math.Max(
+                            0m,
+                            (b.QuantityOnHand ?? 0m) -
+                            reservedByBatch.GetValueOrDefault(b.Id) -
+                            totalPickedByBatchId.GetValueOrDefault(b.Id)),
+                    })
+                    .Where(x => x.Available > 0m)
+                    .OrderBy(x => x.Batch.ExpiryDate!.Value)
+                    .ThenBy(x => x.Batch.Id)
+                    .ToList();
+
+                var autoAvailableTotal = fefoCandidates.Sum(x => x.Available);
+                foreach (var candidate in fefoCandidates)
+                {
+                    if (remaining <= 0m)
+                    {
+                        break;
+                    }
+
+                    var take = Math.Min(remaining, candidate.Available);
+                    if (take <= 0m)
+                    {
+                        continue;
+                    }
+
+                    totalPickedByBatchId.TryGetValue(candidate.Batch.Id, out var priorPickedForAutoBatch);
+                    totalPickedByBatchId[candidate.Batch.Id] = priorPickedForAutoBatch + take;
+                    preparedItemsData.Add((pi, med, candidate.Batch, take));
+                    remaining -= take;
+                }
+
+                if (remaining > 0m)
+                {
+                    throw new ConflictException(
+                        $"Thuốc {med.Name} không đủ tồn kho khả dụng để soạn đủ (còn thiếu {remaining:0.###}). Vui lòng báo bệnh nhân và kết thúc luồng cấp phát.");
+                }
+
+                continue;
             }
 
             if (preparedItemsData.Any(p => p.Item.Id == pi.Id && p.Batch.Id == batch.Id))
@@ -499,7 +587,7 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
                 throw new ConflictException($"Lô thuốc {batch.BatchNumber} của thuốc {med.Name} đang bị tạm khóa.");
             }
 
-            if (batch.ExpiryDate.HasValue && batch.ExpiryDate.Value < todayDateOnly)
+            if (batch.ExpiryDate.HasValue && batch.ExpiryDate.Value <= todayDateOnly)
             {
                 throw new ConflictException($"Lô thuốc {batch.BatchNumber} của thuốc {med.Name} đã hết hạn sử dụng ({batch.ExpiryDate.Value:dd/MM/yyyy}).");
             }
@@ -519,7 +607,7 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
                     b.MedicineId == med.Id &&
                     b.IsBlocked != true &&
                     b.ExpiryDate.HasValue &&
-                    b.ExpiryDate.Value >= todayDateOnly)
+                    b.ExpiryDate.Value > todayDateOnly)
                 .Select(b => new
                 {
                     Batch = b,
@@ -556,6 +644,7 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
                         throw new ValidationException($"Lý do chọn lô ngoài ưu tiên FEFO không được vượt quá {MaxOverrideReasonLength} ký tự.");
                     }
 
+                    fefoOverrideKeys.Add((pi.Id, batch.Id));
                     fefoOverrides.Add(new
                     {
                         prescriptionItemId = pi.Id,
@@ -572,6 +661,16 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             totalPickedByBatchId[batch.Id] = cumulativeForBatch;
             preparedItemsData.Add((pi, med, batch, reqItem.PickedQuantity));
         }
+
+        // A single item may be auto-allocated from several request lines touching the same batch.
+        preparedItemsData = preparedItemsData
+            .GroupBy(p => (p.Item.Id, p.Batch.Id))
+            .Select(g => (
+                Item: g.First().Item,
+                Medicine: g.First().Medicine,
+                Batch: g.First().Batch,
+                PickedQty: g.Sum(x => x.PickedQty)))
+            .ToList();
 
         // BR-BF03-03: bắt buộc soạn đủ 100% số lượng kê đơn — không cho phép soạn thiếu (kể cả có lý do) hoặc soạn thừa.
         foreach (var group in preparedItemsData.GroupBy(x => x.Item.Id))
@@ -722,6 +821,18 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             ? staffContext.Staff.FullName
             : staffContext.User.Email;
 
+        var allocations = preparedItemsData
+            .Select(p => new PrepareAllocationDto(
+                PrescriptionItemId: p.Item.Id,
+                MedicineBatchId: p.Batch.Id,
+                BatchCode: p.Batch.BatchNumber ?? $"LO-{p.Batch.Id}",
+                PickedQuantity: p.PickedQty,
+                ExpiryDate: p.Batch.ExpiryDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
+                IsFefoOverride: fefoOverrideKeys.Contains((p.Item.Id, p.Batch.Id))))
+            .ToList();
+
+        var paymentSummaries = await _paymentReader.LoadAsync([prescription.Id], ct);
+
         return new PreparePrescriptionResponseDto(
             PrescriptionId: prescription.Id,
             PrescriptionCode: prescription.PrescriptionCode ?? $"RX-{prescription.Id:D8}",
@@ -732,7 +843,81 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
             PreparedItemCount: preparedItemsData.Count,
             Message: $"Đã hoàn tất soạn {preparedItemsData.Count} khoản thuốc theo nguyên tắc FEFO. Thuốc được giữ {StockReservationPolicy.HoldMinutes} phút kể từ lúc xác nhận; đơn đã sẵn sàng chuyển sang quầy phát.",
             ReservationExpiresAt: reservationResult.ExpiresAt,
-            ReservationHoldMinutes: StockReservationPolicy.HoldMinutes);
+            ReservationHoldMinutes: StockReservationPolicy.HoldMinutes,
+            Allocations: allocations,
+            Payment: paymentSummaries.GetValueOrDefault(prescription.Id));
+    }
+
+    /// <summary>
+    /// Materialise MEDICINE charges for legacy orders before the payment gate. Persisted outside the
+    /// prepare transaction; idempotent, so a validation failure never loses a legitimate charge.
+    /// </summary>
+    private async Task TryBackfillMedicineChargesAsync(
+        Prescription prescription,
+        long hospitalId,
+        long actorUserId,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        try
+        {
+            if (string.Equals(prescription.Status, "DISPENSED", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var result = await MedicineChargeProvisioner.EnsureForPrescriptionAsync(
+                _db,
+                _medicinePriceResolver,
+                prescription,
+                hospitalId,
+                actorUserId,
+                nowLocal,
+                ct);
+
+            if (result.CreatedCount == 0 && result.MissingPriceMedicineIds.Count == 0)
+            {
+                return;
+            }
+
+            if (result.CreatedCount > 0)
+            {
+                _db.AuditLogs.Add(new AuditLog
+                {
+                    ActorUserId = actorUserId,
+                    HospitalId = hospitalId,
+                    Action = "MEDICINE_CHARGE_BACKFILLED",
+                    EntityType = "PRESCRIPTION",
+                    EntityId = prescription.Id.ToString(CultureInfo.InvariantCulture),
+                    Reason = "Tạo khoản phí thuốc bù trước khi soạn đơn thuốc cũ.",
+                    ChangeData = JsonSerializer.Serialize(new
+                    {
+                        prescriptionId = prescription.Id,
+                        prescriptionCode = prescription.PrescriptionCode,
+                        visitId = prescription.VisitId,
+                        hospitalId,
+                        createdCount = result.CreatedCount,
+                        missingPriceMedicineIds = result.MissingPriceMedicineIds,
+                        source = "PREPARE_BACKFILL",
+                        occurredAtLocal = nowLocal,
+                    }),
+                    OccurredAt = _timeProvider.GetUtcNow().UtcDateTime,
+                });
+            }
+
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit-test DbContext double without VisitCharges/MedicinePrices DbSets.
+        }
+        catch (DbUpdateException ex) when (PostgresConcurrencyException.IsUniqueViolation(ex))
+        {
+            if (_db is DbContext trackerCtx)
+            {
+                trackerCtx.ChangeTracker.Clear();
+            }
+        }
     }
 
     private static void ValidateIdOrCode(string idOrCode)

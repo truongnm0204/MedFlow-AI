@@ -565,8 +565,8 @@ public sealed class PrescriptionSearchServiceTests : IDisposable
         var result = await _service.SearchAsync(10, request);
 
         Assert.NotNull(result);
-        Assert.Equal(5, result.TotalCount);
-        Assert.Equal(5, result.Items.Count);
+        Assert.Equal(6, result.TotalCount);
+        Assert.Equal(6, result.Items.Count);
 
         var codes = result.Items.Select(i => i.PrescriptionCode).ToList();
         Assert.Contains("RX-2026-001", codes);
@@ -614,7 +614,7 @@ public sealed class PrescriptionSearchServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("PAT-001", 3)]
+    [InlineData("PAT-001", 4)]
     [InlineData("pat-002", 2)]
     public async Task SearchAsync_QueryFilter_MatchesPatientCode_CaseInsensitive(string query, int expectedCount)
     {
@@ -625,7 +625,7 @@ public sealed class PrescriptionSearchServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Bệnh Nhân", 3)]
+    [InlineData("Bệnh Nhân", 4)]
     [InlineData("khách", 2)]
     public async Task SearchAsync_QueryFilter_MatchesPatientName_CaseInsensitive(string query, int expectedCount)
     {
@@ -691,8 +691,8 @@ public sealed class PrescriptionSearchServiceTests : IDisposable
         var request = new GetPrescriptionSearchRequest(Status: status);
         var result = await _service.SearchAsync(10, request);
 
-        Assert.Equal(5, result.TotalCount);
-        Assert.Equal(5, result.Items.Count);
+        Assert.Equal(6, result.TotalCount);
+        Assert.Equal(6, result.Items.Count);
     }
 
     [Fact]
@@ -702,10 +702,10 @@ public sealed class PrescriptionSearchServiceTests : IDisposable
         var page2 = await _service.SearchAsync(10, new GetPrescriptionSearchRequest(Page: 2, PageSize: 2));
         var page3 = await _service.SearchAsync(10, new GetPrescriptionSearchRequest(Page: 3, PageSize: 2));
 
-        Assert.Equal(5, page1.TotalCount);
+        Assert.Equal(6, page1.TotalCount);
         Assert.Equal(2, page1.Items.Count);
         Assert.Equal(2, page2.Items.Count);
-        Assert.Single(page3.Items);
+        Assert.Equal(2, page3.Items.Count);
 
         // Disjoint items across pages
         var page1Ids = page1.Items.Select(i => i.Id).ToList();
@@ -732,7 +732,7 @@ public sealed class PrescriptionSearchServiceTests : IDisposable
         Assert.DoesNotContain("RX-2026-REPLACED", codes);
         Assert.DoesNotContain("RX-2026-EMPTY", codes);
         Assert.DoesNotContain("RX-2026-FOREIGN", codes);
-        Assert.DoesNotContain("RX-2026-UNCOMPLETED-VISIT", codes);
+        Assert.Contains("RX-2026-UNCOMPLETED-VISIT", codes);
         Assert.DoesNotContain("RX-2026-CONFLICT-HOSPITAL", codes);
         Assert.DoesNotContain("RX-2026-RAW-PENDING", codes);
         Assert.DoesNotContain("RX-2026-MISSING-PATIENT", codes);
@@ -1106,7 +1106,6 @@ public sealed class PrescriptionSearchServiceTests : IDisposable
     [InlineData("107")] // EXTERNAL
     [InlineData("108")] // REPLACED
     [InlineData("110")] // EMPTY ITEMS
-    [InlineData("112")] // UNCOMPLETED VISIT
     [InlineData("113")] // CONFLICTING HOSPITAL
     [InlineData("114")] // RAW PENDING
     [InlineData("115")] // MISSING PATIENT

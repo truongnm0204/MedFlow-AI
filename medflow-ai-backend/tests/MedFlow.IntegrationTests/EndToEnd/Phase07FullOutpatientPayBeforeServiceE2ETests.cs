@@ -785,6 +785,30 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             Assert.Equal(2, preDispenseRows.Count);
             Assert.All(preDispenseRows, di => Assert.Null(di.DispensedQuantity));
 
+            // Item 175 QD1: collect the medicine money of this prescription before preparing.
+            Db.ChangeTracker.Clear();
+            var medicineChargeIds = await Db.VisitCharges.AsNoTracking()
+                .Where(c => c.PrescriptionId == rxItem.PrescriptionId &&
+                            c.ChargeType == VisitChargeTypes.Medicine &&
+                            c.Status != "CANCELLED")
+                .Select(c => c.Id)
+                .ToListAsync();
+            Assert.NotEmpty(medicineChargeIds);
+
+            using (var medicineCashResp = await SendJsonAsync(
+                HttpMethod.Post,
+                $"/api/v1/pharmacy/visits/{visitCode}/payments/cash",
+                new CollectCashPaymentRequestDto(
+                    VisitChargeIds: medicineChargeIds,
+                    IdempotencyKey: $"e2e01-med-{Guid.NewGuid():N}"),
+                pharmacyToken))
+            {
+                var body = await medicineCashResp.Content.ReadAsStringAsync();
+                Assert.True(
+                    medicineCashResp.StatusCode is HttpStatusCode.Created or HttpStatusCode.OK,
+                    $"{medicineCashResp.StatusCode}: {body}");
+            }
+
             using (var prepResp = await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/pharmacy/prescriptions/{rxCode}/prepare",
@@ -928,8 +952,9 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
                 var chargesDto = (await chargesResp.Content.ReadFromJsonAsync<VisitChargesResponseDto>(WebJson))!;
                 Assert.Equal(VisitChargesService.SettlementPaid, chargesDto.SettlementStatus);
                 Assert.Equal(0m, chargesDto.AmountDue);
-                Assert.Equal(500_000m, chargesDto.RecognizedPaidTotal);
-                Assert.Equal(3, chargesDto.Charges.Count);
+                // Item 175: medicine 25,000 is now a fourth paid charge in this visit.
+                Assert.Equal(525_000m, chargesDto.RecognizedPaidTotal);
+                Assert.Equal(4, chargesDto.Charges.Count);
                 Assert.All(chargesDto.Charges, line =>
                 {
                     Assert.Equal(VisitChargesService.SettlementPaid, line.LineSettlementStatus);
@@ -944,9 +969,9 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             var dbPaidAllocations = await Db.PaymentAllocations.AsNoTracking()
                 .Where(pa => pa.VisitId == visit.Id && pa.Status == PaymentAllocationStatuses.Paid)
                 .ToListAsync();
-            Assert.Equal(3, dbPayments.Count);
-            Assert.Equal(3, dbPaidAllocations.Count);
-            Assert.Equal(500_000m, dbPaidAllocations.Sum(pa => pa.AllocatedAmount));
+            Assert.Equal(4, dbPayments.Count);
+            Assert.Equal(4, dbPaidAllocations.Count);
+            Assert.Equal(525_000m, dbPaidAllocations.Sum(pa => pa.AllocatedAmount));
         }
         finally
         {
@@ -3080,6 +3105,17 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
         Db.Medicines.Add(medicine);
         await Db.SaveChangesAsync();
 
+        // Item 175 QD1/QD4: medicine must be priced, then its charges paid before prepare.
+        Db.MedicinePrices.Add(new MedicinePrice
+        {
+            HospitalId = hospital.Id,
+            MedicineId = medicine.Id,
+            PriceAmount = 2_500m,
+            EffectiveFrom = new DateTime(2020, 1, 1),
+            CreatedAt = HospitalClock.GetNow(_clock),
+        });
+        await Db.SaveChangesAsync();
+
         // Room-scoped CLS (owner 02/12): both technicians are assigned to every diagnostic point of
         // this fixture's hospital so in-room unpaid/expired gates surface Conflict, not Forbidden.
         Db.DiagnosticStaffAssignments.AddRange(
@@ -3347,6 +3383,45 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
 
             if (rxIds.Count > 0)
             {
+                // Item 175: medicine charges (and their allocations/payments) reference prescription items.
+                var rxChargeIds = await Db.VisitCharges
+                    .Where(c => c.PrescriptionId.HasValue && rxIds.Contains(c.PrescriptionId.Value))
+                    .Select(c => c.Id)
+                    .ToListAsync();
+                if (rxChargeIds.Count > 0)
+                {
+                    var allocatedPaymentIds = await Db.PaymentAllocations
+                        .Where(a => rxChargeIds.Contains(a.VisitChargeId))
+                        .Select(a => a.PaymentId)
+                        .ToListAsync();
+                    var directPaymentIds = await Db.Payments
+                        .Where(p => p.VisitChargeId.HasValue && rxChargeIds.Contains(p.VisitChargeId.Value))
+                        .Select(p => p.Id)
+                        .ToListAsync();
+                    var rxPaymentIds = allocatedPaymentIds
+                        .Concat(directPaymentIds)
+                        .Distinct()
+                        .ToList();
+
+                    if (rxPaymentIds.Count > 0)
+                    {
+                        await Db.PaymentGatewayEvents
+                            .Where(e => e.PaymentId.HasValue && rxPaymentIds.Contains(e.PaymentId.Value))
+                            .ExecuteDeleteAsync();
+                    }
+
+                    await Db.PaymentAllocations
+                        .Where(a => rxChargeIds.Contains(a.VisitChargeId) ||
+                                    rxPaymentIds.Contains(a.PaymentId))
+                        .ExecuteDeleteAsync();
+                    if (rxPaymentIds.Count > 0)
+                    {
+                        await Db.Payments.Where(p => rxPaymentIds.Contains(p.Id)).ExecuteDeleteAsync();
+                    }
+
+                    await Db.VisitCharges.Where(c => rxChargeIds.Contains(c.Id)).ExecuteDeleteAsync();
+                }
+
                 await Db.PrescriptionItems.Where(pi => pi.PrescriptionId.HasValue && rxIds.Contains(pi.PrescriptionId.Value)).ExecuteDeleteAsync();
                 await Db.Prescriptions.Where(p => rxIds.Contains(p.Id)).ExecuteDeleteAsync();
             }
@@ -3466,6 +3541,14 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             fx.OptionalUltrasoundServiceId,
             fx.FreeBpServiceId,
         };
+        await Db.ExaminationPriceRanges
+            .Where(r => serviceIds.Contains(r.ServiceId))
+            .ExecuteDeleteAsync();
+        await Db.DoctorServicePrices
+            .Where(p => serviceIds.Contains(p.ServiceId) ||
+                        p.DoctorId == fx.Doctor1Id ||
+                        p.DoctorId == fx.Doctor2Id)
+            .ExecuteDeleteAsync();
         await Db.ServicePrices.Where(sp => sp.ServiceId.HasValue && serviceIds.Contains(sp.ServiceId.Value)).ExecuteDeleteAsync();
 
         if (fx.BatchIds.Count > 0)
@@ -3473,6 +3556,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             await Db.MedicineBatches.Where(b => fx.BatchIds.Contains(b.Id)).ExecuteDeleteAsync();
         }
 
+        await Db.MedicinePrices.Where(p => p.MedicineId == fx.MedicineId).ExecuteDeleteAsync();
         await Db.Medicines.Where(m => m.Id == fx.MedicineId).ExecuteDeleteAsync();
         await Db.Patients.Where(p => patientIds.Contains(p.Id)).ExecuteDeleteAsync();
         await Db.Doctors.Where(d => d.Id == fx.Doctor1Id || d.Id == fx.Doctor2Id).ExecuteDeleteAsync();

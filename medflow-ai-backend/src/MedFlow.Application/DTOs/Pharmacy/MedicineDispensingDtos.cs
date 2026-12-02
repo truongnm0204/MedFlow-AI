@@ -78,5 +78,5 @@ public sealed record ConfirmDispenseRequest(
     bool ChecksConfirmed = false,
     IReadOnlyList<ConfirmDispenseItemRequest>? Items = null,
     string? IdempotencyKey = null,
-    string? Notes = null
-);
+    string? Notes = null,
+    string? ScannedCode = null);

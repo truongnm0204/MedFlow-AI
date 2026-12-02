@@ -80,4 +80,15 @@ public sealed record PreparePrescriptionResponseDto(
     int PreparedItemCount,
     string Message,
     DateTime? ReservationExpiresAt = null,
-    int ReservationHoldMinutes = 60);
+    int ReservationHoldMinutes = 60,
+    IReadOnlyList<PrepareAllocationDto>? Allocations = null,
+    PharmacyPaymentSummaryDto? Payment = null);
+
+/// <summary>One physical allocation written by prepare (a line may span multiple FEFO batches).</summary>
+public sealed record PrepareAllocationDto(
+    long PrescriptionItemId,
+    long MedicineBatchId,
+    string BatchCode,
+    decimal PickedQuantity,
+    string ExpiryDate,
+    bool IsFefoOverride);

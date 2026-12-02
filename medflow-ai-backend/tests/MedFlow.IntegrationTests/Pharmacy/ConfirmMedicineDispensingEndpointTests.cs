@@ -269,7 +269,7 @@ public sealed class ConfirmMedicineDispensingEndpointTests : IClassFixture<TestW
             VisitId = 501,
             PrescribingDoctorId = 20,
             FulfillmentChoice = "HOSPITAL",
-            Status = "ISSUED",
+            Status = "READY",
             IssuedAt = FixedNowUtc.AddMinutes(-40),
             CreatedAt = FixedNowUtc.AddMinutes(-50)
         });
@@ -283,6 +283,54 @@ public sealed class ConfirmMedicineDispensingEndpointTests : IClassFixture<TestW
             SingleDoseQuantity = 2m,
             SingleDoseUnit = "viên",
             Instructions = "Sáng 2 viên, Chiều 2 viên uống trước ăn 30 phút"
+        });
+
+        var medicineCharge = new VisitCharge
+        {
+            Id = 7001,
+            VisitId = 501,
+            PrescriptionId = 1001,
+            PrescriptionItemId = 1,
+            MedicineId = 1,
+            ChargeType = VisitChargeTypes.Medicine,
+            Quantity = 56m,
+            MedicineUnitPrice = 12_500m,
+            UnitPrice = 700_000m,
+            PaymentRequirement = "REQUIRED",
+            Status = VisitChargeStatuses.Active,
+            CreatedAt = FixedNowUtc.AddMinutes(-40),
+        };
+        db.VisitCharges.Add(medicineCharge);
+
+        db.Payments.Add(new Payment
+        {
+            Id = 7002,
+            VisitId = 501,
+            VisitChargeId = 7001,
+            PaymentCode = "PAY-175-MED",
+            Amount = 700_000m,
+            Status = "PAID",
+            PaymentScope = "CHARGE",
+            PaymentMethod = "VIETQR",
+            PaidAt = FixedNowUtc.AddMinutes(-20),
+            CreatedAt = FixedNowUtc.AddMinutes(-20),
+        });
+
+        db.MedicationDispenses.Add(new MedicationDispense
+        {
+            Id = 900,
+            PrescriptionId = 1001,
+            PreparedByStaffId = 10,
+            Status = "READY",
+            PreparedAt = FixedNowUtc.AddMinutes(-10),
+        });
+        db.DispenseItems.Add(new DispenseItem
+        {
+            Id = 901,
+            DispenseId = 900,
+            PrescriptionItemId = 1,
+            MedicineBatchId = 1,
+            PlannedQuantity = 56m,
         });
 
         db.SaveChanges();
@@ -395,7 +443,7 @@ public sealed class ConfirmMedicineDispensingEndpointTests : IClassFixture<TestW
 
         using var scope = _customFactory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
-        Assert.Equal("ISSUED", (await db.Prescriptions.AsNoTracking().SingleAsync(p => p.Id == 1001)).Status);
+        Assert.Equal("READY", (await db.Prescriptions.AsNoTracking().SingleAsync(p => p.Id == 1001)).Status);
         Assert.Equal(100m, (await db.MedicineBatches.AsNoTracking().SingleAsync(b => b.Id == 1)).QuantityOnHand);
         Assert.Equal(0, await db.StockTransactions.CountAsync());
     }
@@ -423,7 +471,7 @@ public sealed class ConfirmMedicineDispensingEndpointTests : IClassFixture<TestW
 
         using var scope = _customFactory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
-        Assert.Equal("ISSUED", (await db.Prescriptions.AsNoTracking().SingleAsync(p => p.Id == 1001)).Status);
+        Assert.Equal("READY", (await db.Prescriptions.AsNoTracking().SingleAsync(p => p.Id == 1001)).Status);
         Assert.Equal(10m, (await db.MedicineBatches.AsNoTracking().SingleAsync(b => b.Id == 2)).QuantityOnHand);
         Assert.Equal(0, await db.StockTransactions.CountAsync());
     }
@@ -502,7 +550,7 @@ public sealed class ConfirmMedicineDispensingEndpointTests : IClassFixture<TestW
 
         using var scope = _customFactory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
-        Assert.Equal("ISSUED", (await db.Prescriptions.AsNoTracking().SingleAsync(p => p.Id == 1001)).Status);
+        Assert.Equal("READY", (await db.Prescriptions.AsNoTracking().SingleAsync(p => p.Id == 1001)).Status);
         Assert.Equal(100m, (await db.MedicineBatches.AsNoTracking().SingleAsync(b => b.Id == 1)).QuantityOnHand);
         Assert.Equal(0, await db.StockTransactions.CountAsync());
     }

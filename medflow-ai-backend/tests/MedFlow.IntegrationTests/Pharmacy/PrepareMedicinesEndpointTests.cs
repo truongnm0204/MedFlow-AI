@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using MedFlow.Application.DTOs.Pharmacy;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using MedFlow.IntegrationTests.Auth;
@@ -269,6 +270,36 @@ public sealed class PrepareMedicinesNoPartialEndpointTests : IClassFixture<TestW
             PrescribedQuantity = 28m,
             SingleDoseQuantity = 1m,
             SingleDoseUnit = "viên"
+        });
+
+        db.VisitCharges.Add(new VisitCharge
+        {
+            Id = 7001,
+            VisitId = 501,
+            PrescriptionId = 1001,
+            PrescriptionItemId = 1,
+            MedicineId = 1,
+            ChargeType = VisitChargeTypes.Medicine,
+            Quantity = 28m,
+            MedicineUnitPrice = 12_500m,
+            UnitPrice = 350_000m,
+            PaymentRequirement = "REQUIRED",
+            Status = VisitChargeStatuses.Active,
+            CreatedAt = FixedNowUtc.AddMinutes(-30),
+        });
+
+        db.Payments.Add(new Payment
+        {
+            Id = 2,
+            VisitId = 501,
+            VisitChargeId = 7001,
+            PaymentCode = "PAY-864-MED",
+            Amount = 350_000m,
+            Status = "PAID",
+            PaymentScope = "CHARGE",
+            PaymentMethod = "VIETQR",
+            PaidAt = FixedNowUtc.AddMinutes(-10),
+            CreatedAt = FixedNowUtc.AddMinutes(-10),
         });
 
         db.SaveChanges();
