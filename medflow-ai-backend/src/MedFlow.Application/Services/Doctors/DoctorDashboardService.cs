@@ -314,6 +314,13 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
             allDoctorVisits,
             nowLocal.Date);
 
+        var dutyRoom = await DoctorDutyRoomResolver.ResolveAsync(_db, actorDoctor, nowLocal, ct);
+        if (!string.IsNullOrWhiteSpace(dutyRoom?.RoomCode))
+        {
+            roomCode = dutyRoom.RoomCode;
+            roomName = dutyRoom.RoomName ?? roomName;
+        }
+
         var departmentName = actorStaff.DepartmentId.HasValue &&
                              departmentsById.TryGetValue(actorStaff.DepartmentId.Value, out var staffDept)
             ? staffDept.Name

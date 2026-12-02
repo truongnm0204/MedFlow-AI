@@ -232,7 +232,8 @@ public sealed record DiagnosticServiceExecutionListResponseDto(
     DiagnosticStaffProfileDto StaffProfile,
     DiagnosticServiceExecutionSummaryStatsDto Summary,
     IReadOnlyList<DiagnosticServicePointOptionDto> AvailableServicePoints,
-    IReadOnlyList<DiagnosticServiceExecutionItemDto> Items);
+    IReadOnlyList<DiagnosticServiceExecutionItemDto> Items,
+    string? ScopeMessage = null);
 
 public sealed record DiagnosticServiceExecutionDetailResponseDto(
     long HospitalId,

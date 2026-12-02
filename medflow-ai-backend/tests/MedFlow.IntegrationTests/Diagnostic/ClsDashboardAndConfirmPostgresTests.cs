@@ -207,6 +207,8 @@ public sealed class ClsDashboardAndConfirmPostgresTests : IAsyncDisposable
             IsActive = true,
         };
         _db.QueueServicePoints.Add(servicePoint);
+        await _db.SaveChangesAsync();
+        var dashboardAssignmentId = await AddAssignmentAsync(actor.UserId, servicePoint.Id, actor.HospitalId);
 
         var patient = new Patient
         {
@@ -315,7 +317,8 @@ public sealed class ClsDashboardAndConfirmPostgresTests : IAsyncDisposable
             SlotId: slot.Id,
             OutOfScopeSlotId: outOfScopeSlot.Id,
             QueueEntryId: queueEntry.Id,
-            TicketNo: $"C{queueNumber:D3}");
+            TicketNo: $"C{queueNumber:D3}",
+            AssignmentId: dashboardAssignmentId);
     }
 
     private async Task<DiagnosticOrderSeed> SeedDiagnosticOrderAsync(ActorContext actor, bool paid)
@@ -366,6 +369,8 @@ public sealed class ClsDashboardAndConfirmPostgresTests : IAsyncDisposable
             IsActive = true,
         };
         _db.QueueServicePoints.Add(servicePoint);
+        await _db.SaveChangesAsync();
+        var orderAssignmentId = await AddAssignmentAsync(actor.UserId, servicePoint.Id, actor.HospitalId);
 
         var patient = new Patient
         {
@@ -424,7 +429,8 @@ public sealed class ClsDashboardAndConfirmPostgresTests : IAsyncDisposable
             ServiceId: service.Id,
             RoomId: room.Id,
             ServicePointId: servicePoint.Id,
-            PatientId: patient.Id);
+            PatientId: patient.Id,
+            AssignmentId: orderAssignmentId);
 
         if (paid)
         {
@@ -466,6 +472,7 @@ public sealed class ClsDashboardAndConfirmPostgresTests : IAsyncDisposable
         await _db.Visits.Where(v => v.Id == seed.VisitId || v.Id == seed.OutOfScopeVisitId).ExecuteDeleteAsync();
         await _db.Appointments.Where(a => a.Id == seed.AppointmentId || a.Id == seed.OutOfScopeAppointmentId).ExecuteDeleteAsync();
         await _db.ExaminationSlots.Where(s => s.Id == seed.SlotId || s.Id == seed.OutOfScopeSlotId).ExecuteDeleteAsync();
+        await _db.DiagnosticStaffAssignments.Where(a => a.Id == seed.AssignmentId).ExecuteDeleteAsync();
         await _db.QueueServicePoints.Where(sp => sp.Id == seed.ServicePointId).ExecuteDeleteAsync();
         await _db.ServicePrices.Where(p => p.ServiceId == seed.ServiceId).ExecuteDeleteAsync();
         await _db.Services.Where(s => s.Id == seed.ServiceId).ExecuteDeleteAsync();
@@ -484,11 +491,34 @@ public sealed class ClsDashboardAndConfirmPostgresTests : IAsyncDisposable
             .Where(a => a.EntityType == DiagnosticOrderReviewService.DiagnosticOrderEntityType &&
                         a.EntityId == seed.OrderId.ToString())
             .ExecuteDeleteAsync();
+        await _db.DiagnosticStaffAssignments.Where(a => a.Id == seed.AssignmentId).ExecuteDeleteAsync();
         await _db.QueueServicePoints.Where(sp => sp.Id == seed.ServicePointId).ExecuteDeleteAsync();
         await _db.ServicePrices.Where(p => p.ServiceId == seed.ServiceId).ExecuteDeleteAsync();
         await _db.Services.Where(s => s.Id == seed.ServiceId).ExecuteDeleteAsync();
         await _db.HospitalRooms.Where(r => r.Id == seed.RoomId).ExecuteDeleteAsync();
         await _db.Patients.Where(p => p.Id == seed.PatientId).ExecuteDeleteAsync();
+    }
+
+    private async Task<long> AddAssignmentAsync(long actorUserId, long servicePointId, long hospitalId)
+    {
+        var staffId = await _db.Staff.AsNoTracking()
+            .Where(s => s.UserId == actorUserId)
+            .Select(s => s.Id)
+            .FirstAsync();
+        var assignment = new DiagnosticStaffAssignment
+        {
+            StaffId = staffId,
+            ServicePointId = servicePointId,
+            HospitalId = hospitalId,
+            EffectiveFrom = DateOnly.FromDateTime(HospitalClock.GetNow(TimeProvider.System)),
+            IsActive = true,
+            Reason = "integration-test",
+            CreatedAt = HospitalClock.GetNow(TimeProvider.System),
+            CreatedByUserId = actorUserId,
+        };
+        _db.DiagnosticStaffAssignments.Add(assignment);
+        await _db.SaveChangesAsync();
+        return assignment.Id;
     }
 
     private sealed record ActorContext(long UserId, long HospitalId, long DepartmentId);
@@ -508,7 +538,8 @@ public sealed class ClsDashboardAndConfirmPostgresTests : IAsyncDisposable
         long SlotId,
         long OutOfScopeSlotId,
         long QueueEntryId,
-        string TicketNo);
+        string TicketNo,
+        long AssignmentId);
 
     private sealed record DiagnosticOrderSeed(
         long OrderId,
@@ -518,5 +549,6 @@ public sealed class ClsDashboardAndConfirmPostgresTests : IAsyncDisposable
         long ServiceId,
         long RoomId,
         long ServicePointId,
-        long PatientId);
+        long PatientId,
+        long AssignmentId);
 }

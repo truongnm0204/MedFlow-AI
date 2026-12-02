@@ -1,5 +1,6 @@
 using System.Globalization;
 using MedFlow.Application.DTOs.Visits;
+using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -38,6 +39,24 @@ public sealed partial class ExaminationQueueService
             .Where(b => b.Bucket.DoctorId == doctor.Id)
             .Select(BuildDoctorServicePoint)
             .ToList();
+
+        // Duty-room narrowing: when the doctor has a covering slot today, show only that room.
+        // If the duty room has no bucket, keep the doctor-owned points (assigned/transferred visits
+        // and follow-ups remain visible) instead of failing closed.
+        var dutyRoom = await DoctorDutyRoomResolver.ResolveAsync(_db, doctor, board.NowLocal, ct);
+        if (dutyRoom?.ServicePointId is long dutyServicePointId)
+        {
+            var dutyPoints = servicePoints
+                .Where(sp => string.Equals(
+                    sp.ServicePointId,
+                    dutyServicePointId.ToString(CultureInfo.InvariantCulture),
+                    StringComparison.Ordinal))
+                .ToList();
+            if (dutyPoints.Count > 0)
+            {
+                servicePoints = dutyPoints;
+            }
+        }
 
         var allEntries = servicePoints
             .SelectMany(sp => sp.Entries)

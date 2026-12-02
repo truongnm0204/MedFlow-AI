@@ -74,7 +74,8 @@ public sealed record DiagnosticResultViewListResponseDto(
     DateTime GeneratedAtUtc,
     DiagnosticStaffProfileDto StaffProfile,
     DiagnosticResultViewSummaryDto Summary,
-    IReadOnlyList<DiagnosticResultViewItemDto> Items);
+    IReadOnlyList<DiagnosticResultViewItemDto> Items,
+    string? ScopeMessage = null);
 
 public sealed record DiagnosticResultViewDetailResponseDto(
     long HospitalId,

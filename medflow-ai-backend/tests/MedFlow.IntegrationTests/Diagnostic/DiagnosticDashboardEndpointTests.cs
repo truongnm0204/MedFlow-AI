@@ -5,6 +5,7 @@ using MedFlow.Application.DTOs.Diagnostic;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Entities;
 using MedFlow.IntegrationTests.Auth;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MedFlow.IntegrationTests.Diagnostic;
@@ -135,7 +136,11 @@ public sealed class DiagnosticDashboardEndpointTests : AuthTestBase
             Assert.NotNull(payload);
             Assert.Equal(7, payload.StaffProfile.UserId);
             Assert.Equal("diagnostic_staff01@medflow.test", payload.StaffProfile.Email);
-            Assert.Equal("STF-007", payload.StaffProfile.StaffCode);
+            var expectedStaffCode = await Db.Staff.AsNoTracking()
+                .Where(s => s.UserId == 7)
+                .Select(s => s.StaffCode)
+                .FirstAsync();
+            Assert.Equal(expectedStaffCode, payload.StaffProfile.StaffCode);
             Assert.False(string.IsNullOrWhiteSpace(payload.FacilityName));
             Assert.False(string.IsNullOrWhiteSpace(payload.FacilityCode));
             Assert.False(string.IsNullOrWhiteSpace(payload.DepartmentName));

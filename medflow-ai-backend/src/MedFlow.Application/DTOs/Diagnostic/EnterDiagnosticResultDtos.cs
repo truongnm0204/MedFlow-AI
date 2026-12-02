@@ -225,7 +225,8 @@ public sealed record DiagnosticResultEntryListResponseDto(
     DiagnosticStaffProfileDto StaffProfile,
     DiagnosticResultEntrySummaryStatsDto Summary,
     IReadOnlyList<DiagnosticServicePointOptionDto> AvailableServicePoints,
-    IReadOnlyList<DiagnosticResultEntryItemDto> Items);
+    IReadOnlyList<DiagnosticResultEntryItemDto> Items,
+    string? ScopeMessage = null);
 
 public sealed record DiagnosticResultEntryDetailResponseDto(
     long HospitalId,

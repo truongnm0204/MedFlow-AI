@@ -88,10 +88,12 @@ public static class DependencyInjection
         services.AddScoped<IOperationalReportService, OperationalReportService>();
         services.AddScoped<IDoctorDashboardService, DoctorDashboardService>();
         services.AddScoped<IDoctorScheduleService, DoctorScheduleService>();
+        services.AddScoped<IDoctorDutyRoomService, DoctorDutyRoomService>();
         services.AddScoped<IKpiDashboardService, KpiDashboardService>();
         services.AddScoped<IDiagnosticDashboardService, DiagnosticDashboardService>();
         services.AddScoped<IDiagnosticWorklistService, DiagnosticWorklistService>();
         services.AddScoped<IDiagnosticOrderReviewService, DiagnosticOrderReviewService>();
+        services.AddScoped<IDiagnosticStaffAssignmentService, DiagnosticStaffAssignmentService>();
         services.AddScoped<IDiagnosticOrderRoutingService, DiagnosticOrderRoutingService>();
         services.AddScoped<IDiagnosticRequestSlipService, DiagnosticRequestSlipService>();
         services.AddScoped<IDiagnosticPatientReceiveService, DiagnosticPatientReceiveService>();

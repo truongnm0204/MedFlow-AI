@@ -10,5 +10,6 @@ public sealed record DiagnosticDashboardResponseDto(
     IReadOnlyList<PendingResultEntryDto> PendingResults,
     IReadOnlyList<DiagnosticQuickActionDto> QuickActions,
     DiagnosticStaffProfileDto StaffProfile,
-    DateTime GeneratedAtUtc
+    DateTime GeneratedAtUtc,
+    string? ScopeMessage = null
 );

@@ -164,7 +164,8 @@ public sealed record DiagnosticOrderReviewListResponseDto(
     DiagnosticStaffProfileDto StaffProfile,
     DiagnosticOrderReviewSummaryStatsDto Summary,
     IReadOnlyList<DiagnosticServicePointOptionDto> AvailableServicePoints,
-    IReadOnlyList<DiagnosticOrderReviewItemDto> Items);
+    IReadOnlyList<DiagnosticOrderReviewItemDto> Items,
+    string? ScopeMessage = null);
 
 public sealed record DiagnosticOrderReviewDetailResponseDto(
     long HospitalId,

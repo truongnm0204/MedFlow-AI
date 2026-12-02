@@ -135,6 +135,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
 
         var staffAccess = await EnsureDiagnosticStaffAccessAsync(actorUserId, nowUtc, forMutation: false, ct);
         var hospitalId = staffAccess.Hospital.Id;
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
 
         var allOrders = await TryLoadAllDiagnosticOrdersAsync(ct);
         var lookupBundle = await LoadOrderLookupBundleAsync(allOrders, hospitalId, nowLocal, ct);
@@ -155,10 +156,20 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
                 order, staffAccess, lookupBundle, meta, resultState, referenceDate, nowLocal, forMutation: false));
         }
 
+        if (!roomScope.IsUnrestricted)
+        {
+            allItems = allItems
+                .Where(item => roomScope.Allows(item.ServicePointId))
+                .ToList();
+        }
+
         var summary = BuildSummaryStats(allItems);
         var filteredItems = ApplyListFilters(allItems, filter);
         var availableServicePoints = BuildServicePointOptions(
-            lookupBundle.HospitalDiagnosticServicePoints, lookupBundle.RoomsById);
+            lookupBundle.HospitalDiagnosticServicePoints
+                .Where(sp => roomScope.IsUnrestricted || roomScope.ServicePointIds.Contains(sp.Id))
+                .ToList(),
+            lookupBundle.RoomsById);
 
         return new DiagnosticServiceExecutionListResponseDto(
             HospitalId: staffAccess.Hospital.Id,
@@ -172,7 +183,8 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
             StaffProfile: staffAccess.Profile,
             Summary: summary,
             AvailableServicePoints: availableServicePoints,
-            Items: filteredItems);
+            Items: filteredItems,
+            ScopeMessage: roomScope.Message);
     }
 
     public async Task<DiagnosticServiceExecutionDetailResponseDto> GetExecutionByIdOrCodeAsync(
@@ -188,6 +200,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
 
         var staffAccess = await EnsureDiagnosticStaffAccessAsync(actorUserId, nowUtc, forMutation: false, ct);
         var hospitalId = staffAccess.Hospital.Id;
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
 
         var order = await ResolveDiagnosticOrderAsync(parsedId, hospitalId, referenceDate, asTracking: false, ct);
         var visitOrders = order.VisitId.HasValue
@@ -210,6 +223,9 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
 
         var itemDto = BuildExecutionItemDto(
             order, staffAccess, lookupBundle, meta, resultState, referenceDate, nowLocal, forMutation: false);
+        roomScope.EnsureAllows(
+            itemDto.ServicePointId,
+            "Phiếu chỉ định cận lâm sàng không thuộc phòng CLS được phân công của bạn.");
 
         var visit = order.VisitId.HasValue && lookupBundle.VisitsById.TryGetValue(order.VisitId.Value, out var foundVisit)
             ? foundVisit
@@ -222,7 +238,8 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
             : null;
         var availableServicePoints = BuildServicePointOptions(
             lookupBundle.HospitalDiagnosticServicePoints
-                .Where(sp => !sp.ServiceId.HasValue || sp.ServiceId.Value == (service?.Id ?? order.ServiceId))
+                .Where(sp => (roomScope.IsUnrestricted || roomScope.ServicePointIds.Contains(sp.Id)) &&
+                             (!sp.ServiceId.HasValue || sp.ServiceId.Value == (service?.Id ?? order.ServiceId)))
                 .ToList(),
             lookupBundle.RoomsById);
 
@@ -412,12 +429,17 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         var executionMetaByOrderId = await TryLoadExecutionAuditMetadataAsync(
             allRelatedOrders.Select(o => o.Id.ToString(CultureInfo.InvariantCulture)).Distinct().ToList(), ct);
         var resultStateByOrderId = await TryLoadResultStatesAsync(allRelatedOrders, ct);
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
 
         // Validate every plan BEFORE mutating
         var plans = new List<ResolvedExecutionPlan>(targetOrders.Count);
         foreach (var order in targetOrders)
         {
             EnsureOrderHospitalOwnership(order, hospitalId, lookupBundle);
+            lookupBundle.QueueEntriesById.TryGetValue(order.QueueEntryId ?? 0, out var scopeQueueEntry);
+            roomScope.EnsureAllows(
+                DiagnosticRoomScope.ResolveEffectiveServicePointId(order, scopeQueueEntry),
+                "Phiếu chỉ định cận lâm sàng không thuộc phòng CLS được phân công của bạn.");
             resultStateByOrderId.TryGetValue(order.Id, out var resultState);
             var plan = await ValidateOrderForExecutionUpdateAsync(
                 order, validated, targetStatus, staffAccess, lookupBundle, resultState, referenceDate, ct);

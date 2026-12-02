@@ -175,6 +175,21 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
         }
 
         var hospitalId = actorStaff.HospitalId.Value;
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
+        var allowedServicePointIds = roomScope.IsUnrestricted ? [] : roomScope.ServicePointIds.ToList();
+        var allowedPoints = roomScope.IsUnrestricted
+            ? []
+            : await _db.QueueServicePoints.AsNoTracking()
+                .Where(sp => allowedServicePointIds.Contains(sp.Id))
+                .ToListAsync(ct);
+        var allowedRoomIds = allowedPoints
+            .Where(sp => sp.RoomId.HasValue)
+            .Select(sp => sp.RoomId!.Value)
+            .ToHashSet();
+        var allowedServiceIds = allowedPoints
+            .Where(sp => sp.ServiceId.HasValue)
+            .Select(sp => sp.ServiceId!.Value)
+            .ToHashSet();
 
         var hospital = await _db.Hospitals
             .AsNoTracking()
@@ -262,7 +277,8 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
 
         var diagnosticServices = allHospitalServices
             .Where(s => string.Equals(s.ServiceType, "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase) &&
-                        (s.IsActive ?? true))
+                        (s.IsActive ?? true) &&
+                        (roomScope.IsUnrestricted || allowedServiceIds.Contains(s.Id)))
             .ToList();
 
         var specialties = await _db.Specialties
@@ -281,10 +297,11 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
 
         var diagnosticRooms = allHospitalRooms
             .Where(r => string.Equals(r.RoomType, "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(r.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                        string.Equals(r.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) &&
+                        (roomScope.IsUnrestricted || allowedRoomIds.Contains(r.Id)))
             .ToList();
 
-        if (diagnosticRooms.Count == 0)
+        if (diagnosticRooms.Count == 0 && roomScope.IsUnrestricted)
         {
             diagnosticRooms = allHospitalRooms
                 .Where(r => string.Equals(r.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
@@ -312,6 +329,9 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
                 (s.ServiceId.HasValue && hospitalServiceIds.Contains(s.ServiceId.Value)) ||
                 (s.DoctorId.HasValue && hospitalDoctorIds.Contains(s.DoctorId.Value)) ||
                 (s.RoomId.HasValue && hospitalRoomIds.Contains(s.RoomId.Value)))
+            .Where(s => roomScope.IsUnrestricted ||
+                        (s.RoomId.HasValue && allowedRoomIds.Contains(s.RoomId.Value)) ||
+                        (s.ServiceId.HasValue && allowedServiceIds.Contains(s.ServiceId.Value)))
             .ToList();
 
         var scopedSlotsById = scopedSlots.ToDictionary(s => s.Id);
@@ -368,7 +388,10 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
                 .Where(q => q.AppointmentId.HasValue &&
                             scopedAppointmentIds.Contains(q.AppointmentId.Value) &&
                             q.QueueType != null &&
-                            q.QueueType.Trim().ToUpper() == "DIAGNOSTIC")
+                            q.QueueType.Trim().ToUpper() == "DIAGNOSTIC" &&
+                            (roomScope.IsUnrestricted ||
+                             (q.CurrentServicePointId.HasValue && allowedServicePointIds.Contains(q.CurrentServicePointId.Value)) ||
+                             (q.ServicePointId.HasValue && allowedServicePointIds.Contains(q.ServicePointId.Value))))
                 .OrderBy(q => q.Id)
                 .ToListAsync(ct))
                 .GroupBy(q => q.AppointmentId!.Value)
@@ -456,7 +479,8 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
             PendingResults: pendingResults,
             QuickActions: quickActions,
             StaffProfile: staffProfile,
-            GeneratedAtUtc: nowUtc);
+            GeneratedAtUtc: nowUtc,
+            ScopeMessage: roomScope.Message);
     }
 
     private static (List<DiagnosticQueueEntryDto> Queue, List<PendingResultEntryDto> PendingResults) BuildQueueAndPendingResults(

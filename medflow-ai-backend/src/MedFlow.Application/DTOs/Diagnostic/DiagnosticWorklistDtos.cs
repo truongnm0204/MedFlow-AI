@@ -179,4 +179,5 @@ public sealed record DiagnosticWorklistResponseDto(
     IReadOnlyList<DiagnosticWorklistItemDto> Orders,
     IReadOnlyList<DiagnosticWorklistItemDto> Queue,
     IReadOnlyList<DiagnosticQuickActionDto> QuickActions,
-    DiagnosticStaffProfileDto StaffProfile);
+    DiagnosticStaffProfileDto StaffProfile,
+    string? ScopeMessage = null);
