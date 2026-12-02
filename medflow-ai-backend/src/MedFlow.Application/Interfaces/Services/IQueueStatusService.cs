@@ -16,6 +16,14 @@ public interface IQueueStatusService
         string? ipAddress = null,
         CancellationToken ct = default);
 
+    /// <summary>Gọi một lượt cụ thể (kể cả chưa tới lượt) vào phòng khám — manual early call.</summary>
+    Task<CallQueueEntryResponseDto> CallQueueEntryManuallyAsync(
+        long actorUserId,
+        string idOrCode,
+        CallQueueEntryRequest? request = null,
+        string? ipAddress = null,
+        CancellationToken ct = default);
+
     Task<UpdateQueuePriorityResponseDto> UpdateQueueEntryPriorityAsync(
         long actorUserId,
         string idOrCode,
