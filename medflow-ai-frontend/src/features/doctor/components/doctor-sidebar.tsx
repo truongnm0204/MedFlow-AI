@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   BarChart3,
+  CalendarDays,
   ChevronsLeft,
   ChevronsRight,
   FileText,
@@ -8,6 +9,7 @@ import {
   LayoutDashboard,
   Microscope,
   Pill,
+  UserRound,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -38,6 +40,12 @@ const DOCTOR_NAV_ITEMS: DoctorNavItem[] = [
     icon: LayoutDashboard,
   },
   {
+    id: 'schedule',
+    label: 'Lịch làm việc',
+    href: '/doctor/schedule',
+    icon: CalendarDays,
+  },
+  {
     id: 'assigned-queue',
     label: 'Hàng đợi phân công',
     href: '/doctor/assigned-queue',
@@ -66,6 +74,12 @@ const DOCTOR_NAV_ITEMS: DoctorNavItem[] = [
     label: 'Kê đơn thuốc điện tử',
     href: '/doctor/prescriptions/new',
     icon: Pill,
+  },
+  {
+    id: 'profile',
+    label: 'Thông tin cá nhân',
+    href: '/doctor/profile',
+    icon: UserRound,
   },
 ];
 

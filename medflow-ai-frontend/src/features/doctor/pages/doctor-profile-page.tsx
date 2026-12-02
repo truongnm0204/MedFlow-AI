@@ -1,0 +1,279 @@
+import {
+  ArrowLeft,
+  Building2,
+  IdCard,
+  Lock,
+  Mail,
+  Pencil,
+  Phone,
+  RefreshCw,
+  Stethoscope,
+  WifiOff,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+
+import { useLogout } from '@/features/auth/hooks/use-auth';
+import { useAuthStore } from '@/features/auth/store/auth.store';
+import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { Avatar } from '@/shared/ui/avatar';
+import { Badge } from '@/shared/ui/badge';
+import { Button } from '@/shared/ui/button';
+import { Card, CardContent, CardHeader } from '@/shared/ui/card';
+import { Spinner } from '@/shared/ui/spinner';
+
+import { DoctorSidebar } from '../components/doctor-sidebar';
+import { useDoctorProfile } from '../hooks/use-doctor-schedule';
+
+function InfoRow({
+  label,
+  value,
+  mono = false,
+  wide = false,
+}: {
+  label: string;
+  value?: string | number | null;
+  mono?: boolean;
+  wide?: boolean;
+}) {
+  const display = value === null || value === undefined || value === '' ? '—' : String(value);
+  return (
+    <div
+      className={`flex items-start justify-between gap-3 border-b border-border py-2.5 text-xs last:border-b-0 ${
+        wide ? 'sm:col-span-2' : ''
+      }`}
+    >
+      <dt className="shrink-0 text-sub">{label}</dt>
+      <dd className={`text-right font-semibold text-ink ${mono ? 'font-mono' : ''}`}>{display}</dd>
+    </div>
+  );
+}
+
+export function DoctorProfilePage() {
+  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const logout = useLogout();
+  const { data: profile, isPending, isFetching, isError, error, refetch } = useDoctorProfile();
+
+  const displayName =
+    profile?.displayName?.trim() || profile?.fullName?.trim() || user?.fullName?.trim() || 'Bác sĩ';
+  const roomLabel =
+    [profile?.departmentName, profile?.specialtyName].filter(Boolean).join(' • ') ||
+    'Hồ sơ chuyên môn';
+  const doctorCode = profile?.doctorCode;
+  const experienceLabel =
+    profile?.yearsOfExperience != null ? `${profile.yearsOfExperience} năm` : null;
+
+  return (
+    <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
+      <DoctorSidebar doctorName={displayName} roomLabel={roomLabel} />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 items-center justify-between gap-4 border-b border-border bg-white px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/doctor')}
+              aria-label="Quay lại tổng quan bàn khám"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-white text-navy transition-colors hover:bg-canvas"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-bold text-navy">Thông tin cá nhân bác sĩ</h1>
+              <div className="truncate text-[11px] text-sub">Hồ sơ chuyên môn • {roomLabel}</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+              aria-label="Làm mới hồ sơ bác sĩ"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas disabled:opacity-60"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`}
+              />
+              <span className="hidden sm:inline">Làm mới</span>
+            </button>
+            <div className="flex items-center gap-2.5 border-l border-border pl-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-xs font-bold text-primary">
+                {displayName.slice(0, 2).toUpperCase()}
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-bold text-navy">{displayName}</div>
+                <button
+                  type="button"
+                  onClick={() => logout.mutate()}
+                  className="text-[10px] text-sub transition-colors hover:text-rose-600"
+                >
+                  Đăng xuất
+                </button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 space-y-5 overflow-y-auto p-6">
+          {isPending ? (
+            <div
+              role="status"
+              className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-white p-12 shadow-sm"
+            >
+              <Spinner className="h-6 w-6 text-primary" />
+              <div className="text-xs font-medium text-sub">Đang tải hồ sơ bác sĩ...</div>
+            </div>
+          ) : isError || !profile ? (
+            <Card>
+              <CardContent
+                role="alert"
+                className="flex flex-col items-center justify-center gap-2 py-14 text-center"
+              >
+                <WifiOff className="h-8 w-8 text-rose-500" aria-hidden="true" />
+                <div className="text-sm font-bold text-navy">Chưa có dữ liệu hồ sơ bác sĩ</div>
+                <div className="max-w-xl text-xs text-sub">
+                  Chưa kết nối được <code className="font-mono">GET /doctor/me/profile</code>. Màn
+                  hình không hiển thị hồ sơ thay thế để tránh nhầm với dữ liệu thật.
+                </div>
+                {isError && (
+                  <div className="text-[11px] text-rose-600">
+                    {getErrorMessage(error, 'Không thể tải hồ sơ bác sĩ.')}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Thử lại
+                </button>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+              <div className="space-y-5 xl:col-span-2">
+                <Card>
+                  <CardContent className="flex flex-wrap items-start gap-4 py-6">
+                    <Avatar name={displayName} size="lg" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-lg font-bold text-navy">{displayName}</h2>
+                        <Badge tone="slate">Chỉ đọc</Badge>
+                        <Badge tone={profile.isActive ? 'emerald' : 'rose'}>
+                          {profile.isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
+                        </Badge>
+                      </div>
+                      <div className="mt-1 text-sm font-medium text-sub">
+                        {profile.professionalTitle ?? 'Bác sĩ'}
+                        {profile.specialtyName ? ` • ${profile.specialtyName}` : ''}
+                      </div>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {doctorCode && (
+                          <Badge tone="sky" className="font-mono">
+                            Mã BS: {doctorCode}
+                          </Badge>
+                        )}
+                        {profile.departmentName && (
+                          <Badge tone="emerald">{profile.departmentName}</Badge>
+                        )}
+                        {profile.hospitalName && <Badge tone="amber">{profile.hospitalName}</Badge>}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="flex items-center gap-2">
+                    <Stethoscope className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <h2 className="text-sm font-bold text-navy">Thông tin chuyên môn</h2>
+                  </CardHeader>
+                  <CardContent className="pt-0">
+                    <dl className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
+                      <InfoRow label="Học hàm / học vị" value={profile.professionalTitle} />
+                      <InfoRow label="Chuyên khoa" value={profile.specialtyName} />
+                      <InfoRow label="Khoa" value={profile.departmentName} />
+                      <InfoRow label="Mã bác sĩ" value={doctorCode} mono />
+                      <InfoRow label="Mã nhân sự" value={profile.staffCode} mono />
+                      <InfoRow label="Số CCHN" value={profile.licenseNumber} mono />
+                      <InfoRow label="Kinh nghiệm" value={experienceLabel} />
+                      <InfoRow label="Bệnh viện" value={profile.hospitalName} />
+                      <InfoRow label="Mã cơ sở" value={profile.hospitalCode} mono />
+                      <InfoRow
+                        label="Tóm tắt bằng cấp"
+                        value={profile.qualificationsSummary}
+                        wide
+                      />
+                    </dl>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="flex items-center gap-2">
+                    <IdCard className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <h2 className="text-sm font-bold text-navy">Liên hệ</h2>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-1 gap-x-8 pt-0 sm:grid-cols-2">
+                    <div className="flex items-center gap-2 border-b border-border py-2.5 text-xs sm:border-b-0">
+                      <Mail className="h-4 w-4 text-sub" aria-hidden="true" />
+                      <span className="text-sub">Email</span>
+                      <span className="ml-auto font-semibold text-ink">{profile.email ?? '—'}</span>
+                    </div>
+                    <div className="flex items-center gap-2 border-b border-border py-2.5 text-xs sm:border-b-0">
+                      <Phone className="h-4 w-4 text-sub" aria-hidden="true" />
+                      <span className="text-sub">Điện thoại</span>
+                      <span className="ml-auto font-mono font-semibold text-ink">
+                        {profile.phone ?? '—'}
+                      </span>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="space-y-5">
+                <Card>
+                  <CardHeader className="flex items-center gap-2">
+                    <Lock className="h-4 w-4 text-sub" aria-hidden="true" />
+                    <h2 className="text-sm font-bold text-navy">Chỉnh sửa hồ sơ</h2>
+                  </CardHeader>
+                  <CardContent className="space-y-3 pt-0">
+                    <p className="text-xs leading-relaxed text-sub">
+                      BE chưa mở endpoint cập nhật hồ sơ nên biểu mẫu chỉnh sửa tạm khóa. Hồ sơ hiện
+                      chỉ đọc.
+                    </p>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled
+                      title="Chưa có endpoint cập nhật hồ sơ — nút chỉnh sửa tạm khóa"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      Chỉnh sửa hồ sơ
+                    </Button>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="flex items-center gap-2">
+                    <Building2 className="h-4 w-4 text-primary" aria-hidden="true" />
+                    <h2 className="text-sm font-bold text-navy">Nguồn dữ liệu</h2>
+                  </CardHeader>
+                  <CardContent className="space-y-2 pt-0 text-xs text-sub">
+                    <p>
+                      Endpoint: <code className="font-mono text-ink">GET /doctor/me/profile</code>
+                    </p>
+                    <p>
+                      Trạng thái: <Badge tone="emerald">Hợp đồng BE đã chốt</Badge>
+                    </p>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
