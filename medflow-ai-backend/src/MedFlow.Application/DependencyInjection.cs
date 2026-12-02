@@ -12,6 +12,7 @@ using MedFlow.Application.Services.ExaminationSlots;
 using MedFlow.Application.Services.HospitalAdmin;
 using MedFlow.Application.Services.Hospitals;
 using MedFlow.Application.Services.IdentityClaims;
+using MedFlow.Application.Services.Kpi;
 using MedFlow.Application.Services.Notifications;
 using MedFlow.Application.Services.Patients;
 using MedFlow.Application.Services.Pharmacy;
@@ -86,6 +87,7 @@ public static class DependencyInjection
         services.AddScoped<IOperationalReportService, OperationalReportService>();
         services.AddScoped<IDoctorDashboardService, DoctorDashboardService>();
         services.AddScoped<IDoctorScheduleService, DoctorScheduleService>();
+        services.AddScoped<IKpiDashboardService, KpiDashboardService>();
         services.AddScoped<IDiagnosticDashboardService, DiagnosticDashboardService>();
         services.AddScoped<IDiagnosticWorklistService, DiagnosticWorklistService>();
         services.AddScoped<IDiagnosticOrderReviewService, DiagnosticOrderReviewService>();
