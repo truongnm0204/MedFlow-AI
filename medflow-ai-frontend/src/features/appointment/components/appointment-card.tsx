@@ -23,6 +23,7 @@ import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
 
 import { CANCELLED_STATUSES, COMPLETED_STATUSES } from '../data/appointment-list-mock';
 import type { AppointmentListItem } from '../types/appointment-list.types';
+import { appointmentJourneyStepLabel } from '../utils/appointment-journey-label';
 import { getPriceSourceLabel } from '../utils/price-presentation';
 import { AppointmentJourneyPanel } from './appointment-journey-panel';
 import {
@@ -45,6 +46,7 @@ interface AppointmentCardProps {
   onCancelRequest?: (appointment: AppointmentListItem) => void;
   onRebookSpecialty?: (appointment: AppointmentListItem) => void;
   onBookNew?: (appointment: AppointmentListItem) => void;
+  onViewJourney?: (appointment: AppointmentListItem) => void;
 }
 
 export function AppointmentCard({
@@ -55,6 +57,7 @@ export function AppointmentCard({
   onCancelRequest,
   onRebookSpecialty,
   onBookNew,
+  onViewJourney,
 }: AppointmentCardProps) {
   const { now } = useServerToday();
   const timingSource = toAppointmentTimingSource(appointment);
@@ -65,6 +68,10 @@ export function AppointmentCard({
   const isLate = isAwaiting && timing.state === 'late';
   const isNoShow = isPatientNoShowDisplay(appointment.status, timing);
   const lateNotice = formatPatientLateNotice(timing);
+  const journeyLabel = appointment.journey
+    ? appointmentJourneyStepLabel(appointment.journey.currentStep)
+    : null;
+  const hasJourney = Boolean(appointment.journey);
   const isPaid = appointment.paymentStatus === 'PAID_VIETQR';
   const isCompleted = COMPLETED_STATUSES.includes(appointment.status);
   const isCancelled = CANCELLED_STATUSES.includes(appointment.status) && !isNoShow;
@@ -87,7 +94,7 @@ export function AppointmentCard({
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-[11px] font-bold text-emerald-700">
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{appointment.statusBannerLabel}</span>
+              <span>{journeyLabel ?? appointment.statusBannerLabel}</span>
             </span>
             <span className="font-mono text-sm font-bold text-ink">
               #{appointment.appointmentCode}
@@ -101,7 +108,11 @@ export function AppointmentCard({
           </span>
         </div>
 
-        <AppointmentJourneyPanel journey={appointment.journey} className="mt-4" />
+        <AppointmentJourneyPanel
+          journey={appointment.journey}
+          className="mt-4"
+          onViewJourney={onViewJourney ? () => onViewJourney(appointment) : undefined}
+        />
 
         {/* Completed Body */}
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -174,7 +185,7 @@ export function AppointmentCard({
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-0.5 text-[11px] font-bold text-rose-700">
               <UserX className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{PATIENT_NO_SHOW_LABEL}</span>
+              <span>{journeyLabel ?? PATIENT_NO_SHOW_LABEL}</span>
             </span>
             <span className="font-mono text-sm font-bold text-sub">
               #{appointment.appointmentCode}
@@ -185,7 +196,11 @@ export function AppointmentCard({
           </div>
         </div>
 
-        <AppointmentJourneyPanel journey={appointment.journey} className="mt-4" />
+        <AppointmentJourneyPanel
+          journey={appointment.journey}
+          className="mt-4"
+          onViewJourney={onViewJourney ? () => onViewJourney(appointment) : undefined}
+        />
 
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
           <div className="lg:col-span-4">
@@ -255,7 +270,7 @@ export function AppointmentCard({
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-0.5 text-[11px] font-bold text-rose-700">
               <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{appointment.statusBannerLabel}</span>
+              <span>{journeyLabel ?? appointment.statusBannerLabel}</span>
             </span>
             <span className="font-mono text-sm font-bold text-sub">
               #{appointment.appointmentCode}
@@ -270,7 +285,11 @@ export function AppointmentCard({
           </span>
         </div>
 
-        <AppointmentJourneyPanel journey={appointment.journey} className="mt-4" />
+        <AppointmentJourneyPanel
+          journey={appointment.journey}
+          className="mt-4"
+          onViewJourney={onViewJourney ? () => onViewJourney(appointment) : undefined}
+        />
 
         {/* Cancelled Body */}
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
@@ -340,14 +359,20 @@ export function AppointmentCard({
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${
               isLate
                 ? 'border-amber-200 bg-amber-50 text-amber-700'
-                : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : hasJourney
+                  ? 'border-sky-200 bg-sky-50 text-primary'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-700'
             }`}
           >
             <span
-              className={`h-2 w-2 rounded-full ${isLate ? 'bg-amber-500' : 'bg-emerald-500'}`}
+              className={`h-2 w-2 rounded-full ${
+                isLate ? 'bg-amber-500' : hasJourney ? 'bg-primary' : 'bg-emerald-500'
+              }`}
               aria-hidden="true"
             />
-            <span>{isLate ? PATIENT_LATE_LABEL : appointment.statusBannerLabel}</span>
+            <span>
+              {isLate ? PATIENT_LATE_LABEL : (journeyLabel ?? appointment.statusBannerLabel)}
+            </span>
           </span>
           <span className="font-mono text-base font-bold text-ink">
             #{appointment.appointmentCode}
@@ -369,7 +394,11 @@ export function AppointmentCard({
         )}
       </div>
 
-      <AppointmentJourneyPanel journey={appointment.journey} className="mt-4" />
+      <AppointmentJourneyPanel
+        journey={appointment.journey}
+        className="mt-4"
+        onViewJourney={onViewJourney ? () => onViewJourney(appointment) : undefined}
+      />
 
       {/* Upcoming 3-Column Body */}
       <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
