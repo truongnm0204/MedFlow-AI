@@ -130,6 +130,45 @@ export interface DiagnosticResultHistoryItemDto {
   occurredAtUtc: string;
 }
 
+export type DiagnosticResultApprovalRole = 'VERIFY' | 'FINALIZE';
+
+export interface DiagnosticResultApprovalItemDto {
+  approvalId: number;
+  role: DiagnosticResultApprovalRole | string;
+  approverUserId: number;
+  approverStaffId?: number | null;
+  approverStaffCode?: string | null;
+  approverStaffName?: string | null;
+  approvedAt: string;
+  note?: string | null;
+}
+
+export interface DiagnosticResultApprovalProgressDto {
+  required: number;
+  done: number;
+  canApprove: boolean;
+}
+
+/** Kết quả duyệt 2 người — GET/POST /api/v1/diagnostic/results/{idOrCode}/approvals|approve. */
+export interface DiagnosticResultApprovalStatusDto {
+  resultId: number;
+  orderId: number;
+  orderCode: string;
+  status: string;
+  requiresTwoPersonApproval: boolean;
+  isFinalized: boolean;
+  canFinalize: boolean;
+  requiredApprovals: number;
+  doneApprovals: number;
+  approvals: DiagnosticResultApprovalItemDto[];
+  approvalProgress: DiagnosticResultApprovalProgressDto;
+}
+
+export interface ApproveDiagnosticResultRequest {
+  role?: DiagnosticResultApprovalRole | null;
+  note?: string | null;
+}
+
 export interface DiagnosticResultEntryItemDto {
   orderId: number;
   orderCode: string;
@@ -212,6 +251,9 @@ export interface DiagnosticResultEntryItemDto {
   versions: DiagnosticResultVersionItemDto[];
   canAmendResult: boolean;
   amendDisabledReason?: string | null;
+  /** Additive BE P2-E: tiến độ duyệt 2 người (có thể vắng với BE cũ). */
+  approvalProgress?: DiagnosticResultApprovalProgressDto | null;
+  requiresTwoPersonApproval?: boolean;
 }
 
 export interface DiagnosticResultEntrySummaryStatsDto {

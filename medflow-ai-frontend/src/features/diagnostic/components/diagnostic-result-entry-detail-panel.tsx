@@ -26,6 +26,7 @@ import {
   enterDiagnosticResultSchema,
   updateDiagnosticResultSchema,
 } from '../schemas/diagnostic-result-entry.schema';
+import { DiagnosticResultApprovalBlock } from './diagnostic-result-approval-block';
 import type {
   DiagnosticOrderClinicalSummaryDto,
   DiagnosticResultEntryItemDto,
@@ -1117,7 +1118,13 @@ export function DiagnosticResultEntryDetailPanel({
           </Alert>
         )}
 
-        {/* 4. Eligibility Checklist */}
+        {/* 4. Two-person approval (P2-E) — only rendered for 2-person services */}
+        <DiagnosticResultApprovalBlock
+          order={order}
+          hasResultWritePermission={hasResultWritePermission}
+        />
+
+        {/* 5. Eligibility Checklist */}
         <section
           aria-label="Kiểm tra điều kiện nhập kết quả cận lâm sàng"
           className="rounded-xl border border-border bg-white p-3.5 space-y-2.5"
