@@ -583,6 +583,20 @@ public sealed class DiagnosticDashboardServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetDashboardAsync_LowercaseDiagnosticQueueType_MatchesScopedAppointmentAndKeepsQueueNumber()
+    {
+        var queueEntry = await _dbContext.QueueEntries.SingleAsync();
+        queueEntry.QueueType = "diagnostic";
+        await _dbContext.SaveChangesAsync();
+
+        var result = await _service.GetDashboardAsync(7, new GetDiagnosticDashboardRequest());
+
+        var queueItem = Assert.Single(result.Queue, q => q.PatientCode == "PAT-001");
+        Assert.Equal("C018", queueItem.TicketNo);
+        Assert.DoesNotContain(result.Queue, q => q.PatientCode == "PAT-201");
+    }
+
+    [Fact]
     public async Task GetDashboardAsync_RestrictedPermissions_ReturnsOnlyPermittedQuickActions()
     {
         // Keep only QUEUE_MANAGE (PermissionId = 2), remove DIAGNOSTIC_RESULT_WRITE (PermissionId = 1)

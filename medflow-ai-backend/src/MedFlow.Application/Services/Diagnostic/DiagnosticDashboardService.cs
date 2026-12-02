@@ -328,16 +328,22 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
         var scopedAppointmentsById = scopedAppointments.ToDictionary(a => a.Id);
         var scopedAppointmentIds = scopedAppointmentsById.Keys.ToHashSet();
 
-        var allVisits = await _db.Visits
-            .AsNoTracking()
-            .OrderBy(v => v.Id)
-            .ToListAsync(ct);
-
-        var scopedVisits = allVisits
-            .Where(v =>
-                (v.AppointmentId.HasValue && scopedAppointmentIds.Contains(v.AppointmentId.Value)) ||
-                (!v.AppointmentId.HasValue && scopedAppointments.Count > 0 && allSlots.Count == scopedSlots.Count))
-            .ToList();
+        var includeUnlinkedVisits = scopedAppointments.Count > 0 && allSlots.Count == scopedSlots.Count;
+        List<Visit> scopedVisits;
+        if (scopedAppointmentIds.Count == 0 && !includeUnlinkedVisits)
+        {
+            scopedVisits = [];
+        }
+        else
+        {
+            scopedVisits = await _db.Visits
+                .AsNoTracking()
+                .Where(v =>
+                    (v.AppointmentId.HasValue && scopedAppointmentIds.Contains(v.AppointmentId.Value)) ||
+                    (!v.AppointmentId.HasValue && includeUnlinkedVisits))
+                .OrderBy(v => v.Id)
+                .ToListAsync(ct);
+        }
 
         var referencedPatientIds = scopedVisits
             .Select(v => v.PatientId)
@@ -361,7 +367,8 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
                 .AsNoTracking()
                 .Where(q => q.AppointmentId.HasValue &&
                             scopedAppointmentIds.Contains(q.AppointmentId.Value) &&
-                            string.Equals(q.QueueType, "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase))
+                            q.QueueType != null &&
+                            q.QueueType.Trim().ToUpper() == "DIAGNOSTIC")
                 .OrderBy(q => q.Id)
                 .ToListAsync(ct))
                 .GroupBy(q => q.AppointmentId!.Value)
