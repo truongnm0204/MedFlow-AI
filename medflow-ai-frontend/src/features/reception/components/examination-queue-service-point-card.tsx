@@ -1,5 +1,6 @@
 import { Banknote, DoorOpen, FileCheck2, Megaphone, Stethoscope, XCircle } from 'lucide-react';
 
+import { formatLateQueueOrderNote } from '@/shared/lib/late-recovery';
 import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -271,6 +272,9 @@ export function ExaminationQueueServicePointCard({
                   : null;
                 const lateMinutes = resolveEntryLateMinutes(entry);
                 const isLateEntry = isEntryLate(entry);
+                const lateOrderNote = isLateEntry
+                  ? formatLateQueueOrderNote(entry.checkedInAt)
+                  : null;
                 const isServingOrCalled =
                   entry.status === 'IN_PROGRESS' || entry.status === 'CALLED';
 
@@ -332,6 +336,11 @@ export function ExaminationQueueServicePointCard({
                           )}
                         {entry.isBackfilled && <Badge tone="emerald">Safe Backfill</Badge>}
                       </div>
+                      {lateOrderNote && (
+                        <div className="mt-1 text-[10px] font-semibold text-amber-700">
+                          {lateOrderNote}
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 text-sub font-mono tabular-nums">
                       <div>Check-in: {entry.checkedInAt}</div>

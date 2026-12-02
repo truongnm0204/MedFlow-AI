@@ -48,6 +48,9 @@ describe('PatientSearchResultTable — tình trạng đến khám', () => {
 
     expect(screen.getByText('Đến muộn 16 phút')).toBeInTheDocument();
     expect(screen.getByText(/Hạn chót 09:30/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Giữ STT nhưng xếp theo giờ check-in \(09:16\), sau các lịch hẹn đúng giờ/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tiếp nhận/i })).toBeInTheDocument();
   });
 

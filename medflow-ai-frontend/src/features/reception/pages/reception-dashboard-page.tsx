@@ -107,6 +107,7 @@ function toQueueEntry(entry: {
   scheduledAt?: string | null;
   isLate?: boolean;
   lateMinutes?: number | null;
+  arrivalClass?: string | null;
 }): QueueEntry {
   return {
     id: entry.id,
@@ -126,6 +127,7 @@ function toQueueEntry(entry: {
     scheduledAt: entry.scheduledAt ?? null,
     isLate: entry.isLate ?? false,
     lateMinutes: typeof entry.lateMinutes === 'number' ? entry.lateMinutes : null,
+    arrivalClass: entry.arrivalClass ?? null,
     priority: isPriorityCode(entry.priority?.toUpperCase() ?? '')
       ? (entry.priority.toUpperCase() as PriorityCode)
       : 'NORMAL',
@@ -566,6 +568,7 @@ export function ReceptionDashboardPage() {
                             <ArrivalStatusPanel
                               compact
                               timing={arrivalTiming}
+                              checkInAt={now}
                               className="basis-full"
                               onWalkIn={
                                 isSlotExpired

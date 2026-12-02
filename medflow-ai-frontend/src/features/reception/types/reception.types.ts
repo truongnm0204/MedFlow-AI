@@ -28,6 +28,8 @@ export interface QueueEntry {
   scheduledAt?: string | null;
   isLate?: boolean;
   lateMinutes?: number | null;
+  /** Phân loại đến của BE — `LATE` dùng cho nhãn Late Recovery. */
+  arrivalClass?: string | null;
   priority: PriorityCode;
 }
 

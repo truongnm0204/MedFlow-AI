@@ -93,6 +93,30 @@ describe('Reception pagination', () => {
     expect(screen.getByRole('button', { name: 'Trang trước' })).toBeEnabled();
   });
 
+  it('queue preview shows Late Recovery order note for late entries', () => {
+    render(
+      <QueuePreviewTable
+        entries={[
+          {
+            ...queueEntries[0],
+            arrivalClass: 'LATE',
+            isLate: true,
+            lateMinutes: 12,
+            checkedInAt: '09:12',
+          },
+        ]}
+        queueDate="2026-12-02"
+        totalItems={1}
+        currentPage={1}
+        pageSize={10}
+        onPageChange={() => undefined}
+      />,
+    );
+
+    expect(screen.getByText('Đến muộn')).toBeInTheDocument();
+    expect(screen.getByText('Xếp theo giờ check-in 09:12')).toBeInTheDocument();
+  });
+
   it('queue preview renders the server page and delegates page changes', async () => {
     const user = userEvent.setup();
     const onPageChange = vi.fn();

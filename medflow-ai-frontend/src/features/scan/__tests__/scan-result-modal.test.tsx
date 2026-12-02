@@ -448,6 +448,9 @@ describe('ScanResultModal', () => {
       screen.getByText(/Vẫn được check-in vào khám theo lịch, GIỮ STT, mất ưu tiên giờ hẹn/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Hạn chót 09:30/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Giữ STT nhưng xếp theo giờ check-in \(09:16\), sau các lịch hẹn đúng giờ/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeInTheDocument();
   });
 

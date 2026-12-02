@@ -1,6 +1,7 @@
 import { Banknote, FileX2, Printer } from 'lucide-react';
 
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
+import { formatLateQueueOrderNote } from '@/shared/lib/late-recovery';
 import { Badge } from '@/shared/ui/badge';
 import { Pagination } from '@/shared/ui/pagination';
 
@@ -91,6 +92,8 @@ export function QueuePreviewTable({
                 label: entry.status,
                 tone: 'slate' as const,
               };
+              const lateEntry = entry.arrivalClass === 'LATE' || isAppointmentLate(entry) === true;
+              const lateMinutes = resolveAppointmentLateMinutes(entry);
               return (
                 <tr
                   key={entry.id}
@@ -130,14 +133,18 @@ export function QueuePreviewTable({
                   <td className="py-2.5 pr-3">
                     <div className="flex flex-wrap items-center gap-1">
                       <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
-                      {isAppointmentLate(entry) && <Badge tone="amber">Đến muộn</Badge>}
-                      {isAppointmentLate(entry) &&
-                        (resolveAppointmentLateMinutes(entry) ?? 0) > 0 && (
-                          <span className="text-[10px] font-semibold text-amber-700">
-                            {resolveAppointmentLateMinutes(entry)} phút
-                          </span>
-                        )}
+                      {lateEntry && <Badge tone="amber">Đến muộn</Badge>}
+                      {lateEntry && (lateMinutes ?? 0) > 0 && (
+                        <span className="text-[10px] font-semibold text-amber-700">
+                          {lateMinutes} phút
+                        </span>
+                      )}
                     </div>
+                    {lateEntry && (
+                      <div className="mt-1 text-[10px] font-semibold text-amber-700">
+                        {formatLateQueueOrderNote(entry.checkedInAt)}
+                      </div>
+                    )}
                   </td>
                   <td className="py-2.5 text-right">
                     <button

@@ -983,6 +983,7 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
     const tuanRow = screen.getByText('Ngô Minh Tuấn').closest('tr');
     expect(tuanRow).not.toBeNull();
     expect(within(tuanRow!).getByText('Đến muộn')).toBeInTheDocument();
+    expect(within(tuanRow!).getByText(/Xếp theo giờ check-in \d{2}:\d{2}/)).toBeInTheDocument();
     expect(within(tuanRow!).getByText('Mất bảo vệ giờ hẹn')).toBeInTheDocument();
     expect(within(tuanRow!).getByText('Qua lượt')).toBeInTheDocument();
 

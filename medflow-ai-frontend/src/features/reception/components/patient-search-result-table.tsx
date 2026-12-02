@@ -176,6 +176,7 @@ export function PatientSearchResultTable({
                           <ArrivalStatusPanel
                             compact
                             timing={arrivalTiming}
+                            checkInAt={now}
                             onWalkIn={onWalkInPatient ? () => onWalkInPatient(patient) : undefined}
                             onBookNew={
                               onBookAppointment ? () => onBookAppointment(patient) : undefined

@@ -421,6 +421,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                   <ArrivalStatusPanel
                     timing={arrivalTiming}
                     noShow={isAppointmentNoShow}
+                    checkInAt={now}
                     onWalkIn={handleGoWalkIn}
                     onBookNew={handleGoBooking}
                   />

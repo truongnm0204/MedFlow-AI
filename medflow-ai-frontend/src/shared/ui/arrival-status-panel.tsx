@@ -2,6 +2,7 @@ import { CalendarPlus, UserPlus } from 'lucide-react';
 
 import type { ArrivalTiming, ArrivalTimingState } from '@/shared/lib/appointment-timing';
 import { formatClockTime } from '@/shared/lib/appointment-timing';
+import { formatLateRecoveryNotice } from '@/shared/lib/late-recovery';
 
 import { Badge } from './badge';
 import { Button } from './button';
@@ -37,6 +38,7 @@ interface ArrivalStatusView {
 function describeArrivalStatus(
   timing: ArrivalTiming | null,
   noShow = false,
+  checkInAt?: Date,
 ): ArrivalStatusView | null {
   const state: ArrivalTimingState | null = noShow ? 'expired' : (timing?.state ?? null);
   if (!state) return null;
@@ -61,7 +63,7 @@ function describeArrivalStatus(
       title: label,
       detail: `Vẫn được check-in vào khám theo lịch, GIỮ STT, mất ưu tiên giờ hẹn. Hạn chót ${
         timing ? formatClockTime(timing.slotEndsAt) : '—'
-      }`,
+      }. ${formatLateRecoveryNotice(undefined, checkInAt)}.`,
     };
   }
 
@@ -88,6 +90,8 @@ interface ArrivalStatusPanelProps {
   timing: ArrivalTiming | null;
   /** Lịch hẹn đã bị ghi nhận vắng mặt — luôn hiển thị trạng thái quá giờ. */
   noShow?: boolean;
+  /** Giờ check-in thực tế (giờ server) cho câu Late Recovery; thiếu thì dùng getNow(). */
+  checkInAt?: Date;
   onWalkIn?: () => void;
   onBookNew?: () => void;
   /** Một dòng gọn cho bảng/danh sách; mặc định là khối đầy đủ. */
@@ -99,12 +103,13 @@ interface ArrivalStatusPanelProps {
 export function ArrivalStatusPanel({
   timing,
   noShow = false,
+  checkInAt,
   onWalkIn,
   onBookNew,
   compact = false,
   className = '',
 }: ArrivalStatusPanelProps) {
-  const view = describeArrivalStatus(timing, noShow);
+  const view = describeArrivalStatus(timing, noShow, checkInAt);
   if (!view) return null;
 
   const isExpired = view.state === 'expired';

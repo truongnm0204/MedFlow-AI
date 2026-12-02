@@ -133,6 +133,7 @@ describe('Reception queue date column & late label (contract A4 scaffold)', () =
     expect(screen.queryByText('20/11/2026')).not.toBeInTheDocument();
     expect(screen.getByText('Đến muộn')).toBeInTheDocument();
     expect(screen.getByText('19 phút')).toBeInTheDocument();
+    expect(screen.getByText('Xếp theo giờ check-in 08:00')).toBeInTheDocument();
   });
 
   it('shows "Đến muộn" when BE only returns isLate/lateMinutes without arrivalClass LATE', () => {
@@ -147,6 +148,7 @@ describe('Reception queue date column & late label (contract A4 scaffold)', () =
 
     expect(screen.getByText('Đến muộn')).toBeInTheDocument();
     expect(screen.getByText('7 phút')).toBeInTheDocument();
+    expect(screen.getByText('Xếp theo giờ check-in 08:00')).toBeInTheDocument();
   });
 
   it('renders every entry of the server page without client-side pagination', () => {
