@@ -1362,6 +1362,11 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
         Db.AuditLogs.RemoveRange(audits);
         await Db.SaveChangesAsync();
 
+        // Queue entries created by post-payment auto-enrollment must go before the visits they reference.
+        await Db.QueueEntries
+            .Where(q => q.VisitId.HasValue && visitIds.Contains(q.VisitId.Value))
+            .ExecuteDeleteAsync();
+
         var visits = await Db.Visits.Where(v => visitIds.Contains(v.Id)).ToListAsync();
         Db.Visits.RemoveRange(visits);
         await Db.SaveChangesAsync();

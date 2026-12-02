@@ -9,6 +9,7 @@ using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Pharmacy;
 using MedFlow.Application.Services.Realtime;
+using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
@@ -50,6 +51,7 @@ public sealed class SePayWebhookService : ISePayWebhookService
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
     private readonly IPaymentEnrollmentIntentProcessor _intentProcessor;
     private readonly IPharmacyAutoEnrollmentService _pharmacyAutoEnrollment;
+    private readonly IExaminationQueueAutoEnroller _examinationQueueAutoEnroller;
     private readonly ILogger<SePayWebhookService>? _logger;
 
     public SePayWebhookService(
@@ -59,7 +61,8 @@ public sealed class SePayWebhookService : ISePayWebhookService
         IRealtimeNotificationPublisher? realtimePublisher = null,
         IPaymentEnrollmentIntentProcessor? intentProcessor = null,
         ILogger<SePayWebhookService>? logger = null,
-        IPharmacyAutoEnrollmentService? pharmacyAutoEnrollment = null)
+        IPharmacyAutoEnrollmentService? pharmacyAutoEnrollment = null,
+        IExaminationQueueAutoEnroller? examinationQueueAutoEnroller = null)
     {
         _db = db;
         _store = store;
@@ -70,6 +73,8 @@ public sealed class SePayWebhookService : ISePayWebhookService
         _logger = logger;
         _pharmacyAutoEnrollment = pharmacyAutoEnrollment
             ?? new PharmacyAutoEnrollmentService(db, _timeProvider, realtimePublisher: _realtimePublisher);
+        _examinationQueueAutoEnroller = examinationQueueAutoEnroller
+            ?? new ExaminationQueueAutoEnroller(db, _timeProvider, realtimePublisher: _realtimePublisher);
     }
 
     public async Task<SePayWebhookResult> HandleAsync(
@@ -96,6 +101,7 @@ public sealed class SePayWebhookService : ISePayWebhookService
         long? notifyVisitId = null;
         long? settledPaymentIdForEnrollment = null;
         long? settledPaymentIdForPharmacyQueue = null;
+        long? settledPaymentIdForExaminationQueue = null;
         var shouldPublishPaymentChanged = false;
         var queueNotifications = new List<QueueChangedNotification>();
         PaymentExceptionDraft? exceptionDraft = null;
@@ -587,6 +593,7 @@ public sealed class SePayWebhookService : ISePayWebhookService
                 if (outcome == PaymentGatewayOutcomes.Paid)
                 {
                     settledPaymentIdForPharmacyQueue = payment?.Id;
+                    settledPaymentIdForExaminationQueue = payment?.Id;
                     if (thisPaymentIntent is not null &&
                         Normalize(thisPaymentIntent.Status) == PaymentEnrollmentIntentStatuses.PendingSettlement)
                     {
@@ -714,6 +721,18 @@ public sealed class SePayWebhookService : ISePayWebhookService
             catch
             {
                 // Cấp STT nhà thuốc sau thanh toán KHÔNG được làm hỏng webhook PAID đã commit.
+            }
+        }
+
+        if (settledPaymentIdForExaminationQueue is long settledExaminationPaymentId)
+        {
+            try
+            {
+                await _examinationQueueAutoEnroller.ProcessPostPaymentAsync(settledExaminationPaymentId, ct: ct);
+            }
+            catch
+            {
+                // Cấp STT khám sau thanh toán phí khám KHÔNG được làm hỏng webhook PAID đã commit.
             }
         }
 

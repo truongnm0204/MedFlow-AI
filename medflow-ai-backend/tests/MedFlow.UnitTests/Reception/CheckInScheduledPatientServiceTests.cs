@@ -553,6 +553,13 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
                 BookedAt = new DateTime(2026, 10, 26, 14, 0, 0),
             });
 
+        // Các lịch hẹn fixture đã xác nhận giá 0đ (được miễn phí khám) để check-in đi thẳng vào hàng đợi;
+        // test riêng về giá sẽ xóa snapshot này và chứng minh charge REQUIRED chặn hàng đợi.
+        foreach (var seededAppointment in _db.Appointments.Local)
+        {
+            seededAppointment.QuotedPriceAmount = 0m;
+        }
+
         _db.QueueEntries.Add(new QueueEntry
         {
             Id = 500,
@@ -1603,8 +1610,96 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CheckInScheduledPatientAsync_UnpaidExaminationFee_KeepsCheckedInWithoutQueueNumber()
+    {
+        var appointment = await _db.Appointments.SingleAsync(a => a.Id == 106);
+        appointment.QuotedPriceAmount = null;
+        await _db.SaveChangesAsync();
+
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: "APT-202610-0106",
+            request: new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+
+        Assert.Equal("CHECKED_IN", result.VisitStatus);
+        Assert.Equal("PENDING_PAYMENT", result.QueueStatus);
+        Assert.Null(result.QueueNumber);
+        Assert.Null(result.QueueNumberFormatted);
+        Assert.Null(result.TicketNo);
+        Assert.Equal(0L, result.QueueEntryId);
+        Assert.False(result.IsExaminationFeePaid);
+        Assert.NotNull(result.ExaminationFee);
+        Assert.Equal(200_000m, result.ExaminationFee!.Amount);
+        Assert.Equal(200_000m, result.ExaminationFee.OutstandingAmount);
+        Assert.Contains("Thanh toán phí khám", result.NextStepInstructions[0], StringComparison.OrdinalIgnoreCase);
+
+        var visit = await _db.Visits.AsNoTracking().SingleAsync(v => v.Id == result.VisitId);
+        Assert.Equal("CHECKED_IN", visit.Status);
+        Assert.False(await _db.QueueEntries.AnyAsync(q => q.VisitId == result.VisitId));
+
+        var charge = await _db.VisitCharges.AsNoTracking().SingleAsync(c => c.VisitId == result.VisitId);
+        Assert.Equal("REQUIRED", charge.PaymentRequirement);
+        Assert.Equal(200_000m, charge.UnitPrice);
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_UnpaidExaminationFee_LeavesReservedEntryUntouched()
+    {
+        var appointment = await _db.Appointments.SingleAsync(a => a.Id == 100);
+        appointment.QuotedPriceAmount = null;
+        await _db.SaveChangesAsync();
+
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: "APT-202610-0100",
+            request: new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+
+        Assert.Equal("CHECKED_IN", result.VisitStatus);
+        Assert.Null(result.QueueNumber);
+        Assert.Null(result.TicketNo);
+        Assert.Equal(500L, result.QueueEntryId);
+        Assert.False(result.IsExaminationFeePaid);
+
+        var reserved = await _db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 500);
+        Assert.Equal("RESERVED", reserved.Status);
+        Assert.Null(reserved.VisitId);
+        Assert.Equal(1, reserved.QueueNumber);
+        Assert.Equal("NOT_ARRIVED", reserved.PresenceStatus);
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_WaivedExaminationFee_EnqueuesImmediately()
+    {
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: "APT-202610-0106",
+            request: new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+
+        Assert.Equal("WAITING", result.VisitStatus);
+        Assert.Equal("WAITING", result.QueueStatus);
+        Assert.Equal(2, result.QueueNumber);
+        Assert.Equal("A002", result.TicketNo);
+        Assert.True(result.IsExaminationFeePaid);
+        Assert.Equal(0m, result.ExaminationFee!.OutstandingAmount);
+
+        var charge = await _db.VisitCharges.AsNoTracking().SingleAsync(c => c.VisitId == result.VisitId);
+        Assert.Equal("WAIVED", charge.PaymentRequirement);
+        Assert.Equal(0m, charge.UnitPrice);
+    }
+
+    [Fact]
     public async Task CheckInScheduledPatientAsync_CreatesActiveExaminationVisitChargeAndValidatesHalfOpenServicePrice()
     {
+        var quotedAppointments = await _db.Appointments
+            .Where(a => a.Id == 100 || a.Id == 101)
+            .ToListAsync();
+        foreach (var quotedAppointment in quotedAppointments)
+        {
+            quotedAppointment.QuotedPriceAmount = null;
+        }
+
+        await _db.SaveChangesAsync();
+
         var result = await _service.CheckInScheduledPatientAsync(
             actorUserId: 5,
             appointmentIdOrCode: "APT-202610-0100",

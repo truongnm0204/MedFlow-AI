@@ -1,0 +1,475 @@
+using MedFlow.Application.DTOs.Payments;
+using MedFlow.Application.DTOs.Reception;
+using MedFlow.Application.DTOs.Visits;
+using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Payments;
+using MedFlow.Application.Services.Visits;
+using MedFlow.Application.Services.Visits.Queueing;
+using MedFlow.Domain.Constants;
+using MedFlow.Domain.Entities;
+using MedFlow.IntegrationTests.Auth;
+using MedFlow.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace MedFlow.IntegrationTests.Visits;
+
+[CollectionDefinition("ExaminationFeeGateSerial", DisableParallelization = true)]
+public sealed class ExaminationFeeGateSerialCollection
+{
+}
+
+/// <summary>
+/// Item 215: chặn "Chờ khám" khi chưa trả phí khám; thu tại check-in; tự cấp STT sau thanh toán.
+/// Chạy trên PostgreSQL thật để kiểm chứng charge/allocations/payments và hook post-commit.
+/// </summary>
+[Collection("ExaminationFeeGateSerial")]
+public sealed class ExaminationFeeGatePostgresTests : AuthTestBase
+{
+    public ExaminationFeeGatePostgresTests(TestWebAppFactory factory)
+        : base(factory)
+    {
+    }
+
+    [Fact]
+    public async Task CheckIn_UnpaidExamFee_KeepsVisitCheckedInWithoutQueueNumberAndJourneyAsksPayment()
+    {
+        if (!await CanConnectAsync())
+        {
+            return;
+        }
+
+        var seed = await SeedAppointmentAsync(withReservedQueue: true);
+        try
+        {
+            var result = await CheckInAsync(seed.AppointmentCode);
+
+            Assert.Equal("CHECKED_IN", result.VisitStatus);
+            Assert.False(result.IsExaminationFeePaid);
+            Assert.Null(result.QueueNumber);
+            Assert.Null(result.TicketNo);
+            Assert.NotNull(result.ExaminationFee);
+            Assert.Equal(200_000m, result.ExaminationFee!.OutstandingAmount);
+
+            Db.ChangeTracker.Clear();
+            var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == result.VisitId);
+            Assert.Equal("CHECKED_IN", visit.Status);
+
+            var reserved = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == seed.QueueEntryId);
+            Assert.Equal("RESERVED", reserved.Status);
+            Assert.Null(reserved.VisitId);
+            Assert.Null(reserved.QueueNumber);
+
+            var charge = await Db.VisitCharges.AsNoTracking()
+                .SingleAsync(c => c.VisitId == result.VisitId && c.ChargeType == VisitChargeTypes.Examination);
+            Assert.Equal(VisitChargeStatuses.Active, charge.Status);
+            Assert.Equal("REQUIRED", charge.PaymentRequirement);
+            Assert.Equal(200_000m, charge.UnitPrice);
+
+            var journey = await GetJourneyAsync(result.VisitId);
+            Assert.Equal(VisitJourneySteps.ExamPaymentPending, journey.CurrentStep);
+            Assert.Equal(VisitJourneyDestinationTypes.Reception, journey.NextAction!.DestinationType);
+            Assert.Contains("200.000 VNĐ", journey.NextAction.Instruction, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
+    public async Task CheckIn_UnpaidThenCashPayment_EnqueuesWaitingWithNumberAndJourneyShowsWaitingConsultation()
+    {
+        if (!await CanConnectAsync())
+        {
+            return;
+        }
+
+        var seed = await SeedAppointmentAsync(withReservedQueue: true);
+        try
+        {
+            var checkIn = await CheckInAsync(seed.AppointmentCode);
+            var chargeId = await GetExaminationChargeIdAsync(checkIn.VisitId);
+
+            using var scope = Factory.Services.CreateScope();
+            var cashService = scope.ServiceProvider.GetRequiredService<ICollectCashPaymentService>();
+            var cash = await cashService.CollectAsync(
+                5,
+                checkIn.VisitId.ToString(),
+                new CollectCashPaymentRequestDto(
+                    VisitChargeId: chargeId,
+                    IdempotencyKey: $"exam-fee-cash-{Guid.NewGuid():N}"));
+
+            Assert.Equal(PaymentStatuses.Paid, cash.Status);
+
+            Db.ChangeTracker.Clear();
+            var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == checkIn.VisitId);
+            Assert.Equal("WAITING", visit.Status);
+
+            var queue = await Db.QueueEntries.AsNoTracking()
+                .SingleAsync(q => q.VisitId == checkIn.VisitId && q.QueueType == "EXAMINATION");
+            Assert.Equal("WAITING", queue.Status);
+            Assert.NotNull(queue.QueueNumber);
+            Assert.Equal("PRESENT", queue.PresenceStatus);
+
+            var journey = await GetJourneyAsync(checkIn.VisitId);
+            Assert.Equal(VisitJourneySteps.WaitingConsultation, journey.CurrentStep);
+            Assert.NotNull(journey.QueuePosition);
+            Assert.NotNull(journey.QueuePosition!.TicketNo);
+
+            var audit = await Db.AuditLogs.AsNoTracking()
+                .SingleAsync(a => a.Action == "EXAM_QUEUE_ENQUEUED" && a.EntityId == queue.Id.ToString());
+            Assert.NotNull(audit.ChangeData);
+
+            // Idempotent replay của thanh toán không tạo thêm entry/STT.
+            var replay = await cashService.CollectAsync(
+                5,
+                checkIn.VisitId.ToString(),
+                new CollectCashPaymentRequestDto(
+                    VisitChargeId: chargeId,
+                    IdempotencyKey: cash.IdempotencyKey));
+            Assert.True(replay.IsIdempotentReplay);
+            Db.ChangeTracker.Clear();
+            Assert.Equal(1, await Db.QueueEntries.CountAsync(q =>
+                q.VisitId == checkIn.VisitId && q.QueueType == "EXAMINATION"));
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
+    public async Task CheckIn_UnpaidThenQrWebhookPaid_EnqueuesWaitingWithNumber()
+    {
+        if (!await CanConnectAsync())
+        {
+            return;
+        }
+
+        var seed = await SeedAppointmentAsync(withReservedQueue: false);
+        try
+        {
+            var checkIn = await CheckInAsync(seed.AppointmentCode);
+            var chargeId = await GetExaminationChargeIdAsync(checkIn.VisitId);
+
+            Db.ChangeTracker.Clear();
+            var nowLocal = VietnamNow();
+            var payment = Payment.CreateForCharge(
+                checkIn.VisitId,
+                chargeId,
+                200_000m,
+                nowLocal,
+                PaymentStatuses.Pending);
+            Db.Payments.Add(payment);
+            await Db.SaveChangesAsync();
+            payment.PaymentCode = $"MF{payment.Id}";
+            await Db.SaveChangesAsync();
+
+            using var scope = Factory.Services.CreateScope();
+            var webhook = scope.ServiceProvider.GetRequiredService<ISePayWebhookService>();
+            var result = await webhook.HandleAsync(new SePayWebhookRequest
+            {
+                Id = Math.Abs(Guid.NewGuid().GetHashCode()),
+                Gateway = "Vietcombank",
+                TransactionDate = nowLocal.ToString("yyyy-MM-dd HH:mm:ss"),
+                Code = payment.PaymentCode,
+                TransferType = "in",
+                TransferAmount = 200_000m,
+                Accumulated = 200_000m,
+                ReferenceCode = $"FT-{Guid.NewGuid():N}"[..20],
+            });
+
+            Assert.Equal(PaymentGatewayOutcomes.Paid, result.Outcome);
+
+            Db.ChangeTracker.Clear();
+            var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == checkIn.VisitId);
+            Assert.Equal("WAITING", visit.Status);
+            var queue = await Db.QueueEntries.AsNoTracking()
+                .SingleAsync(q => q.VisitId == checkIn.VisitId && q.QueueType == "EXAMINATION");
+            Assert.Equal("WAITING", queue.Status);
+            Assert.NotNull(queue.QueueNumber);
+
+            var journey = await GetJourneyAsync(checkIn.VisitId);
+            Assert.Equal(VisitJourneySteps.WaitingConsultation, journey.CurrentStep);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
+    public async Task CheckIn_WaivedExamFee_EnqueuesImmediatelyAndJourneyWaitsForConsultation()
+    {
+        if (!await CanConnectAsync())
+        {
+            return;
+        }
+
+        var seed = await SeedAppointmentAsync(withReservedQueue: false, quotedPriceAmount: 0m);
+        try
+        {
+            var result = await CheckInAsync(seed.AppointmentCode);
+
+            Assert.Equal("WAITING", result.VisitStatus);
+            Assert.True(result.IsExaminationFeePaid);
+            Assert.NotNull(result.QueueNumber);
+            Assert.Equal(0m, result.ExaminationFee!.OutstandingAmount);
+
+            var journey = await GetJourneyAsync(result.VisitId);
+            Assert.Equal(VisitJourneySteps.WaitingConsultation, journey.CurrentStep);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
+    public async Task PrepaidExamFee_AutoEnrollerActivatesWaitingQueueIdempotently()
+    {
+        if (!await CanConnectAsync())
+        {
+            return;
+        }
+
+        var seed = await SeedAppointmentAsync(withReservedQueue: true);
+        try
+        {
+            // Mô phỏng lượt khám đã check-in và đã trả trước phí khám trước khi vào hàng đợi.
+            var result = await CheckInAsync(seed.AppointmentCode);
+            var chargeId = await GetExaminationChargeIdAsync(result.VisitId);
+
+            Db.ChangeTracker.Clear();
+            var nowLocal = VietnamNow();
+            var paid = Payment.CreateForCharge(
+                result.VisitId,
+                chargeId,
+                200_000m,
+                nowLocal,
+                PaymentStatuses.Paid);
+            paid.PaidAt = nowLocal;
+            Db.Payments.Add(paid);
+            await Db.SaveChangesAsync();
+
+            using var scope = Factory.Services.CreateScope();
+            var enroller = scope.ServiceProvider.GetRequiredService<IExaminationQueueAutoEnroller>();
+            var first = await enroller.ProcessPostPaymentAsync(paid.Id);
+            Assert.NotNull(first);
+            Assert.True(first!.Enqueued);
+            Assert.Equal(ExaminationQueueAutoEnroller.OutcomeEnqueued, first.OutcomeCode);
+
+            var second = await enroller.ProcessPostPaymentAsync(paid.Id);
+            Assert.NotNull(second);
+            Assert.False(second!.Enqueued);
+            Assert.Equal(ExaminationQueueAutoEnroller.OutcomeAlreadyEnqueued, second.OutcomeCode);
+
+            Db.ChangeTracker.Clear();
+            var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == result.VisitId);
+            Assert.Equal("WAITING", visit.Status);
+            Assert.Equal(1, await Db.QueueEntries.CountAsync(q =>
+                q.VisitId == result.VisitId && q.QueueType == "EXAMINATION"));
+
+            var journey = await GetJourneyAsync(result.VisitId);
+            Assert.Equal(VisitJourneySteps.WaitingConsultation, journey.CurrentStep);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    private async Task<bool> CanConnectAsync()
+    {
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+        try
+        {
+            return await db.Database.CanConnectAsync();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task<CheckInScheduledPatientResponseDto> CheckInAsync(string appointmentCode)
+    {
+        using var scope = Factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<ICheckInScheduledPatientService>();
+        return await service.CheckInScheduledPatientAsync(
+            5,
+            appointmentCode,
+            new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+    }
+
+    private async Task<long> GetExaminationChargeIdAsync(long visitId)
+    {
+        Db.ChangeTracker.Clear();
+        return await Db.VisitCharges.AsNoTracking()
+            .Where(c => c.VisitId == visitId && c.ChargeType == VisitChargeTypes.Examination)
+            .Select(c => c.Id)
+            .SingleAsync();
+    }
+
+    private async Task<VisitJourneyDto> GetJourneyAsync(long visitId)
+    {
+        Db.ChangeTracker.Clear();
+        var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == visitId);
+        using var scope = Factory.Services.CreateScope();
+        var journeyService = scope.ServiceProvider.GetRequiredService<IVisitJourneyService>();
+        var journey = await journeyService.GetJourneyAsync(visit);
+        Assert.NotNull(journey);
+        return journey!;
+    }
+
+    private static DateTime VietnamNow() =>
+        DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
+
+    private async Task<Seed> SeedAppointmentAsync(
+        bool withReservedQueue,
+        decimal? quotedPriceAmount = null)
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var appointmentCode = $"APT-EXAMFEE-{suffix}";
+
+        var patient = new Patient
+        {
+            PatientCode = $"EXF-{suffix}",
+            FullName = $"Bệnh nhân phí khám {suffix}",
+            DateOfBirth = new DateOnly(1991, 5, 6),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        };
+        Db.Patients.Add(patient);
+        await Db.SaveChangesAsync();
+
+        var nowLocal = VietnamNow();
+        var today = DateOnly.FromDateTime(nowLocal);
+        var slotStart = today.ToDateTime(new TimeOnly(nowLocal.Hour, 0)).AddMinutes(10);
+        var slot = new ExaminationSlot
+        {
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = slotStart,
+            EndsAt = slotStart.AddMinutes(30),
+            Capacity = 5,
+            Status = "OPEN",
+        };
+        Db.ExaminationSlots.Add(slot);
+        await Db.SaveChangesAsync();
+
+        var appointment = new Appointment
+        {
+            AppointmentCode = appointmentCode,
+            PatientId = patient.Id,
+            SlotId = slot.Id,
+            BookingChannel = "RECEPTION",
+            ReasonForVisit = "Kiểm tra phí khám trước khi vào hàng đợi",
+            Status = "BOOKED",
+            BookedByUserId = 5,
+            BookedAt = nowLocal.AddDays(-1),
+            QuotedPriceAmount = quotedPriceAmount,
+        };
+        Db.Appointments.Add(appointment);
+        await Db.SaveChangesAsync();
+
+        long queueEntryId = 0;
+        if (withReservedQueue)
+        {
+            var pointId = await Db.QueueServicePoints.AsNoTracking()
+                .Where(p => p.RoomId == 1)
+                .Select(p => (long?)p.Id)
+                .FirstOrDefaultAsync();
+            var reserved = new QueueEntry
+            {
+                AppointmentId = appointment.Id,
+                ServicePointId = pointId,
+                CurrentServicePointId = pointId,
+                QueueDate = today,
+                QueueNumber = null,
+                QueueType = "EXAMINATION",
+                Status = "RESERVED",
+                ScheduledAt = slotStart,
+                PresenceStatus = "NOT_ARRIVED",
+                ManualPriority = "NORMAL",
+                StateVersion = 1,
+            };
+            Db.QueueEntries.Add(reserved);
+            await Db.SaveChangesAsync();
+            queueEntryId = reserved.Id;
+        }
+
+        return new Seed(patient.Id, slot.Id, appointment.Id, appointmentCode, queueEntryId);
+    }
+
+    private async Task CleanupAsync(Seed seed)
+    {
+        Db.ChangeTracker.Clear();
+
+        var visitIds = await Db.Visits.AsNoTracking()
+            .Where(v => v.AppointmentId == seed.AppointmentId || v.PatientId == seed.PatientId)
+            .Select(v => v.Id)
+            .ToListAsync();
+        var queueIds = await Db.QueueEntries.AsNoTracking()
+            .Where(q => q.AppointmentId == seed.AppointmentId ||
+                        (q.VisitId.HasValue && visitIds.Contains(q.VisitId.Value)))
+            .Select(q => q.Id)
+            .ToListAsync();
+        var paymentIds = await Db.Payments.AsNoTracking()
+            .Where(p => p.VisitId.HasValue && visitIds.Contains(p.VisitId.Value))
+            .Select(p => p.Id)
+            .ToListAsync();
+
+        if (queueIds.Count > 0)
+        {
+            await Db.PaymentEnrollmentIntents.Where(i => i.QueueEntryId.HasValue && queueIds.Contains(i.QueueEntryId.Value))
+                .ExecuteDeleteAsync();
+            await Db.ClinicalSessionRecoveryRequests.Where(r => queueIds.Contains(r.QueueEntryId))
+                .ExecuteDeleteAsync();
+        }
+
+        await Db.PaymentAllocations.Where(a => visitIds.Contains(a.VisitId)).ExecuteDeleteAsync();
+        if (paymentIds.Count > 0)
+        {
+            await Db.PaymentGatewayEvents.Where(e => e.PaymentId.HasValue && paymentIds.Contains(e.PaymentId.Value))
+                .ExecuteDeleteAsync();
+        }
+
+        await Db.PaymentExceptions.Where(e => e.VisitId.HasValue && visitIds.Contains(e.VisitId.Value))
+            .ExecuteDeleteAsync();
+        await Db.Payments.Where(p => p.VisitId.HasValue && visitIds.Contains(p.VisitId.Value))
+            .ExecuteDeleteAsync();
+        await Db.VisitCharges.Where(c => c.VisitId.HasValue && visitIds.Contains(c.VisitId.Value))
+            .ExecuteDeleteAsync();
+        await Db.QueueEntries.Where(q => q.AppointmentId == seed.AppointmentId ||
+                                         (q.VisitId.HasValue && visitIds.Contains(q.VisitId.Value)))
+            .ExecuteDeleteAsync();
+
+        var entityIds = visitIds.Select(id => id.ToString())
+            .Concat(queueIds.Select(id => id.ToString()))
+            .Concat(paymentIds.Select(id => id.ToString()))
+            .ToList();
+        if (entityIds.Count > 0)
+        {
+            await Db.AuditLogs.Where(a => a.EntityId != null && entityIds.Contains(a.EntityId))
+                .ExecuteDeleteAsync();
+        }
+
+        await Db.Visits.Where(v => v.AppointmentId == seed.AppointmentId || v.PatientId == seed.PatientId)
+            .ExecuteDeleteAsync();
+        await Db.Appointments.Where(a => a.Id == seed.AppointmentId).ExecuteDeleteAsync();
+        await Db.ExaminationSlots.Where(s => s.Id == seed.SlotId).ExecuteDeleteAsync();
+        await Db.Patients.Where(p => p.Id == seed.PatientId).ExecuteDeleteAsync();
+    }
+
+    private sealed record Seed(
+        long PatientId,
+        long SlotId,
+        long AppointmentId,
+        string AppointmentCode,
+        long QueueEntryId);
+}

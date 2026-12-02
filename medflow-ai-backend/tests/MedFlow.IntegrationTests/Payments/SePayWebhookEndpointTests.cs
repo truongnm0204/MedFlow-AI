@@ -317,7 +317,25 @@ public sealed class SePayWebhookEndpointTests : AuthTestBase
         Db.Payments.RemoveRange(await Db.Payments.Where(p => p.VisitId == seed.VisitId).ToListAsync());
         Db.VisitCharges.RemoveRange(await Db.VisitCharges.Where(c => c.VisitId == seed.VisitId).ToListAsync());
 
-        var entityIds = paymentIds.Select(id => id.ToString()).Append(seed.VisitId.ToString()).ToList();
+        var queueEntries = await Db.QueueEntries
+            .Where(q => q.VisitId == seed.VisitId)
+            .ToListAsync();
+        if (queueEntries.Count > 0)
+        {
+            var queueIds = queueEntries.Select(q => q.Id).ToList();
+            await Db.PaymentEnrollmentIntents
+                .Where(i => i.QueueEntryId.HasValue && queueIds.Contains(i.QueueEntryId.Value))
+                .ExecuteDeleteAsync();
+            await Db.ClinicalSessionRecoveryRequests
+                .Where(r => queueIds.Contains(r.QueueEntryId))
+                .ExecuteDeleteAsync();
+            Db.QueueEntries.RemoveRange(queueEntries);
+        }
+
+        var entityIds = paymentIds.Select(id => id.ToString())
+            .Concat(queueEntries.Select(q => q.Id.ToString()))
+            .Append(seed.VisitId.ToString())
+            .ToList();
         Db.AuditLogs.RemoveRange(await Db.AuditLogs.Where(a => a.EntityId != null && entityIds.Contains(a.EntityId)).ToListAsync());
         Db.Visits.RemoveRange(await Db.Visits.Where(v => v.Id == seed.VisitId).ToListAsync());
         await Db.SaveChangesAsync();

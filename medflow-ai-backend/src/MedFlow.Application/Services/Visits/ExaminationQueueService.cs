@@ -1679,35 +1679,13 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
         foreach (var visitId in visitIds)
         {
-            var visitCharges = chargesByVisitId.GetValueOrDefault(visitId) ?? [];
-            var activeCharges = visitCharges
-                .Where(c => VisitBillingReadModel.Normalize(c.Status) == VisitChargeStatuses.Active)
-                .ToList();
-            var activeExamCharges = activeCharges
-                .Where(c => VisitBillingReadModel.Normalize(c.ChargeType) == VisitChargeTypes.Examination)
-                .ToList();
-            if (activeExamCharges.Count == 0)
-            {
-                continue;
-            }
-
-            var visitPayments = paymentsByVisitId.GetValueOrDefault(visitId) ?? [];
-            var visitAllocations = allocationsByVisitId.GetValueOrDefault(visitId) ?? [];
-            var (effectiveAllocations, _) =
-                PaymentAllocationLookup.BuildEffectiveAllocations(visitId, visitPayments, visitAllocations);
-
-            var settled = activeExamCharges.Any(c =>
-            {
-                var settlement = VisitBillingReadModel.Resolve(
-                    c,
-                    effectiveAllocations,
-                    activeCharges,
-                    visitPayments,
-                    nowLocal);
-                return settlement.Status is VisitJourneyDiagnosticPaymentStatuses.Paid or
-                    VisitJourneyDiagnosticPaymentStatuses.Waived;
-            });
-            if (settled)
+            var settlement = ExaminationFeeSettlementRules.Evaluate(
+                visitId,
+                chargesByVisitId.GetValueOrDefault(visitId) ?? [],
+                paymentsByVisitId.GetValueOrDefault(visitId) ?? [],
+                allocationsByVisitId.GetValueOrDefault(visitId) ?? [],
+                nowLocal);
+            if (settlement.IsSettled)
             {
                 paid.Add(visitId);
             }

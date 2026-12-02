@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using MedFlow.Application.DTOs.Payments;
 using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
@@ -379,10 +380,15 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
 
             Assert.True(dto.VisitId > 0);
             Assert.StartsWith("VIS-", dto.VisitCode);
-            Assert.Equal("A001", dto.TicketNo);
+            Assert.Null(dto.TicketNo);
+            Assert.Null(dto.QueueNumber);
             Assert.Equal("CHECKED_IN", dto.AppointmentStatus);
-            Assert.Equal("WAITING", dto.VisitStatus);
-            Assert.Equal("WAITING", dto.QueueStatus);
+            Assert.Equal("CHECKED_IN", dto.VisitStatus);
+            Assert.Equal("RESERVED", dto.QueueStatus);
+            Assert.False(dto.IsExaminationFeePaid);
+            Assert.NotNull(dto.ExaminationFee);
+            Assert.Equal(200_000m, dto.ExaminationFee!.OutstandingAmount);
+            Assert.Equal("VND", dto.ExaminationFee.Currency);
             Assert.Equal("PRESENT", dto.PresenceStatus);
             Assert.Null(dto.BloodPressure);
             Assert.Null(dto.HeartRate);
@@ -401,7 +407,8 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                 Assert.NotNull(viewedByAppt);
                 Assert.Equal(dto.VisitId, viewedByAppt.VisitId);
                 Assert.Equal(dto.VisitCode, viewedByAppt.VisitCode);
-                Assert.Equal("A001", viewedByAppt.TicketNo);
+                Assert.Null(viewedByAppt.TicketNo);
+                Assert.False(viewedByAppt.IsExaminationFeePaid);
                 Assert.Null(viewedByAppt.BloodPressure);
                 Assert.Null(viewedByAppt.HeartRate);
                 Assert.Null(viewedByAppt.Temperature);
@@ -421,6 +428,44 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                 Assert.Equal(appointmentCode, viewedByVisit.AppointmentCode);
                 Assert.Null(viewedByVisit.BloodPressure);
             }
+
+            // Chưa trả phí khám: thu tiền mặt tại quầy -> tự cấp STT + visit WAITING.
+            long examinationChargeId;
+            using (var chargeScope = Factory.Services.CreateScope())
+            {
+                var db = chargeScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+                examinationChargeId = await db.VisitCharges.AsNoTracking()
+                    .Where(c => c.VisitId == createdVisitId && c.ChargeType == "EXAMINATION")
+                    .Select(c => c.Id)
+                    .SingleAsync();
+            }
+
+            using (var payReq = new HttpRequestMessage(
+                       HttpMethod.Post,
+                       $"/api/v1/reception/visits/{createdVisitId}/payments/cash"))
+            {
+                payReq.Headers.Authorization = new AuthenticationHeaderValue(
+                    "Bearer",
+                    GenerateToken(5, "reception01@medflow.test", "RECEPTION"));
+                payReq.Content = JsonContent.Create(new CollectCashPaymentRequestDto(
+                    VisitChargeId: examinationChargeId,
+                    IdempotencyKey: $"checkin-exam-fee-{Guid.NewGuid():N}"));
+                var payRes = await Client.SendAsync(payReq);
+                Assert.Equal(HttpStatusCode.Created, payRes.StatusCode);
+            }
+
+            using (var paidGetReq = AuthedGet(
+                       $"/api/v1/reception/visits/{dto.VisitCode}/check-in-result"))
+            {
+                var paidGetRes = await Client.SendAsync(paidGetReq);
+                Assert.Equal(HttpStatusCode.OK, paidGetRes.StatusCode);
+                var paidResult = await paidGetRes.Content.ReadFromJsonAsync<CheckInScheduledPatientResponseDto>();
+                Assert.NotNull(paidResult);
+                Assert.True(paidResult.IsExaminationFeePaid);
+                Assert.Equal("A001", paidResult.TicketNo);
+                Assert.Equal("WAITING", paidResult.VisitStatus);
+            }
+
             using (var verifyScope = Factory.Services.CreateScope())
             {
                 var db = verifyScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
@@ -471,8 +516,10 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
             if (createdVisitId.HasValue)
             {
                 var visitIdStr = createdVisitId.Value.ToString();
+                var queueIdStr = createdQueueEntryId?.ToString();
                 var logs = await db.AuditLogs
-                    .Where(a => a.EntityType == "VISIT" && a.EntityId == visitIdStr)
+                    .Where(a => (a.EntityType == "VISIT" && a.EntityId == visitIdStr)
+                        || (a.EntityType == "QUEUE_ENTRY" && a.EntityId == queueIdStr))
                     .ToListAsync();
                 if (logs.Count > 0)
                 {
@@ -501,6 +548,19 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
 
             if (createdVisitId.HasValue)
             {
+                await db.PaymentAllocations
+                    .Where(a => a.VisitId == createdVisitId.Value)
+                    .ExecuteDeleteAsync();
+                await db.PaymentGatewayEvents
+                    .Where(e => e.PaymentId.HasValue && db.Payments
+                        .Where(p => p.VisitId == createdVisitId.Value)
+                        .Select(p => p.Id)
+                        .Contains(e.PaymentId.Value))
+                    .ExecuteDeleteAsync();
+                await db.Payments
+                    .Where(p => p.VisitId == createdVisitId.Value)
+                    .ExecuteDeleteAsync();
+
                 var charges = await db.VisitCharges
                     .Where(c => c.VisitId == createdVisitId.Value)
                     .ToListAsync();
@@ -714,6 +774,7 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                     Status = "BOOKED",
                     BookedByUserId = 5,
                     BookedAt = nowLocal.AddDays(-1),
+                    QuotedPriceAmount = 0m,
                 };
                 db.Appointments.Add(appointment);
                 await db.SaveChangesAsync();
@@ -791,13 +852,14 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                 await db.SaveChangesAsync();
                 createdPatientId = patient.Id;
 
+                var slotStart = nowLocal.AddMinutes(5);
                 var slot = new ExaminationSlot
                 {
                     ServiceId = 1,
                     DoctorId = 1,
                     RoomId = 1,
-                    StartsAt = today.ToDateTime(new TimeOnly(9, 0)),
-                    EndsAt = today.ToDateTime(new TimeOnly(9, 30)),
+                    StartsAt = slotStart,
+                    EndsAt = slotStart.AddMinutes(30),
                     Capacity = 5,
                     Status = "CLOSED",
                 };
@@ -864,7 +926,8 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                        new CheckInScheduledPatientRequest(IsIdentityVerified: true)))
             {
                 var allowedRes = await Client.SendAsync(allowedReq);
-                Assert.Equal(HttpStatusCode.OK, allowedRes.StatusCode);
+                var allowedBody = await allowedRes.Content.ReadAsStringAsync();
+                Assert.True(allowedRes.StatusCode == HttpStatusCode.OK, allowedBody);
                 var dto = await allowedRes.Content.ReadFromJsonAsync<CheckInScheduledPatientResponseDto>();
                 Assert.NotNull(dto);
                 Assert.True(dto.VisitId > 0);

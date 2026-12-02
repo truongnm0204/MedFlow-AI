@@ -8,6 +8,7 @@ using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Pharmacy;
 using MedFlow.Application.Services.Services;
+using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -555,6 +556,12 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             .ToList();
         var (effectiveAllocations, _) =
             PaymentAllocationLookup.BuildEffectiveAllocations(visit.Id, payments, allocations);
+        var examinationFee = ExaminationFeeSettlementRules.Evaluate(
+            visit.Id,
+            charges,
+            payments,
+            allocations,
+            nowLocal);
 
         var visitCode = string.IsNullOrWhiteSpace(visit.VisitCode) ? $"#{visit.Id}" : visit.VisitCode!.Trim();
         var diagnostics = BuildPendingDiagnostics(
@@ -601,6 +608,11 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             currentStep = VisitJourneySteps.NoShow;
         else if (inConsultation)
             currentStep = VisitJourneySteps.InConsultation;
+        else if (status == "CHECKED_IN" &&
+                 examinationFee.HasActiveCharge &&
+                 !examinationFee.IsSettled &&
+                 !HasActiveQueue(queues, "EXAMINATION"))
+            currentStep = VisitJourneySteps.ExamPaymentPending;
         else if (hasUnpaidMedicine)
             currentStep = VisitJourneySteps.PrescriptionPaymentPending;
         else if (pharmacyPending)
@@ -632,7 +644,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             allRequiredResultsFinalized,
             queues,
             batch,
-            activePrescription);
+            activePrescription,
+            examinationFee);
         var showResultsReadyLabel = allRequiredResultsFinalized &&
             currentStep is VisitJourneySteps.ReturnConsultation or VisitJourneySteps.AwaitingResults;
 
@@ -942,7 +955,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         bool allRequiredResultsFinalized,
         IReadOnlyList<QueueEntry> queues,
         JourneyBatch batch,
-        Prescription? activePrescription)
+        Prescription? activePrescription,
+        ExaminationFeeSettlement examinationFee)
     {
         var examinationRoom = ResolveExaminationRoom(visit, queues, batch);
         var examinationDestination = examinationRoom?.Name ?? "Phòng khám";
@@ -951,6 +965,19 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
 
         switch (currentStep)
         {
+            case VisitJourneySteps.ExamPaymentPending:
+                {
+                    var amountLabel = examinationFee.AmountDue > 0m
+                        ? $" {ExaminationServiceCatalogService.FormatVndPrice(examinationFee.AmountDue)}"
+                        : string.Empty;
+                    return new VisitJourneyNextActionDto(
+                        $"Thanh toán phí khám{amountLabel} tại quầy lễ tân để được cấp số thứ tự khám.",
+                        VisitJourneyDestinationTypes.Reception,
+                        "Quầy lễ tân",
+                        examinationCode,
+                        examinationLocation);
+                }
+
             case VisitJourneySteps.WaitingConsultation:
                 return new VisitJourneyNextActionDto(
                     $"Vui lòng chờ gọi số tại {examinationDestination}.",

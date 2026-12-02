@@ -431,7 +431,9 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
         var assignedDoctorId = doctor?.Id ?? slot.DoctorId;
         var assignedRoomId = room?.Id ?? slot.RoomId;
-        var visitStatus = assignedRoomId.HasValue && assignedDoctorId.HasValue ? "WAITING" : "CHECKED_IN";
+
+        // Phí khám chưa được xác định cho tới khi charge EXAMINATION được tạo sau khi visit có Id.
+        // Visit vào WAITING/queue WAITING chỉ khi phí khám đã đủ (xem ExaminationFeeSettlementRules).
 
         var (visitPurpose, followUpOfVisitId) = await VisitPurposeResolver.ResolveAsync(
             _db,
@@ -449,7 +451,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             ReasonForVisit = resolvedReason,
             VisitPurpose = visitPurpose,
             FollowUpOfVisitId = followUpOfVisitId,
-            Status = visitStatus,
+            Status = "CHECKED_IN",
             CheckedInAt = nowLocal,
             LastPresentDate = today,
             PresenceState = VisitPresenceStates.Present,
@@ -474,44 +476,57 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
         visit.VisitCode = $"VIS-{today:yyyyMM}-{visit.Id:D4}";
 
-        var preExistingQueueEntry = await FindExistingAppointmentQueueEntryAsync(appointment.Id, visit.Id, ct);
-        var lockSpId = servicePoint?.Id ?? preExistingQueueEntry?.CurrentServicePointId ?? preExistingQueueEntry?.ServicePointId;
+        await EnsureExaminationChargeAsync(visit, slot.ServiceId.Value, examQuote, nowLocal, ct);
+        var examinationFee = await ExaminationFeeSettlementRules.LoadAsync(_db, visit.Id, nowLocal, ct);
 
-        if (lockSpId.HasValue)
+        var preExistingQueueEntry = await FindExistingAppointmentQueueEntryAsync(appointment.Id, visit.Id, ct);
+
+        QueueEntry? queueEntry = null;
+        if (examinationFee.IsSettled)
         {
-            await _db.TryLockServicePointForUpdateAsync(lockSpId.Value, ct);
+            var lockSpId = servicePoint?.Id ?? preExistingQueueEntry?.CurrentServicePointId ?? preExistingQueueEntry?.ServicePointId;
+
+            if (lockSpId.HasValue)
+            {
+                await _db.TryLockServicePointForUpdateAsync(lockSpId.Value, ct);
+            }
+            else
+            {
+                await _db.TryLockUnroutedQueueAdvisoryAsync(effectiveHospitalId, today, ct);
+            }
+
+            QueueEntry? existingQueueEntry = null;
+            if (preExistingQueueEntry is not null)
+            {
+                await _db.TryLockQueueEntryForUpdateAsync(preExistingQueueEntry.Id, ct);
+                existingQueueEntry = await FindExistingAppointmentQueueEntryAsync(appointment.Id, visit.Id, ct);
+            }
+
+            queueEntry = await ActivateOrCreateExaminationQueueEntryAsync(
+                visit,
+                existingQueueEntry,
+                appointment,
+                slot,
+                servicePoint,
+                effectiveHospitalId,
+                normalizedPriority,
+                today,
+                nowLocal,
+                graceMinutes,
+                ct);
+
+            visit.Status = assignedRoomId.HasValue && assignedDoctorId.HasValue ? "WAITING" : "CHECKED_IN";
         }
         else
         {
-            await _db.TryLockUnroutedQueueAdvisoryAsync(effectiveHospitalId, today, ct);
+            // Chưa trả phí khám: giữ visit CHECKED_IN, KHÔNG cấp STT/không đẩy entry đặt trước vào WAITING.
+            visit.Status = "CHECKED_IN";
         }
 
-        QueueEntry? existingQueueEntry = null;
-        if (preExistingQueueEntry is not null)
-        {
-            await _db.TryLockQueueEntryForUpdateAsync(preExistingQueueEntry.Id, ct);
-            existingQueueEntry = await FindExistingAppointmentQueueEntryAsync(appointment.Id, visit.Id, ct);
-        }
-
-        var queueEntry = await ActivateOrCreateExaminationQueueEntryAsync(
-            visit,
-            existingQueueEntry,
-            appointment,
-            slot,
-            servicePoint,
-            effectiveHospitalId,
-            normalizedPriority,
-            today,
-            nowLocal,
-            graceMinutes,
-            ct);
-
-        TryAddExaminationCharge(visit.Id, slot.ServiceId.Value, examQuote, nowLocal);
-
-        var queueNumber = queueEntry.QueueNumber ?? 1;
-        var ticketNo = $"A{queueNumber:D3}";
+        var queueNumber = examinationFee.IsSettled ? queueEntry?.QueueNumber : null;
+        var ticketNo = queueNumber.HasValue ? $"A{queueNumber.Value:D3}" : null;
         var effectivePriority = ClinicalQueueRules.ResolveEffectivePriority(
-            queueEntry.ManualPriority,
+            queueEntry?.ManualPriority,
             patient.DateOfBirth,
             today);
 
@@ -532,14 +547,14 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             doctorId = assignedDoctorId,
             roomId = assignedRoomId,
             roomCode = room?.RoomCode,
-            servicePointId = queueEntry.ServicePointId,
-            queueEntryId = queueEntry.Id,
+            servicePointId = queueEntry?.ServicePointId ?? servicePoint?.Id,
+            queueEntryId = queueEntry?.Id ?? preExistingQueueEntry?.Id,
             queueNumber,
             ticketNo,
-            queueStatus = queueEntry.Status,
-            presenceStatus = queueEntry.PresenceStatus,
-            arrivalClass = queueEntry.ArrivalClass,
-            manualPriority = queueEntry.ManualPriority,
+            queueStatus = queueEntry?.Status,
+            presenceStatus = queueEntry?.PresenceStatus,
+            arrivalClass = queueEntry?.ArrivalClass,
+            manualPriority = queueEntry?.ManualPriority,
             effectivePriority,
             reasonForVisit = resolvedReason,
             isIdentityVerified = true,
@@ -548,6 +563,10 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             examinationPrice = examQuote.Amount,
             priceSource = examQuote.Source,
             priceVersion = examQuote.Version,
+            isExaminationFeePaid = examinationFee.IsSettled,
+            examinationFeeStatus = examinationFee.Status,
+            examinationFeeAmount = examinationFee.Amount,
+            examinationFeePendingAmount = examinationFee.AmountDue,
         });
 
         _db.AuditLogs.Add(new AuditLog
@@ -566,28 +585,35 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
         await _db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
-        var effectiveSpId = queueEntry.ServicePointId ?? servicePoint?.Id;
-        await MedFlow.Application.Services.Realtime.RealtimeRevokeSafeExtensions.TryMigrateAppointmentBucketSafeAsync(
-            _accessRevoker,
-            appointment.Id,
-            effectiveSpId,
-            visit.ExaminationRoomId ?? room?.Id,
-            ct);
-        await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(
-            _realtimePublisher,
-            new MedFlow.Application.DTOs.Realtime.QueueChangedNotification(
-                HospitalId: effectiveHospitalId,
-                ServicePointId: effectiveSpId,
-                RoomId: visit.ExaminationRoomId ?? room?.Id,
-                AppointmentId: appointment.Id),
-            ct);
-        var waitingCountBefore = await CountWaitingBeforeAsync(
-            queueEntry.Id,
-            effectiveSpId,
-            effectiveHospitalId,
-            today,
-            queueNumber,
-            ct);
+        var effectiveSpId = queueEntry?.ServicePointId
+            ?? servicePoint?.Id
+            ?? preExistingQueueEntry?.CurrentServicePointId
+            ?? preExistingQueueEntry?.ServicePointId;
+        var waitingCountBefore = 0;
+        if (queueEntry is not null && queueNumber.HasValue)
+        {
+            await MedFlow.Application.Services.Realtime.RealtimeRevokeSafeExtensions.TryMigrateAppointmentBucketSafeAsync(
+                _accessRevoker,
+                appointment.Id,
+                effectiveSpId,
+                visit.ExaminationRoomId ?? room?.Id,
+                ct);
+            await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(
+                _realtimePublisher,
+                new MedFlow.Application.DTOs.Realtime.QueueChangedNotification(
+                    HospitalId: effectiveHospitalId,
+                    ServicePointId: effectiveSpId,
+                    RoomId: visit.ExaminationRoomId ?? room?.Id,
+                    AppointmentId: appointment.Id),
+                ct);
+            waitingCountBefore = await CountWaitingBeforeAsync(
+                queueEntry.Id,
+                effectiveSpId,
+                effectiveHospitalId,
+                today,
+                queueNumber.Value,
+                ct);
+        }
 
         var durationPerPatient = orderingPolicy.ExpectedDurationMinutes is > 0
             ? orderingPolicy.ExpectedDurationMinutes.Value
@@ -636,12 +662,23 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
         servicePointName ??= roomName;
 
-        var instructions = new List<string>
-        {
-            $"Di chuyển đến trước {roomDisplay} ({departmentName}{locationSuffix}).",
-            "Theo dõi màn hình điện tử và lắng nghe loa gọi số thứ tự tiếp nhận.",
-            "Chuẩn bị sẵn thẻ CCCD/BHYT bản gốc trước khi vào phòng khám.",
-        };
+        var pendingFeeLabel = examinationFee.AmountDue > 0m
+            ? $" {MedFlow.Application.Services.Services.ExaminationServiceCatalogService.FormatVndPrice(examinationFee.AmountDue)}"
+            : string.Empty;
+
+        var instructions = examinationFee.IsSettled
+            ? new List<string>
+            {
+                $"Di chuyển đến trước {roomDisplay} ({departmentName}{locationSuffix}).",
+                "Theo dõi màn hình điện tử và lắng nghe loa gọi số thứ tự tiếp nhận.",
+                "Chuẩn bị sẵn thẻ CCCD/BHYT bản gốc trước khi vào phòng khám.",
+            }
+            : new List<string>
+            {
+                $"Thanh toán phí khám{pendingFeeLabel} tại quầy lễ tân/quầy thu ngân để được cấp số thứ tự.",
+                "Sau khi thanh toán, hệ thống tự cấp số thứ tự khám và hiển thị trên màn hình.",
+                "Chuẩn bị sẵn thẻ CCCD/BHYT bản gốc trước khi vào phòng khám.",
+            };
 
         var appointmentCode = !string.IsNullOrWhiteSpace(appointment.AppointmentCode)
             ? appointment.AppointmentCode
@@ -658,18 +695,20 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             VisitCode: visit.VisitCode,
             TicketCode: ticketCode,
             TicketNo: ticketNo,
-            QueueEntryId: queueEntry.Id,
+            QueueEntryId: queueEntry?.Id ?? preExistingQueueEntry?.Id ?? 0L,
             QueueNumber: queueNumber,
-            QueueNumberFormatted: queueNumber.ToString("D3", CultureInfo.InvariantCulture),
-            QueueStatus: queueEntry.Status ?? "WAITING",
-            PresenceStatus: queueEntry.PresenceStatus ?? "PRESENT",
-            ArrivalClass: queueEntry.ArrivalClass ?? "ON_TIME_OR_GRACE",
+            QueueNumberFormatted: queueNumber?.ToString("D3", CultureInfo.InvariantCulture),
+            QueueStatus: queueEntry?.Status?.Trim().ToUpperInvariant()
+                ?? preExistingQueueEntry?.Status?.Trim().ToUpperInvariant()
+                ?? "PENDING_PAYMENT",
+            PresenceStatus: queueEntry?.PresenceStatus ?? "PRESENT",
+            ArrivalClass: queueEntry?.ArrivalClass ?? "ON_TIME_OR_GRACE",
             Priority: effectivePriority,
-            ManualPriority: queueEntry.ManualPriority ?? ClinicalQueueRules.PriorityNormal,
+            ManualPriority: queueEntry?.ManualPriority ?? normalizedPriority,
             AppointmentId: appointment.Id,
             AppointmentCode: appointmentCode,
             AppointmentStatus: appointment.Status ?? AppointmentBookingRules.CheckedInStatus,
-            VisitStatus: visit.Status ?? "WAITING",
+            VisitStatus: visit.Status ?? "CHECKED_IN",
             VisitType: "SCHEDULED",
             PatientId: patient.Id,
             PatientCode: patientCode,
@@ -702,7 +741,13 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             CheckedInByStaffName: actor.ActorStaffName,
             NextStepInstructions: instructions,
             VisitPurpose: visit.VisitPurpose ?? VisitPurposes.FirstVisit,
-            FollowUpOfVisitId: visit.FollowUpOfVisitId);
+            FollowUpOfVisitId: visit.FollowUpOfVisitId,
+            IsExaminationFeePaid: examinationFee.IsSettled,
+            ExaminationFee: new CheckInExaminationFeeDto(
+                ChargeId: examinationFee.ChargeId,
+                Amount: examinationFee.Amount,
+                Currency: "VND",
+                OutstandingAmount: examinationFee.AmountDue));
     }
 
     public async Task<CheckInScheduledPatientResponseDto> GetCheckInResultByAppointmentAsync(
@@ -1258,16 +1303,30 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             ct);
     }
 
-    private void TryAddExaminationCharge(
-        long visitId,
+    private async Task EnsureExaminationChargeAsync(
+        Visit visit,
         long serviceId,
         ExaminationPriceQuote quote,
-        DateTime nowLocal)
+        DateTime nowLocal,
+        CancellationToken ct)
     {
         try
         {
+            var hasActiveExaminationCharge = await _db.VisitCharges
+                .AsNoTracking()
+                .AnyAsync(c =>
+                    c.VisitId == visit.Id &&
+                    c.ChargeType != null &&
+                    c.ChargeType.ToUpper() == VisitChargeTypes.Examination &&
+                    (c.Status == null || c.Status.ToUpper() == VisitChargeStatuses.Active),
+                    ct);
+            if (hasActiveExaminationCharge)
+            {
+                return;
+            }
+
             _db.VisitCharges.Add(VisitCharge.CreateExamination(
-                visitId,
+                visit.Id,
                 serviceId,
                 quote.Amount,
                 nowLocal,
@@ -1275,6 +1334,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
                 priceVersion: quote.Version,
                 priceDoctorId: quote.DoctorId,
                 priceConfirmedAt: quote.ResolvedAt));
+            await _db.SaveChangesAsync(ct);
         }
         catch (NotSupportedException)
         {
@@ -1596,6 +1656,11 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             throw new ConflictException("Lượt khám đã bị hủy, không thể xem kết quả check-in.");
         }
 
+        var examinationFee = await ExaminationFeeSettlementRules.LoadAsync(_db, visit.Id, nowLocal, ct);
+        var waitingForExaminationFee = !examinationFee.IsSettled &&
+            examinationFee.HasActiveCharge &&
+            normalizedVisitStatus == "CHECKED_IN";
+
         var patientId = visit.PatientId ?? appointment?.PatientId;
         var patient = appointment?.Patient ?? (patientId.HasValue
             ? await _db.Patients
@@ -1645,15 +1710,19 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             ?? queueEntry?.CurrentServicePointId
             ?? queueEntry?.ServicePointId;
 
-        var queueNumber = queueEntry?.QueueNumber is > 0
-            ? queueEntry.QueueNumber.Value
-            : 1;
+        var queueNumber = waitingForExaminationFee
+            ? (int?)null
+            : (queueEntry?.QueueNumber is > 0 ? queueEntry.QueueNumber.Value : 1);
 
-        var ticketNo = $"A{queueNumber:D3}";
+        var ticketNo = queueNumber.HasValue ? $"A{queueNumber.Value:D3}" : null;
 
-        var queueStatus = !string.IsNullOrWhiteSpace(queueEntry?.Status)
-            ? queueEntry.Status.Trim().ToUpperInvariant()
-            : (normalizedVisitStatus == "COMPLETED" ? "COMPLETED" : "WAITING");
+        var queueStatus = waitingForExaminationFee
+            ? (!string.IsNullOrWhiteSpace(queueEntry?.Status)
+                ? queueEntry.Status.Trim().ToUpperInvariant()
+                : "PENDING_PAYMENT")
+            : (!string.IsNullOrWhiteSpace(queueEntry?.Status)
+                ? queueEntry.Status.Trim().ToUpperInvariant()
+                : (normalizedVisitStatus == "COMPLETED" ? "COMPLETED" : "WAITING"));
 
         var presenceStatus = !string.IsNullOrWhiteSpace(queueEntry?.PresenceStatus)
             ? queueEntry.PresenceStatus.Trim().ToUpperInvariant()
@@ -1673,7 +1742,8 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             queueDate);
 
         var waitingCountBefore = 0;
-        if (normalizedVisitStatus is not ("COMPLETED" or "IN_PROGRESS" or "IN_CONSULTATION") &&
+        if (queueNumber.HasValue &&
+            normalizedVisitStatus is not ("COMPLETED" or "IN_PROGRESS" or "IN_CONSULTATION") &&
             queueStatus is not ("COMPLETED" or "IN_PROGRESS" or "IN_CONSULTATION" or "CALLED"))
         {
             waitingCountBefore = await CountWaitingBeforeAsync(
@@ -1681,7 +1751,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
                 effectiveSpId,
                 effectiveHospitalId,
                 queueDate,
-                queueNumber,
+                queueNumber.Value,
                 ct);
         }
 
@@ -1735,12 +1805,23 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
 
         servicePointName ??= roomName;
 
-        var instructions = new List<string>
-        {
-            $"Di chuyển đến trước {roomDisplay} ({departmentName}{locationSuffix}).",
-            "Theo dõi màn hình điện tử và lắng nghe loa gọi số thứ tự tiếp nhận.",
-            "Chuẩn bị sẵn thẻ CCCD/BHYT bản gốc trước khi vào phòng khám.",
-        };
+        var pendingFeeLabel = examinationFee.AmountDue > 0m
+            ? $" {MedFlow.Application.Services.Services.ExaminationServiceCatalogService.FormatVndPrice(examinationFee.AmountDue)}"
+            : string.Empty;
+
+        var instructions = waitingForExaminationFee
+            ? new List<string>
+            {
+                $"Thanh toán phí khám{pendingFeeLabel} tại quầy lễ tân/quầy thu ngân để được cấp số thứ tự.",
+                "Sau khi thanh toán, hệ thống tự cấp số thứ tự khám và hiển thị trên màn hình.",
+                "Chuẩn bị sẵn thẻ CCCD/BHYT bản gốc trước khi vào phòng khám.",
+            }
+            : new List<string>
+            {
+                $"Di chuyển đến trước {roomDisplay} ({departmentName}{locationSuffix}).",
+                "Theo dõi màn hình điện tử và lắng nghe loa gọi số thứ tự tiếp nhận.",
+                "Chuẩn bị sẵn thẻ CCCD/BHYT bản gốc trước khi vào phòng khám.",
+            };
 
         var visitCode = !string.IsNullOrWhiteSpace(visit.VisitCode)
             ? visit.VisitCode
@@ -1787,7 +1868,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             TicketNo: ticketNo,
             QueueEntryId: queueEntry?.Id ?? 0L,
             QueueNumber: queueNumber,
-            QueueNumberFormatted: queueNumber.ToString("D3", CultureInfo.InvariantCulture),
+            QueueNumberFormatted: queueNumber?.ToString("D3", CultureInfo.InvariantCulture),
             QueueStatus: queueStatus,
             PresenceStatus: presenceStatus,
             ArrivalClass: arrivalClass,
@@ -1828,7 +1909,13 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             CheckedInByStaffName: checkedInByStaffName,
             NextStepInstructions: instructions,
             VisitPurpose: visit.VisitPurpose ?? VisitPurposes.FirstVisit,
-            FollowUpOfVisitId: visit.FollowUpOfVisitId);
+            FollowUpOfVisitId: visit.FollowUpOfVisitId,
+            IsExaminationFeePaid: examinationFee.IsSettled,
+            ExaminationFee: new CheckInExaminationFeeDto(
+                ChargeId: examinationFee.ChargeId,
+                Amount: examinationFee.Amount,
+                Currency: "VND",
+                OutstandingAmount: examinationFee.AmountDue));
     }
 
     private async Task<(string? BloodPressure, int? HeartRate, double? Temperature, bool IsIdentityVerified, bool IsInsuranceVerified)> LoadCheckInAuditMetadataAsync(

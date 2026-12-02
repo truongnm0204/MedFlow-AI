@@ -258,6 +258,52 @@ public sealed class VisitJourneyServiceTests : IDisposable
 
 
     [Fact]
+    public async Task GetJourneyAsync_CheckedInWithUnpaidExaminationFee_ShowsCheckInPaymentStepWithAmount()
+    {
+        var visit = AddVisit(940, "VIS-JNY-940", "CHECKED_IN");
+        AddCharge(visit.Id, VisitChargeTypes.Examination, 200_000m, diagnosticOrderId: null);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.ExamPaymentPending, journey!.CurrentStep);
+        Assert.Equal("CHỜ THANH TOÁN PHÍ KHÁM", journey.StatusLabel);
+        Assert.Equal(VisitJourneyDestinationTypes.Reception, journey.NextAction!.DestinationType);
+        Assert.Contains("Thanh toán phí khám", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("200.000 VNĐ", journey.NextAction.Instruction, StringComparison.Ordinal);
+        Assert.Null(journey.QueuePosition);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_CheckedInWithWaivedExaminationFee_WaitsForConsultation()
+    {
+        var visit = AddVisit(941, "VIS-JNY-941", "CHECKED_IN");
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Examination, 200_000m, diagnosticOrderId: null);
+        charge.PaymentRequirement = "WAIVED";
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.WaitingConsultation, journey!.CurrentStep);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_CheckedInWithPaidExaminationFee_WaitsForConsultation()
+    {
+        var visit = AddVisit(942, "VIS-JNY-942", "CHECKED_IN");
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Examination, 200_000m, diagnosticOrderId: null);
+        AddPaidPayment(visit.Id, charge.Id, 200_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.WaitingConsultation, journey!.CurrentStep);
+    }
+
+    [Fact]
     public async Task GetJourneyAsync_ActivePendingQr_StaysClsPaymentPendingAndMarksHasQr()
     {
         // Data path: visit_charges(DIAGNOSTIC) + payments(PENDING, VIETQR) còn hạn 15 phút.
