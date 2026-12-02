@@ -62,10 +62,12 @@ export interface AppointmentListItem {
   scheduledDateBadge: string; // e.g. 'Hôm nay, 13/10/2026' or '15/08/2026'
   scheduledDateFullLabel: string; // e.g. 'Thứ Ba, 13/10/2026 (Ca Sáng)'
   scheduledTimeRange: string; // e.g. '09:00 - 09:30'
-  /** Hết ân hạn đến muộn do BE tính theo queue policy (ISO 8601). Chưa có → fallback ngày + timeRange. */
+  /** Hết ân hạn đến muộn do BE tính (ISO 8601). Chưa có → fallback ngày + timeRange. */
   lateAfter?: string | null;
-  /** Hạn chót slot do BE tính theo queue policy (ISO 8601). Chưa có → fallback ngày + timeRange. */
+  /** Hạn chót slot do BE tính (ISO 8601). Chưa có → fallback ngày + timeRange. */
   slotEndsAt?: string | null;
+  /** Giờ bắt đầu slot do BE trả (ISO 8601); ưu tiên hơn ghép scheduledDate + timeRange. */
+  scheduledAt?: string | null;
   checkInDeadlineTime?: string; // e.g. '08:45'
   checkInCounterLabel?: string; // e.g. 'Quầy Tiếp đón Tầng 1 - Nhà A'
   queueNumber?: string | null; // e.g. '012'

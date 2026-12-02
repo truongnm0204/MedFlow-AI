@@ -43,6 +43,7 @@ import { updateReasonNoteSchema } from '../schemas/appointment-detail.schema';
 import { useBookingStore } from '../store/booking.store';
 import {
   formatPatientLateNotice,
+  formatPatientNoShowCheckInLine,
   isPatientAwaitingStatus,
   isPatientNoShowDisplay,
   PATIENT_LATE_LABEL,
@@ -653,16 +654,25 @@ export function AppointmentDetailPage() {
                       </div>
                     )}
 
-                    {/* Cancelled Reason Box */}
-                    {isCancelled && (
+                    {/* Cancelled Reason Box — chỉ khi có lý do huỷ thật */}
+                    {isCancelled && appointment.cancellationReason?.trim() && (
                       <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50/60 p-4 text-xs text-rose-950">
                         <p className="flex items-center gap-1.5 font-extrabold text-rose-900">
                           <Info className="h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
                           <span>Lý do hủy lịch hẹn:</span>
                         </p>
                         <p className="mt-1 leading-relaxed">
-                          {appointment.cancellationReason ??
-                            'Người bệnh chủ động hủy lịch hẹn trước giờ khám.'}
+                          {appointment.cancellationReason.trim()}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* NO_SHOW: thay khối lý do huỷ bằng khung giờ không check-in */}
+                    {isNoShow && (
+                      <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50/60 p-4 text-xs font-semibold text-rose-900">
+                        <p className="flex items-center gap-1.5">
+                          <UserX className="h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+                          <span>{formatPatientNoShowCheckInLine(appointment)}</span>
                         </p>
                       </div>
                     )}
