@@ -28,9 +28,14 @@ public sealed record PharmacyPaymentSummaryDto(
     int ChargeCount,
     int PaidChargeCount);
 
+public sealed record PharmacyQueueStepSummaryDto(
+    string Code,
+    string State,
+    bool CanProceed);
+
 public sealed record PharmacyQueueCountsDto(
     int All,
-    IReadOnlyDictionary<string, int> ByStatus,
+    IReadOnlyDictionary<string, int> ByTab,
     IReadOnlyDictionary<string, int> ByPayment);
 
 public sealed record PharmacyQueueItemDto(
@@ -60,6 +65,7 @@ public sealed record PharmacyQueueItemDto(
     bool CanCollectPayment,
     bool CanPrepare,
     bool CanDispense,
+    IReadOnlyList<PharmacyQueueStepSummaryDto> Steps,
     string? BlockedReasonCode,
     string? BlockedReasonMessage);
 

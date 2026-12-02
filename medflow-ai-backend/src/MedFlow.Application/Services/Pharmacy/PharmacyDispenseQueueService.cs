@@ -291,6 +291,7 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                 CanCollectPayment: canCollectPayment,
                 CanPrepare: canPrepare,
                 CanDispense: canDispense,
+                Steps: BuildQueueSteps(effectiveStatus, payment.Status, canDispense),
                 BlockedReasonCode: blockedCode,
                 BlockedReasonMessage: blockedMessage);
         }).ToList();
@@ -302,7 +303,7 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
             PageSize: request.PageSize,
             Counts: new PharmacyQueueCountsDto(
                 All: allCount,
-                ByStatus: byStatus,
+                ByTab: byStatus,
                 ByPayment: byPayment),
             GeneratedAtUtc: nowUtc);
     }
@@ -610,6 +611,36 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
             null,
             row.ChargeCount,
             0);
+    }
+
+    private static IReadOnlyList<PharmacyQueueStepSummaryDto> BuildQueueSteps(
+        string effectiveStatus,
+        string paymentStatus,
+        bool canDispense)
+    {
+        var paid = paymentStatus == PrescriptionPaymentSummaryReader.StatusPaid;
+        var prepared = effectiveStatus is "READY" or "DISPENSED";
+        var dispensed = effectiveStatus == "DISPENSED";
+
+        return
+        [
+            new PharmacyQueueStepSummaryDto(
+                "review-payment",
+                paid ? "COMPLETED" : "CURRENT",
+                paid),
+            new PharmacyQueueStepSummaryDto(
+                "prepare-fefo",
+                prepared ? "COMPLETED" : paid ? "CURRENT" : "PENDING",
+                paid && prepared),
+            new PharmacyQueueStepSummaryDto(
+                "verify-counsel",
+                dispensed ? "COMPLETED" : prepared ? "CURRENT" : "PENDING",
+                prepared),
+            new PharmacyQueueStepSummaryDto(
+                "confirm-dispense",
+                dispensed ? "COMPLETED" : prepared && paid ? "CURRENT" : "PENDING",
+                canDispense),
+        ];
     }
 
     private static string ResolveEffectiveStatus(string? prescriptionStatus, string? latestDispenseStatus)

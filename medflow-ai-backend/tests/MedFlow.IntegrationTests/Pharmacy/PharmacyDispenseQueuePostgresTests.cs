@@ -81,13 +81,13 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
             Assert.Equal(2, page.Items.Count);
             Assert.True(
                 page.TotalCount == 5,
-                $"seeded=[{string.Join(";", seeded.Select(s => $"{s.PrescriptionCode}:{s.Status}"))}] countsAll={page.Counts.All} total={page.TotalCount} byStatus=[{string.Join(",", page.Counts.ByStatus.Select(kv => $"{kv.Key}:{kv.Value}"))}] byPayment=[{string.Join(",", page.Counts.ByPayment.Select(kv => $"{kv.Key}:{kv.Value}"))}] items=[{string.Join(";", page.Items.Select(i => $"{i.PrescriptionCode}:{i.Status}:{i.Payment.Status}"))}]");
+                $"seeded=[{string.Join(";", seeded.Select(s => $"{s.PrescriptionCode}:{s.Status}"))}] countsAll={page.Counts.All} total={page.TotalCount} byStatus=[{string.Join(",", page.Counts.ByTab.Select(kv => $"{kv.Key}:{kv.Value}"))}] byPayment=[{string.Join(",", page.Counts.ByPayment.Select(kv => $"{kv.Key}:{kv.Value}"))}] items=[{string.Join(";", page.Items.Select(i => $"{i.PrescriptionCode}:{i.Status}:{i.Payment.Status}"))}]");
             Assert.Equal(5, page.Counts.All);
-            Assert.Equal(2, page.Counts.ByStatus["CHO_THANH_TOAN"]);
-            Assert.Equal(1, page.Counts.ByStatus["CHO_SOAN"]);
-            Assert.Equal(0, page.Counts.ByStatus["DANG_SOAN"]);
-            Assert.Equal(1, page.Counts.ByStatus["SAN_SANG_PHAT"]);
-            Assert.Equal(1, page.Counts.ByStatus["DA_PHAT"]);
+            Assert.Equal(2, page.Counts.ByTab["CHO_THANH_TOAN"]);
+            Assert.Equal(1, page.Counts.ByTab["CHO_SOAN"]);
+            Assert.Equal(0, page.Counts.ByTab["DANG_SOAN"]);
+            Assert.Equal(1, page.Counts.ByTab["SAN_SANG_PHAT"]);
+            Assert.Equal(1, page.Counts.ByTab["DA_PHAT"]);
             Assert.Equal(1, page.Counts.ByPayment["UNPAID"]);
             Assert.Equal(0, page.Counts.ByPayment["PARTIAL"]);
             Assert.Equal(3, page.Counts.ByPayment["PAID"]);
@@ -105,6 +105,9 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
             Assert.Equal(777, unpaidItem.QueueNumber);
             Assert.Equal("P777", unpaidItem.TicketNo);
             Assert.Equal("PAYMENT_REQUIRED", unpaidItem.BlockedReasonCode);
+            Assert.Equal(4, unpaidItem.Steps.Count);
+            Assert.Equal("review-payment", unpaidItem.Steps[0].Code);
+            Assert.False(unpaidItem.Steps[0].CanProceed);
 
             var unpriced = Assert.Single(toPay.Items, i => i.Payment.Status == "UNPRICED");
             Assert.False(unpriced.CanCollectPayment);
@@ -117,6 +120,7 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
 
             var readyItem = Assert.Single(paidPage.Items, i => i.Status == "READY");
             Assert.True(readyItem.CanDispense);
+            Assert.True(readyItem.Steps.Single(s => s.Code == "confirm-dispense").CanProceed);
             Assert.Equal("PAID", readyItem.Payment.Status);
             Assert.Equal(100_000m, readyItem.Payment.Total);
             Assert.Equal(100_000m, readyItem.Payment.Paid);
