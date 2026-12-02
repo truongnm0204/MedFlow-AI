@@ -1,14 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import {
-  CalendarClock,
-  ChevronsLeft,
-  ChevronsRight,
-  ClipboardCheck,
-  ClipboardList,
-  FileText,
-  Layers,
-  UserCheck,
-} from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, ClipboardList, Layers } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -25,7 +16,7 @@ interface DiagnosticSidebarProps {
   departmentName?: string;
 }
 
-type DiagnosticNavBadgeKey = 'myRoomQueue' | 'orderReview' | 'resultEntry';
+type DiagnosticNavBadgeKey = 'myRoomQueue';
 
 interface DiagnosticNavItem {
   id: string;
@@ -45,53 +36,15 @@ interface DiagnosticNavGroup {
 
 const NAV_GROUPS: DiagnosticNavGroup[] = [
   {
-    id: 'my-work',
-    label: 'Việc của tôi',
+    id: 'workbench',
+    label: 'Bàn làm việc',
     items: [
       {
-        id: 'my-room-queue',
-        label: 'Hàng đợi phòng tôi',
-        href: '/diagnostic/my-room-queue',
+        id: 'workbench',
+        label: 'Bàn CLS',
+        href: '/diagnostic/workbench',
         badgeKey: 'myRoomQueue',
         icon: ClipboardList,
-      },
-    ],
-  },
-  {
-    id: 'intake',
-    label: 'Tiếp nhận',
-    items: [
-      {
-        id: 'orders',
-        label: 'Chỉ định chờ xác nhận',
-        href: '/diagnostic/orders',
-        badgeKey: 'orderReview',
-        icon: ClipboardCheck,
-      },
-      {
-        id: 'receive',
-        label: 'Tiếp nhận BN',
-        href: '/diagnostic/orders/receive',
-        icon: UserCheck,
-      },
-    ],
-  },
-  {
-    id: 'results',
-    label: 'Kết quả',
-    items: [
-      {
-        id: 'results',
-        label: 'Nhập & trả kết quả',
-        href: '/diagnostic/results',
-        badgeKey: 'resultEntry',
-        icon: FileText,
-      },
-      {
-        id: 'return-schedules',
-        label: 'Phiếu hẹn trả',
-        href: '/diagnostic/return-schedules',
-        icon: CalendarClock,
       },
     ],
   },

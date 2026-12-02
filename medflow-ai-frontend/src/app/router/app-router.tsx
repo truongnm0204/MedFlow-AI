@@ -1,10 +1,18 @@
-import { Suspense, createElement, lazy, type ComponentProps, type ExoticComponent } from 'react';
+import {
+  Suspense,
+  createElement,
+  lazy,
+  type ComponentProps,
+  type ExoticComponent,
+  type ReactNode,
+} from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 
 import { LoginPage } from '@/features/auth/pages/login-page';
 import { RegisterPage } from '@/features/auth/pages/register-page';
 import { VerifyOtpPage } from '@/features/auth/pages/verify-otp-page';
 import { HomePage } from '@/features/home/pages/home-page';
+import { DiagnosticWorkbenchRedirect } from '@/features/diagnostic/pages/diagnostic-workbench-redirect';
 import {
   PharmacyPrescriptionStepRedirect,
   PharmacyWorkbenchRedirect,
@@ -35,6 +43,14 @@ function withRouteSuspense<P extends object>(LazyComponent: ExoticComponent<P>) 
     );
   }
   return LazyRouteWrapper;
+}
+
+function withDiagnosticShell(element: ReactNode) {
+  return (
+    <RequireAuth>
+      <RequireDiagnostic>{element}</RequireDiagnostic>
+    </RequireAuth>
+  );
 }
 
 const DepartmentCreatePage = withRouteSuspense(
@@ -317,31 +333,10 @@ const ServiceSlotBookingPage = withRouteSuspense(
     })),
   ),
 );
-const DiagnosticDashboardPage = withRouteSuspense(
+const DiagnosticWorkbenchPage = withRouteSuspense(
   lazy(() =>
-    import('@/features/diagnostic/pages/diagnostic-dashboard-page').then((m) => ({
-      default: m.DiagnosticDashboardPage,
-    })),
-  ),
-);
-const DiagnosticOrderReviewPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/diagnostic/pages/diagnostic-order-review-page').then((m) => ({
-      default: m.DiagnosticOrderReviewPage,
-    })),
-  ),
-);
-const DiagnosticExecutionPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/diagnostic/pages/diagnostic-execution-page').then((m) => ({
-      default: m.DiagnosticExecutionPage,
-    })),
-  ),
-);
-const DiagnosticPatientReceivePage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/diagnostic/pages/diagnostic-patient-receive-page').then((m) => ({
-      default: m.DiagnosticPatientReceivePage,
+    import('@/features/diagnostic/pages/diagnostic-workbench-page').then((m) => ({
+      default: m.DiagnosticWorkbenchPage,
     })),
   ),
 );
@@ -349,34 +344,6 @@ const DiagnosticQueueManagePage = withRouteSuspense(
   lazy(() =>
     import('@/features/diagnostic/pages/diagnostic-queue-manage-page').then((m) => ({
       default: m.DiagnosticQueueManagePage,
-    })),
-  ),
-);
-const DiagnosticResultEntryPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/diagnostic/pages/diagnostic-result-entry-page').then((m) => ({
-      default: m.DiagnosticResultEntryPage,
-    })),
-  ),
-);
-const DiagnosticResultViewPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/diagnostic/pages/diagnostic-result-view-page').then((m) => ({
-      default: m.DiagnosticResultViewPage,
-    })),
-  ),
-);
-const DiagnosticWorklistPage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/diagnostic/pages/diagnostic-worklist-page').then((m) => ({
-      default: m.DiagnosticWorklistPage,
-    })),
-  ),
-);
-const DiagnosticMyRoomQueuePage = withRouteSuspense(
-  lazy(() =>
-    import('@/features/diagnostic/pages/diagnostic-my-room-queue-page').then((m) => ({
-      default: m.DiagnosticMyRoomQueuePage,
     })),
   ),
 );
@@ -1154,394 +1121,161 @@ function AppRoutes() {
         }
       />
       <Route
-        path="/diagnostic"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticDashboardPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        path="/diagnostic/workbench"
+        element={withDiagnosticShell(<DiagnosticWorkbenchPage />)}
       />
+      <Route path="/diagnostic" element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)} />
       <Route
         path="/diagnostic/my-room-queue"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticMyRoomQueuePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/worklist"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticWorklistPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/worklist/:orderIdOrCode"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticWorklistPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/worklist"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticWorklistPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/execution"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticExecutionPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/execution/:orderIdOrCode"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticExecutionPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/execution"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticExecutionPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/:orderIdOrCode/execution"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticExecutionPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/workbench/execution"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticExecutionPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticOrderReviewPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/review"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticOrderReviewPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/:orderIdOrCode"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticOrderReviewPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/:orderIdOrCode/review"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticOrderReviewPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/workbench/orders"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticOrderReviewPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/workbench/orders/:orderIdOrCode"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticOrderReviewPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/diagnostic/queue"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticQueueManagePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/diagnostic/queue/:entryIdOrCode"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticQueueManagePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/diagnostic/queues"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticQueueManagePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/diagnostic/workbench/queue"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticQueueManagePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/diagnostic/workbench/queue/:entryIdOrCode"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticQueueManagePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/diagnostic/queue-entries"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticQueueManagePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/diagnostic/queue-entries/:entryIdOrCode"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticQueueManagePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/receive"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticPatientReceivePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/receive-patient"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticPatientReceivePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/:orderIdOrCode/receive"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticPatientReceivePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/:orderIdOrCode/receive-patient"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticPatientReceivePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/receive-patient"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticPatientReceivePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/patients/receive"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticPatientReceivePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/patients/:orderIdOrCode/receive"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticPatientReceivePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/workbench/receive"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticPatientReceivePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/workbench/orders/:orderIdOrCode/receive"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticPatientReceivePage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/results"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticResultEntryPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/results/view"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticResultViewPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/results/:orderIdOrCode/view"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticResultViewPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/orders/:orderIdOrCode/result/view"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticResultViewPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
       />
       <Route
         path="/diagnostic/results/:orderIdOrCode"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <DiagnosticResultEntryPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
+      />
+      <Route
+        path="/diagnostic/queue"
+        element={withDiagnosticShell(<DiagnosticQueueManagePage />)}
+      />
+      <Route
+        path="/diagnostic/queue/:entryIdOrCode"
+        element={withDiagnosticShell(<DiagnosticQueueManagePage />)}
+      />
+      <Route
+        path="/diagnostic/queues"
+        element={withDiagnosticShell(<DiagnosticQueueManagePage />)}
+      />
+      <Route
+        path="/diagnostic/workbench/queue"
+        element={withDiagnosticShell(<DiagnosticQueueManagePage />)}
+      />
+      <Route
+        path="/diagnostic/workbench/queue/:entryIdOrCode"
+        element={withDiagnosticShell(<DiagnosticQueueManagePage />)}
+      />
+      <Route
+        path="/diagnostic/queue-entries"
+        element={withDiagnosticShell(<DiagnosticQueueManagePage />)}
+      />
+      <Route
+        path="/diagnostic/queue-entries/:entryIdOrCode"
+        element={withDiagnosticShell(<DiagnosticQueueManagePage />)}
       />
       <Route
         path="/diagnostic/return-schedules"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <ReturnScheduleWorklistPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<ReturnScheduleWorklistPage />)}
       />
       <Route
         path="/diagnostic/return-schedules/:scheduleIdOrCode"
-        element={
-          <RequireAuth>
-            <RequireDiagnostic>
-              <ReturnScheduleWorklistPage />
-            </RequireDiagnostic>
-          </RequireAuth>
-        }
+        element={withDiagnosticShell(<ReturnScheduleWorklistPage />)}
       />
       <Route
         path="/pharmacy"

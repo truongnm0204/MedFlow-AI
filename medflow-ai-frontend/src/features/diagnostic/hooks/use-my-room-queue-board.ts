@@ -23,6 +23,7 @@ export interface MyRoomQueueBoardScope {
   date: string;
   page: number;
   pageSize: number;
+  keyword?: string;
 }
 
 /** Query key riêng theo (điểm, tab, ngày, trang) để invalidate/refetch đúng trang đang mở. */
@@ -36,6 +37,7 @@ export function myRoomQueueBoardQueryKey(scope: MyRoomQueueBoardScope) {
     scope.date,
     scope.page,
     scope.pageSize,
+    scope.keyword ?? '',
   ] as const;
 }
 
@@ -52,6 +54,7 @@ export function buildMyRoomQueueBoardParams(
     activeOnly: tabQuery.activeOnly,
     page: Math.max(1, Math.trunc(scope.page)),
     pageSize: Math.max(1, Math.trunc(scope.pageSize)),
+    ...(scope.keyword?.trim() ? { keyword: scope.keyword.trim() } : {}),
   };
 }
 
@@ -69,6 +72,7 @@ export function useMyRoomQueueBoard({
   date,
   page = 1,
   pageSize = MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE,
+  keyword = '',
   enabled = true,
 }: UseMyRoomQueueBoardOptions) {
   const queryClient = useQueryClient();
@@ -77,8 +81,15 @@ export function useMyRoomQueueBoard({
   const safePageSize = Math.max(1, Math.trunc(pageSize));
 
   const scope = useMemo<MyRoomQueueBoardScope>(
-    () => ({ servicePointId, tab, date, page: safePage, pageSize: safePageSize }),
-    [servicePointId, tab, date, safePage, safePageSize],
+    () => ({
+      servicePointId,
+      tab,
+      date,
+      page: safePage,
+      pageSize: safePageSize,
+      keyword: keyword.trim(),
+    }),
+    [servicePointId, tab, date, safePage, safePageSize, keyword],
   );
 
   const queryKey = useMemo(() => myRoomQueueBoardQueryKey(scope), [scope]);

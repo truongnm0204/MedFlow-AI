@@ -84,12 +84,11 @@ describe('DiagnosticDashboardPage', () => {
     // Ô quét mã dùng chung trên header CLS.
     expect(screen.getByLabelText('Quét mã')).toBeInTheDocument();
 
-    // Lối vào chức năng được phép của Diagnostic Services Staff:
-    expect(await screen.findByText('Chỉ định chờ xác nhận')).toBeInTheDocument();
-    expect(screen.getByText('Hàng đợi phòng tôi')).toBeInTheDocument();
-    expect(screen.getByText('Tiếp nhận BN')).toBeInTheDocument();
-    expect(screen.getByText('Nhập & trả kết quả')).toBeInTheDocument();
+    // U3: sidebar CLS gọn còn một bàn làm việc + điều phối toàn khoa.
+    expect(await screen.findByText('Bàn CLS')).toBeInTheDocument();
     expect(screen.getByText('Điều phối toàn khoa')).toBeInTheDocument();
+    expect(screen.queryByText('Hàng đợi phòng tôi')).not.toBeInTheDocument();
+    expect(screen.queryByText('Chỉ định chờ xác nhận')).not.toBeInTheDocument();
 
     // Không hiển thị các chức năng trái quyền (Bác sĩ kê đơn / Quản trị viên):
     expect(screen.queryByText('Kê đơn thuốc điện tử')).not.toBeInTheDocument();
