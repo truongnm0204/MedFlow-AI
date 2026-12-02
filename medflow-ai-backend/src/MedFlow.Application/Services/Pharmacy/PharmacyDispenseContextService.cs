@@ -246,6 +246,22 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
                 preparedComplete = false;
             }
 
+            // Instructions first, then the structured schedule fields, so step 1 shows how to take the
+            // medicine instead of an empty placeholder.
+            var usageInstruction = item.Instructions?.Trim();
+            if (string.IsNullOrWhiteSpace(usageInstruction))
+            {
+                usageInstruction = item.DoseScheduleText?.Trim();
+            }
+            if (string.IsNullOrWhiteSpace(usageInstruction))
+            {
+                usageInstruction = item.Frequency?.Trim();
+            }
+            if (string.IsNullOrWhiteSpace(usageInstruction))
+            {
+                usageInstruction = null;
+            }
+
             itemDtos.Add(new PharmacyDispenseItemDto(
                 PrescriptionItemId: item.Id,
                 MedicineId: medicine.Id,
@@ -263,7 +279,8 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
                 CanSelect: availableBatchDtos.Any(b => b.IsSelectable),
                 DisabledReason: availableBatchDtos.Any(b => b.IsSelectable)
                     ? null
-                    : "Không có lô thuốc khả dụng (hết tồn/hết hạn/bị khóa)."));
+                    : "Không có lô thuốc khả dụng (hết tồn/hết hạn/bị khóa).",
+                UsageInstruction: usageInstruction));
         }
 
         if (items.Any(x => (x.Item.PrescribedQuantity ?? 0m) <= 0m))
@@ -316,6 +333,18 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
         var (blockedCode, blockedMessage) = ResolveBlockedReason(
             dispensed, isUnpriced, isPaid, preparedComplete, effectiveStatus, reservationActive, holdExpired, stockSufficient, unpricedNames);
 
+        // Existing pharmacy rule: PHARMACY_FEFO_OVERRIDE (migration 039 grants it to PHARMACY_STAFF
+        // scoped to the staff member's own hospital by the access guard). Override is meaningless once
+        // the order is closed or when there is not enough stock to allocate at all.
+        var rawPrescriptionStatus = prescription.Status?.Trim().ToUpperInvariant();
+        var rawDispenseStatus = latestDispense?.Status?.Trim().ToUpperInvariant();
+        var closedForOverride = dispensed ||
+                                rawPrescriptionStatus == "NOT_COLLECTED" ||
+                                rawDispenseStatus == "NOT_COLLECTED";
+        var canOverrideFefo = !closedForOverride &&
+                              stockSufficient &&
+                              access.PermissionCodes.Contains(PermissionCodes.PharmacyFefoOverride);
+
         return new PharmacyDispenseContextDto(
             PrescriptionId: prescription.Id,
             PrescriptionCode: prescription.PrescriptionCode ?? $"RX-{prescription.Id:D6}",
@@ -348,7 +377,8 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
             Flags: new PharmacyDispenseFlagsDto(canCollectPayment, canPrepare, canDispense),
             BlockedReasonCode: blockedCode,
             BlockedReasonMessage: blockedMessage,
-            GeneratedAtUtc: nowUtc);
+            GeneratedAtUtc: nowUtc,
+            CanOverrideFefo: canOverrideFefo);
     }
 
     private async Task<ResolvedContext> ResolveAsync(string idOrCode, long hospitalId, CancellationToken ct)

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -456,6 +457,186 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
         }
     }
 
+    [Fact]
+    public async Task Queue_ExposesPriorityAndManualPriority_FromQueueEntry()
+    {
+        var scenarios = new List<Scenario>();
+        try
+        {
+            var token = await CreatePharmacyTokenAsync();
+            var suffix = UniqueSuffix();
+            var withEntry = await CreateScenarioAsync(
+                $"K{suffix}A",
+                "ISSUED",
+                paidPortion: 100_000m,
+                withQueueEntry: true,
+                queueNumber: 800_001,
+                queueManualPriority: "ELDERLY");
+            var withoutEntry = await CreateScenarioAsync($"K{suffix}B", "ISSUED", paidPortion: 100_000m);
+            scenarios.AddRange([withEntry, withoutEntry]);
+
+            var page = await GetQueueAsync(token, $"tab=ALL&page=1&pageSize=20&keyword=K{suffix}");
+            var prioritized = Assert.Single(page.Items, i => i.PrescriptionId == withEntry.PrescriptionId);
+            Assert.Equal("ELDERLY", prioritized.Priority);
+            Assert.Equal("ELDERLY", prioritized.ManualPriority);
+
+            var plain = Assert.Single(page.Items, i => i.PrescriptionId == withoutEntry.PrescriptionId);
+            Assert.Null(plain.Priority);
+            Assert.Null(plain.ManualPriority);
+        }
+        finally
+        {
+            await CleanupAsync(scenarios);
+        }
+    }
+
+    [Fact]
+    public async Task Context_UsageInstruction_PrefersInstructions_ThenScheduleFallbacks()
+    {
+        var scenarios = new List<Scenario>();
+        try
+        {
+            var token = await CreatePharmacyTokenAsync();
+            var suffix = UniqueSuffix();
+            var fromInstructions = await CreateScenarioAsync(
+                $"I{suffix}A",
+                "ISSUED",
+                paidPortion: 100_000m,
+                instructions: "Uống sau ăn sáng");
+            var fromDoseSchedule = await CreateScenarioAsync(
+                $"I{suffix}B",
+                "ISSUED",
+                paidPortion: 100_000m,
+                instructions: null,
+                doseScheduleText: "Sáng 2 viên, chiều 1 viên");
+            var fromFrequency = await CreateScenarioAsync(
+                $"I{suffix}C",
+                "ISSUED",
+                paidPortion: 100_000m,
+                instructions: "   ",
+                doseScheduleText: null,
+                frequency: "2 lần/ngày");
+            scenarios.AddRange([fromInstructions, fromDoseSchedule, fromFrequency]);
+
+            var instructionsContext = await GetContextAsync(token, fromInstructions.PrescriptionCode);
+            Assert.Equal("Uống sau ăn sáng", instructionsContext.Items[0].UsageInstruction);
+
+            var doseScheduleContext = await GetContextAsync(token, fromDoseSchedule.PrescriptionCode);
+            Assert.Equal("Sáng 2 viên, chiều 1 viên", doseScheduleContext.Items[0].UsageInstruction);
+
+            var frequencyContext = await GetContextAsync(token, fromFrequency.PrescriptionCode);
+            Assert.Equal("2 lần/ngày", frequencyContext.Items[0].UsageInstruction);
+        }
+        finally
+        {
+            await CleanupAsync(scenarios);
+        }
+    }
+
+    [Fact]
+    public async Task Context_CanOverrideFefo_ReflectsOrderStateAndStock()
+    {
+        var scenarios = new List<Scenario>();
+        try
+        {
+            var token = await CreatePharmacyTokenAsync();
+            var suffix = UniqueSuffix();
+            var ready = await CreateScenarioAsync(
+                $"O{suffix}R", "READY", paidPortion: 100_000m, prepared: true);
+            var dispensed = await CreateScenarioAsync(
+                $"O{suffix}D", "DISPENSED", paidPortion: 100_000m, dispensed: true);
+            var notCollected = await CreateScenarioAsync(
+                $"O{suffix}N", "NOT_COLLECTED", paidPortion: 100_000m);
+            var outOfStock = await CreateScenarioAsync(
+                $"O{suffix}O", "ISSUED", paidPortion: 100_000m, batchQuantity: 0m);
+            scenarios.AddRange([ready, dispensed, notCollected, outOfStock]);
+
+            var readyContext = await GetContextAsync(token, ready.PrescriptionCode);
+            Assert.True(readyContext.Stock.Sufficient);
+            Assert.True(readyContext.CanOverrideFefo);
+
+            var dispensedContext = await GetContextAsync(token, dispensed.PrescriptionCode);
+            Assert.Equal("DISPENSED", dispensedContext.Status);
+            Assert.False(dispensedContext.CanOverrideFefo);
+
+            var notCollectedContext = await GetContextAsync(token, notCollected.PrescriptionCode);
+            Assert.False(notCollectedContext.CanOverrideFefo);
+
+            var outOfStockContext = await GetContextAsync(token, outOfStock.PrescriptionCode);
+            Assert.False(outOfStockContext.Stock.Sufficient);
+            Assert.False(outOfStockContext.CanOverrideFefo);
+        }
+        finally
+        {
+            await CleanupAsync(scenarios);
+        }
+    }
+
+    [Fact]
+    public async Task Prepare_AcceptsGppTicksAndAuditsThem_AndLegacyBodyWithoutFields()
+    {
+        var scenarios = new List<Scenario>();
+        try
+        {
+            var token = await CreatePharmacyTokenAsync();
+            var suffix = UniqueSuffix();
+
+            var ticked = await CreateScenarioAsync($"G{suffix}T", "ISSUED", paidPortion: 100_000m);
+            var legacy = await CreateScenarioAsync($"G{suffix}L", "ISSUED", paidPortion: 100_000m);
+            scenarios.AddRange([ticked, legacy]);
+
+            var tickedResponse = await PostPrepareAsync(
+                token,
+                ticked,
+                checksConfirmed: true,
+                gppChecks: ["gpp-1", "gpp-2"]);
+            Assert.Equal(HttpStatusCode.OK, tickedResponse.StatusCode);
+
+            Db.ChangeTracker.Clear();
+            var tickedAudit = await Db.AuditLogs.AsNoTracking()
+                .Where(a => a.Action == "PRESCRIPTION_PREPARED" &&
+                            a.EntityId == ticked.PrescriptionId.ToString(CultureInfo.InvariantCulture))
+                .OrderByDescending(a => a.Id)
+                .FirstAsync();
+            using (var changeData = JsonDocument.Parse(tickedAudit.ChangeData!))
+            {
+                Assert.True(changeData.RootElement.GetProperty("checksConfirmed").GetBoolean());
+                Assert.Equal(
+                    ["gpp-1", "gpp-2"],
+                    changeData.RootElement.GetProperty("gppChecks")
+                        .EnumerateArray()
+                        .Select(x => x.GetString()!)
+                        .ToArray());
+            }
+
+            // Old FE payload: only items, no checksConfirmed/gppChecks. Must still prepare.
+            var legacyJson = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{{\"items\":[{{\"prescriptionItemId\":{legacy.PrescriptionItemId},\"medicineBatchId\":null,\"batchCode\":null,\"pickedQuantity\":{legacy.Quantity}}}]}}");
+            using var legacyRequest = AuthedRequest(
+                HttpMethod.Post,
+                $"/api/v1/pharmacy/prescriptions/{legacy.PrescriptionCode}/prepare",
+                token);
+            legacyRequest.Content = new StringContent(legacyJson, Encoding.UTF8, "application/json");
+            var legacyResponse = await _client.SendAsync(legacyRequest);
+            Assert.Equal(HttpStatusCode.OK, legacyResponse.StatusCode);
+
+            Db.ChangeTracker.Clear();
+            var legacyAudit = await Db.AuditLogs.AsNoTracking()
+                .Where(a => a.Action == "PRESCRIPTION_PREPARED" &&
+                            a.EntityId == legacy.PrescriptionId.ToString(CultureInfo.InvariantCulture))
+                .OrderByDescending(a => a.Id)
+                .FirstAsync();
+            using var legacyChangeData = JsonDocument.Parse(legacyAudit.ChangeData!);
+            Assert.Equal(JsonValueKind.Null, legacyChangeData.RootElement.GetProperty("checksConfirmed").ValueKind);
+            Assert.Equal(JsonValueKind.Null, legacyChangeData.RootElement.GetProperty("gppChecks").ValueKind);
+        }
+        finally
+        {
+            await CleanupAsync(scenarios);
+        }
+    }
+
     private async Task<PharmacyQueueResponseDto> GetQueueAsync(string token, string query)
     {
         using var request = AuthedRequest(HttpMethod.Get, $"/api/v1/pharmacy/dispense-queue?{query}", token);
@@ -480,7 +661,11 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
         return dto!;
     }
 
-    private async Task<HttpResponseMessage> PostPrepareAsync(string token, Scenario scenario)
+    private async Task<HttpResponseMessage> PostPrepareAsync(
+        string token,
+        Scenario scenario,
+        bool? checksConfirmed = null,
+        IReadOnlyList<string>? gppChecks = null)
     {
         var payload = new PreparePrescriptionRequest(
             Items:
@@ -491,7 +676,9 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
                     BatchCode: null,
                     PickedQuantity: scenario.Quantity),
             ],
-            Notes: null);
+            Notes: null,
+            ChecksConfirmed: checksConfirmed,
+            GppChecks: gppChecks);
 
         using var request = AuthedRequest(
             HttpMethod.Post,
@@ -555,7 +742,12 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
         bool dispensed = false,
         bool splitBatches = false,
         bool includeLegacyVisitPayment = false,
-        bool secondUnpricedItem = false)
+        bool secondUnpricedItem = false,
+        string? queueManualPriority = null,
+        decimal batchQuantity = 100m,
+        string? instructions = "Uống theo chỉ dẫn",
+        string? doseScheduleText = null,
+        string? frequency = null)
     {
         const decimal quantity = 10m;
         const decimal unitPrice = 10_000m;
@@ -647,7 +839,9 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
             PrescribedQuantity = quantity,
             SingleDoseQuantity = 1m,
             SingleDoseUnit = "viên",
-            Instructions = "Uống theo chỉ dẫn",
+            Instructions = instructions,
+            DoseScheduleText = doseScheduleText,
+            Frequency = frequency,
         };
         Db.PrescriptionItems.Add(item);
         await Db.SaveChangesAsync();
@@ -736,7 +930,7 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
         }
 
         var batches = new List<MedicineBatch>();
-        var firstBatchQuantity = splitBatches ? 4m : 100m;
+        var firstBatchQuantity = splitBatches ? 4m : batchQuantity;
         batches.Add(new MedicineBatch
         {
             MedicineId = medicine.Id,
@@ -770,6 +964,7 @@ public sealed class PharmacyDispenseQueuePostgresTests : IClassFixture<TestWebAp
                 QueueDate = DateOnly.FromDateTime(_nowLocal),
                 Status = "WAITING",
                 PresenceStatus = "PRESENT",
+                ManualPriority = queueManualPriority,
             });
             await Db.SaveChangesAsync();
         }

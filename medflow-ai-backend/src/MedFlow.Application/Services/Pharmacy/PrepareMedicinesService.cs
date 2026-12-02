@@ -805,6 +805,8 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
                 preparedItemCount = preparedItemsData.Count,
                 staffId = staffContext.Staff.Id,
                 notes = request.Notes,
+                checksConfirmed = request.ChecksConfirmed,
+                gppChecks = request.GppChecks,
                 reservationExpiresAt = reservationResult.ExpiresAt,
                 reservationHoldMinutes = StockReservationPolicy.HoldMinutes,
                 reservationIsPaidHold = reservationResult.IsPaidHold,

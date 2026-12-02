@@ -61,7 +61,8 @@ public sealed record PharmacyDispenseItemDto(
     IReadOnlyList<PharmacyFefoSuggestedAllocationDto> SuggestedAllocations,
     IReadOnlyList<PharmacyAvailableBatchDto> AvailableBatches,
     bool CanSelect,
-    string? DisabledReason);
+    string? DisabledReason,
+    string? UsageInstruction = null);
 
 public sealed record PharmacyDispenseStepDto(
     string Code,
@@ -95,4 +96,5 @@ public sealed record PharmacyDispenseContextDto(
     PharmacyDispenseFlagsDto Flags,
     string? BlockedReasonCode,
     string? BlockedReasonMessage,
-    DateTime GeneratedAtUtc);
+    DateTime GeneratedAtUtc,
+    bool CanOverrideFefo = false);

@@ -68,7 +68,9 @@ public sealed record PharmacyQueueItemDto(
     bool CanDispense,
     IReadOnlyList<PharmacyQueueStepSummaryDto> Steps,
     string? BlockedReasonCode,
-    string? BlockedReasonMessage);
+    string? BlockedReasonMessage,
+    string? Priority = null,
+    string? ManualPriority = null);
 
 public sealed record PharmacyQueueResponseDto(
     IReadOnlyList<PharmacyQueueItemDto> Items,
