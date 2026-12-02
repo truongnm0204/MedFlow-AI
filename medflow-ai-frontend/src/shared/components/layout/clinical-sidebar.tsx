@@ -389,7 +389,7 @@ export function ClinicalSidebar({
               <span>{isAdmin ? 'Quản trị hệ thống HIS' : 'Bàn khám Ngoại trú'}</span>
             </div>
             <div className="flex items-center justify-between font-mono text-sub">
-              <span>100% Non-BHYT</span>
+         
               <span className="font-semibold text-primary">Hotline: 1900 6868</span>
             </div>
           </div>

@@ -21,17 +21,7 @@ export function PatientFooter() {
               viện phí trước khi khám.
             </p>
 
-            <div className="pt-2 flex flex-wrap gap-2 text-[11px] font-mono">
-              <span className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-700 font-medium">
-                GPKD: 0892/BYT-GPHĐ
-              </span>
-              <span className="px-2.5 py-1 rounded-md bg-sky-50 border border-sky-200 text-sky-800 font-medium">
-                HL7/FHIR v4.0.1
-              </span>
-              <span className="px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium">
-                100% Non-BHYT
-              </span>
-            </div>
+
           </div>
 
           {/* Col 2: Key Specialties */}
@@ -80,7 +70,7 @@ export function PatientFooter() {
             </h3>
             <ul className="space-y-2 text-xs">
               <li>
-                <a href="#booking" className="hover:text-sky-600 transition-colors">
+                <a href="booking" className="hover:text-sky-600 transition-colors">
                   Đặt Lịch Khám Thông Minh
                 </a>
               </li>
@@ -89,21 +79,7 @@ export function PatientFooter() {
                   Bảng Giá Viện Phí Công Khai
                 </a>
               </li>
-              <li>
-                <a href="#emr" className="hover:text-sky-600 transition-colors">
-                  Tra Cứu Hồ Sơ Bệnh Án EMR
-                </a>
-              </li>
-              <li>
-                <a href="#pacs" className="hover:text-sky-600 transition-colors">
-                  Xem Kết Quả Chụp CLS/PACS
-                </a>
-              </li>
-              <li>
-                <a href="#insurance" className="hover:text-sky-600 transition-colors">
-                  Bảo Hiểm Tư Nhân & Hóa Đơn VAT
-                </a>
-              </li>
+       
               <li>
                 <a href="#faq" className="hover:text-sky-600 transition-colors">
                   Câu Hỏi Thường Gặp (FAQ)
@@ -115,7 +91,7 @@ export function PatientFooter() {
           {/* Col 4: Contact & Emergency */}
           <div className="space-y-3">
             <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider font-mono">
-              Liên Hệ & Cấp Cứu 24/7
+              Liên Hệ
             </h3>
             <div className="space-y-2 text-xs">
               <div>
@@ -129,15 +105,7 @@ export function PatientFooter() {
                   1900 6868 (Phím 1)
                 </a>
               </div>
-              <div>
-                <span className="text-[11px] text-slate-400 block">Hotline Cấp cứu ngoại trú:</span>
-                <a
-                  href="tel:02439998888"
-                  className="font-bold text-rose-600 hover:text-rose-700 font-mono text-sm"
-                >
-                  024.3999.8888
-                </a>
-              </div>
+  
               <div className="pt-1">
                 <span className="text-[11px] text-slate-400 block">Giờ phục vụ:</span>
                 <span className="font-medium text-slate-700">Thứ 2 - Chủ Nhật: 07:00 - 20:00</span>
@@ -154,7 +122,7 @@ export function PatientFooter() {
       {/* Sub-Footer Copyright & Legal Bar */}
       <div className="border-t border-slate-200 bg-slate-50/80 py-4 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-500">
-          <p>© 2026 MedFlowAI. Nền tảng Y tế Ngoại trú Tự nguyện Thông minh Chuẩn HL7/FHIR.</p>
+          <p>© 2026 MedFlowAI. Nền tảng Y tế Ngoại trú Tự nguyện Thông minh</p>
           <div className="flex flex-wrap items-center gap-4">
             <a href="#privacy" className="hover:text-slate-800 transition-colors">
               Quy Định Bảo Mật Dữ Liệu Y Tế

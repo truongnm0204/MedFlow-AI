@@ -6,7 +6,9 @@ import { AiTriageBanner } from '../components/ai-triage-banner';
 import { DoctorsSection } from '../components/doctors-section';
 import { GuaranteeSection } from '../components/guarantee-section';
 import { HeroSection } from '../components/hero-section';
+import { HospitalHighlightsSection } from '../components/hospital-highlights-section';
 import { JourneySection } from '../components/journey-section';
+import { NewsHighlightsSection } from '../components/news-highlights-section';
 import { PatientHomeHub } from '../components/patient-home-hub';
 import { SpecialtiesSection } from '../components/specialties-section';
 
@@ -25,10 +27,12 @@ export function HomePage() {
       <main className="flex-1">
         {isPatientPortalView && <PatientHomeHub user={user} />}
         <HeroSection />
+        <HospitalHighlightsSection />
         <AiTriageBanner />
         <SpecialtiesSection />
         <DoctorsSection />
         <JourneySection />
+        <NewsHighlightsSection />
         <GuaranteeSection />
       </main>
 

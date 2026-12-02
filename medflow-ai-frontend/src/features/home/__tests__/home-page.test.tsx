@@ -200,4 +200,31 @@ describe('HomePage & PatientHomeHub (M1-009)', () => {
     renderWithProviders('/patient');
     expect(screen.getByText('Cổng Đăng Nhập Duy Nhất')).toBeInTheDocument();
   });
+
+  it('banner lớn trang chủ chuyển slide và hiển thị đầy đủ dịch vụ trực tuyến, số liệu & tin tức', () => {
+    renderHomePage();
+
+    expect(
+      screen.getByRole('link', { name: /Đặt lịch khám trực tuyến/i }),
+    ).toHaveAttribute('href', '/booking');
+    expect(
+      screen.getByLabelText('Năng lực và quy mô MedFlowAI'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText('Tin tức và thông báo bệnh viện'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Cổng Tiếp Nhận Ngoại Trú/i)).toBeNull();
+    expect(screen.queryByText(/Đang mở tiếp nhận/i)).toBeNull();
+    expect(screen.queryByText(/ĐỘI NGŨ CHUYÊN GIA ĐẦU NGÀNH • TRỰC KHÁM TẬN TÂM/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Banner tiếp theo' }));
+    expect(
+      screen.getByText('Chẩn Đoán Chính Xác Cùng Đội Ngũ Bác Sĩ Chuyên Khoa II'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Banner trước' }));
+    expect(
+      screen.getByText('Đặt Lịch Khám Chuyên Khoa Nhanh Chóng, Không Chờ Đợi'),
+    ).toBeInTheDocument();
+  });
 });

@@ -213,7 +213,7 @@ export function ReceptionSidebar({ activeItem }: ReceptionSidebarProps) {
               <span>Quầy tiếp đón ngoại trú</span>
             </div>
             <div className="flex items-center justify-between font-mono text-sub">
-              <span>100% Non-BHYT</span>
+            
               <span className="font-semibold text-emerald-700">1900 6868</span>
             </div>
           </div>

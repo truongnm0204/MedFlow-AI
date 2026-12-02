@@ -265,7 +265,7 @@ export function DiagnosticSidebar({
               <span>Khối Cận lâm sàng</span>
             </div>
             <div className="flex items-center justify-between font-mono text-sub">
-              <span>100% Non-BHYT</span>
+        
               <span className="font-semibold text-primary">1900 6868</span>
             </div>
           </div>
