@@ -135,6 +135,48 @@ describe('normalizeVisitTimeline (PROVISIONAL contract)', () => {
     expect(timeline.stages[1].state).toBe('SKIPPED');
   });
 
+  it('maps the final contract shape: subState children and currentStageCode', () => {
+    const timeline = normalizeVisitTimeline({
+      visitId: 12,
+      visitCode: 'VIS-202612-0001',
+      currentStageCode: 'COMPLETED',
+      stages: [
+        {
+          code: 'CLS_EXECUTION',
+          label: 'Thực hiện cận lâm sàng',
+          state: 'DONE',
+          startedAt: '2026-12-02T02:00:00Z',
+          completedAt: '2026-12-02T03:00:00Z',
+          location: 'Tầng 2',
+          note: null,
+          diagnostics: [
+            {
+              orderId: 9,
+              orderCode: 'DIA-202612-1097',
+              serviceName: 'Điện tâm đồ',
+              subState: 'RESULT_READY',
+              servicePointName: 'Điểm CLS 01',
+              roomName: 'Máy 2',
+              startedAt: '2026-12-02T02:10:00Z',
+              completedAt: '2026-12-02T02:40:00Z',
+            },
+            {
+              orderId: 10,
+              orderCode: 'DIA-202612-1098',
+              serviceName: 'X-quang',
+              subState: 'IN_PROGRESS',
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(timeline.isTerminal).toBe(true);
+    expect(timeline.stages[0].diagnostics[0].progressLabel).toBe('Có kết quả');
+    expect(timeline.stages[0].diagnostics[0].paymentLabel).toBeNull();
+    expect(timeline.stages[0].diagnostics[1].progressLabel).toBe('Đang làm');
+  });
+
   it('is defensive with missing labels/fields and malformed timestamps', () => {
     const timeline = normalizeVisitTimeline({
       stages: [

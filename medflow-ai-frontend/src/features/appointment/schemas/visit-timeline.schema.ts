@@ -29,6 +29,7 @@ const rawDiagnosticSchema = z
     orderStatus: z.string().nullish(),
     status: z.string().nullish(),
     progressStatus: z.string().nullish(),
+    subState: z.string().nullish(),
     statusLabel: z.string().nullish(),
     progressLabel: z.string().nullish(),
     paymentStatus: z.string().nullish(),
@@ -75,6 +76,7 @@ const rawTimelineEnvelopeSchema = z
     visitCode: z.string().nullish(),
     visitStatus: z.string().nullish(),
     currentStep: z.string().nullish(),
+    currentStageCode: z.string().nullish(),
     stages: z.array(rawStageSchema).nullish(),
     timeline: z.array(rawStageSchema).nullish(),
     items: z.array(rawStageSchema).nullish(),
@@ -110,6 +112,18 @@ const STAGE_STATE_SYNONYMS: Record<string, VisitTimelineStageState> = {
 
 /** PROVISIONAL: mã giai đoạn BE dự kiến; chỉ dùng khi response thiếu label. */
 const STAGE_LABEL_BY_CODE: Record<string, string> = {
+  BOOKED: 'Đặt lịch',
+  CHECKED_IN: 'Check-in & thanh toán phí khám',
+  WAITING_EXAM: 'Chờ khám',
+  EXAM_1: 'Khám lần 1',
+  CLS_PAYMENT: 'Thanh toán cận lâm sàng',
+  CLS_EXECUTION: 'Thực hiện cận lâm sàng',
+  WAITING_RESULT: 'Chờ kết quả',
+  BACK_TO_DOCTOR: 'Quay lại bác sĩ đọc kết quả',
+  CONCLUSION_PRESCRIBE: 'Kết luận & kê đơn',
+  PHARMACY_PAYMENT: 'Thanh toán thuốc',
+  PHARMACY_RECEIVE: 'Nhận thuốc',
+  FOLLOW_UP: 'Hẹn tái khám',
   CHECK_IN: 'Tiếp nhận',
   RECEPTION: 'Tiếp nhận',
   WAITING_CONSULTATION: 'Chờ khám',
@@ -210,6 +224,19 @@ function normalizePayment(raw: RawDiagnostic): {
   label: string | null;
   tone: VisitTimelineBadgeTone;
 } {
+  const subState = textOf(raw.subState)?.toUpperCase() ?? '';
+  if (subState === 'UNPAID') {
+    return {
+      label: textOf(raw.paymentStatusLabel, raw.paymentLabel) ?? 'Chưa thanh toán',
+      tone: 'amber',
+    };
+  }
+  if (subState === 'PAID') {
+    return {
+      label: textOf(raw.paymentStatusLabel, raw.paymentLabel) ?? 'Đã thanh toán',
+      tone: 'emerald',
+    };
+  }
   const status = textOf(raw.paymentStatus, raw.paymentState)?.toUpperCase() ?? '';
   const explicit = textOf(raw.paymentStatusLabel, raw.paymentLabel);
   if (status === 'PAID' || status === 'WAIVED') {
@@ -228,6 +255,18 @@ function normalizeProgress(raw: RawDiagnostic): {
   label: string;
   tone: VisitTimelineBadgeTone;
 } {
+  const subState = textOf(raw.subState)?.toUpperCase() ?? '';
+  const subStateProgress: Record<string, { label: string; tone: VisitTimelineBadgeTone }> = {
+    PAID: { label: 'Chờ tiếp nhận', tone: 'sky' },
+    RECEIVED: { label: 'Đã tiếp nhận', tone: 'sky' },
+    IN_PROGRESS: { label: 'Đang làm', tone: 'sky' },
+    TECH_DONE: { label: 'Xong kỹ thuật', tone: 'emerald' },
+    RESULT_READY: { label: 'Có kết quả', tone: 'emerald' },
+  };
+  if (subState && subStateProgress[subState]) {
+    const mapped = subStateProgress[subState];
+    return { label: textOf(raw.progressLabel, raw.statusLabel) ?? mapped.label, tone: mapped.tone };
+  }
   const status = textOf(raw.orderStatus, raw.status, raw.progressStatus)?.toUpperCase() ?? '';
   const explicitLabel = textOf(raw.progressLabel, raw.statusLabel);
   const hasResult = raw.hasResult === true || raw.resultAvailable === true;
@@ -313,7 +352,9 @@ export function normalizeVisitTimeline(input: unknown, fallbackVisitCode = ''): 
   const stages = rawStages.map(normalizeStage);
   const visitStatus = Array.isArray(parsed) ? null : textOf(parsed.visitStatus, parsed.currentStep);
   const normalizedVisitStatus = visitStatus?.toUpperCase() ?? null;
+  const currentStageCode = Array.isArray(parsed) ? null : textOf(parsed.currentStageCode);
   const isTerminal =
+    currentStageCode?.toUpperCase() === 'COMPLETED' ||
     (normalizedVisitStatus !== null &&
       Object.hasOwn(TERMINAL_VISIT_STATUSES, normalizedVisitStatus)) ||
     (stages.length > 0 &&
