@@ -13,13 +13,13 @@ export interface TodayAppointmentSummary {
   isLate?: boolean;
   /** Số phút đến muộn từ BE (contract A4 dự kiến). */
   lateMinutes?: number | null;
-  /** Hết ân hạn đến muộn do BE tính (ISO 8601); vắng hẳn → FE fallback theo scheduledAt/timeRange. */
+  /** Hết ân hạn đến muộn do BE tính (ISO 8601); thiếu/null → không cảnh báo muộn. */
   lateAfter?: string | null;
-  /** Hạn chót slot do BE trả (ISO 8601); vắng hẳn → FE fallback theo timeRange. */
+  /** Hạn chót slot do BE trả (ISO 8601); thiếu/null → không phân loại được đến muộn. */
   slotEndsAt?: string | null;
   /** Mốc mở check-in do BE trả (ISO 8601); thiếu → không khoá. */
   checkInOpensAt?: string | null;
-  /** Khung giờ hẹn `HH:mm - HH:mm` nếu BE trả (fallback dựng cửa sổ muộn). */
+  /** Khung giờ hẹn `HH:mm - HH:mm` nếu BE trả (chỉ để hiển thị). */
   timeRange?: string | null;
   doctorName: string;
   department: string;

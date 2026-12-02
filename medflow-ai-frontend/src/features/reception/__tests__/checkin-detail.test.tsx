@@ -30,6 +30,8 @@ const LATE_APPOINTMENT: ScheduledCheckInAppointment = {
   appointmentDate: '2026-12-02',
   scheduledAt: '2026-12-02T09:00:00',
   timeRange: '09:00 - 09:30',
+  lateAfter: '2026-12-02T09:15:00',
+  slotEndsAt: '2026-12-02T09:30:00',
 };
 
 const SUCCESS: CheckInSuccessResult = {
@@ -119,6 +121,8 @@ describe('Check-in — cảnh báo đến muộn', () => {
       scheduledAt: '2026-12-02T09:10:00',
       timeRange: '09:10 - 09:40',
       time: '09:10 - 09:40',
+      lateAfter: '2026-12-02T09:25:00',
+      slotEndsAt: '2026-12-02T09:40:00',
     });
 
     expect(screen.queryByText(/Đến muộn .* phút/)).not.toBeInTheDocument();

@@ -93,6 +93,8 @@ function buildAppointmentResult(overrides?: Partial<ScanResolveResponse>): ScanR
       appointmentCode: 'APT-2026-0077',
       scheduledAt: '2026-12-05T14:30:00',
       scheduledTimeRange: '14:30 - 15:00',
+      lateAfter: '2026-12-05T14:45:00',
+      slotEndsAt: '2026-12-05T15:00:00',
       serviceName: 'Khám Nội tổng quát',
       roomName: 'Phòng 205',
     },
@@ -423,6 +425,8 @@ describe('ScanResultModal', () => {
           ...buildAppointmentResult().target!,
           scheduledAt: '2026-12-01T09:00:00',
           scheduledTimeRange: '09:00 - 09:30',
+          lateAfter: '2026-12-01T09:15:00',
+          slotEndsAt: '2026-12-01T09:30:00',
         },
       }),
     );
@@ -439,6 +443,8 @@ describe('ScanResultModal', () => {
           ...buildAppointmentResult().target!,
           scheduledAt: '2026-12-01T09:00:00',
           scheduledTimeRange: '09:00 - 09:30',
+          lateAfter: '2026-12-01T09:15:00',
+          slotEndsAt: '2026-12-01T09:30:00',
         },
       }),
     );
@@ -462,11 +468,31 @@ describe('ScanResultModal', () => {
           ...buildAppointmentResult().target!,
           scheduledAt: '2026-12-01T09:00:00',
           scheduledTimeRange: '09:00 - 09:30',
+          lateAfter: '2026-12-01T09:15:00',
+          slotEndsAt: '2026-12-01T09:30:00',
         },
       }),
     );
 
     expect(screen.getAllByText('Đến muộn 15 phút').length).toBeGreaterThan(0);
+  });
+
+  it('APPOINTMENT thiếu lateAfter/slotEndsAt: không có trạng thái đến khám, check-in vẫn bật', () => {
+    setClock(9, 16);
+    renderModal(
+      buildAppointmentResult({
+        target: {
+          ...buildAppointmentResult().target!,
+          scheduledAt: '2026-12-01T09:00:00',
+          scheduledTimeRange: '09:00 - 09:30',
+          lateAfter: undefined,
+          slotEndsAt: undefined,
+        },
+      }),
+    );
+
+    expect(screen.queryByText(/Đến muộn|Đến sớm|Đúng giờ|Chưa tới giờ check-in/)).toBeNull();
+    expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeInTheDocument();
   });
 
   it('APPOINTMENT >= slotEndsAt: Quá khung giờ tiếp đón, ẩn check-in, hiện walk-in/đặt lịch', () => {
@@ -477,6 +503,8 @@ describe('ScanResultModal', () => {
           ...buildAppointmentResult().target!,
           scheduledAt: '2026-12-01T09:00:00',
           scheduledTimeRange: '09:00 - 09:30',
+          lateAfter: '2026-12-01T09:15:00',
+          slotEndsAt: '2026-12-01T09:30:00',
         },
       }),
     );
@@ -501,6 +529,8 @@ describe('ScanResultModal', () => {
           ...buildAppointmentResult().target!,
           scheduledAt: '2026-12-01T09:00:00',
           scheduledTimeRange: '09:00 - 09:30',
+          lateAfter: '2026-12-01T09:15:00',
+          slotEndsAt: '2026-12-01T09:30:00',
           checkInOpensAt: '2026-12-01T09:20:00',
         },
       }),
@@ -519,6 +549,8 @@ describe('ScanResultModal', () => {
           ...buildAppointmentResult().target!,
           scheduledAt: '2026-12-01T09:00:00',
           scheduledTimeRange: '09:00 - 09:30',
+          lateAfter: '2026-12-01T09:15:00',
+          slotEndsAt: '2026-12-01T09:30:00',
           checkInOpensAt: '2026-12-01T09:20:00',
         },
       }),
@@ -538,6 +570,8 @@ describe('ScanResultModal', () => {
           ...buildAppointmentResult().target!,
           scheduledAt: '2026-12-01T09:00:00',
           scheduledTimeRange: '09:00 - 09:30',
+          lateAfter: '2026-12-01T09:15:00',
+          slotEndsAt: '2026-12-01T09:30:00',
         },
       }),
     );

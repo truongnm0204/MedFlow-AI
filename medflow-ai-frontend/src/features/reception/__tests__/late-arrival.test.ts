@@ -17,7 +17,7 @@ const SERVER_SOURCE = {
   timeRange: '09:00 - 09:30',
 };
 
-/** DTO cũ: không có lateAfter/slotEndsAt. */
+/** DTO cũ: không có lateAfter/slotEndsAt → BE không có slot, không cảnh báo. */
 const LEGACY_SOURCE = {
   scheduledAt: '2026-12-02T09:00:00',
   appointmentDate: '2026-12-02',
@@ -87,15 +87,13 @@ describe('resolveLateArrivalWindow', () => {
     expect(resolveLateArrivalWindow({ ...SERVER_SOURCE, slotEndsAt: null })).toBeNull();
   });
 
-  it('DTO cũ thiếu field: fallback 15 phút từ scheduledAt/timeRange', () => {
-    const window = resolveLateArrivalWindow(LEGACY_SOURCE);
-
-    expect(formatClockTime(window!.lateAfter)).toBe('09:15');
-    expect(formatClockTime(window!.slotEndsAt)).toBe('09:30');
+  it('DTO cũ thiếu hẳn lateAfter/slotEndsAt: không có cửa sổ, không cảnh báo', () => {
+    expect(resolveLateArrivalWindow(LEGACY_SOURCE)).toBeNull();
   });
 
-  it('fallback thiếu timeRange thì không tính được', () => {
-    expect(resolveLateArrivalWindow({ ...LEGACY_SOURCE, timeRange: null })).toBeNull();
+  it('lateAfter rỗng/hỏng cũng không có cửa sổ', () => {
+    expect(resolveLateArrivalWindow({ ...SERVER_SOURCE, lateAfter: '' })).toBeNull();
+    expect(resolveLateArrivalWindow({ ...SERVER_SOURCE, lateAfter: 'không phải ISO' })).toBeNull();
   });
 });
 
@@ -173,9 +171,7 @@ describe('resolveLateArrival', () => {
     ).toBeNull();
   });
 
-  it('DTO cũ vẫn cảnh báo qua fallback 15 phút, X tính từ giờ hẹn', () => {
-    expect(resolveLateArrival(LEGACY_SOURCE, new Date(2026, 11, 2, 9, 20, 0, 0))?.lateMinutes).toBe(
-      20,
-    );
+  it('DTO cũ thiếu lateAfter/slotEndsAt: không cảnh báo dù có scheduledAt/timeRange', () => {
+    expect(resolveLateArrival(LEGACY_SOURCE, new Date(2026, 11, 2, 9, 20, 0, 0))).toBeNull();
   });
 });

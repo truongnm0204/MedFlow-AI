@@ -30,6 +30,8 @@ function buildPatient(): PatientSearchResultItem {
       timeRange: '09:00 - 09:30',
       appointmentDate: '2026-12-02',
       scheduledAt: '2026-12-02T09:00:00',
+      lateAfter: '2026-12-02T09:15:00',
+      slotEndsAt: '2026-12-02T09:30:00',
       doctorName: 'BS. CKII Trần Khánh',
       department: 'Nội tổng quát',
       roomName: 'P.102',
@@ -51,6 +53,19 @@ describe('PatientSearchResultTable — tình trạng đến khám', () => {
     expect(
       screen.getByText(/Giữ STT nhưng xếp theo giờ check-in \(09:16\), sau các lịch hẹn đúng giờ/),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tiếp nhận/i })).toBeInTheDocument();
+  });
+
+  it('thiếu lateAfter/slotEndsAt: không có tình trạng đến khám, vẫn cho Tiếp nhận', () => {
+    const patient = buildPatient();
+    patient.todayAppointment = {
+      ...patient.todayAppointment!,
+      lateAfter: null,
+      slotEndsAt: null,
+    };
+    render(<PatientSearchResultTable patients={[patient]} />);
+
+    expect(screen.queryByText(/Đến muộn|Đến sớm|Đúng giờ|Chưa tới giờ check-in/)).toBeNull();
     expect(screen.getByRole('button', { name: /Tiếp nhận/i })).toBeInTheDocument();
   });
 

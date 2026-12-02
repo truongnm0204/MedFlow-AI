@@ -2,15 +2,11 @@
  * Tính khung giờ hẹn dùng chung cho lễ tân (cảnh báo đến muộn) và cổng bệnh nhân
  * (nhãn "Đã quá giờ hẹn" / "Vắng mặt").
  *
- * Nguồn chính là `lateAfter`/`slotEndsAt` do backend tính theo queue policy:
+ * Nguồn duy nhất là `lateAfter`/`slotEndsAt` do backend tính theo queue policy:
  * FE chỉ parse ISO 8601 rồi so với giờ server, không tự áp ân hạn.
- * `null` nghĩa là lịch không có slot → không phân loại được.
- *
- * FALLBACK: DTO cũ không trả trường (undefined) nhưng có `scheduledAt`/`timeRange`
- * thì dựng lại cửa sổ theo ân hạn 15 phút như trước A3b, tránh mất cảnh báo.
+ * `null` nghĩa là lịch không có slot → không phân loại được; thiếu/hỏng field cũng vậy.
+ * Không còn fallback dựng cửa sổ từ `scheduledAt`/`timeRange` — BE quyết định hoàn toàn.
  */
-
-const FALLBACK_LATE_GRACE_MINUTES = 15;
 
 export interface AppointmentTimingSource {
   /** Hết ân hạn đến muộn do BE tính (ISO 8601); null/thiếu thì không cảnh báo. */
@@ -151,41 +147,17 @@ function resolveStart(
 }
 
 /**
- * FALLBACK cho DTO cũ/nguồn chưa map `lateAfter`/`slotEndsAt`: dựng lại cửa sổ từ
- * `scheduledAt` + `timeRange` với ân hạn 15 phút như trước A3b. Không chạy khi BE
- * đã trả trường (kể cả null — null là "không có slot").
- */
-function resolveFallbackWindow(source: AppointmentTimingSource): LateArrivalWindow | null {
-  const range = parseTimeRange(source.timeRange);
-  if (!range) return null;
-
-  const start = resolveStart(source, range);
-  if (!start) return null;
-
-  // Giữ độ dài khung giờ hiển thị, neo vào giờ bắt đầu thật (scheduledAt ưu tiên).
-  const durationMs = (range.endMinutes - range.startMinutes) * 60_000;
-  return {
-    lateAfter: new Date(start.timeMs + FALLBACK_LATE_GRACE_MINUTES * 60_000),
-    slotEndsAt: new Date(start.timeMs + durationMs),
-  };
-}
-
-/**
- * Cửa sổ đến muộn của lịch hẹn.
- * - BE có trả trường → dùng đúng `lateAfter`/`slotEndsAt` (kể cả chỉ một field null → null).
- * - Trường vắng hẳn (DTO cũ) → fallback tính thủ công khi đủ dữ liệu.
+ * Cửa sổ đến muộn của lịch hẹn, đọc đúng `lateAfter`/`slotEndsAt` do BE trả.
+ * Thiếu (`undefined` — DTO cũ), null hoặc không parse được một trong hai → null:
+ * không có cửa sổ, caller không cảnh báo.
  */
 export function resolveLateArrivalWindow(
   source: AppointmentTimingSource,
 ): LateArrivalWindow | null {
-  const hasServerFields = source.lateAfter !== undefined || source.slotEndsAt !== undefined;
-  if (hasServerFields) {
-    const lateAfter = parseAppointmentInstant(source.lateAfter);
-    const slotEndsAt = parseAppointmentInstant(source.slotEndsAt);
-    if (!lateAfter || !slotEndsAt) return null;
-    return { lateAfter, slotEndsAt };
-  }
-  return resolveFallbackWindow(source);
+  const lateAfter = parseAppointmentInstant(source.lateAfter);
+  const slotEndsAt = parseAppointmentInstant(source.slotEndsAt);
+  if (!lateAfter || !slotEndsAt) return null;
+  return { lateAfter, slotEndsAt };
 }
 
 /** Mốc bắt đầu slot (epoch ms) để tính số phút muộn; null khi không suy được. */

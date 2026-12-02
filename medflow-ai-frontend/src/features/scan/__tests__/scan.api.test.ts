@@ -146,7 +146,7 @@ describe('mapScanResolveResponse — target phẳng 4 loại', () => {
     });
   });
 
-  it('APPOINTMENT: map lateAfter/slotEndsAt khi BE trả, giữ undefined khi vắng để fallback', () => {
+  it('APPOINTMENT: map lateAfter/slotEndsAt khi BE trả, giữ undefined khi response cũ vắng field', () => {
     const withFields = mapScanResolveResponse({
       type: 'APPOINTMENT',
       code: 'AP-7K2MPQ9XTB',
