@@ -14,6 +14,7 @@ function LocationProbe() {
 const NAV_ROUTES: Array<[label: string, href: string]> = [
   ['Tổng quan bàn khám', '/doctor'],
   ['Hàng đợi phân công', '/doctor/assigned-queue'],
+  ['KPI bàn khám', '/doctor/kpi'],
   ['Khám lâm sàng & EMR', '/doctor/consultation'],
   ['Chỉ định & Kết quả CLS', '/doctor/diagnostic-results'],
   ['Kê đơn thuốc điện tử', '/doctor/prescriptions/new'],

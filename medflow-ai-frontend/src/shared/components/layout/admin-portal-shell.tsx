@@ -37,6 +37,7 @@ function computeAdminInitials(name: string): string {
 export type AdminPortalTab =
   | 'Tổng quan hệ thống'
   | 'Tổng quan cơ sở'
+  | 'KPI vận hành'
   | 'Khoa phòng'
   | 'Buồng khám & Kỹ thuật'
   | 'Bác sĩ & Nhân sự Y tế'
@@ -70,6 +71,7 @@ export interface AdminPortalShellProps {
 
 const TABS: { name: AdminPortalTab; href?: string; icon: LucideIcon }[] = [
   { name: 'Tổng quan cơ sở', href: '/hospital-admin', icon: LayoutDashboard },
+  { name: 'KPI vận hành', href: '/admin/kpi', icon: BarChart3 },
   { name: 'Khoa phòng', href: '/admin/departments', icon: Building2 },
   { name: 'Buồng khám & Kỹ thuật', href: '/admin/rooms', icon: DoorOpen },
   { name: 'Bác sĩ & Nhân sự Y tế', href: '/admin/doctors', icon: UserCheck },
@@ -101,14 +103,20 @@ export function AdminPortalShell({
   const roleLabel = user?.roles.includes('SYSTEM_ADMIN') ? 'SYSTEM_ADMIN' : 'HOSPITAL_ADMIN';
   const isSystemAdmin =
     Boolean(user?.roles.includes('SYSTEM_ADMIN')) || activeTab === 'Tổng quan hệ thống';
+  const isHospitalAdmin = Boolean(user?.roles.includes('HOSPITAL_ADMIN'));
   const canVerifyIdentity = hasPermission(
     user?.roles,
     'PATIENT_IDENTITY_VERIFY',
     user?.permissions,
   );
-  const filteredBaseTabs = TABS.filter(
-    (tab) => tab.name !== 'Xác minh hồ sơ' || canVerifyIdentity || activeTab === 'Xác minh hồ sơ',
-  );
+  const filteredBaseTabs = TABS.filter((tab) => {
+    if (tab.name === 'Xác minh hồ sơ') {
+      return canVerifyIdentity || activeTab === 'Xác minh hồ sơ';
+    }
+    // KPI endpoint chỉ cho HOSPITAL_ADMIN; SYSTEM_ADMIN không thấy lối vào trái quyền.
+    if (tab.name === 'KPI vận hành') return isHospitalAdmin;
+    return true;
+  });
   const visibleTabs = isSystemAdmin
     ? [
         { name: 'Tổng quan hệ thống' as const, href: '/system-admin', icon: ShieldCheck },

@@ -367,6 +367,13 @@ const DoctorDashboardPage = withRouteSuspense(
     })),
   ),
 );
+const DoctorKpiDashboardPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/kpi-dashboard/pages/doctor-kpi-dashboard-page').then((m) => ({
+      default: m.DoctorKpiDashboardPage,
+    })),
+  ),
+);
 const DoctorAssignedQueuePage = withRouteSuspense(
   lazy(() =>
     import('@/features/doctor/pages/doctor-assigned-queue-page').then((m) => ({
@@ -553,6 +560,20 @@ const ReceptionDashboardPage = withRouteSuspense(
   lazy(() =>
     import('@/features/reception/pages/reception-dashboard-page').then((m) => ({
       default: m.ReceptionDashboardPage,
+    })),
+  ),
+);
+const ReceptionKpiDashboardPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/kpi-dashboard/pages/reception-kpi-dashboard-page').then((m) => ({
+      default: m.ReceptionKpiDashboardPage,
+    })),
+  ),
+);
+const AdminKpiDashboardPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/kpi-dashboard/pages/admin-kpi-dashboard-page').then((m) => ({
+      default: m.AdminKpiDashboardPage,
     })),
   ),
 );
@@ -846,6 +867,16 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/reception/kpi"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['RECEPTION', 'HOSPITAL_ADMIN']}>
+              <ReceptionKpiDashboardPage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
         path="/reception/routing"
         element={
           <RequireAuth>
@@ -911,6 +942,16 @@ function AppRoutes() {
           <RequireAuth>
             <RequireDoctor>
               <DoctorDashboardPage />
+            </RequireDoctor>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/doctor/kpi"
+        element={
+          <RequireAuth>
+            <RequireDoctor>
+              <DoctorKpiDashboardPage />
             </RequireDoctor>
           </RequireAuth>
         }
@@ -1822,6 +1863,16 @@ function AppRoutes() {
             <RequireAdmin>
               <OperationalReportsPage />
             </RequireAdmin>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/kpi"
+        element={
+          <RequireAuth>
+            <RequireHospitalAdmin>
+              <AdminKpiDashboardPage />
+            </RequireHospitalAdmin>
           </RequireAuth>
         }
       />

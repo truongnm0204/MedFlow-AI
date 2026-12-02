@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
+  BarChart3,
   Calendar,
   ChevronsLeft,
   ChevronsRight,
@@ -47,6 +48,12 @@ const NAV_ITEMS: ReceptionNavItem[] = [
     label: 'Hàng đợi khám',
     href: '/reception/queue',
     icon: Layers,
+  },
+  {
+    id: 'kpi',
+    label: 'KPI tiếp đón',
+    href: '/reception/kpi',
+    icon: BarChart3,
   },
   {
     id: 'patients',
