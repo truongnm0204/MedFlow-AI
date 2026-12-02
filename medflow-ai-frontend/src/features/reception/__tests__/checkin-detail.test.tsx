@@ -86,7 +86,7 @@ describe('Check-in — cảnh báo đến muộn', () => {
     const { onSubmit } = renderModal();
 
     expect(
-      screen.getByText('Đến muộn 5 phút — mất ưu tiên giờ hẹn, giữ STT, hạn chót 09:30'),
+      screen.getByText('Đến muộn 20 phút — mất ưu tiên giờ hẹn, giữ STT, hạn chót 09:30'),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText(/Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/i));

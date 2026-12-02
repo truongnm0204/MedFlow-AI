@@ -109,24 +109,53 @@ describe('resolveLateArrival', () => {
     );
   });
 
-  it('ân hạn 10 phút từ BE: 09:12 đã muộn (không còn hard-code 15)', () => {
+  it('ân hạn 10 phút từ BE: 09:12 đã muộn nhưng X tính từ giờ hẹn 09:00', () => {
     const info = resolveLateArrival(SERVER_SOURCE, new Date(2026, 11, 2, 9, 12, 0, 0));
 
     expect(info?.isLate).toBe(true);
-    expect(info?.lateMinutes).toBe(2);
+    expect(info?.lateMinutes).toBe(12);
   });
 
-  it('số phút muộn tính từ lateAfter BE, hạn chót từ slotEndsAt BE', () => {
+  it('hẹn 08:00, ân hạn 15 phút, đến 08:20 -> "Đến muộn 20 phút" (không phải 5)', () => {
+    const source = {
+      scheduledAt: '2026-12-02T08:00:00',
+      lateAfter: '2026-12-02T08:15:00',
+      slotEndsAt: '2026-12-02T08:30:00',
+      appointmentDate: '2026-12-02',
+      timeRange: '08:00 - 08:30',
+    };
+
+    expect(resolveLateArrival(source, new Date(2026, 11, 2, 8, 14, 59))?.isLate).toBe(false);
+    expect(resolveLateArrival(source, new Date(2026, 11, 2, 8, 15, 0))?.isLate).toBe(false);
+
+    const info = resolveLateArrival(source, new Date(2026, 11, 2, 8, 20, 0));
+    expect(info?.isLate).toBe(true);
+    expect(info?.lateMinutes).toBe(20);
+    expect(formatLateArrivalWarning(info!)).toBe(
+      'Đến muộn 20 phút — mất ưu tiên giờ hẹn, giữ STT, hạn chót 08:30',
+    );
+  });
+
+  it('số phút muộn tính từ giờ hẹn (scheduledAt), hạn chót từ slotEndsAt BE', () => {
     const info = resolveLateArrival(
       { ...SERVER_SOURCE, lateAfter: '2026-12-02T09:20:00', slotEndsAt: '2026-12-02T09:45:00' },
       new Date(2026, 11, 2, 9, 27, 45),
     );
 
     expect(info?.isLate).toBe(true);
-    expect(info?.lateMinutes).toBe(7);
+    expect(info?.lateMinutes).toBe(27);
     expect(formatLateArrivalWarning(info!)).toBe(
-      'Đến muộn 7 phút — mất ưu tiên giờ hẹn, giữ STT, hạn chót 09:45',
+      'Đến muộn 27 phút — mất ưu tiên giờ hẹn, giữ STT, hạn chót 09:45',
     );
+  });
+
+  it('thiếu scheduledAt thì vẫn lấy giờ bắt đầu từ appointmentDate + timeRange', () => {
+    const info = resolveLateArrival(
+      { ...SERVER_SOURCE, scheduledAt: null },
+      new Date(2026, 11, 2, 9, 12, 0, 0),
+    );
+
+    expect(info?.lateMinutes).toBe(12);
   });
 
   it('đúng hạn chót slotEndsAt thì không còn trong khung muộn', () => {
@@ -144,9 +173,9 @@ describe('resolveLateArrival', () => {
     ).toBeNull();
   });
 
-  it('DTO cũ vẫn cảnh báo qua fallback 15 phút', () => {
+  it('DTO cũ vẫn cảnh báo qua fallback 15 phút, X tính từ giờ hẹn', () => {
     expect(resolveLateArrival(LEGACY_SOURCE, new Date(2026, 11, 2, 9, 20, 0, 0))?.lateMinutes).toBe(
-      5,
+      20,
     );
   });
 });
