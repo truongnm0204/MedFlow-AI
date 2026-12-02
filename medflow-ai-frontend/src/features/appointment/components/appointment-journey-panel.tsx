@@ -6,6 +6,7 @@ import { Badge } from '@/shared/ui/badge';
 import type { AppointmentJourneyDto } from '../types/appointment-journey.types';
 import { appointmentJourneyStepLabel } from '../utils/appointment-journey-label';
 import { normalizeAppointmentJourney } from '../utils/appointment-journey-normalize';
+import { AppointmentJourneyPaymentBlock } from './appointment-journey-payment';
 import { AppointmentJourneyPharmacy } from './appointment-journey-pharmacy';
 import { AppointmentJourneyDiagnostics } from './appointment-journey-diagnostics';
 import { AppointmentJourneyFollowUp } from './appointment-journey-follow-up';
@@ -82,6 +83,10 @@ export function AppointmentJourneyPanel({
         ) : null}
       </div>
 
+      {normalizedJourney.payment ? (
+        <AppointmentJourneyPaymentBlock payment={normalizedJourney.payment} visitCode={visitCode} />
+      ) : null}
+
       {pharmacyQueue ? <AppointmentJourneyPharmacy pharmacyQueue={pharmacyQueue} /> : null}
       {canDeclinePharmacy ? <AppointmentPharmacyNotCollected visitCode={visitCode} /> : null}
 
@@ -90,7 +95,11 @@ export function AppointmentJourneyPanel({
         returnQueue={normalizedJourney.returnQueue ?? null}
       />
 
-      <AppointmentJourneyDiagnostics diagnostics={pendingDiagnostics} visitCode={visitCode} />
+      <AppointmentJourneyDiagnostics
+        diagnostics={pendingDiagnostics}
+        visitCode={visitCode}
+        showPaymentTotal={!normalizedJourney.payment}
+      />
 
       <AppointmentJourneyFollowUp
         followUp={normalizedJourney.followUp ?? null}

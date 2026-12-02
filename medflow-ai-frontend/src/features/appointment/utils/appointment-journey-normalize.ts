@@ -1,6 +1,9 @@
 import type {
   AppointmentJourneyDto,
   AppointmentJourneyFollowUpDto,
+  AppointmentJourneyPaymentChargeDto,
+  AppointmentJourneyPaymentDto,
+  AppointmentJourneyPaymentStage,
   AppointmentJourneyPendingDiagnosticDto,
   AppointmentJourneyPendingResultDto,
   AppointmentJourneyPharmacyQueueDto,
@@ -8,6 +11,8 @@ import type {
   AppointmentJourneyQueuePositionDto,
   AppointmentJourneyReturnQueueDto,
 } from '../types/appointment-journey.types';
+
+const PAYMENT_STAGES: AppointmentJourneyPaymentStage[] = ['EXAM', 'CLS', 'MEDICINE'];
 
 const PHARMACY_QUEUE_STATES: AppointmentJourneyPharmacyQueueState[] = [
   'WAITING_PAYMENT',
@@ -129,6 +134,51 @@ function normalizeFollowUp(value: unknown): AppointmentJourneyFollowUpDto | null
   };
 }
 
+function normalizePaymentCharge(value: unknown): AppointmentJourneyPaymentChargeDto | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  const chargeId = numberOrNull(record.chargeId);
+  const chargeType = stringOrNull(record.chargeType);
+  // Khoản phí không có id/loại thì bỏ: không thể đối chiếu hay gửi thanh toán.
+  if (chargeId === null || !chargeType) return null;
+  return {
+    chargeId,
+    chargeType,
+    serviceName: stringOrNull(record.serviceName),
+    amount: numberOrNull(record.amount) ?? 0,
+    paidAmount: numberOrNull(record.paidAmount) ?? 0,
+    outstandingAmount: numberOrNull(record.outstandingAmount) ?? 0,
+    status: stringOrNull(record.status) ?? '',
+    canPayByQr: record.canPayByQr === true,
+  };
+}
+
+function normalizePayment(value: unknown): AppointmentJourneyPaymentDto | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  const rawStage = stringOrNull(record.stage)?.toUpperCase();
+  // stage lạ -> null: vẫn render khối nhưng dùng nhãn "viện phí" chung.
+  const stage =
+    rawStage && PAYMENT_STAGES.includes(rawStage as AppointmentJourneyPaymentStage)
+      ? (rawStage as AppointmentJourneyPaymentStage)
+      : null;
+  const charges = Array.isArray(record.charges)
+    ? record.charges
+        .map(normalizePaymentCharge)
+        .filter((item): item is AppointmentJourneyPaymentChargeDto => item !== null)
+    : [];
+  return {
+    stage,
+    charges,
+    totalAmount: numberOrNull(record.totalAmount) ?? 0,
+    paidAmount: numberOrNull(record.paidAmount) ?? 0,
+    outstandingAmount: numberOrNull(record.outstandingAmount) ?? 0,
+    qrAvailable: record.qrAvailable === true,
+    qrEndpoint: stringOrNull(record.qrEndpoint) ?? '',
+    reason: stringOrNull(record.reason),
+  };
+}
+
 /**
  * Chuẩn hoá ADDITIVE payload journey: chấp nhận field thiếu/null và bỏ phần tử rác.
  * Không suy diễn dữ liệu mới — chỉ đọc đúng camelCase BE trả về.
@@ -155,5 +205,6 @@ export function normalizeAppointmentJourney(journey: AppointmentJourneyDto): App
     queuePosition: normalizeQueuePosition(journey.queuePosition),
     followUp: normalizeFollowUp(journey.followUp),
     medicalRecordId: numberOrNull(journey.medicalRecordId),
+    payment: normalizePayment(journey.payment),
   };
 }

@@ -9,12 +9,15 @@ import { DiagnosticRow } from './appointment-journey-diagnostic-row';
 interface AppointmentJourneyDiagnosticsProps {
   diagnostics: AppointmentJourneyPendingDiagnosticDto[];
   visitCode: string;
+  /** false khi journey.payment đã có khối thanh toán riêng — tránh hiện 2 lần. */
+  showPaymentTotal?: boolean;
 }
 
 /** Khối chỉ định CLS của lộ trình: nhóm theo trạng thái, link kết quả và tổng tiền cần trả. */
 export function AppointmentJourneyDiagnostics({
   diagnostics,
   visitCode,
+  showPaymentTotal = true,
 }: AppointmentJourneyDiagnosticsProps) {
   const groups = groupPendingDiagnostics(diagnostics);
   const totalAmount = diagnostics.reduce((sum, item) => {
@@ -63,7 +66,7 @@ export function AppointmentJourneyDiagnostics({
         </div>
       )}
 
-      {totalAmount > 0 ? (
+      {showPaymentTotal && totalAmount > 0 ? (
         <div
           data-testid="journey-diagnostics-total"
           className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-100 bg-white px-3 py-2 text-[11px]"
