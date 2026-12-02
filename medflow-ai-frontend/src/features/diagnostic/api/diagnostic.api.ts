@@ -1,7 +1,12 @@
 import { apiClient } from '@/shared/lib/axios';
 
 import { diagnosticOrderIdentifierSchema } from '../schemas/diagnostic-worklist-filter.schema';
+import {
+  normalizeDiagnosticResultApprovalStatus,
+  normalizeResultEntryItemApproval,
+} from '../lib/diagnostic-result-approval';
 import type {
+  ApproveDiagnosticResultRequest,
   CallNextDiagnosticPatientRequest,
   CallNextDiagnosticPatientResponseDto,
   CancelDiagnosticQueueEntryRequest,
@@ -17,6 +22,7 @@ import type {
   DiagnosticQueueBoardResponseDto,
   DiagnosticQueueEntryDetailResponseDto,
   DiagnosticQueueTurnActionRequest,
+  DiagnosticResultApprovalStatusDto,
   DiagnosticResultEntryDetailResponseDto,
   DiagnosticResultEntryListResponseDto,
   DiagnosticServiceExecutionDetailResponseDto,
@@ -462,7 +468,10 @@ export async function fetchDiagnosticOrdersForResultEntry(
     '/diagnostic/results',
     params ? { params } : undefined,
   );
-  return data;
+  return {
+    ...data,
+    items: (data.items ?? []).map(normalizeResultEntryItemApproval),
+  };
 }
 
 /**
@@ -475,7 +484,42 @@ export async function fetchDiagnosticResultEntryDetail(
   const { data } = await apiClient.get<DiagnosticResultEntryDetailResponseDto>(
     `/diagnostic/results/${encoded}`,
   );
-  return data;
+  return {
+    ...data,
+    order: normalizeResultEntryItemApproval(data.order),
+  };
+}
+
+/**
+ * Trạng thái duyệt 2 người của kết quả (`GET /diagnostic/results/{idOrCode}/approvals` — P2-E).
+ */
+export async function fetchResultApprovalsApi(
+  idOrCode: string,
+): Promise<DiagnosticResultApprovalStatusDto> {
+  const encoded = encodeURIComponent(idOrCode.trim());
+  const { data } = await apiClient.get<unknown>(`/diagnostic/results/${encoded}/approvals`);
+  const normalized = normalizeDiagnosticResultApprovalStatus(data);
+  if (!normalized) {
+    throw new Error('Dữ liệu trạng thái duyệt kết quả không hợp lệ.');
+  }
+  return normalized;
+}
+
+/**
+ * Duyệt kết quả theo luật 2 người (`POST /diagnostic/results/{idOrCode}/approve` — P2-E).
+ * Body `{ role?: 'VERIFY' | 'FINALIZE', note?: string }`.
+ */
+export async function approveResultApi(
+  idOrCode: string,
+  payload: ApproveDiagnosticResultRequest,
+): Promise<DiagnosticResultApprovalStatusDto> {
+  const encoded = encodeURIComponent(idOrCode.trim());
+  const { data } = await apiClient.post<unknown>(`/diagnostic/results/${encoded}/approve`, payload);
+  const normalized = normalizeDiagnosticResultApprovalStatus(data);
+  if (!normalized) {
+    throw new Error('Dữ liệu trạng thái duyệt kết quả không hợp lệ.');
+  }
+  return normalized;
 }
 
 /**
