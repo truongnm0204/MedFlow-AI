@@ -203,7 +203,9 @@ public sealed record DiagnosticResultEntryItemDto(
     DiagnosticResultEntryEligibilityDto Eligibility,
     IReadOnlyList<DiagnosticResultVersionItemDto> Versions,
     bool CanAmendResult,
-    string? AmendDisabledReason);
+    string? AmendDisabledReason,
+    DiagnosticResultApprovalProgressDto? ApprovalProgress = null,
+    bool RequiresTwoPersonApproval = false);
 
 public sealed record DiagnosticResultEntrySummaryStatsDto(
     int TotalOrders,

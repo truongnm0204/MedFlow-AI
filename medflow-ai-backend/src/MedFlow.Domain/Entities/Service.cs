@@ -12,6 +12,7 @@ public class Service
     public string? Description { get; set; }
     public bool? AllowsOnlineBooking { get; set; }
     public bool? RequiresResultVerification { get; set; }
+    public bool RequiresTwoPersonApproval { get; set; }
     public bool? IsActive { get; set; }
     public string? DiagnosticGroup { get; set; }
     public bool RequiresFasting { get; set; }

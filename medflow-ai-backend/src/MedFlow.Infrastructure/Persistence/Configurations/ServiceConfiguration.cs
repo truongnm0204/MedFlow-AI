@@ -45,6 +45,10 @@ public class ServiceConfiguration : IEntityTypeConfiguration<Service>
         builder.Property(s => s.RequiresResultVerification)
             .HasColumnName("requires_result_verification");
 
+        builder.Property(s => s.RequiresTwoPersonApproval)
+            .HasColumnName("requires_two_person_approval")
+            .IsRequired();
+
         builder.Property(s => s.IsActive)
             .HasColumnName("is_active");
 

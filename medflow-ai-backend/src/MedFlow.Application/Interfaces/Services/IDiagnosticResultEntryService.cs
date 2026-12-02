@@ -46,6 +46,20 @@ public interface IDiagnosticResultEntryService
         CancellationToken ct = default)
         => throw new NotSupportedException("VerifyDiagnosticResultAsync is not implemented by this test double.");
 
+    Task<DiagnosticResultApprovalStatusDto> ApproveDiagnosticResultAsync(
+        long actorUserId,
+        string idOrCode,
+        ApproveDiagnosticResultRequest? request = null,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+        => throw new NotSupportedException("ApproveDiagnosticResultAsync is not implemented by this test double.");
+
+    Task<DiagnosticResultApprovalStatusDto> GetDiagnosticResultApprovalsAsync(
+        long actorUserId,
+        string idOrCode,
+        CancellationToken ct = default)
+        => throw new NotSupportedException("GetDiagnosticResultApprovalsAsync is not implemented by this test double.");
+
     Task<DiagnosticReportFileDownloadDto> DownloadDiagnosticReportFileAsync(
         long actorUserId,
         string resultOrOrderIdOrCode,

@@ -25,6 +25,8 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
     public const string DiagnosticResultFinalizedAction = "DIAGNOSTIC_RESULT_FINALIZED";
     public const string DiagnosticResultVerifiedAction = "DIAGNOSTIC_RESULT_VERIFIED";
     public const string DiagnosticResultAmendedAction = "DIAGNOSTIC_RESULT_AMENDED";
+    public const string DiagnosticResultApprovedAction = "DIAGNOSTIC_RESULT_APPROVED";
+    public const string DiagnosticResultApprovalsResetAction = "RESULT_APPROVALS_RESET";
     public const string DiagnosticReportFileViewedAction = "DIAGNOSTIC_REPORT_FILE_VIEWED";
     public const string DiagnosticResultEntityType = "DIAGNOSTIC_RESULT";
     public const string DiagnosticOrderEntityType = "DIAGNOSTIC_ORDER";
@@ -584,6 +586,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             existingResultSnapshot,
             latestExistingVersion,
             staffAccess.Staff.Id);
+        EnforceTwoPersonApprovalFinalizeGate(service.RequiresTwoPersonApproval, isFinalized, orderCode);
 
         var previousOrderStatus = ResolveEffectiveOrderStatus(
             trackedOrder,
@@ -693,6 +696,17 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 postLockExistingResult,
                 postLockLatestVersion,
                 staffAccess.Staff.Id);
+            EnforceTwoPersonApprovalFinalizeGate(postLockResultService.RequiresTwoPersonApproval, isFinalized, orderCode);
+
+            var approvalsReset = await ResetResultApprovalsOnEditAsync(
+                postLockExistingResult,
+                postLockResultService.RequiresTwoPersonApproval,
+                orderCode,
+                actorUserId,
+                hospitalId,
+                nowUtc,
+                ipAddress,
+                ct);
 
             if (postLockExistingResult is null)
             {
@@ -709,7 +723,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             else
             {
                 trackedResult = postLockExistingResult;
-                trackedResult.Status = targetResultStatus;
+                trackedResult.Status = approvalsReset ? "DRAFT" : targetResultStatus;
                 if (isFinalized)
                 {
                     trackedResult.FinalizedAt = nowLocal;
@@ -1020,6 +1034,12 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             staffAccess.Staff,
             verifyService?.DepartmentId);
 
+        if (verifyService?.RequiresTwoPersonApproval == true)
+        {
+            throw new ConflictException(
+                "[TWO_PERSON_APPROVAL_REQUIRED] Dịch vụ cận lâm sàng bắt buộc duyệt 2 người; vui lòng dùng thao tác duyệt VERIFY/FINALIZE thay vì thẩm định một bước.");
+        }
+
         lookupBundle.ResultsByOrderId.TryGetValue(targetOrder.Id, out var preResult);
         var preVersions = preResult is not null && lookupBundle.VersionsByResultId.TryGetValue(preResult.Id, out var loadedPreVers)
             ? loadedPreVers
@@ -1066,7 +1086,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 "Vi phạm quy tắc thẩm định độc lập 2 người (Two-Person Verification): người nhập kết quả không được tự thẩm định kết quả của chính mình.");
         }
 
-        return await EnterDiagnosticResultAsync(
+        var verifiedResponse = await EnterDiagnosticResultAsync(
             actorUserId,
             orderCode,
             new EnterDiagnosticResultRequest(
@@ -1080,7 +1100,638 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 ExpectedStateVersion: effectiveRequest.ExpectedStateVersion),
             ipAddress,
             ct);
+
+        // Một người (không bật 2-person): vẫn ghi nhận lần duyệt VERIFY của flow hiện có.
+        await TryRecordSingleApprovalAsync(
+            actorUserId,
+            verifiedResponse.OrderId,
+            verifiedResponse.ResultId,
+            "VERIFY",
+            verificationNote,
+            nowLocal,
+            ct);
+
+        return verifiedResponse;
     }
+
+    public async Task<DiagnosticResultApprovalStatusDto> ApproveDiagnosticResultAsync(
+        long actorUserId,
+        string idOrCode,
+        ApproveDiagnosticResultRequest? request = null,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        if (actorUserId <= 0)
+        {
+            throw new UnauthorizedAccessException("Thông tin định danh người dùng không hợp lệ.");
+        }
+
+        var effectiveRequest = request ?? new ApproveDiagnosticResultRequest();
+        var role = NormalizeApprovalRole(effectiveRequest.Role);
+        var note = NormalizeApprovalNote(effectiveRequest.Note);
+
+        var target = await LoadApprovalTargetAsync(actorUserId, idOrCode, requireResultWritePermission: true, ct);
+        if (!target.Service.RequiresTwoPersonApproval)
+        {
+            throw new ConflictException(
+                "[NOT_ENABLED] Dịch vụ cận lâm sàng này không bật luật duyệt 2 người; hãy dùng thẩm định/xác nhận thông thường.");
+        }
+
+        var nowUtc = target.NowUtc;
+        var nowLocal = target.NowLocal;
+        var referenceDate = target.ReferenceDate;
+        var staffAccess = target.StaffAccess;
+        var hospitalId = staffAccess.Hospital.Id;
+        var orderCode = target.OrderCode;
+
+        IDbContextTransaction? tx = null;
+        try
+        {
+            tx = await _db.BeginTransactionAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            tx = null;
+        }
+        catch (InvalidOperationException)
+        {
+            tx = null;
+        }
+
+        DiagnosticResult trackedResult;
+        DiagnosticResultVersion latestVersion;
+        List<DiagnosticResultApproval> approvals;
+        long? returnConsultationServicePointId = null;
+
+        try
+        {
+            var spId = DiagnosticRoomScope.ResolveEffectiveServicePointId(target.Order, target.QueueEntry);
+            await DiagnosticOrderLifecycleHelper.AcquireVisitAndDiagnosticLocksAsync(
+                _db,
+                target.Visit is not null ? new[] { target.Visit.Id } : Array.Empty<long>(),
+                spId.HasValue ? new[] { spId.Value } : Array.Empty<long>(),
+                target.QueueEntry is not null ? new[] { target.QueueEntry.Id } : Array.Empty<long>(),
+                new[] { target.Order.Id },
+                includeChargeAndPaymentLocks: false,
+                ct,
+                extraPatientIds: target.Visit?.PatientId is > 0 ? new[] { target.Visit.PatientId.Value } : null);
+
+            var trackedOrder = await _db.DiagnosticOrders.FirstOrDefaultAsync(o => o.Id == target.Order.Id, ct)
+                ?? throw new NotFoundException("DiagnosticOrder", orderCode);
+            var trackedQueueEntry = trackedOrder.QueueEntryId.HasValue
+                ? await _db.QueueEntries.FirstOrDefaultAsync(q => q.Id == trackedOrder.QueueEntryId.Value, ct)
+                : null;
+            var liveService = trackedOrder.ServiceId.HasValue
+                ? await _db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == trackedOrder.ServiceId.Value, ct) ?? target.Service
+                : target.Service;
+            var currentRoomDepartmentId = target.QueueEntry?.CurrentServicePointId is { } currentSpId &&
+                                          target.LookupBundle.ServicePointsById.TryGetValue(currentSpId, out var currentSp) &&
+                                          currentSp.RoomId is { } currentRoomId &&
+                                          target.LookupBundle.RoomsById.TryGetValue(currentRoomId, out var currentRoom)
+                ? currentRoom.DepartmentId
+                : null;
+            await DiagnosticDepartmentScopeGuard.ReloadLiveStaffAndEnsureDepartmentScopeAsync(
+                _db,
+                actorUserId,
+                staffAccess.Staff,
+                liveService.DepartmentId,
+                currentRoomDepartmentId,
+                ct);
+
+            trackedResult = await _db.DiagnosticResults.FirstOrDefaultAsync(r => r.DiagnosticOrderId == trackedOrder.Id, ct)
+                ?? throw new ConflictException(
+                    $"[NOT_PENDING] Phiếu chỉ định cận lâm sàng '{orderCode}' chưa có bản kết quả chờ duyệt.");
+
+            var trackedVersions = await _db.DiagnosticResultVersions
+                .Where(v => v.DiagnosticResultId == trackedResult.Id)
+                .OrderByDescending(v => v.VersionNo)
+                .ThenByDescending(v => v.Id)
+                .ToListAsync(ct);
+            latestVersion = trackedVersions.Count > 0
+                ? trackedVersions[0]
+                : throw new ConflictException(
+                    $"[NOT_PENDING] Phiếu chỉ định cận lâm sàng '{orderCode}' chưa có bản kết quả chờ duyệt.");
+
+            approvals = await _db.DiagnosticResultApprovals
+                .Where(a => a.DiagnosticResultId == trackedResult.Id)
+                .OrderBy(a => a.ApprovedAt)
+                .ThenBy(a => a.Id)
+                .ToListAsync(ct);
+
+            if (IsDiagnosticResultRowFinalized(trackedResult, latestVersion))
+            {
+                throw new ConflictException(
+                    $"[NOT_PENDING] Phiếu chỉ định cận lâm sàng '{orderCode}' đã được duyệt đủ và khóa cuối trước đó.");
+            }
+
+            if (latestVersion.EnteredByStaffId.HasValue && latestVersion.EnteredByStaffId.Value == staffAccess.Staff.Id)
+            {
+                throw new ConflictException(
+                    "[SELF_APPROVAL] Người nhập kết quả không được tự duyệt kết quả của chính mình.");
+            }
+
+            if (approvals.Any(a => string.Equals(a.Role, role, StringComparison.Ordinal)))
+            {
+                throw new ConflictException(
+                    $"[ALREADY_APPROVED] Kết quả đã được duyệt ở bước {role} trước đó.");
+            }
+
+            if (approvals.Any(a => a.ApproverUserId == actorUserId))
+            {
+                throw new ConflictException(
+                    "[SAME_APPROVER] Một người không được thực hiện cả hai lượt duyệt VERIFY và FINALIZE.");
+            }
+
+            if (role == "FINALIZE" && !approvals.Any(a => string.Equals(a.Role, "VERIFY", StringComparison.Ordinal)))
+            {
+                throw new ConflictException(
+                    "[NOT_PENDING] Chưa có lượt duyệt VERIFY; không thể duyệt FINALIZE trước khi người thứ nhất duyệt.");
+            }
+
+            var approval = new DiagnosticResultApproval
+            {
+                DiagnosticResultId = trackedResult.Id,
+                DiagnosticOrderId = trackedOrder.Id,
+                ApproverUserId = actorUserId,
+                Role = role,
+                ApprovedAt = nowLocal,
+                Note = note,
+            };
+            _db.DiagnosticResultApprovals.Add(approval);
+            approvals.Add(approval);
+
+            if (role == "VERIFY")
+            {
+                trackedResult.Status = "PENDING_SECOND";
+                trackedResult.FinalizedAt = null;
+                trackedResult.FinalizedByStaffId = null;
+            }
+            else
+            {
+                trackedResult.Status = "FINALIZED";
+                trackedResult.FinalizedAt = nowLocal;
+                trackedResult.FinalizedByStaffId = staffAccess.Staff.Id;
+                latestVersion.IsFinalized = true;
+                latestVersion.VerifiedByStaffId = staffAccess.Staff.Id;
+                latestVersion.VerifiedAt = nowLocal;
+                trackedOrder.Status = "COMPLETED";
+                if (trackedQueueEntry is not null)
+                {
+                    trackedQueueEntry.ArrivedAt ??= nowLocal;
+                    trackedQueueEntry.ReadyAt ??= nowLocal;
+                    trackedQueueEntry.CalledAt ??= nowLocal;
+                    trackedQueueEntry.StartedAt ??= nowLocal;
+                    trackedQueueEntry.CompletedAt ??= nowLocal;
+                    trackedQueueEntry.Status = "COMPLETED";
+                    trackedQueueEntry.PresenceStatus = string.IsNullOrWhiteSpace(trackedQueueEntry.PresenceStatus)
+                        ? "PRESENT"
+                        : trackedQueueEntry.PresenceStatus;
+                    trackedQueueEntry.BlockedReason = null;
+                    trackedQueueEntry.StateVersion = (trackedQueueEntry.StateVersion is > 0 ? trackedQueueEntry.StateVersion.Value : 1) + 1;
+                }
+
+                if (target.Visit is not null)
+                {
+                    var trackedVisit = await _db.Visits.FirstOrDefaultAsync(v => v.Id == target.Visit.Id, ct);
+                    if (trackedVisit is not null)
+                    {
+                        trackedVisit.OverdueReturnResultSnapshot = null;
+                    }
+                }
+            }
+
+            var changePayload = new
+            {
+                orderId = trackedOrder.Id,
+                orderCode,
+                resultId = trackedResult.Id,
+                role,
+                approvalId = approval.Id,
+                approverUserId = actorUserId,
+                approverStaffId = staffAccess.Staff.Id,
+                approvedAt = nowLocal,
+                note,
+                resultStatus = trackedResult.Status,
+                finalizedAt = trackedResult.FinalizedAt,
+            };
+
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = hospitalId,
+                Action = DiagnosticResultApprovedAction,
+                EntityType = DiagnosticResultEntityType,
+                EntityId = trackedResult.Id.ToString(CultureInfo.InvariantCulture),
+                Reason = note,
+                ChangeData = JsonSerializer.Serialize(changePayload, AuditJsonOptions),
+                IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+                OccurredAt = nowUtc,
+            });
+
+            await SaveChangesWithConcurrencyGuardAsync(ct);
+
+            if (role == "FINALIZE" && target.Visit is not null)
+            {
+                var trackedVisit = await _db.Visits.FirstOrDefaultAsync(v => v.Id == target.Visit.Id, ct);
+                if (trackedVisit is not null)
+                {
+                    var (transitioned, returnQueueEntry) = await DiagnosticOrderLifecycleHelper.TryTransitionVisitToReturnConsultationAsync(
+                        _db,
+                        trackedVisit,
+                        hospitalId,
+                        actorUserId,
+                        ipAddress,
+                        nowUtc,
+                        nowLocal,
+                        referenceDate,
+                        ct);
+                    await SaveChangesWithConcurrencyGuardAsync(ct);
+                    if (transitioned)
+                    {
+                        returnConsultationServicePointId = returnQueueEntry?.ServicePointId;
+                    }
+                }
+            }
+
+            if (tx is not null)
+            {
+                await tx.CommitAsync(ct);
+            }
+        }
+        finally
+        {
+            if (tx is not null)
+            {
+                await tx.DisposeAsync();
+            }
+        }
+
+        await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(
+            _realtimePublisher,
+            new MedFlow.Application.DTOs.Realtime.QueueChangedNotification(
+                HospitalId: hospitalId,
+                ServicePointId: target.QueueEntry?.CurrentServicePointId ?? target.QueueEntry?.ServicePointId ?? target.Order.AssignedServicePointId),
+            ct);
+
+        if (returnConsultationServicePointId.HasValue)
+        {
+            await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(
+                _realtimePublisher,
+                new MedFlow.Application.DTOs.Realtime.QueueChangedNotification(
+                    HospitalId: hospitalId,
+                    ServicePointId: returnConsultationServicePointId.Value),
+                ct);
+        }
+
+        return await BuildApprovalStatusDtoAsync(
+            trackedResult,
+            target.Order,
+            orderCode,
+            target.Service,
+            approvals,
+            staffAccess,
+            latestVersion,
+            ct);
+    }
+
+    public async Task<DiagnosticResultApprovalStatusDto> GetDiagnosticResultApprovalsAsync(
+        long actorUserId,
+        string idOrCode,
+        CancellationToken ct = default)
+    {
+        if (actorUserId <= 0)
+        {
+            throw new UnauthorizedAccessException("Thông tin định danh người dùng không hợp lệ.");
+        }
+
+        var target = await LoadApprovalTargetAsync(actorUserId, idOrCode, requireResultWritePermission: false, ct);
+        List<DiagnosticResultApproval> approvals;
+        try
+        {
+            approvals = await _db.DiagnosticResultApprovals
+                .AsNoTracking()
+                .Where(a => a.DiagnosticResultId == target.Result.Id)
+                .OrderBy(a => a.ApprovedAt)
+                .ThenBy(a => a.Id)
+                .ToListAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            approvals = [];
+        }
+
+        return await BuildApprovalStatusDtoAsync(
+            target.Result,
+            target.Order,
+            target.OrderCode,
+            target.Service,
+            approvals,
+            target.StaffAccess,
+            target.LatestVersion,
+            ct);
+    }
+
+    private async Task<ApprovalTargetContext> LoadApprovalTargetAsync(
+        long actorUserId,
+        string idOrCode,
+        bool requireResultWritePermission,
+        CancellationToken ct)
+    {
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var nowLocal = AppointmentBookingRules.GetVietnamNow(_timeProvider);
+        var referenceDate = DateOnly.FromDateTime(nowLocal);
+
+        var staffAccess = await EnsureDiagnosticStaffAccessAsync(
+            actorUserId,
+            nowUtc,
+            requireResultWritePermission,
+            ct);
+        var hospitalId = staffAccess.Hospital.Id;
+
+        var parsedId = ParseResultEndpointIdentifier(idOrCode);
+        var targetOrder = await ResolveDiagnosticOrderForResultEndpointAsync(parsedId, hospitalId, referenceDate, ct);
+
+        var visitOrders = targetOrder.VisitId.HasValue
+            ? await TryLoadVisitDiagnosticOrdersAsync(targetOrder.VisitId.Value, ct)
+            : [targetOrder];
+        if (visitOrders.All(o => o.Id != targetOrder.Id))
+        {
+            visitOrders.Add(targetOrder);
+        }
+
+        var lookupBundle = await LoadOrderLookupBundleAsync(visitOrders, hospitalId, nowLocal, ct);
+        EnsureOrderHospitalOwnership(targetOrder, hospitalId, lookupBundle);
+        var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
+        lookupBundle.QueueEntriesById.TryGetValue(targetOrder.QueueEntryId ?? 0, out var queueEntry);
+        roomScope.EnsureAllows(
+            DiagnosticRoomScope.ResolveEffectiveServicePointId(targetOrder, queueEntry),
+            "Phiếu chỉ định cận lâm sàng không thuộc phòng CLS được phân công của bạn.");
+
+        var service = targetOrder.ServiceId.HasValue &&
+                      lookupBundle.ServicesById.TryGetValue(targetOrder.ServiceId.Value, out var foundService)
+            ? foundService
+            : throw new NotFoundException("Service", targetOrder.ServiceId ?? 0);
+        DiagnosticDepartmentScopeGuard.EnsureStaffInDepartmentScopeOrThrow(
+            staffAccess.Staff,
+            service.DepartmentId);
+
+        var orderCode = FormatOrderCode(targetOrder, referenceDate);
+        lookupBundle.ResultsByOrderId.TryGetValue(targetOrder.Id, out var result);
+        var versions = result is not null && lookupBundle.VersionsByResultId.TryGetValue(result.Id, out var loadedVersions)
+            ? loadedVersions
+            : [];
+        var latestVersion = versions.Count > 0 ? versions[0] : null;
+        if (result is null)
+        {
+            throw new NotFoundException("DiagnosticResult", idOrCode);
+        }
+
+        if (latestVersion is null)
+        {
+            throw new ConflictException(
+                $"[NOT_PENDING] Phiếu chỉ định cận lâm sàng '{orderCode}' chưa có bản kết quả chờ duyệt.");
+        }
+
+        var visit = targetOrder.VisitId.HasValue &&
+                    lookupBundle.VisitsById.TryGetValue(targetOrder.VisitId.Value, out var foundVisit)
+            ? foundVisit
+            : null;
+
+        return new ApprovalTargetContext(
+            staffAccess,
+            targetOrder,
+            visit,
+            queueEntry,
+            service,
+            result,
+            latestVersion,
+            lookupBundle,
+            orderCode,
+            nowUtc,
+            nowLocal,
+            referenceDate);
+    }
+
+    private async Task<DiagnosticResultApprovalStatusDto> BuildApprovalStatusDtoAsync(
+        DiagnosticResult result,
+        DiagnosticOrder order,
+        string orderCode,
+        Service service,
+        IReadOnlyList<DiagnosticResultApproval> approvals,
+        DiagnosticStaffAccessContext staffAccess,
+        DiagnosticResultVersion? latestVersion,
+        CancellationToken ct)
+    {
+        var required = service.RequiresTwoPersonApproval ? 2 : 1;
+        var isFinalized = IsDiagnosticResultRowFinalized(result, latestVersion);
+        var actorStaffId = staffAccess.Staff.Id;
+        var actorUserId = staffAccess.Staff.UserId ?? 0;
+        var actorApproved = actorUserId > 0 && approvals.Any(a => a.ApproverUserId == actorUserId);
+        var enteredByActor = latestVersion?.EnteredByStaffId.HasValue == true && latestVersion.EnteredByStaffId.Value == actorStaffId;
+        var hasVerify = approvals.Any(a => string.Equals(a.Role, "VERIFY", StringComparison.Ordinal));
+        var hasFinalize = approvals.Any(a => string.Equals(a.Role, "FINALIZE", StringComparison.Ordinal));
+        var canApprove = service.RequiresTwoPersonApproval && !isFinalized && !enteredByActor && !actorApproved;
+        var canFinalize = service.RequiresTwoPersonApproval && !isFinalized && hasVerify && !hasFinalize;
+
+        var approverUserIds = approvals.Select(a => a.ApproverUserId).Distinct().ToList();
+        Dictionary<long, Staff> staffByUserId;
+        try
+        {
+            staffByUserId = approverUserIds.Count > 0
+                ? await _db.Staff.AsNoTracking()
+                    .Where(s => s.UserId.HasValue && approverUserIds.Contains(s.UserId.Value))
+                    .ToDictionaryAsync(s => s.UserId!.Value, ct)
+                : new Dictionary<long, Staff>();
+        }
+        catch (NotSupportedException)
+        {
+            staffByUserId = new Dictionary<long, Staff>();
+        }
+
+        var items = approvals
+            .OrderBy(a => a.ApprovedAt)
+            .ThenBy(a => a.Id)
+            .Select(a =>
+            {
+                staffByUserId.TryGetValue(a.ApproverUserId, out var approverStaff);
+                return new DiagnosticResultApprovalItemDto(
+                    ApprovalId: a.Id,
+                    Role: a.Role,
+                    ApproverUserId: a.ApproverUserId,
+                    ApproverStaffId: approverStaff?.Id,
+                    ApproverStaffCode: approverStaff?.StaffCode,
+                    ApproverStaffName: approverStaff?.FullName,
+                    ApprovedAt: a.ApprovedAt,
+                    Note: a.Note);
+            })
+            .ToList();
+
+        return new DiagnosticResultApprovalStatusDto(
+            ResultId: result.Id,
+            OrderId: order.Id,
+            OrderCode: orderCode,
+            Status: AppointmentBookingRules.NormalizeStatusKey(result.Status),
+            RequiresTwoPersonApproval: service.RequiresTwoPersonApproval,
+            IsFinalized: isFinalized,
+            CanFinalize: canFinalize,
+            RequiredApprovals: required,
+            DoneApprovals: approvals.Count,
+            Approvals: items,
+            ApprovalProgress: new DiagnosticResultApprovalProgressDto(
+                Required: required,
+                Done: approvals.Count,
+                CanApprove: canApprove));
+    }
+
+    private async Task<bool> ResetResultApprovalsOnEditAsync(
+        DiagnosticResult? result,
+        bool requiresTwoPersonApproval,
+        string orderCode,
+        long actorUserId,
+        long hospitalId,
+        DateTime nowUtc,
+        string? ipAddress,
+        CancellationToken ct)
+    {
+        if (result is null || !requiresTwoPersonApproval)
+        {
+            return false;
+        }
+
+        List<DiagnosticResultApproval> approvals;
+        try
+        {
+            approvals = await _db.DiagnosticResultApprovals
+                .Where(a => a.DiagnosticResultId == result.Id)
+                .ToListAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            return false;
+        }
+
+        if (approvals.Count == 0)
+        {
+            return false;
+        }
+
+        _db.DiagnosticResultApprovals.RemoveRange(approvals);
+        result.Status = "DRAFT";
+        result.FinalizedAt = null;
+        result.FinalizedByStaffId = null;
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            HospitalId = hospitalId,
+            Action = DiagnosticResultApprovalsResetAction,
+            EntityType = DiagnosticResultEntityType,
+            EntityId = result.Id.ToString(CultureInfo.InvariantCulture),
+            Reason = $"Sửa kết quả cận lâm sàng '{orderCode}' sau khi đã duyệt; hủy toàn bộ lượt duyệt để duyệt lại.",
+            ChangeData = JsonSerializer.Serialize(new
+            {
+                resultId = result.Id,
+                orderCode,
+                removedApprovals = approvals.Select(a => new { a.Id, a.Role, a.ApproverUserId, a.ApprovedAt }).ToList(),
+            }, AuditJsonOptions),
+            IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+            OccurredAt = nowUtc,
+        });
+
+        return true;
+    }
+
+    private async Task TryRecordSingleApprovalAsync(
+        long actorUserId,
+        long diagnosticOrderId,
+        long diagnosticResultId,
+        string role,
+        string? note,
+        DateTime approvedAt,
+        CancellationToken ct)
+    {
+        try
+        {
+            var exists = await _db.DiagnosticResultApprovals
+                .AnyAsync(a => a.DiagnosticResultId == diagnosticResultId && a.Role == role, ct);
+            if (exists)
+            {
+                return;
+            }
+
+            _db.DiagnosticResultApprovals.Add(new DiagnosticResultApproval
+            {
+                DiagnosticResultId = diagnosticResultId,
+                DiagnosticOrderId = diagnosticOrderId,
+                ApproverUserId = actorUserId,
+                Role = role,
+                ApprovedAt = approvedAt,
+                Note = note,
+            });
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit-test DbContext does not configure DiagnosticResultApprovals.
+        }
+        catch (Exception ex) when (PostgresConcurrencyException.IsUniqueViolation(ex))
+        {
+            // A concurrent verify already recorded the same role; the approval is equivalent.
+        }
+    }
+
+    private static string NormalizeApprovalRole(string? rawRole)
+    {
+        var role = rawRole?.Trim().ToUpperInvariant();
+        if (role is not ("VERIFY" or "FINALIZE"))
+        {
+            throw new ValidationException("[INVALID_ROLE] Role duyệt kết quả phải là VERIFY hoặc FINALIZE.");
+        }
+
+        return role;
+    }
+
+    private static string? NormalizeApprovalNote(string? rawNote)
+    {
+        if (string.IsNullOrWhiteSpace(rawNote))
+        {
+            return null;
+        }
+
+        var note = rawNote.Trim();
+        if (note.Length > 500 || note.Contains('<') || note.Contains('>'))
+        {
+            throw new ValidationException("Ghi chú duyệt kết quả cận lâm sàng không hợp lệ (tối đa 500 ký tự, không chứa ký tự HTML).");
+        }
+
+        return note;
+    }
+
+    private static void EnforceTwoPersonApprovalFinalizeGate(
+        bool requiresTwoPersonApproval,
+        bool isFinalized,
+        string orderCode)
+    {
+        if (requiresTwoPersonApproval && isFinalized)
+        {
+            throw new ConflictException(
+                $"[TWO_PERSON_APPROVAL_REQUIRED] Dịch vụ cận lâm sàng của phiếu '{orderCode}' bật luật duyệt 2 người; không thể khóa kết quả trực tiếp. Vui lòng duyệt VERIFY rồi FINALIZE.");
+        }
+    }
+
+    private sealed record ApprovalTargetContext(
+        DiagnosticStaffAccessContext StaffAccess,
+        DiagnosticOrder Order,
+        Visit? Visit,
+        QueueEntry? QueueEntry,
+        Service Service,
+        DiagnosticResult Result,
+        DiagnosticResultVersion LatestVersion,
+        OrderLookupBundle LookupBundle,
+        string OrderCode,
+        DateTime NowUtc,
+        DateTime NowLocal,
+        DateOnly ReferenceDate);
 
     public async Task<DiagnosticReportFileDownloadDto> DownloadDiagnosticReportFileAsync(
         long actorUserId,
@@ -1540,6 +2191,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         List<DiagnosticResultVersion> postLockExistingVersions;
         int nextVersionNo;
         var finalStateVersion = previousStateVersion;
+        var isAmendFinalized = true;
 
         try
         {
@@ -1593,6 +2245,17 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 .ThenByDescending(v => v.Id)
                 .ToListAsync(ct);
 
+            var isAmendFinalizedByApprovalReset = await ResetResultApprovalsOnEditAsync(
+                trackedResult,
+                service?.RequiresTwoPersonApproval == true,
+                orderCode,
+                actorUserId,
+                staffAccess.Hospital.Id,
+                nowUtc,
+                ipAddress,
+                ct);
+            isAmendFinalized = !isAmendFinalizedByApprovalReset;
+
             nextVersionNo = (postLockExistingVersions.Count > 0 ? postLockExistingVersions.Max(v => v.VersionNo ?? 0) : 0) + 1;
             newVersion = new DiagnosticResultVersion
             {
@@ -1603,9 +2266,9 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 ReportFileUrl = effectiveReportFileUrl,
                 EnteredByStaffId = staffAccess.Staff.Id,
                 EnteredAt = nowLocal,
-                IsFinalized = true,
-                VerifiedByStaffId = staffAccess.Staff.Id,
-                VerifiedAt = nowLocal,
+                IsFinalized = isAmendFinalized,
+                VerifiedByStaffId = isAmendFinalized ? staffAccess.Staff.Id : null,
+                VerifiedAt = isAmendFinalized ? nowLocal : null,
                 CorrectionReason = validated.CorrectionReason,
             };
             _db.DiagnosticResultVersions.Add(newVersion);
@@ -1625,7 +2288,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 resultId = trackedResult.Id,
                 versionNo = nextVersionNo,
                 resultStatus = trackedResult.Status,
-                isFinalized = true,
+                isFinalized = isAmendFinalized,
                 resultText = validated.ResultText,
                 conclusion = validated.Conclusion,
                 reportFileUrl = effectiveReportFileUrl,
@@ -1657,6 +2320,26 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             });
 
             await SaveChangesWithConcurrencyGuardAsync(ct);
+
+            if (!isAmendFinalized && visit is not null)
+            {
+                // Reset duyệt 2 người: kết quả về DRAFT nên phải thu hồi trạng thái sẵn sàng trả bác sĩ.
+                var trackedVisit = await _db.Visits.FirstOrDefaultAsync(v => v.Id == visit.Id, ct);
+                if (trackedVisit is not null)
+                {
+                    await DiagnosticOrderLifecycleHelper.TryTransitionVisitToReturnConsultationAsync(
+                        _db,
+                        trackedVisit,
+                        staffAccess.Hospital.Id,
+                        actorUserId,
+                        ipAddress,
+                        nowUtc,
+                        nowLocal,
+                        referenceDate,
+                        ct);
+                    await SaveChangesWithConcurrencyGuardAsync(ct);
+                }
+            }
 
             if (tx is not null)
             {
@@ -1709,7 +2392,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             ResultId: trackedResult.Id,
             VersionNo: nextVersionNo,
             ResultStatus: updatedItemDto.ResultStatus,
-            IsFinalized: true,
+            IsFinalized: isAmendFinalized,
             PreviousOrderStatus: previousOrderStatus,
             OrderStatus: updatedItemDto.Status,
             PreviousQueueStatus: previousQueueStatus,
@@ -1895,6 +2578,22 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             staffAccess.HasResultWritePermission,
             staffAccess.Staff.Id);
 
+        var requiresTwoPersonApproval = service?.RequiresTwoPersonApproval == true;
+        lookupBundle.ApprovalsByResultId.TryGetValue(diagnosticResult?.Id ?? 0, out var resultApprovals);
+        var approvalDone = resultApprovals?.Count ?? 0;
+        var actorUserId = staffAccess.Staff.UserId ?? 0;
+        var actorHasApproved = actorUserId > 0 &&
+                               (resultApprovals?.Any(a => a.ApproverUserId == actorUserId) ?? false);
+        var enteredByActor = latestVersion?.EnteredByStaffId.HasValue == true &&
+                             latestVersion.EnteredByStaffId.Value == staffAccess.Staff.Id;
+        var approvalProgress = new DiagnosticResultApprovalProgressDto(
+            Required: requiresTwoPersonApproval ? 2 : 1,
+            Done: approvalDone,
+            CanApprove: requiresTwoPersonApproval &&
+                        !resultState.IsResultFinalized &&
+                        !enteredByActor &&
+                        !actorHasApproved);
+
         return new DiagnosticResultEntryItemDto(
             OrderId: order.Id,
             OrderCode: orderCode,
@@ -1976,7 +2675,9 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             Eligibility: eligibility,
             Versions: versionDtos,
             CanAmendResult: eligibility.CanAmendResult,
-            AmendDisabledReason: eligibility.AmendDisabledReason);
+            AmendDisabledReason: eligibility.AmendDisabledReason,
+            ApprovalProgress: approvalProgress,
+            RequiresTwoPersonApproval: requiresTwoPersonApproval);
     }
 
     private static DiagnosticResultVersionItemDto MapVersionItemDto(
@@ -4158,6 +4859,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             StaffById: staffById,
             ResultsByOrderId: resultsByOrderId,
             VersionsByResultId: versionsByResultId,
+            ApprovalsByResultId: await TryLoadResultApprovalsAsync(resultsByOrderId.Values, ct),
             MedicalRecordsByVisitId: medicalRecordsByVisitId,
             LatestRevisionByVisitId: latestRevisionByVisitId,
             SequenceByOrderId: sequenceByOrderId,
@@ -4215,6 +4917,37 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         catch (NotSupportedException)
         {
             return [];
+        }
+    }
+
+    private async Task<Dictionary<long, IReadOnlyList<DiagnosticResultApproval>>> TryLoadResultApprovalsAsync(
+        IEnumerable<DiagnosticResult> results,
+        CancellationToken ct)
+    {
+        var resultIds = results.Select(r => r.Id).Distinct().ToList();
+        if (resultIds.Count == 0)
+        {
+            return new Dictionary<long, IReadOnlyList<DiagnosticResultApproval>>();
+        }
+
+        try
+        {
+            var rows = await _db.DiagnosticResultApprovals
+                .AsNoTracking()
+                .Where(a => resultIds.Contains(a.DiagnosticResultId))
+                .ToListAsync(ct);
+            return rows
+                .GroupBy(a => a.DiagnosticResultId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => (IReadOnlyList<DiagnosticResultApproval>)g
+                        .OrderBy(a => a.ApprovedAt)
+                        .ThenBy(a => a.Id)
+                        .ToList());
+        }
+        catch (NotSupportedException)
+        {
+            return new Dictionary<long, IReadOnlyList<DiagnosticResultApproval>>();
         }
     }
 
@@ -5008,6 +5741,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         Dictionary<long, Staff> StaffById,
         Dictionary<long, DiagnosticResult> ResultsByOrderId,
         Dictionary<long, IReadOnlyList<DiagnosticResultVersion>> VersionsByResultId,
+        Dictionary<long, IReadOnlyList<DiagnosticResultApproval>> ApprovalsByResultId,
         Dictionary<long, MedicalRecord> MedicalRecordsByVisitId,
         Dictionary<long, MedicalRecordRevision> LatestRevisionByVisitId,
         Dictionary<long, int> SequenceByOrderId,
