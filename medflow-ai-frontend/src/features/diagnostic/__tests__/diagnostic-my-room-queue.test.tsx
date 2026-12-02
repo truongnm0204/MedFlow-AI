@@ -18,7 +18,10 @@ import {
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
 import { myRoomQueueBoardQueryKey } from '../hooks/use-my-room-queue-board';
 import { buildMyRoomQueueActions } from '../lib/diagnostic-my-room-queue';
-import type { MyDiagnosticAssignment } from '../types/diagnostic-room-scope.types';
+import type {
+  MyDiagnosticAssignment,
+  MyDiagnosticAssignmentItem,
+} from '../types/diagnostic-room-scope.types';
 import type { GetDiagnosticQueueParams } from '../types/diagnostic.types';
 import { DiagnosticMyRoomQueuePage } from '../pages/diagnostic-my-room-queue-page';
 
@@ -26,9 +29,8 @@ vi.mock('../hooks/use-my-diagnostic-assignment', () => ({
   useMyDiagnosticAssignment: vi.fn(),
 }));
 
-const ASSIGNMENT: MyDiagnosticAssignment = {
+const POINT_201: MyDiagnosticAssignmentItem = {
   assignmentId: 1,
-  isAssigned: true,
   servicePointId: 201,
   servicePointCode: 'SP-201',
   servicePointName: 'Điểm lấy mẫu & Sinh hóa huyết học 01',
@@ -36,8 +38,29 @@ const ASSIGNMENT: MyDiagnosticAssignment = {
   roomCode: 'P.XN-201',
   roomName: 'Phòng Xét nghiệm 201',
   roomLocation: 'Tầng 2 - Khu B',
-  effectiveFrom: '2026-04-20T00:00:00Z',
-  effectiveTo: '2026-12-31T00:00:00Z',
+  effectiveFrom: '2026-04-20',
+  effectiveTo: '2026-12-31',
+  isActive: true,
+};
+
+const POINT_204: MyDiagnosticAssignmentItem = {
+  assignmentId: 2,
+  servicePointId: 204,
+  servicePointCode: 'SP-204',
+  servicePointName: 'Buồng chụp X-quang & CT-Scanner 04',
+  roomId: 24,
+  roomCode: 'P.CDHA-204',
+  roomName: 'Phòng Chẩn đoán hình ảnh 204',
+  roomLocation: 'Tầng 1 - Khu C',
+  effectiveFrom: '2026-04-20',
+  effectiveTo: null,
+  isActive: true,
+};
+
+const ASSIGNMENT: MyDiagnosticAssignment = {
+  isAssigned: true,
+  assignments: [POINT_201, POINT_204],
+  defaultServicePointId: 201,
 };
 
 function setAssignment(overrides: Partial<MyDiagnosticAssignment> = {}) {
@@ -128,19 +151,60 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     });
   });
 
-  it('mặc định chọn Tất cả phòng của tôi và khoá thao tác kèm lý do khi chưa chọn điểm', async () => {
+  it('preselect điểm mặc định của BE và hiện đủ các điểm được phân công', async () => {
     mockBoardGet();
     renderPage();
 
     expect(screen.getByRole('heading', { name: 'Hàng đợi phòng tôi' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
+    expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('201');
     expect(screen.getByRole('option', { name: 'Tất cả phòng của tôi' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'Điểm lấy mẫu & Sinh hóa huyết học 01' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'Buồng chụp X-quang & CT-Scanner 04' }),
+    ).toBeInTheDocument();
 
     const nextAction = await screen.findByTestId('my-room-next-primary-action');
-    expect(nextAction).toBeDisabled();
+    expect(nextAction).not.toBeDisabled();
+    expect(nextAction).toHaveTextContent('Gọi bệnh nhân');
+  });
+
+  it('chọn "Tất cả phòng của tôi" thì khoá thao tác kèm lý do', async () => {
+    mockBoardGet();
+    renderPage();
+
+    await screen.findByTestId('my-room-row-QE-00009041');
+
+    fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
+      target: { value: 'ALL' },
+    });
+
+    expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
+    expect(screen.getByTestId('my-room-next-primary-action')).toBeDisabled();
     expect(screen.getByTestId('my-room-next-primary-action-reason')).toHaveTextContent(
       'Chọn điểm phục vụ để thao tác',
     );
+  });
+
+  it('chọn điểm thứ hai trong danh sách thì tải hàng đợi theo điểm đó', async () => {
+    const getSpy = mockBoardGet();
+    renderPage();
+
+    await screen.findByTestId('my-room-row-QE-00009041');
+
+    fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
+      target: { value: '204' },
+    });
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith(
+        '/diagnostic/queue',
+        expect.objectContaining({
+          params: expect.objectContaining({ servicePointId: '204' }),
+        }),
+      );
+    });
   });
 
   it('chọn một điểm phục vụ thì lọc hàng đợi và bật thao tác gửi kèm servicePointId', async () => {
@@ -384,10 +448,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
   });
 
   it('điểm đang bận khoá Gọi/Bắt đầu kèm lý do và link mở lượt đang chiếm điểm', async () => {
-    setAssignment({
-      servicePointId: 204,
-      servicePointName: 'Buồng chụp X-quang & CT-Scanner 04',
-    });
+    setAssignment({ assignments: [POINT_204], defaultServicePointId: 204 });
 
     vi.spyOn(apiClient, 'get').mockImplementation(async () => {
       const board = resolveMockDiagnosticQueueBoard();
@@ -466,11 +527,14 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     expect(free.find((action) => action.id === 'start')?.enabled).toBe(true);
   });
 
-  it('nút bị khoá trong drawer hiện tooltip và dòng lý do', async () => {
+  it('nút bị khoá trong drawer hiện tooltip và dòng lý do khi chọn Tất cả', async () => {
     mockBoardGet();
     renderPage();
 
     await screen.findByTestId('my-room-row-QE-00009041');
+    fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
+      target: { value: 'ALL' },
+    });
     fireEvent.click(screen.getByTestId('my-room-row-QE-00009041'));
 
     const drawer = await screen.findByTestId('my-room-queue-drawer');
@@ -485,7 +549,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
   });
 
   it('chưa được phân công phòng CLS thì hiện banner và danh sách rỗng, không gọi API hàng đợi', async () => {
-    setAssignment({ isAssigned: false, servicePointId: null, servicePointName: null });
+    setAssignment({ isAssigned: false, assignments: [], defaultServicePointId: null });
     const getSpy = mockBoardGet();
     renderPage();
 
@@ -493,6 +557,19 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
       'Chưa được phân công phòng CLS',
     );
     expect(screen.getByTestId('my-room-unassigned-empty')).toBeInTheDocument();
+    expect(getSpy.mock.calls.filter(([url]) => url === '/diagnostic/queue')).toHaveLength(0);
+  });
+
+  it('isAssigned=true nhưng danh sách rỗng vẫn coi là chưa phân công', async () => {
+    setAssignment({ isAssigned: true, assignments: [], defaultServicePointId: null });
+    const getSpy = mockBoardGet();
+    renderPage();
+
+    expect(await screen.findByTestId('my-room-unassigned-banner')).toHaveTextContent(
+      'Chưa được phân công phòng CLS',
+    );
+    expect(screen.getByTestId('my-room-unassigned-empty')).toBeInTheDocument();
+    expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
     expect(getSpy.mock.calls.filter(([url]) => url === '/diagnostic/queue')).toHaveLength(0);
   });
 

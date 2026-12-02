@@ -50,8 +50,12 @@ function setQueries({
 } = {}) {
   vi.mocked(useMyDiagnosticAssignment).mockReturnValue({
     data: assigned
-      ? { isAssigned: true, servicePointId: 201 }
-      : { isAssigned: false, servicePointId: null },
+      ? {
+          isAssigned: true,
+          assignments: [{ servicePointId: 201 }, { servicePointId: 204 }],
+          defaultServicePointId: 201,
+        }
+      : { isAssigned: false, assignments: [], defaultServicePointId: null },
     isError: false,
   } as never);
   vi.mocked(useDiagnosticQueueBoard).mockReturnValue({

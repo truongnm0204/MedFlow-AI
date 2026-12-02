@@ -11,31 +11,29 @@ import { DIAGNOSTIC_DASHBOARD_MOCK } from '../data/diagnostic-mock-data';
 import { DiagnosticDashboardPage } from '../pages/diagnostic-dashboard-page';
 
 const ASSIGNED = {
-  assignmentId: 1,
   isAssigned: true,
-  servicePointId: 1,
-  servicePointCode: 'SP-01',
-  servicePointName: 'Phòng Xét nghiệm 1',
-  roomId: 1,
-  roomCode: 'XN-101',
-  roomName: 'Phòng XN 101',
-  roomLocation: 'Tầng 2',
-  effectiveFrom: '2026-12-01',
-  effectiveTo: '2026-12-31',
+  assignments: [
+    {
+      assignmentId: 1,
+      servicePointId: 1,
+      servicePointCode: 'SP-01',
+      servicePointName: 'Phòng Xét nghiệm 1',
+      roomId: 1,
+      roomCode: 'XN-101',
+      roomName: 'Phòng XN 101',
+      roomLocation: 'Tầng 2',
+      effectiveFrom: '2026-12-01',
+      effectiveTo: '2026-12-31',
+      isActive: true,
+    },
+  ],
+  defaultServicePointId: 1,
 };
 
 const UNASSIGNED = {
-  assignmentId: null,
   isAssigned: false,
-  servicePointId: null,
-  servicePointCode: null,
-  servicePointName: null,
-  roomId: null,
-  roomCode: null,
-  roomName: null,
-  roomLocation: null,
-  effectiveFrom: null,
-  effectiveTo: null,
+  assignments: [],
+  defaultServicePointId: null,
 };
 
 function renderPage() {

@@ -34,6 +34,7 @@ import {
   useUpdateDiagnosticQueueStatus,
 } from '../hooks/use-diagnostic-queue';
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
+import { isDiagnosticAssigned } from '../lib/diagnostic-assignment';
 import { sanitizeDiagnosticMessage } from '../lib/sanitize-diagnostic-message';
 import {
   DEFAULT_DIAGNOSTIC_QUEUE_FILTERS,
@@ -104,7 +105,8 @@ export function DiagnosticQueueManagePage() {
   );
 
   const assignmentQuery = useMyDiagnosticAssignment();
-  const isUnassigned = assignmentQuery.data?.isAssigned === false;
+  const isUnassigned =
+    assignmentQuery.data !== undefined && !isDiagnosticAssigned(assignmentQuery.data);
   const boardQuery = useDiagnosticQueueBoard(queryParams, !isUnassigned);
 
   const callNextMutation = useCallNextDiagnosticPatient();

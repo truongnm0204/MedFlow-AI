@@ -38,6 +38,11 @@ import {
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
 import { myRoomQueueBoardQueryKey, useMyRoomQueueBoard } from '../hooks/use-my-room-queue-board';
 import {
+  diagnosticAssignments,
+  isDiagnosticAssigned,
+  resolveDefaultDiagnosticAssignment,
+} from '../lib/diagnostic-assignment';
+import {
   MY_ROOM_QUEUE_ACTION_SUCCESS,
   MY_ROOM_QUEUE_TAB_QUERY,
   POINT_REQUIRED_REASON,
@@ -214,36 +219,43 @@ export function DiagnosticMyRoomQueuePage() {
   const { now } = useServerToday();
   const queueDate = getHospitalTodayIso(now);
 
-  const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
+  // undefined = người dùng chưa chọn -> preselect điểm mặc định của BE; null = chọn "Tất cả".
+  const [selectedPointId, setSelectedPointId] = useState<string | null | undefined>(undefined);
   const [activeTab, setActiveTab] = useState<MyRoomQueueTab>('ready');
   const [drawerEntryKey, setDrawerEntryKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const assignmentQuery = useMyDiagnosticAssignment();
-  const isAssigned = assignmentQuery.data?.isAssigned === true;
+  const isAssigned = isDiagnosticAssigned(assignmentQuery.data);
 
   /**
-   * Contract `GET /diagnostic/me/assignment` hiện trả một điểm phục vụ.
-   * Khi backend trả danh sách điểm, thay block này bằng map toàn bộ list và giữ nguyên
-   * option "Tất cả phòng của tôi" ở đầu.
+   * Contract chốt Item 171 QĐ1 trả danh sách điểm phục vụ. Mỗi điểm thành một option;
+   * option "Tất cả phòng của tôi" chỉ để xem, thao tác vẫn bắt buộc chọn một điểm.
    */
-  const assignedPoints = useMemo(() => {
-    const assignment = assignmentQuery.data;
-    if (!assignment?.isAssigned || assignment.servicePointId == null) return [];
-    return [
-      {
+  const assignedPoints = useMemo(
+    () =>
+      diagnosticAssignments(assignmentQuery.data).map((assignment) => ({
         id: String(assignment.servicePointId),
         label:
           assignment.servicePointName ||
           assignment.roomName ||
           'Điểm phục vụ cận lâm sàng đã phân công',
-      },
-    ];
-  }, [assignmentQuery.data]);
+      })),
+    [assignmentQuery.data],
+  );
 
-  const assignedPointId = assignedPoints[0]?.id ?? null;
-  const effectivePointId = selectedPointId ?? assignedPointId ?? 'ALL';
+  const defaultAssignment = resolveDefaultDiagnosticAssignment(assignmentQuery.data);
+  const defaultPointId = defaultAssignment ? String(defaultAssignment.servicePointId) : null;
+  const hasExplicitPoint =
+    selectedPointId != null && assignedPoints.some((point) => point.id === selectedPointId);
+  const effectivePointId =
+    selectedPointId === null
+      ? 'ALL'
+      : hasExplicitPoint
+        ? selectedPointId
+        : (defaultPointId ?? 'ALL');
+  const actionPointId = effectivePointId === 'ALL' ? null : effectivePointId;
 
   const boardScope = useMemo(
     () => ({ servicePointId: effectivePointId, tab: activeTab, date: queueDate }),
@@ -350,23 +362,23 @@ export function DiagnosticMyRoomQueuePage() {
 
   const servingActions = useMemo(
     () =>
-      servingEntry ? buildMyRoomQueueActions(servingEntry, selectedPointId, pointBusyEntry) : [],
-    [servingEntry, selectedPointId, pointBusyEntry],
+      servingEntry ? buildMyRoomQueueActions(servingEntry, actionPointId, pointBusyEntry) : [],
+    [servingEntry, actionPointId, pointBusyEntry],
   );
   const servingPrimary = servingEntry
     ? pickPrimaryMyRoomQueueAction(servingEntry, servingActions)
     : null;
 
   const nextActions = useMemo(
-    () => (nextEntry ? buildMyRoomQueueActions(nextEntry, selectedPointId, pointBusyEntry) : []),
-    [nextEntry, selectedPointId, pointBusyEntry],
+    () => (nextEntry ? buildMyRoomQueueActions(nextEntry, actionPointId, pointBusyEntry) : []),
+    [nextEntry, actionPointId, pointBusyEntry],
   );
   const nextPrimary = nextEntry ? pickPrimaryMyRoomQueueAction(nextEntry, nextActions) : null;
 
   const drawerActions = useMemo(
     () =>
-      selectedEntry ? buildMyRoomQueueActions(selectedEntry, selectedPointId, pointBusyEntry) : [],
-    [selectedEntry, selectedPointId, pointBusyEntry],
+      selectedEntry ? buildMyRoomQueueActions(selectedEntry, actionPointId, pointBusyEntry) : [],
+    [selectedEntry, actionPointId, pointBusyEntry],
   );
 
   const staffDisplayName =
@@ -438,7 +450,7 @@ export function DiagnosticMyRoomQueuePage() {
   };
 
   const runAction = async (entry: DiagnosticQueueEntryItemDto, actionId: MyRoomQueueActionId) => {
-    if (!selectedPointId) {
+    if (!actionPointId) {
       setActionError(POINT_REQUIRED_REASON);
       return;
     }
@@ -447,7 +459,7 @@ export function DiagnosticMyRoomQueuePage() {
     setActionNotice(null);
 
     const payload: DiagnosticQueueTurnActionRequest = {
-      servicePointId: selectedPointId,
+      servicePointId: actionPointId,
       presenceStatus: 'PRESENT',
       expectedStateVersion: entry.stateVersion,
     };
@@ -477,7 +489,7 @@ export function DiagnosticMyRoomQueuePage() {
                 : await missedTurnMutation.mutateAsync({
                     idOrCode: entry.formattedQueueEntryId,
                     payload: {
-                      servicePointId: selectedPointId,
+                      servicePointId: actionPointId,
                       presenceStatus: 'LEFT',
                       reason: MISSED_TURN_REASON,
                       blockedReason: MISSED_TURN_REASON,
@@ -596,7 +608,7 @@ export function DiagnosticMyRoomQueuePage() {
             <select
               id="my-room-point-select"
               aria-label="Chọn phòng hoặc điểm phục vụ"
-              value={selectedPointId ?? 'ALL'}
+              value={effectivePointId}
               onChange={(event) => {
                 setSelectedPointId(event.target.value === 'ALL' ? null : event.target.value);
                 setDrawerEntryKey(null);

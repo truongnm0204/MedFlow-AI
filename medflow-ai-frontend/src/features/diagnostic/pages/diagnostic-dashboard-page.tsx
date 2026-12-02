@@ -15,6 +15,7 @@ import { DiagnosticSidebar } from '../components/diagnostic-sidebar';
 import { DiagnosticStatCards } from '../components/diagnostic-stat-cards';
 import { useDiagnosticDashboard } from '../hooks/use-diagnostic-dashboard';
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
+import { isDiagnosticAssigned } from '../lib/diagnostic-assignment';
 import type {
   DiagnosticCategory,
   DiagnosticQueueEntry,
@@ -59,7 +60,8 @@ export function DiagnosticDashboardPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<'ALL' | DiagnosticCategory>('ALL');
 
-  const isUnassigned = assignmentQuery.data?.isAssigned === false;
+  const isUnassigned =
+    assignmentQuery.data !== undefined && !isDiagnosticAssigned(assignmentQuery.data);
   const stats = isUnassigned ? EMPTY_STATS : (data?.stats ?? EMPTY_STATS);
   const queue = isUnassigned ? EMPTY_QUEUE : (data?.queue ?? EMPTY_QUEUE);
   const pendingResults = isUnassigned
