@@ -4,6 +4,7 @@ import { PRIORITY_LABELS } from '@/shared/lib/priority';
 import { orderStatusLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
+import { diagnosticOrderTicketLabel } from '../lib/diagnostic-order-ticket';
 import type {
   DiagnosticCategory,
   DiagnosticClinicalPriority,
@@ -221,7 +222,7 @@ export function DiagnosticPatientReceiveTable({
                 <td className="py-3 pr-3 align-top">
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono text-xs font-bold text-primary">
-                      {item.ticketNo ?? '--'}
+                      {diagnosticOrderTicketLabel(item.ticketNo, item.queueNumber)}
                     </span>
                     <span className="text-[10px] text-sub">
                       • {formatOrderTime(item.confirmedAt ?? item.orderedAt)}

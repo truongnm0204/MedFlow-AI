@@ -41,10 +41,32 @@ export interface AppointmentJourneyPendingDiagnosticDto {
   hasQr?: boolean | null;
 }
 
+/** Chỉ định CLS đã thực hiện nhưng kết quả chưa chốt — dùng để chặn quay lại bác sĩ. */
+export interface AppointmentJourneyPendingResultDto {
+  orderId?: number | null;
+  orderCode?: string | null;
+  serviceName?: string | null;
+  resultStatus?: string | null;
+  isFinalized?: boolean | null;
+}
+
+/** Lượt quay lại phòng bác sĩ đã được lễ tân tạo trong hàng đợi. */
+export interface AppointmentJourneyReturnQueueDto {
+  queueEntryId?: number | null;
+  ticketNo?: string | null;
+  status?: string | null;
+  roomName?: string | null;
+  roomLocation?: string | null;
+}
+
 export interface AppointmentJourneyDto {
   visitCode: string;
   visitStatus: string;
   currentStep: AppointmentJourneyStep | (string & {});
   nextAction?: AppointmentJourneyNextActionDto | null;
   pendingDiagnostics?: AppointmentJourneyPendingDiagnosticDto[] | null;
+  /** ADDITIVE: BE trả thêm khi có chỉ định chưa chốt kết quả. */
+  pendingResults?: AppointmentJourneyPendingResultDto[] | null;
+  /** ADDITIVE: chỉ khác null khi lễ tân đã tạo lượt quay lại. */
+  returnQueue?: AppointmentJourneyReturnQueueDto | null;
 }

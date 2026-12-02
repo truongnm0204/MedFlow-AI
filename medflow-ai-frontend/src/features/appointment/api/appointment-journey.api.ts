@@ -1,4 +1,5 @@
 import type { AppointmentJourneyDto } from '../types/appointment-journey.types';
+import { normalizeAppointmentJourney } from '../utils/appointment-journey-normalize';
 import { fetchAppointmentDetailByIdApi } from './appointment-detail.api';
 
 /**
@@ -12,5 +13,5 @@ export async function fetchAppointmentJourneyApi(
   appointmentId: string,
 ): Promise<AppointmentJourneyDto | null> {
   const appointment = await fetchAppointmentDetailByIdApi(appointmentId);
-  return appointment.journey ?? null;
+  return appointment.journey ? normalizeAppointmentJourney(appointment.journey) : null;
 }

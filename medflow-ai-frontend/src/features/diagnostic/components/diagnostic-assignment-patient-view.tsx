@@ -6,6 +6,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
 import { useDiagnosticOrderAssignments } from '../hooks/use-diagnostic-assignment';
+import { diagnosticOrderTicketLabel } from '../lib/diagnostic-order-ticket';
 import type { DiagnosticOrderAssignmentItemDto } from '../types/diagnostic-assignment.types';
 
 interface DiagnosticAssignmentPatientViewProps {
@@ -102,7 +103,7 @@ export function DiagnosticAssignmentPatientView({
                 <span>
                   <span className="text-sub">Số thứ tự: </span>
                   <span className="font-mono font-semibold text-ink">
-                    {order.ticketNo ?? (order.queueNumber != null ? `#${order.queueNumber}` : '--')}
+                    {diagnosticOrderTicketLabel(order.ticketNo, order.queueNumber)}
                   </span>
                   <span className="ml-2 text-sub">{order.statusLabel}</span>
                 </span>
