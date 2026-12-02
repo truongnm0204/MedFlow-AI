@@ -239,7 +239,7 @@ export function getMockAppointmentReviewPayload(
         ? 'TRƯỞNG KÍP KHÁM - BÁC SĨ ĐIỀU TRỊ CAO CẤP'
         : `${matchedDoctor.roleTag.toUpperCase()} - BÁC SĨ ĐIỀU TRỊ CHUYÊN KHOA`,
       doctorCredentialsSubtitle: isDefaultTuanDoctor
-        ? 'Chuyên gia Tiêu Hóa - Gan Mật • 18 năm kinh nghiệm nội trú'
+        ? 'Chuyên gia Tiêu Hóa - Gan Mật • 18 năm kinh nghiệm ngoại trú'
         : `${matchedDoctor.specialty.replace(/^Khoa\s+/i, 'Chuyên gia ')} • ${matchedDoctor.yearsOfExperience} năm kinh nghiệm`,
       doctorAvatarUrl: doctorService.avatarUrl,
       specialtyName: doctorService.specialty,

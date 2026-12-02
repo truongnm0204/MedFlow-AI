@@ -163,7 +163,7 @@ export const HOSPITAL_NEWS: HospitalNewsItem[] = [
     id: 'news-4',
     category: 'TẦM SOÁT SỨC KHỎE',
     date: '20/11/2026',
-    title: 'Công khai biểu phí dịch vụ khám chuyên khoa & gói tầm soát nội trú',
+    title: 'Công khai biểu phí dịch vụ khám chuyên khoa & gói tầm soát ngoại trú',
     summary:
       'Tra cứu trước chi phí khám, xét nghiệm và hỗ trợ đầy đủ chứng từ thanh toán bảo hiểm tư nhân.',
     href: '/services',

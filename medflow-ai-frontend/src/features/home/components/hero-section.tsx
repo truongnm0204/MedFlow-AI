@@ -44,7 +44,7 @@ const SERVICE_PILLARS: ServicePillar[] = [
     tone: 'text-primary',
   },
   {
-    title: 'Khám nội trú',
+    title: 'Khám ngoại trú',
     subtitle: 'Công khai biểu phí trước khi khám',
     icon: ShieldCheck,
     tone: 'text-emerald-700',
@@ -313,7 +313,7 @@ export function HeroSection() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
             <div className="flex items-center gap-2">
               <h2 className="text-sm font-bold text-ink">
-                Đặt Lịch Khám Nội Trú Nhanh
+                Đặt Lịch Khám Ngoại Trú Nhanh
               </h2>
             </div>
          
