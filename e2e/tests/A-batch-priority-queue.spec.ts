@@ -215,6 +215,8 @@ test.describe('A-batch — priority eligibility, doctor queue/workspace, recepti
 
     // A4: a scheduled appointment that is not yet checked in carries a RESERVED/NOT_ARRIVED
     // queue row for the doctor's examination service point (seed parity with the backend test).
+    // PAT-0002's row drives the reserved-state assertions; PAT-0001's stays reserved so the
+    // no-crash regression test can show it next to a checked-in CHILD_UNDER_6 patient.
     await pool.query(
       `INSERT INTO queue_entries
          (appointment_id, service_point_id, current_service_point_id, queue_date, queue_number,
@@ -224,8 +226,14 @@ test.describe('A-batch — priority eligibility, doctor queue/workspace, recepti
               'ON_TIME_OR_GRACE', 'NORMAL', 1
          FROM appointments a
          JOIN examination_slots s ON s.id = a.slot_id
-        WHERE a.id = $1`,
-      [Number(scheduledAppointment.appointmentId), demoDate],
+        WHERE a.id = ANY($1::bigint[])`,
+      [
+        [
+          Number(scheduledAppointment.appointmentId),
+          Number(adultTargetAppointment.appointmentId),
+        ],
+        demoDate,
+      ],
     );
 
     // Patient is on time for the seeded slot: inside the Queue Policy grace window.
@@ -378,7 +386,51 @@ test.describe('A-batch — priority eligibility, doctor queue/workspace, recepti
     expect(ineligibleProblem.detail).toBe(CHILD_ELIGIBILITY_MESSAGE);
   });
 
-  test('4. reception dashboard-summary agrees with the in-day examination queue', async () => {
+  test('4. doctor pages render new priority and reserved states without crashing', async ({
+    page,
+  }) => {
+    // Guards the FE crash fixes: PRIORITY_META maps all 7 priorities and the dashboard
+    // STATUS_META maps RESERVED_NOT_ARRIVED. Before the fix both pages hit the error boundary
+    // (TypeError: reading 'tone') when these rows appeared.
+    await seedSession(page, doctor);
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(String(error)));
+    const errorBoundary = page.locator('[data-testid="app-error-boundary-fallback"]');
+
+    const queueResponse = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/doctor/assigned-queue') && res.status() === 200,
+    );
+    await page.goto('/doctor/assigned-queue');
+    await queueResponse;
+    await expect(errorBoundary).toHaveCount(0);
+    const priorityRow = page.getByRole('row').filter({ hasText: CHILD_PATIENT.patientCode });
+    await expect(priorityRow).toBeVisible();
+    await expect(priorityRow).toContainText('Trẻ em dưới 6 tuổi');
+    const reservedRow = page.getByRole('row').filter({ hasText: ADULT_PATIENT.patientCode });
+    await expect(reservedRow).toBeVisible();
+    await expect(reservedRow).toContainText(NOT_ARRIVED_LABEL);
+
+    const dashboardResponse = page.waitForResponse(
+      (res) => res.url().includes('/api/v1/doctor/dashboard/summary') && res.status() === 200,
+    );
+    await page.goto('/doctor');
+    await dashboardResponse;
+    await expect(errorBoundary).toHaveCount(0);
+    const dashboardPriorityRow = page
+      .getByRole('row')
+      .filter({ hasText: CHILD_PATIENT.patientCode });
+    await expect(dashboardPriorityRow).toBeVisible();
+    await expect(dashboardPriorityRow).toContainText('Trẻ em dưới 6 tuổi');
+    const dashboardReservedRow = page
+      .getByRole('row')
+      .filter({ hasText: ADULT_PATIENT.patientCode });
+    await expect(dashboardReservedRow).toBeVisible();
+    await expect(dashboardReservedRow).toContainText(NOT_ARRIVED_LABEL);
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('5. reception dashboard-summary agrees with the in-day examination queue', async () => {
     const queue = await getExaminationQueue();
     expect(queue.queueDate).toBe(demoDate);
     expect(queue.total).toBeLessThanOrEqual(queue.pageSize);
@@ -413,8 +465,10 @@ test.describe('A-batch — priority eligibility, doctor queue/workspace, recepti
     expect(summary.inConsultation).toBe(dbInConsultation);
     expect(summary.completedToday).toBe(dbCompletedToday);
 
-    // Dashboard "in queue" and the board's waiting entries describe the same people today.
-    expect(summary.inQueue).toBe(queue.stats.waitingCount);
+    // Dashboard "in queue" counts checked-in visits; the board also lists a RESERVED/NOT_ARRIVED
+    // appointment under WAITING, so compare against the present waiting entries only.
+    const waitingPresent = waitingEntries.filter((entry) => entry.presenceStatus === 'PRESENT');
+    expect(summary.inQueue).toBe(waitingPresent.length);
     expect(summary.inQueue).toBeGreaterThanOrEqual(2);
     expect(summary.inConsultation).toBe(0);
   });
