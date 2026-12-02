@@ -71,6 +71,37 @@ export function entryStatusMeta(entry: DoctorAssignedQueueEntryDto): {
   }
 }
 
+export interface ExaminationFeeBadgeMeta {
+  label: string;
+  tone: DoctorQueueBadgeTone;
+}
+
+/**
+ * BE additive: chỉ nhận boolean thật. Field vắng hoặc sai kiểu -> `null`
+ * (không được mặc định `false`, vì BE chưa merge sẽ khiến mọi ca bị gắn badge sai).
+ */
+export function normalizeIsExaminationFeePaid(value: unknown): boolean | null {
+  return typeof value === 'boolean' ? value : null;
+}
+
+/**
+ * Badge thông tin phí khám cho hàng đợi/bàn khám (chỉ hiển thị, không khóa hành động):
+ * - `isExaminationFeePaid === false` -> "Chưa trả phí khám"
+ * - cờ vắng/không rõ + `unpaidAmount > 0` -> "Còn nợ phí khám"
+ * - `true` hoặc không có dữ liệu -> không badge
+ */
+export function resolveExaminationFeeBadge(
+  isExaminationFeePaid: unknown,
+  unpaidAmount?: unknown,
+): ExaminationFeeBadgeMeta | null {
+  const feePaid = normalizeIsExaminationFeePaid(isExaminationFeePaid);
+  if (feePaid === false) return { label: 'Chưa trả phí khám', tone: 'amber' };
+  if (feePaid === null && typeof unpaidAmount === 'number' && unpaidAmount > 0) {
+    return { label: 'Còn nợ phí khám', tone: 'amber' };
+  }
+  return null;
+}
+
 function extractDatePart(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const trimmed = value.trim();
