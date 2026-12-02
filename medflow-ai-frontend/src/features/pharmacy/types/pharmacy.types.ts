@@ -29,6 +29,9 @@ export interface PrescriptionQueueEntry {
   itemCount: number;
   fefoSummary: string;
   paymentStatus: PaymentVerificationStatus;
+  /** Nhãn thanh toán theo khoản thuốc từ contract mới (PAID/PARTIAL/UNPAID/UNPRICED). */
+  paymentLabel?: string;
+  paymentTone?: 'emerald' | 'amber' | 'rose' | 'slate';
   status: PrescriptionQueueStatus;
   stockTransactionCode?: string;
   allergyNote: string;

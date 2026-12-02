@@ -14,7 +14,6 @@ import { PharmacyQueueTable } from '../components/pharmacy-queue-table';
 import { PharmacyQuickActions } from '../components/pharmacy-quick-actions';
 import { PharmacySidebar } from '../components/pharmacy-sidebar';
 import { PharmacyStatCards } from '../components/pharmacy-stat-cards';
-import { PHARMACY_WORKBENCH_META } from '../data/pharmacy-mock-data';
 import { usePharmacyDashboard } from '../hooks/use-pharmacy-dashboard';
 import type {
   FefoBatchAlertItem,
@@ -49,9 +48,9 @@ const FEFO_ALERT_META: Record<
 
 const QUICK_ACTION_TO_PATH: Record<string, string> = {
   'search-prescription': '/pharmacy/prescriptions',
-  'prepare-medicine': '/pharmacy/prepare',
-  'select-fefo-batch': '/pharmacy/fefo-batches',
-  'confirm-dispensing': '/pharmacy/dispense',
+  'prepare-medicine': '/pharmacy/dispense-workbench?step=2',
+  'select-fefo-batch': '/pharmacy/dispense-workbench?step=2',
+  'confirm-dispensing': '/pharmacy/dispense-workbench?step=4',
 };
 
 export function PharmacyDashboardPage() {
@@ -67,11 +66,9 @@ export function PharmacyDashboardPage() {
     useState<PrescriptionQueueEntry | null>(null);
 
   const pharmacistDisplayName =
-    user?.fullName?.trim() ||
-    data?.pharmacistProfile?.fullName?.trim() ||
-    PHARMACY_WORKBENCH_META.defaultPharmacistName;
+    user?.fullName?.trim() || data?.pharmacistProfile?.fullName?.trim() || 'Dược sĩ nhà thuốc';
 
-  const counterLabel = data?.counterLabel || PHARMACY_WORKBENCH_META.counterLabel;
+  const counterLabel = data?.counterLabel || 'Quầy Dược ngoại trú';
 
   const avatarInitials = useMemo(() => {
     const clean = pharmacistDisplayName.replace(/^DS\.\s*/i, '').trim();
@@ -85,6 +82,10 @@ export function PharmacyDashboardPage() {
   const prescriptionQueue = data?.prescriptionQueue ?? EMPTY_QUEUE;
   const quickActions = data?.quickActions ?? EMPTY_QUICK_ACTIONS;
   const fefoBatchAlerts = data?.fefoBatchAlerts ?? EMPTY_FEFO_ALERTS;
+  const pendingBadgeCount =
+    (data?.stats.pendingPrescriptions ?? 0) +
+    (data?.stats.preparingCount ?? 0) +
+    (data?.stats.readyToDispense ?? 0);
 
   const handleQuickAction = (actionId: string) => {
     const matched = quickActions.find((item) => item.id === actionId);
@@ -105,12 +106,15 @@ export function PharmacyDashboardPage() {
     });
   }, [prescriptionQueue, searchQuery, statusFilter]);
 
-  const selectedPrescription =
-    selectedPrescriptionOverride ?? prescriptionQueue[1] ?? prescriptionQueue[0] ?? null;
+  const selectedPrescription = selectedPrescriptionOverride;
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <PharmacySidebar pharmacistName={pharmacistDisplayName} counterLabel={counterLabel} />
+      <PharmacySidebar
+        pharmacistName={pharmacistDisplayName}
+        counterLabel={counterLabel}
+        pendingCount={pendingBadgeCount}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 items-center justify-between border-b border-border bg-white px-6">

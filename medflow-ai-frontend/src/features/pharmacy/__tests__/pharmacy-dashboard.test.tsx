@@ -74,8 +74,9 @@ describe('PharmacyDashboardPage', () => {
 
     // Lối vào chức năng được phép của Pharmacy Staff (UC44, UC45, UC46):
     expect(screen.getAllByText('Tra cứu đơn thuốc').length).toBeGreaterThan(0);
-    expect(screen.getByText('Soạn thuốc & lô FEFO')).toBeInTheDocument();
-    expect(screen.getAllByText('Xác nhận cấp phát').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Cấp phát thuốc').length).toBeGreaterThan(0);
+    expect(screen.getByText('Lô thuốc & hạn dùng')).toBeInTheDocument();
+    expect(screen.getByText('Tồn kho giữ chỗ')).toBeInTheDocument();
 
     // Không hiển thị các chức năng trái quyền (Khám lâm sàng / Cận lâm sàng / Quản trị):
     expect(screen.queryByText('Khám lâm sàng & EMR')).not.toBeInTheDocument();

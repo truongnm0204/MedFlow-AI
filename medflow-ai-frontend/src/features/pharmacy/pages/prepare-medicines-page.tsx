@@ -20,7 +20,6 @@ import { PharmacySidebar } from '../components/pharmacy-sidebar';
 import { PrepareGppChecklist } from '../components/prepare-gpp-checklist';
 import { PrepareMedicineTable } from '../components/prepare-medicine-table';
 import { ReservationHoldBanner } from '../components/reservation-hold-banner';
-import { PHARMACY_WORKBENCH_META } from '../data/pharmacy-mock-data';
 import {
   usePreparePrescriptionContext,
   useSubmitPreparePrescription,
@@ -347,8 +346,8 @@ export function PrepareMedicinesPage() {
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
       <PharmacySidebar
-        pharmacistName={user?.fullName ?? PHARMACY_WORKBENCH_META.defaultPharmacistName}
-        counterLabel={PHARMACY_WORKBENCH_META.counterLabel}
+        pharmacistName={user?.fullName ?? 'Dược sĩ nhà thuốc'}
+        counterLabel="Quầy Dược ngoại trú"
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

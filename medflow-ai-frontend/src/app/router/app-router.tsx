@@ -5,6 +5,10 @@ import { LoginPage } from '@/features/auth/pages/login-page';
 import { RegisterPage } from '@/features/auth/pages/register-page';
 import { VerifyOtpPage } from '@/features/auth/pages/verify-otp-page';
 import { HomePage } from '@/features/home/pages/home-page';
+import {
+  PharmacyPrescriptionStepRedirect,
+  PharmacyWorkbenchRedirect,
+} from '@/features/pharmacy/pages/pharmacy-legacy-redirect';
 import { NotFoundPage } from '@/shared/components/layout/not-found-page';
 import { RouteLoadingFallback } from '@/shared/components/layout/route-loading-fallback';
 
@@ -684,10 +688,10 @@ const DoctorDiagnosticResultsTrackingPage = withRouteSuspense(
     })),
   ),
 );
-const PrepareMedicinesPage = withRouteSuspense(
+const DispenseWorkbenchPage = withRouteSuspense(
   lazy(() =>
-    import('@/features/pharmacy/pages/prepare-medicines-page').then((m) => ({
-      default: m.PrepareMedicinesPage,
+    import('@/features/pharmacy/pages/dispense-workbench-page').then((m) => ({
+      default: m.DispenseWorkbenchPage,
     })),
   ),
 );
@@ -698,10 +702,10 @@ const FefoBatchSelectionPage = withRouteSuspense(
     })),
   ),
 );
-const DispenseConfirmPage = withRouteSuspense(
+const PharmacyInventoryPage = withRouteSuspense(
   lazy(() =>
-    import('@/features/pharmacy/pages/dispense-confirm-page').then((m) => ({
-      default: m.DispenseConfirmPage,
+    import('@/features/pharmacy/pages/pharmacy-inventory-page').then((m) => ({
+      default: m.PharmacyInventoryPage,
     })),
   ),
 );
@@ -1618,7 +1622,47 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequirePharmacy>
+              <PharmacyWorkbenchRedirect />
+            </RequirePharmacy>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/pharmacy/overview"
+        element={
+          <RequireAuth>
+            <RequirePharmacy>
               <PharmacyDashboardPage />
+            </RequirePharmacy>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/pharmacy/dispense-workbench"
+        element={
+          <RequireAuth>
+            <RequirePharmacy>
+              <DispenseWorkbenchPage />
+            </RequirePharmacy>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/pharmacy/inventory"
+        element={
+          <RequireAuth>
+            <RequirePharmacy>
+              <PharmacyInventoryPage />
+            </RequirePharmacy>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/pharmacy/history"
+        element={
+          <RequireAuth>
+            <RequirePharmacy>
+              <Navigate to="/pharmacy/dispense-workbench?tab=dispensed" replace />
             </RequirePharmacy>
           </RequireAuth>
         }
@@ -2349,7 +2393,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequirePharmacy>
-              <PrepareMedicinesPage />
+              <PharmacyWorkbenchRedirect />
             </RequirePharmacy>
           </RequireAuth>
         }
@@ -2359,7 +2403,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequirePharmacy>
-              <PrepareMedicinesPage />
+              <PharmacyPrescriptionStepRedirect />
             </RequirePharmacy>
           </RequireAuth>
         }
@@ -2389,7 +2433,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequirePharmacy>
-              <DispenseConfirmPage />
+              <PharmacyWorkbenchRedirect />
             </RequirePharmacy>
           </RequireAuth>
         }
@@ -2399,7 +2443,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequirePharmacy>
-              <DispenseConfirmPage />
+              <PharmacyPrescriptionStepRedirect />
             </RequirePharmacy>
           </RequireAuth>
         }

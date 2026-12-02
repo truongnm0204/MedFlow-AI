@@ -22,10 +22,20 @@ function useChargeInvalidation(visitIdOrCode: string, rxCode?: string) {
       queryKey: ['pharmacy', 'visit-charges', visitCode],
     });
     if (dispenseCode) {
-      // Sau khi thu tiền, ngữ cảnh bàn giao phải được tải lại để `canDispense` hết bị chặn.
+      // Sau khi thu tiền, ngữ cảnh các bước + ngữ cảnh bàn giao phải tải lại để hết bị chặn.
       void queryClient.invalidateQueries({
         queryKey: ['pharmacy', 'dispense-context', dispenseCode],
+        exact: true,
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['pharmacy', 'dispense-confirm-context', dispenseCode],
+        exact: true,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['pharmacy', 'prepare-context', dispenseCode],
+        exact: true,
+      });
+      void queryClient.invalidateQueries({ queryKey: ['pharmacy', 'dispense-queue'] });
     }
   };
 }

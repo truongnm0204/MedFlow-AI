@@ -9,7 +9,6 @@ import { Button } from '@/shared/ui/button';
 
 import { DispensingReceiptCard } from '../components/dispensing-receipt-card';
 import { PharmacySidebar } from '../components/pharmacy-sidebar';
-import { PHARMACY_WORKBENCH_META } from '../data/pharmacy-mock-data';
 import { useDispensingResult } from '../hooks/use-dispensing-result';
 
 export function DispensingResultPage() {
@@ -27,8 +26,8 @@ export function DispensingResultPage() {
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
       <PharmacySidebar
-        pharmacistName={user?.fullName ?? PHARMACY_WORKBENCH_META.defaultPharmacistName}
-        counterLabel={PHARMACY_WORKBENCH_META.counterLabel}
+        pharmacistName={user?.fullName ?? 'Dược sĩ nhà thuốc'}
+        counterLabel="Quầy Dược ngoại trú"
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

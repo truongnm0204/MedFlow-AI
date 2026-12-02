@@ -18,6 +18,8 @@ interface MedicineChargePanelProps {
   visitIdOrCode: string;
   /** Mã đơn thuốc — dùng để làm mới ngữ cảnh bàn giao sau khi thu tiền. */
   rxCode?: string;
+  /** Gọi khi kiểm tra lại xác nhận đã hết khoản phải thu (để bước 1 mở khoá bước 2). */
+  onPaymentChecked?: () => void;
 }
 
 function isPayableMedicineLine(line: VisitChargeLine): boolean {
@@ -48,7 +50,11 @@ function lineName(line: VisitChargeLine): string {
   return line.medicineName?.trim() || line.serviceName?.trim() || `Thuốc #${line.chargeId}`;
 }
 
-export function MedicineChargePanel({ visitIdOrCode, rxCode }: MedicineChargePanelProps) {
+export function MedicineChargePanel({
+  visitIdOrCode,
+  rxCode,
+  onPaymentChecked,
+}: MedicineChargePanelProps) {
   const chargesQuery = usePharmacyVisitCharges(visitIdOrCode);
   const [collectMode, setCollectMode] = useState<'cash' | 'qr' | null>(null);
 
@@ -68,6 +74,7 @@ export function MedicineChargePanel({ visitIdOrCode, rxCode }: MedicineChargePan
       .filter(isPayableMedicineLine);
     if (stillPayable.length === 0) {
       setCollectMode(null);
+      onPaymentChecked?.();
     }
     return stillPayable.length === 0;
   };

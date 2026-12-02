@@ -26,7 +26,7 @@ const PAYMENT_META: Record<
   PaymentVerificationStatus,
   { label: string; tone: 'emerald' | 'amber' }
 > = {
-  PAID_QR: { label: 'Đã TT QR • Đủ lô', tone: 'emerald' },
+  PAID_QR: { label: 'Đã thanh toán', tone: 'emerald' },
   PENDING_PAYMENT: { label: 'Chờ thanh toán', tone: 'amber' },
 };
 
@@ -61,10 +61,12 @@ export function PharmacyQueueTable({
               label: entry.status,
               tone: 'slate' as const,
             };
-            const paymentMeta = PAYMENT_META[entry.paymentStatus] ?? {
-              label: entry.paymentStatus,
-              tone: 'amber' as const,
-            };
+            const paymentMeta = entry.paymentLabel
+              ? { label: entry.paymentLabel, tone: entry.paymentTone ?? 'amber' }
+              : (PAYMENT_META[entry.paymentStatus] ?? {
+                  label: entry.paymentStatus,
+                  tone: 'amber' as const,
+                });
             const isSelected = selectedPrescriptionId === entry.id;
 
             return (
@@ -86,7 +88,8 @@ export function PharmacyQueueTable({
                 <td className="py-3 pr-3">
                   <div className="font-semibold text-ink">{entry.patientName}</div>
                   <div className="font-mono text-[10px] text-sub">
-                    {entry.patientCode} • {entry.patientAge}t
+                    {entry.patientCode}
+                    {entry.patientAge > 0 ? ` • ${entry.patientAge}t` : ''}
                   </div>
                 </td>
                 <td className="py-3 pr-3">
