@@ -99,73 +99,85 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
             paymentFilter,
             statusFilter);
 
-        // One aggregate scan produces every tab/payment count instead of 9 separate COUNT queries.
+        // One grouped scan produces every tab/payment count. The payment category is computed once
+        // per row instead of repeating the paid/allocation aggregate inside every COUNT filter.
         var countDate = request.Date ?? today;
         var countStart = countDate.ToDateTime(TimeOnly.MinValue);
         var countEnd = countStart.AddDays(1);
-        var counts = await baseQuery
-            .GroupBy(_ => 1)
-            .Select(g => new
+        var categoryCounts = await baseQuery
+            .GroupBy(r => new
             {
-                All = g.Count(),
-                Unpriced = g.Count(r =>
-                    (r.ChargeCount == 0 && r.ItemCount > 0) ||
-                    r.HasUnpricedCharge ||
-                    r.ChargeCount < r.ItemCount),
-                Paid = g.Count(r =>
-                    !((r.ChargeCount == 0 && r.ItemCount > 0) || r.HasUnpricedCharge || r.ChargeCount < r.ItemCount) &&
-                    (r.ChargeTotal == 0m || r.PaidTotal >= r.ChargeTotal)),
-                Partial = g.Count(r =>
-                    !((r.ChargeCount == 0 && r.ItemCount > 0) || r.HasUnpricedCharge || r.ChargeCount < r.ItemCount) &&
-                    r.ChargeTotal > 0m &&
-                    r.PaidTotal > 0m &&
-                    r.PaidTotal < r.ChargeTotal),
-                Unpaid = g.Count(r =>
-                    !((r.ChargeCount == 0 && r.ItemCount > 0) || r.HasUnpricedCharge || r.ChargeCount < r.ItemCount) &&
-                    r.ChargeTotal > 0m &&
-                    r.PaidTotal == 0m),
-                ToPay = g.Count(r =>
-                    (r.RawStatus == null || r.RawStatus.ToUpper() != "DISPENSED") &&
-                    (((r.ChargeCount == 0 && r.ItemCount > 0) || r.HasUnpricedCharge || r.ChargeCount < r.ItemCount) ||
-                     !(r.ChargeTotal == 0m || r.PaidTotal >= r.ChargeTotal))),
-                ToPrepare = g.Count(r =>
-                    r.RawStatus != null && r.RawStatus.ToUpper() == "ISSUED" &&
-                    !((r.ChargeCount == 0 && r.ItemCount > 0) || r.HasUnpricedCharge || r.ChargeCount < r.ItemCount) &&
-                    (r.ChargeTotal == 0m || r.PaidTotal >= r.ChargeTotal)),
-                Preparing = g.Count(r =>
-                    r.RawStatus != null && r.RawStatus.ToUpper() == "PREPARING" &&
-                    !((r.ChargeCount == 0 && r.ItemCount > 0) || r.HasUnpricedCharge || r.ChargeCount < r.ItemCount) &&
-                    (r.ChargeTotal == 0m || r.PaidTotal >= r.ChargeTotal)),
-                Ready = g.Count(r =>
-                    r.RawStatus != null && r.RawStatus.ToUpper() == "READY" &&
-                    !((r.ChargeCount == 0 && r.ItemCount > 0) || r.HasUnpricedCharge || r.ChargeCount < r.ItemCount) &&
-                    (r.ChargeTotal == 0m || r.PaidTotal >= r.ChargeTotal)),
-                DispensedInRange = g.Count(r =>
+                r.RawStatus,
+                PaymentCategory =
+                    ((r.ChargeCount == 0 && r.ItemCount > 0) || r.HasUnpricedCharge || r.ChargeCount < r.ItemCount)
+                        ? PrescriptionPaymentSummaryReader.StatusUnpriced
+                        : (r.ChargeTotal == 0m || r.PaidTotal >= r.ChargeTotal)
+                            ? PrescriptionPaymentSummaryReader.StatusPaid
+                            : r.PaidTotal > 0m
+                                ? PrescriptionPaymentSummaryReader.StatusPartial
+                                : PrescriptionPaymentSummaryReader.StatusUnpaid,
+                DispensedInRange =
                     r.RawStatus != null && r.RawStatus.ToUpper() == "DISPENSED" &&
                     r.LatestDispenseAt.HasValue &&
                     r.LatestDispenseAt >= countStart &&
-                    r.LatestDispenseAt < countEnd),
-                DispensedAll = g.Count(r =>
-                    r.RawStatus != null && r.RawStatus.ToUpper() == "DISPENSED"),
+                    r.LatestDispenseAt < countEnd,
             })
-            .FirstOrDefaultAsync(ct);
+            .Select(g => new
+            {
+                g.Key.RawStatus,
+                g.Key.PaymentCategory,
+                g.Key.DispensedInRange,
+                Count = g.Count(),
+            })
+            .ToListAsync(ct);
 
-        var allCount = counts?.All ?? 0;
-        var dispensedCount = request.IncludeDispensedHistory ? counts?.DispensedAll ?? 0 : counts?.DispensedInRange ?? 0;
+        static bool IsRawStatus(string? status, string expected) =>
+            status != null && status.ToUpperInvariant() == expected;
+
+        static bool IsDispensed(string? status) => IsRawStatus(status, "DISPENSED");
+
+        int CountPayment(string category) =>
+            categoryCounts
+                .Where(x => x.PaymentCategory == category)
+                .Sum(x => x.Count);
+
+        int CountPaidTab(string rawStatus) =>
+            categoryCounts
+                .Where(x => IsRawStatus(x.RawStatus, rawStatus) &&
+                            x.PaymentCategory == PrescriptionPaymentSummaryReader.StatusPaid)
+                .Sum(x => x.Count);
+
+        var allCount = categoryCounts.Sum(x => x.Count);
+        var dispensedAll = categoryCounts
+            .Where(x => IsDispensed(x.RawStatus))
+            .Sum(x => x.Count);
+        var dispensedInRange = categoryCounts
+            .Where(x => IsDispensed(x.RawStatus) && x.DispensedInRange)
+            .Sum(x => x.Count);
+        var dispensedCount = request.IncludeDispensedHistory ? dispensedAll : dispensedInRange;
+        var toPayCount = categoryCounts
+            .Where(x => !IsDispensed(x.RawStatus) &&
+                        x.PaymentCategory != PrescriptionPaymentSummaryReader.StatusPaid)
+            .Sum(x => x.Count);
+
         var byStatus = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            [TabToPay] = counts?.ToPay ?? 0,
-            [TabToPrepare] = counts?.ToPrepare ?? 0,
-            [TabPreparing] = counts?.Preparing ?? 0,
-            [TabReady] = counts?.Ready ?? 0,
+            [TabToPay] = toPayCount,
+            [TabToPrepare] = CountPaidTab("ISSUED"),
+            [TabPreparing] = CountPaidTab("PREPARING"),
+            [TabReady] = CountPaidTab("READY"),
             [TabDispensed] = dispensedCount,
         };
         var byPayment = new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            [PrescriptionPaymentSummaryReader.StatusUnpriced] = counts?.Unpriced ?? 0,
-            [PrescriptionPaymentSummaryReader.StatusPaid] = counts?.Paid ?? 0,
-            [PrescriptionPaymentSummaryReader.StatusPartial] = counts?.Partial ?? 0,
-            [PrescriptionPaymentSummaryReader.StatusUnpaid] = counts?.Unpaid ?? 0,
+            [PrescriptionPaymentSummaryReader.StatusUnpriced] =
+                CountPayment(PrescriptionPaymentSummaryReader.StatusUnpriced),
+            [PrescriptionPaymentSummaryReader.StatusPaid] =
+                CountPayment(PrescriptionPaymentSummaryReader.StatusPaid),
+            [PrescriptionPaymentSummaryReader.StatusPartial] =
+                CountPayment(PrescriptionPaymentSummaryReader.StatusPartial),
+            [PrescriptionPaymentSummaryReader.StatusUnpaid] =
+                CountPayment(PrescriptionPaymentSummaryReader.StatusUnpaid),
         };
 
         var pageQuery = ApplyTab(baseQuery, tab, request.Date ?? today, request.IncludeDispensedHistory);
@@ -184,6 +196,34 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
 
         var prescriptionIds = rows.Select(r => r.PrescriptionId).ToList();
         var paymentSummaries = await _paymentReader.LoadAsync(prescriptionIds, ct);
+
+        // Only the 20 requested rows need dispense/queue/reservation detail: batch-load it after the
+        // paged ID set is known instead of running correlated subqueries for every queued prescription.
+        var dispensesById = await LoadLatestDispensesAsync(prescriptionIds, ct);
+        var queueEntriesById = await LoadLatestQueueEntriesAsync(rows, ct);
+        var reservationsById = await LoadActiveReservationStatsAsync(prescriptionIds, ct);
+        foreach (var row in rows)
+        {
+            if (dispensesById.TryGetValue(row.PrescriptionId, out var dispense))
+            {
+                row.LatestDispenseStatus = dispense.Status;
+                row.LatestDispenseAt = dispense.At;
+            }
+
+            if (queueEntriesById.TryGetValue(row.PrescriptionId, out var queueEntry))
+            {
+                row.QueueEntryId = queueEntry.Id;
+                row.QueueNumber = queueEntry.QueueNumber;
+                row.QueueStatus = queueEntry.Status;
+            }
+
+            if (reservationsById.TryGetValue(row.PrescriptionId, out var reservation))
+            {
+                row.ReservationActiveCount = reservation.ActiveCount;
+                row.ReservationPaidHold = reservation.PaidHold;
+                row.ReservationExpiresAt = reservation.ExpiresAt;
+            }
+        }
 
         var doctorIds = rows
             .Select(r => r.PrescribingDoctorId ?? r.AssignedDoctorId)
@@ -310,174 +350,228 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
 
     private IQueryable<QueueRow> BuildBaseQuery(long hospitalId)
     {
-        // Aggregates are computed once in grouped subqueries and LEFT JOINed, avoiding per-row
-        // correlated SUM/COUNT scans over visit_charges/payment_allocations (10k-order rows).
-        var chargeStats =
-            from p in _db.Prescriptions.AsNoTracking()
-            join c in _db.VisitCharges.AsNoTracking() on p.Id equals c.PrescriptionId into charges
-            from c in charges.DefaultIfEmpty()
-            where c == null ||
-                  (c.ChargeType != null &&
-                   c.ChargeType.ToUpper() == "MEDICINE" &&
-                   (c.Status == null || c.Status.ToUpper() == "ACTIVE"))
-            group c by p.Id into g
-            select new
+        // Per-prescription aggregates are grouped once directly from child tables and joined by
+        // prescription_id. (Grouping over prescriptions LEFT JOIN charges gave the planner a rows=1
+        // estimate and made it nested-loop/rescan the payment aggregate for every queued row.)
+        var chargeStats = _db.VisitCharges.AsNoTracking()
+            .Where(c => c.PrescriptionId.HasValue)
+            .GroupBy(c => c.PrescriptionId!.Value)
+            .Select(g => new
             {
                 PrescriptionId = g.Key,
-                ChargeRowCount = g.Count(c => c != null),
-                UnpricedCount = g.Count(c => c != null && c.UnitPrice == null),
-                Total = g.Sum(c => c == null ? 0m : (c.UnitPrice ?? 0m)),
-            };
+                AllRowCount = g.Count(),
+                ChargeRowCount = g.Count(c =>
+                    c.ChargeType != null &&
+                    c.ChargeType.ToUpper() == "MEDICINE" &&
+                    (c.Status == null || c.Status.ToUpper() == "ACTIVE")),
+                UnpricedCount = g.Count(c =>
+                    c.ChargeType != null &&
+                    c.ChargeType.ToUpper() == "MEDICINE" &&
+                    (c.Status == null || c.Status.ToUpper() == "ACTIVE") &&
+                    c.UnitPrice == null),
+                Total = g.Sum(c =>
+                    c.ChargeType != null &&
+                    c.ChargeType.ToUpper() == "MEDICINE" &&
+                    (c.Status == null || c.Status.ToUpper() == "ACTIVE")
+                        ? (decimal?)(c.UnitPrice ?? 0m)
+                        : 0m) ?? 0m,
+            });
 
         var itemStats = _db.PrescriptionItems.AsNoTracking()
             .Where(i => i.PrescriptionId.HasValue)
             .GroupBy(i => i.PrescriptionId!.Value)
-            .Select(g => new
+            .Select(g => new { PrescriptionId = g.Key, ItemRowCount = g.Count() });
+
+        var query = _db.Prescriptions.AsNoTracking()
+            .Join(_db.Visits.AsNoTracking(), p => p.VisitId, v => v.Id, (p, v) => new { p, v })
+            .Join(_db.Patients.AsNoTracking(), x => x.v.PatientId, pt => (long?)pt.Id,
+                (x, pt) => new { x.p, x.v, pt })
+            .Join(itemStats, x => x.p.Id, i => i.PrescriptionId,
+                (x, i) => new { x.p, x.v, x.pt, itemStat = i })
+            .LeftJoin(chargeStats, x => x.p.Id, cs => cs.PrescriptionId,
+                (x, cs) => new
+                {
+                    x.p,
+                    x.v,
+                    x.pt,
+                    x.itemStat,
+                    ChargeAllRowCount = (int?)cs!.AllRowCount,
+                    ChargeRowCount = (int?)cs.ChargeRowCount,
+                    ChargeUnpricedCount = (int?)cs.UnpricedCount,
+                    ChargeTotal = (decimal?)cs.Total,
+                })
+            .Where(x =>
+                x.p.FulfillmentChoice != null &&
+                (x.p.FulfillmentChoice.ToUpper() == "HOSPITAL" ||
+                 x.p.FulfillmentChoice.ToUpper() == "HOSPITAL_PHARMACY") &&
+                x.p.Status != null &&
+                (x.p.Status.ToUpper() == "ISSUED" ||
+                 x.p.Status.ToUpper() == "PREPARING" ||
+                 x.p.Status.ToUpper() == "READY" ||
+                 x.p.Status.ToUpper() == "DISPENSED") &&
+                (x.v.Status == null ||
+                 (x.v.Status.ToUpper() != "CANCELLED" && x.v.Status.ToUpper() != "NO_SHOW")) &&
+                (_db.HospitalRooms.Any(r => r.Id == x.v.ExaminationRoomId && r.HospitalId == hospitalId) ||
+                 _db.Doctors.Any(d => d.Id == x.v.AssignedDoctorId && d.HospitalId == hospitalId) ||
+                 (x.p.PrescribingDoctorId.HasValue &&
+                  _db.Doctors.Any(d => d.Id == x.p.PrescribingDoctorId.Value && d.HospitalId == hospitalId))) &&
+                !_db.Prescriptions.Any(replacement =>
+                    replacement.ReplacesPrescriptionId == x.p.Id &&
+                    replacement.Status != null &&
+                    replacement.Status.ToUpper() != "CANCELLED") &&
+                !_db.PrescriptionItems.Any(item =>
+                    item.PrescriptionId == x.p.Id &&
+                    (!item.MedicineId.HasValue ||
+                     !_db.Medicines.Any(m => m.Id == item.MedicineId.Value && m.HospitalId == hospitalId))) &&
+                // A prescription is in scope only when it has no charges at all or at least one
+                // ACTIVE MEDICINE charge; other charge statuses are excluded from every aggregate.
+                (x.ChargeAllRowCount == null ||
+                 x.ChargeAllRowCount == 0 ||
+                 x.ChargeRowCount > 0))
+            .Select(x => new QueueRow
             {
-                PrescriptionId = g.Key,
-                ItemRowCount = g.Count(),
+                PrescriptionId = x.p.Id,
+                PrescriptionCode = x.p.PrescriptionCode,
+                VisitId = x.v.Id,
+                VisitCode = x.v.VisitCode,
+                PatientId = x.pt.Id,
+                PatientCode = x.pt.PatientCode,
+                PatientName = x.pt.FullName,
+                Gender = x.pt.Gender,
+                DateOfBirth = x.pt.DateOfBirth,
+                PrescribingDoctorId = x.p.PrescribingDoctorId,
+                AssignedDoctorId = x.v.AssignedDoctorId,
+                ExaminationRoomId = x.v.ExaminationRoomId,
+                IssuedAt = x.p.IssuedAt,
+                CreatedAt = x.p.CreatedAt,
+                ItemCount = x.itemStat.ItemRowCount,
+                ChargeCount = x.ChargeRowCount ?? 0,
+                HasUnpricedCharge = (x.ChargeUnpricedCount ?? 0) > 0,
+                ChargeTotal = x.ChargeTotal ?? 0m,
+                PaidTotal = ((from charge in _db.VisitCharges.AsNoTracking()
+                              join allocation in _db.PaymentAllocations.AsNoTracking()
+                                  on charge.Id equals allocation.VisitChargeId
+                              join payment in _db.Payments.AsNoTracking()
+                                  on allocation.PaymentId equals payment.Id
+                              where charge.PrescriptionId == x.p.Id &&
+                                    charge.ChargeType != null &&
+                                    charge.ChargeType.ToUpper() == "MEDICINE" &&
+                                    (charge.Status == null || charge.Status.ToUpper() == "ACTIVE") &&
+                                    allocation.Status != null &&
+                                    allocation.Status.ToUpper() == "PAID" &&
+                                    payment.Status != null &&
+                                    payment.Status.ToUpper() == "PAID"
+                              select (decimal?)allocation.AllocatedAmount).Sum()) ?? 0m,
+                LatestDispenseAt = _db.MedicationDispenses.AsNoTracking()
+                    .Where(md => md.PrescriptionId == x.p.Id)
+                    .OrderByDescending(md => md.DispensedAt ?? md.PreparedAt)
+                    .ThenByDescending(md => md.Id)
+                    .Select(md => md.DispensedAt ?? md.PreparedAt)
+                    .FirstOrDefault(),
+                RawStatus = x.p.Status,
             });
 
-        var allocatedPaidStats =
-            from p in _db.Prescriptions.AsNoTracking()
-            join c in _db.VisitCharges.AsNoTracking() on p.Id equals c.PrescriptionId into charges
-            from c in charges.DefaultIfEmpty()
-            join a in _db.PaymentAllocations.AsNoTracking() on c.Id equals a.VisitChargeId into allocations
-            from a in allocations.DefaultIfEmpty()
-            join pay in _db.Payments.AsNoTracking() on a.PaymentId equals pay.Id into payments
-            from pay in payments.DefaultIfEmpty()
-            where c == null ||
-                  (c.ChargeType != null &&
-                   c.ChargeType.ToUpper() == "MEDICINE" &&
-                   (c.Status == null || c.Status.ToUpper() == "ACTIVE"))
-            group new { c, a, pay } by p.Id into g
-            select new
-            {
-                PrescriptionId = g.Key,
-                Paid = g.Sum(x =>
-                    x.a != null &&
-                    x.a.Status != null &&
-                    x.a.Status.ToUpper() == "PAID" &&
-                    x.pay != null &&
-                    x.pay.Status != null &&
-                    x.pay.Status.ToUpper() == "PAID"
-                        ? (decimal?)x.a.AllocatedAmount
-                        : 0m) ?? 0m,
-            };
-
-        var query =
-            from p in _db.Prescriptions.AsNoTracking()
-            join v in _db.Visits.AsNoTracking() on p.VisitId equals (long?)v.Id
-            join pt in _db.Patients.AsNoTracking() on v.PatientId equals (long?)pt.Id
-            join itemStat in itemStats on p.Id equals itemStat.PrescriptionId
-            join chargeStat in chargeStats on p.Id equals chargeStat.PrescriptionId
-            join allocatedPaid in allocatedPaidStats on p.Id equals allocatedPaid.PrescriptionId
-            from room in _db.HospitalRooms.AsNoTracking()
-                .Where(r => r.Id == v.ExaminationRoomId).DefaultIfEmpty()
-            from assignedDoctor in _db.Doctors.AsNoTracking()
-                .Where(d => d.Id == v.AssignedDoctorId).DefaultIfEmpty()
-            where p.FulfillmentChoice != null &&
-                  (p.FulfillmentChoice!.ToUpper() == "HOSPITAL" ||
-                   p.FulfillmentChoice!.ToUpper() == "HOSPITAL_PHARMACY")
-            where p.Status != null &&
-                  (p.Status!.ToUpper() == "ISSUED" ||
-                   p.Status!.ToUpper() == "PREPARING" ||
-                   p.Status!.ToUpper() == "READY" ||
-                   p.Status!.ToUpper() == "DISPENSED")
-            where v.Status == null ||
-                  (v.Status!.ToUpper() != "CANCELLED" && v.Status!.ToUpper() != "NO_SHOW")
-            where (room != null && room.HospitalId == hospitalId) ||
-                  (assignedDoctor != null && assignedDoctor.HospitalId == hospitalId) ||
-                  (p.PrescribingDoctorId.HasValue &&
-                   _db.Doctors.Any(d => d.Id == p.PrescribingDoctorId.Value && d.HospitalId == hospitalId))
-            where !_db.Prescriptions.Any(replacement =>
-                replacement.ReplacesPrescriptionId == p.Id &&
-                replacement.Status != null &&
-                replacement.Status!.ToUpper() != "CANCELLED")
-            where !_db.PrescriptionItems.Any(item =>
-                item.PrescriptionId == p.Id &&
-                (!item.MedicineId.HasValue ||
-                 !_db.Medicines.Any(m => m.Id == item.MedicineId.Value && m.HospitalId == hospitalId)))
-            let itemCount = itemStat.ItemRowCount
-            let chargeCount = chargeStat.ChargeRowCount
-            let hasUnpricedCharge = chargeStat.UnpricedCount > 0
-            let chargeTotal = chargeStat.Total
-            let paidTotal = allocatedPaid.Paid
-            let latestDispenseStatus = _db.MedicationDispenses
-                .Where(md => md.PrescriptionId == p.Id)
-                .OrderByDescending(md => md.DispensedAt ?? md.PreparedAt)
-                .ThenByDescending(md => md.Id)
-                .Select(md => md.Status)
-                .FirstOrDefault()
-            let latestDispenseAt = _db.MedicationDispenses
-                .Where(md => md.PrescriptionId == p.Id)
-                .OrderByDescending(md => md.DispensedAt ?? md.PreparedAt)
-                .ThenByDescending(md => md.Id)
-                .Select(md => md.DispensedAt ?? md.PreparedAt)
-                .FirstOrDefault()
-            let activeReservationCount = _db.MedicineStockReservations
-                .Count(r => r.PrescriptionId == p.Id && r.Status == StockReservationStatuses.Active)
-            let reservationPaidHold = _db.MedicineStockReservations
-                .Any(r => r.PrescriptionId == p.Id &&
-                          r.Status == StockReservationStatuses.Active &&
-                          r.IsPaidHold)
-            let reservationExpiresAt = _db.MedicineStockReservations
-                .Where(r => r.PrescriptionId == p.Id && r.Status == StockReservationStatuses.Active)
-                .Max(r => (DateTime?)r.ExpiresAt)
-            select new QueueRow
-            {
-                PrescriptionId = p.Id,
-                PrescriptionCode = p.PrescriptionCode,
-                VisitId = v.Id,
-                VisitCode = v.VisitCode,
-                PatientId = pt.Id,
-                PatientCode = pt.PatientCode,
-                PatientName = pt.FullName,
-                Gender = pt.Gender,
-                DateOfBirth = pt.DateOfBirth,
-                PrescribingDoctorId = p.PrescribingDoctorId,
-                AssignedDoctorId = v.AssignedDoctorId,
-                ExaminationRoomId = v.ExaminationRoomId,
-                IssuedAt = p.IssuedAt,
-                CreatedAt = p.CreatedAt,
-                ItemCount = itemCount,
-                ChargeCount = chargeCount,
-                HasUnpricedCharge = hasUnpricedCharge,
-                ChargeTotal = chargeTotal,
-                PaidTotal = paidTotal,
-                LatestDispenseAt = latestDispenseAt,
-                QueueEntryId = _db.QueueEntries
-                    .Where(q => q.VisitId == p.VisitId &&
-                                q.QueueType != null &&
-                                q.QueueType.ToUpper() == "PHARMACY" &&
-                                (q.PrescriptionId == p.Id || q.PrescriptionId == null))
-                    .OrderByDescending(q => q.Id)
-                    .Select(q => (long?)q.Id)
-                    .FirstOrDefault(),
-                QueueNumber = _db.QueueEntries
-                    .Where(q => q.VisitId == p.VisitId &&
-                                q.QueueType != null &&
-                                q.QueueType.ToUpper() == "PHARMACY" &&
-                                (q.PrescriptionId == p.Id || q.PrescriptionId == null))
-                    .OrderByDescending(q => q.Id)
-                    .Select(q => q.QueueNumber)
-                    .FirstOrDefault(),
-                QueueStatus = _db.QueueEntries
-                    .Where(q => q.VisitId == p.VisitId &&
-                                q.QueueType != null &&
-                                q.QueueType.ToUpper() == "PHARMACY" &&
-                                (q.PrescriptionId == p.Id || q.PrescriptionId == null))
-                    .OrderByDescending(q => q.Id)
-                    .Select(q => q.Status)
-                    .FirstOrDefault(),
-                ReservationActiveCount = activeReservationCount,
-                ReservationPaidHold = reservationPaidHold,
-                ReservationExpiresAt = reservationExpiresAt,
-                RawStatus = p.Status,
-                LatestDispenseStatus = latestDispenseStatus,
-            };
-
         return query;
+    }
+
+    private async Task<Dictionary<long, LatestDispenseRow>> LoadLatestDispensesAsync(
+        IReadOnlyCollection<long> prescriptionIds,
+        CancellationToken ct)
+    {
+        if (prescriptionIds.Count == 0)
+        {
+            return new Dictionary<long, LatestDispenseRow>();
+        }
+
+        var rows = await _db.MedicationDispenses.AsNoTracking()
+            .Where(md => md.PrescriptionId.HasValue && prescriptionIds.Contains(md.PrescriptionId.Value))
+            .Select(md => new
+            {
+                PrescriptionId = md.PrescriptionId!.Value,
+                md.Id,
+                md.Status,
+                At = md.DispensedAt ?? md.PreparedAt,
+            })
+            .ToListAsync(ct);
+
+        // Mirrors SQL ORDER BY COALESCE(dispensed_at, prepared_at) DESC, id DESC (NULLs first).
+        return rows
+            .GroupBy(r => r.PrescriptionId)
+            .ToDictionary(
+                g => g.Key,
+                g => g
+                    .OrderBy(r => r.At.HasValue ? 1 : 0)
+                    .ThenByDescending(r => r.At)
+                    .ThenByDescending(r => r.Id)
+                    .Select(r => new LatestDispenseRow(r.Status, r.At))
+                    .First());
+    }
+
+    private async Task<Dictionary<long, LatestQueueEntryRow>> LoadLatestQueueEntriesAsync(
+        IReadOnlyCollection<QueueRow> rows,
+        CancellationToken ct)
+    {
+        if (rows.Count == 0)
+        {
+            return new Dictionary<long, LatestQueueEntryRow>();
+        }
+
+        var visitIds = rows.Select(r => r.VisitId).Distinct().ToList();
+        var prescriptionIds = rows.Select(r => r.PrescriptionId).Distinct().ToList();
+        var entries = await _db.QueueEntries.AsNoTracking()
+            .Where(q =>
+                q.VisitId.HasValue &&
+                visitIds.Contains(q.VisitId.Value) &&
+                q.QueueType != null &&
+                q.QueueType.ToUpper() == "PHARMACY" &&
+                (q.PrescriptionId == null ||
+                 (q.PrescriptionId.HasValue && prescriptionIds.Contains(q.PrescriptionId.Value))))
+            .Select(q => new { q.Id, q.VisitId, q.PrescriptionId, q.QueueNumber, q.Status })
+            .ToListAsync(ct);
+
+        var result = new Dictionary<long, LatestQueueEntryRow>();
+        foreach (var row in rows)
+        {
+            var match = entries
+                .Where(e => e.VisitId == row.VisitId &&
+                            (e.PrescriptionId == row.PrescriptionId || e.PrescriptionId == null))
+                .OrderByDescending(e => e.Id)
+                .FirstOrDefault();
+            if (match is not null)
+            {
+                result[row.PrescriptionId] = new LatestQueueEntryRow(
+                    match.Id,
+                    match.QueueNumber,
+                    match.Status);
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<Dictionary<long, ReservationStatsRow>> LoadActiveReservationStatsAsync(
+        IReadOnlyCollection<long> prescriptionIds,
+        CancellationToken ct)
+    {
+        if (prescriptionIds.Count == 0)
+        {
+            return new Dictionary<long, ReservationStatsRow>();
+        }
+
+        var rows = await _db.MedicineStockReservations.AsNoTracking()
+            .Where(r => prescriptionIds.Contains(r.PrescriptionId) &&
+                        r.Status == StockReservationStatuses.Active)
+            .Select(r => new { r.PrescriptionId, r.IsPaidHold, r.ExpiresAt })
+            .ToListAsync(ct);
+
+        return rows
+            .GroupBy(r => r.PrescriptionId)
+            .ToDictionary(
+                g => g.Key,
+                g => new ReservationStatsRow(
+                    g.Count(),
+                    g.Any(r => r.IsPaidHold),
+                    g.Max(r => (DateTime?)r.ExpiresAt)));
     }
 
     private static IQueryable<QueueRow> ApplyAdvancedFilters(
@@ -859,4 +953,10 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
         public string? RawStatus { get; set; }
         public string? LatestDispenseStatus { get; set; }
     }
+
+    private sealed record LatestDispenseRow(string? Status, DateTime? At);
+
+    private sealed record LatestQueueEntryRow(long Id, int? QueueNumber, string? Status);
+
+    private sealed record ReservationStatsRow(int ActiveCount, bool PaidHold, DateTime? ExpiresAt);
 }
