@@ -1,3 +1,4 @@
+import { priorityLabelOrRaw } from '@/shared/lib/priority';
 import { Badge } from '@/shared/ui/badge';
 
 import type {
@@ -40,6 +41,25 @@ const PRIORITY_META: Record<
   STAT: { label: 'Cấp cứu', tone: 'rose' },
 };
 
+function resolvePriorityMeta(priority: string): {
+  label: string;
+  tone: 'slate' | 'amber' | 'rose';
+} {
+  return (
+    PRIORITY_META[priority as DiagnosticPriority] ?? {
+      label: priorityLabelOrRaw(priority),
+      tone: 'slate',
+    }
+  );
+}
+
+function resolveStatusMeta(status: string): {
+  label: string;
+  tone: 'sky' | 'emerald' | 'amber' | 'slate' | 'rose';
+} {
+  return STATUS_META[status as DiagnosticOrderStatus] ?? { label: status, tone: 'slate' };
+}
+
 export function DiagnosticQueueTable({ entries }: DiagnosticQueueTableProps) {
   if (entries.length === 0) {
     return (
@@ -65,42 +85,42 @@ export function DiagnosticQueueTable({ entries }: DiagnosticQueueTableProps) {
           </tr>
         </thead>
         <tbody>
-          {entries.map((entry) => (
-            <tr
-              key={entry.id}
-              className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
-            >
-              <td className="py-2.5 pr-3">
-                <div className="font-mono font-bold text-slate-800">{entry.ticketNo}</div>
-                <div className="text-[10px] font-mono text-slate-400">{entry.orderCode}</div>
-              </td>
-              <td className="py-2.5 pr-3">
-                <div className="font-semibold text-slate-800">{entry.patientName}</div>
-                <div className="text-[10px] text-slate-400 font-mono">{entry.patientCode}</div>
-              </td>
-              <td className="py-2.5 pr-3 font-medium text-slate-800">{entry.serviceName}</td>
-              <td className="py-2.5 pr-3">
-                <Badge tone={CATEGORY_META[entry.category].tone}>
-                  {CATEGORY_META[entry.category].label}
-                </Badge>
-              </td>
-              <td className="py-2.5 pr-3 font-mono text-slate-600">{entry.room}</td>
-              <td className="py-2.5 pr-3">
-                <div className="text-slate-700">{entry.orderingDoctor}</div>
-                <div className="text-[10px] tabular-nums text-slate-400">{entry.orderedAt}</div>
-              </td>
-              <td className="py-2.5 pr-3">
-                <Badge tone={PRIORITY_META[entry.priority].tone}>
-                  {PRIORITY_META[entry.priority].label}
-                </Badge>
-              </td>
-              <td className="py-2.5">
-                <Badge tone={STATUS_META[entry.status].tone}>
-                  {STATUS_META[entry.status].label}
-                </Badge>
-              </td>
-            </tr>
-          ))}
+          {entries.map((entry) => {
+            const priorityMeta = resolvePriorityMeta(entry.priority);
+            const statusMeta = resolveStatusMeta(entry.status);
+            return (
+              <tr
+                key={entry.id}
+                className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
+              >
+                <td className="py-2.5 pr-3">
+                  <div className="font-mono font-bold text-slate-800">{entry.ticketNo}</div>
+                  <div className="text-[10px] font-mono text-slate-400">{entry.orderCode}</div>
+                </td>
+                <td className="py-2.5 pr-3">
+                  <div className="font-semibold text-slate-800">{entry.patientName}</div>
+                  <div className="text-[10px] text-slate-400 font-mono">{entry.patientCode}</div>
+                </td>
+                <td className="py-2.5 pr-3 font-medium text-slate-800">{entry.serviceName}</td>
+                <td className="py-2.5 pr-3">
+                  <Badge tone={CATEGORY_META[entry.category].tone}>
+                    {CATEGORY_META[entry.category].label}
+                  </Badge>
+                </td>
+                <td className="py-2.5 pr-3 font-mono text-slate-600">{entry.room}</td>
+                <td className="py-2.5 pr-3">
+                  <div className="text-slate-700">{entry.orderingDoctor}</div>
+                  <div className="text-[10px] tabular-nums text-slate-400">{entry.orderedAt}</div>
+                </td>
+                <td className="py-2.5 pr-3">
+                  <Badge tone={priorityMeta.tone}>{priorityMeta.label}</Badge>
+                </td>
+                <td className="py-2.5">
+                  <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

@@ -11,7 +11,7 @@ import {
   PRIORITY_LABELS,
   PRIORITY_VALUES,
   type PriorityCode,
-} from '../types/priority';
+} from '@/shared/lib/priority';
 import type {
   ClinicalPriority,
   WalkInDepartment,

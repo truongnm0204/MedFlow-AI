@@ -5,7 +5,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
-import { PRIORITY_LABELS } from '../types/priority';
+import { PRIORITY_LABELS, priorityLabelOrRaw } from '@/shared/lib/priority';
 import type {
   CallNextSelectionReason,
   ExaminationQueueEntryDto,
@@ -109,6 +109,21 @@ export const EXAMINATION_QUEUE_INELIGIBLE_REASON_META: Record<
   BLOCKED: { label: 'Giữ chỗ theo giờ hẹn', tone: 'amber' },
   AWAITING_RESULTS: { label: 'Chờ kết quả CLS', tone: 'rose' },
 };
+
+// oxlint-disable-next-line react/only-export-components
+export function resolveCallNextSelectionReasonMeta(reason: string | null | undefined): {
+  label: string;
+  description: string;
+  tone: 'emerald' | 'amber' | 'sky' | 'slate';
+} {
+  return (
+    CALL_NEXT_SELECTION_REASON_META[reason as CallNextSelectionReason] ?? {
+      label: reason ?? 'Không xác định',
+      description: '',
+      tone: 'slate',
+    }
+  );
+}
 
 // oxlint-disable-next-line react/only-export-components
 export const CALL_NEXT_SELECTION_REASON_META: Record<
@@ -232,10 +247,28 @@ export function ExaminationQueueServicePointCard({
             </thead>
             <tbody className="divide-y divide-border">
               {servicePoint.entries.map((entry) => {
-                const statusMeta = EXAMINATION_QUEUE_STATUS_META[entry.status];
-                const priorityMeta = EXAMINATION_QUEUE_PRIORITY_META[entry.priority];
-                const presenceMeta = PRESENCE_STATUS_META[entry.presenceStatus];
-                const arrivalMeta = ARRIVAL_CLASS_META[entry.arrivalClass];
+                const statusMeta = EXAMINATION_QUEUE_STATUS_META[entry.status] ?? {
+                  label: entry.status,
+                  tone: 'slate' as const,
+                };
+                const priorityMeta = EXAMINATION_QUEUE_PRIORITY_META[entry.priority] ?? {
+                  label: priorityLabelOrRaw(entry.priority),
+                  tone: 'slate' as const,
+                };
+                const presenceMeta = PRESENCE_STATUS_META[entry.presenceStatus] ?? {
+                  label: entry.presenceStatus,
+                  tone: 'slate' as const,
+                };
+                const arrivalMeta = ARRIVAL_CLASS_META[entry.arrivalClass] ?? {
+                  label: entry.arrivalClass,
+                  tone: 'slate' as const,
+                };
+                const ineligibleMeta = entry.ineligibleReason
+                  ? (EXAMINATION_QUEUE_INELIGIBLE_REASON_META[entry.ineligibleReason] ?? {
+                      label: entry.ineligibleReason,
+                      tone: 'slate' as const,
+                    })
+                  : null;
                 const lateMinutes = resolveEntryLateMinutes(entry);
                 const isLateEntry = isEntryLate(entry);
                 const isServingOrCalled =
@@ -317,18 +350,8 @@ export function ExaminationQueueServicePointCard({
                         {entry.blockedReason === 'UNPAID_EXAMINATION_FEE' ? (
                           <Badge tone="rose">Chưa thanh toán phí khám</Badge>
                         ) : (
-                          entry.ineligibleReason && (
-                            <Badge
-                              tone={
-                                EXAMINATION_QUEUE_INELIGIBLE_REASON_META[entry.ineligibleReason]
-                                  .tone
-                              }
-                            >
-                              {
-                                EXAMINATION_QUEUE_INELIGIBLE_REASON_META[entry.ineligibleReason]
-                                  .label
-                              }
-                            </Badge>
+                          ineligibleMeta && (
+                            <Badge tone={ineligibleMeta.tone}>{ineligibleMeta.label}</Badge>
                           )
                         )}
                         {entry.queueType === 'RETURN_CONSULTATION' &&

@@ -13,7 +13,7 @@ import type {
   ReceptionAppointmentDetail,
 } from '../types/checkin.types';
 import type { PatientSearchResultItem } from '../types/patient-search.types';
-import { isElevatedPriority, isPriorityCode } from '../types/priority';
+import { isElevatedPriority, isPriorityCode } from '@/shared/lib/priority';
 import type { ReceptionStats } from '../types/reception.types';
 import type {
   ClinicalPriority,

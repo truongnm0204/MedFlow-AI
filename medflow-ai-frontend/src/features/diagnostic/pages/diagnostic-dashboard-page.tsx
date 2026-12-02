@@ -251,24 +251,28 @@ export function DiagnosticDashboardPage() {
                 </CardHeader>
                 <CardContent className="p-0">
                   <ul className="divide-y divide-slate-100">
-                    {pendingResults.map((item) => (
-                      <li key={item.id} className="px-6 py-3 flex items-center gap-3">
-                        <div className="w-12 text-center font-mono text-xs font-bold text-slate-700">
-                          {item.updatedAt}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-xs font-semibold text-slate-800 truncate">
-                            {item.patientName} • {item.orderCode}
+                    {pendingResults.map((item) => {
+                      const resultStatusMeta = RESULT_STATUS_LABEL[item.status] ?? {
+                        label: item.status,
+                        tone: 'amber' as const,
+                      };
+                      return (
+                        <li key={item.id} className="px-6 py-3 flex items-center gap-3">
+                          <div className="w-12 text-center font-mono text-xs font-bold text-slate-700">
+                            {item.updatedAt}
                           </div>
-                          <div className="text-[10px] text-slate-500 truncate">
-                            {item.serviceName} ({item.orderingDoctor})
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs font-semibold text-slate-800 truncate">
+                              {item.patientName} • {item.orderCode}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {item.serviceName} ({item.orderingDoctor})
+                            </div>
                           </div>
-                        </div>
-                        <Badge tone={RESULT_STATUS_LABEL[item.status].tone}>
-                          {RESULT_STATUS_LABEL[item.status].label}
-                        </Badge>
-                      </li>
-                    ))}
+                          <Badge tone={resultStatusMeta.tone}>{resultStatusMeta.label}</Badge>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </CardContent>
               </Card>

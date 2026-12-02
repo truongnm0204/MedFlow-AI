@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { PRIORITY_FILTER_VALUES } from '../types/priority';
+import { PRIORITY_FILTER_VALUES } from '@/shared/lib/priority';
 
 export const examinationQueueFilterSchema = z.object({
   queueDate: z

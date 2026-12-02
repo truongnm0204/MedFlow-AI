@@ -46,6 +46,7 @@ import { useExaminationQueue } from '../hooks/use-examination-queue';
 import { QueuePreviewTable } from '../components/queue-preview-table';
 import { ReceptionSidebar } from '../components/reception-sidebar';
 import { ReceptionStatCards } from '../components/reception-stat-cards';
+import { isPriorityCode, type PriorityCode } from '@/shared/lib/priority';
 import { QUICK_ACTIONS_MOCK } from '../data/reception-mock-data';
 import type { AssignRoomVisitTarget } from '../types/assign-examination-room.types';
 import type { QueueEntry, ReceptionStats, QueueStatus } from '../types/reception.types';
@@ -77,6 +78,8 @@ const QUEUE_STATUS_MAP: Record<string, QueueStatus> = {
   CALLED: 'CALLED',
   SERVING: 'IN_PROGRESS',
   IN_PROGRESS: 'IN_PROGRESS',
+  RESERVED: 'RESERVED_NOT_ARRIVED',
+  RESERVED_NOT_ARRIVED: 'RESERVED_NOT_ARRIVED',
   COMPLETED: 'DONE',
   DONE: 'DONE',
   SKIPPED: 'SKIPPED',
@@ -121,8 +124,9 @@ function toQueueEntry(entry: {
     scheduledAt: entry.scheduledAt ?? null,
     isLate: entry.isLate ?? false,
     lateMinutes: typeof entry.lateMinutes === 'number' ? entry.lateMinutes : null,
-    priority:
-      entry.priority === 'ELDERLY' || entry.priority === 'PREGNANT' ? entry.priority : 'NORMAL',
+    priority: isPriorityCode(entry.priority?.toUpperCase() ?? '')
+      ? (entry.priority.toUpperCase() as PriorityCode)
+      : 'NORMAL',
   };
 }
 

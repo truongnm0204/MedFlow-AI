@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { isPriorityCode, PRIORITY_LABELS, PRIORITY_VALUES } from '@/shared/lib/priority';
 import { orderStatusLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
@@ -130,9 +131,7 @@ function DiagnosticPatientReceiveForm({
     initialPriority === 'URGENT' || initialPriority === 'STAT' ? initialPriority : 'NORMAL',
   );
   const [manualPriority, setManualPriority] = useState<DiagnosticClinicalPriority>(
-    initialManualPriority === 'ELDERLY' || initialManualPriority === 'PREGNANT'
-      ? initialManualPriority
-      : 'NORMAL',
+    isPriorityCode(initialManualPriority) ? initialManualPriority : 'NORMAL',
   );
   const [instruction, setInstruction] = useState(order.instruction ?? '');
   const [receptionNote, setReceptionNote] = useState(order.receptionNote ?? '');
@@ -276,9 +275,11 @@ function DiagnosticPatientReceiveForm({
             onChange={(e) => setManualPriority(e.target.value as DiagnosticClinicalPriority)}
             className="mt-1 h-9 w-full rounded-lg border border-border bg-white px-2.5 text-xs text-ink focus:border-primary focus:outline-none disabled:opacity-60"
           >
-            <option value="NORMAL">NORMAL — Tiêu chuẩn</option>
-            <option value="ELDERLY">ELDERLY — Người cao tuổi (&ge;60T)</option>
-            <option value="PREGNANT">PREGNANT — Thai phụ</option>
+            {PRIORITY_VALUES.map((value) => (
+              <option key={value} value={value}>
+                {value} — {PRIORITY_LABELS[value]}
+              </option>
+            ))}
           </select>
         </div>
       </div>

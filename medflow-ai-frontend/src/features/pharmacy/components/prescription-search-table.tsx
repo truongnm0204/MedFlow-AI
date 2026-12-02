@@ -69,7 +69,10 @@ export function PrescriptionSearchTable({
                 </tr>
               ) : (
                 items.map((item) => {
-                  const statusMeta = STATUS_BADGE[item.status];
+                  const statusMeta = STATUS_BADGE[item.status] ?? {
+                    label: item.status,
+                    tone: 'slate' as const,
+                  };
                   return (
                     <tr key={item.id} className="transition-colors hover:bg-slate-50/70">
                       <td className="px-4 py-4 font-mono font-bold text-navy">{item.queueNo}</td>

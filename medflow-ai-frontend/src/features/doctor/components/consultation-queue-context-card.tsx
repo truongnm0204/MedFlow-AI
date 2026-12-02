@@ -9,8 +9,9 @@ import {
   ARRIVAL_CLASS_META,
   INELIGIBLE_REASON_META,
   PRESENCE_META,
-  PRIORITY_META,
   QUEUE_GROUP_META,
+  resolvePriorityMeta,
+  resolveQueueBadge,
 } from '../utils/doctor-assigned-queue-meta';
 
 export interface ConsultationQueueContextCardProps {
@@ -32,24 +33,12 @@ export function ConsultationQueueContextCard({ queue }: ConsultationQueueContext
     );
   }
 
-  const groupMeta = QUEUE_GROUP_META[queue.queueGroup] ?? {
-    label: queue.queueGroup,
-    tone: 'slate' as const,
-  };
-  const priorityMeta = PRIORITY_META[queue.priority] ?? {
-    label: queue.priority,
-    tone: 'slate' as const,
-  };
-  const presenceMeta = PRESENCE_META[queue.presenceStatus] ?? {
-    label: queue.presenceStatus,
-    tone: 'slate' as const,
-  };
-  const arrivalMeta = ARRIVAL_CLASS_META[queue.arrivalClass] ?? {
-    label: queue.arrivalClass,
-    tone: 'slate' as const,
-  };
+  const groupMeta = resolveQueueBadge(QUEUE_GROUP_META, queue.queueGroup);
+  const priorityMeta = resolvePriorityMeta(queue.priority);
+  const presenceMeta = resolveQueueBadge(PRESENCE_META, queue.presenceStatus);
+  const arrivalMeta = resolveQueueBadge(ARRIVAL_CLASS_META, queue.arrivalClass);
   const ineligibleMeta = queue.ineligibleReason
-    ? INELIGIBLE_REASON_META[queue.ineligibleReason]
+    ? resolveQueueBadge(INELIGIBLE_REASON_META, queue.ineligibleReason)
     : null;
 
   return (

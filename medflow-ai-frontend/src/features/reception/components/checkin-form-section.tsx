@@ -1,7 +1,7 @@
 import { AlertTriangle, FileText } from 'lucide-react';
 
 import type { CheckInFormData } from '../types/checkin.types';
-import { isElevatedPriority, PRIORITY_LABELS, PRIORITY_VALUES } from '../types/priority';
+import { isElevatedPriority, PRIORITY_LABELS, PRIORITY_VALUES } from '@/shared/lib/priority';
 import { VisitPurposeField } from './visit-purpose-field';
 
 interface CheckInFormSectionProps {

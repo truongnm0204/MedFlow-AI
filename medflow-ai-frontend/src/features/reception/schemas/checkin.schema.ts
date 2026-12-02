@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { isElevatedPriority, PRIORITY_VALUES } from '../types/priority';
+import { isElevatedPriority, PRIORITY_VALUES } from '@/shared/lib/priority';
 
 export const checkInSchema = z
   .object({

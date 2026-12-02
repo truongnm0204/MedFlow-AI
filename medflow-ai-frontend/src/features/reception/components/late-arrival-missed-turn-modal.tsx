@@ -78,9 +78,18 @@ export function LateArrivalMissedTurnModal({
     return null;
   }
 
-  const statusMeta = EXAMINATION_QUEUE_STATUS_META[entry.status];
-  const presenceMeta = PRESENCE_STATUS_META[entry.presenceStatus];
-  const arrivalMeta = ARRIVAL_CLASS_META[entry.arrivalClass];
+  const statusMeta = EXAMINATION_QUEUE_STATUS_META[entry.status] ?? {
+    label: entry.status,
+    tone: 'slate' as const,
+  };
+  const presenceMeta = PRESENCE_STATUS_META[entry.presenceStatus] ?? {
+    label: entry.presenceStatus,
+    tone: 'slate' as const,
+  };
+  const arrivalMeta = ARRIVAL_CLASS_META[entry.arrivalClass] ?? {
+    label: entry.arrivalClass,
+    tone: 'slate' as const,
+  };
   const reasonPresets = isRestoreMode ? RESTORE_TURN_REASON_PRESETS : MISSED_TURN_REASON_PRESETS;
   const isLateScheduled =
     entry.visitType === 'SCHEDULED' &&

@@ -652,6 +652,10 @@ export function DiagnosticQueueManagePage() {
                       <option value="URGENT">Khẩn</option>
                       <option value="ELDERLY">Người cao tuổi</option>
                       <option value="PREGNANT">Thai phụ</option>
+                      <option value="CHILD_UNDER_6">Trẻ em dưới 6 tuổi</option>
+                      <option value="DISABLED_SEVERE">Người khuyết tật nặng</option>
+                      <option value="DISABLED_VERY_SEVERE">Người khuyết tật đặc biệt nặng</option>
+                      <option value="MERITORIOUS">Người có công với cách mạng</option>
                       <option value="NORMAL">Bình thường</option>
                     </select>
 

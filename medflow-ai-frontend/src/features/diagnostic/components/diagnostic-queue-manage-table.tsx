@@ -10,6 +10,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 
+import { PRIORITY_LABELS } from '@/shared/lib/priority';
 import { blockedReasonLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 
@@ -51,11 +52,15 @@ const PRESENCE_META: Record<
 };
 
 const PRIORITY_META: Record<string, { label: string; tone: 'slate' | 'amber' | 'rose' | 'sky' }> = {
-  NORMAL: { label: 'Bình thường', tone: 'slate' },
+  NORMAL: { label: PRIORITY_LABELS.NORMAL, tone: 'slate' },
   URGENT: { label: 'Khẩn', tone: 'amber' },
   STAT: { label: 'Cấp cứu', tone: 'rose' },
-  ELDERLY: { label: 'Cao tuổi', tone: 'sky' },
-  PREGNANT: { label: 'Thai phụ', tone: 'sky' },
+  ELDERLY: { label: PRIORITY_LABELS.ELDERLY, tone: 'sky' },
+  PREGNANT: { label: PRIORITY_LABELS.PREGNANT, tone: 'sky' },
+  CHILD_UNDER_6: { label: PRIORITY_LABELS.CHILD_UNDER_6, tone: 'sky' },
+  DISABLED_SEVERE: { label: PRIORITY_LABELS.DISABLED_SEVERE, tone: 'rose' },
+  DISABLED_VERY_SEVERE: { label: PRIORITY_LABELS.DISABLED_VERY_SEVERE, tone: 'rose' },
+  MERITORIOUS: { label: PRIORITY_LABELS.MERITORIOUS, tone: 'sky' },
 };
 
 const CATEGORY_META: Record<
@@ -118,7 +123,7 @@ export function DiagnosticQueueManageTable({
                 entry.ticketNo.toUpperCase() === selectedEntryId!.toUpperCase());
 
             const statusMeta = QUEUE_STATUS_META[entry.status] ?? {
-              label: entry.statusLabel || queueStatusLabel(entry.status),
+              label: entry.statusLabel || entry.status || queueStatusLabel(entry.status),
               tone: 'slate' as const,
             };
             const presenceMeta = PRESENCE_META[entry.presenceStatus] ?? {

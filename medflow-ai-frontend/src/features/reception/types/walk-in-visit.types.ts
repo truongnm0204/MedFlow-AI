@@ -1,5 +1,5 @@
 import type { VisitPurpose } from '../constants/visit-purpose';
-import type { PriorityCode } from './priority';
+import type { PriorityCode } from '@/shared/lib/priority';
 
 export type ClinicalPriority = PriorityCode;
 

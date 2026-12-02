@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
+import { PRIORITY_LABELS } from '@/shared/lib/priority';
 
 import { ExaminationQueueServicePointCard } from '../components/examination-queue-service-point-card';
 import { PatientSearchResultTable } from '../components/patient-search-result-table';
@@ -63,6 +64,49 @@ function renderCard(entries: ExaminationQueueEntryDto[]) {
     />,
   );
 }
+
+describe('Reception queue priority/status meta fallbacks', () => {
+  it.each(['CHILD_UNDER_6', 'DISABLED_SEVERE', 'DISABLED_VERY_SEVERE', 'MERITORIOUS'] as const)(
+    'renders the %s priority label without crashing',
+    (priority) => {
+      renderCard([
+        buildEntry({
+          id: `q-${priority}`,
+          ticketNo: 'A100',
+          priority,
+        }),
+      ]);
+
+      expect(screen.getByText(PRIORITY_LABELS[priority])).toBeInTheDocument();
+    },
+  );
+
+  it('renders an unmapped queue status as raw text instead of crashing', () => {
+    renderCard([
+      buildEntry({
+        id: 'q-reserved',
+        ticketNo: 'A101',
+        status: 'RESERVED_NOT_ARRIVED' as ExaminationQueueEntryDto['status'],
+      }),
+    ]);
+
+    expect(screen.getByText('RESERVED_NOT_ARRIVED')).toBeInTheDocument();
+  });
+
+  it('falls back to raw priority/status codes for values the frontend does not know yet', () => {
+    renderCard([
+      buildEntry({
+        id: 'q-future',
+        ticketNo: 'A102',
+        status: 'FUTURE_STATUS' as ExaminationQueueEntryDto['status'],
+        priority: 'FUTURE_PRIORITY' as ExaminationQueueEntryDto['priority'],
+      }),
+    ]);
+
+    expect(screen.getByText('FUTURE_STATUS')).toBeInTheDocument();
+    expect(screen.getByText('FUTURE_PRIORITY')).toBeInTheDocument();
+  });
+});
 
 describe('Reception queue date column & late label (contract A4 scaffold)', () => {
   it('renders the entry.date returned by the server instead of guessing from other fields', () => {

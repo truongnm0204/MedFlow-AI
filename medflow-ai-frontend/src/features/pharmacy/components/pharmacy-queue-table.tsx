@@ -57,8 +57,14 @@ export function PharmacyQueueTable({
         </thead>
         <tbody className="divide-y divide-slate-100">
           {entries.map((entry) => {
-            const statusMeta = STATUS_META[entry.status];
-            const paymentMeta = PAYMENT_META[entry.paymentStatus];
+            const statusMeta = STATUS_META[entry.status] ?? {
+              label: entry.status,
+              tone: 'slate' as const,
+            };
+            const paymentMeta = PAYMENT_META[entry.paymentStatus] ?? {
+              label: entry.paymentStatus,
+              tone: 'amber' as const,
+            };
             const isSelected = selectedPrescriptionId === entry.id;
 
             return (

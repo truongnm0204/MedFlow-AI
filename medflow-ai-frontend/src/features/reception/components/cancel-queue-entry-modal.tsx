@@ -83,8 +83,14 @@ export function CancelQueueEntryModal({
     return null;
   }
 
-  const statusMeta = EXAMINATION_QUEUE_STATUS_META[entry.status];
-  const presenceMeta = PRESENCE_STATUS_META[entry.presenceStatus];
+  const statusMeta = EXAMINATION_QUEUE_STATUS_META[entry.status] ?? {
+    label: entry.status,
+    tone: 'slate' as const,
+  };
+  const presenceMeta = PRESENCE_STATUS_META[entry.presenceStatus] ?? {
+    label: entry.presenceStatus,
+    tone: 'slate' as const,
+  };
   const isReturnConsultation = entry.queueType === 'RETURN_CONSULTATION';
 
   function handleChange(field: keyof CancelQueueEntryFormValues, value: string) {

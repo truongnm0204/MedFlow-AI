@@ -16,7 +16,7 @@ import {
   assignExaminationRoomSchema,
   type AssignExaminationRoomFormValues,
 } from '../schemas/assign-examination-room.schema';
-import { PRIORITY_LABELS, PRIORITY_VALUES } from '../types/priority';
+import { PRIORITY_LABELS, PRIORITY_VALUES } from '@/shared/lib/priority';
 import type {
   AssignExaminationRoomPayload,
   AssignExaminationRoomResponseDto,

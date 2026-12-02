@@ -5,7 +5,7 @@ import type {
   DoctorAssignedQueueEntryDto,
   DoctorCallNextResponseDto,
 } from '../types/doctor-assigned-queue.types';
-import { CALL_NEXT_SELECTION_REASON_META } from '../utils/doctor-assigned-queue-meta';
+import { resolveSelectionReasonMeta } from '../utils/doctor-assigned-queue-meta';
 
 export interface DoctorCallNextBannerProps {
   result: DoctorCallNextResponseDto | null;
@@ -27,6 +27,10 @@ export function DoctorCallNextBanner({
   if (!error && !result) {
     return null;
   }
+
+  const selectionReasonMeta = result?.selectionReason
+    ? resolveSelectionReasonMeta(result.selectionReason)
+    : null;
 
   return (
     <div className="space-y-3">
@@ -55,9 +59,9 @@ export function DoctorCallNextBanner({
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge tone="emerald">Đã gọi bệnh nhân</Badge>
-                    {result.selectionReason && (
-                      <Badge tone={CALL_NEXT_SELECTION_REASON_META[result.selectionReason].tone}>
-                        Lý do chọn: {CALL_NEXT_SELECTION_REASON_META[result.selectionReason].label}
+                    {result.selectionReason && selectionReasonMeta && (
+                      <Badge tone={selectionReasonMeta.tone}>
+                        Lý do chọn: {selectionReasonMeta.label}
                       </Badge>
                     )}
                   </div>
@@ -75,8 +79,8 @@ export function DoctorCallNextBanner({
                       <span className="font-mono font-bold">
                         #{result.calledEntry.servingOrder}
                       </span>
-                      {result.selectionReason
-                        ? ` — ${CALL_NEXT_SELECTION_REASON_META[result.selectionReason].description}`
+                      {result.selectionReason && selectionReasonMeta
+                        ? ` — ${selectionReasonMeta.description}`
                         : ''}
                     </div>
                   )}

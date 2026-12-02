@@ -5,7 +5,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
 import type { ExaminationQueueFilterFormValues } from '../schemas/examination-queue-filter.schema';
-import { PRIORITY_FILTER_VALUES, PRIORITY_LABELS } from '../types/priority';
+import { PRIORITY_FILTER_VALUES, PRIORITY_LABELS } from '@/shared/lib/priority';
 import type {
   ExaminationQueuePriorityFilter,
   ExaminationQueueStatusFilter,

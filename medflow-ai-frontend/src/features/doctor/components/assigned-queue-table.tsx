@@ -1,10 +1,7 @@
 import { Badge } from '@/shared/ui/badge';
 
-import type {
-  AssignedPatientEntry,
-  AssignedQueueStatus,
-  VisitPriority,
-} from '../types/doctor.types';
+import type { AssignedPatientEntry, AssignedQueueStatus } from '../types/doctor.types';
+import { resolvePriorityMeta } from '../utils/doctor-assigned-queue-meta';
 
 interface AssignedQueueTableProps {
   entries: AssignedPatientEntry[];
@@ -18,17 +15,9 @@ const STATUS_META: Record<
   WAITING: { label: 'Chờ gọi', tone: 'amber' },
   CALLED: { label: 'Đã gọi vào', tone: 'sky' },
   IN_CONSULTATION: { label: 'Đang khám', tone: 'emerald' },
+  RESERVED_NOT_ARRIVED: { label: 'Đã hẹn – chưa đến quầy', tone: 'amber' },
   AWAITING_RESULTS: { label: 'Chờ CLS', tone: 'rose' },
   COMPLETED: { label: 'Đã hoàn tất', tone: 'slate' },
-};
-
-const PRIORITY_META: Record<
-  VisitPriority,
-  { label: string; tone: 'sky' | 'emerald' | 'amber' | 'slate' | 'rose' } | null
-> = {
-  NORMAL: null,
-  ELDERLY: { label: 'Người cao tuổi', tone: 'amber' },
-  PREGNANT: { label: 'Thai phụ', tone: 'sky' },
 };
 
 export function AssignedQueueTable({ entries, onSelectPatient }: AssignedQueueTableProps) {
@@ -55,7 +44,12 @@ export function AssignedQueueTable({ entries, onSelectPatient }: AssignedQueueTa
         </thead>
         <tbody>
           {entries.map((entry) => {
-            const priorityBadge = PRIORITY_META[entry.priority];
+            const priorityBadge =
+              entry.priority === 'NORMAL' ? null : resolvePriorityMeta(entry.priority);
+            const statusMeta = STATUS_META[entry.status] ?? {
+              label: entry.status,
+              tone: 'slate' as const,
+            };
             return (
               <tr
                 key={entry.id}
@@ -92,9 +86,7 @@ export function AssignedQueueTable({ entries, onSelectPatient }: AssignedQueueTa
                   )}
                 </td>
                 <td className="py-2.5">
-                  <Badge tone={STATUS_META[entry.status].tone}>
-                    {STATUS_META[entry.status].label}
-                  </Badge>
+                  <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
                 </td>
               </tr>
             );

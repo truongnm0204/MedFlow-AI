@@ -1,4 +1,4 @@
-import type { PriorityCode } from './priority';
+import type { PriorityCode } from '@/shared/lib/priority';
 
 export type VisitPriority = PriorityCode;
 

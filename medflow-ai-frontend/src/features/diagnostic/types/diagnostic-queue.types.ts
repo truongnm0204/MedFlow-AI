@@ -23,7 +23,16 @@ export type DiagnosticQueueTargetStatus =
 
 export type DiagnosticQueuePresenceStatus = 'PRESENT' | 'NOT_ARRIVED' | 'LEFT';
 
-export type DiagnosticQueueClinicalPriority = 'NORMAL' | 'URGENT' | 'STAT' | 'ELDERLY' | 'PREGNANT';
+export type DiagnosticQueueClinicalPriority =
+  | 'NORMAL'
+  | 'URGENT'
+  | 'STAT'
+  | 'ELDERLY'
+  | 'PREGNANT'
+  | 'CHILD_UNDER_6'
+  | 'DISABLED_SEVERE'
+  | 'DISABLED_VERY_SEVERE'
+  | 'MERITORIOUS';
 
 export type DiagnosticQueueStatusFilter = 'ALL' | DiagnosticQueueStatus;
 export type DiagnosticQueueCategoryFilter = 'ALL' | DiagnosticCategory;

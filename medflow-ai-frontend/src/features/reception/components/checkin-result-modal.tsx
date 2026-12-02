@@ -15,7 +15,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
 import type { CheckInPriority, CheckInSuccessResult } from '../types/checkin.types';
-import { PRIORITY_LABELS } from '../types/priority';
+import { PRIORITY_LABELS } from '@/shared/lib/priority';
 
 const PRIORITY_BADGE_CONFIG: Record<
   CheckInPriority,

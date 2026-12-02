@@ -77,9 +77,18 @@ export function ReturnToDoctorQueueModal({
     return null;
   }
 
-  const statusMeta = EXAMINATION_QUEUE_STATUS_META[entry.status];
-  const presenceMeta = PRESENCE_STATUS_META[entry.presenceStatus];
-  const priorityMeta = EXAMINATION_QUEUE_PRIORITY_META[entry.priority];
+  const statusMeta = EXAMINATION_QUEUE_STATUS_META[entry.status] ?? {
+    label: entry.status,
+    tone: 'slate' as const,
+  };
+  const presenceMeta = PRESENCE_STATUS_META[entry.presenceStatus] ?? {
+    label: entry.presenceStatus,
+    tone: 'slate' as const,
+  };
+  const priorityMeta = EXAMINATION_QUEUE_PRIORITY_META[entry.priority] ?? {
+    label: entry.priority,
+    tone: 'slate' as const,
+  };
   const reasonPresets = isActivateMode
     ? ACTIVATE_RETURN_REASON_PRESETS
     : CREATE_RETURN_REASON_PRESETS;
