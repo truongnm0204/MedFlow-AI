@@ -56,6 +56,8 @@ export function toPrescriptionQueueEntry(
     paymentLabel: paymentLabel(item.payment),
     paymentTone: paymentTone(item.payment),
     status: toQueueStatus(item, tab),
+    priority: item.priority,
+    manualPriority: item.manualPriority,
     allergyNote: '',
     items: [],
   };

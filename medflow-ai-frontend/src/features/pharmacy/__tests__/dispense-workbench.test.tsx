@@ -5,10 +5,43 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
+import { PRIORITY_LABELS } from '@/shared/lib/priority';
 
 import { DispenseWorkbenchPage } from '../pages/dispense-workbench-page';
-import { makeContext, makeSteps } from './dispense-workbench.fixtures';
+import {
+  BASE_QUEUE,
+  makeContext,
+  makePrepareContext,
+  makeSteps,
+} from './dispense-workbench.fixtures';
 import { mockWorkbenchApi } from './dispense-workbench.mock-api';
+
+function makeFefoOverridePrepare(code: string, canOverrideFefo: boolean) {
+  const base = makePrepareContext(code, { canOverrideFefo });
+  const item = base.items[0];
+  return {
+    ...base,
+    items: [
+      {
+        ...item,
+        selectedBatchId: 102,
+        selectedBatchCode: 'LO-2412',
+        isPrepared: true,
+        availableBatches: [
+          item.availableBatches[0],
+          {
+            batchId: 102,
+            batchCode: 'LO-2412',
+            expiryDate: '2028-06-30',
+            availableStock: 90,
+            shelfLocation: 'A2',
+            isFefoRecommended: false,
+          },
+        ],
+      },
+    ],
+  };
+}
 
 function renderWorkbench(entry: string) {
   useAuthStore.setState({
@@ -64,6 +97,95 @@ describe('DispenseWorkbenchPage — hàng đợi và khoá bước theo contract
     expect(screen.getByRole('button', { name: /Đối chiếu & tư vấn/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Xác nhận phát/ })).toBeInTheDocument();
     expect(screen.getAllByText('Trần Thị B').length).toBeGreaterThan(0);
+  });
+
+  it('chỉ hiện badge ưu tiên thủ công khi có và khác NORMAL', async () => {
+    mockWorkbenchApi({
+      queue: {
+        totalCount: 3,
+        counts: BASE_QUEUE.counts,
+        items: [
+          {
+            ...BASE_QUEUE.items[1],
+            prescriptionCode: 'RX-ELDERLY',
+            queueEntryId: 'Q-ELDERLY',
+            priority: 'ELDERLY',
+            manualPriority: 'ELDERLY',
+          },
+          {
+            ...BASE_QUEUE.items[1],
+            prescriptionCode: 'RX-NORMAL',
+            queueEntryId: 'Q-NORMAL',
+            priority: 'NORMAL',
+            manualPriority: 'NORMAL',
+          },
+          {
+            ...BASE_QUEUE.items[1],
+            prescriptionCode: 'RX-NONE',
+            queueEntryId: 'Q-NONE',
+            priority: null,
+            manualPriority: null,
+          },
+        ],
+      },
+    });
+    renderWorkbench('/pharmacy/dispense-workbench');
+
+    expect(await screen.findByText(PRIORITY_LABELS.ELDERLY)).toBeInTheDocument();
+    expect(screen.queryByText(PRIORITY_LABELS.NORMAL)).toBeNull();
+  });
+
+  it('hiển thị usageInstruction thật từ dispense context ở bước 1', async () => {
+    const context = makeContext('RX-002');
+    mockWorkbenchApi({
+      contextByCode: {
+        'RX-002': makeContext('RX-002', {
+          items: [{ ...context.items[0], usageInstruction: 'Uống 1 viên sau ăn tối' }],
+        }),
+      },
+    });
+    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002');
+
+    expect(await screen.findByText('Uống 1 viên sau ăn tối')).toBeInTheDocument();
+  });
+
+  it('context canOverrideFefo=false khoá lệch FEFO dù prepare-context bật quyền', async () => {
+    mockWorkbenchApi({
+      contextByCode: { 'RX-002': makeContext('RX-002', { canOverrideFefo: false }) },
+      prepareByCode: { 'RX-002': makeFefoOverridePrepare('RX-002', true) },
+    });
+    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002&step=2');
+
+    expect(await screen.findByText(/Cần quyền lệch FEFO/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Lý do chọn lô lệch FEFO/)).toBeNull();
+  });
+
+  it('context canOverrideFefo=true mở override và bắt lý do tối thiểu 5 ký tự', async () => {
+    mockWorkbenchApi({
+      contextByCode: { 'RX-002': makeContext('RX-002', { canOverrideFefo: true }) },
+      prepareByCode: { 'RX-002': makeFefoOverridePrepare('RX-002', false) },
+    });
+    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002&step=2');
+
+    const reasonInput = await screen.findByLabelText(/Lý do chọn lô lệch FEFO/);
+    expect(screen.getByText(/Thiếu lý do chọn lô lệch FEFO/)).toBeInTheDocument();
+
+    fireEvent.change(reasonInput, { target: { value: 'Lô cận hạn' } });
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Thiếu lý do chọn lô lệch FEFO/)).toBeNull();
+    });
+    expect(screen.getByText(/Chưa tick đủ checklist GPP/)).toBeInTheDocument();
+  });
+
+  it('context thiếu canOverrideFefo thì fallback prepare-context', async () => {
+    mockWorkbenchApi({
+      contextByCode: { 'RX-002': makeContext('RX-002', { canOverrideFefo: undefined }) },
+      prepareByCode: { 'RX-002': makeFefoOverridePrepare('RX-002', true) },
+    });
+    renderWorkbench('/pharmacy/dispense-workbench?order=RX-002&step=2');
+
+    expect(await screen.findByLabelText(/Lý do chọn lô lệch FEFO/)).toBeInTheDocument();
   });
 
   it('gửi date ISO yyyy-MM-dd (giờ bệnh viện) lên dispense-queue, không gửi nhãn vi-VN', async () => {

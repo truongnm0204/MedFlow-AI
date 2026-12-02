@@ -145,6 +145,8 @@ describe('DispenseWorkbenchPage — mutation, GPP và drawer', () => {
             overrideReason: null,
           },
         ],
+        checksConfirmed: true,
+        gppChecks: ['gpp-right-drug', 'gpp-batch', 'gpp-label'],
       });
     });
   });

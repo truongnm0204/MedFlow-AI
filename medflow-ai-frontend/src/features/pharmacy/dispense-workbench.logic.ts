@@ -156,7 +156,7 @@ export function prepareValidationReason(
     return 'Số lượng thực soạn chưa khớp y lệnh';
   }
   if (!canOverrideFefo && items.some(isPrepareItemFefoOverride)) {
-    return 'Tài khoản không có quyền chọn lô lệch FEFO';
+    return 'Cần quyền lệch FEFO';
   }
   if (
     canOverrideFefo &&

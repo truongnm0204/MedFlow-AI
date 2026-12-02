@@ -38,6 +38,10 @@ export interface PrescriptionQueueEntry {
   paymentTone?: 'emerald' | 'amber' | 'rose' | 'slate';
   status: PrescriptionQueueStatus;
   stockTransactionCode?: string;
+  /** Ưu tiên hiệu lực từ BE; null/undefined khi không có queue entry. */
+  priority?: string | null;
+  /** Ưu tiên thủ công; chỉ hiện badge khi có và khác NORMAL. */
+  manualPriority?: string | null;
   allergyNote: string;
   items: PrescriptionLineItem[];
 }

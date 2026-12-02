@@ -298,7 +298,7 @@ export async function fetchPreparePrescriptionContext(
           orderIndex: item.orderIndex,
           drugName: item.drugName,
           dosageForm: item.dosageForm || item.strength || 'Chưa cập nhật dạng bào chế',
-          usageInstruction: item.usageInstruction || 'Dùng theo chỉ định của bác sĩ',
+          usageInstruction: item.usageInstruction || '—',
           prescribedQty: Number(item.prescribedQty),
           pickedQty: Number(item.pickedQty),
           unit: item.unit || 'Đơn vị',

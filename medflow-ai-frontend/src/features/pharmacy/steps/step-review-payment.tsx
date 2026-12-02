@@ -118,7 +118,7 @@ export function StepReviewPayment({
                     {String(item.orderIndex).padStart(2, '0')}. {item.drugName}
                   </p>
                   <p className="text-[11px] text-sub">{item.dosageForm}</p>
-                  <p className="text-[11px] text-sky-700">{item.usageInstruction}</p>
+                  <p className="text-[11px] text-sky-700">{item.usageInstruction || '—'}</p>
                 </div>
                 <span className="font-mono font-bold text-navy">
                   {item.prescribedQty} {item.unit}

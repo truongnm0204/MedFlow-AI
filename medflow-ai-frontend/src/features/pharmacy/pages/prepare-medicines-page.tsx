@@ -304,6 +304,8 @@ export function PrepareMedicinesPage() {
             ? item.overrideReason?.trim() || null
             : null,
         })),
+        checksConfirmed: true,
+        gppChecks: gppChecks.map((check) => check.id),
       });
 
       setDraftsByRx((prev) => {

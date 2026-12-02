@@ -58,6 +58,10 @@ export interface DispenseQueueItem {
   blockedReasonCode: string | null;
   blockedReasonMessage: string | null;
   steps: DispenseStepSummary[];
+  /** Mức ưu tiên hiệu lực từ queue entry (BE); null khi đơn không gắn queue. */
+  priority?: string | null;
+  /** Mức ưu tiên thủ công do tiếp nhận đặt; null khi chưa đặt. */
+  manualPriority?: string | null;
 }
 
 export interface DispenseQueueByTab {
@@ -127,7 +131,8 @@ export interface DispenseContextItem {
   orderIndex: number;
   drugName: string;
   dosageForm: string;
-  usageInstruction: string;
+  /** null khi BE không trả hướng dẫn dùng — UI hiện '—', không bịa. */
+  usageInstruction: string | null;
   prescribedQty: number;
   unit: string;
   canSelect: boolean;
@@ -168,6 +173,8 @@ export interface DispenseContext {
   };
   blockedReasonCode: string | null;
   blockedReasonMessage: string | null;
+  /** Quyền chọn lô lệch FEFO; undefined khi payload cũ thiếu field (fallback prepare-context). */
+  canOverrideFefo?: boolean;
 }
 
 export interface DispenseStepDescriptor {

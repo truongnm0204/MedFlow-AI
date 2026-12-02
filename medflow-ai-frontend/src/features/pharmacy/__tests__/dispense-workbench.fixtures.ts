@@ -208,6 +208,7 @@ export function makeContext(code: string, override: Record<string, unknown> = {}
         medicineName: 'Amoxicillin 500mg',
         strength: '500mg',
         dosageForm: 'Viên nang',
+        usageInstruction: 'Uống 2 lần/ngày sau ăn',
         unit: 'viên',
         prescribedQuantity: 10,
         preparedQuantity: null,
@@ -239,6 +240,7 @@ export function makeContext(code: string, override: Record<string, unknown> = {}
       },
     ],
     steps: makeSteps(isUnpaid ? { review: false, prepare: false } : {}),
+    canOverrideFefo: false,
     ...override,
   };
 }

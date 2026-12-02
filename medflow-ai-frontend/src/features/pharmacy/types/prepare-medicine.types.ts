@@ -78,6 +78,10 @@ export interface PrepareMedicineItemPayload {
 export interface PreparePrescriptionPayload {
   items: PrepareMedicineItemPayload[];
   notes?: string | null;
+  /** true khi checklist GPP đã tick đủ; optional để body cũ vẫn hợp lệ. */
+  checksConfirmed?: boolean;
+  /** Mã các mục GPP đã tick (GppCheckItem.id). */
+  gppChecks?: string[];
 }
 
 export interface PreparePrescriptionResponse {
