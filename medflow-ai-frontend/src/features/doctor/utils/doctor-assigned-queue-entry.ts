@@ -151,7 +151,7 @@ export const MANUAL_CALL_QUEUE_NOT_CALLABLE_MESSAGE =
 export const MANUAL_CALL_EXAM_FEE_UNPAID_MESSAGE = 'Bệnh nhân chưa thanh toán phí khám.';
 export const MANUAL_CALL_FORBIDDEN_MESSAGE = 'Bạn không phụ trách phòng của lượt này.';
 
-export const MANUAL_CALL_FEE_UNPAID_DISABLED_REASON = 'Chưa thanh toán phí khám';
+export const MANUAL_CALL_FEE_UNPAID_DISABLED_REASON = 'Bệnh nhân chưa thanh toán phí khám';
 export const MANUAL_CALL_NOTE_MAX_LENGTH = 500;
 
 const MANUAL_CALL_ALLOWED_STATUSES: Record<string, true> = {
@@ -170,22 +170,22 @@ const MANUAL_CALL_BLOCKED_STATUS_REASONS: Record<string, string> = {
 };
 
 /**
- * PM: nút "Gọi" chỉ bật khi status WAITING/READY và phí khám không phải `false`.
+ * PM: phí khám `false` chặn trước (lý do phí), sau đó nút chỉ bật khi status WAITING/READY.
  * `isExaminationFeePaid === null` nghĩa là BE cũ chưa trả field -> không chặn (server vẫn chặn).
  */
 export function resolveManualCallAvailability(entry: DoctorAssignedQueueEntryDto): {
   canCall: boolean;
   disabledReason: string | null;
 } {
+  if (normalizeIsExaminationFeePaid(entry.isExaminationFeePaid) === false) {
+    return { canCall: false, disabledReason: MANUAL_CALL_FEE_UNPAID_DISABLED_REASON };
+  }
   const status = normalizeCode(entry.status);
   if (!MANUAL_CALL_ALLOWED_STATUSES[status]) {
     return {
       canCall: false,
       disabledReason: MANUAL_CALL_BLOCKED_STATUS_REASONS[status] ?? 'Không thể gọi lượt này',
     };
-  }
-  if (entry.isExaminationFeePaid === false) {
-    return { canCall: false, disabledReason: MANUAL_CALL_FEE_UNPAID_DISABLED_REASON };
   }
   return { canCall: true, disabledReason: null };
 }

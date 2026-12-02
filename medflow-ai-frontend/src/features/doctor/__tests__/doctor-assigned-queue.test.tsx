@@ -592,12 +592,13 @@ describe('DoctorAssignedQueuePage', () => {
     const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
     expect(findManualCallButton(table, 'A015')).toBeEnabled();
     expect(findManualCallButton(table, 'A016')).toBeEnabled();
+    expect(findManualCallButton(table, 'A017')).toBeEnabled();
 
     const unpaidButton = findManualCallButton(table, 'A014');
     expect(unpaidButton).toBeDisabled();
-    expect(unpaidButton).toHaveAttribute('title', 'Chưa thanh toán phí khám');
+    expect(unpaidButton).toHaveAttribute('title', 'Bệnh nhân chưa thanh toán phí khám');
     expect(
-      within(findRowByTicket(table, 'A014')).getByText('Chưa thanh toán phí khám'),
+      within(findRowByTicket(table, 'A014')).getByText('Bệnh nhân chưa thanh toán phí khám'),
     ).toBeInTheDocument();
   });
 
