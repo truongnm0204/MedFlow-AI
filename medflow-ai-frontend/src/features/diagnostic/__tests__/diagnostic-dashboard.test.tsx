@@ -11,6 +11,20 @@ import * as diagnosticApi from '../api/diagnostic.api';
 import { DIAGNOSTIC_DASHBOARD_MOCK } from '../data/diagnostic-mock-data';
 import { DiagnosticDashboardPage } from '../pages/diagnostic-dashboard-page';
 
+const ASSIGNED = {
+  assignmentId: 1,
+  isAssigned: true,
+  servicePointId: 1,
+  servicePointCode: 'SP-01',
+  servicePointName: 'Phòng Xét nghiệm 1',
+  roomId: 1,
+  roomCode: 'XN-101',
+  roomName: 'Phòng XN 101',
+  roomLocation: 'Tầng 2',
+  effectiveFrom: '2026-12-01T00:00:00Z',
+  effectiveTo: '2026-12-31T00:00:00Z',
+};
+
 function LocationProbe() {
   const location = useLocation();
   return <div data-testid="location-probe">{location.pathname + location.search}</div>;
@@ -31,9 +45,14 @@ describe('DiagnosticDashboardPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/diagnostic/me/assignment') return { data: ASSIGNED };
+      if (url === '/diagnostic/dashboard/summary') return { data: DIAGNOSTIC_DASHBOARD_MOCK };
+      throw new Error(`Unmocked endpoint: ${String(url)}`);
+    });
   });
 
-  it('render dashboard header, sidebar dung vai tro CLS va 4 stat cards', () => {
+  it('render dashboard header, sidebar dung vai tro CLS va 4 stat cards', async () => {
     useAuthStore.setState({
       user: {
         id: 8,
@@ -60,7 +79,7 @@ describe('DiagnosticDashboardPage', () => {
     expect(screen.getByLabelText('Quét mã')).toBeInTheDocument();
 
     // Lối vào chức năng được phép của Diagnostic Services Staff:
-    expect(screen.getByText('Chỉ định chờ xác nhận')).toBeInTheDocument();
+    expect(await screen.findByText('Chỉ định chờ xác nhận')).toBeInTheDocument();
     expect(screen.getByText('Hàng đợi thực hiện CLS')).toBeInTheDocument();
     expect(screen.getByText('Thực hiện kỹ thuật')).toBeInTheDocument();
     expect(screen.getByText('Nhập & trả kết quả')).toBeInTheDocument();
@@ -70,7 +89,7 @@ describe('DiagnosticDashboardPage', () => {
     expect(screen.queryByText('Quản lý bác sĩ')).not.toBeInTheDocument();
   });
 
-  it('render bang hang doi chi dinh CLS, ket qua cho duyet, quick actions va fallback khi user null', () => {
+  it('render bang hang doi chi dinh CLS, ket qua cho duyet, quick actions va fallback khi user null', async () => {
     useAuthStore.setState({
       user: null,
       accessToken: 'tok',
@@ -81,7 +100,7 @@ describe('DiagnosticDashboardPage', () => {
     renderPage();
 
     expect(screen.getByText('Danh sách & hàng đợi chỉ định CLS')).toBeInTheDocument();
-    expect(screen.getByText('CLS-2026-0041')).toBeInTheDocument();
+    expect(await screen.findByText('CLS-2026-0041')).toBeInTheDocument();
     expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
     expect(screen.getByText('Kết quả chờ duyệt & trả')).toBeInTheDocument();
     expect(screen.getByText('5 phiếu')).toBeInTheDocument();
@@ -91,7 +110,7 @@ describe('DiagnosticDashboardPage', () => {
     expect(screen.getByText(/Đang chọn lối vào:/)).toBeInTheDocument();
   });
 
-  it('loc danh sach chi dinh theo tu khoa tim kiem, nhom CLS va hien thi empty state khi khong khop', () => {
+  it('loc danh sach chi dinh theo tu khoa tim kiem, nhom CLS va hien thi empty state khi khong khop', async () => {
     useAuthStore.setState({
       user: null,
       accessToken: 'tok',
@@ -100,6 +119,8 @@ describe('DiagnosticDashboardPage', () => {
     });
 
     renderPage();
+
+    await screen.findByText('CLS-2026-0041');
 
     const categorySelect = screen.getByLabelText('Lọc nhóm cận lâm sàng');
     fireEvent.change(categorySelect, { target: { value: 'FUNCTIONAL' } });
@@ -119,28 +140,85 @@ describe('DiagnosticDashboardPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('goi truc tiep GET /diagnostic/dashboard/summary khi co token va dong bo staffProfile tu BE', async () => {
-    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
-      data: {
-        ...DIAGNOSTIC_DASHBOARD_MOCK,
-        facilityName: 'Bệnh viện Đa khoa Trung tâm MedFlow',
-        facilityCode: 'HOS-DEMO-01',
-        departmentName: 'Khoa Chẩn đoán Hình ảnh & Xét nghiệm',
-        staffProfile: {
-          userId: 7,
-          email: 'diagnostic_staff01@medflow.test',
-          fullName: 'KTV. Lê Minh Châu',
-          staffCode: 'STF-007',
-          hospitalId: 1,
-          hospitalCode: 'HOS-DEMO-01',
-          hospitalName: 'Bệnh viện Đa khoa Trung tâm MedFlow',
-          departmentId: 1,
-          departmentName: 'Khoa Chẩn đoán Hình ảnh & Xét nghiệm',
-          roles: ['DIAGNOSTIC_STAFF'],
-          permissions: ['DIAGNOSTIC_RESULT_WRITE', 'QUEUE_MANAGE'],
-        },
-        generatedAtUtc: '2026-04-20T09:00:00Z',
+  it('khong render so lieu mock khi dashboard summary chua co data', async () => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/diagnostic/me/assignment') return { data: ASSIGNED };
+      if (url === '/diagnostic/dashboard/summary') return { data: undefined };
+      throw new Error(`Unmocked endpoint: ${String(url)}`);
+    });
+
+    useAuthStore.setState({
+      user: {
+        id: 7,
+        email: 'diagnostic_staff01@medflow.test',
+        fullName: 'KTV. Lê Minh Châu',
+        roles: ['DIAGNOSTIC_STAFF'],
+        patientCode: null,
       },
+      accessToken: 'tok-diag',
+      refreshToken: 'rtok-diag',
+      isAuthenticated: true,
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('diagnostic-stat-pendingOrders')).toHaveTextContent('0');
+    });
+    expect(screen.getByTestId('diagnostic-stat-inQueue')).toHaveTextContent('0');
+    expect(screen.getByTestId('diagnostic-stat-inExecution')).toHaveTextContent('0');
+    expect(screen.getByTestId('diagnostic-stat-completedToday')).toHaveTextContent('0');
+    expect(screen.queryByText('CLS-2026-0041')).not.toBeInTheDocument();
+    expect(screen.queryByText('5 phiếu')).not.toBeInTheDocument();
+    expect(screen.getByText('Không có kết quả chờ duyệt.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Không tìm thấy chỉ định cận lâm sàng phù hợp với bộ lọc.'),
+    ).toBeInTheDocument();
+  });
+
+  it('goi truc tiep GET /diagnostic/dashboard/summary khi co token va dong bo staffProfile tu BE', async () => {
+    const dashboardPayload = {
+      ...DIAGNOSTIC_DASHBOARD_MOCK,
+      facilityName: 'Bệnh viện Đa khoa Trung tâm MedFlow',
+      facilityCode: 'HOS-DEMO-01',
+      departmentName: 'Khoa Chẩn đoán Hình ảnh & Xét nghiệm',
+      staffProfile: {
+        userId: 7,
+        email: 'diagnostic_staff01@medflow.test',
+        fullName: 'KTV. Lê Minh Châu',
+        staffCode: 'STF-007',
+        hospitalId: 1,
+        hospitalCode: 'HOS-DEMO-01',
+        hospitalName: 'Bệnh viện Đa khoa Trung tâm MedFlow',
+        departmentId: 1,
+        departmentName: 'Khoa Chẩn đoán Hình ảnh & Xét nghiệm',
+        roles: ['DIAGNOSTIC_STAFF'],
+        permissions: ['DIAGNOSTIC_RESULT_WRITE', 'QUEUE_MANAGE'],
+      },
+      generatedAtUtc: '2026-04-20T09:00:00Z',
+    };
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/diagnostic/me/assignment') {
+        return {
+          data: {
+            assignmentId: 1,
+            isAssigned: true,
+            servicePointId: 1,
+            servicePointCode: 'SP-01',
+            servicePointName: 'Phòng Xét nghiệm 1',
+            roomId: 1,
+            roomCode: 'XN-101',
+            roomName: 'Phòng XN 101',
+            roomLocation: 'Tầng 2',
+            effectiveFrom: '2026-04-20T00:00:00Z',
+            effectiveTo: '2026-12-31T00:00:00Z',
+          },
+        };
+      }
+      if (url === '/diagnostic/dashboard/summary') {
+        return { data: dashboardPayload };
+      }
+      throw new Error(`Unmocked endpoint: ${String(url)}`);
     });
 
     useAuthStore.getState().setAuth({

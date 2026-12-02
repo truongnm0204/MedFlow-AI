@@ -167,43 +167,46 @@ describe('DoctorDashboardPage', () => {
   });
 
   it('calls GET /doctor/dashboard/summary when token is present and syncs doctorProfile from BE', async () => {
-    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
-      data: {
-        ...DOCTOR_DASHBOARD_MOCK,
-        facilityName: 'Bệnh viện Trung ương MedFlow',
-        facilityCode: 'HOS-001',
+    const dashboardPayload = {
+      ...DOCTOR_DASHBOARD_MOCK,
+      facilityName: 'Bệnh viện Trung ương MedFlow',
+      facilityCode: 'HOS-001',
+      roomCode: 'RM-001',
+      roomName: 'Khám Tiêu hóa 101',
+      departmentName: 'Khoa Tiêu hóa',
+      shiftLabel: 'Ca sáng 07:30–11:30',
+      doctorProfile: {
+        userId: 3,
+        doctorId: 1,
+        doctorCode: 'DOC-001',
+        staffCode: 'STF-001',
+        email: 'doctor01@medflow.test',
+        fullName: 'Nguyễn Minh Đức',
+        professionalTitle: 'BS.CKI',
+        displayName: 'BS.CKI Nguyễn Minh Đức',
+        specialtyName: 'Tiêu hóa',
+        departmentId: 2,
+        departmentName: 'Khoa Tiêu hóa',
+        hospitalId: 1,
+        hospitalCode: 'HOS-001',
+        hospitalName: 'Bệnh viện Trung ương MedFlow',
         roomCode: 'RM-001',
         roomName: 'Khám Tiêu hóa 101',
-        departmentName: 'Khoa Tiêu hóa',
-        shiftLabel: 'Ca sáng 07:30–11:30',
-        doctorProfile: {
-          userId: 3,
-          doctorId: 1,
-          doctorCode: 'DOC-001',
-          staffCode: 'STF-001',
-          email: 'doctor01@medflow.test',
-          fullName: 'Nguyễn Minh Đức',
-          professionalTitle: 'BS.CKI',
-          displayName: 'BS.CKI Nguyễn Minh Đức',
-          specialtyName: 'Tiêu hóa',
-          departmentId: 2,
-          departmentName: 'Khoa Tiêu hóa',
-          hospitalId: 1,
-          hospitalCode: 'HOS-001',
-          hospitalName: 'Bệnh viện Trung ương MedFlow',
-          roomCode: 'RM-001',
-          roomName: 'Khám Tiêu hóa 101',
-          licenseNumber: 'DEMO-CCHN-001',
-          roles: ['DOCTOR'],
-          permissions: [
-            'DIAGNOSTIC_ORDER',
-            'MEDICAL_RECORD_WRITE',
-            'PAYMENT_VIEW',
-            'PRESCRIPTION_ISSUE',
-          ],
-        },
-        generatedAtUtc: '2026-04-20T09:00:00Z',
+        licenseNumber: 'DEMO-CCHN-001',
+        roles: ['DOCTOR'],
+        permissions: [
+          'DIAGNOSTIC_ORDER',
+          'MEDICAL_RECORD_WRITE',
+          'PAYMENT_VIEW',
+          'PRESCRIPTION_ISSUE',
+        ],
       },
+      generatedAtUtc: '2026-04-20T09:00:00Z',
+    };
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/doctor/me/duty-room') return { data: null };
+      if (url === '/doctor/dashboard/summary') return { data: dashboardPayload };
+      throw new Error(`Unmocked endpoint: ${String(url)}`);
     });
 
     useAuthStore.getState().setAuth({

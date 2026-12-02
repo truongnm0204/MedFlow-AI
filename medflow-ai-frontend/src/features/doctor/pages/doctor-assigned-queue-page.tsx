@@ -13,12 +13,14 @@ import { Spinner } from '@/shared/ui/spinner';
 import { DoctorAssignedQueueStatCards } from '../components/doctor-assigned-queue-stat-cards';
 import { DoctorAssignedServicePointCard } from '../components/doctor-assigned-service-point-card';
 import { DoctorCallNextBanner } from '../components/doctor-call-next-banner';
+import { DoctorDutyRoomBanner } from '../components/doctor-duty-room-banner';
 import { DoctorSidebar } from '../components/doctor-sidebar';
 import { DOCTOR_WORKBENCH_META } from '../data/doctor-mock-data';
 import {
   useCallNextDoctorPatient,
   useDoctorAssignedQueue,
 } from '../hooks/use-doctor-assigned-queue';
+import { useMyDoctorDutyRoom } from '../hooks/use-my-doctor-duty-room';
 import type {
   DoctorAssignedQueueEntryDto,
   DoctorAssignedQueueStatsDto,
@@ -62,6 +64,7 @@ export function DoctorAssignedQueuePage() {
 
   const queryParams = useMemo(() => (queueDate ? { queueDate } : undefined), [queueDate]);
   const { data, isPending, isError, error, refetch } = useDoctorAssignedQueue(queryParams);
+  const dutyRoomQuery = useMyDoctorDutyRoom();
 
   const lastGeneratedAtRef = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -295,6 +298,8 @@ export function DoctorAssignedQueuePage() {
         </header>
 
         <main className="flex-1 p-6 space-y-6 overflow-y-auto">
+          <DoctorDutyRoomBanner query={dutyRoomQuery} />
+
           {isError && (
             <div role="alert">
               <Alert tone="error">

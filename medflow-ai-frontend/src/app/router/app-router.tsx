@@ -163,6 +163,15 @@ const RoomListPage = withRouteSuspense(
     })),
   ),
 );
+const DiagnosticStaffAssignmentPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/admin-diagnostic-staff-assignments/pages/diagnostic-staff-assignment-page').then(
+      (m) => ({
+        default: m.DiagnosticStaffAssignmentPage,
+      }),
+    ),
+  ),
+);
 const StaffAccountEditPage = withRouteSuspense(
   lazy(() =>
     import('@/features/admin-staff/pages/staff-account-edit-page').then((m) => ({
@@ -1643,6 +1652,16 @@ function AppRoutes() {
           <RequireAuth>
             <RequireAdmin>
               <StaffAccountListPage />
+            </RequireAdmin>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/diagnostic-staff-assignments"
+        element={
+          <RequireAuth>
+            <RequireAdmin>
+              <DiagnosticStaffAssignmentPage />
             </RequireAdmin>
           </RequireAuth>
         }

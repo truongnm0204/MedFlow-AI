@@ -1,0 +1,132 @@
+import { CalendarClock, Pencil, Trash2 } from 'lucide-react';
+
+import { Badge } from '@/shared/ui/badge';
+
+import type { DiagnosticStaffAssignment } from '../types/diagnostic-staff-assignment.types';
+
+interface AssignmentTableProps {
+  items: DiagnosticStaffAssignment[];
+  onEdit: (assignment: DiagnosticStaffAssignment) => void;
+  onDelete: (assignment: DiagnosticStaffAssignment) => void;
+}
+
+function formatDateTime(value: string | null): string {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export function AssignmentTable({ items, onEdit, onDelete }: AssignmentTableProps) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border bg-white shadow-2xs">
+      <div className="overflow-x-auto">
+        <table
+          aria-label="Danh sách phân công phòng CLS"
+          className="w-full border-collapse text-left text-xs"
+        >
+          <thead>
+            <tr className="border-b border-border bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-sub">
+              <th scope="col" className="px-5 py-3.5">
+                Nhân viên
+              </th>
+              <th scope="col" className="px-5 py-3.5">
+                Điểm dịch vụ
+              </th>
+              <th scope="col" className="px-5 py-3.5">
+                Phòng
+              </th>
+              <th scope="col" className="px-5 py-3.5">
+                Hiệu lực
+              </th>
+              <th scope="col" className="px-5 py-3.5">
+                Lý do
+              </th>
+              <th scope="col" className="px-5 py-3.5">
+                Trạng thái
+              </th>
+              <th scope="col" className="px-5 py-3.5 text-right">
+                Thao tác
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {items.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-5 py-10 text-center text-sub">
+                  Chưa có phân công phòng CLS phù hợp với bộ lọc.
+                </td>
+              </tr>
+            ) : (
+              items.map((item) => (
+                <tr key={item.assignmentId} className="transition-colors hover:bg-slate-50/60">
+                  <td className="px-5 py-4">
+                    <div className="font-bold text-ink">{item.staffName}</div>
+                    <div className="font-mono text-[10px] text-sub">{item.staffCode}</div>
+                  </td>
+                  <td className="px-5 py-4">
+                    <div className="font-medium text-ink">{item.servicePointName}</div>
+                    <div className="font-mono text-[10px] text-sub">{item.servicePointCode}</div>
+                  </td>
+                  <td className="px-5 py-4 text-sub">
+                    {item.roomCode || item.roomName ? (
+                      <>
+                        <div className="font-mono font-semibold text-ink">
+                          {item.roomCode ?? '—'}
+                        </div>
+                        <div>{item.roomName ?? '—'}</div>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                  <td className="px-5 py-4 text-sub">
+                    <div className="flex items-center gap-1.5">
+                      <CalendarClock aria-hidden="true" className="h-3.5 w-3.5" />
+                      <span>{formatDateTime(item.effectiveFrom)}</span>
+                    </div>
+                    <div className="mt-0.5">đến {formatDateTime(item.effectiveTo)}</div>
+                  </td>
+                  <td className="max-w-[220px] px-5 py-4 text-sub">{item.reason ?? '—'}</td>
+                  <td className="px-5 py-4">
+                    <Badge tone={item.isActive ? 'emerald' : 'slate'}>
+                      {item.isActive ? 'Đang hiệu lực' : 'Ngừng hiệu lực'}
+                    </Badge>
+                  </td>
+                  <td className="px-5 py-4">
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onEdit(item)}
+                        aria-label={`Sửa phân công ${item.staffName} - ${item.servicePointName}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                      >
+                        <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+                        Sửa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(item)}
+                        aria-label={`Bỏ gán ${item.staffName} - ${item.servicePointName}`}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50"
+                      >
+                        <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
+                        Bỏ gán
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

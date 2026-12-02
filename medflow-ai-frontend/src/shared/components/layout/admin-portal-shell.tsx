@@ -9,6 +9,7 @@ import {
   CreditCard,
   DoorOpen,
   FileSearch,
+  FlaskConical,
   LayoutDashboard,
   ListOrdered,
   Phone,
@@ -40,6 +41,7 @@ export type AdminPortalTab =
   | 'KPI vận hành'
   | 'Khoa phòng'
   | 'Buồng khám & Kỹ thuật'
+  | 'Phân công phòng CLS'
   | 'Bác sĩ & Nhân sự Y tế'
   | 'Danh mục Dịch vụ & Kỹ thuật'
   | 'Bảng giá & Biểu phí'
@@ -74,6 +76,11 @@ const TABS: { name: AdminPortalTab; href?: string; icon: LucideIcon }[] = [
   { name: 'KPI vận hành', href: '/admin/kpi', icon: BarChart3 },
   { name: 'Khoa phòng', href: '/admin/departments', icon: Building2 },
   { name: 'Buồng khám & Kỹ thuật', href: '/admin/rooms', icon: DoorOpen },
+  {
+    name: 'Phân công phòng CLS',
+    href: '/admin/diagnostic-staff-assignments',
+    icon: FlaskConical,
+  },
   { name: 'Bác sĩ & Nhân sự Y tế', href: '/admin/doctors', icon: UserCheck },
   { name: 'Danh mục Dịch vụ & Kỹ thuật', href: '/admin/services', icon: ClipboardList },
   { name: 'Bảng giá & Biểu phí', href: '/admin/pricing', icon: CreditCard },

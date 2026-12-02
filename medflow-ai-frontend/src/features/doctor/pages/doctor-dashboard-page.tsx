@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
 import { AssignedQueueTable } from '../components/assigned-queue-table';
 import { DoctorCallNextBanner } from '../components/doctor-call-next-banner';
+import { DoctorDutyRoomBanner } from '../components/doctor-duty-room-banner';
 import { DoctorQuickActions } from '../components/doctor-quick-actions';
 import { DoctorSidebar } from '../components/doctor-sidebar';
 import { DoctorStatCards } from '../components/doctor-stat-cards';
@@ -25,6 +26,7 @@ import {
 } from '../data/doctor-mock-data';
 import { useCallNextDoctorPatient } from '../hooks/use-doctor-assigned-queue';
 import { useDoctorDashboard } from '../hooks/use-doctor-dashboard';
+import { useMyDoctorDutyRoom } from '../hooks/use-my-doctor-duty-room';
 import type { AssignedQueueStatus, PendingDiagnosticItem } from '../types/doctor.types';
 import type {
   DoctorAssignedQueueEntryDto,
@@ -54,6 +56,7 @@ export function DoctorDashboardPage() {
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
   const { data, isPending, isError, error, refetch } = useDoctorDashboard(undefined, true);
+  const dutyRoomQuery = useMyDoctorDutyRoom();
   const queryClient = useQueryClient();
   const callNextMutation = useCallNextDoctorPatient();
 
@@ -208,6 +211,8 @@ export function DoctorDashboardPage() {
         </header>
 
         <main className="flex-1 p-6 space-y-6 overflow-y-auto">
+          <DoctorDutyRoomBanner query={dutyRoomQuery} />
+
           {isError && (
             <Alert tone="error">
               <div className="flex flex-wrap items-center justify-between gap-2">

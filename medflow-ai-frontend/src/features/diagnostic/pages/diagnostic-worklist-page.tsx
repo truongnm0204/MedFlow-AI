@@ -18,11 +18,6 @@ import { DiagnosticWorklistDetailModal } from '../components/diagnostic-worklist
 import { DiagnosticWorklistFilterBar } from '../components/diagnostic-worklist-filter-bar';
 import { DiagnosticWorklistStatCards } from '../components/diagnostic-worklist-stat-cards';
 import { DiagnosticWorklistTable } from '../components/diagnostic-worklist-table';
-import { DIAGNOSTIC_QUICK_ACTIONS_MOCK } from '../data/diagnostic-mock-data';
-import {
-  DIAGNOSTIC_SERVICE_POINTS_MOCK,
-  DIAGNOSTIC_WORKLIST_STATS_MOCK,
-} from '../data/diagnostic-worklist-mock';
 import {
   useDiagnosticWorklist,
   useDiagnosticWorklistOrderDetail,
@@ -36,6 +31,7 @@ import {
 import type {
   DiagnosticWorklistActionId,
   DiagnosticWorklistItemDto,
+  DiagnosticWorklistStatsDto,
 } from '../types/diagnostic-worklist.types';
 
 const ACTION_FEEDBACK_LABELS: Record<
@@ -65,6 +61,23 @@ const ACTION_FEEDBACK_LABELS: Record<
 };
 
 const EMPTY_WORKLIST_ITEMS: DiagnosticWorklistItemDto[] = [];
+const EMPTY_WORKLIST_STATS: DiagnosticWorklistStatsDto = {
+  totalOrders: 0,
+  pendingOrders: 0,
+  confirmedOrders: 0,
+  inQueue: 0,
+  inExecution: 0,
+  completedOrders: 0,
+  completedToday: 0,
+  cancelledOrders: 0,
+  urgentOrders: 0,
+  statOrders: 0,
+  mandatoryOrders: 0,
+  pendingResultVerificationCount: 0,
+  laboratoryCount: 0,
+  imagingCount: 0,
+  functionalCount: 0,
+};
 function resolveEffectivePermissions(
   userRoles?: string[],
   staffPermissions?: string[],
@@ -129,9 +142,9 @@ export function DiagnosticWorklistPage() {
   );
 
   const items = data?.items ?? EMPTY_WORKLIST_ITEMS;
-  const stats = data?.stats ?? DIAGNOSTIC_WORKLIST_STATS_MOCK;
-  const servicePoints = data?.servicePoints ?? DIAGNOSTIC_SERVICE_POINTS_MOCK;
-  const quickActions = data?.quickActions ?? DIAGNOSTIC_QUICK_ACTIONS_MOCK;
+  const stats = data?.stats ?? EMPTY_WORKLIST_STATS;
+  const servicePoints = data?.servicePoints ?? [];
+  const quickActions = data?.quickActions ?? [];
 
   const matchedItemInList = useMemo(() => {
     if (!selectedOrderKey) return null;

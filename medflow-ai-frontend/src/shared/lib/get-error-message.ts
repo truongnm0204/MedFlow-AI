@@ -18,6 +18,26 @@ function extractRetryAfterSeconds(error: AxiosError): number | null {
   return Math.max(1, Math.ceil(ms / 1_000));
 }
 
+/**
+ * Rút chi tiết lỗi từ ProblemDetails/Error. Trả `null` khi axios error không kèm body
+ * (ví dụ 404 do endpoint chưa merge) để caller hiển thị thông điệp nghiệp vụ của mình.
+ */
+export function getErrorDetail(error: unknown): string | null {
+  if (error instanceof AxiosError) {
+    const data = error.response?.data as ProblemDetails | string | undefined;
+    if (typeof data === 'string' && data.length < 200) return data;
+    if (data && typeof data === 'object') {
+      return data.detail ?? data.error ?? data.message ?? data.title ?? null;
+    }
+    if (error.code === 'ERR_NETWORK')
+      return 'Không kết nối được máy chủ. Kiểm tra backend đã chạy chưa.';
+    return null;
+  }
+  if (error instanceof AggregateError)
+    return 'Không kết nối được máy chủ. Kiểm tra backend đã chạy chưa.';
+  return error instanceof Error && error.message ? error.message : null;
+}
+
 /** Rút message hiển thị từ axios error (backend trả ProblemDetails). */
 export function getErrorMessage(
   error: unknown,
