@@ -920,9 +920,9 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                 ? patient.PatientCode
                 : $"PAT-{(appt.PatientId ?? appt.Id):D4}";
 
-            var queueNumber = examQueue?.QueueNumber ?? sequenceCounter;
-            sequenceCounter++;
-            var queueNo = $"B{queueNumber:D3}";
+            var queueNo = examQueue is not null
+                ? $"B{examQueue.QueueNumber:D3}"
+                : "--";
 
             var chiefComplaint = FirstNonEmpty(
                 appt.ReasonForVisit,
@@ -1049,7 +1049,8 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
         }
 
         if (normalizedQueue == "RESERVED" ||
-            NormalizeStatusToken(examQueue?.PresenceStatus) == "NOT_ARRIVED")
+            NormalizeStatusToken(examQueue?.PresenceStatus) == "NOT_ARRIVED" ||
+            (normalizedVisit is null && examQueue is null))
         {
             return "RESERVED_NOT_ARRIVED";
         }

@@ -117,6 +117,8 @@ describe('PrintExaminationTicketModal & ReceptionDashboardPage (UC29)', () => {
       .spyOn(visitTicketApi, 'printExaminationTicket')
       .mockResolvedValue(printedTicket);
 
+    const browserPrintSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+
     renderReceptionDashboard();
 
     const printRowBtn = await screen.findByRole('button', {
@@ -133,6 +135,7 @@ describe('PrintExaminationTicketModal & ReceptionDashboardPage (UC29)', () => {
     });
 
     expect(await screen.findByText('A001')).toBeInTheDocument();
+    expect(document.getElementById('examination-ticket-slip-print-area')).toBeInTheDocument();
     expect(screen.getByText(/Khám Tiêu hóa 101/i)).toBeInTheDocument();
     expect(screen.getByText('BS Nguyễn Minh Đức')).toBeInTheDocument();
 
@@ -152,6 +155,7 @@ describe('PrintExaminationTicketModal & ReceptionDashboardPage (UC29)', () => {
         reason: 'In phiếu tại quầy 1',
       });
     });
+    expect(browserPrintSpy).toHaveBeenCalledTimes(1);
 
     expect(await screen.findByText(/Đã phát hành lệnh in phiếu khám A001/i)).toBeInTheDocument();
   });
@@ -159,6 +163,7 @@ describe('PrintExaminationTicketModal & ReceptionDashboardPage (UC29)', () => {
   it('displays 409 Conflict alert when UC26 doctor or UC27 room prerequisite is missing', async () => {
     const initialTicket = buildFallbackExaminationTicket('VIS-202610-0001');
     vi.spyOn(visitTicketApi, 'fetchExaminationTicket').mockResolvedValue(initialTicket);
+    const browserPrintSpy = vi.spyOn(window, 'print').mockImplementation(() => undefined);
 
     const conflictErr = new AxiosError(
       'Conflict',
@@ -190,5 +195,6 @@ describe('PrintExaminationTicketModal & ReceptionDashboardPage (UC29)', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/chưa được phân công bác sĩ phụ trách \(UC26\)/i);
+    expect(browserPrintSpy).not.toHaveBeenCalled();
   });
 });

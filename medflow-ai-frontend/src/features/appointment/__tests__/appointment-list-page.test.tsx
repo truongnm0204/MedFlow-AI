@@ -147,6 +147,12 @@ describe('AppointmentListPage (SCR-APT-08)', () => {
     fireEvent.click(openBtn);
 
     expect(screen.getByText('PHIẾU HẸN KHÁM NGOẠI TRÚ ĐIỆN TỬ')).toBeInTheDocument();
+    const slipContainer = document.getElementById('appointment-slip-print-area');
+    expect(slipContainer).not.toBeNull();
+    expect(slipContainer?.className).toContain('min-h-0');
+    expect(slipContainer?.className).toContain('flex-1');
+    expect(slipContainer?.className).toContain('overflow-y-auto');
+    expect(slipContainer?.className).toContain('overscroll-contain');
 
     fireEvent.click(screen.getByText('Đóng phiếu hẹn'));
     expect(screen.queryByText('PHIẾU HẸN KHÁM NGOẠI TRÚ ĐIỆN TỬ')).toBeNull();

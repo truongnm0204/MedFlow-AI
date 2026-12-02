@@ -196,4 +196,26 @@ describe('ReceptionCashCollectionModal', () => {
       },
     );
   });
+
+  it('displays error alert when generating VietQR fails before QR is created (#943)', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: mockCharges });
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(new Error('Cơ sở chưa cấu hình VietQR.'));
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <ReceptionCashCollectionModal
+          open
+          target={{ visitIdOrCode: visitCode, patientName: 'Trần Văn Nam' }}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: /Tạo QR VietQR/i }));
+
+    expect(await screen.findByText('Cơ sở chưa cấu hình VietQR.')).toBeInTheDocument();
+  });
 });

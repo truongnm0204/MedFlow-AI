@@ -17,6 +17,14 @@ interface PrintExaminationTicketModalProps {
   onPrinted?: (ticket: ExaminationTicketDto) => void;
 }
 
+const EXAM_TICKET_PRINT_STYLE = `@media print {
+  @page { size: auto; margin: 12mm; }
+  body * { visibility: hidden !important; }
+  [role="dialog"], [role="dialog"] * { overflow: visible !important; max-height: none !important; }
+  #examination-ticket-slip-print-area, #examination-ticket-slip-print-area * { visibility: visible !important; }
+  #examination-ticket-slip-print-area { position: fixed !important; inset: 0 auto auto 0 !important; width: 100% !important; background: #ffffff !important; }
+}`;
+
 function extractApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const data = error.response?.data as
@@ -97,6 +105,7 @@ export function PrintExaminationTicketModal({
       setPrintSuccessMsg(
         `Đã phát hành lệnh in phiếu khám ${printed.ticketNo} (${printed.visitCode}) — Bản in #${printed.printCount} (${printed.copies} bản).`,
       );
+      window.print();
       onPrinted?.(printed);
     } catch {
       // Lỗi đã được hiển thị qua printMutation.error
@@ -105,8 +114,9 @@ export function PrintExaminationTicketModal({
 
   return (
     <Modal open={open} onClose={onClose} maxWidth="max-w-3xl">
-      <div className="max-h-[90vh] overflow-y-auto p-6" aria-label="In phiếu khám bệnh ngoại trú">
-        <div className="flex items-start justify-between gap-4 border-b border-border pb-4 pr-8">
+      <div className="p-6 print:p-0" aria-label="In phiếu khám bệnh ngoại trú">
+        <style>{EXAM_TICKET_PRINT_STYLE}</style>
+        <div className="flex items-start justify-between gap-4 border-b border-border pb-4 pr-8 print:hidden">
           <div>
             <h2 className="text-lg font-bold text-navy">In phiếu khám bệnh ngoại trú</h2>
             <p className="mt-0.5 text-xs text-sub">
@@ -116,7 +126,10 @@ export function PrintExaminationTicketModal({
         </div>
 
         {/* Lookup Bar */}
-        <form onSubmit={handleLookupVisit} className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <form
+          onSubmit={handleLookupVisit}
+          className="mt-4 flex flex-col gap-2 sm:flex-row print:hidden"
+        >
           <div className="flex-1">
             <Input
               aria-label="Mã lượt khám cần in phiếu"
@@ -135,7 +148,7 @@ export function PrintExaminationTicketModal({
         {activeError && (
           <div
             role="alert"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700"
+            className="mt-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 print:hidden"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{activeError}</span>
@@ -145,7 +158,7 @@ export function PrintExaminationTicketModal({
         {printSuccessMsg && (
           <div
             role="status"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700"
+            className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700 print:hidden"
           >
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{printSuccessMsg}</span>
@@ -153,7 +166,7 @@ export function PrintExaminationTicketModal({
         )}
 
         {/* Ticket Slip Preview */}
-        <div className="mt-4">
+        <div className="mt-4 print:mt-0">
           {ticketQuery.isLoading ? (
             <div className="rounded-2xl border border-border bg-canvas p-8 text-center text-xs font-medium text-sub">
               Đang tải thông tin phiếu khám...
@@ -164,7 +177,7 @@ export function PrintExaminationTicketModal({
         </div>
 
         {/* Print Options & Actions */}
-        <div className="mt-5 grid grid-cols-1 gap-3 rounded-xl border border-border bg-canvas p-4 sm:grid-cols-3">
+        <div className="mt-5 grid grid-cols-1 gap-3 rounded-xl border border-border bg-canvas p-4 sm:grid-cols-3 print:hidden">
           <div>
             <label
               htmlFor="ticket-copies-input"
@@ -201,7 +214,7 @@ export function PrintExaminationTicketModal({
           </div>
         </div>
 
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4 print:hidden">
           <Button type="button" variant="secondary" onClick={onClose}>
             Đóng
           </Button>

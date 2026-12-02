@@ -67,7 +67,7 @@ const searchDto = {
   counts: { all: 1, hasAppointment: 0, checkedIn: 0, noAppointment: 1 },
 };
 
-function renderPage(patientSearch: typeof searchDto = searchDto) {
+function renderPage(patientSearch: Record<string, unknown> = searchDto) {
   useAuthStore.setState({
     user: {
       id: 2,
@@ -373,5 +373,71 @@ describe('WalkInVisitPage (Issue #75)', () => {
     const body = vi.mocked(apiClient.post).mock.calls[0]?.[1] as Record<string, unknown>;
     expect(body).not.toHaveProperty('visitPurpose');
     expect(body).not.toHaveProperty('followUpOfVisitId');
+  });
+
+  it('shows BOOKED today appointment status, check-in guidance alert, and disables walk-in submit (#947)', async () => {
+    renderPage({
+      ...searchDto,
+      items: [
+        {
+          ...searchDto.items[0],
+          todayAppointment: {
+            id: 'apt-101',
+            time: '09:00',
+            timeRange: '09:00 - 09:30',
+            doctorName: 'BS Nguyễn Văn Hùng',
+            department: 'Khoa Tiêu hóa',
+            roomName: 'Phòng 101',
+            status: 'BOOKED',
+          },
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByText(/● Đã đặt lịch hẹn \(09:00 - 09:30\) — Chưa check-in/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Bệnh nhân đã có lịch hẹn hôm nay \(09:00 - 09:30 • BS Nguyễn Văn Hùng • Phòng 101\) và đang chờ check-in/i,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chuyển tới Check-in' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Tạo lượt khám & Chuyển sang phân buồng/i }),
+    ).toBeDisabled();
+  });
+
+  it('shows CHECKED_IN today appointment status and blocks duplicate walk-in submit (#947)', async () => {
+    renderPage({
+      ...searchDto,
+      items: [
+        {
+          ...searchDto.items[0],
+          todayAppointment: {
+            id: 'apt-102',
+            time: '10:00',
+            timeRange: null,
+            doctorName: 'BS Trần Thu Hà',
+            department: 'Khoa Tim mạch',
+            roomName: 'Phòng 202',
+            status: 'CHECKED_IN',
+          },
+        },
+      ],
+    });
+
+    expect(
+      await screen.findByText(/● Đã đặt lịch hẹn \(10:00\) — Đã check-in/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Bệnh nhân đã có lịch hẹn hôm nay \(10:00 • BS Trần Thu Hà • Phòng 202\) đã được tiếp nhận \(Đã check-in\)/i,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Quay lại Bàn tiếp đón' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Tạo lượt khám & Chuyển sang phân buồng/i }),
+    ).toBeDisabled();
   });
 });

@@ -58,21 +58,29 @@ export function WalkInVisitPage() {
     selectedDept?.services.find((s) => s.id === serviceId) ?? selectedDept?.services[0] ?? null;
   const symptomOptions = catalogQuery.data?.symptomOptions ?? [];
 
+  const matchedPatient = useMemo(
+    () => patientsQuery.data?.items.find((item) => item.patientCode === patientCode) ?? null,
+    [patientCode, patientsQuery.data],
+  );
+  const todayAppointment = matchedPatient?.todayAppointment ?? null;
+  const hasBlockingTodayAppointment = Boolean(
+    todayAppointment && todayAppointment.status !== 'CANCELLED',
+  );
+
   const patient = useMemo<WalkInPatient | null>(() => {
-    const found = patientsQuery.data?.items.find((item) => item.patientCode === patientCode);
-    if (!found) return null;
-    const birthYear = Number.parseInt(found.dateOfBirth.slice(0, 4), 10);
+    if (!matchedPatient) return null;
+    const birthYear = Number.parseInt(matchedPatient.dateOfBirth.slice(0, 4), 10);
     return {
-      id: found.id,
-      patientCode: found.patientCode,
-      fullName: found.fullName,
-      gender: found.gender,
+      id: matchedPatient.id,
+      patientCode: matchedPatient.patientCode,
+      fullName: matchedPatient.fullName,
+      gender: matchedPatient.gender,
       birthYear: Number.isFinite(birthYear) ? birthYear : 0,
-      identityCard: found.identityCard,
-      phoneNumber: found.phoneNumber,
+      identityCard: matchedPatient.identityCard,
+      phoneNumber: matchedPatient.phoneNumber,
       insuranceType: '',
     };
-  }, [patientCode, patientsQuery.data]);
+  }, [matchedPatient]);
 
   // Contract A2: gợi ý CHILD_UNDER_6 theo ngày sinh khi bệnh nhân dưới 6 tuổi (lễ tân vẫn sửa được).
   const suggestedPriority: ClinicalPriority =
@@ -93,6 +101,12 @@ export function WalkInVisitPage() {
   const handleSubmit = async () => {
     if (!patient) {
       setErrors({ patientId: 'Vui lòng chọn bệnh nhân trước khi tạo lượt khám.' });
+      return;
+    }
+    if (hasBlockingTodayAppointment) {
+      setErrors({
+        form: 'Bệnh nhân đã có lịch hẹn khám trong ngày hôm nay. Vui lòng thực hiện check-in theo lịch hẹn.',
+      });
       return;
     }
 
@@ -211,10 +225,50 @@ export function WalkInVisitPage() {
           ) : null}
 
           {patient ? (
-            <WalkInPatientBanner
-              patient={patient}
-              onChangePatient={() => navigate('/reception/patients')}
-            />
+            <>
+              <WalkInPatientBanner
+                patient={patient}
+                onChangePatient={() => navigate('/reception/patients')}
+              />
+              {hasBlockingTodayAppointment && todayAppointment ? (
+                <Alert tone="warning">
+                  {todayAppointment.status === 'BOOKED' ? (
+                    <>
+                      Bệnh nhân đã có lịch hẹn hôm nay (
+                      {todayAppointment.timeRange || todayAppointment.time} •{' '}
+                      {todayAppointment.doctorName} • {todayAppointment.roomName}) và đang chờ
+                      check-in. Không thể tạo thêm lượt khám vãng lai.
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `/reception/patients?query=${encodeURIComponent(patient.patientCode)}`,
+                          )
+                        }
+                        className="ml-1.5 font-semibold underline"
+                      >
+                        Chuyển tới Check-in
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      Bệnh nhân đã có lịch hẹn hôm nay (
+                      {todayAppointment.timeRange || todayAppointment.time} •{' '}
+                      {todayAppointment.doctorName} • {todayAppointment.roomName}) đã được tiếp nhận
+                      ({todayAppointment.status === 'CHECKED_IN' ? 'Đã check-in' : 'Đang khám'}).
+                      Không thể tạo lượt khám vãng lai trùng lặp.
+                      <button
+                        type="button"
+                        onClick={() => navigate('/reception')}
+                        className="ml-1.5 font-semibold underline"
+                      >
+                        Quay lại Bàn tiếp đón
+                      </button>
+                    </>
+                  )}
+                </Alert>
+              ) : null}
+            </>
           ) : (
             <Alert tone="warning">
               Chưa chọn bệnh nhân.{' '}
@@ -272,6 +326,7 @@ export function WalkInVisitPage() {
                 onToggleSymptom={handleToggleSymptom}
                 symptomOptions={symptomOptions}
                 errors={errors}
+                todayAppointment={todayAppointment}
               />
 
               <WalkInPaymentSection
@@ -298,7 +353,7 @@ export function WalkInVisitPage() {
             variant="primary"
             size="md"
             loading={createWalkIn.isPending}
-            disabled={!patient || !currentService}
+            disabled={!patient || !currentService || hasBlockingTodayAppointment}
             onClick={() => void handleSubmit()}
             className="gap-2 shadow-xs px-6"
           >

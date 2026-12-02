@@ -203,7 +203,7 @@ export function ReceptionCashCollectionModal({
 
   if (!target) return null;
 
-  const activeError = collectMutation.error ?? declineMutation.error;
+  const activeError = collectMutation.error ?? qrMutation.error ?? declineMutation.error;
 
   return (
     <Modal open={open} onClose={onClose} maxWidth="max-w-2xl">
@@ -301,9 +301,6 @@ export function ReceptionCashCollectionModal({
               </div>
             ) : qr ? (
               <div className="space-y-3">
-                {qrMutation.isError ? (
-                  <Alert tone="error">{getErrorMessage(qrMutation.error)}</Alert>
-                ) : null}
                 <p className="rounded-xl border border-border bg-canvas px-3.5 py-2 text-xs text-sub">
                   Quét VietQR cho {selectedIds.length} khoản đã chọn. Bệnh nhân chuyển khoản đúng
                   nội dung; trạng thái thanh toán tự cập nhật qua cổng ngân hàng.

@@ -14,9 +14,15 @@ export function ExaminationTicketSlip({ ticket }: ExaminationTicketSlipProps) {
 
   return (
     <article
+      id="examination-ticket-slip-print-area"
       aria-label="Phiếu khám bệnh ngoại trú"
-      className="rounded-2xl border border-border bg-white p-5 shadow-sm print:border-0 print:shadow-none"
+      className="rounded-2xl border border-border bg-white p-5 shadow-sm print:border-0 print:p-0 print:shadow-none"
     >
+      <div className="mb-3 hidden border-b border-slate-300 pb-2 text-center print:block">
+        <p className="text-xs font-extrabold uppercase tracking-widest text-navy">
+          PHIẾU KHÁM BỆNH NGOẠI TRÚ
+        </p>
+      </div>
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
         <div className="flex items-start gap-3">
@@ -196,7 +202,7 @@ export function ExaminationTicketSlip({ ticket }: ExaminationTicketSlipProps) {
       </div>
 
       {/* Guidance Footer */}
-      <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs text-navy">
+      <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50/70 px-3.5 py-2.5 text-xs text-navy print:border-slate-300 print:bg-white">
         <p className="font-semibold">{ticket.guidanceNote}</p>
         <p className="mt-1 text-[11px] text-sub">
           Nhân viên in phiếu: <strong className="text-ink">{ticket.printedByStaffName}</strong> (

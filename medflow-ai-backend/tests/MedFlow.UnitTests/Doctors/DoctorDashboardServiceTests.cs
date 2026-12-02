@@ -731,8 +731,23 @@ public sealed class DoctorDashboardServiceTests : IDisposable
         var result = await _service.GetDashboardAsync(3, new GetDoctorDashboardRequest());
 
         var entry = Assert.Single(result.AssignedQueue, q => q.Id == "apt-503");
+        Assert.Equal("RESERVED_NOT_ARRIVED", entry.Status);
+        Assert.Equal("--", entry.QueueNo);
         Assert.Equal("ON_TIME_OR_GRACE", entry.ArrivalClass);
         Assert.Null(entry.CheckedInAt);
+        // Unchecked-in BOOKED appointment must NOT inflate AssignedWaiting (still 2: Visit 702 + Visit 703).
+        Assert.Equal(2, result.Stats.AssignedWaiting);
+
+        var waitingOnly = await _service.GetDashboardAsync(
+            3,
+            new GetDoctorDashboardRequest(Status: "WAITING"));
+        Assert.DoesNotContain(waitingOnly.AssignedQueue, q => q.Id == "apt-503");
+
+        var reservedOnly = await _service.GetDashboardAsync(
+            3,
+            new GetDoctorDashboardRequest(Status: "RESERVED_NOT_ARRIVED"));
+        var reservedEntry = Assert.Single(reservedOnly.AssignedQueue);
+        Assert.Equal("apt-503", reservedEntry.Id);
     }
 
     [Fact]

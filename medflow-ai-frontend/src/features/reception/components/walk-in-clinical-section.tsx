@@ -12,12 +12,45 @@ import {
   PRIORITY_VALUES,
   type PriorityCode,
 } from '@/shared/lib/priority';
+import type { TodayAppointmentSummary } from '../types/patient-search.types';
 import type {
   ClinicalPriority,
   WalkInDepartment,
   WalkInService,
 } from '../types/walk-in-visit.types';
 import { VisitPurposeField } from './visit-purpose-field';
+
+function getReceptionTypeDisplay(todayAppointment?: TodayAppointmentSummary | null): {
+  label: string;
+  className: string;
+} {
+  if (!todayAppointment || todayAppointment.status === 'CANCELLED') {
+    return {
+      label: '● Vãng lai trực tiếp tại quầy (Không có lịch hẹn trước)',
+      className: 'font-bold text-rose-700 mt-0.5',
+    };
+  }
+
+  const timeLabel = todayAppointment.timeRange || todayAppointment.time;
+  if (todayAppointment.status === 'BOOKED') {
+    return {
+      label: `● Đã đặt lịch hẹn (${timeLabel}) — Chưa check-in`,
+      className: 'font-bold text-amber-700 mt-0.5',
+    };
+  }
+
+  if (todayAppointment.status === 'IN_CONSULTATION') {
+    return {
+      label: `● Đã đặt lịch hẹn (${timeLabel}) — Đang khám`,
+      className: 'font-bold text-sky-700 mt-0.5',
+    };
+  }
+
+  return {
+    label: `● Đã đặt lịch hẹn (${timeLabel}) — Đã check-in`,
+    className: 'font-bold text-sky-700 mt-0.5',
+  };
+}
 
 const PRIORITY_TONES: Record<PriorityCode, string> = {
   NORMAL: 'border-sky-300 bg-sky-50/60 text-sky-900',
@@ -48,6 +81,7 @@ interface WalkInClinicalSectionProps {
   onToggleSymptom: (symptom: string) => void;
   symptomOptions: string[];
   errors: Record<string, string>;
+  todayAppointment?: TodayAppointmentSummary | null;
 }
 
 export function WalkInClinicalSection({
@@ -69,6 +103,7 @@ export function WalkInClinicalSection({
   onToggleSymptom,
   symptomOptions,
   errors,
+  todayAppointment,
 }: WalkInClinicalSectionProps) {
   const [receptionTimeLabel] = useState(() => {
     const now = getNow();
@@ -86,6 +121,7 @@ export function WalkInClinicalSection({
 
   const selectedDepartment = departments.find((d) => d.id === selectedDepartmentId);
   const availableServices = selectedDepartment ? selectedDepartment.services : [];
+  const receptionTypeDisplay = getReceptionTypeDisplay(todayAppointment);
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs space-y-6">
@@ -107,9 +143,7 @@ export function WalkInClinicalSection({
         </div>
         <div>
           <span className="text-slate-500">Loại hình tiếp nhận:</span>
-          <div className="font-bold text-rose-700 mt-0.5">
-            ● Vãng lai trực tiếp tại quầy (Không có lịch hẹn trước)
-          </div>
+          <div className={receptionTypeDisplay.className}>{receptionTypeDisplay.label}</div>
         </div>
       </div>
 
