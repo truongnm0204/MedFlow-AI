@@ -269,19 +269,24 @@ test.describe('DEMO-07 — walk-in registration + queue', () => {
       await successDialog.getByRole('button', { name: /Phân buồng khám/ }).click();
       await expect(page).toHaveURL(/\/reception\/routing\?visitId=/);
 
-      const doctorGroup = page.getByRole('radiogroup', { name: 'Danh sách bác sĩ' });
+      // The routing board is context-driven: a visit without a registered doctor opens on the
+      // "Theo bác sĩ" tab and needs the service context applied before the eligible list loads.
+      await page.getByRole('tab', { name: 'Theo dịch vụ' }).click();
+      await page.getByRole('button', { name: 'Áp dụng bối cảnh' }).click();
+
+      const doctorGroup = page.getByRole('radiogroup', { name: 'Danh sách bác sĩ đủ điều kiện' });
       await expect(doctorGroup).toBeVisible();
       await doctorGroup
         .getByRole('radio', { name: /BS Nguyễn Minh Đức/ })
         .click();
-      await expect(page.getByTestId('selected-summary')).toContainText('BS Nguyễn Minh Đức');
+      await expect(page.getByText(/Đang chọn:/)).toContainText('BS Nguyễn Minh Đức');
 
       const assignDoctorResponse = page.waitForResponse(
         (res) =>
           res.url().includes(`/api/v1/reception/visits/${encodeURIComponent(visitCode)}/doctor`) &&
           res.request().method() === 'PUT',
       );
-      await page.getByRole('button', { name: 'Xác nhận phân bổ bác sĩ' }).click();
+      await page.getByRole('button', { name: 'Xác nhận phân/đổi bác sĩ' }).click();
       expect((await assignDoctorResponse).status()).toBe(200);
       await expect(page.getByText(/Đã phân bổ BS Nguyễn Minh Đức/)).toBeVisible();
 

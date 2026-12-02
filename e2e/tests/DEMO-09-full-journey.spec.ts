@@ -149,6 +149,28 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
     const pool = createE2EPool();
     const api = await newApiContext();
 
+    // Room-scoped CLS (migration 055/056): the seeded demo staff are assigned to selected
+    // service points, while this spec drives one staff account through lab + imaging orders.
+    // Assign both E2E CLS accounts to every active DIAGNOSTIC point for this lane.
+    await pool.query(
+      `INSERT INTO diagnostic_staff_assignments
+         (staff_id, service_point_id, hospital_id, effective_from, effective_to, is_active, reason, created_at)
+       SELECT s.id, sp.id, sp.hospital_id, DATE '2026-01-01', NULL, TRUE,
+              'E2E fixture: full CLS room scope', now()
+         FROM users u
+         JOIN staff s ON s.user_id = u.id AND s.hospital_id IS NOT NULL
+         JOIN queue_service_points sp
+           ON sp.hospital_id = s.hospital_id
+          AND sp.is_active IS TRUE
+          AND upper(btrim(coalesce(sp.point_type, ''))) = 'DIAGNOSTIC'
+        WHERE lower(btrim(u.email)) IN ('diagnostic_staff01@medflow.test', 'diagnostic_staff02@medflow.test')
+          AND NOT EXISTS (
+            SELECT 1 FROM diagnostic_staff_assignments a
+             WHERE a.staff_id = s.id
+               AND a.service_point_id = sp.id
+               AND a.is_active)`,
+    );
+
     state = {
       pool,
       api,
@@ -374,28 +396,16 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
       new RegExp(`/reception/routing\\?visitId=${state.visitCode}`),
     );
 
-    // UC26 — identity was verified in the check-in dialog; assign the responsible doctor. The
-    // assignment response also carries the doctor's examination room (the room is assigned together
-    // with the doctor, per VisitDoctorAssignmentService).
+    // UC26 — check-in already stamped the registered slot doctor and room onto the visit. The
+    // routing board marks that doctor as the registered default: the system does not auto-change
+    // it, and the confirm button stays disabled until a DIFFERENT eligible doctor is chosen.
     const doctorRadio = page.getByRole('radio', { name: new RegExp(DOCTOR_NAME_PATTERN) });
     await expect(doctorRadio).toBeVisible();
-    await doctorRadio.check();
-    const assignResponse = page.waitForResponse(
-      (res) =>
-        res.url().includes(`/reception/visits/${state.visitCode}/doctor`) &&
-        res.request().method() === 'PUT' &&
-        res.ok(),
-    );
-    await page.getByRole('button', { name: 'Xác nhận phân bổ bác sĩ' }).click();
-    const assigned = (await (await assignResponse).json()) as {
-      assignedDoctorName: string;
-      roomName: string | null;
-    };
-    expect(assigned.assignedDoctorName).toContain(DOCTOR_NAME_PATTERN);
-    expect(assigned.roomName ?? '').not.toBe('');
+    await expect(doctorRadio).toBeChecked();
     await expect(
-      page.getByRole('status').filter({ hasText: /Đã phân bổ/ }),
-    ).toContainText(assigned.roomName ?? '');
+      page.getByRole('button', { name: /Xác nhận (phân\/)?đổi bác sĩ/ }),
+    ).toBeDisabled();
+    await expect(page.getByText(/Đang chọn:/)).toContainText(DOCTOR_NAME_PATTERN);
 
     const routing = await state.pool.query<{ doctor_id: string; room_code: string }>(
       `SELECT v.assigned_doctor_id AS doctor_id, r.room_code
