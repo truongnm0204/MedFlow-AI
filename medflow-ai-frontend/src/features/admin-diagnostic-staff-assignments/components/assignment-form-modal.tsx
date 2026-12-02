@@ -20,6 +20,8 @@ interface AssignmentFormModalProps {
   servicePointOptions: AssignmentOption[];
   isSubmitting: boolean;
   serverError?: string | null;
+  optionsError?: string | null;
+  optionsLoading?: boolean;
   onClose: () => void;
   onCreate: (payload: CreateDiagnosticStaffAssignmentPayload) => void;
   onUpdate: (payload: UpdateDiagnosticStaffAssignmentPayload) => void;
@@ -48,6 +50,8 @@ export function AssignmentFormModal({
   servicePointOptions,
   isSubmitting,
   serverError,
+  optionsError,
+  optionsLoading,
   onClose,
   onCreate,
   onUpdate,
@@ -148,6 +152,14 @@ export function AssignmentFormModal({
               {serverError}
             </div>
           ) : null}
+          {optionsError ? (
+            <div
+              role="alert"
+              className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700"
+            >
+              {optionsError}
+            </div>
+          ) : null}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1">
@@ -157,6 +169,7 @@ export function AssignmentFormModal({
               <select
                 id="assignment-staff"
                 value={state.staffId}
+                disabled={optionsLoading || Boolean(optionsError)}
                 onChange={(event) => updateField('staffId', event.target.value)}
                 className={inputClass}
               >
@@ -177,6 +190,7 @@ export function AssignmentFormModal({
               <select
                 id="assignment-service-point"
                 value={state.servicePointId}
+                disabled={optionsLoading || Boolean(optionsError)}
                 onChange={(event) => updateField('servicePointId', event.target.value)}
                 className={inputClass}
               >

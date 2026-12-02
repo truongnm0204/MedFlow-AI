@@ -6,6 +6,7 @@ using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
+using MedFlow.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace MedFlow.Application.Services.Diagnostic;
@@ -175,6 +176,49 @@ public sealed class DiagnosticStaffAssignmentService : IDiagnosticStaffAssignmen
             .ToListAsync(ct);
 
         return new DiagnosticStaffAssignmentListResponseDto(items, items.Count);
+    }
+
+    public async Task<DiagnosticStaffAssignmentOptionsDto> GetOptionsAsync(
+        long actorUserId,
+        CancellationToken ct = default)
+    {
+        var (_, hospitalId) = await EnsureAdminAccessAsync(actorUserId, ct);
+
+        var staff = await (
+                from member in _db.Staff.AsNoTracking()
+                join user in _db.Users.AsNoTracking() on member.UserId equals (long?)user.Id
+                join department in _db.Departments.AsNoTracking() on member.DepartmentId equals (long?)department.Id into departments
+                from department in departments.DefaultIfEmpty()
+                where member.HospitalId == hospitalId &&
+                      member.Status != null && member.Status.ToUpper() == "ACTIVE" &&
+                      user.AccountStatus == AccountStatus.ACTIVE &&
+                      (!user.LockedUntil.HasValue || user.LockedUntil <= _timeProvider.GetUtcNow().UtcDateTime) &&
+                      _db.UserRoles.Any(userRole => userRole.UserId == user.Id &&
+                          _db.Roles.Any(role => role.Id == userRole.RoleId && role.Code == RoleNames.DiagnosticStaff))
+                orderby member.StaffCode
+                select new DiagnosticAssignmentStaffOptionDto(
+                    member.Id,
+                    member.StaffCode,
+                    member.FullName,
+                    department != null ? department.Name : null))
+            .ToListAsync(ct);
+
+        var servicePoints = await (
+                from point in _db.QueueServicePoints.AsNoTracking()
+                join room in _db.HospitalRooms.AsNoTracking() on point.RoomId equals (long?)room.Id into rooms
+                from room in rooms.DefaultIfEmpty()
+                where point.HospitalId == hospitalId &&
+                      point.PointType != null && point.PointType.ToUpper() == "DIAGNOSTIC" &&
+                      point.IsActive != false
+                orderby point.Name, point.Id
+                select new DiagnosticAssignmentServicePointOptionDto(
+                    point.Id,
+                    point.Name,
+                    room != null ? room.RoomCode : null,
+                    room != null ? room.Name : null))
+            .ToListAsync(ct);
+
+        return new DiagnosticStaffAssignmentOptionsDto(staff, servicePoints);
     }
 
     public async Task<DiagnosticStaffAssignmentItemDto> CreateAsync(
@@ -437,21 +481,48 @@ public sealed class DiagnosticStaffAssignmentService : IDiagnosticStaffAssignmen
                 select role.Code)
             .ToListAsync(ct);
 
-        if (roleCodes.Any(code => string.Equals(code, RoleNames.SystemAdmin, StringComparison.OrdinalIgnoreCase)))
-        {
-            return (true, null);
-        }
-
-        if (!roleCodes.Any(code => string.Equals(code, RoleNames.HospitalAdmin, StringComparison.OrdinalIgnoreCase)))
+        var roleIds = await _db.UserRoles.AsNoTracking()
+            .Where(userRole => userRole.UserId == actorUserId)
+            .Select(userRole => userRole.RoleId)
+            .ToListAsync(ct);
+        if (!roleCodes.Any(code =>
+                string.Equals(code, RoleNames.SystemAdmin, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(code, RoleNames.HospitalAdmin, StringComparison.OrdinalIgnoreCase)))
         {
             throw new ForbiddenException("Chỉ quản trị bệnh viện hoặc quản trị hệ thống được phân công phòng CLS.");
         }
 
+        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == actorUserId, ct);
+        if (user is null || user.AccountStatus != AccountStatus.ACTIVE ||
+            (user.LockedUntil.HasValue && user.LockedUntil > _timeProvider.GetUtcNow().UtcDateTime))
+        {
+            throw new ForbiddenException("Tài khoản quản trị chưa hoạt động hoặc đang bị khóa.");
+        }
+
         var staff = await _db.Staff.AsNoTracking()
             .FirstOrDefaultAsync(s => s.UserId == actorUserId, ct);
-        if (staff?.HospitalId is not long hospitalId)
+        if (staff?.HospitalId is not long hospitalId ||
+            !string.Equals(staff.Status?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ForbiddenException("Tài khoản quản trị chưa được gán cơ sở y tế.");
+            throw new ForbiddenException("Tài khoản quản trị chưa có hồ sơ nhân sự đang hoạt động được gán cơ sở y tế.");
+        }
+
+        var hospital = await _db.Hospitals.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == hospitalId, ct);
+        if (hospital is null || hospital.IsActive == false)
+        {
+            throw new ForbiddenException("Cơ sở y tế được gán cho tài khoản quản trị không hoạt động.");
+        }
+
+        var hasHospitalConfigPermission = await (
+                from rolePermission in _db.RolePermissions.AsNoTracking()
+                join permission in _db.Permissions.AsNoTracking() on rolePermission.PermissionId equals permission.Id
+                where roleIds.Contains(rolePermission.RoleId) && permission.Code == PermissionCodes.HospitalConfig
+                select rolePermission.RoleId)
+            .AnyAsync(ct);
+        if (!hasHospitalConfigPermission)
+        {
+            throw new ForbiddenException("Tài khoản quản trị chưa được cấp quyền cấu hình cơ sở.");
         }
 
         return (false, hospitalId);

@@ -5,10 +5,16 @@ import type {
   DiagnosticStaffAssignment,
   DiagnosticStaffAssignmentFilters,
   DiagnosticStaffAssignmentListResponse,
+  DiagnosticStaffAssignmentOptions,
   UpdateDiagnosticStaffAssignmentPayload,
 } from '../types/diagnostic-staff-assignment.types';
 
 const BASE_PATH = '/admin/diagnostic-staff-assignments';
+
+export async function fetchDiagnosticStaffAssignmentOptionsApi(): Promise<DiagnosticStaffAssignmentOptions> {
+  const { data } = await apiClient.get<DiagnosticStaffAssignmentOptions>(`${BASE_PATH}/options`);
+  return data;
+}
 
 /**
  * Contract đã merge ở backend (BE 3d32f40).

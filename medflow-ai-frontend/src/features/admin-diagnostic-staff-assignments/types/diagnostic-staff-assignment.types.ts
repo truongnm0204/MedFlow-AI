@@ -56,3 +56,18 @@ export interface AssignmentOption {
   value: string;
   label: string;
 }
+
+export interface DiagnosticStaffAssignmentOptions {
+  staff: Array<{
+    staffId: number;
+    staffCode: string;
+    fullName: string;
+    departmentName: string | null;
+  }>;
+  servicePoints: Array<{
+    servicePointId: number;
+    name: string;
+    roomCode: string | null;
+    roomName: string | null;
+  }>;
+}
