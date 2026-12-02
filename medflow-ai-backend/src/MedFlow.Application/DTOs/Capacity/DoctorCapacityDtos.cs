@@ -5,8 +5,8 @@ public sealed record DoctorCapacitySettingDto(
     string DoctorCode,
     string? DoctorName,
     long HospitalId,
-    int? DailyLimit,
-    int? ShiftLimit,
+    int? DailyPatientLimit,
+    int? ShiftPatientLimit,
     int? Version,
     DateTime? EffectiveFrom,
     int? TodayDailyUsed,
@@ -17,5 +17,6 @@ public sealed record DoctorCapacityListResponseDto(
     IReadOnlyList<DoctorCapacitySettingDto> Items);
 
 public sealed record UpdateDoctorCapacityRequest(
-    int? DailyLimit = null,
-    int? ShiftLimit = null);
+    long? DoctorId = null,
+    int? DailyPatientLimit = null,
+    int? ShiftPatientLimit = null);

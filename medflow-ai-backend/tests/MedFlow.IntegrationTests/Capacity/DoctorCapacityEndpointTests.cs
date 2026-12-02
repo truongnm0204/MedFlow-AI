@@ -148,15 +148,15 @@ public sealed class DoctorCapacityEndpointTests : IClassFixture<DoctorCapacityFi
 
             var maxAuditId = await Db.AuditLogs.AsNoTracking().MaxAsync(a => (long?)a.Id) ?? 0L;
 
-            using (var put = AuthedJson(HttpMethod.Put, $"{Endpoint}/{doctorId}", adminToken.AccessToken,
-                       new { dailyLimit = 2, shiftLimit = 1 }))
+            using (var put = AuthedJson(HttpMethod.Put, DoctorCapacityUrl(doctorId), adminToken.AccessToken,
+                       new { doctorId, dailyPatientLimit = 2, shiftPatientLimit = 1 }))
             {
                 var res = await _client.SendAsync(put);
                 Assert.Equal(HttpStatusCode.OK, res.StatusCode);
                 var dto = await res.Content.ReadFromJsonAsync<DoctorCapacitySettingDto>();
                 Assert.NotNull(dto);
-                Assert.Equal(2, dto.DailyLimit);
-                Assert.Equal(1, dto.ShiftLimit);
+                Assert.Equal(2, dto.DailyPatientLimit);
+                Assert.Equal(1, dto.ShiftPatientLimit);
                 Assert.Equal(1, dto.Version);
             }
 
@@ -168,15 +168,15 @@ public sealed class DoctorCapacityEndpointTests : IClassFixture<DoctorCapacityFi
                 a.EntityType == "DOCTOR_CAPACITY_SETTING" &&
                 a.EntityId == doctorId.ToString()));
 
-            using (var put2 = AuthedJson(HttpMethod.Put, $"{Endpoint}/{doctorId}", adminToken.AccessToken,
-                       new { dailyLimit = 3, shiftLimit = (int?)null }))
+            using (var put2 = AuthedJson(HttpMethod.Put, DoctorCapacityUrl(doctorId), adminToken.AccessToken,
+                       new { doctorId, dailyPatientLimit = 3, shiftPatientLimit = (int?)null }))
             {
                 var res = await _client.SendAsync(put2);
                 Assert.Equal(HttpStatusCode.OK, res.StatusCode);
                 var dto = await res.Content.ReadFromJsonAsync<DoctorCapacitySettingDto>();
                 Assert.NotNull(dto);
-                Assert.Equal(3, dto.DailyLimit);
-                Assert.Null(dto.ShiftLimit);
+                Assert.Equal(3, dto.DailyPatientLimit);
+                Assert.Null(dto.ShiftPatientLimit);
                 Assert.Equal(2, dto.Version);
             }
 
@@ -189,23 +189,23 @@ public sealed class DoctorCapacityEndpointTests : IClassFixture<DoctorCapacityFi
             Assert.Null(rows[1].EffectiveTo);
             Assert.Equal(3, rows[1].DailyLimit);
 
-            using (var get = AuthedGet($"{Endpoint}/{doctorId}", adminToken.AccessToken))
+            using (var get = AuthedGet(DoctorCapacityUrl(doctorId), adminToken.AccessToken))
             {
                 var res = await _client.SendAsync(get);
                 Assert.Equal(HttpStatusCode.OK, res.StatusCode);
                 var dto = await res.Content.ReadFromJsonAsync<DoctorCapacitySettingDto>();
                 Assert.NotNull(dto);
-                Assert.Equal(3, dto.DailyLimit);
+                Assert.Equal(3, dto.DailyPatientLimit);
             }
 
-            using (var delete = AuthedJson(HttpMethod.Delete, $"{Endpoint}/{doctorId}", adminToken.AccessToken, null))
+            using (var delete = AuthedJson(HttpMethod.Delete, DoctorCapacityUrl(doctorId), adminToken.AccessToken, null))
             {
                 var res = await _client.SendAsync(delete);
                 Assert.Equal(HttpStatusCode.OK, res.StatusCode);
                 var dto = await res.Content.ReadFromJsonAsync<DoctorCapacitySettingDto>();
                 Assert.NotNull(dto);
-                Assert.Null(dto.DailyLimit);
-                Assert.Null(dto.ShiftLimit);
+                Assert.Null(dto.DailyPatientLimit);
+                Assert.Null(dto.ShiftPatientLimit);
             }
 
             Assert.False(await Db.DoctorCapacitySettings.AsNoTracking().AnyAsync(s =>
@@ -469,6 +469,9 @@ public sealed class DoctorCapacityEndpointTests : IClassFixture<DoctorCapacityFi
         await Db.SaveChangesAsync();
         return setting.Id;
     }
+
+    private static string DoctorCapacityUrl(long doctorId)
+        => $"/api/v1/admin/doctors/{doctorId}/capacity";
 
     private static HttpRequestMessage AuthedGet(string url, string token)
     {

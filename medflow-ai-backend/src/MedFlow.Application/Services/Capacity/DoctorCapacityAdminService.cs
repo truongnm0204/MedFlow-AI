@@ -97,8 +97,13 @@ public sealed class DoctorCapacityAdminService : IDoctorCapacityAdminService
         var hospitalId = await ResolveAdminHospitalIdAsync(userId, ct);
         var doctor = await LoadScopedDoctorAsync(doctorId, hospitalId, ct);
 
-        var dailyLimit = ValidateOptionalLimit(request.DailyLimit, "Giới hạn bệnh nhân/ngày");
-        var shiftLimit = ValidateOptionalLimit(request.ShiftLimit, "Giới hạn bệnh nhân/ca");
+        if (request.DoctorId.HasValue && request.DoctorId.Value != doctorId)
+        {
+            throw new ValidationException("DoctorId trong body không khớp với bác sĩ trên đường dẫn.");
+        }
+
+        var dailyLimit = ValidateOptionalLimit(request.DailyPatientLimit, "Giới hạn bệnh nhân/ngày");
+        var shiftLimit = ValidateOptionalLimit(request.ShiftPatientLimit, "Giới hạn bệnh nhân/ca");
 
         await using var tx = await AppointmentBookingService.BeginTransactionSafeAsync(_db, ct);
         await _db.TryLockDoctorsForUpdateAsync([doctorId], ct);
@@ -288,8 +293,8 @@ public sealed class DoctorCapacityAdminService : IDoctorCapacityAdminService
             DoctorCode: doctor.DoctorCode,
             DoctorName: doctor.Staff?.FullName,
             HospitalId: hospitalId,
-            DailyLimit: setting?.DailyLimit,
-            ShiftLimit: setting?.ShiftLimit,
+            DailyPatientLimit: setting?.DailyLimit,
+            ShiftPatientLimit: setting?.ShiftLimit,
             Version: setting?.Version,
             EffectiveFrom: setting?.EffectiveFrom,
             TodayDailyUsed: usage?.DailyUsed,
