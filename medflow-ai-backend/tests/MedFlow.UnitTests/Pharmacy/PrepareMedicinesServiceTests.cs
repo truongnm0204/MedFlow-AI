@@ -523,6 +523,41 @@ public sealed class PrepareMedicinesServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task PreparePrescription_GppTicks_ArePersistedInAuditChangeData()
+    {
+        var request = new PreparePrescriptionRequest(
+            Items:
+            [
+                new PrepareMedicineItemRequest(
+                    PrescriptionItemId: 201,
+                    MedicineBatchId: 11,
+                    BatchCode: "NX-2026-EARLIEST",
+                    PickedQuantity: 28),
+                new PrepareMedicineItemRequest(
+                    PrescriptionItemId: 202,
+                    MedicineBatchId: 20,
+                    BatchCode: "BM-2027",
+                    PickedQuantity: 56),
+            ],
+            ChecksConfirmed: true,
+            GppChecks: ["gpp-1", "gpp-4"]);
+
+        var response = await _service.PreparePrescriptionAsync(10, "RX-2026-0415-0088", request);
+        Assert.NotNull(response);
+
+        var audit = await _db.AuditLogs.AsNoTracking()
+            .SingleAsync(a => a.Action == "PRESCRIPTION_PREPARED");
+        using var changeData = JsonDocument.Parse(audit.ChangeData!);
+        Assert.True(changeData.RootElement.GetProperty("checksConfirmed").GetBoolean());
+        Assert.Equal(
+            ["gpp-1", "gpp-4"],
+            changeData.RootElement.GetProperty("gppChecks")
+                .EnumerateArray()
+                .Select(x => x.GetString()!)
+                .ToArray());
+    }
+
+    [Fact]
     public async Task PreparePrescription_ShortQuantityWithShortageReason_ThrowsValidationException()
     {
         var request = new PreparePrescriptionRequest(

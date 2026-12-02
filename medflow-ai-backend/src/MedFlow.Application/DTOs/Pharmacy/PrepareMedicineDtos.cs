@@ -68,7 +68,9 @@ public sealed record PrepareMedicineItemRequest(
 
 public sealed record PreparePrescriptionRequest(
     IReadOnlyList<PrepareMedicineItemRequest> Items,
-    string? Notes = null);
+    string? Notes = null,
+    bool? ChecksConfirmed = null,
+    IReadOnlyList<string>? GppChecks = null);
 
 public sealed record PreparePrescriptionResponseDto(
     long PrescriptionId,

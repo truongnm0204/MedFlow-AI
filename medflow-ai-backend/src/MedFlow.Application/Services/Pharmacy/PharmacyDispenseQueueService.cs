@@ -4,6 +4,7 @@ using MedFlow.Application.DTOs.Pharmacy;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Pharmacy;
+using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
@@ -224,6 +225,8 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                 row.QueueEntryId = queueEntry.Id;
                 row.QueueNumber = queueEntry.QueueNumber;
                 row.QueueStatus = queueEntry.Status;
+                row.ManualPriority = queueEntry.ManualPriority;
+                row.QueueDate = queueEntry.QueueDate;
             }
 
             if (reservationsById.TryGetValue(row.PrescriptionId, out var reservation))
@@ -313,6 +316,18 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                 ? $"P{queueNumber.ToString("D3", CultureInfo.InvariantCulture)}"
                 : null;
 
+            // Priority is the effective clinical priority of the linked queue entry (age rules included);
+            // ManualPriority is the raw stored flag. No queue entry -> both null.
+            var manualPriority = string.IsNullOrWhiteSpace(row.ManualPriority)
+                ? null
+                : row.ManualPriority.Trim();
+            var priority = row.QueueEntryId.HasValue
+                ? ClinicalQueueRules.ResolveEffectivePriority(
+                    manualPriority,
+                    row.DateOfBirth,
+                    row.QueueDate ?? today)
+                : null;
+
             return new PharmacyQueueItemDto(
                 PrescriptionId: row.PrescriptionId,
                 PrescriptionCode: row.PrescriptionCode ?? $"RX-{row.PrescriptionId:D6}",
@@ -342,7 +357,9 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                 CanDispense: canDispense,
                 Steps: BuildQueueSteps(effectiveStatus, payment.Status, canDispense),
                 BlockedReasonCode: blockedCode,
-                BlockedReasonMessage: blockedMessage);
+                BlockedReasonMessage: blockedMessage,
+                Priority: priority,
+                ManualPriority: manualPriority);
         }).ToList();
 
         return new PharmacyQueueResponseDto(
@@ -574,7 +591,7 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                 q.QueueType.ToUpper() == "PHARMACY" &&
                 (q.PrescriptionId == null ||
                  (q.PrescriptionId.HasValue && prescriptionIds.Contains(q.PrescriptionId.Value))))
-            .Select(q => new { q.Id, q.VisitId, q.PrescriptionId, q.QueueNumber, q.Status })
+            .Select(q => new { q.Id, q.VisitId, q.PrescriptionId, q.QueueNumber, q.Status, q.ManualPriority, q.QueueDate })
             .ToListAsync(ct);
 
         var result = new Dictionary<long, LatestQueueEntryRow>();
@@ -590,7 +607,9 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                 result[row.PrescriptionId] = new LatestQueueEntryRow(
                     match.Id,
                     match.QueueNumber,
-                    match.Status);
+                    match.Status,
+                    match.ManualPriority,
+                    match.QueueDate);
             }
         }
 
@@ -1012,6 +1031,8 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
         public long? QueueEntryId { get; set; }
         public int? QueueNumber { get; set; }
         public string? QueueStatus { get; set; }
+        public string? ManualPriority { get; set; }
+        public DateOnly? QueueDate { get; set; }
         public int ReservationActiveCount { get; set; }
         public bool ReservationPaidHold { get; set; }
         public DateTime? ReservationExpiresAt { get; set; }
@@ -1021,7 +1042,12 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
 
     private sealed record LatestDispenseRow(string? Status, DateTime? At);
 
-    private sealed record LatestQueueEntryRow(long Id, int? QueueNumber, string? Status);
+    private sealed record LatestQueueEntryRow(
+        long Id,
+        int? QueueNumber,
+        string? Status,
+        string? ManualPriority,
+        DateOnly? QueueDate);
 
     private sealed record ReservationStatsRow(int ActiveCount, bool PaidHold, DateTime? ExpiresAt);
 }
