@@ -98,29 +98,28 @@ describe('VisitJourneyDetailPage (UI-first)', () => {
 
     expect(await screen.findByText('Tiến trình lượt khám')).toBeInTheDocument();
     const stepper = screen.getByTestId('visit-timeline-stepper');
-    expect(stepper).toHaveClass('flex-col');
-    expect(stepper).toHaveClass('md:flex-row');
+    expect(stepper).toHaveAttribute('data-layout', 'clusters');
+    expect(screen.getByTestId('visit-timeline-bar')).toBeInTheDocument();
+    expect(screen.getByTestId('visit-timeline-mobile-list')).toBeInTheDocument();
 
-    expect(screen.getByTestId('visit-timeline-stage-CHECK_IN')).toHaveAttribute(
+    expect(screen.getByTestId('visit-timeline-bar-stage-CHECK_IN')).toHaveAttribute(
       'data-state',
       'DONE',
     );
-    expect(screen.getByTestId('visit-timeline-stage-CLS_IN_PROGRESS')).toHaveAttribute(
+    expect(screen.getByTestId('visit-timeline-bar-stage-CLS_IN_PROGRESS')).toHaveAttribute(
       'data-state',
       'CURRENT',
     );
-    expect(screen.getByTestId('visit-timeline-stage-CLS_IN_PROGRESS')).toHaveAttribute(
+    expect(screen.getByTestId('visit-timeline-bar-stage-CLS_IN_PROGRESS')).toHaveAttribute(
       'aria-current',
       'step',
     );
-    expect(screen.getByTestId('visit-timeline-stage-RETURN_CONSULTATION')).toHaveAttribute(
+    expect(screen.getByTestId('visit-timeline-bar-stage-RETURN_CONSULTATION')).toHaveAttribute(
       'data-state',
       'UPCOMING',
     );
-    expect(screen.getByTestId('visit-timeline-stage-PHARMACY')).toHaveAttribute(
-      'data-state',
-      'SKIPPED',
-    );
+    expect(screen.queryByTestId('visit-timeline-bar-stage-PHARMACY')).toBeNull();
+    expect(screen.getByTestId('visit-timeline-skipped-chip')).toHaveTextContent('Bỏ qua 1 bước');
 
     expect(screen.getByTestId('visit-timeline-summary')).toHaveTextContent('Đang làm cận lâm sàng');
     expect(screen.getByTestId('visit-timeline-next-action')).toHaveTextContent(

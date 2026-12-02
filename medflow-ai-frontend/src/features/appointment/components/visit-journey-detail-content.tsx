@@ -10,7 +10,8 @@ import { Button } from '@/shared/ui/button';
 import { VISIT_TIMELINE_POLL_MS } from '../hooks/use-visit-timeline';
 import type { VisitTimelineDto } from '../types/visit-timeline.types';
 import { VisitJourneySummary } from './visit-journey-summary';
-import { VisitTimelineDiagnostics, VisitTimelineStepper } from './visit-timeline-stepper';
+import { VisitTimelineDiagnostics } from './visit-timeline-diagnostics';
+import { VisitTimelineStepper } from './visit-timeline-stepper';
 
 interface VisitJourneyDetailContentProps {
   visitIdOrCode: string;
