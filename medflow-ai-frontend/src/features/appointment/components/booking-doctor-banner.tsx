@@ -2,6 +2,7 @@ import { ArrowLeftRight, DoorClosed, Stethoscope } from 'lucide-react';
 import { useState } from 'react';
 
 import type { BookingDoctorServiceInfo } from '../types/slot-booking.types';
+import { getPriceSourceLabel } from '../utils/price-presentation';
 
 interface BookingDoctorBannerProps {
   info: BookingDoctorServiceInfo;
@@ -26,6 +27,7 @@ function isUsableAvatarUrl(url?: string | null): url is string {
 export function BookingDoctorBanner({ info, onChangeDoctorOrService }: BookingDoctorBannerProps) {
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const formattedPrice = new Intl.NumberFormat('vi-VN').format(info.price);
+  const sourceLabel = getPriceSourceLabel(info.priceSource);
   const showImage = isUsableAvatarUrl(info.avatarUrl) && failedAvatarUrl !== info.avatarUrl;
 
   return (
@@ -88,6 +90,9 @@ export function BookingDoctorBanner({ info, onChangeDoctorOrService }: BookingDo
           <p className="mt-0.5 text-xl font-extrabold text-primary">
             {formattedPrice} <span className="text-xs font-bold">VNĐ</span>
           </p>
+          {sourceLabel ? (
+            <p className="mt-0.5 text-[10px] font-semibold text-emerald-700">{sourceLabel}</p>
+          ) : null}
         </div>
 
         <button

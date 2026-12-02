@@ -583,6 +583,9 @@ interface TodayAppointmentDetailDto {
   roomName: string;
   status: string;
   visitCode: string | null;
+  /** PROVISIONAL: giá khám hiện tại nếu BE trả kèm. */
+  price?: number | null;
+  priceSource?: 'SERVICE_DEFAULT' | 'DOCTOR_SERVICE' | null;
 }
 
 interface PastVisitSummaryDto {
@@ -664,6 +667,8 @@ function mapPatientDetail(data: PatientDetailResponseDto): PatientDetail {
           doctorName: data.todayAppointment.doctorName,
           room: data.todayAppointment.roomName,
           status: mapTodayAppointmentStatus(data.todayAppointment.status),
+          price: data.todayAppointment.price ?? null,
+          priceSource: data.todayAppointment.priceSource ?? null,
         }
       : null,
     pastVisits: (data.pastVisits ?? []).map((v) => ({

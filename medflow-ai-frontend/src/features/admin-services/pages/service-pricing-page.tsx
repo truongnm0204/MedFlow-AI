@@ -20,6 +20,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
 import { ServicePriceHistoryModal } from '../components/service-price-history-modal';
+import { ServicePriceRangeModal } from '../components/service-price-range-modal';
 import { ServicePriceUpdateModal } from '../components/service-price-update-modal';
 import { CATEGORIES, DEPARTMENTS } from '../data/examination-services-data';
 import { useAdminServicePrices } from '../hooks/use-examination-services';
@@ -35,6 +36,7 @@ export function ServicePricingPage() {
     (state) => state.setPriceHistoryService,
   );
   const setUpdatePriceService = useExaminationServiceStore((state) => state.setUpdatePriceService);
+  const setPriceRangeService = useExaminationServiceStore((state) => state.setPriceRangeService);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('');
@@ -133,6 +135,7 @@ export function ServicePricingPage() {
       'Khoa Quản Lý',
       'Phân Loại',
       'Đơn Giá (VNĐ)',
+      'Khung Giá (VNĐ)',
       'Số Quyết Định',
       'Ngày Hiệu Lực',
       'Trạng Thái',
@@ -143,6 +146,7 @@ export function ServicePricingPage() {
       s.department,
       s.category,
       s.price.toString(),
+      s.priceRange ? `${s.priceRange.minPrice} - ${s.priceRange.maxPrice}` : 'Chưa thiết lập',
       s.decisionNumber ?? 'Chưa cập nhật',
       s.effectiveDate ?? 'Chưa cập nhật',
       s.status === 'ACTIVE' ? 'Hoạt động' : 'Tạm dừng',
@@ -398,12 +402,13 @@ export function ServicePricingPage() {
             <table className="w-full min-w-[1100px] table-fixed text-left text-xs">
               <thead className="border-b border-border bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-sub">
                 <tr>
-                  <th className="w-[9%] px-4 py-3.5">MÃ DỊCH VỤ</th>
-                  <th className="w-[26%] px-4 py-3.5">TÊN DỊCH VỤ KHÁM NGOẠI TRÚ</th>
-                  <th className="w-[15%] px-4 py-3.5">KHOA QUẢN LÝ</th>
-                  <th className="w-[12%] px-4 py-3.5">PHÂN LOẠI</th>
-                  <th className="w-[11%] px-4 py-3.5">GIÁ HIỆN HÀNH</th>
-                  <th className="w-[11%] px-4 py-3.5">QUYẾT ĐỊNH</th>
+                  <th className="w-[8%] px-4 py-3.5">MÃ DỊCH VỤ</th>
+                  <th className="w-[22%] px-4 py-3.5">TÊN DỊCH VỤ KHÁM NGOẠI TRÚ</th>
+                  <th className="w-[12%] px-4 py-3.5">KHOA QUẢN LÝ</th>
+                  <th className="w-[10%] px-4 py-3.5">PHÂN LOẠI</th>
+                  <th className="w-[10%] px-4 py-3.5">GIÁ HIỆN HÀNH</th>
+                  <th className="w-[12%] px-4 py-3.5">KHUNG GIÁ</th>
+                  <th className="w-[10%] px-4 py-3.5">QUYẾT ĐỊNH</th>
                   <th className="w-[16%] px-4 py-3.5 text-right pr-6">THAO TÁC</th>
                 </tr>
               </thead>
@@ -438,6 +443,21 @@ export function ServicePricingPage() {
                       <span className="font-bold text-sm text-emerald-800">
                         {formatVnd(service.price)}
                       </span>
+                    </td>
+
+                    {/* Price range */}
+                    <td className="px-4 py-3.5">
+                      <button
+                        type="button"
+                        onClick={() => setPriceRangeService(service)}
+                        className="text-left text-[11px] font-semibold text-slate-700 hover:text-primary"
+                        title="Cấu hình khung giá min–max"
+                        aria-label={`Khung giá ${service.name}`}
+                      >
+                        {service.priceRange
+                          ? `${formatVnd(service.priceRange.minPrice)} – ${formatVnd(service.priceRange.maxPrice)}`
+                          : 'Chưa thiết lập'}
+                      </button>
                     </td>
 
                     {/* Decision */}
@@ -532,6 +552,7 @@ export function ServicePricingPage() {
       {/* Pricing Modals */}
       <ServicePriceUpdateModal />
       <ServicePriceHistoryModal />
+      <ServicePriceRangeModal />
     </AdminPortalShell>
   );
 }

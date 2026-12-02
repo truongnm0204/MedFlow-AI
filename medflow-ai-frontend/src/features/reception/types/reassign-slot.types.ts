@@ -1,3 +1,5 @@
+import type { ServicePriceSource } from '@/shared/types/service-price.types';
+
 /**
  * Contract FE cho luồng lễ tân đổi bác sĩ/ca và huỷ lịch tại quầy.
  *
@@ -30,6 +32,9 @@ export interface AlternativeSlot {
   shift: SlotShift | null;
   /** BE dùng `remainingSlots` (nullable); vẫn chấp nhận `remainingCapacity` cũ. */
   remainingSlots: number | null;
+  /** PROVISIONAL: giá khám của bác sĩ ở slot này khi BE trả kèm; thiếu thì không hiển thị chênh lệch. */
+  price?: number | null;
+  priceSource?: ServicePriceSource | null;
 }
 
 /** Ngữ cảnh lịch hẹn đang thao tác (đổi ca hoặc huỷ). */
@@ -45,6 +50,9 @@ export interface AppointmentActionContext {
   appointmentDate: string | null;
   serviceId: number | string | null;
   serviceName: string | null;
+  /** PROVISIONAL: giá khám hiện tại của lịch hẹn; thiếu thì không hiển thị chênh lệch. */
+  currentPrice?: number | null;
+  currentPriceSource?: ServicePriceSource | null;
 }
 
 /**
@@ -71,6 +79,9 @@ export interface ReassignSlotResult {
   timeRange?: string;
   status?: string;
   message?: string;
+  /** PROVISIONAL: giá khám sau khi đổi bác sĩ nếu BE trả kèm. */
+  price?: number | null;
+  priceSource?: ServicePriceSource | null;
   /** Slot vừa chọn (FE giữ lại để cập nhật UI ngay, không cần chờ refetch). */
   slot: AlternativeSlot;
 }

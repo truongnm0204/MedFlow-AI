@@ -4,6 +4,7 @@ import type {
   PatientIdentityStatus,
   PatientUnverifiedReason,
 } from '@/features/ekyc/types/ekyc.types';
+import type { ServicePriceSource } from '@/shared/types/service-price.types';
 
 export type PatientGender = 'MALE' | 'FEMALE' | 'OTHER';
 
@@ -29,6 +30,9 @@ export interface PatientTodayAppointment {
   /** Có khi backend trả dịch vụ; luồng đổi ca dùng backend tự lọc cùng dịch vụ. */
   serviceId?: number | null;
   serviceName?: string | null;
+  /** PROVISIONAL: giá khám hiện tại; thiếu → không hiển thị chênh lệch khi đổi ca. */
+  price?: number | null;
+  priceSource?: ServicePriceSource | null;
 }
 
 export interface EmergencyContact {

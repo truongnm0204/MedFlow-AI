@@ -6,6 +6,7 @@ import type {
   BookingPatientProfile,
   BookingTimeSlot,
 } from '../types/slot-booking.types';
+import { getPriceSourceLabel } from '../utils/price-presentation';
 
 interface BookingStickyFooterProps {
   doctorService: BookingDoctorServiceInfo;
@@ -23,6 +24,7 @@ export function BookingStickyFooter({
   onContinue,
 }: BookingStickyFooterProps) {
   const formattedPrice = new Intl.NumberFormat('vi-VN').format(doctorService.price);
+  const sourceLabel = getPriceSourceLabel(doctorService.priceSource);
   const canContinue = Boolean(selectedProfile && selectedDate && selectedSlot);
 
   return (
@@ -70,6 +72,9 @@ export function BookingStickyFooter({
             <p className="text-lg font-extrabold text-primary sm:text-xl">
               {formattedPrice} <span className="text-xs font-bold">VNĐ</span>
             </p>
+            {sourceLabel ? (
+              <p className="text-[10px] font-semibold text-emerald-700">{sourceLabel}</p>
+            ) : null}
           </div>
 
           <button

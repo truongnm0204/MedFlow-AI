@@ -59,7 +59,10 @@ function makeAxiosError(status: number, detail: string, code?: string): AxiosErr
   return new AxiosError(detail, `ERR_BAD_REQUEST_${status}`, config, {}, response);
 }
 
-function renderModal(onReassigned = vi.fn()) {
+function renderModal(
+  onReassigned = vi.fn(),
+  appointmentOverride: AppointmentActionContext = appointment,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -69,7 +72,7 @@ function renderModal(onReassigned = vi.fn()) {
       <ReassignSlotModal
         open
         onClose={onClose}
-        appointment={appointment}
+        appointment={appointmentOverride}
         onReassigned={onReassigned}
       />
     </QueryClientProvider>,
@@ -134,6 +137,41 @@ describe('ReassignSlotModal', () => {
       roomName: 'Phòng 201',
       timeRange: '10:00 - 10:30',
       slot: { slotId: 12, doctorName: 'BS. CKII Nguyễn Văn A' },
+    });
+  });
+
+  it('hiển thị chênh lệch giá và bắt buộc xác nhận trước khi đổi bác sĩ', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({
+      data: {
+        slots: [
+          {
+            ...slotsPayload.slots[0],
+            price: 350000,
+            priceSource: 'DOCTOR_SERVICE',
+          },
+        ],
+      },
+    });
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
+    renderModal(vi.fn(), { ...appointment, currentPrice: 250000 });
+
+    fireEvent.click(await screen.findByRole('radio', { name: /BS\. CKII Nguyễn Văn A/ }));
+    expect(screen.getByText('250.000 đ → 350.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('+100.000 đ')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bác sĩ nghỉ' }));
+    const confirmButton = screen.getByRole('button', { name: /Xác nhận đổi lịch hẹn/i });
+    expect(confirmButton).toBeDisabled();
+
+    fireEvent.click(screen.getByLabelText('Xác nhận giá khám mới với bệnh nhân'));
+    expect(confirmButton).toBeEnabled();
+    fireEvent.click(confirmButton);
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith('/reception/appointments/77/reassign-slot', {
+        targetSlotId: 12,
+        reason: 'Bác sĩ nghỉ',
+      });
     });
   });
 

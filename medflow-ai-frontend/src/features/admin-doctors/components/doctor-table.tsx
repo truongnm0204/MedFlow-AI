@@ -1,4 +1,12 @@
-import { BadgeCheck, Calendar, Gauge, MoreVertical, Power, SquarePen } from 'lucide-react';
+import {
+  BadgeCheck,
+  BadgeDollarSign,
+  Calendar,
+  Gauge,
+  MoreVertical,
+  Power,
+  SquarePen,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -215,6 +223,17 @@ export function DoctorTable({
                         >
                           <Gauge className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
                           Cấu hình công suất
+                        </Link>
+                        <Link
+                          to={`/admin/doctors/prices?doctorId=${encodeURIComponent(doctor.id)}`}
+                          onClick={() => setOpenMenuId(null)}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                        >
+                          <BadgeDollarSign
+                            className="h-3.5 w-3.5 text-slate-400"
+                            aria-hidden="true"
+                          />
+                          Cấu hình giá khám
                         </Link>
                         <Link
                           to={`/admin/doctors/${doctor.id}/edit`}

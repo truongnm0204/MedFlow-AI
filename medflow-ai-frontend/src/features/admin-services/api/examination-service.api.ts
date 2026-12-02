@@ -2,6 +2,7 @@ import axios from 'axios';
 
 import { apiClient } from '@/shared/lib/axios';
 import { fetchAllPages } from '@/shared/lib/fetch-all-pages';
+import type { ServicePriceRange } from '@/shared/types/service-price.types';
 
 import type { ExaminationServiceFormValues } from '../schemas/examination-service.schema';
 import type {
@@ -56,6 +57,16 @@ export interface ExaminationServiceApiItemDto {
   appliedBy?: string | null;
   note?: string | null;
   priceHistory?: ServicePriceHistoryApiEntryDto[];
+  /** PROVISIONAL: khung giá có thể được BE trả kèm item danh sách. */
+  priceRange?: ServicePriceRangeApiDto | null;
+}
+
+/** PROVISIONAL: thay theo contract BE khi endpoint khung giá chính thức được ship. */
+export interface ServicePriceRangeApiDto {
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  priceMin?: number | null;
+  priceMax?: number | null;
 }
 
 interface ExaminationServiceAdminListResponseDto {
@@ -142,6 +153,27 @@ function mapPriceHistoryEntryDto(entry: ServicePriceHistoryApiEntryDto): PriceHi
   };
 }
 
+export function mapServicePriceRangeDto(dto: unknown): ServicePriceRange | null {
+  if (typeof dto !== 'object' || dto === null) return null;
+  const raw = dto as ServicePriceRangeApiDto;
+  const minPrice = raw.minPrice ?? raw.priceMin;
+  const maxPrice = raw.maxPrice ?? raw.priceMax;
+  if (
+    typeof minPrice !== 'number' ||
+    typeof maxPrice !== 'number' ||
+    !Number.isFinite(minPrice) ||
+    !Number.isFinite(maxPrice)
+  ) {
+    return null;
+  }
+  return { minPrice, maxPrice };
+}
+
+function unwrapServicePriceRangePayload(data: unknown): unknown {
+  if (typeof data === 'object' && data !== null && 'data' in data) return data.data;
+  return data;
+}
+
 export function mapExaminationServiceDto(dto: ExaminationServiceApiItemDto): ExaminationService {
   const code = dto.serviceCode || dto.code || String(dto.id);
   const statusUpper = (dto.status ?? '').toUpperCase();
@@ -168,6 +200,7 @@ export function mapExaminationServiceDto(dto: ExaminationServiceApiItemDto): Exa
     appliedBy: dto.appliedBy ?? undefined,
     priceNote: dto.note ?? undefined,
     priceHistory: dto.priceHistory ? dto.priceHistory.map(mapPriceHistoryEntryDto) : undefined,
+    priceRange: mapServicePriceRangeDto(dto.priceRange),
     hasActiveBookings: dto.hasActiveBookings ?? (dto.activeBookingsCount ?? 0) > 0,
     activeBookingsCount: dto.activeBookingsCount ?? 0,
   };
@@ -333,5 +366,46 @@ export async function updateServicePriceApi(
     return mapExaminationServiceDto(data);
   } catch (error) {
     throw extractServiceApiError(error, 'Có lỗi xảy ra khi cập nhật giá dịch vụ.');
+  }
+}
+
+/**
+ * PROVISIONAL: thay theo contract BE khi endpoint khung giá chính thức được ship.
+ * GET /api/v1/admin/examination-services/{idOrCode}/price-range
+ */
+export async function fetchExaminationServicePriceRangeApi(
+  idOrCode: string,
+): Promise<ServicePriceRange | null> {
+  const target = idOrCode.trim();
+  try {
+    const { data } = await apiClient.get<unknown>(
+      `/admin/examination-services/${encodeURIComponent(target)}/price-range`,
+    );
+    return mapServicePriceRangeDto(unwrapServicePriceRangePayload(data));
+  } catch (error) {
+    throw extractServiceApiError(error, 'Không thể tải khung giá dịch vụ khám.');
+  }
+}
+
+/**
+ * PROVISIONAL: thay theo contract BE khi endpoint khung giá chính thức được ship.
+ * PUT /api/v1/admin/examination-services/{idOrCode}/price-range
+ */
+export async function updateExaminationServicePriceRangeApi(
+  idOrCode: string,
+  range: ServicePriceRange,
+): Promise<ServicePriceRange> {
+  const target = idOrCode.trim();
+  try {
+    const { data } = await apiClient.put<unknown>(
+      `/admin/examination-services/${encodeURIComponent(target)}/price-range`,
+      {
+        minPrice: range.minPrice,
+        maxPrice: range.maxPrice,
+      },
+    );
+    return mapServicePriceRangeDto(unwrapServicePriceRangePayload(data)) ?? range;
+  } catch (error) {
+    throw extractServiceApiError(error, 'Không thể cập nhật khung giá dịch vụ khám.');
   }
 }

@@ -1,3 +1,5 @@
+import type { ServicePriceSource } from '@/shared/types/service-price.types';
+
 export type ScheduleBadgeStatus =
   'AVAILABLE' | 'FEW_SLOTS' | 'ADVANCE_24H' | 'ALMOST_FULL' | 'WEEKEND';
 
@@ -15,6 +17,7 @@ export interface DoctorSearchResult {
   scheduleStatusText: string;
   price: number | null;
   priceFormatted?: string;
+  priceSource?: ServicePriceSource | null;
   avatarUrl: string;
   hasScheduleToday: boolean;
   hasScheduleThisWeek: boolean;

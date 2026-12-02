@@ -12,6 +12,7 @@ import { ServiceFilters } from '../components/service-filters';
 import { ServiceMetrics } from '../components/service-metrics';
 import { ServicePagination } from '../components/service-pagination';
 import { ServicePriceHistoryModal } from '../components/service-price-history-modal';
+import { ServicePriceRangeModal } from '../components/service-price-range-modal';
 import { ServicePriceUpdateModal } from '../components/service-price-update-modal';
 import { ServiceTable } from '../components/service-table';
 import {
@@ -31,6 +32,7 @@ function exportServicesToCsv(services: ExaminationService[]) {
     'Phân Loại',
     'Khoa Phụ Trách',
     'Giá Hiệu Lực (VNĐ)',
+    'Khung Giá (VNĐ)',
     'Đặt Lịch Online',
     'Trạng Thái',
   ];
@@ -41,6 +43,7 @@ function exportServicesToCsv(services: ExaminationService[]) {
     s.category,
     s.department,
     String(s.price),
+    s.priceRange ? `${s.priceRange.minPrice} - ${s.priceRange.maxPrice}` : 'Chưa thiết lập',
     s.onlineBooking ? 'Cho phép Online' : 'Chỉ tại quầy',
     s.status === 'ACTIVE' ? 'Hoạt động' : 'Tạm dừng',
   ]);
@@ -256,6 +259,7 @@ export function ExaminationServiceListPage() {
 
       <ServicePriceHistoryModal />
       <ServicePriceUpdateModal />
+      <ServicePriceRangeModal />
       <ServiceColumnModal />
       <ServiceDeactivateModal
         service={deactivatingService}

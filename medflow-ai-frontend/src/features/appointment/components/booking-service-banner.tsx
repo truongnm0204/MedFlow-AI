@@ -1,6 +1,7 @@
 import { ArrowLeftRight, BriefcaseMedical, Clock, MapPin } from 'lucide-react';
 
 import type { BookingServiceOnlyInfo } from '../types/slot-booking.types';
+import { getPriceSourceLabel } from '../utils/price-presentation';
 
 interface BookingServiceBannerProps {
   serviceInfo: BookingServiceOnlyInfo;
@@ -9,6 +10,7 @@ interface BookingServiceBannerProps {
 
 export function BookingServiceBanner({ serviceInfo, onChangeService }: BookingServiceBannerProps) {
   const formattedPrice = new Intl.NumberFormat('vi-VN').format(serviceInfo.price);
+  const sourceLabel = getPriceSourceLabel(serviceInfo.priceSource);
 
   return (
     <section
@@ -54,6 +56,9 @@ export function BookingServiceBanner({ serviceInfo, onChangeService }: BookingSe
           <p className="mt-0.5 text-xl font-extrabold text-primary">
             {formattedPrice} <span className="text-xs font-bold">VNĐ</span>
           </p>
+          {sourceLabel ? (
+            <p className="mt-0.5 text-[10px] font-semibold text-emerald-700">{sourceLabel}</p>
+          ) : null}
         </div>
 
         <button

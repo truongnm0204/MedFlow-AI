@@ -1,3 +1,5 @@
+import type { ServicePriceSource } from '@/shared/types/service-price.types';
+
 export interface EducationItem {
   id: string;
   title: string;
@@ -30,6 +32,7 @@ export interface DoctorDetailProfile {
   statusText: string;
   price: number | null;
   priceFormatted?: string;
+  priceSource?: ServicePriceSource | null;
   avatarUrl: string;
   yearsOfExperience?: number;
   licenseNumber?: string | null;

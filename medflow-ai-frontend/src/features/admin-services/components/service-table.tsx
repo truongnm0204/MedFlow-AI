@@ -1,4 +1,12 @@
-import { CheckCircle2, DollarSign, History, MoreVertical, Pencil, Power } from 'lucide-react';
+import {
+  CheckCircle2,
+  DollarSign,
+  History,
+  MoreVertical,
+  Pencil,
+  Power,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -41,6 +49,7 @@ export function ServiceTable({
   const batchToggleStatus = useExaminationServiceStore((state) => state.batchToggleStatus);
 
   const setUpdatePriceService = useExaminationServiceStore((state) => state.setUpdatePriceService);
+  const setPriceRangeService = useExaminationServiceStore((state) => state.setPriceRangeService);
   const visibleIds = services.map((s) => s.id);
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
   const formatVnd = (num: number) => num.toLocaleString('vi-VN') + ' đ';
@@ -95,7 +104,7 @@ export function ServiceTable({
         </div>
       )}
 
-      <table className="w-full min-w-[1100px] table-fixed text-left text-xs">
+      <table className="w-full min-w-[1250px] table-fixed text-left text-xs">
         <thead className="border-b border-border bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-sub">
           <tr>
             <th className="w-10 px-4 py-4">
@@ -107,14 +116,15 @@ export function ServiceTable({
                 className="rounded border-slate-300 text-primary focus:ring-primary"
               />
             </th>
-            {visibleColumns.code && <th className="w-[10%] px-3">MÃ DỊCH VỤ</th>}
-            {visibleColumns.name && <th className="w-[28%] px-3">TÊN DỊCH VỤ KHÁM NGOẠI TRÚ</th>}
-            {visibleColumns.category && <th className="w-[13%] px-3">PHÂN LOẠI</th>}
-            {visibleColumns.department && <th className="w-[15%] px-3">KHOA PHỤ TRÁCH</th>}
-            {visibleColumns.price && <th className="w-[11%] px-3">GIÁ HIỆU LỰC</th>}
-            {visibleColumns.booking && <th className="w-[12%] px-3">ĐẶT LỊCH ONLINE</th>}
-            {visibleColumns.status && <th className="w-[11%] px-3">TRẠNG THÁI</th>}
-            {visibleColumns.actions && <th className="w-[10%] px-3 text-right pr-5">THAO TÁC</th>}
+            {visibleColumns.code && <th className="w-[9%] px-3">MÃ DỊCH VỤ</th>}
+            {visibleColumns.name && <th className="w-[24%] px-3">TÊN DỊCH VỤ KHÁM NGOẠI TRÚ</th>}
+            {visibleColumns.category && <th className="w-[11%] px-3">PHÂN LOẠI</th>}
+            {visibleColumns.department && <th className="w-[13%] px-3">KHOA PHỤ TRÁCH</th>}
+            {visibleColumns.price && <th className="w-[10%] px-3">GIÁ HIỆU LỰC</th>}
+            {visibleColumns.priceRange && <th className="w-[12%] px-3">KHUNG GIÁ</th>}
+            {visibleColumns.booking && <th className="w-[10%] px-3">ĐẶT LỊCH ONLINE</th>}
+            {visibleColumns.status && <th className="w-[9%] px-3">TRẠNG THÁI</th>}
+            {visibleColumns.actions && <th className="w-[9%] px-3 text-right pr-5">THAO TÁC</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -174,6 +184,28 @@ export function ServiceTable({
                       <span>{formatVnd(service.price)}</span>
                       <DollarSign
                         className="h-3 w-3 opacity-0 group-hover:opacity-100 text-primary transition-opacity"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </td>
+                )}
+
+                {visibleColumns.priceRange && (
+                  <td className="px-3 py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => setPriceRangeService(service)}
+                      title="Cấu hình khung giá min–max"
+                      aria-label={`Khung giá ${service.name}`}
+                      className="group inline-flex items-start gap-1 text-left font-semibold text-slate-700 transition-colors hover:text-primary"
+                    >
+                      <span>
+                        {service.priceRange
+                          ? `${formatVnd(service.priceRange.minPrice)} – ${formatVnd(service.priceRange.maxPrice)}`
+                          : 'Chưa thiết lập'}
+                      </span>
+                      <SlidersHorizontal
+                        className="mt-0.5 h-3 w-3 shrink-0 text-slate-400 opacity-0 transition-opacity group-hover:opacity-100"
                         aria-hidden="true"
                       />
                     </button>
@@ -323,6 +355,20 @@ export function ServiceTable({
                                 Kích hoạt dịch vụ
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null);
+                                setPriceRangeService(service);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                            >
+                              <SlidersHorizontal
+                                className="h-3.5 w-3.5 text-slate-400"
+                                aria-hidden="true"
+                              />
+                              Cấu hình khung giá
+                            </button>
                             <button
                               type="button"
                               onClick={() => {

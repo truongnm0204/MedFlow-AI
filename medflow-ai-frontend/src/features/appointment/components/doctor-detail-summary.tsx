@@ -2,6 +2,7 @@ import { DoorClosed, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
 
 import type { DoctorDetailProfile } from '../types/doctor-detail.types';
+import { resolveDoctorPricePresentation } from '../utils/price-presentation';
 
 interface DoctorDetailSummaryProps {
   doctor: DoctorDetailProfile;
@@ -26,10 +27,11 @@ export function DoctorDetailSummary({ doctor }: DoctorDetailSummaryProps) {
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const showImage = isUsableAvatarUrl(doctor.avatarUrl) && failedAvatarUrl !== doctor.avatarUrl;
 
-  const formattedPrice =
-    doctor.price != null
-      ? `${new Intl.NumberFormat('vi-VN').format(doctor.price)} VNĐ`
-      : (doctor.priceFormatted ?? 'Chưa cập nhật');
+  const pricePresentation = resolveDoctorPricePresentation(
+    doctor.price,
+    doctor.priceFormatted,
+    doctor.priceSource,
+  );
 
   return (
     <div className="rounded-2xl border border-border bg-white p-4.5 shadow-2xs sm:p-5">
@@ -82,9 +84,18 @@ export function DoctorDetailSummary({ doctor }: DoctorDetailSummaryProps) {
           </div>
 
           {/* Pricing Row */}
-          <div className="flex items-baseline gap-2 pt-2">
-            <span className="text-xs text-sub">Giá theo cơ sở/ngày khám</span>
-            <span className="text-lg font-bold text-ink sm:text-xl">{formattedPrice}</span>
+          <div className="flex flex-wrap items-baseline gap-2 pt-2">
+            <span className="text-xs text-sub">
+              Giá theo cơ sở/ngày khám
+              {pricePresentation.sourceLabel ? (
+                <span className="ml-1 font-semibold text-primary">
+                  • {pricePresentation.sourceLabel}
+                </span>
+              ) : null}
+            </span>
+            <span className="text-lg font-bold text-ink sm:text-xl">
+              {pricePresentation.display}
+            </span>
           </div>
         </div>
       </div>

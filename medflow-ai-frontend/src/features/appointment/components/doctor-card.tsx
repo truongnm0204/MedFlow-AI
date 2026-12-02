@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/button';
 
 import { useBookingStore } from '../store/booking.store';
 import type { DoctorSearchResult, ScheduleBadgeStatus } from '../types/doctor-search.types';
+import { resolveDoctorPricePresentation } from '../utils/price-presentation';
 
 interface DoctorCardProps {
   doctor: DoctorSearchResult;
@@ -51,10 +52,11 @@ export function DoctorCard({ doctor, onViewProfile }: DoctorCardProps) {
 
   const showImage = isUsableAvatarUrl(doctor.avatarUrl) && failedAvatarUrl !== doctor.avatarUrl;
 
-  const formattedPrice =
-    doctor.price != null
-      ? `${new Intl.NumberFormat('vi-VN').format(doctor.price)} VNĐ`
-      : (doctor.priceFormatted ?? 'Chưa cập nhật');
+  const pricePresentation = resolveDoctorPricePresentation(
+    doctor.price,
+    doctor.priceFormatted,
+    doctor.priceSource,
+  );
 
   const handleBookNow = () => {
     selectDoctor(doctor.id);
@@ -128,9 +130,16 @@ export function DoctorCard({ doctor, onViewProfile }: DoctorCardProps) {
 
       {/* Pricing and Actions */}
       <div className="mt-4 border-t border-border pt-3">
-        <div className="flex items-baseline justify-between">
-          <span className="text-xs text-sub">Giá theo bảng giá hiệu lực</span>
-          <span className="text-base font-bold text-primary">{formattedPrice}</span>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-xs text-sub">
+            Giá theo bảng giá hiệu lực
+            {pricePresentation.sourceLabel ? (
+              <span className="ml-1 font-semibold text-primary">
+                • {pricePresentation.sourceLabel}
+              </span>
+            ) : null}
+          </span>
+          <span className="text-base font-bold text-primary">{pricePresentation.display}</span>
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2.5">
