@@ -17,6 +17,8 @@ export interface AppointmentTimingSource {
   lateAfter?: string | null;
   /** Hạn chót slot do BE tính (ISO 8601); null/thiếu thì không cảnh báo. */
   slotEndsAt?: string | null;
+  /** Thời điểm mở check-in do BE tính (ISO 8601); null/thiếu thì không khoá. */
+  checkInOpensAt?: string | null;
   /** ISO đầy đủ, ví dụ `2026-12-02T09:00:00`. */
   scheduledAt?: string | null;
   /** DateOnly `yyyy-MM-dd` của ngày hẹn. */
@@ -191,7 +193,7 @@ export function resolveAppointmentStartMs(source: AppointmentTimingSource): numb
   return resolveStart(source, parseTimeRange(source.timeRange))?.timeMs ?? null;
 }
 
-export type ArrivalTimingState = 'early' | 'on-time' | 'late' | 'expired';
+export type ArrivalTimingState = 'not-open' | 'early' | 'on-time' | 'late' | 'expired';
 
 export interface ArrivalTiming {
   state: ArrivalTimingState;
@@ -201,10 +203,13 @@ export interface ArrivalTiming {
   scheduledStartAt: Date | null;
   lateAfter: Date;
   slotEndsAt: Date;
+  /** Mốc mở check-in (BE); null khi BE không trả hoặc không parse được. */
+  checkInOpensAt: Date | null;
 }
 
 /**
  * Phân loại tình trạng đến khám tại thời điểm `nowMs`:
+ * - now < checkInOpensAt → `not-open` (khoá check-in);
  * - trước giờ hẹn → `early`;
  * - [giờ hẹn, lateAfter) → `on-time`;
  * - [lateAfter, slotEndsAt) → `late` (X = now − giờ hẹn);
@@ -222,6 +227,18 @@ export function resolveArrivalTiming(
   const scheduledStartAt = startMs === null ? null : new Date(startMs);
   const lateAfterMs = window.lateAfter.getTime();
   const slotEndsAtMs = window.slotEndsAt.getTime();
+  const checkInOpensAt = parseIsoInstant(source.checkInOpensAt);
+
+  if (checkInOpensAt && nowMs < checkInOpensAt.getTime()) {
+    return {
+      state: 'not-open',
+      minutesFromScheduled: 0,
+      scheduledStartAt,
+      lateAfter: window.lateAfter,
+      slotEndsAt: window.slotEndsAt,
+      checkInOpensAt,
+    };
+  }
 
   if (nowMs >= slotEndsAtMs) {
     return {
@@ -230,6 +247,7 @@ export function resolveArrivalTiming(
       scheduledStartAt,
       lateAfter: window.lateAfter,
       slotEndsAt: window.slotEndsAt,
+      checkInOpensAt,
     };
   }
 
@@ -241,6 +259,7 @@ export function resolveArrivalTiming(
       scheduledStartAt,
       lateAfter: window.lateAfter,
       slotEndsAt: window.slotEndsAt,
+      checkInOpensAt,
     };
   }
 
@@ -251,6 +270,7 @@ export function resolveArrivalTiming(
       scheduledStartAt,
       lateAfter: window.lateAfter,
       slotEndsAt: window.slotEndsAt,
+      checkInOpensAt,
     };
   }
 
@@ -260,6 +280,7 @@ export function resolveArrivalTiming(
     scheduledStartAt,
     lateAfter: window.lateAfter,
     slotEndsAt: window.slotEndsAt,
+    checkInOpensAt,
   };
 }
 

@@ -17,6 +17,8 @@ export interface TodayAppointmentSummary {
   lateAfter?: string | null;
   /** Hạn chót slot do BE trả (ISO 8601); vắng hẳn → FE fallback theo timeRange. */
   slotEndsAt?: string | null;
+  /** Mốc mở check-in do BE trả (ISO 8601); thiếu → không khoá. */
+  checkInOpensAt?: string | null;
   /** Khung giờ hẹn `HH:mm - HH:mm` nếu BE trả (fallback dựng cửa sổ muộn). */
   timeRange?: string | null;
   doctorName: string;

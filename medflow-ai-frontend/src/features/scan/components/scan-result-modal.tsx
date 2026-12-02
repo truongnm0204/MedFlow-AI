@@ -126,12 +126,14 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
         {
           lateAfter: target?.lateAfter,
           slotEndsAt: target?.slotEndsAt,
+          checkInOpensAt: target?.checkInOpensAt,
           scheduledAt: target?.scheduledAt,
           timeRange: target?.scheduledTimeRange,
         },
         nowMs,
       )
     : null;
+  const isCheckInLocked = arrivalTiming?.state === 'not-open';
   const isSlotExpired = isAppointmentNoShow || arrivalTiming?.state === 'expired';
   const showArrivalStatus =
     isAppointment &&
@@ -147,7 +149,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
     !arrived &&
     Boolean(target?.scheduleCode);
 
-  const canCheckIn =
+  const showCheckInAction =
     isAppointment &&
     state === 'ACTIVE' &&
     result.allowedActions.includes('CHECKIN') &&
@@ -157,6 +159,7 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
     !isAppointmentNoShow &&
     !isSlotExpired &&
     Boolean(target);
+  const canCheckIn = showCheckInAction && !isCheckInLocked;
 
   const appointmentActionContext: AppointmentActionContext | null =
     target && isAppointment && (target.appointmentId || target.appointmentCode)
@@ -487,11 +490,12 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
                 Bệnh nhân đã đến
               </Button>
             )}
-            {canCheckIn && (
+            {showCheckInAction && (
               <Button
                 type="button"
                 size="sm"
                 loading={detailLoading}
+                disabled={isCheckInLocked}
                 onClick={() => void handleStartCheckIn()}
               >
                 <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />

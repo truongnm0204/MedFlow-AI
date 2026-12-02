@@ -30,6 +30,8 @@ export interface ScanResolveTarget {
   lateAfter?: string | null;
   /** `ScanResolveTargetDto.SlotEndsAt` (ISO 8601) khi BE trả; vắng hẳn → FE fallback theo timeRange. */
   slotEndsAt?: string | null;
+  /** `ScanResolveTargetDto.CheckInOpensAt` (ISO 8601); thiếu → không khoá check-in. */
+  checkInOpensAt?: string | null;
   serviceName: string | null;
   roomName: string | null;
   /** VISIT. */

@@ -158,12 +158,14 @@ describe('mapScanResolveResponse — target phẳng 4 loại', () => {
         scheduledTimeRange: '09:00 - 09:30',
         lateAfter: '2026-12-01T09:15:00',
         slotEndsAt: '2026-12-01T09:30:00',
+        checkInOpensAt: '2026-12-01T08:45:00',
       },
       allowedActions: ['CHECKIN'],
     });
 
     expect(withFields.target?.lateAfter).toBe('2026-12-01T09:15:00');
     expect(withFields.target?.slotEndsAt).toBe('2026-12-01T09:30:00');
+    expect(withFields.target?.checkInOpensAt).toBe('2026-12-01T08:45:00');
 
     const withoutFields = mapScanResolveResponse({
       type: 'APPOINTMENT',
@@ -175,6 +177,7 @@ describe('mapScanResolveResponse — target phẳng 4 loại', () => {
 
     expect(withoutFields.target?.lateAfter).toBeUndefined();
     expect(withoutFields.target?.slotEndsAt).toBeUndefined();
+    expect(withoutFields.target?.checkInOpensAt).toBeUndefined();
   });
 
   it('shape lệch/null: không sập, type UNKNOWN, target null', () => {

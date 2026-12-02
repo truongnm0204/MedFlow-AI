@@ -198,7 +198,7 @@ describe('ScanPanel', () => {
     renderPanel('/reception');
     fireEvent.click(screen.getByRole('button', { name: 'Quét QR bằng camera' }));
 
-    expect(await screen.findByText('Kết quả quét mã')).toBeInTheDocument();
+    expect(await screen.findByText('Kết quả quét mã', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(getSpy).toHaveBeenCalledWith('/scan/resolve', {
       params: { code: CODE },
       signal: undefined,

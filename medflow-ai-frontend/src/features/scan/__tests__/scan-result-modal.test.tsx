@@ -493,6 +493,42 @@ describe('ScanResultModal', () => {
     expect(screen.getByRole('button', { name: /Đặt lịch mới/i })).toBeInTheDocument();
   });
 
+  it('APPOINTMENT trước checkInOpensAt: Chưa tới giờ check-in, khoá nút Check-in', () => {
+    setClock(9, 0);
+    renderModal(
+      buildAppointmentResult({
+        target: {
+          ...buildAppointmentResult().target!,
+          scheduledAt: '2026-12-01T09:00:00',
+          scheduledTimeRange: '09:00 - 09:30',
+          checkInOpensAt: '2026-12-01T09:20:00',
+        },
+      }),
+    );
+
+    expect(screen.getAllByText('Chưa tới giờ check-in').length).toBeGreaterThan(0);
+    expect(screen.getByText('Check-in mở từ 09:20')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeDisabled();
+  });
+
+  it('APPOINTMENT đã tới checkInOpensAt: mở khoá check-in và vẫn hiện giờ mở', () => {
+    setClock(9, 20);
+    renderModal(
+      buildAppointmentResult({
+        target: {
+          ...buildAppointmentResult().target!,
+          scheduledAt: '2026-12-01T09:00:00',
+          scheduledTimeRange: '09:00 - 09:30',
+          checkInOpensAt: '2026-12-01T09:20:00',
+        },
+      }),
+    );
+
+    expect(screen.queryByText('Chưa tới giờ check-in')).not.toBeInTheDocument();
+    expect(screen.getByText('Check-in mở từ 09:20')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Check-in bệnh nhân/i })).toBeEnabled();
+  });
+
   it('APPOINTMENT tự cập nhật trạng thái khi giờ server đổi (tick 30s)', () => {
     vi.useFakeTimers();
     setClock(8, 59);

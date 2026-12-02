@@ -7,9 +7,10 @@ import { formatLateRecoveryNotice } from '@/shared/lib/late-recovery';
 import { Badge } from './badge';
 import { Button } from './button';
 
-type Tone = 'sky' | 'emerald' | 'amber' | 'rose';
+type Tone = 'sky' | 'emerald' | 'amber' | 'rose' | 'slate';
 
 const CHIP_TONES: Record<ArrivalTimingState, Tone> = {
+  'not-open': 'slate',
   early: 'sky',
   'on-time': 'emerald',
   late: 'amber',
@@ -17,6 +18,7 @@ const CHIP_TONES: Record<ArrivalTimingState, Tone> = {
 };
 
 const BOX_CLASSES: Record<ArrivalTimingState, string> = {
+  'not-open': 'border-border bg-canvas text-sub',
   early: 'border-sky-200 bg-sky-50 text-sky-800',
   'on-time': 'border-emerald-200 bg-emerald-50 text-emerald-800',
   late: 'border-amber-200 bg-amber-50 text-amber-800',
@@ -42,6 +44,17 @@ function describeArrivalStatus(
 ): ArrivalStatusView | null {
   const state: ArrivalTimingState | null = noShow ? 'expired' : (timing?.state ?? null);
   if (!state) return null;
+
+  if (state === 'not-open') {
+    const opensAt = timing?.checkInOpensAt;
+    return {
+      state,
+      tone: CHIP_TONES[state],
+      chip: 'Chưa tới giờ check-in',
+      title: 'Chưa tới giờ check-in',
+      detail: `Check-in mở từ ${opensAt ? formatClockTime(opensAt) : '—'}`,
+    };
+  }
 
   if (state === 'early') {
     const label = `Đến sớm ${timing?.minutesFromScheduled ?? 0} phút`;
@@ -113,6 +126,10 @@ export function ArrivalStatusPanel({
   if (!view) return null;
 
   const isExpired = view.state === 'expired';
+  const opensAtLabel =
+    timing?.checkInOpensAt && view.state !== 'not-open'
+      ? `Check-in mở từ ${formatClockTime(timing.checkInOpensAt)}`
+      : null;
   const actions =
     isExpired && (onWalkIn || onBookNew) ? (
       <div className="mt-2 flex flex-wrap gap-2">
@@ -136,6 +153,9 @@ export function ArrivalStatusPanel({
       <div className={`flex flex-wrap items-center gap-1.5 ${className}`}>
         <Badge tone={view.tone}>{view.chip}</Badge>
         <span className="text-[10px] font-semibold leading-4">{view.detail}</span>
+        {opensAtLabel ? (
+          <span className="text-[10px] font-semibold leading-4">{opensAtLabel}</span>
+        ) : null}
         {actions}
       </div>
     );
@@ -152,6 +172,7 @@ export function ArrivalStatusPanel({
         <p className="mt-1 text-xs font-semibold">Lịch hẹn đã được ghi nhận vắng mặt.</p>
       ) : null}
       <p className="mt-1 text-xs leading-relaxed">{view.detail}</p>
+      {opensAtLabel ? <p className="mt-1 text-[11px] font-semibold">{opensAtLabel}</p> : null}
       {actions}
     </div>
   );

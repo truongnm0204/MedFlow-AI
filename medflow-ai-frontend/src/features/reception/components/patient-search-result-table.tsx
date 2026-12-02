@@ -97,6 +97,7 @@ export function PatientSearchResultTable({
                     {
                       lateAfter: patient.todayAppointment.lateAfter,
                       slotEndsAt: patient.todayAppointment.slotEndsAt,
+                      checkInOpensAt: patient.todayAppointment.checkInOpensAt,
                       scheduledAt: patient.todayAppointment.scheduledAt,
                       appointmentDate: patient.todayAppointment.appointmentDate,
                       timeRange:
@@ -106,6 +107,7 @@ export function PatientSearchResultTable({
                   )
                 : null;
               const isSlotExpired = arrivalTiming?.state === 'expired';
+              const isCheckInLocked = arrivalTiming?.state === 'not-open';
 
               return (
                 <tr key={patient.id} className="hover:bg-slate-50/70 transition-colors group">
@@ -199,6 +201,7 @@ export function PatientSearchResultTable({
                         <Button
                           variant="primary"
                           size="sm"
+                          disabled={isCheckInLocked}
                           onClick={() => onCheckInPatient?.(patient)}
                           className="gap-1.5"
                         >

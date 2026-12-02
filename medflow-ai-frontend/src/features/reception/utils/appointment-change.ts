@@ -1,6 +1,7 @@
 import { AxiosError } from 'axios';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { resolveCheckInClock } from '@/shared/lib/late-recovery';
 
 import { formatAlternativeSlotTime, getApiErrorCode } from '../api/reassign-slot.api';
 import type { ScheduledCheckInAppointment } from '../types/checkin.types';
@@ -31,6 +32,28 @@ const REASSIGNABLE_CONFLICT_CODES =
 export function isAppointmentNoShowError(error: unknown): boolean {
   if (!(error instanceof AxiosError) || error.response?.status !== 409) return false;
   return getApiErrorCode(error)?.toUpperCase() === 'APPOINTMENT_NO_SHOW';
+}
+
+/** 409 CHECKIN_TOO_EARLY (ProblemDetails.code) — chưa tới mốc mở check-in. */
+export function isCheckInTooEarlyError(error: unknown): boolean {
+  if (!(error instanceof AxiosError) || error.response?.status !== 409) return false;
+  return getApiErrorCode(error)?.toUpperCase() === 'CHECKIN_TOO_EARLY';
+}
+
+/**
+ * Thông điệp check-in: 409 CHECKIN_TOO_EARLY đổi thành câu có giờ mở check-in
+ * (đọc `code`, không parse detail). Các lỗi khác giữ nguyên `getErrorMessage`.
+ */
+export function resolveCheckInErrorMessage(
+  error: unknown,
+  appointment: ScheduledCheckInAppointment,
+): string {
+  if (isCheckInTooEarlyError(error)) {
+    return `Chưa tới giờ check-in. Vui lòng quay lại từ ${resolveCheckInClock(
+      appointment.checkInOpensAt,
+    )}`;
+  }
+  return getErrorMessage(error);
 }
 
 /**
@@ -125,9 +148,10 @@ export function applyReassignResultToCheckIn(
     timeRange: nextTimeRange,
     scheduledAt: nextScheduledAt ?? appointment.scheduledAt,
     appointmentDate: nextAppointmentDate,
-    // Slot mới chưa có cửa sổ muộn từ BE — xoá giá trị cũ để không cảnh báo sai.
+    // Slot mới chưa có cửa sổ muộn/mốc mở check-in từ BE — xoá giá trị cũ để không khoá/cảnh báo sai.
     lateAfter: undefined,
     slotEndsAt: undefined,
+    checkInOpensAt: undefined,
     status: 'BOOKED',
     rescheduleRequired: false,
   };

@@ -193,6 +193,7 @@ export function ReceptionDashboardPage() {
       scheduledAt: row.todayAppointment!.scheduledAt ?? null,
       lateAfter: row.todayAppointment!.lateAfter,
       slotEndsAt: row.todayAppointment!.slotEndsAt,
+      checkInOpensAt: row.todayAppointment!.checkInOpensAt,
       isLate: row.todayAppointment!.isLate ?? false,
       lateMinutes: row.todayAppointment!.lateMinutes ?? null,
       patientName: row.fullName,
@@ -510,6 +511,7 @@ export function ReceptionDashboardPage() {
                         {
                           lateAfter: ap.lateAfter,
                           slotEndsAt: ap.slotEndsAt,
+                          checkInOpensAt: ap.checkInOpensAt,
                           scheduledAt: ap.scheduledAt,
                           appointmentDate: ap.appointmentDate,
                           timeRange: ap.timeRange,
@@ -517,6 +519,7 @@ export function ReceptionDashboardPage() {
                         now.getTime(),
                       );
                       const isSlotExpired = arrivalTiming?.state === 'expired';
+                      const isCheckInLocked = arrivalTiming?.state === 'not-open';
                       return (
                         <li key={ap.id} className="px-6 py-3 flex flex-wrap items-center gap-3">
                           <div className="w-14 text-center shrink-0">
@@ -549,8 +552,9 @@ export function ReceptionDashboardPage() {
                           {ap.status === 'BOOKED' && !isSlotExpired && (
                             <button
                               type="button"
+                              disabled={isCheckInLocked}
                               onClick={() => void openScheduledCheckIn(ap.id)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] shadow-2xs transition-colors shrink-0"
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] shadow-2xs transition-colors shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               Check-in
                             </button>

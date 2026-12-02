@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarClock, CheckCircle2, Sparkles, UserCheck, X, XCircle } from 'lucide-react';
 
-import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { formatCheckInOpenLabel, isCheckInWindowLocked } from '@/shared/lib/late-recovery';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
@@ -17,6 +17,7 @@ import {
   applyReassignResultToCheckIn,
   buildCheckInActionContext,
   isReassignableCheckInConflict,
+  resolveCheckInErrorMessage,
 } from '../utils/appointment-change';
 import { resolveLateArrival } from '../utils/late-arrival';
 import { CancelConfirmModal } from './cancel-confirm-modal';
@@ -96,6 +97,8 @@ export function CheckInModal({
     timeRange: activeAppointment.timeRange,
   });
   const requiresLateConfirmation = lateArrival?.isLate === true;
+  const checkInOpensLabel = formatCheckInOpenLabel(activeAppointment.checkInOpensAt);
+  const checkInLocked = isCheckInWindowLocked(activeAppointment.checkInOpensAt);
 
   const handleFieldChange = (partial: Partial<CheckInFormData>) => {
     setFormData((prev) => ({ ...prev, ...partial }));
@@ -140,7 +143,7 @@ export function CheckInModal({
       setSuccessResult(result);
       onSuccess?.(result);
     } catch (error) {
-      const message = getErrorMessage(error);
+      const message = resolveCheckInErrorMessage(error, activeAppointment);
       setErrors({ form: message });
       setConflictMessage(isReassignableCheckInConflict(error) ? message : null);
     } finally {
@@ -263,6 +266,9 @@ export function CheckInModal({
                 </div>
               ) : null}
               {reassignNotice ? <Alert tone="success">{reassignNotice}</Alert> : null}
+              {checkInOpensLabel ? (
+                <p className="text-xs font-semibold text-sub">{checkInOpensLabel}</p>
+              ) : null}
               {requiresLateConfirmation && lateArrival ? (
                 <LateArrivalWarning
                   info={lateArrival}
@@ -299,6 +305,7 @@ export function CheckInModal({
                 variant="primary"
                 size="sm"
                 loading={isSubmitting}
+                disabled={checkInLocked}
                 onClick={handleSubmit}
                 className="gap-2"
               >

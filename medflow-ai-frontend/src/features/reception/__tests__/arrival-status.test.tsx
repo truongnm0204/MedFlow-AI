@@ -62,6 +62,32 @@ describe('PatientSearchResultTable — tình trạng đến khám', () => {
     expect(screen.getByRole('button', { name: /Tiếp nhận/i })).toBeInTheDocument();
   });
 
+  it('trước checkInOpensAt: Chưa tới giờ check-in, khoá Tiếp nhận', () => {
+    const patient = buildPatient();
+    patient.todayAppointment = {
+      ...patient.todayAppointment!,
+      checkInOpensAt: '2026-12-02T09:20:00',
+    };
+    render(<PatientSearchResultTable patients={[patient]} />);
+
+    expect(screen.getByText('Chưa tới giờ check-in')).toBeInTheDocument();
+    expect(screen.getByText('Check-in mở từ 09:20')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tiếp nhận/i })).toBeDisabled();
+  });
+
+  it('sau checkInOpensAt: mở khoá Tiếp nhận', () => {
+    clock.now = new Date(2026, 11, 2, 9, 21, 0);
+    const patient = buildPatient();
+    patient.todayAppointment = {
+      ...patient.todayAppointment!,
+      checkInOpensAt: '2026-12-02T09:20:00',
+    };
+    render(<PatientSearchResultTable patients={[patient]} />);
+
+    expect(screen.getByText('Check-in mở từ 09:20')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tiếp nhận/i })).toBeEnabled();
+  });
+
   it('>= slotEndsAt: Quá khung giờ tiếp đón, ẩn Tiếp nhận, hiện walk-in/đặt lịch', () => {
     clock.now = new Date(2026, 11, 2, 9, 30, 0);
     const onWalkIn = vi.fn();

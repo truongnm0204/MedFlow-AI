@@ -35,6 +35,7 @@ interface TodayAppointmentDto {
   lateMinutes?: number | null;
   lateAfter?: string | null;
   slotEndsAt?: string | null;
+  checkInOpensAt?: string | null;
   timeRange?: string | null;
   doctorName: string;
   department: string;
@@ -143,6 +144,7 @@ export function mapSearchItem(dto: PatientSearchItemDto): PatientSearchResultIte
           lateMinutes: typeof appointment.lateMinutes === 'number' ? appointment.lateMinutes : null,
           lateAfter: appointment.lateAfter,
           slotEndsAt: appointment.slotEndsAt,
+          checkInOpensAt: appointment.checkInOpensAt,
           timeRange: appointment.timeRange ?? appointment.time,
           doctorName: appointment.doctorName,
           department: appointment.department,
