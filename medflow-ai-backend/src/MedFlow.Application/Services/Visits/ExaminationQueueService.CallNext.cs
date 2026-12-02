@@ -132,6 +132,12 @@ public sealed partial class ExaminationQueueService
         if (selected is null)
         {
             var firstEligible = boardBucket.Entries.FirstOrDefault(e => e.Evaluation.IsEligible);
+            if (firstEligible is null && HasPendingPresenceConfirmationCandidate(boardBucket))
+            {
+                throw new ConflictException(
+                    $"[{QueueStatusService.QueuePresenceRequiredErrorCode}] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.");
+            }
+
             var hasPresentUnpaidVisit = firstEligible is null &&
                 await HasPresentUnpaidVisitWithoutQueueAsync(boardBucket, today, ct);
             if (firstEligible is null &&
@@ -232,7 +238,7 @@ public sealed partial class ExaminationQueueService
         if (ClinicalQueueRules.IsAwaitingPresenceConfirmation(target))
         {
             throw new ConflictException(
-                "[PATIENT_NOT_PRESENT] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.");
+                $"[{QueueStatusService.QueuePresenceRequiredErrorCode}] Bệnh nhân chưa xác nhận có mặt tại phòng khám; không thể gọi vào phòng.");
         }
 
         if (normalizedStatus is not ("WAITING" or "READY") ||
@@ -541,6 +547,16 @@ public sealed partial class ExaminationQueueService
 
         return false;
     }
+
+    private static bool HasPendingPresenceConfirmationCandidate(QueueBoardBucket bucket)
+        => bucket.Entries.Any(e =>
+            e.QueueEntry is not null &&
+            e.Dto.Status is "WAITING" or "READY" &&
+            e.QueueEntry.PresenceConfirmedAt is null &&
+            string.Equals(
+                QueueEntrySources.Normalize(e.QueueEntry.Source),
+                QueueEntrySources.AutoReturn,
+                StringComparison.OrdinalIgnoreCase));
 
     private static bool HasPresentUnpaidWaitingCandidate(QueueBoardBucket bucket)
         => bucket.Entries.Any(e =>
