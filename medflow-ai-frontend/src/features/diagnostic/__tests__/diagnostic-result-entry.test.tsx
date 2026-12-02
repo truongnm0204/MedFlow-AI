@@ -562,4 +562,33 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
     expect(screen.queryByRole('button', { name: /Sửa kết quả đã khóa/i })).not.toBeInTheDocument();
     expect(screen.queryByTestId('result-amend-form')).not.toBeInTheDocument();
   });
+
+  it('hien title va dong ly do tren nut luu ket qua khi thieu quyen nhap ket qua', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 305,
+        email: 'viewer@medflow.vn',
+        fullName: 'KTV. Chỉ Xem',
+        roles: ['DIAGNOSTIC_STAFF'],
+        permissions: ['DIAGNOSTIC_RESULT_READ', 'QUEUE_VIEW'],
+        patientCode: null,
+      },
+      accessToken: 'tok-diag-view',
+      refreshToken: 'rtok-diag-view',
+      isAuthenticated: true,
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByTestId('result-entry-order-row-DIA-202610-0044'));
+
+    const saveButton = await screen.findByRole('button', { name: /^Lưu kết quả$/i });
+    expect(saveButton).toBeDisabled();
+    expect(saveButton).toHaveAttribute(
+      'title',
+      expect.stringContaining('Tài khoản chưa được cấp quyền nhập & trả kết quả cận lâm sàng'),
+    );
+    expect(await screen.findByTestId('result-entry-disabled-reason')).toHaveTextContent(
+      'Tài khoản chưa được cấp quyền nhập & trả kết quả cận lâm sàng',
+    );
+  });
 });

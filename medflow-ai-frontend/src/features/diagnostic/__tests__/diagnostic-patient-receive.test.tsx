@@ -349,6 +349,7 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     renderPage();
 
     const ineligibleRow = await screen.findByTestId('receive-order-row-DIA-202610-0048');
+    expect(ineligibleRow).toHaveTextContent("Phòng thực hiện cận lâm sàng 'P.MRI-207'");
     fireEvent.click(ineligibleRow);
 
     const disabledReason = await screen.findByTestId('order-receive-disabled-reason');
@@ -360,6 +361,13 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
       name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/i,
     });
     expect(submitButton).toBeDisabled();
+    expect(submitButton).toHaveAttribute(
+      'title',
+      expect.stringContaining("Phòng thực hiện cận lâm sàng 'P.MRI-207'"),
+    );
+    expect(await screen.findByTestId('receive-form-disabled-reason')).toHaveTextContent(
+      "Phòng thực hiện cận lâm sàng 'P.MRI-207'",
+    );
 
     // Unconfirmed ORDERED order shows UC39 prerequisite reason
     const unconfirmedRow = screen.getByTestId('receive-order-row-DIA-202610-0047');
@@ -389,11 +397,17 @@ describe('DiagnosticPatientReceivePage (UC40)', () => {
     expect(await screen.findByTestId('missing-receive-permission-alert')).toHaveTextContent(
       'Tài khoản chưa được cấp quyền tiếp nhận bệnh nhân vào hàng đợi CLS',
     );
-    expect(
-      screen.getByRole('button', {
-        name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/i,
-      }),
-    ).toBeDisabled();
+    const permissionBlockedButton = screen.getByRole('button', {
+      name: /Tiếp nhận bệnh nhân & Chuyển vào hàng đợi/i,
+    });
+    expect(permissionBlockedButton).toBeDisabled();
+    expect(permissionBlockedButton).toHaveAttribute(
+      'title',
+      expect.stringContaining('Tài khoản chưa được cấp quyền tiếp nhận bệnh nhân'),
+    );
+    expect(await screen.findByTestId('receive-form-disabled-reason')).toHaveTextContent(
+      'Tài khoản chưa được cấp quyền tiếp nhận bệnh nhân',
+    );
   });
 
   it('hien thi thong bao loi nghiep vu 409 Conflict tu BE khi tiep nhan that bai', async () => {

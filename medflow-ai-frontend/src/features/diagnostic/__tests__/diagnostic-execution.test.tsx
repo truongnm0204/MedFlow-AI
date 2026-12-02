@@ -502,4 +502,33 @@ describe('DiagnosticExecutionPage (UC42)', () => {
       );
     });
   });
+
+  it('hien title va dong ly do tren nut bat dau khi thieu quyen cap nhat', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 305,
+        email: 'viewer@medflow.vn',
+        fullName: 'KTV. Chỉ Xem',
+        roles: ['DIAGNOSTIC_STAFF'],
+        permissions: ['DIAGNOSTIC_RESULT_READ', 'QUEUE_VIEW'],
+        patientCode: null,
+      },
+      accessToken: 'tok-diag-view',
+      refreshToken: 'rtok-diag-view',
+      isAuthenticated: true,
+    });
+
+    renderExecutionPage('/diagnostic/execution/DIA-202611-0061');
+
+    await screen.findByTestId('execution-order-row-DIA-202611-0061');
+    const startButton = await screen.findByTestId('execution-start-button');
+    expect(startButton).toBeDisabled();
+    expect(startButton).toHaveAttribute(
+      'title',
+      expect.stringContaining('Tài khoản chưa được cấp quyền cập nhật trạng thái thực hiện'),
+    );
+    expect(await screen.findByTestId('execution-actions-disabled-reason')).toHaveTextContent(
+      'Tài khoản chưa được cấp quyền cập nhật trạng thái thực hiện',
+    );
+  });
 });

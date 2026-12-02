@@ -275,6 +275,50 @@ export function DiagnosticQueueEntryDetailPanel({
     });
   };
 
+  const paymentBlocked =
+    entry.isPaymentSettled === false || entry.blockedReason === 'UNPAID_DIAGNOSTIC_FEE';
+  const actionDisabledReason = (actionId: string): string | null =>
+    entry.allowedActions
+      ?.find((action) => action.id === actionId && !action.enabled)
+      ?.disabledReason?.trim() ||
+    entry.ineligibleReason?.trim() ||
+    entry.disabledReason?.trim() ||
+    null;
+  const paymentDisabledReason = paymentBlocked
+    ? entry.ineligibleReason?.trim() ||
+      'Chưa hoàn tất thanh toán phí cận lâm sàng trước khi gọi bệnh nhân.'
+    : null;
+  const readyDisabled = isSubmitting || (entry.status !== 'WAITING' && entry.status !== 'RESERVED');
+  const callDisabled = isSubmitting || !entry.canCall || paymentBlocked;
+  const startDisabled = isSubmitting || !entry.canStart || paymentBlocked;
+  const completeDisabled = isSubmitting || !entry.canComplete || paymentBlocked;
+  const readyDisabledReason =
+    readyDisabled && !isSubmitting
+      ? 'Chỉ đánh dấu sẵn sàng khi lượt đang ở trạng thái chờ tiếp nhận.'
+      : null;
+  const callDisabledReason =
+    callDisabled && !isSubmitting
+      ? paymentDisabledReason || actionDisabledReason('call') || 'Chưa đủ điều kiện gọi bệnh nhân.'
+      : null;
+  const startDisabledReason =
+    startDisabled && !isSubmitting
+      ? paymentDisabledReason ||
+        actionDisabledReason('start') ||
+        'Chưa đủ điều kiện bắt đầu thực hiện kỹ thuật.'
+      : null;
+  const completeDisabledReason =
+    completeDisabled && !isSubmitting
+      ? paymentDisabledReason ||
+        actionDisabledReason('complete') ||
+        'Chỉ hoàn tất khi đang thực hiện kỹ thuật.'
+      : null;
+  const quickActionDisabledReasons = [
+    { id: 'ready', label: 'Đánh dấu Sẵn sàng', reason: readyDisabledReason },
+    { id: 'call', label: 'Gọi bệnh nhân', reason: callDisabledReason },
+    { id: 'start', label: 'Bắt đầu thực hiện', reason: startDisabledReason },
+    { id: 'complete', label: 'Hoàn tất kỹ thuật', reason: completeDisabledReason },
+  ].filter((item): item is { id: string; label: string; reason: string } => Boolean(item.reason));
+
   return (
     <Card data-testid="diagnostic-queue-detail-panel">
       <CardHeader className="border-b border-border pb-4">
@@ -620,10 +664,12 @@ export function DiagnosticQueueEntryDetailPanel({
                     type="button"
                     size="sm"
                     variant="secondary"
-                    disabled={
-                      isSubmitting || (entry.status !== 'WAITING' && entry.status !== 'RESERVED')
-                    }
+                    disabled={readyDisabled}
                     onClick={() => handleQuickTransition('ready')}
+                    title={readyDisabledReason ?? undefined}
+                    aria-describedby={
+                      readyDisabledReason ? 'queue-quick-actions-disabled-reasons' : undefined
+                    }
                     data-testid="detail-btn-mark-ready"
                   >
                     <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -634,13 +680,12 @@ export function DiagnosticQueueEntryDetailPanel({
                     type="button"
                     size="sm"
                     variant="primary"
-                    disabled={
-                      isSubmitting ||
-                      !entry.canCall ||
-                      entry.isPaymentSettled === false ||
-                      entry.blockedReason === 'UNPAID_DIAGNOSTIC_FEE'
-                    }
+                    disabled={callDisabled}
                     onClick={() => handleQuickTransition('call')}
+                    title={callDisabledReason ?? undefined}
+                    aria-describedby={
+                      callDisabledReason ? 'queue-quick-actions-disabled-reasons' : undefined
+                    }
                     data-testid="detail-btn-call-entry"
                   >
                     <Megaphone className="h-3.5 w-3.5" aria-hidden="true" />
@@ -651,13 +696,12 @@ export function DiagnosticQueueEntryDetailPanel({
                     type="button"
                     size="sm"
                     variant="primary"
-                    disabled={
-                      isSubmitting ||
-                      !entry.canStart ||
-                      entry.isPaymentSettled === false ||
-                      entry.blockedReason === 'UNPAID_DIAGNOSTIC_FEE'
-                    }
+                    disabled={startDisabled}
                     onClick={() => handleQuickTransition('start')}
+                    title={startDisabledReason ?? undefined}
+                    aria-describedby={
+                      startDisabledReason ? 'queue-quick-actions-disabled-reasons' : undefined
+                    }
                     data-testid="detail-btn-start-execution"
                   >
                     <Play className="h-3.5 w-3.5" aria-hidden="true" />
@@ -668,19 +712,32 @@ export function DiagnosticQueueEntryDetailPanel({
                     type="button"
                     size="sm"
                     variant="secondary"
-                    disabled={
-                      isSubmitting ||
-                      !entry.canComplete ||
-                      entry.isPaymentSettled === false ||
-                      entry.blockedReason === 'UNPAID_DIAGNOSTIC_FEE'
-                    }
+                    disabled={completeDisabled}
                     onClick={() => handleQuickTransition('complete')}
+                    title={completeDisabledReason ?? undefined}
+                    aria-describedby={
+                      completeDisabledReason ? 'queue-quick-actions-disabled-reasons' : undefined
+                    }
                     data-testid="detail-btn-complete-execution"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Hoàn tất kỹ thuật</span>
                   </Button>
                 </div>
+
+                {quickActionDisabledReasons.length > 0 && (
+                  <div
+                    id="queue-quick-actions-disabled-reasons"
+                    data-testid="queue-quick-actions-disabled-reasons"
+                    className="space-y-0.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-700"
+                  >
+                    {quickActionDisabledReasons.map((item) => (
+                      <p key={item.id}>
+                        <span className="font-semibold">{item.label}:</span> {item.reason}
+                      </p>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

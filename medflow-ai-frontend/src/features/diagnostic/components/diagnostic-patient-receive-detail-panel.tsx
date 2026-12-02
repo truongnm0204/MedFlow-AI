@@ -108,6 +108,7 @@ interface DiagnosticPatientReceiveFormProps {
   order: DiagnosticPatientReceiveItemDto;
   availableServicePoints: DiagnosticServicePointOptionDto[];
   canSubmitReceive: boolean;
+  disabledReason?: string | null;
   isSubmitting: boolean;
   onReceivePatient: (orderCode: string, payload: ReceiveDiagnosticPatientRequest) => void;
 }
@@ -116,6 +117,7 @@ function DiagnosticPatientReceiveForm({
   order,
   availableServicePoints,
   canSubmitReceive,
+  disabledReason,
   isSubmitting,
   onReceivePatient,
 }: DiagnosticPatientReceiveFormProps) {
@@ -375,10 +377,21 @@ function DiagnosticPatientReceiveForm({
           className="w-full"
           loading={isSubmitting}
           disabled={!canSubmitReceive || isSubmitting}
+          title={!canSubmitReceive ? (disabledReason ?? undefined) : undefined}
+          aria-describedby={!canSubmitReceive ? 'receive-form-disabled-reason' : undefined}
         >
           <UserCheck className="h-4 w-4" aria-hidden="true" />
           <span>Tiếp nhận bệnh nhân &amp; Chuyển vào hàng đợi</span>
         </Button>
+        {!canSubmitReceive && (
+          <p
+            id="receive-form-disabled-reason"
+            data-testid="receive-form-disabled-reason"
+            className="mt-1.5 text-[11px] font-medium text-rose-700"
+          >
+            {disabledReason || 'Chưa đủ điều kiện tiếp nhận bệnh nhân cận lâm sàng.'}
+          </p>
+        )}
       </div>
     </form>
   );
@@ -416,6 +429,22 @@ export function DiagnosticPatientReceiveDetailPanel({
       normalizedQueueStatus === 'RESERVED' ||
       normalizedQueueStatus === 'SKIPPED');
   const canSubmitReceive = isWaitingForReception && order.canReceive && hasReceivePermission;
+  const missingReceiveCriteria = RECEIVE_ELIGIBILITY_CRITERIA.filter(
+    (criterion) => !order.eligibility[criterion.key],
+  ).map((criterion) => criterion.label);
+  const receiveDisabledReason = canSubmitReceive
+    ? null
+    : [
+        order.disabledReason?.trim() ||
+          (missingReceiveCriteria.length > 0
+            ? `Chưa đủ điều kiện tiếp nhận: ${missingReceiveCriteria.join('; ')}`
+            : 'Chưa đủ điều kiện tiếp nhận'),
+        !hasReceivePermission
+          ? 'Tài khoản chưa được cấp quyền tiếp nhận bệnh nhân vào hàng đợi CLS.'
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' ');
 
   return (
     <Card data-testid="diagnostic-receive-detail-panel">
@@ -652,13 +681,15 @@ export function DiagnosticPatientReceiveDetailPanel({
             })}
           </ul>
 
-          {!order.canReceive && order.disabledReason && (
+          {!order.canReceive && (
             <Alert tone="warning">
               <div className="flex items-start gap-2" data-testid="order-receive-disabled-reason">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div>
                   <div className="font-bold">Không thể tiếp nhận bệnh nhân cho phiếu này</div>
-                  <div className="mt-0.5 text-xs">{order.disabledReason}</div>
+                  <div className="mt-0.5 text-xs">
+                    {order.disabledReason?.trim() || receiveDisabledReason}
+                  </div>
                 </div>
               </div>
             </Alert>
@@ -691,6 +722,7 @@ export function DiagnosticPatientReceiveDetailPanel({
             order={order}
             availableServicePoints={availableServicePoints}
             canSubmitReceive={canSubmitReceive}
+            disabledReason={receiveDisabledReason}
             isSubmitting={isSubmitting}
             onReceivePatient={onReceivePatient}
           />

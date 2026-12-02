@@ -194,6 +194,7 @@ interface DiagnosticResultEntryFormProps {
   order: DiagnosticResultEntryItemDto;
   canSubmitResult: boolean;
   canFinalizeResult: boolean;
+  disabledReason?: string | null;
   isSubmitting: boolean;
   onEnterResult: (
     orderCode: string,
@@ -206,6 +207,7 @@ function DiagnosticResultEntryForm({
   order,
   canSubmitResult,
   canFinalizeResult,
+  disabledReason,
   isSubmitting,
   onEnterResult,
   onDirtyChange,
@@ -226,6 +228,19 @@ function DiagnosticResultEntryForm({
   );
   const effectiveCanFinalize =
     canFinalizeResult && !isAwaitingPendingVerifyFirst && !isSelfVerificationBlocked;
+  const entryDisabledReason = !isSubmitting && !canSubmitResult ? disabledReason?.trim() : null;
+  const finalizeDisabledReason =
+    !isSubmitting && !effectiveCanFinalize
+      ? isAwaitingPendingVerifyFirst
+        ? 'Cần lưu kết quả ở trạng thái PENDING_VERIFY trước khi duyệt & trả kết quả.'
+        : isSelfVerificationBlocked
+          ? 'Người nhập kết quả không được tự duyệt kết quả của chính mình.'
+          : (entryDisabledReason ?? 'Chưa đủ điều kiện duyệt & trả kết quả.')
+      : null;
+  const entryFormDisabledReasons = [entryDisabledReason, finalizeDisabledReason].filter(
+    (reason): reason is string => Boolean(reason),
+  );
+  const entryFormDisabledReason = [...new Set(entryFormDisabledReasons)].join(' ') || null;
 
   const hasExistingDraft = Boolean(
     order.hasResult &&
@@ -538,6 +553,16 @@ function DiagnosticResultEntryForm({
         </Alert>
       )}
 
+      {entryFormDisabledReason && (
+        <p
+          id="result-entry-disabled-reason"
+          data-testid="result-entry-disabled-reason"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700"
+        >
+          {entryFormDisabledReason}
+        </p>
+      )}
+
       <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
         <Button
           type="button"
@@ -545,6 +570,8 @@ function DiagnosticResultEntryForm({
           loading={isSubmitting}
           disabled={!canSubmitResult || isSubmitting}
           onClick={() => void handleSubmit(false)}
+          title={entryDisabledReason ?? undefined}
+          aria-describedby={entryDisabledReason ? 'result-entry-disabled-reason' : undefined}
         >
           <FileSignature className="h-4 w-4" aria-hidden="true" />
           <span>Lưu kết quả</span>
@@ -554,6 +581,8 @@ function DiagnosticResultEntryForm({
           loading={isSubmitting}
           disabled={!canSubmitResult || !effectiveCanFinalize || isSubmitting}
           onClick={() => void handleSubmit(true)}
+          title={!effectiveCanFinalize ? (finalizeDisabledReason ?? undefined) : undefined}
+          aria-describedby={!effectiveCanFinalize ? 'result-entry-disabled-reason' : undefined}
         >
           <SendHorizonal className="h-4 w-4" aria-hidden="true" />
           <span>Duyệt &amp; trả kết quả</span>
@@ -855,6 +884,24 @@ export function DiagnosticResultEntryDetailPanel({
     !isFinalized && order.canEnterResult && hasResultWritePermission && !isSubmitting;
   const canFinalizeResult =
     !isFinalized && order.canFinalizeResult && hasResultWritePermission && !isSubmitting;
+  const isResultEntryLocked = !order.canEnterResult || !hasResultWritePermission;
+  const missingResultEntryCriteria = RESULT_ENTRY_ELIGIBILITY_CRITERIA.filter(
+    (criterion) => !order.eligibility[criterion.key],
+  ).map((criterion) => criterion.label);
+  const resultEntryDisabledReason =
+    !isResultEntryLocked || isFinalized
+      ? null
+      : [
+          order.disabledReason?.trim() ||
+            (missingResultEntryCriteria.length > 0
+              ? `Chưa đủ điều kiện nhập kết quả: ${missingResultEntryCriteria.join('; ')}`
+              : 'Chưa đủ điều kiện nhập kết quả'),
+          !hasResultWritePermission
+            ? 'Tài khoản chưa được cấp quyền nhập & trả kết quả cận lâm sàng.'
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' ');
   const amendDisabledReason = order.amendDisabledReason ?? order.eligibility.amendDisabledReason;
   const showAmendForm = isFinalized && order.canAmendResult && hasResultWritePermission;
   const versionList = versions && versions.length > 0 ? versions : (order.versions ?? []);
@@ -1108,7 +1155,7 @@ export function DiagnosticResultEntryDetailPanel({
             })}
           </ul>
 
-          {!order.canEnterResult && order.disabledReason && (
+          {!order.canEnterResult && (
             <Alert tone="warning">
               <div
                 className="flex items-start gap-2"
@@ -1117,7 +1164,9 @@ export function DiagnosticResultEntryDetailPanel({
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <div>
                   <div className="font-bold">Không thể nhập kết quả cho phiếu này</div>
-                  <div className="mt-0.5 text-xs">{order.disabledReason}</div>
+                  <div className="mt-0.5 text-xs">
+                    {order.disabledReason?.trim() || resultEntryDisabledReason}
+                  </div>
                 </div>
               </div>
             </Alert>
@@ -1252,6 +1301,7 @@ export function DiagnosticResultEntryDetailPanel({
               order={order}
               canSubmitResult={canSubmitResult}
               canFinalizeResult={canFinalizeResult}
+              disabledReason={resultEntryDisabledReason}
               isSubmitting={isSubmitting}
               onEnterResult={onEnterResult}
               onDirtyChange={onDirtyChange}

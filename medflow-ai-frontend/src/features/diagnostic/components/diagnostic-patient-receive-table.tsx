@@ -300,10 +300,14 @@ export function DiagnosticPatientReceiveTable({
                         <span>Sẵn sàng tiếp nhận</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-sub">
-                        <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span
+                        className="inline-flex items-start gap-1 text-[10px] font-semibold text-rose-600"
+                        title={item.disabledReason ?? undefined}
+                      >
+                        <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>
-                          {queueStatusKey === 'READY' ? 'Đã vào hàng đợi' : 'Không tiếp nhận'}
+                          {item.disabledReason?.trim() ||
+                            (queueStatusKey === 'READY' ? 'Đã vào hàng đợi' : 'Không tiếp nhận')}
                         </span>
                       </span>
                     )}
