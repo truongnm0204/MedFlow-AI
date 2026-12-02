@@ -762,7 +762,8 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                     CurrentStep: journey?.CurrentStep,
                     UnpaidAmount: unpaid?.UnpaidAmount ?? 0m,
                     UnpaidCount: unpaid?.UnpaidCount ?? 0,
-                    IsExaminationFeePaid: v is not null && examinationFeePaidVisitIds.Contains(v.Id));
+                    IsExaminationFeePaid: v is not null && examinationFeePaidVisitIds.Contains(v.Id),
+                    PresenceConfirmed: q?.PresenceConfirmedAt != null);
 
                 rawEntries.Add((dto, q, checkedInDateTime));
                 orderingItems.Add(new QueueOrderingItem(

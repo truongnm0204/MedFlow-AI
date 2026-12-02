@@ -145,6 +145,20 @@ public sealed class ReturnAutoEnrollmentPostgresTests : AuthTestBase
         var beforeDto = (await before.Content.ReadFromJsonAsync<CallNextPatientResponseDto>())!;
         Assert.Null(beforeDto.CalledEntry);
 
+        var seededVisitCode = (await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == seeded.VisitId)).VisitCode;
+
+        // Bảng hàng đợi bác sĩ/lễ tân expose presenceConfirmed để FE khoá nút Gọi.
+        var boardBefore = await Client.SendAsync(Authed(
+            HttpMethod.Get,
+            "/api/v1/reception/examination-queue",
+            token));
+        Assert.Equal(HttpStatusCode.OK, boardBefore.StatusCode);
+        var boardBeforeDto = (await boardBefore.Content.ReadFromJsonAsync<ExaminationQueueResponseDto>())!;
+        var beforeEntry = Assert.Single(
+            boardBeforeDto.ServicePoints.SelectMany(sp => sp.Entries),
+            e => e.VisitCode == seededVisitCode);
+        Assert.False(beforeEntry.PresenceConfirmed);
+
         var presence = await Client.SendAsync(Authed(
             HttpMethod.Post,
             $"/api/v1/reception/visits/{seeded.VisitId}/presence",
@@ -155,6 +169,17 @@ public sealed class ReturnAutoEnrollmentPostgresTests : AuthTestBase
         Assert.True(ticket.PresenceConfirmed);
         Assert.NotNull(ticket.PresenceConfirmedAt);
         Assert.StartsWith("R", ticket.TicketNo);
+
+        var boardAfter = await Client.SendAsync(Authed(
+            HttpMethod.Get,
+            "/api/v1/reception/examination-queue",
+            token));
+        Assert.Equal(HttpStatusCode.OK, boardAfter.StatusCode);
+        var boardAfterDto = (await boardAfter.Content.ReadFromJsonAsync<ExaminationQueueResponseDto>())!;
+        var afterEntry = Assert.Single(
+            boardAfterDto.ServicePoints.SelectMany(sp => sp.Entries),
+            e => e.VisitCode == seededVisitCode);
+        Assert.True(afterEntry.PresenceConfirmed);
 
         Assert.True(await Db.AuditLogs.AsNoTracking().AnyAsync(a =>
             a.Action == ReturnCoordinationService.QueuePresenceConfirmedAuditAction &&
