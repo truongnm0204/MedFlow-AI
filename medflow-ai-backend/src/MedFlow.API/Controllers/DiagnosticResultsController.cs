@@ -269,6 +269,46 @@ public sealed class DiagnosticResultsController : ControllerBase
             ct));
 
     /// <summary>
+    /// POST /api/v1/diagnostic/results/{idOrCode}/approve — Duyệt kết quả theo luật 2 người (VERIFY -> FINALIZE).
+    /// </summary>
+    [Authorize(Roles = RoleNames.DiagnosticStaff)]
+    [HttpPost("/api/v1/diagnostic/results/{idOrCode}/approve")]
+    [HttpPost("/api/v1/diagnostic-results/{idOrCode}/approve")]
+    [ProducesResponseType<DiagnosticResultApprovalStatusDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DiagnosticResultApprovalStatusDto>> ApproveResult(
+        string idOrCode,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ApproveDiagnosticResultRequest? request = null,
+        CancellationToken ct = default)
+        => Ok(await _resultEntryService.ApproveDiagnosticResultAsync(
+            GetUserId(),
+            idOrCode,
+            request,
+            GetIp(),
+            ct));
+
+    /// <summary>
+    /// GET /api/v1/diagnostic/results/{idOrCode}/approvals — Trạng thái duyệt 2 người của kết quả.
+    /// </summary>
+    [Authorize(Roles = RoleNames.DiagnosticStaff)]
+    [HttpGet("/api/v1/diagnostic/results/{idOrCode}/approvals")]
+    [HttpGet("/api/v1/diagnostic-results/{idOrCode}/approvals")]
+    [ProducesResponseType<DiagnosticResultApprovalStatusDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<DiagnosticResultApprovalStatusDto>> GetApprovals(
+        string idOrCode,
+        CancellationToken ct = default)
+        => Ok(await _resultEntryService.GetDiagnosticResultApprovalsAsync(GetUserId(), idOrCode, ct));
+
+    /// <summary>
     /// GET /api/v1/diagnostic/results/{idOrCode}/report-file — Tải/xem tệp báo cáo kết quả cận lâm sàng nội bộ đã xác thực quyền PHI 2 lớp (BUG-P6-06).
     /// </summary>
     [Authorize(Roles = $"{RoleNames.DiagnosticStaff},{RoleNames.Doctor},{RoleNames.Patient}")]
