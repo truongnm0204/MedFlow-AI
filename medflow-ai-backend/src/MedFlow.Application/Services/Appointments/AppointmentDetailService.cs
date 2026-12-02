@@ -111,7 +111,7 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
         {
             item = item with
             {
-                StatusBannerLabel = VisitJourneyLabels.StatusBannerLabel(journey.CurrentStep)
+                StatusBannerLabel = journey.StatusLabel
             };
         }
 

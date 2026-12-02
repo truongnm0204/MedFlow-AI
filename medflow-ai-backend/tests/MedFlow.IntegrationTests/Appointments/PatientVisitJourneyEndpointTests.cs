@@ -75,6 +75,120 @@ public sealed class PatientVisitJourneyEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task List_AllRequiredResultsFinalized_ReturnsReceptionInstructionAndResultsReadyLabel()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var seed = await SeedVisitAsync(suffix, "AWAITING_RESULTS", withCompletedOrder: true);
+        try
+        {
+            Db.DiagnosticResults.Add(new DiagnosticResult
+            {
+                DiagnosticOrderId = seed.OrderId,
+                Status = "FINALIZED",
+                FinalizedAt = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified),
+            });
+            await Db.SaveChangesAsync();
+
+            var tokens = await LoginAsync("patient01@medflow.test", "Demo@12345");
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/appointments/me");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            var response = await Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var list = await response.Content.ReadFromJsonAsync<AppointmentListResponse>();
+            Assert.NotNull(list);
+
+            var item = Assert.Single(list.Items, i => i.AppointmentCode == seed.AppointmentCode);
+            Assert.NotNull(item.Journey);
+            var journey = item.Journey!;
+            Assert.Equal(VisitJourneySteps.ReturnConsultation, journey.CurrentStep);
+            Assert.Equal("ĐÃ CÓ KẾT QUẢ - CHỜ QUAY LẠI BÁC SĨ", journey.StatusLabel);
+            Assert.Equal(journey.StatusLabel, item.StatusBannerLabel);
+            Assert.Empty(journey.PendingResults);
+            Assert.Null(journey.ReturnQueue);
+            Assert.Equal(VisitJourneyDestinationTypes.Reception, journey.NextAction!.DestinationType);
+            Assert.Contains("lễ tân", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
+            Assert.NotNull(journey.NextAction.RoomCode);
+
+            using var detailRequest = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"/api/v1/appointments/{seed.AppointmentCode}");
+            detailRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            var detailResponse = await Client.SendAsync(detailRequest);
+            Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
+            var detail = await detailResponse.Content.ReadFromJsonAsync<AppointmentDetailDto>();
+            Assert.NotNull(detail);
+            Assert.Equal("ĐÃ CÓ KẾT QUẢ - CHỜ QUAY LẠI BÁC SĨ", detail.StatusBannerLabel);
+            Assert.Equal(VisitJourneySteps.ReturnConsultation, detail.Journey!.CurrentStep);
+        }
+        finally
+        {
+            Db.ChangeTracker.Clear();
+            await Db.DiagnosticResults.Where(r => r.DiagnosticOrderId == seed.OrderId).ExecuteDeleteAsync();
+            await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
+    public async Task List_ReturnConsultation_ExposesPendingResultsAndActiveReturnQueue()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var seed = await SeedVisitAsync(suffix, "RETURN_CONSULTATION", withCompletedOrder: true);
+        try
+        {
+            var assignedPointId = await Db.DiagnosticOrders.AsNoTracking()
+                .Where(o => o.Id == seed.OrderId)
+                .Select(o => o.AssignedServicePointId)
+                .FirstAsync();
+            var point = await Db.QueueServicePoints.AsNoTracking()
+                .Where(p => p.Id == assignedPointId)
+                .Select(p => new { p.Name, p.RoomId })
+                .FirstAsync();
+            var expectedRoomName = point.RoomId is long roomId
+                ? await Db.HospitalRooms.AsNoTracking().Where(r => r.Id == roomId).Select(r => r.Name).FirstAsync()
+                : point.Name;
+            var returnQueue = new QueueEntry
+            {
+                VisitId = seed.VisitId,
+                QueueDate = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)),
+                QueueNumber = 7,
+                QueueType = "RETURN_CONSULTATION",
+                Status = "WAITING",
+                PresenceStatus = "PRESENT",
+                ServicePointId = assignedPointId,
+                CurrentServicePointId = assignedPointId,
+                ArrivedAt = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified),
+                StateVersion = 1,
+            };
+            Db.QueueEntries.Add(returnQueue);
+            await Db.SaveChangesAsync();
+
+            var tokens = await LoginAsync("patient01@medflow.test", "Demo@12345");
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/appointments/me");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            var response = await Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var list = await response.Content.ReadFromJsonAsync<AppointmentListResponse>();
+            Assert.NotNull(list);
+
+            var item = Assert.Single(list.Items, i => i.AppointmentCode == seed.AppointmentCode);
+            Assert.NotNull(item.Journey);
+            var journey = item.Journey!;
+            var pending = Assert.Single(journey.PendingResults);
+            Assert.Equal(seed.OrderId, pending.OrderId);
+            Assert.False(pending.IsFinalized);
+            Assert.NotNull(journey.ReturnQueue);
+            Assert.Equal("C007", journey.ReturnQueue!.TicketNo);
+            Assert.Equal("WAITING", journey.ReturnQueue.Status);
+            Assert.Equal(returnQueue.Id, journey.ReturnQueue.QueueEntryId);
+            Assert.Equal(expectedRoomName, journey.ReturnQueue.RoomName);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
     public async Task List_FamilyMemberWithVerifiedLink_ReturnsMemberJourneyFromUnpaidDiagnosticOrder()
     {
         var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();

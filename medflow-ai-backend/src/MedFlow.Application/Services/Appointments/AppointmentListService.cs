@@ -128,7 +128,7 @@ public sealed class AppointmentListService : IAppointmentListService
                 dto = dto with
                 {
                     Journey = journey,
-                    StatusBannerLabel = VisitJourneyLabels.StatusBannerLabel(journey.CurrentStep)
+                    StatusBannerLabel = journey.StatusLabel
                 };
             }
 

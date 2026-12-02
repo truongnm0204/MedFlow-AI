@@ -156,8 +156,12 @@ public sealed partial class VisitJourneyService
         var prescriptionIssuedAt = MaxDateTime(prescriptions
             .Where(p => VisitBillingReadModel.Normalize(p.Status) is not ("CANCELLED" or "DRAFT"))
             .Select(p => p.IssuedAt));
-        var conclusionStartedAt = returnCompletedAt ?? consultationCompletedAt;
-        var conclusionCompletedAt = Max(medicalRecord?.FinalizedAt, Max(visit.CompletedAt, prescriptionIssuedAt));
+        // Kết luận chỉ bắt đầu khi bệnh nhân thực sự được gọi vào lượt quay lại bác sĩ.
+        // Không mượn giờ khám lần 1 hay giờ kê đơn để tránh startedAt giả.
+        var conclusionStartedAt = returnQueue?.StartedAt ?? returnQueue?.CalledAt;
+        var conclusionCompletedAt = conclusionStartedAt.HasValue
+            ? Max(medicalRecord?.FinalizedAt, Max(visit.CompletedAt, prescriptionIssuedAt))
+            : null;
 
         var medicineSettlements = medicineCharges
             .Select(c => VisitBillingReadModel.Resolve(c, effectiveAllocations, activeCharges, payments, nowLocal))
@@ -286,7 +290,7 @@ public sealed partial class VisitJourneyService
                     ? null
                     : allResultsFinalized
                         ? "Đã có đủ kết quả cận lâm sàng."
-                        : $"{resultItems.Count(IsResultFinalized)}/{diagnosticOrders.Count} kết quả đã hoàn tất.",
+                        : BuildPendingResultsNote(journey.PendingResults, resultItems.Count(IsResultFinalized), diagnosticOrders.Count),
                 Diagnostics: []),
             new(
                 VisitTimelinePhases.ReturnConsultation,
@@ -395,6 +399,9 @@ public sealed partial class VisitJourneyService
                 state = VisitTimelineStates.Done;
             else if (isTerminatedJourney)
                 state = phase.CompletedAt.HasValue ? VisitTimelineStates.Done : VisitTimelineStates.Skipped;
+            // Một stage đã có mốc hoàn tất thì luôn DONE, không bao giờ CURRENT.
+            else if (phase.CompletedAt.HasValue)
+                state = VisitTimelineStates.Done;
             else if (currentIndex.HasValue)
             {
                 state = index == currentIndex.Value
@@ -405,7 +412,7 @@ public sealed partial class VisitJourneyService
             }
             else
             {
-                state = phase.CompletedAt.HasValue ? VisitTimelineStates.Done : VisitTimelineStates.Upcoming;
+                state = VisitTimelineStates.Upcoming;
             }
 
             result.Add(new VisitTimelinePhaseDto(
@@ -516,7 +523,27 @@ public sealed partial class VisitJourneyService
             return false;
 
         var status = VisitBillingReadModel.Normalize(result.Status);
-        return result.FinalizedAt.HasValue || status is "FINALIZED" or "VERIFIED" or "COMPLETED";
+        return result.FinalizedAt.HasValue || status is "FINAL" or "FINALIZED" or "COMPLETED" or "VERIFIED";
+    }
+
+    private static string BuildPendingResultsNote(
+        IReadOnlyList<VisitJourneyPendingResultDto> pendingResults,
+        int finalizedCount,
+        int orderCount)
+    {
+        var progress = $"{finalizedCount}/{orderCount} kết quả đã hoàn tất.";
+        if (pendingResults.Count == 0)
+            return progress;
+
+        var names = string.Join(
+            ", ",
+            pendingResults
+                .Select(p => p.ServiceName)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+        return string.IsNullOrWhiteSpace(names)
+            ? $"{progress} Còn chờ {pendingResults.Count} kết quả bắt buộc."
+            : $"{progress} Còn chờ: {names}.";
     }
 
     private static string DiagnosticSubStateLabel(string subState) => subState switch
@@ -593,10 +620,26 @@ public sealed partial class VisitJourneyService
         if (code is null)
             return null;
 
+        var startIndex = -1;
         for (var index = 0; index < phases.Count; index++)
         {
             if (phases[index].Code == code)
-                return index;
+            {
+                startIndex = index;
+                break;
+            }
+        }
+
+        if (startIndex < 0)
+            return null;
+
+        // Current phải là stage applicable đầu tiên CHƯA hoàn tất; stage đã xong không bao giờ CURRENT.
+        for (var index = startIndex; index < phases.Count; index++)
+        {
+            if (!phases[index].IsApplicable || phases[index].CompletedAt.HasValue)
+                continue;
+
+            return index;
         }
 
         return null;

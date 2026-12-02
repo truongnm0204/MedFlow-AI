@@ -1136,7 +1136,7 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
             var queueNumber = queueEntry?.QueueNumber;
             var ticketNo = queueNumber is > 0
                 ? $"C{queueNumber.Value:D3}"
-                : $"C{order.Id:D3}";
+                : null;
             var queueDateString = (queueEntry?.QueueDate ?? referenceDate)
                 .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var presenceStatus = queueEntry is not null
@@ -2280,7 +2280,7 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
             query = query.Where(item =>
                 item.OrderCode.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                 item.Id.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                item.TicketNo.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                (item.TicketNo is not null && item.TicketNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 item.PatientName.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                 item.PatientCode.Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                 item.VisitCode.Contains(kw, StringComparison.OrdinalIgnoreCase) ||

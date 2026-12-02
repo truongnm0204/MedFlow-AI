@@ -85,7 +85,7 @@ public sealed class AppointmentStatusTrackingService : IAppointmentStatusTrackin
             Status: item.Status,
             StatusLabel: journey is null
                 ? item.StatusBannerLabel
-                : VisitJourneyLabels.StatusBannerLabel(journey.CurrentStep),
+                : journey.StatusLabel,
             ScheduledDateFullLabel: item.ScheduledDateFullLabel,
             ScheduledTimeRange: item.ScheduledTimeRange,
             DoctorName: item.DoctorName,

@@ -3016,8 +3016,11 @@ public sealed class ExaminationQueueServiceTests : IDisposable
                     VisitCode: v.VisitCode ?? string.Empty,
                     VisitStatus: v.Status ?? string.Empty,
                     CurrentStep: VisitJourneySteps.InConsultation,
+                    StatusLabel: VisitJourneyLabels.StatusBannerLabel(VisitJourneySteps.InConsultation),
                     NextAction: null,
-                    PendingDiagnostics: []));
+                    PendingDiagnostics: [],
+                    PendingResults: [],
+                    ReturnQueue: null));
             return Task.FromResult(result);
         }
 

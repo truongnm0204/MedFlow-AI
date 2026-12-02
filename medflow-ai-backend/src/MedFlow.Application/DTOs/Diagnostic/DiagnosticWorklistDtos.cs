@@ -62,7 +62,7 @@ public sealed record DiagnosticWorklistItemDto(
     string OrderingDoctor,
     long? QueueEntryId,
     string? FormattedQueueEntryId,
-    string TicketNo,
+    string? TicketNo,
     int? QueueNumber,
     string? QueueDate,
     string? QueueStatus,

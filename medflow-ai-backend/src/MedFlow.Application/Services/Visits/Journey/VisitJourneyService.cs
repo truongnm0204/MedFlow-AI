@@ -210,9 +210,31 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
 
         var appointmentsById = new Dictionary<long, Appointment>();
         var slotsById = new Dictionary<long, ExaminationSlot>();
-        var resultsByOrderId = new Dictionary<long, DiagnosticResult>();
         var medicalRecordsByVisitId = new Dictionary<long, MedicalRecord>();
         List<VisitReturnSchedule> returnSchedules = [];
+
+        // Kết quả CLS cần cho cả journey (PendingResults) lẫn timeline; giữ batch cố định, không N+1.
+        var orderIds = orders.Select(o => o.Id).ToList();
+        var resultsByOrderId = new Dictionary<long, DiagnosticResult>();
+        try
+        {
+            var results = orderIds.Count == 0
+                ? []
+                : await _db.DiagnosticResults.AsNoTracking()
+                    .Where(r => r.DiagnosticOrderId != null && orderIds.Contains(r.DiagnosticOrderId.Value))
+                    .OrderByDescending(r => r.FinalizedAt)
+                    .ThenByDescending(r => r.Id)
+                    .ToListAsync(ct);
+            resultsByOrderId = results
+                .Where(r => r.DiagnosticOrderId.HasValue)
+                .GroupBy(r => r.DiagnosticOrderId!.Value)
+                .ToDictionary(g => g.Key, g => g.First());
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit-test context without DiagnosticResults DbSet.
+        }
+
         if (includeTimelineData)
         {
             var appointmentIds = visits
@@ -238,26 +260,6 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                     .Where(s => slotIds.Contains(s.Id))
                     .ToListAsync(ct);
             slotsById = slots.ToDictionary(s => s.Id);
-
-            var orderIds = orders.Select(o => o.Id).ToList();
-            try
-            {
-                var results = orderIds.Count == 0
-                    ? []
-                    : await _db.DiagnosticResults.AsNoTracking()
-                        .Where(r => r.DiagnosticOrderId != null && orderIds.Contains(r.DiagnosticOrderId.Value))
-                        .OrderByDescending(r => r.FinalizedAt)
-                        .ThenByDescending(r => r.Id)
-                        .ToListAsync(ct);
-                resultsByOrderId = results
-                    .Where(r => r.DiagnosticOrderId.HasValue)
-                    .GroupBy(r => r.DiagnosticOrderId!.Value)
-                    .ToDictionary(g => g.Key, g => g.First());
-            }
-            catch (NotSupportedException)
-            {
-                // Minimal unit-test context without DiagnosticResults DbSet.
-            }
 
             try
             {
@@ -413,6 +415,9 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         });
         var pharmacyPending = IsPharmacyPending(activePrescription, batch);
         var inConsultation = IsInConsultation(status, queues);
+        var pendingResults = BuildPendingResults(orders, batch);
+        var returnQueue = BuildReturnQueue(queues, batch);
+        var allRequiredResultsFinalized = HasAllRequiredResultsFinalized(orders, pendingResults);
 
         string currentStep;
         if (status is "CANCELLED")
@@ -433,6 +438,9 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             currentStep = VisitJourneySteps.ClsPaymentPending;
         else if (status == "RETURN_CONSULTATION" || HasActiveQueue(queues, "RETURN_CONSULTATION"))
             currentStep = VisitJourneySteps.ReturnConsultation;
+        else if (allRequiredResultsFinalized)
+            // Đủ kết quả bắt buộc: bệnh nhân phải quay lại bác sĩ, không còn "chờ kết quả".
+            currentStep = VisitJourneySteps.ReturnConsultation;
         else if (IsAwaitingResults(status, orders, diagnostics))
             currentStep = VisitJourneySteps.AwaitingResults;
         else if (IsClsInProgress(status, orders, diagnostics, queues))
@@ -444,16 +452,88 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             visit,
             currentStep,
             diagnostics,
+            pendingResults,
+            returnQueue,
+            allRequiredResultsFinalized,
             queues,
             batch,
             activePrescription);
+        var showResultsReadyLabel = allRequiredResultsFinalized &&
+            currentStep is VisitJourneySteps.ReturnConsultation or VisitJourneySteps.AwaitingResults;
 
         return new VisitJourneyDto(
             VisitCode: string.IsNullOrWhiteSpace(visit.VisitCode) ? $"#{visit.Id}" : visit.VisitCode!.Trim(),
             VisitStatus: string.IsNullOrWhiteSpace(status) ? "UNKNOWN" : status,
             CurrentStep: currentStep,
+            StatusLabel: VisitJourneyLabels.StatusBannerLabel(currentStep, showResultsReadyLabel),
             NextAction: nextAction,
-            PendingDiagnostics: diagnostics);
+            PendingDiagnostics: diagnostics,
+            PendingResults: pendingResults,
+            ReturnQueue: returnQueue);
+    }
+
+    private static bool HasAllRequiredResultsFinalized(
+        IReadOnlyList<DiagnosticOrder> orders,
+        IReadOnlyList<VisitJourneyPendingResultDto> pendingResults)
+        => pendingResults.Count == 0 && orders.Any(o => o.RequiredForConclusion != false);
+
+    private static List<VisitJourneyPendingResultDto> BuildPendingResults(
+        IReadOnlyList<DiagnosticOrder> orders,
+        JourneyBatch batch)
+    {
+        var pending = new List<VisitJourneyPendingResultDto>();
+        foreach (var order in orders)
+        {
+            if (order.RequiredForConclusion == false)
+                continue;
+
+            if (VisitBillingReadModel.Normalize(order.Status) == "CANCELLED")
+                continue;
+
+            batch.DiagnosticResultsByOrderId.TryGetValue(order.Id, out var result);
+            if (IsResultFinalized(result))
+                continue;
+
+            batch.ServicesById.TryGetValue(order.ServiceId ?? 0, out var service);
+            var resultStatus = VisitBillingReadModel.Normalize(result?.Status);
+            pending.Add(new VisitJourneyPendingResultDto(
+                OrderId: order.Id,
+                OrderCode: order.OrderCode,
+                ServiceName: service?.Name ?? string.Empty,
+                ResultStatus: string.IsNullOrWhiteSpace(resultStatus) ? "NONE" : resultStatus,
+                IsFinalized: false));
+        }
+
+        return pending;
+    }
+
+    private static VisitJourneyReturnQueueDto? BuildReturnQueue(
+        IReadOnlyList<QueueEntry> queues,
+        JourneyBatch batch)
+    {
+        var returnQueue = queues
+            .Where(q =>
+                string.Equals(q.QueueType?.Trim(), "RETURN_CONSULTATION", StringComparison.OrdinalIgnoreCase) &&
+                ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(q.Status)))
+            .OrderByDescending(q => q.Id)
+            .FirstOrDefault();
+        if (returnQueue is null)
+            return null;
+
+        var pointId = returnQueue.CurrentServicePointId ?? returnQueue.ServicePointId;
+        QueueServicePoint? point = null;
+        if (pointId is long id)
+            batch.PointsById.TryGetValue(id, out point);
+        var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
+
+        return new VisitJourneyReturnQueueDto(
+            TicketNo: returnQueue.QueueNumber is int queueNumber && queueNumber > 0
+                ? $"C{queueNumber:D3}"
+                : null,
+            Status: VisitBillingReadModel.Normalize(returnQueue.Status),
+            RoomName: room?.Name ?? point?.Name,
+            RoomLocation: room?.Location,
+            QueueEntryId: returnQueue.Id);
     }
 
     private static List<VisitJourneyDiagnosticItemDto> BuildPendingDiagnostics(
@@ -517,6 +597,9 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         Visit visit,
         string currentStep,
         IReadOnlyList<VisitJourneyDiagnosticItemDto> diagnostics,
+        IReadOnlyList<VisitJourneyPendingResultDto> pendingResults,
+        VisitJourneyReturnQueueDto? returnQueue,
+        bool allRequiredResultsFinalized,
         IReadOnlyList<QueueEntry> queues,
         JourneyBatch batch,
         Prescription? activePrescription)
@@ -589,20 +672,69 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 }
 
             case VisitJourneySteps.AwaitingResults:
-                return new VisitJourneyNextActionDto(
-                    $"Vui lòng chờ kết quả cận lâm sàng, sau đó quay lại {examinationDestination} để bác sĩ kết luận.",
-                    VisitJourneyDestinationTypes.ExaminationRoom,
-                    examinationDestination,
-                    examinationCode,
-                    examinationLocation);
+                {
+                    if (pendingResults.Count == 0)
+                    {
+                        return new VisitJourneyNextActionDto(
+                            $"Đã có đủ kết quả cận lâm sàng. Vui lòng liên hệ lễ tân để tạo lượt quay lại {examinationDestination}, sau đó quay lại để bác sĩ đọc kết quả và kết luận.",
+                            VisitJourneyDestinationTypes.ExaminationRoom,
+                            examinationDestination,
+                            examinationCode,
+                            examinationLocation);
+                    }
+
+                    var pendingNames = string.Join(
+                        ", ",
+                        pendingResults
+                            .Select(p => p.ServiceName)
+                            .Where(n => !string.IsNullOrWhiteSpace(n))
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .Take(3));
+                    var pendingDetail = string.IsNullOrWhiteSpace(pendingNames)
+                        ? $"{pendingResults.Count} chỉ định"
+                        : $"{pendingResults.Count} chỉ định: {pendingNames}";
+                    return new VisitJourneyNextActionDto(
+                        $"Vui lòng chờ kết quả cận lâm sàng còn lại ({pendingDetail}), sau đó quay lại {examinationDestination} để bác sĩ kết luận.",
+                        VisitJourneyDestinationTypes.ExaminationRoom,
+                        examinationDestination,
+                        examinationCode,
+                        examinationLocation);
+                }
 
             case VisitJourneySteps.ReturnConsultation:
-                return new VisitJourneyNextActionDto(
-                    $"Quay lại {examinationDestination} để bác sĩ đọc kết quả và kết luận.",
-                    VisitJourneyDestinationTypes.ExaminationRoom,
-                    examinationDestination,
-                    examinationCode,
-                    examinationLocation);
+                {
+                    if (returnQueue is not null)
+                    {
+                        var roomName = string.IsNullOrWhiteSpace(returnQueue.RoomName)
+                            ? examinationDestination
+                            : returnQueue.RoomName!;
+                        return new VisitJourneyNextActionDto(
+                            string.IsNullOrWhiteSpace(returnQueue.TicketNo)
+                                ? $"Vui lòng chờ gọi tại {roomName} để bác sĩ đọc kết quả và kết luận."
+                                : $"Số thứ tự {returnQueue.TicketNo}, chờ gọi tại {roomName}.",
+                            VisitJourneyDestinationTypes.ExaminationRoom,
+                            roomName,
+                            examinationCode,
+                            returnQueue.RoomLocation ?? examinationLocation);
+                    }
+
+                    if (allRequiredResultsFinalized)
+                    {
+                        return new VisitJourneyNextActionDto(
+                            $"Đã đủ kết quả — đến quầy lễ tân để lấy lượt quay lại phòng khám {examinationDestination}.",
+                            VisitJourneyDestinationTypes.Reception,
+                            "Quầy lễ tân",
+                            examinationCode,
+                            examinationLocation);
+                    }
+
+                    return new VisitJourneyNextActionDto(
+                        $"Quay lại {examinationDestination} để bác sĩ đọc kết quả và kết luận.",
+                        VisitJourneyDestinationTypes.ExaminationRoom,
+                        examinationDestination,
+                        examinationCode,
+                        examinationLocation);
+                }
 
             case VisitJourneySteps.PrescriptionPaymentPending:
                 return new VisitJourneyNextActionDto(
