@@ -98,6 +98,10 @@ export function PatientSearchPage() {
       status: appointment.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'BOOKED',
       appointmentDate: appointment.appointmentDate ?? null,
       scheduledAt: appointment.scheduledAt ?? null,
+      timeRange: appointment.timeRange ?? appointment.time,
+      lateAfter: appointment.lateAfter,
+      slotEndsAt: appointment.slotEndsAt,
+      checkInOpensAt: appointment.checkInOpensAt,
     };
   };
 

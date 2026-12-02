@@ -233,6 +233,10 @@ export function ReceptionDashboardPage() {
       status: row.todayAppointment.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'BOOKED',
       appointmentDate: row.todayAppointment.appointmentDate ?? null,
       scheduledAt: row.todayAppointment.scheduledAt ?? null,
+      timeRange: row.todayAppointment.timeRange ?? row.todayAppointment.time,
+      lateAfter: row.todayAppointment.lateAfter,
+      slotEndsAt: row.todayAppointment.slotEndsAt,
+      checkInOpensAt: row.todayAppointment.checkInOpensAt,
     };
   };
 

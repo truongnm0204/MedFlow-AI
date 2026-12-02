@@ -55,8 +55,8 @@ export function buildScheduledCheckInFromDetail(
     dateOfBirth: detail.dateOfBirth ?? fallback.dateOfBirth ?? null,
     scheduledAt: detail.scheduledAt ?? fallback.scheduledAt ?? null,
     timeRange: detail.timeRange?.trim() || fallback.timeRange || null,
-    // Giữ nguyên undefined khi DTO cũ không trả trường để late-arrival dùng fallback;
-    // null là BE báo "không có slot" nên không được biến thành fallback.
+    // Giữ nguyên undefined khi DTO cũ không trả trường; resolver coi undefined/null
+    // đều là "không có slot" nên không cảnh báo muộn.
     lateAfter: detail.lateAfter === undefined ? fallback.lateAfter : detail.lateAfter,
     slotEndsAt: detail.slotEndsAt === undefined ? fallback.slotEndsAt : detail.slotEndsAt,
     checkInOpensAt:
