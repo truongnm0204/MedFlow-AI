@@ -94,7 +94,8 @@ export function useDispenseWorkbenchController() {
   const confirmStep = findStepStatus(context?.steps, 'confirm-dispense');
 
   const contextLoading = contextQuery.isPending;
-  const canOverrideFefo = prepareContext?.canOverrideFefo ?? false;
+  // Context mới là nguồn chính; prepare-context chỉ fallback khi payload context cũ thiếu field.
+  const canOverrideFefo = context?.canOverrideFefo ?? prepareContext?.canOverrideFefo ?? false;
   const alreadyPrepared = prepareStep?.canProceed === true;
   const gppComplete = isGppComplete(gppChecks);
 
@@ -132,7 +133,7 @@ export function useDispenseWorkbenchController() {
   }, [activeStep, context, lastEnterableStep, setActiveStep]);
 
   const prepareView = useMemo<PreparePrescriptionContext | undefined>(() => {
-    if (prepareContext) return prepareContext;
+    if (prepareContext) return { ...prepareContext, canOverrideFefo };
     if (!context && !selectedItem) return undefined;
     const code = context?.prescriptionCode || selectedItem?.prescriptionCode || queue.selectedCode;
     return {
@@ -193,6 +194,8 @@ export function useDispenseWorkbenchController() {
             ? item.overrideReason?.trim() || null
             : null,
         })),
+        checksConfirmed: gppComplete ? true : undefined,
+        gppChecks: gppChecks.filter((check) => check.checked).map((check) => check.id),
       });
       await Promise.all([
         contextQuery.refetch(),

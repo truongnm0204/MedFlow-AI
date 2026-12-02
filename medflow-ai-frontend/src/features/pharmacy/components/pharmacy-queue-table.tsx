@@ -1,3 +1,4 @@
+import { normalizePriorityCode, resolvePriorityBadge } from '@/shared/lib/priority';
 import { Badge } from '@/shared/ui/badge';
 
 import type {
@@ -69,6 +70,11 @@ export function PharmacyQueueTable({
                   tone: 'amber' as const,
                 });
             const isSelected = selectedPrescriptionId === entry.id;
+            const manualPriority = normalizePriorityCode(entry.manualPriority);
+            const priorityBadge =
+              manualPriority && manualPriority !== 'NORMAL'
+                ? resolvePriorityBadge(entry.manualPriority)
+                : null;
 
             return (
               <tr
@@ -88,7 +94,12 @@ export function PharmacyQueueTable({
                   <span className="font-mono text-xs font-bold text-ink">{entry.ticketNo}</span>
                 </td>
                 <td className="py-3 pr-3">
-                  <div className="font-semibold text-ink">{entry.patientName}</div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-ink">{entry.patientName}</span>
+                    {priorityBadge ? (
+                      <Badge tone={priorityBadge.tone}>{priorityBadge.label}</Badge>
+                    ) : null}
+                  </div>
                   <div className="font-mono text-[10px] text-sub">
                     {entry.patientCode}
                     {entry.patientAge != null && entry.patientAge > 0

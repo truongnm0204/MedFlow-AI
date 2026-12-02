@@ -66,6 +66,8 @@ export function toQueueItem(raw: z.infer<typeof queueItemRawSchema>): DispenseQu
     canDispense: raw.canDispense,
     blockedReasonCode: raw.blockedReasonCode,
     blockedReasonMessage: raw.blockedReasonMessage,
+    priority: raw.priority?.trim() || null,
+    manualPriority: raw.manualPriority?.trim() || null,
     steps: raw.steps
       .filter((step) => isStepCode(step.code))
       .map((step) => ({
@@ -136,7 +138,7 @@ function toContextItem(raw: z.infer<typeof contextItemSchema>, index: number): D
     orderIndex: raw.orderIndex && raw.orderIndex > 0 ? raw.orderIndex : index + 1,
     drugName: raw.drugName || raw.medicineName || 'Chưa cập nhật',
     dosageForm: raw.dosageForm ?? '',
-    usageInstruction: raw.usageInstruction ?? '',
+    usageInstruction: raw.usageInstruction?.trim() || null,
     prescribedQty: raw.prescribedQty || raw.prescribedQuantity || 0,
     unit: raw.unit ?? '',
     canSelect: raw.canSelect ?? true,
@@ -200,5 +202,6 @@ export function toContext(raw: z.infer<typeof contextResponseSchema>): DispenseC
     },
     blockedReasonCode: raw.blockedReasonCode,
     blockedReasonMessage: raw.blockedReasonMessage,
+    canOverrideFefo: raw.canOverrideFefo ?? undefined,
   };
 }

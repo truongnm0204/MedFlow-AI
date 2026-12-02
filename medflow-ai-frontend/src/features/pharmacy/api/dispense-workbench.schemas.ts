@@ -79,6 +79,8 @@ export const queueItemRawSchema = z
     blockedReasonCode: nullableText,
     blockedReasonMessage: nullableText,
     steps: z.array(stepSummarySchema).catch([]),
+    priority: nullableText,
+    manualPriority: nullableText,
   })
   .passthrough();
 
@@ -141,7 +143,7 @@ export const contextItemSchema = z
     orderIndex: coercedNumber,
     drugName: text,
     dosageForm: text,
-    usageInstruction: text,
+    usageInstruction: nullableText,
     prescribedQty: coercedNumber,
     prescribedQuantity: coercedNumber,
     unit: text,
@@ -216,6 +218,7 @@ export const contextResponseSchema = z
       .optional(),
     blockedReasonCode: nullableText,
     blockedReasonMessage: nullableText,
+    canOverrideFefo: z.boolean().optional().catch(undefined),
   })
   .passthrough();
 
