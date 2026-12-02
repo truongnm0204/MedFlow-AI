@@ -582,6 +582,67 @@ public sealed class FamilyProfileEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task CreateFamilyMember_DuplicatePendingIdentityCardSameOwner_Returns409AndPreservesProfileName()
+    {
+        var (_, tokens) = await RegisterVerifyLoginAsync();
+        var cccd = "001" + Random.Shared.Next(100000000, 999999999);
+
+        var firstRequest = new CreateFamilyMemberRequest
+        {
+            FullName = "Nguyễn Ngọc Đức",
+            Relationship = "Con trai",
+            Gender = "Nam",
+            BirthDate = "2019-07-12",
+            Address = "Số 88 Cầu Giấy, Hà Nội",
+            IdentificationNo = cccd
+        };
+
+        using var firstPost = new HttpRequestMessage(HttpMethod.Post, "/api/v1/patients/me/family-members");
+        firstPost.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        firstPost.Content = JsonContent.Create(firstRequest);
+        var firstResponse = await Client.SendAsync(firstPost);
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+        var created = await firstResponse.Content.ReadFromJsonAsync<FamilyMemberResponse>();
+        Assert.NotNull(created);
+
+        var duplicateRequest = new CreateFamilyMemberRequest
+        {
+            FullName = "Tên Khác Không Được Ghi Đè",
+            Relationship = "Anh trai",
+            Gender = "Nam",
+            BirthDate = "2019-07-12",
+            Address = "Số 88 Cầu Giấy, Hà Nội",
+            IdentificationNo = cccd
+        };
+
+        using var duplicatePost = new HttpRequestMessage(HttpMethod.Post, "/api/v1/patients/me/family-members");
+        duplicatePost.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        duplicatePost.Content = JsonContent.Create(duplicateRequest);
+        var duplicateResponse = await Client.SendAsync(duplicatePost);
+        Assert.Equal(HttpStatusCode.Conflict, duplicateResponse.StatusCode);
+        var problem = await duplicateResponse.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.NotNull(problem);
+        Assert.Equal(409, problem.Status);
+
+        Db.ChangeTracker.Clear();
+        var link = await Db.PatientFamilyLinks.AsNoTracking()
+            .FirstAsync(l => l.MemberPatientId == created.MemberPatientId);
+        Assert.True(link.MemberCreatedByOwner);
+        Assert.Equal("PENDING", link.VerificationStatus);
+
+        using var listReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/patients/me/family-members?includeSelf=false");
+        listReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        var listRes = await Client.SendAsync(listReq);
+        Assert.Equal(HttpStatusCode.OK, listRes.StatusCode);
+        var members = await listRes.Content.ReadFromJsonAsync<List<FamilyMemberResponse>>();
+        Assert.NotNull(members);
+        var listed = Assert.Single(members);
+        Assert.Equal("Nguyễn Ngọc Đức", listed.FullName);
+        Assert.Equal("12/07/2019", listed.BirthDate);
+        Assert.NotNull(listed.PatientCode);
+    }
+
+    [Fact]
     public async Task CreateFamilyMember_AliasRoute_Returns201Created()
     {
         var (_, tokens) = await RegisterVerifyLoginAsync();

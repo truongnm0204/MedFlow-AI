@@ -323,12 +323,13 @@ public sealed class FamilyProfileService : IFamilyProfileService
 
                 if (existingLink != null)
                 {
-                    var isCurrentlyActiveNonPending =
+                    var isCurrentlyLinkedOrPending =
                         existingLink.RevokedAt == null &&
                         (!existingLink.ValidUntil.HasValue || existingLink.ValidUntil.Value > nowLocal) &&
-                        !string.Equals(existingLink.VerificationStatus, "PENDING", StringComparison.OrdinalIgnoreCase);
+                        !string.Equals(existingLink.VerificationStatus, "REVOKED", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(existingLink.VerificationStatus, "REJECTED", StringComparison.OrdinalIgnoreCase);
 
-                    if (isCurrentlyActiveNonPending)
+                    if (isCurrentlyLinkedOrPending)
                         throw new ConflictException("Hồ sơ người thân với số định danh này đã tồn tại trong danh sách của bạn.");
 
                     existingLink.RevokedAt = null;
