@@ -6,9 +6,11 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { hasPermission } from '@/features/auth/utils/rbac';
 import { useServerToday } from '@/shared/hooks/use-server-today';
+import { resolveArrivalTiming } from '@/shared/lib/appointment-timing';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { visitStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
+import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
@@ -144,7 +146,7 @@ export function ReceptionDashboardPage() {
   const canCollectCash = hasPermission(user?.roles, 'PAYMENT_COLLECT');
   const [cashTarget, setCashTarget] = useState<ReceptionCashCollectionTarget | null>(null);
   const [isCrossDayResumeOpen, setIsCrossDayResumeOpen] = useState(false);
-  const { todayLabel, shift } = useServerToday();
+  const { todayLabel, shift, now } = useServerToday();
   const [appointmentPage, setAppointmentPage] = useState(1);
   const [queuePage, setQueuePage] = useState(1);
   const summaryQuery = useReceptionDashboardSummary();
@@ -184,8 +186,11 @@ export function ReceptionDashboardPage() {
     .map((row) => ({
       id: row.todayAppointment!.id,
       time: row.todayAppointment!.time,
+      timeRange: row.todayAppointment!.timeRange ?? row.todayAppointment!.time,
       appointmentDate: row.todayAppointment!.appointmentDate ?? null,
       scheduledAt: row.todayAppointment!.scheduledAt ?? null,
+      lateAfter: row.todayAppointment!.lateAfter,
+      slotEndsAt: row.todayAppointment!.slotEndsAt,
       isLate: row.todayAppointment!.isLate ?? false,
       lateMinutes: row.todayAppointment!.lateMinutes ?? null,
       patientName: row.fullName,
@@ -498,54 +503,86 @@ export function ReceptionDashboardPage() {
                 </CardHeader>
                 <CardContent className="p-0">
                   <ul className="divide-y divide-slate-100">
-                    {visibleAppointments.map((ap) => (
-                      <li key={ap.id} className="px-6 py-3 flex items-center gap-3">
-                        <div className="w-14 text-center shrink-0">
-                          <div className="font-mono text-xs font-bold text-slate-700">
-                            {ap.time}
+                    {visibleAppointments.map((ap) => {
+                      const arrivalTiming = resolveArrivalTiming(
+                        {
+                          lateAfter: ap.lateAfter,
+                          slotEndsAt: ap.slotEndsAt,
+                          scheduledAt: ap.scheduledAt,
+                          appointmentDate: ap.appointmentDate,
+                          timeRange: ap.timeRange,
+                        },
+                        now.getTime(),
+                      );
+                      const isSlotExpired = arrivalTiming?.state === 'expired';
+                      return (
+                        <li key={ap.id} className="px-6 py-3 flex flex-wrap items-center gap-3">
+                          <div className="w-14 text-center shrink-0">
+                            <div className="font-mono text-xs font-bold text-slate-700">
+                              {ap.time}
+                            </div>
+                            <div className="text-[9px] font-mono text-slate-500">
+                              {resolveAppointmentDateLabel(ap, todayLabel)}
+                            </div>
                           </div>
-                          <div className="text-[9px] font-mono text-slate-500">
-                            {resolveAppointmentDateLabel(ap, todayLabel)}
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs font-semibold text-slate-800 truncate">
+                              {ap.patientName}
+                            </div>
+                            <div className="text-[10px] text-slate-500 truncate">
+                              {ap.doctorName} • {ap.department}
+                            </div>
                           </div>
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-xs font-semibold text-slate-800 truncate">
-                            {ap.patientName}
-                          </div>
-                          <div className="text-[10px] text-slate-500 truncate">
-                            {ap.doctorName} • {ap.department}
-                          </div>
-                        </div>
-                        <Badge tone={APPOINTMENT_STATUS_LABEL[ap.status]?.tone ?? 'slate'}>
-                          {APPOINTMENT_STATUS_LABEL[ap.status]?.label ??
-                            visitStatusLabel(ap.status)}
-                        </Badge>
-                        {isAppointmentLate(ap) && <Badge tone="amber">Đến muộn</Badge>}
-                        {isAppointmentLate(ap) && (resolveAppointmentLateMinutes(ap) ?? 0) > 0 && (
-                          <span className="text-[10px] font-semibold text-amber-700 shrink-0">
-                            {resolveAppointmentLateMinutes(ap)} phút
-                          </span>
-                        )}
-                        {ap.status === 'BOOKED' && (
-                          <button
-                            type="button"
-                            onClick={() => void openScheduledCheckIn(ap.id)}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] shadow-2xs transition-colors shrink-0"
-                          >
-                            Check-in
-                          </button>
-                        )}
-                        {ap.status === 'CHECKED_IN' && (
-                          <button
-                            type="button"
-                            onClick={() => void openCheckInResult(ap.id)}
-                            className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold text-[11px] transition-colors shrink-0"
-                          >
-                            Xem kết quả
-                          </button>
-                        )}
-                      </li>
-                    ))}
+                          <Badge tone={APPOINTMENT_STATUS_LABEL[ap.status]?.tone ?? 'slate'}>
+                            {APPOINTMENT_STATUS_LABEL[ap.status]?.label ??
+                              visitStatusLabel(ap.status)}
+                          </Badge>
+                          {isAppointmentLate(ap) && <Badge tone="amber">Đến muộn</Badge>}
+                          {isAppointmentLate(ap) &&
+                            (resolveAppointmentLateMinutes(ap) ?? 0) > 0 && (
+                              <span className="text-[10px] font-semibold text-amber-700 shrink-0">
+                                {resolveAppointmentLateMinutes(ap)} phút
+                              </span>
+                            )}
+                          {ap.status === 'BOOKED' && !isSlotExpired && (
+                            <button
+                              type="button"
+                              onClick={() => void openScheduledCheckIn(ap.id)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] shadow-2xs transition-colors shrink-0"
+                            >
+                              Check-in
+                            </button>
+                          )}
+                          {ap.status === 'CHECKED_IN' && (
+                            <button
+                              type="button"
+                              onClick={() => void openCheckInResult(ap.id)}
+                              className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold text-[11px] transition-colors shrink-0"
+                            >
+                              Xem kết quả
+                            </button>
+                          )}
+                          {arrivalTiming ? (
+                            <ArrivalStatusPanel
+                              compact
+                              timing={arrivalTiming}
+                              className="basis-full"
+                              onWalkIn={
+                                isSlotExpired
+                                  ? () =>
+                                      navigate(
+                                        `/reception/walk-in?patientCode=${encodeURIComponent(
+                                          ap.patientCode,
+                                        )}`,
+                                      )
+                                  : undefined
+                              }
+                              onBookNew={isSlotExpired ? () => navigate('/booking') : undefined}
+                            />
+                          ) : null}
+                        </li>
+                      );
+                    })}
                   </ul>
                   {appointments.length > 0 ? (
                     <Pagination

@@ -146,6 +146,37 @@ describe('mapScanResolveResponse — target phẳng 4 loại', () => {
     });
   });
 
+  it('APPOINTMENT: map lateAfter/slotEndsAt khi BE trả, giữ undefined khi vắng để fallback', () => {
+    const withFields = mapScanResolveResponse({
+      type: 'APPOINTMENT',
+      code: 'AP-7K2MPQ9XTB',
+      state: 'ACTIVE',
+      target: {
+        appointmentId: 77,
+        appointmentCode: 'APT-2026-0077',
+        scheduledAt: '2026-12-01T09:00:00',
+        scheduledTimeRange: '09:00 - 09:30',
+        lateAfter: '2026-12-01T09:15:00',
+        slotEndsAt: '2026-12-01T09:30:00',
+      },
+      allowedActions: ['CHECKIN'],
+    });
+
+    expect(withFields.target?.lateAfter).toBe('2026-12-01T09:15:00');
+    expect(withFields.target?.slotEndsAt).toBe('2026-12-01T09:30:00');
+
+    const withoutFields = mapScanResolveResponse({
+      type: 'APPOINTMENT',
+      code: 'AP-7K2MPQ9XTB',
+      state: 'ACTIVE',
+      target: { appointmentId: 77 },
+      allowedActions: ['CHECKIN'],
+    });
+
+    expect(withoutFields.target?.lateAfter).toBeUndefined();
+    expect(withoutFields.target?.slotEndsAt).toBeUndefined();
+  });
+
   it('shape lệch/null: không sập, type UNKNOWN, target null', () => {
     const mapped = mapScanResolveResponse({ type: 'LẠ', code: null, state: null, target: null });
 

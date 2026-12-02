@@ -191,6 +191,78 @@ export function resolveAppointmentStartMs(source: AppointmentTimingSource): numb
   return resolveStart(source, parseTimeRange(source.timeRange))?.timeMs ?? null;
 }
 
+export type ArrivalTimingState = 'early' | 'on-time' | 'late' | 'expired';
+
+export interface ArrivalTiming {
+  state: ArrivalTimingState;
+  /** Lệch so với giờ hẹn (phút): sớm → làm tròn lên, muộn → làm tròn xuống; 0 khi không suy được mốc. */
+  minutesFromScheduled: number;
+  /** Mốc bắt đầu slot (giờ hẹn); null khi nguồn không đủ dữ liệu. */
+  scheduledStartAt: Date | null;
+  lateAfter: Date;
+  slotEndsAt: Date;
+}
+
+/**
+ * Phân loại tình trạng đến khám tại thời điểm `nowMs`:
+ * - trước giờ hẹn → `early`;
+ * - [giờ hẹn, lateAfter) → `on-time`;
+ * - [lateAfter, slotEndsAt) → `late` (X = now − giờ hẹn);
+ * - >= slotEndsAt → `expired`.
+ * `nowMs` do caller truyền từ đồng hồ server (`useServerToday`), không tự lấy giờ máy.
+ */
+export function resolveArrivalTiming(
+  source: AppointmentTimingSource,
+  nowMs: number,
+): ArrivalTiming | null {
+  const window = resolveLateArrivalWindow(source);
+  if (!window) return null;
+
+  const startMs = resolveAppointmentStartMs(source);
+  const scheduledStartAt = startMs === null ? null : new Date(startMs);
+  const lateAfterMs = window.lateAfter.getTime();
+  const slotEndsAtMs = window.slotEndsAt.getTime();
+
+  if (nowMs >= slotEndsAtMs) {
+    return {
+      state: 'expired',
+      minutesFromScheduled: startMs === null ? 0 : Math.floor((nowMs - startMs) / 60_000),
+      scheduledStartAt,
+      lateAfter: window.lateAfter,
+      slotEndsAt: window.slotEndsAt,
+    };
+  }
+
+  if (nowMs >= lateAfterMs) {
+    return {
+      state: 'late',
+      minutesFromScheduled:
+        startMs === null ? 0 : Math.max(0, Math.floor((nowMs - startMs) / 60_000)),
+      scheduledStartAt,
+      lateAfter: window.lateAfter,
+      slotEndsAt: window.slotEndsAt,
+    };
+  }
+
+  if (startMs !== null && nowMs < startMs) {
+    return {
+      state: 'early',
+      minutesFromScheduled: Math.ceil((startMs - nowMs) / 60_000),
+      scheduledStartAt,
+      lateAfter: window.lateAfter,
+      slotEndsAt: window.slotEndsAt,
+    };
+  }
+
+  return {
+    state: 'on-time',
+    minutesFromScheduled: 0,
+    scheduledStartAt,
+    lateAfter: window.lateAfter,
+    slotEndsAt: window.slotEndsAt,
+  };
+}
+
 /** `HH:mm` theo giờ local server. */
 export function formatClockTime(date: Date): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;

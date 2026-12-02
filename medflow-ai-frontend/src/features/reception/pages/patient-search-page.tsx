@@ -126,6 +126,14 @@ export function PatientSearchPage() {
     return result;
   };
 
+  const handleWalkInPatient = (patient: PatientSearchResultItem) => {
+    navigate(`/reception/walk-in?patientCode=${encodeURIComponent(patient.patientCode)}`);
+  };
+
+  const handleBookAppointment = () => {
+    navigate('/booking');
+  };
+
   const handleCheckInSuccess = (result: CheckInSuccessResult) => {
     setCheckInAppointment(null);
     setCheckInDetailError(null);
@@ -240,6 +248,8 @@ export function PatientSearchPage() {
                 onCheckInPatient={(patient) => {
                   void handleOpenCheckIn(patient);
                 }}
+                onWalkInPatient={handleWalkInPatient}
+                onBookAppointment={handleBookAppointment}
               />
               <Pagination
                 totalItems={totalCount}

@@ -26,6 +26,10 @@ export interface ScanResolveTarget {
   appointmentCode: string | null;
   scheduledAt: string | null;
   scheduledTimeRange: string | null;
+  /** `ScanResolveTargetDto.LateAfter` (ISO 8601) khi BE trả; vắng hẳn → FE fallback 15 phút. */
+  lateAfter?: string | null;
+  /** `ScanResolveTargetDto.SlotEndsAt` (ISO 8601) khi BE trả; vắng hẳn → FE fallback theo timeRange. */
+  slotEndsAt?: string | null;
   serviceName: string | null;
   roomName: string | null;
   /** VISIT. */

@@ -33,6 +33,9 @@ interface TodayAppointmentDto {
   scheduledAt?: string | null;
   isLate?: boolean;
   lateMinutes?: number | null;
+  lateAfter?: string | null;
+  slotEndsAt?: string | null;
+  timeRange?: string | null;
   doctorName: string;
   department: string;
   roomName: string;
@@ -138,6 +141,9 @@ export function mapSearchItem(dto: PatientSearchItemDto): PatientSearchResultIte
           scheduledAt: appointment.scheduledAt ?? null,
           isLate: appointment.isLate ?? false,
           lateMinutes: typeof appointment.lateMinutes === 'number' ? appointment.lateMinutes : null,
+          lateAfter: appointment.lateAfter,
+          slotEndsAt: appointment.slotEndsAt,
+          timeRange: appointment.timeRange ?? appointment.time,
           doctorName: appointment.doctorName,
           department: appointment.department,
           roomName: appointment.roomName,
