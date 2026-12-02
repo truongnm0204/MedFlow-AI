@@ -140,6 +140,9 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
         Assert.Equal(point.Id, meAssignment.ServicePointId);
         Assert.Equal(created.AssignmentId, meAssignment.AssignmentId);
         Assert.Equal(point.Id, me.DefaultServicePointId);
+        Assert.Equal(created.AssignmentId, me.AssignmentId);
+        Assert.Equal(point.Id, me.ServicePointId);
+        Assert.Equal(meAssignment.ServicePointCode, me.ServicePointCode);
 
         var adminList = await service.GetAssignmentsAsync(adminUserId, null, staffId, null);
         Assert.Single(adminList.Items);
@@ -224,12 +227,19 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
         });
         Assert.Equal(pointA.Id, me.Assignments[0].ServicePointId);
         Assert.Equal(pointA.Id, me.DefaultServicePointId);
+        Assert.Equal(earlyId, me.AssignmentId);
+        Assert.Equal(pointA.Id, me.ServicePointId);
+        Assert.Equal(me.Assignments[0].RoomId, me.RoomId);
+        Assert.Equal(me.Assignments[0].EffectiveFrom, me.EffectiveFrom);
 
         var (unassignedUserId, _, _) = await CreateClsStaffAsync();
         var empty = await service.GetMyAssignmentAsync(unassignedUserId);
         Assert.False(empty.IsAssigned);
         Assert.Empty(empty.Assignments);
         Assert.Null(empty.DefaultServicePointId);
+        Assert.Null(empty.AssignmentId);
+        Assert.Null(empty.ServicePointId);
+        Assert.Null(empty.ServicePointName);
     }
 
     [Fact]

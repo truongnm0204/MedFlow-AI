@@ -87,10 +87,21 @@ public sealed class DiagnosticStaffAssignmentService : IDiagnosticStaffAssignmen
                 IsActive: true))
             .ToList();
 
+        var defaultAssignment = assignments[0];
         return new DiagnosticMeAssignmentDto(
+            AssignmentId: defaultAssignment.AssignmentId,
             IsAssigned: true,
+            ServicePointId: defaultAssignment.ServicePointId,
+            ServicePointCode: defaultAssignment.ServicePointCode,
+            ServicePointName: defaultAssignment.ServicePointName,
+            RoomId: defaultAssignment.RoomId,
+            RoomCode: defaultAssignment.RoomCode,
+            RoomName: defaultAssignment.RoomName,
+            RoomLocation: defaultAssignment.RoomLocation,
+            EffectiveFrom: defaultAssignment.EffectiveFrom,
+            EffectiveTo: defaultAssignment.EffectiveTo,
             Assignments: assignments,
-            DefaultServicePointId: assignments[0].ServicePointId);
+            DefaultServicePointId: defaultAssignment.ServicePointId);
     }
 
     public async Task<DiagnosticStaffAssignmentListResponseDto> GetAssignmentsAsync(
@@ -504,5 +515,5 @@ public sealed class DiagnosticStaffAssignmentService : IDiagnosticStaffAssignmen
         => "SP-" + servicePointId.ToString("D4");
 
     private static DiagnosticMeAssignmentDto EmptyMeAssignment()
-        => new(false, [], null);
+        => new(null, false, null, null, null, null, null, null, null, null, null, [], null);
 }
