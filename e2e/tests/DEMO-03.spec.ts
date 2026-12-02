@@ -253,6 +253,10 @@ test.describe('DEMO-03 — late arrival → late recovery (Queue Policy)', () =>
     await dialog
       .getByRole('checkbox', { name: /Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/ })
       .check();
+    // A3b: late arrival requires an explicit confirmation checkbox before submit.
+    await dialog
+      .getByRole('checkbox', { name: /Tôi xác nhận bệnh nhân đến muộn/ })
+      .check();
 
     const checkInResponsePromise = page.waitForResponse(
       (response) =>

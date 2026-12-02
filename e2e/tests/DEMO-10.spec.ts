@@ -130,6 +130,8 @@ let diagnosticOrderCode = '';
 let diagnosticOrderScanCode = '';
 let diagnosticServiceName = '';
 let demoToday = '';
+/** Migration 051 stores only the CCCD tail; capture/restore the seed value around the run. */
+let originalPatientLast4: string | null = null;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -147,6 +149,18 @@ test.describe('DEMO-10 — QR scan', () => {
     sessions.patient02 = await login(api, PATIENT02_EMAIL);
     sessions.reception = await login(api, RECEPTION_EMAIL);
     sessions.diagnostic = await login(api, DIAGNOSTIC_EMAIL);
+
+    // Migration 051 masks CCCD from patients.identification_last4 only (never inferred from the
+    // legacy hash). Seed the tail so the check-in dialog has a masked card to show, mirroring a
+    // patient whose CCCD was captured at intake.
+    const last4 = await pool.query<{ last4: string | null }>(
+      `SELECT btrim(identification_last4) AS last4 FROM patients WHERE patient_code = $1`,
+      [PATIENT01.patientCode],
+    );
+    originalPatientLast4 = last4.rows[0]?.last4 ?? null;
+    await pool.query(`UPDATE patients SET identification_last4 = '5678' WHERE patient_code = $1`, [
+      PATIENT01.patientCode,
+    ]);
 
     demoToday = DEMO_CLOCK.slice(0, 10);
 
@@ -193,6 +207,10 @@ test.describe('DEMO-10 — QR scan', () => {
   test.afterAll(async () => {
     try {
       await deletePreviousDemo10Rows(pool);
+      await pool.query(`UPDATE patients SET identification_last4 = $1 WHERE patient_code = $2`, [
+        originalPatientLast4,
+        PATIENT01.patientCode,
+      ]);
     } catch (error) {
       console.warn('[DEMO-10] cleanup skipped:', (error as Error).message);
     }
@@ -264,9 +282,10 @@ test.describe('DEMO-10 — QR scan', () => {
       expect(detailResponse.status()).toBe(200);
       const dialog = page.getByRole('dialog', { name: 'Xác Nhận Check-in Lịch Hẹn Khám' });
       await expect(dialog).toBeVisible();
-      // CCCD arrives already masked; never the full plaintext number. (Responsive copies duplicate
-      // the value, so assert at least one is visible rather than strict-unique.)
-      await expect(dialog.getByText(/\*+\s*\(Đã xác thực CCCD\)/).first()).toBeVisible();
+      // Post-051 the backend returns only "********"+last4 (never the full plaintext number).
+      // Responsive copies duplicate the value, so assert at least one is visible.
+      await expect(dialog.getByText('********5678').first()).toBeVisible();
+      await expect(dialog).not.toContainText(/CCCD \/ VNeID:\s*\d{9,12}/);
     } finally {
       await context.close();
     }
