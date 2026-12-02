@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -45,7 +46,12 @@ function makeEntry(
 }
 
 function renderPanel(entry: DoctorAssignedQueueEntryDto) {
-  return render(<WorkbenchQueuePanel entries={[entry]} selectedVisitCode="" onSelect={vi.fn()} />);
+  const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <WorkbenchQueuePanel entries={[entry]} selectedVisitCode="" onSelect={vi.fn()} />
+    </QueryClientProvider>,
+  );
 }
 
 function makeWorkspace(

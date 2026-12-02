@@ -60,6 +60,8 @@ export function entryStatusMeta(entry: DoctorAssignedQueueEntryDto): {
       return { label: 'Đang khám', tone: 'emerald' };
     case 'COMPLETED':
       return { label: 'Hoàn tất', tone: 'slate' };
+    case 'CANCELLED':
+      return { label: 'Đã hủy', tone: 'rose' };
     case 'SKIPPED':
       return { label: 'Qua lượt', tone: 'rose' };
     case 'WAITING':
@@ -139,6 +141,47 @@ export function formatQueueDateLabel(value: string | null | undefined): string {
 
 interface ProblemDetailsWithCode {
   code?: unknown;
+}
+
+export const QUEUE_NOT_CALLABLE_CODE = 'QUEUE_NOT_CALLABLE';
+export const QUEUE_EXAM_FEE_UNPAID_CODE = 'QUEUE_EXAM_FEE_UNPAID';
+
+export const MANUAL_CALL_QUEUE_NOT_CALLABLE_MESSAGE =
+  'Lượt này không thể gọi (đã gọi/đang khám/đã xong).';
+export const MANUAL_CALL_EXAM_FEE_UNPAID_MESSAGE = 'Bệnh nhân chưa thanh toán phí khám.';
+export const MANUAL_CALL_FORBIDDEN_MESSAGE = 'Bạn không phụ trách phòng của lượt này.';
+
+const MANUAL_CALL_BLOCKED_STATUSES: Record<string, string> = {
+  CALLED: 'Lượt đã gọi',
+  IN_PROGRESS: 'Lượt đang khám',
+  COMPLETED: 'Lượt đã xong',
+  CANCELLED: 'Lượt đã hủy',
+};
+
+/**
+ * DTO hàng đợi không có `canCall`/`disabledReason`, nên chỉ khóa theo trạng thái đã biết.
+ * Các trạng thái còn lại để server quyết định (409 khi đã gọi/chưa trả phí).
+ */
+export function resolveManualCallAvailability(entry: DoctorAssignedQueueEntryDto): {
+  canCall: boolean;
+  disabledReason: string | null;
+} {
+  const disabledReason = MANUAL_CALL_BLOCKED_STATUSES[normalizeCode(entry.status)];
+  return { canCall: !disabledReason, disabledReason: disabledReason ?? null };
+}
+
+/** Map lỗi gọi thủ công theo `error.response.data.code`; 403 không có code nên map theo status. */
+export function resolveManualCallErrorMessage(error: unknown): string {
+  const response = (error as { response?: { status?: number; data?: unknown } } | null)?.response;
+  const data = response?.data;
+  const code = data && typeof data === 'object' ? (data as ProblemDetailsWithCode).code : undefined;
+
+  if (response?.status === 409) {
+    if (code === QUEUE_NOT_CALLABLE_CODE) return MANUAL_CALL_QUEUE_NOT_CALLABLE_MESSAGE;
+    if (code === QUEUE_EXAM_FEE_UNPAID_CODE) return MANUAL_CALL_EXAM_FEE_UNPAID_MESSAGE;
+  }
+  if (response?.status === 403) return MANUAL_CALL_FORBIDDEN_MESSAGE;
+  return getErrorMessage(error, 'Không thể gọi bệnh nhân.');
 }
 
 /** Đọc `error.response.data.code` (không parse chuỗi detail) để map 409 PATIENT_NOT_CHECKED_IN. */

@@ -5,8 +5,13 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { useRealtimeSubscription } from '@/shared/hooks/use-realtime-subscription';
 import { scheduleCoalescedInvalidation, type RealtimeChannel } from '@/shared/lib/realtime-client';
 
-import { callNextDoctorPatient, fetchDoctorAssignedQueue } from '../api/doctor-assigned-queue.api';
+import {
+  callNextDoctorPatient,
+  callQueueEntry,
+  fetchDoctorAssignedQueue,
+} from '../api/doctor-assigned-queue.api';
 import type {
+  CallQueueEntryResultDto,
   DoctorAssignedQueueQueryParams,
   DoctorCallNextRequestPayload,
   DoctorCallNextResponseDto,
@@ -44,6 +49,34 @@ export function useDoctorAssignedQueue(params?: DoctorAssignedQueueQueryParams) 
 export interface CallNextDoctorPatientVariables {
   servicePointId: string;
   payload?: DoctorCallNextRequestPayload;
+}
+
+export interface CallQueueEntryVariables {
+  idOrCode: string;
+  note?: string | null;
+}
+
+export function useCallQueueEntryMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation<CallQueueEntryResultDto, unknown, CallQueueEntryVariables>({
+    mutationFn: ({ idOrCode, note }) => callQueueEntry(idOrCode, note),
+    onSuccess: () => {
+      // Workbench "Hàng đợi của tôi" dùng chung key này với trang Hàng đợi được phân công.
+      void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'assigned-queue'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'dashboard'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['reception', 'examination-queue'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['reception', 'room-summary'],
+      });
+    },
+  });
 }
 
 export function useCallNextDoctorPatient() {
