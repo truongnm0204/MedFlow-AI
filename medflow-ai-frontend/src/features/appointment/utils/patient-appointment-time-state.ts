@@ -3,7 +3,6 @@ import {
   formatClockTime,
   parseAppointmentInstant,
   parseTimeRange,
-  resolveLateArrivalWindow,
   type AppointmentTimingSource,
 } from '@/shared/lib/appointment-timing';
 
@@ -54,28 +53,21 @@ export function toAppointmentTimingSource(
 }
 
 /**
- * Phân loại lịch hẹn theo giờ server:
+ * Phân loại lịch hẹn theo giờ server, đọc TRỰC TIẾP timeline do BE trả:
  * - `before`: trước `lateAfter` → giữ nhãn cũ của BE.
  * - `late`: trong [lateAfter, slotEndsAt) → cảnh báo cam "Đã quá giờ hẹn".
  * - `pastEnd`: đã qua `slotEndsAt` nhưng sweep chưa đổi NO_SHOW → hiển thị như vắng mặt.
  *
- * Ưu tiên field BE: `lateAfter`/`slotEndsAt` có mặt (kể cả null = "không có slot/grace")
- * thì không fallback; thiếu hẳn mới dựng từ `scheduledAt` hoặc ngày + timeRange.
+ * KHÔNG fallback từ timeRange/ân hạn: DTO bệnh nhân luôn có `lateAfter`/`slotEndsAt`
+ * (null khi không slot). Thiếu/null → `before`, không cảnh báo muộn.
  * `lateAfter` null nhưng có `slotEndsAt` vẫn phân loại được `pastEnd`, chỉ bỏ trạng thái `late`.
  */
 export function resolvePatientAppointmentTimeState(
   source: AppointmentTimingSource,
   now: Date = getNow(),
 ): PatientAppointmentTiming {
-  const hasServerFields = source.lateAfter !== undefined || source.slotEndsAt !== undefined;
-  const window = hasServerFields ? null : resolveLateArrivalWindow(source);
-
-  const lateAfter = hasServerFields
-    ? parseAppointmentInstant(source.lateAfter)
-    : (window?.lateAfter ?? null);
-  const slotEndsAt = hasServerFields
-    ? parseAppointmentInstant(source.slotEndsAt)
-    : (window?.slotEndsAt ?? null);
+  const lateAfter = parseAppointmentInstant(source.lateAfter);
+  const slotEndsAt = parseAppointmentInstant(source.slotEndsAt);
 
   if (!slotEndsAt) {
     return { state: 'before', lateAfter, slotEndsAt: null, slotEndsAtLabel: null };

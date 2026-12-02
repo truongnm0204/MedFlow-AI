@@ -10,7 +10,10 @@ import {
   toAppointmentTimingSource,
 } from '../utils/patient-appointment-time-state';
 
-const FALLBACK_SOURCE = {
+const BE_SOURCE = {
+  lateAfter: '2026-10-13T09:15:00',
+  slotEndsAt: '2026-10-13T09:30:00',
+  scheduledAt: '2026-10-13T09:00:00',
   appointmentDate: '2026-10-13',
   timeRange: '09:00 - 09:30',
 };
@@ -20,8 +23,8 @@ function localTime(hours: number, minutes: number, seconds = 0): Date {
 }
 
 describe('resolvePatientAppointmentTimeState', () => {
-  it('giữ before trước lateAfter (ân hạn fallback 15 phút)', () => {
-    const timing = resolvePatientAppointmentTimeState(FALLBACK_SOURCE, localTime(9, 14, 59));
+  it('giữ before trước lateAfter do BE trả', () => {
+    const timing = resolvePatientAppointmentTimeState(BE_SOURCE, localTime(9, 14, 59));
 
     expect(timing.state).toBe('before');
     expect(timing.lateAfter).toEqual(localTime(9, 15));
@@ -31,7 +34,7 @@ describe('resolvePatientAppointmentTimeState', () => {
   });
 
   it('chuyển late đúng mốc lateAfter và trả câu check-in tới hạn slotEndsAt', () => {
-    const timing = resolvePatientAppointmentTimeState(FALLBACK_SOURCE, localTime(9, 15));
+    const timing = resolvePatientAppointmentTimeState(BE_SOURCE, localTime(9, 15));
 
     expect(timing.state).toBe('late');
     expect(formatPatientLateNotice(timing)).toBe(
@@ -40,19 +43,15 @@ describe('resolvePatientAppointmentTimeState', () => {
   });
 
   it('chuyển pastEnd khi chạm slotEndsAt', () => {
-    const timing = resolvePatientAppointmentTimeState(FALLBACK_SOURCE, localTime(9, 30));
+    const timing = resolvePatientAppointmentTimeState(BE_SOURCE, localTime(9, 30));
 
     expect(timing.state).toBe('pastEnd');
     expect(formatPatientLateNotice(timing)).toBeNull();
   });
 
-  it('ưu tiên lateAfter/slotEndsAt của BE hơn fallback từ khung giờ', () => {
+  it('đọc thẳng lateAfter/slotEndsAt của BE, không fallback từ timeRange + ân hạn', () => {
     const timing = resolvePatientAppointmentTimeState(
-      {
-        ...FALLBACK_SOURCE,
-        lateAfter: '2026-10-13T10:00:00',
-        slotEndsAt: '2026-10-13T10:30:00',
-      },
+      { ...BE_SOURCE, lateAfter: '2026-10-13T10:00:00', slotEndsAt: '2026-10-13T10:30:00' },
       localTime(9, 20),
     );
 
@@ -60,47 +59,45 @@ describe('resolvePatientAppointmentTimeState', () => {
     expect(timing.slotEndsAtLabel).toBe('10:30');
   });
 
-  it('dùng scheduledAt ISO của BE thay vì ghép ngày + timeRange khi thiếu lateAfter/slotEndsAt', () => {
+  it('chỉ có scheduledAt mà thiếu lateAfter/slotEndsAt thì không suy diễn', () => {
     const timing = resolvePatientAppointmentTimeState(
       {
+        scheduledAt: '2026-10-13T10:00:00',
         appointmentDate: '2026-10-13',
         timeRange: '09:00 - 09:30',
-        scheduledAt: '2026-10-13T10:00:00',
       },
       localTime(10, 16),
-    );
-
-    expect(timing.state).toBe('late');
-    expect(timing.lateAfter).toEqual(localTime(10, 15));
-    expect(timing.slotEndsAtLabel).toBe('10:30');
-  });
-
-  it('lateAfter null từ BE nhưng có slotEndsAt vẫn bỏ late và chuyển pastEnd đúng hạn', () => {
-    const source = {
-      lateAfter: null,
-      slotEndsAt: '2026-10-13T09:30:00',
-    };
-
-    expect(resolvePatientAppointmentTimeState(source, localTime(9, 20)).state).toBe('before');
-    expect(resolvePatientAppointmentTimeState(source, localTime(9, 30)).state).toBe('pastEnd');
-  });
-
-  it('không fallback khi BE trả field null (không có slot)', () => {
-    const timing = resolvePatientAppointmentTimeState(
-      { ...FALLBACK_SOURCE, lateAfter: null, slotEndsAt: null },
-      localTime(9, 20),
     );
 
     expect(timing.state).toBe('before');
     expect(timing.lateAfter).toBeNull();
     expect(timing.slotEndsAt).toBeNull();
+    expect(timing.slotEndsAtLabel).toBeNull();
   });
 
-  it('không có khung giờ thì giữ before và không cảnh báo', () => {
+  it('lateAfter null từ BE nhưng có slotEndsAt vẫn bỏ late và chuyển pastEnd đúng hạn', () => {
+    const source = { lateAfter: null, slotEndsAt: '2026-10-13T09:30:00' };
+
+    expect(resolvePatientAppointmentTimeState(source, localTime(9, 20)).state).toBe('before');
+    expect(resolvePatientAppointmentTimeState(source, localTime(9, 30)).state).toBe('pastEnd');
+  });
+
+  it('BE trả null cả hai field (không slot) thì không cảnh báo', () => {
     const timing = resolvePatientAppointmentTimeState(
-      { appointmentDate: '2026-10-13', timeRange: null },
-      localTime(23, 0),
+      { ...BE_SOURCE, lateAfter: null, slotEndsAt: null },
+      localTime(9, 20),
     );
+
+    expect(timing).toEqual({
+      state: 'before',
+      lateAfter: null,
+      slotEndsAt: null,
+      slotEndsAtLabel: null,
+    });
+  });
+
+  it('không có dữ liệu thì giữ before và không cảnh báo', () => {
+    const timing = resolvePatientAppointmentTimeState({}, localTime(23, 0));
 
     expect(timing).toEqual({
       state: 'before',
@@ -113,8 +110,8 @@ describe('resolvePatientAppointmentTimeState', () => {
 
 describe('isPatientNoShowDisplay', () => {
   it('NO_SHOW luôn hiển thị vắng mặt; pastEnd chỉ áp dụng cho nhóm chờ đến', () => {
-    const pastEnd = resolvePatientAppointmentTimeState(FALLBACK_SOURCE, localTime(9, 31));
-    const late = resolvePatientAppointmentTimeState(FALLBACK_SOURCE, localTime(9, 20));
+    const pastEnd = resolvePatientAppointmentTimeState(BE_SOURCE, localTime(9, 31));
+    const late = resolvePatientAppointmentTimeState(BE_SOURCE, localTime(9, 20));
 
     expect(isPatientNoShowDisplay('NO_SHOW', late)).toBe(true);
     expect(isPatientNoShowDisplay('CONFIRMED', pastEnd)).toBe(true);

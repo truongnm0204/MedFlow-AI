@@ -45,6 +45,12 @@ function makeAppointment(overrides: Partial<AppointmentListItem> = {}): Appointm
   return { ...MOCK_APPOINTMENTS[0]!, ...overrides };
 }
 
+const BE_SLOT = {
+  scheduledAt: '2026-10-13T09:00:00',
+  lateAfter: '2026-10-13T09:15:00',
+  slotEndsAt: '2026-10-13T09:30:00',
+};
+
 let detailAppointment: AppointmentListItem;
 
 beforeEach(() => {
@@ -85,7 +91,7 @@ function renderDetail(appointmentId: string) {
 
 describe('AppointmentCard — nhãn quá giờ/vắng mặt theo giờ server', () => {
   it('giữ nhãn cũ của BE trước lateAfter', () => {
-    renderCard(makeAppointment());
+    renderCard(makeAppointment(BE_SLOT));
 
     expect(screen.getByText('ĐÃ XÁC NHẬN - SẮP ĐẾN GIỜ KHÁM')).toBeInTheDocument();
     expect(screen.queryByText('Đã quá giờ hẹn')).toBeNull();
@@ -94,7 +100,7 @@ describe('AppointmentCard — nhãn quá giờ/vắng mặt theo giờ server', 
   it('hiện nhãn cam và hạn check-in đúng slotEndsAt khi trong [lateAfter, slotEndsAt)', () => {
     setClock(new Date(2026, 9, 13, 9, 20));
 
-    renderCard(makeAppointment());
+    renderCard(makeAppointment(BE_SLOT));
 
     expect(screen.getByText('Đã quá giờ hẹn')).toBeInTheDocument();
     expect(
@@ -107,7 +113,7 @@ describe('AppointmentCard — nhãn quá giờ/vắng mặt theo giờ server', 
     const onBookNew = vi.fn();
     setClock(new Date(2026, 9, 13, 9, 31));
 
-    renderCard(makeAppointment(), { onBookNew });
+    renderCard(makeAppointment(BE_SLOT), { onBookNew });
 
     expect(screen.getByText('Vắng mặt')).toBeInTheDocument();
     expect(screen.getByText('Lịch hẹn đã quá khung giờ tiếp đón')).toBeInTheDocument();
@@ -189,7 +195,7 @@ describe('AppointmentCard — nhãn quá giờ/vắng mặt theo giờ server', 
   });
 
   it('tự cập nhật nhãn khi giờ server đổi qua các mốc', () => {
-    renderCard(makeAppointment(), { onBookNew: vi.fn() });
+    renderCard(makeAppointment(BE_SLOT), { onBookNew: vi.fn() });
 
     expect(screen.getByText('ĐÃ XÁC NHẬN - SẮP ĐẾN GIỜ KHÁM')).toBeInTheDocument();
 
@@ -205,6 +211,7 @@ describe('AppointmentCard — nhãn quá giờ/vắng mặt theo giờ server', 
 describe('AppointmentDetailPage — nhãn quá giờ/vắng mặt theo giờ server', () => {
   it('hiện nhãn cam + dòng phụ khi trong [lateAfter, slotEndsAt)', async () => {
     setClock(new Date(2026, 9, 13, 9, 20));
+    detailAppointment = makeAppointment(BE_SLOT);
 
     renderDetail('apt-1013-0902');
 
@@ -219,6 +226,7 @@ describe('AppointmentDetailPage — nhãn quá giờ/vắng mặt theo giờ ser
 
   it('hiển thị như Vắng mặt khi qua slotEndsAt và cho đặt lịch mới', async () => {
     setClock(new Date(2026, 9, 13, 9, 31));
+    detailAppointment = makeAppointment(BE_SLOT);
 
     renderDetail('apt-1013-0902');
 
