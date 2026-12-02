@@ -26,6 +26,7 @@ public interface IApplicationDbContext
     DbSet<Service> Services { get; }
     DbSet<ServicePrice> ServicePrices { get; }
     DbSet<HospitalPolicy> HospitalPolicies { get; }
+    DbSet<DoctorCapacitySetting> DoctorCapacitySettings => throw new NotSupportedException("DoctorCapacitySettings DbSet is not configured in this test context.");
     DbSet<Appointment> Appointments { get; }
     DbSet<PatientFamilyLink> PatientFamilyLinks { get; }
     DbSet<Visit> Visits { get; }

@@ -2,6 +2,7 @@ using MedFlow.Application.Common.Time;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Auth;
+using MedFlow.Application.Services.Capacity;
 using MedFlow.Application.Services.Departments;
 using MedFlow.Application.Services.Consultation;
 using MedFlow.Application.Services.Diagnostic;
@@ -60,6 +61,8 @@ public static class DependencyInjection
         services.AddScoped<IPatientVisitListService, PatientVisitListService>();
         services.AddScoped<IPatientMedicalRecordService, PatientMedicalRecordService>();
         services.AddScoped<IPatientHomeService, PatientHomeService>();
+        services.AddScoped<IDoctorCapacityGuard, DoctorCapacityGuard>();
+        services.AddScoped<IDoctorCapacityAdminService, DoctorCapacityAdminService>();
         services.AddScoped<IAppointmentPolicyService, AppointmentPolicyService>();
         services.AddScoped<IQueuePolicyService, QueuePolicyService>();
         services.AddScoped<IDepartmentService, DepartmentService>();

@@ -7,6 +7,7 @@ using MedFlow.Application.DTOs.Services;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Doctors;
+using MedFlow.Application.Services.Capacity;
 using MedFlow.Application.Services.Notifications;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Services;
@@ -45,6 +46,7 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
     private readonly IAuditLogger _audit;
     private readonly TimeProvider _timeProvider;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
+    private readonly IDoctorCapacityGuard? _capacityGuard;
 
     public AppointmentBookingService(
         IApplicationDbContext db,
@@ -54,7 +56,8 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
         IAppointmentBookingLock bookingLock,
         IAuditLogger audit,
         TimeProvider timeProvider,
-        IRealtimeNotificationPublisher? realtimePublisher = null)
+        IRealtimeNotificationPublisher? realtimePublisher = null,
+        IDoctorCapacityGuard? capacityGuard = null)
     {
         _db = db;
         _doctorCatalog = doctorCatalog;
@@ -64,6 +67,7 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
         _audit = audit;
         _timeProvider = timeProvider;
         _realtimePublisher = realtimePublisher ?? MedFlow.Application.Services.Realtime.NullRealtimeNotificationPublisher.Instance;
+        _capacityGuard = capacityGuard;
     }
 
     public async Task<CreateAppointmentResponse> CreateAsync(
@@ -267,6 +271,13 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
                     ct);
             }
 
+            if (_capacityGuard is not null &&
+                slot.DoctorId is long capacityDoctorId &&
+                slot.StartsAt is DateTime capacityStartsAt)
+            {
+                await _capacityGuard.EnsureWithinAsync(capacityDoctorId, capacityStartsAt, ct: ct);
+            }
+
             appointment = new Appointment
             {
                 PatientId = selection.PatientId,
@@ -279,7 +290,6 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
                 IdempotencyKey = null,
                 ReceptionNote = null
             };
-
             _db.Appointments.Add(appointment);
             await _db.SaveChangesAsync(ct);
 
