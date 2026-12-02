@@ -322,8 +322,11 @@ export function DiagnosticQueueManageTable({
 
                     <button
                       type="button"
-                      onClick={() => onSelectEntry(entry)}
-                      aria-label={`Xem chi tiết lượt xếp hàng ${entry.ticketNo}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onSelectEntry(entry);
+                      }}
+                      aria-label={`Xem chi tiết lượt xếp hàng ${entry.ticketNo} (chỉ mở chi tiết)`}
                       data-testid={`row-action-detail-${entry.formattedQueueEntryId}`}
                       className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2 py-1 text-[11px] font-semibold text-navy transition-colors hover:bg-canvas"
                     >

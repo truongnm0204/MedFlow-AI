@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -28,6 +28,18 @@ import type {
 
 export const DIAGNOSTIC_QUEUE_QUERY_KEY = ['diagnostic', 'queue'] as const;
 const HOSPITAL_QUEUE_CHANNEL: RealtimeChannel = { type: 'hospital-queue' };
+
+export interface DiagnosticQueueMutationOptions {
+  /** `false` = caller tự cập nhật/invalidate đúng query đang mở (màn Hàng đợi phòng tôi). */
+  invalidateRelatedQueries?: boolean;
+}
+
+function invalidateDiagnosticQueueRelated(queryClient: QueryClient, enabled: boolean): void {
+  if (!enabled) return;
+  void queryClient.invalidateQueries({ queryKey: DIAGNOSTIC_QUEUE_QUERY_KEY });
+  void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'worklist'] });
+  void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'dashboard'] });
+}
 
 export function useDiagnosticQueueBoard(params?: GetDiagnosticQueueParams, enabled = true) {
   const queryClient = useQueryClient();
@@ -104,8 +116,9 @@ export function useUpdateDiagnosticQueueStatus() {
   });
 }
 
-export function useMarkDiagnosticQueueReady() {
+export function useMarkDiagnosticQueueReady(options: DiagnosticQueueMutationOptions = {}) {
   const queryClient = useQueryClient();
+  const shouldInvalidate = options.invalidateRelatedQueries ?? true;
 
   return useMutation({
     mutationFn: ({
@@ -116,15 +129,14 @@ export function useMarkDiagnosticQueueReady() {
       payload?: DiagnosticQueueTurnActionRequest;
     }) => markDiagnosticQueueReady(idOrCode, payload),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: DIAGNOSTIC_QUEUE_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'worklist'] });
-      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'dashboard'] });
+      invalidateDiagnosticQueueRelated(queryClient, shouldInvalidate);
     },
   });
 }
 
-export function useCallDiagnosticQueueEntry() {
+export function useCallDiagnosticQueueEntry(options: DiagnosticQueueMutationOptions = {}) {
   const queryClient = useQueryClient();
+  const shouldInvalidate = options.invalidateRelatedQueries ?? true;
 
   return useMutation({
     mutationFn: ({
@@ -135,15 +147,14 @@ export function useCallDiagnosticQueueEntry() {
       payload?: DiagnosticQueueTurnActionRequest;
     }) => callDiagnosticQueueEntry(idOrCode, payload),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: DIAGNOSTIC_QUEUE_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'worklist'] });
-      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'dashboard'] });
+      invalidateDiagnosticQueueRelated(queryClient, shouldInvalidate);
     },
   });
 }
 
-export function useStartDiagnosticQueueExecution() {
+export function useStartDiagnosticQueueExecution(options: DiagnosticQueueMutationOptions = {}) {
   const queryClient = useQueryClient();
+  const shouldInvalidate = options.invalidateRelatedQueries ?? true;
 
   return useMutation({
     mutationFn: ({
@@ -154,15 +165,14 @@ export function useStartDiagnosticQueueExecution() {
       payload?: DiagnosticQueueTurnActionRequest;
     }) => startDiagnosticQueueExecution(idOrCode, payload),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: DIAGNOSTIC_QUEUE_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'worklist'] });
-      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'dashboard'] });
+      invalidateDiagnosticQueueRelated(queryClient, shouldInvalidate);
     },
   });
 }
 
-export function useCompleteDiagnosticQueueExecution() {
+export function useCompleteDiagnosticQueueExecution(options: DiagnosticQueueMutationOptions = {}) {
   const queryClient = useQueryClient();
+  const shouldInvalidate = options.invalidateRelatedQueries ?? true;
 
   return useMutation({
     mutationFn: ({
@@ -173,15 +183,14 @@ export function useCompleteDiagnosticQueueExecution() {
       payload?: DiagnosticQueueTurnActionRequest;
     }) => completeDiagnosticQueueExecution(idOrCode, payload),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: DIAGNOSTIC_QUEUE_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'worklist'] });
-      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'dashboard'] });
+      invalidateDiagnosticQueueRelated(queryClient, shouldInvalidate);
     },
   });
 }
 
-export function useMarkDiagnosticQueueMissedTurn() {
+export function useMarkDiagnosticQueueMissedTurn(options: DiagnosticQueueMutationOptions = {}) {
   const queryClient = useQueryClient();
+  const shouldInvalidate = options.invalidateRelatedQueries ?? true;
 
   return useMutation({
     mutationFn: ({
@@ -192,9 +201,7 @@ export function useMarkDiagnosticQueueMissedTurn() {
       payload: DiagnosticQueueTurnActionRequest;
     }) => markDiagnosticQueueMissedTurn(idOrCode, payload),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: DIAGNOSTIC_QUEUE_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'worklist'] });
-      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'dashboard'] });
+      invalidateDiagnosticQueueRelated(queryClient, shouldInvalidate);
     },
   });
 }

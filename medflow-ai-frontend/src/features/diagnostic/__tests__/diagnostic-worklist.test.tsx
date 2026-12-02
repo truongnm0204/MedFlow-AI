@@ -191,7 +191,7 @@ describe('DiagnosticWorklistPage (UC39 — View Diagnostic Worklist)', () => {
     renderWorklistPage();
 
     await waitFor(() => {
-      expect(getSpy).toHaveBeenCalledTimes(1);
+      expect(getSpy.mock.calls.filter(([url]) => url === '/diagnostic/worklist')).toHaveLength(1);
     });
 
     const searchInput = screen.getByLabelText('Tìm kiếm danh sách công việc CLS');
@@ -203,7 +203,7 @@ describe('DiagnosticWorklistPage (UC39 — View Diagnostic Worklist)', () => {
       await screen.findByText('Từ khóa tìm kiếm chứa ký tự không hợp lệ.'),
     ).toBeInTheDocument();
     // Invalid filter must not trigger a new API request:
-    expect(getSpy).toHaveBeenCalledTimes(1);
+    expect(getSpy.mock.calls.filter(([url]) => url === '/diagnostic/worklist')).toHaveLength(1);
 
     fireEvent.change(searchInput, {
       target: { value: 'A'.repeat(101) },
@@ -211,7 +211,7 @@ describe('DiagnosticWorklistPage (UC39 — View Diagnostic Worklist)', () => {
     expect(
       await screen.findByText('Từ khóa tìm kiếm không được vượt quá 100 ký tự.'),
     ).toBeInTheDocument();
-    expect(getSpy).toHaveBeenCalledTimes(1);
+    expect(getSpy.mock.calls.filter(([url]) => url === '/diagnostic/worklist')).toHaveLength(1);
 
     // Also verify order identifier schema rejects non-positive and unsafe IDs:
     expect(diagnosticOrderIdentifierSchema.safeParse('0').success).toBe(false);
@@ -393,10 +393,15 @@ describe('DiagnosticWorklistPage (UC39 — View Diagnostic Worklist)', () => {
       },
     );
 
-    const getSpy = vi
-      .spyOn(apiClient, 'get')
-      .mockRejectedValueOnce(forbiddenError)
-      .mockResolvedValueOnce({ data: DIAGNOSTIC_WORKLIST_MOCK });
+    let worklistAttempts = 0;
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/diagnostic/worklist') {
+        worklistAttempts += 1;
+        if (worklistAttempts === 1) throw forbiddenError;
+        return { data: DIAGNOSTIC_WORKLIST_MOCK };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
 
     useAuthStore.getState().setAuth({
       user: {
@@ -421,7 +426,7 @@ describe('DiagnosticWorklistPage (UC39 — View Diagnostic Worklist)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Thử lại/i }));
 
     await waitFor(() => {
-      expect(getSpy).toHaveBeenCalledTimes(2);
+      expect(getSpy.mock.calls.filter(([url]) => url === '/diagnostic/worklist')).toHaveLength(2);
       expect(screen.getByTestId('worklist-row-DIA-202610-0001')).toBeInTheDocument();
     });
   });

@@ -22,6 +22,7 @@ import {
   useEnterDiagnosticResult,
   useUpdateDiagnosticResult,
 } from '../hooks/use-diagnostic-result-entry';
+import { sanitizeDiagnosticMessage } from '../lib/sanitize-diagnostic-message';
 import type {
   DiagnosticResultEntryCategoryFilter,
   DiagnosticResultEntryItemDto,
@@ -315,20 +316,16 @@ export function DiagnosticResultEntryPage() {
                 <div className="flex items-center gap-2 text-xs">
                   <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
                   <span>
-                    {lastEntryResult.message} Mã phiếu:{' '}
-                    <span className="font-mono font-bold">{lastEntryResult.orderCode}</span> • Phiên
-                    bản kết quả:{' '}
-                    <span className="font-mono font-bold">v{lastEntryResult.versionNo}</span> •
-                    Trạng thái KQ:{' '}
+                    {sanitizeDiagnosticMessage(lastEntryResult.message)} Mã phiếu:{' '}
+                    <span className="font-mono font-bold">{lastEntryResult.orderCode}</span> • Trạng
+                    thái KQ:{' '}
                     <span className="font-bold">
                       {resultStatusLabel(lastEntryResult.resultStatus)}
                     </span>{' '}
                     • Kết quả hành động:{' '}
                     <span className="font-bold">
                       {actionOutcomeLabel(lastEntryResult.actionOutcome)}
-                    </span>{' '}
-                    • Phiên bản trạng thái:{' '}
-                    <span className="font-mono">v{lastEntryResult.stateVersion}</span>
+                    </span>
                   </span>
                 </div>
                 <button

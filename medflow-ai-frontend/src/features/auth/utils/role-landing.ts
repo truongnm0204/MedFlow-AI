@@ -5,7 +5,7 @@ const ROLE_LANDING_PRIORITY: readonly { role: string; route: string; label: stri
   { role: 'HOSPITAL_ADMIN', route: '/hospital-admin', label: 'Quản trị bệnh viện' },
   { role: 'DOCTOR', route: '/doctor', label: 'Bác sĩ lâm sàng' },
   { role: 'RECEPTION', route: '/reception', label: 'Nhân viên tiếp đón' },
-  { role: 'DIAGNOSTIC_STAFF', route: '/diagnostic', label: 'KTV Cận lâm sàng' },
+  { role: 'DIAGNOSTIC_STAFF', route: '/diagnostic/my-room-queue', label: 'KTV Cận lâm sàng' },
   { role: 'PHARMACY_STAFF', route: '/pharmacy', label: 'Dược sĩ bệnh viện' },
 ];
 

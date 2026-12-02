@@ -368,6 +368,13 @@ const DiagnosticWorklistPage = withRouteSuspense(
     })),
   ),
 );
+const DiagnosticMyRoomQueuePage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/diagnostic/pages/diagnostic-my-room-queue-page').then((m) => ({
+      default: m.DiagnosticMyRoomQueuePage,
+    })),
+  ),
+);
 const ReturnScheduleWorklistPage = withRouteSuspense(
   lazy(() =>
     import('@/features/return-schedule/pages/return-schedule-worklist-page').then((m) => ({
@@ -1222,6 +1229,16 @@ function AppRoutes() {
           <RequireAuth>
             <RequireDiagnostic>
               <DiagnosticDashboardPage />
+            </RequireDiagnostic>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/diagnostic/my-room-queue"
+        element={
+          <RequireAuth>
+            <RequireDiagnostic>
+              <DiagnosticMyRoomQueuePage />
             </RequireDiagnostic>
           </RequireAuth>
         }

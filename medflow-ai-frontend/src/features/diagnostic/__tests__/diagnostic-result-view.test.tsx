@@ -161,7 +161,14 @@ describe('DiagnosticResultViewPage (SCR-DIA-08 real API)', () => {
   });
 
   it('renders error alert when Backend returns 404/403 instead of showing mock endoscopy data', async () => {
-    vi.spyOn(apiClient, 'get').mockRejectedValueOnce(new Error('Không tìm thấy chỉ định CLS'));
+    let detailAttempts = 0;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (/^\/diagnostic\/results\/[^/]+\/view$/.test(String(url))) {
+        detailAttempts += 1;
+        if (detailAttempts === 1) throw new Error('Không tìm thấy chỉ định CLS');
+      }
+      return { data: SAMPLE_VIEW_DETAIL } as AxiosResponse;
+    });
     renderResultViewPage();
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Không tìm thấy chỉ định CLS');

@@ -344,9 +344,7 @@ export function DiagnosticPatientReceivePage() {
                     • Trạng thái:{' '}
                     <span className="font-bold">
                       {queueStatusLabel(lastReceiveResult.order.queueStatus ?? 'READY')}
-                    </span>{' '}
-                    • Phiên bản trạng thái:{' '}
-                    <span className="font-mono">v{lastReceiveResult.order.stateVersion}</span>
+                    </span>
                   </span>
                 </div>
                 <button

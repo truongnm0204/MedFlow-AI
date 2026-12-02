@@ -4,17 +4,20 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ClipboardCheck,
+  ClipboardList,
   FileText,
-  FlaskConical,
   Layers,
-  LayoutDashboard,
+  UserCheck,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { useRoleAccess } from '@/features/auth/hooks/use-role-access';
 import { MedflowLogo } from '@/shared/components/layout/medflow-logo';
 import { resolveActiveSidebarNavId } from '@/shared/lib/sidebar-nav';
+
+import { useDiagnosticNavBadges } from '../hooks/use-diagnostic-nav-badges';
 
 interface DiagnosticSidebarProps {
   activeItem?: string;
@@ -22,52 +25,92 @@ interface DiagnosticSidebarProps {
   departmentName?: string;
 }
 
+type DiagnosticNavBadgeKey = 'myRoomQueue' | 'orderReview' | 'resultEntry';
+
 interface DiagnosticNavItem {
   id: string;
   label: string;
   href: string;
-  badge?: string;
+  badgeKey?: DiagnosticNavBadgeKey;
   icon: LucideIcon;
 }
 
-const NAV_ITEMS: DiagnosticNavItem[] = [
+interface DiagnosticNavGroup {
+  id: string;
+  label: string;
+  items: DiagnosticNavItem[];
+  /** Nhóm chỉ hiển thị khi user có ít nhất một quyền trong danh sách. */
+  requiredPermissions?: readonly string[];
+}
+
+const NAV_GROUPS: DiagnosticNavGroup[] = [
   {
-    id: 'dashboard',
-    label: 'Tổng quan cận lâm sàng',
-    href: '/diagnostic',
-    icon: LayoutDashboard,
+    id: 'my-work',
+    label: 'Việc của tôi',
+    items: [
+      {
+        id: 'my-room-queue',
+        label: 'Hàng đợi phòng tôi',
+        href: '/diagnostic/my-room-queue',
+        badgeKey: 'myRoomQueue',
+        icon: ClipboardList,
+      },
+    ],
   },
   {
-    id: 'orders',
-    label: 'Chỉ định chờ xác nhận',
-    href: '/diagnostic/orders',
-    icon: ClipboardCheck,
-  },
-  {
-    id: 'queue',
-    label: 'Hàng đợi thực hiện CLS',
-    href: '/diagnostic/queue',
-    icon: Layers,
-  },
-  {
-    id: 'execution',
-    label: 'Thực hiện kỹ thuật',
-    href: '/diagnostic/execution',
-    icon: FlaskConical,
+    id: 'intake',
+    label: 'Tiếp nhận',
+    items: [
+      {
+        id: 'orders',
+        label: 'Chỉ định chờ xác nhận',
+        href: '/diagnostic/orders',
+        badgeKey: 'orderReview',
+        icon: ClipboardCheck,
+      },
+      {
+        id: 'receive',
+        label: 'Tiếp nhận BN',
+        href: '/diagnostic/orders/receive',
+        icon: UserCheck,
+      },
+    ],
   },
   {
     id: 'results',
-    label: 'Nhập & trả kết quả',
-    href: '/diagnostic/results',
-    icon: FileText,
+    label: 'Kết quả',
+    items: [
+      {
+        id: 'results',
+        label: 'Nhập & trả kết quả',
+        href: '/diagnostic/results',
+        badgeKey: 'resultEntry',
+        icon: FileText,
+      },
+      {
+        id: 'return-schedules',
+        label: 'Phiếu hẹn trả',
+        href: '/diagnostic/return-schedules',
+        icon: CalendarClock,
+      },
+    ],
   },
   {
-    id: 'return-schedules',
-    label: 'Phiếu hẹn trả kết quả',
-    href: '/diagnostic/return-schedules',
-    icon: CalendarClock,
+    id: 'coordination',
+    label: 'Điều phối toàn khoa',
+    requiredPermissions: ['QUEUE_MANAGE'],
+    items: [
+      {
+        id: 'queue',
+        label: 'Điều phối hàng đợi',
+        href: '/diagnostic/queue',
+        icon: Layers,
+      },
+    ],
   },
 ];
+
+const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
 export function DiagnosticSidebar({
   activeItem,
@@ -78,14 +121,19 @@ export function DiagnosticSidebar({
   const navigate = useNavigate();
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
+  const { hasAnyPermission } = useRoleAccess();
+  const badges = useDiagnosticNavBadges();
   const resolvedStaffName = staffName?.trim() || user?.fullName?.trim() || 'KTV. Cận lâm sàng';
   const resolvedDepartmentName =
     departmentName?.trim() ||
     (user?.staffCode?.trim() ? `Mã NV: ${user.staffCode.trim()}` : 'Khối Cận lâm sàng');
-  const activeNavId = resolveActiveSidebarNavId(NAV_ITEMS, location.pathname, {
+  const activeNavId = resolveActiveSidebarNavId(ALL_NAV_ITEMS, location.pathname, {
     override: activeItem,
     preferredId: (location.state as { navId?: string } | null)?.navId,
   });
+  const visibleGroups = NAV_GROUPS.filter(
+    (group) => !group.requiredPermissions || hasAnyPermission(group.requiredPermissions),
+  );
 
   return (
     <aside
@@ -143,49 +191,70 @@ export function DiagnosticSidebar({
       )}
 
       {/* Nav */}
-      <nav aria-label="Menu nghiệp vụ cận lâm sàng" className="flex-1 space-y-1 px-3 py-2">
-        {!isCollapsed && (
-          <div className="mb-1 px-2 font-mono text-[10px] font-bold tracking-wider text-sub uppercase">
-            Nghiệp vụ cận lâm sàng
-          </div>
-        )}
-        {NAV_ITEMS.map((item) => {
-          const isActive = activeNavId === item.id;
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => navigate(item.href, { state: { navId: item.id } })}
-              aria-current={isActive ? 'page' : undefined}
-              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
-                isActive
-                  ? 'bg-primary text-white shadow-sm shadow-sky-600/30'
-                  : 'text-sub hover:bg-slate-50 hover:text-ink'
-              }`}
-              title={item.label}
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <Icon
-                  aria-hidden="true"
-                  className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-sub'}`}
-                />
-                {!isCollapsed && <span className="truncate">{item.label}</span>}
+      <nav
+        aria-label="Menu nghiệp vụ cận lâm sàng"
+        className="flex-1 space-y-3 overflow-y-auto px-3 py-2"
+      >
+        {visibleGroups.map((group, groupIndex) => (
+          <div
+            key={group.id}
+            role="group"
+            aria-label={group.label}
+            data-testid={`diagnostic-nav-group-${group.id}`}
+            className={groupIndex > 0 && isCollapsed ? 'border-t border-border pt-3' : undefined}
+          >
+            {!isCollapsed && (
+              <div className="mb-1 px-2 font-mono text-[10px] font-bold tracking-wider text-sub uppercase">
+                {group.label}
               </div>
-              {!isCollapsed && item.badge && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                    isActive
-                      ? 'bg-white/20 text-white'
-                      : 'border border-sky-200 bg-sky-50 text-primary'
-                  }`}
-                >
-                  {item.badge}
-                </span>
-              )}
-            </button>
-          );
-        })}
+            )}
+            <div className="space-y-1">
+              {group.items.map((item) => {
+                const isActive = activeNavId === item.id;
+                const Icon = item.icon;
+                const badgeCount = item.badgeKey ? badges[item.badgeKey] : undefined;
+                const showBadge = typeof badgeCount === 'number' && badgeCount > 0;
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigate(item.href, { state: { navId: item.id } })}
+                    aria-current={isActive ? 'page' : undefined}
+                    aria-label={item.label}
+                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
+                      isActive
+                        ? 'bg-primary text-white shadow-sm shadow-sky-600/30'
+                        : 'text-sub hover:bg-slate-50 hover:text-ink'
+                    }`}
+                    title={item.label}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Icon
+                        aria-hidden="true"
+                        className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-sub'}`}
+                      />
+                      {!isCollapsed && <span className="truncate">{item.label}</span>}
+                    </div>
+                    {!isCollapsed && showBadge && (
+                      <span
+                        aria-hidden="true"
+                        data-testid={`diagnostic-nav-badge-${item.id}`}
+                        className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : 'border border-sky-200 bg-sky-50 text-primary'
+                        }`}
+                      >
+                        {badgeCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
 
       {/* Footer */}
