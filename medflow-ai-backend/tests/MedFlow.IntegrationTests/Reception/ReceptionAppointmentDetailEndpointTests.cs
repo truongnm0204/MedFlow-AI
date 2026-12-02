@@ -142,6 +142,8 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             Assert.Equal(DateOnly.FromDateTime(dto.ScheduledAt!.Value), dto.AppointmentDate);
             Assert.Equal("BOOKED", dto.Status);
             Assert.False(dto.RescheduleRequired);
+            // Default policy 120 phút: mở check-in trước giờ hẹn 2 tiếng.
+            Assert.Equal(fixture.SlotStartsAt!.Value.AddMinutes(-120), dto.CheckInOpensAt);
 
             // Alias: id số cũng resolve đúng lịch hẹn.
             using var byIdRequest = AuthedGet($"{Route}/{fixture.AppointmentId}");
@@ -216,6 +218,61 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             Assert.NotNull(changed);
             Assert.Equal(fixture.SlotStartsAt.Value.AddMinutes(23), changed.LateAfter);
             Assert.Equal(fixture.SlotEndsAt, changed.SlotEndsAt);
+        }
+        finally
+        {
+            if (fixture is not null)
+            {
+                await CleanupFixtureAsync(fixture, visitId: null, scanCode: null);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task GetAppointmentDetail_ReturnsCheckInOpensAtFromPolicyAndTracksPolicyChange()
+    {
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        Fixture? fixture = null;
+        try
+        {
+            fixture = await CreateFixtureAsync(identityVerified: true, checkinEarlyMinutes: 90);
+            Assert.NotNull(fixture.SlotStartsAt);
+            long? policyId = fixture.CreatedCheckinPolicyId;
+            Assert.True(policyId.HasValue);
+
+            using var request = AuthedGet($"{Route}/{fixture.AppointmentCode}");
+            var response = await Client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var json = await response.Content.ReadAsStringAsync();
+            using (var document = JsonDocument.Parse(json))
+            {
+                // Contract cho FE: camelCase đúng tên field.
+                Assert.True(document.RootElement.TryGetProperty("checkInOpensAt", out _));
+            }
+
+            var dto = JsonSerializer.Deserialize<ReceptionAppointmentDetailDto>(
+                json,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Assert.NotNull(dto);
+            Assert.Equal(fixture.SlotStartsAt.Value.AddMinutes(-90), dto.CheckInOpensAt);
+
+            // Đổi policy N=90 → 30: cùng slot, checkInOpensAt lùi sát giờ hẹn hơn.
+            var policy = await Db.HospitalPolicies
+                .SingleAsync(p => p.Id == policyId!.Value);
+            policy.PolicyValue = """{"minutes":30}""";
+            policy.PolicyVersion = (policy.PolicyVersion ?? 0) + 1;
+            await Db.SaveChangesAsync();
+
+            using var changedRequest = AuthedGet($"{Route}/{fixture.AppointmentCode}");
+            var changedResponse = await Client.SendAsync(changedRequest);
+            Assert.Equal(HttpStatusCode.OK, changedResponse.StatusCode);
+            var changed = await changedResponse.Content.ReadFromJsonAsync<ReceptionAppointmentDetailDto>();
+            Assert.NotNull(changed);
+            Assert.Equal(fixture.SlotStartsAt.Value.AddMinutes(-30), changed.CheckInOpensAt);
         }
         finally
         {
@@ -429,6 +486,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         long? CreatedServiceId,
         long? CreatedHospitalId,
         long? CreatedPolicyId,
+        long? CreatedCheckinPolicyId,
         string? ScanCode);
 
     private async Task<bool> DatabaseAvailableAsync()
@@ -480,6 +538,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         bool forCheckIn = false,
         bool rescheduleRequired = false,
         int? queueGraceMinutes = null,
+        int? checkinEarlyMinutes = null,
         bool nullSlotStartsAt = false)
     {
         var nowLocal = AppointmentBookingRules.GetVietnamNow(TimeProvider.System);
@@ -599,6 +658,30 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             createdPolicyId = policy.Id;
         }
 
+        long? createdCheckinPolicyId = null;
+        if (checkinEarlyMinutes.HasValue)
+        {
+            var maxVersion = await db.HospitalPolicies
+                .Where(p => p.HospitalId == 1
+                    && p.PolicyType == "APPOINTMENT"
+                    && p.PolicyKey == "checkin_early_minutes"
+                    && p.QueueServicePointId == null)
+                .MaxAsync(p => (int?)p.PolicyVersion) ?? 0;
+            var policy = new HospitalPolicy
+            {
+                HospitalId = 1,
+                QueueServicePointId = null,
+                PolicyType = "APPOINTMENT",
+                PolicyKey = "checkin_early_minutes",
+                PolicyValue = $$"""{"minutes":{{checkinEarlyMinutes.Value}}}""",
+                PolicyVersion = maxVersion + 1000,
+                EffectiveFrom = DateTime.UtcNow.AddHours(-1),
+            };
+            db.HospitalPolicies.Add(policy);
+            await db.SaveChangesAsync();
+            createdCheckinPolicyId = policy.Id;
+        }
+
         string? scanCodeValue = null;
         if (forCheckIn)
         {
@@ -643,6 +726,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
             CreatedServiceId: createdServiceId,
             CreatedHospitalId: createdHospitalId,
             CreatedPolicyId: createdPolicyId,
+            CreatedCheckinPolicyId: createdCheckinPolicyId,
             ScanCode: scanCodeValue);
     }
 
@@ -739,6 +823,13 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
         {
             await db.HospitalPolicies
                 .Where(p => p.Id == fixture.CreatedPolicyId.Value)
+                .ExecuteDeleteAsync();
+        }
+
+        if (fixture.CreatedCheckinPolicyId.HasValue)
+        {
+            await db.HospitalPolicies
+                .Where(p => p.Id == fixture.CreatedCheckinPolicyId.Value)
                 .ExecuteDeleteAsync();
         }
 

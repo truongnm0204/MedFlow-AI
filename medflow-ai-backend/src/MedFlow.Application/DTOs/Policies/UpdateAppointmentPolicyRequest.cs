@@ -12,4 +12,10 @@ public sealed class UpdateAppointmentPolicyRequest
     public int? NoShowMaxCount { get; set; }
     public int? NoShowLookbackDays { get; set; }
     public int? NoShowBlockDays { get; set; }
+
+    /// <summary>
+    /// Số phút được check-in sớm nhất trước giờ bắt đầu khung hẹn (0..1440).
+    /// Bỏ trống = giữ giá trị đang hiệu lực (hoặc mặc định 120) — additive cho FE cũ.
+    /// </summary>
+    public int? CheckinEarlyMinutes { get; set; }
 }

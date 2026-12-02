@@ -76,6 +76,23 @@ public sealed class AppointmentPolicyService : IAppointmentPolicyService
             _db, hospitalId, AppointmentPolicyKeys.PolicyType, tracking: true, ct);
         var current = HospitalPolicyStore.SelectCurrent(rows, now);
 
+        // Additive field: omitted by older clients → keep the effective value (or the default 120).
+        var checkinEarlyMinutes = request.CheckinEarlyMinutes is null
+            ? (current.TryGetValue(AppointmentPolicyKeys.CheckinEarlyMinutes, out var currentCheckinRow)
+                ? Math.Clamp(
+                    HospitalPolicyStore.ReadInt(
+                        currentCheckinRow,
+                        AppointmentPolicyKeys.PropMinutes,
+                        AppointmentPolicyKeys.DefaultCheckinEarlyMinutes),
+                    0,
+                    AppointmentPolicyKeys.MaxCheckinEarlyMinutes)
+                : AppointmentPolicyKeys.DefaultCheckinEarlyMinutes)
+            : HospitalPolicyStore.ValidateRange(
+                request.CheckinEarlyMinutes,
+                "Số phút được check-in sớm trước giờ hẹn",
+                0,
+                AppointmentPolicyKeys.MaxCheckinEarlyMinutes);
+
         var desiredEntries = new (string Key, Dictionary<string, int> NewProps, (string Prop, int DefaultValue)[] Defaults)[]
         {
             (
@@ -126,6 +143,11 @@ public sealed class AppointmentPolicyService : IAppointmentPolicyService
                     (AppointmentPolicyKeys.PropLookbackDays, AppointmentPolicyKeys.DefaultNoShowLookbackDays),
                     (AppointmentPolicyKeys.PropBlockDays, AppointmentPolicyKeys.DefaultNoShowBlockDays),
                 ]
+            ),
+            (
+                AppointmentPolicyKeys.CheckinEarlyMinutes,
+                new Dictionary<string, int> { [AppointmentPolicyKeys.PropMinutes] = checkinEarlyMinutes },
+                [(AppointmentPolicyKeys.PropMinutes, AppointmentPolicyKeys.DefaultCheckinEarlyMinutes)]
             ),
         };
 
@@ -197,6 +219,7 @@ public sealed class AppointmentPolicyService : IAppointmentPolicyService
         current.TryGetValue(AppointmentPolicyKeys.CancelHours, out var cancelRow);
         current.TryGetValue(AppointmentPolicyKeys.NoShowGraceMinutes, out var graceRow);
         current.TryGetValue(AppointmentPolicyKeys.NoShowLimit, out var noShowLimitRow);
+        current.TryGetValue(AppointmentPolicyKeys.CheckinEarlyMinutes, out var checkinEarlyRow);
 
         var lastUpdatedAt = current.Count == 0
             ? null
@@ -243,6 +266,13 @@ public sealed class AppointmentPolicyService : IAppointmentPolicyService
                 noShowLimitRow,
                 AppointmentPolicyKeys.PropBlockDays,
                 AppointmentPolicyKeys.DefaultNoShowBlockDays),
+            CheckinEarlyMinutes: Math.Clamp(
+                HospitalPolicyStore.ReadInt(
+                    checkinEarlyRow,
+                    AppointmentPolicyKeys.PropMinutes,
+                    AppointmentPolicyKeys.DefaultCheckinEarlyMinutes),
+                0,
+                AppointmentPolicyKeys.MaxCheckinEarlyMinutes),
             LastUpdatedAt: lastUpdatedAt);
     }
 }

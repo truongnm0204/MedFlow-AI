@@ -20,8 +20,12 @@ public sealed class Phase05ReceptionQueueAndTransferPostgresConcurrencyTests : A
     private const string WebhookUrl = "/api/v1/payments/sepay/webhook";
     private const string SePayApiKey = "IntegrationTest_SePay_Key";
 
+    // Pinned business clock (today 09:00 VN). Scheduled check-in runs on this instant, so slot
+    // starts are anchored to it below instead of a fixed 22:00 slot that would now be too early.
+    private static readonly DateTime PinnedLocalNow = FixedBusinessClock.TodayAt(9, 0);
+
     public Phase05ReceptionQueueAndTransferPostgresConcurrencyTests(TestWebAppFactory factory)
-        : base(factory.UseBusinessClock(new FixedBusinessClock(FixedBusinessClock.TodayAt(9, 0))))
+        : base(factory.UseBusinessClock(new FixedBusinessClock(PinnedLocalNow)))
     {
     }
 
@@ -34,7 +38,6 @@ public sealed class Phase05ReceptionQueueAndTransferPostgresConcurrencyTests : A
         }
 
         var vnNow = VietnamNow();
-        var today = DateOnly.FromDateTime(vnNow);
         var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
 
         var createdPatientIds = new List<long>();
@@ -117,8 +120,12 @@ public sealed class Phase05ReceptionQueueAndTransferPostgresConcurrencyTests : A
             createdSpIds.Add(sp.Id);
             createdPatientIds.AddRange([patientA.Id, patientB.Id]);
 
+            // Check-in runs on the pinned business clock (today 09:00). Anchor the slot 30 minutes
+            // after it (plus a unique second offset to avoid the slot unique index) so
+            // checkInOpensAt = slotStart - 120m is already in the past and the slot cannot bleed
+            // into another day near midnight.
             var uniqueSecond = Math.Abs(Guid.NewGuid().GetHashCode()) % 3500;
-            var slotStart = today.ToDateTime(new TimeOnly(22, 0), DateTimeKind.Unspecified).AddSeconds(uniqueSecond);
+            var slotStart = PinnedLocalNow.AddMinutes(30).AddSeconds(uniqueSecond);
             var slot = new ExaminationSlot
             {
                 ServiceId = svc.Id,

@@ -72,6 +72,8 @@ public sealed class AppointmentPolicyEndpointTests : AuthTestBase
         Assert.Equal(3, dto.MaxActiveBookings);
         Assert.Equal(30, dto.BookingWindowDays);
         Assert.Equal(3, dto.NoShowMaxCount);
+        // Migration 052 seeds APPOINTMENT/checkin_early_minutes = 120 for existing hospitals.
+        Assert.Equal(120, dto.CheckinEarlyMinutes);
     }
 
     [Fact]

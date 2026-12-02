@@ -346,6 +346,8 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
         Assert.Equal(new DateTime(2026, 12, 1, 9, 0, 0), result.ScheduledAt);
         Assert.Equal(new DateTime(2026, 12, 1, 9, 12, 0), result.LateAfter);
         Assert.Equal(new DateTime(2026, 12, 1, 9, 30, 0), result.SlotEndsAt);
+        // Không có policy → mặc định 120 phút: 09:00 - 120 = 07:00.
+        Assert.Equal(new DateTime(2026, 12, 1, 7, 0, 0), result.CheckInOpensAt);
         Assert.Equal(new DateOnly(2026, 12, 1), result.AppointmentDate);
         Assert.Equal("09:00 - 09:30", result.TimeRange);
         Assert.Equal("Đau thượng vị kéo dài", result.Reason);
@@ -401,6 +403,28 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAppointmentDetail_ChangedCheckinEarlyPolicy_ChangesCheckInOpensAt()
+    {
+        var before = await _service.GetAppointmentDetailAsync(5, "500");
+        Assert.Equal(new DateTime(2026, 12, 1, 7, 0, 0), before.CheckInOpensAt);
+
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 2,
+            HospitalId = 1,
+            PolicyType = "APPOINTMENT",
+            PolicyKey = "checkin_early_minutes",
+            PolicyValue = """{"minutes":60}""",
+            PolicyVersion = 1,
+        });
+        await _db.SaveChangesAsync();
+
+        var after = await _service.GetAppointmentDetailAsync(5, "500");
+        Assert.Equal(new DateTime(2026, 12, 1, 8, 0, 0), after.CheckInOpensAt);
+        Assert.Equal(before.ScheduledAt, after.ScheduledAt);
+    }
+
+    [Fact]
     public async Task GetAppointmentDetail_SlotWithoutStartsAt_LeavesLateAfterNullButKeepsSlotEndsAt()
     {
         _db.ExaminationSlots.Add(new ExaminationSlot
@@ -429,6 +453,7 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
 
         Assert.Null(result.ScheduledAt);
         Assert.Null(result.LateAfter);
+        Assert.Null(result.CheckInOpensAt);
         Assert.Equal(new DateTime(2026, 12, 1, 9, 45, 0), result.SlotEndsAt);
     }
 

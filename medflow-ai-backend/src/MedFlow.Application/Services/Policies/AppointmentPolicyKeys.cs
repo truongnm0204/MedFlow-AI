@@ -12,6 +12,7 @@ internal static class AppointmentPolicyKeys
     public const string CancelHours = "cancel_hours";
     public const string NoShowGraceMinutes = "no_show_grace_minutes";
     public const string NoShowLimit = "no_show_limit";
+    public const string CheckinEarlyMinutes = "checkin_early_minutes";
 
     public const string PropMaxDaysAhead = "max_days_ahead";
     public const string PropMinimumHours = "minimum_hours";
@@ -31,4 +32,6 @@ internal static class AppointmentPolicyKeys
     public const int DefaultNoShowMaxCount = 3;
     public const int DefaultNoShowLookbackDays = 90;
     public const int DefaultNoShowBlockDays = 30;
+    public const int DefaultCheckinEarlyMinutes = 120;
+    public const int MaxCheckinEarlyMinutes = 1440;
 }

@@ -233,16 +233,9 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             throw new ConflictException("Lịch hẹn chưa gắn khung giờ khám hợp lệ.");
         }
 
-        var slotDate = DateOnly.FromDateTime(slot.StartsAt.Value);
-        if (slotDate < today)
-        {
-            throw new ConflictException("Lịch hẹn đã quá ngày khám, không thể thực hiện check-in.");
-        }
-
-        if (slotDate > today)
-        {
-            throw new ConflictException("Chưa đến ngày hẹn khám, chỉ có thể check-in trong ngày diễn ra lịch hẹn.");
-        }
+        var checkinEarlyMinutes = await CheckinEarlyPolicyLoader.LoadMinutesAsync(
+            _db, effectiveHospitalId, nowUtc, ct);
+        CheckinScheduleRule.EnsureAllowed(slot.StartsAt.Value, nowLocal, checkinEarlyMinutes);
 
         if (doctor is not null &&
             (!doctor.IsActive ||
@@ -387,6 +380,18 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
         if (lockedApptStatus is not ("BOOKED" or "CONFIRMED" or "PENDING"))
         {
             throw new ConflictException($"Trạng thái lịch hẹn '{latestAppt.Status}' không hợp lệ để check-in.");
+        }
+
+        // Re-check the day/early window under the appointment lock: a concurrent reassign-slot may
+        // have moved the appointment to another day/window between the pre-check and the lock.
+        var lockedSlotStartsAt = await _db.ExaminationSlots
+            .AsNoTracking()
+            .Where(s => s.Id == (latestAppt.SlotId ?? slot.Id))
+            .Select(s => s.StartsAt)
+            .FirstOrDefaultAsync(ct);
+        if (lockedSlotStartsAt.HasValue)
+        {
+            CheckinScheduleRule.EnsureAllowed(lockedSlotStartsAt.Value, nowLocal, checkinEarlyMinutes);
         }
 
         var lockedSameDayVisits = await _db.Visits
