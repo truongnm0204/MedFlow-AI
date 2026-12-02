@@ -1,6 +1,8 @@
 import { getNow } from '@/shared/lib/server-clock';
 import {
   formatClockTime,
+  parseAppointmentInstant,
+  parseTimeRange,
   resolveLateArrivalWindow,
   type AppointmentTimingSource,
 } from '@/shared/lib/appointment-timing';
@@ -31,7 +33,7 @@ export interface PatientAppointmentTiming {
 
 type PatientAppointmentTimingFields = Pick<
   AppointmentListItem,
-  'lateAfter' | 'slotEndsAt' | 'scheduledDate' | 'scheduledTimeRange'
+  'lateAfter' | 'slotEndsAt' | 'scheduledAt' | 'scheduledDate' | 'scheduledTimeRange'
 >;
 
 export function isPatientAwaitingStatus(status: AppointmentRecordStatus): boolean {
@@ -45,6 +47,7 @@ export function toAppointmentTimingSource(
   return {
     lateAfter: appointment.lateAfter,
     slotEndsAt: appointment.slotEndsAt,
+    scheduledAt: appointment.scheduledAt,
     appointmentDate: appointment.scheduledDate,
     timeRange: appointment.scheduledTimeRange,
   };
@@ -56,31 +59,41 @@ export function toAppointmentTimingSource(
  * - `late`: trong [lateAfter, slotEndsAt) → cảnh báo cam "Đã quá giờ hẹn".
  * - `pastEnd`: đã qua `slotEndsAt` nhưng sweep chưa đổi NO_SHOW → hiển thị như vắng mặt.
  *
- * Ưu tiên `lateAfter`/`slotEndsAt` của BE; DTO cũ fallback từ ngày + timeRange
- * (dùng chung `@/shared/lib/appointment-timing`). Không có dữ liệu → `before`.
+ * Ưu tiên field BE: `lateAfter`/`slotEndsAt` có mặt (kể cả null = "không có slot/grace")
+ * thì không fallback; thiếu hẳn mới dựng từ `scheduledAt` hoặc ngày + timeRange.
+ * `lateAfter` null nhưng có `slotEndsAt` vẫn phân loại được `pastEnd`, chỉ bỏ trạng thái `late`.
  */
 export function resolvePatientAppointmentTimeState(
   source: AppointmentTimingSource,
   now: Date = getNow(),
 ): PatientAppointmentTiming {
-  const window = resolveLateArrivalWindow(source);
-  if (!window) {
-    return { state: 'before', lateAfter: null, slotEndsAt: null, slotEndsAtLabel: null };
+  const hasServerFields = source.lateAfter !== undefined || source.slotEndsAt !== undefined;
+  const window = hasServerFields ? null : resolveLateArrivalWindow(source);
+
+  const lateAfter = hasServerFields
+    ? parseAppointmentInstant(source.lateAfter)
+    : (window?.lateAfter ?? null);
+  const slotEndsAt = hasServerFields
+    ? parseAppointmentInstant(source.slotEndsAt)
+    : (window?.slotEndsAt ?? null);
+
+  if (!slotEndsAt) {
+    return { state: 'before', lateAfter, slotEndsAt: null, slotEndsAtLabel: null };
   }
 
   const nowMs = now.getTime();
   const state: PatientAppointmentTimeState =
-    nowMs < window.lateAfter.getTime()
-      ? 'before'
-      : nowMs < window.slotEndsAt.getTime()
+    nowMs >= slotEndsAt.getTime()
+      ? 'pastEnd'
+      : lateAfter !== null && nowMs >= lateAfter.getTime()
         ? 'late'
-        : 'pastEnd';
+        : 'before';
 
   return {
     state,
-    lateAfter: window.lateAfter,
-    slotEndsAt: window.slotEndsAt,
-    slotEndsAtLabel: formatClockTime(window.slotEndsAt),
+    lateAfter,
+    slotEndsAt,
+    slotEndsAtLabel: formatClockTime(slotEndsAt),
   };
 }
 
@@ -97,4 +110,28 @@ export function isPatientNoShowDisplay(
 export function formatPatientLateNotice(timing: PatientAppointmentTiming): string | null {
   if (timing.state !== 'late' || !timing.slotEndsAtLabel) return null;
   return `Vui lòng check-in tại quầy trước ${timing.slotEndsAtLabel} (giờ kết thúc khung)`;
+}
+
+/**
+ * Dòng thay thế khối "Lý do hủy lịch" cho NO_SHOW:
+ * `Không check-in trong khung giờ tiếp đón (HH:mm–HH:mm)`.
+ * Khung giờ ưu tiên scheduledAt + slotEndsAt của BE, fallback scheduledTimeRange.
+ */
+export function formatPatientNoShowCheckInLine(
+  appointment: Pick<AppointmentListItem, 'scheduledTimeRange' | 'scheduledAt' | 'slotEndsAt'>,
+): string {
+  const start = parseAppointmentInstant(appointment.scheduledAt);
+  const end = parseAppointmentInstant(appointment.slotEndsAt);
+  let range: string | null = null;
+
+  if (start && end) {
+    range = `${formatClockTime(start)}–${formatClockTime(end)}`;
+  } else {
+    const parsed = parseTimeRange(appointment.scheduledTimeRange);
+    if (parsed) range = `${parsed.start}–${parsed.end}`;
+  }
+
+  return range
+    ? `Không check-in trong khung giờ tiếp đón (${range})`
+    : 'Không check-in trong khung giờ tiếp đón';
 }

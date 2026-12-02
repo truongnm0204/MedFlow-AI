@@ -23,6 +23,7 @@ import { CANCELLED_STATUSES, COMPLETED_STATUSES } from '../data/appointment-list
 import type { AppointmentListItem } from '../types/appointment-list.types';
 import {
   formatPatientLateNotice,
+  formatPatientNoShowCheckInLine,
   isPatientAwaitingStatus,
   isPatientNoShowDisplay,
   PATIENT_LATE_LABEL,
@@ -188,6 +189,9 @@ export function AppointmentCard({
               <Info className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
               <span>{PATIENT_NO_SHOW_NOTE}</span>
             </p>
+            <p className="mt-1 text-xs font-semibold leading-relaxed text-rose-800">
+              {formatPatientNoShowCheckInLine(appointment)}
+            </p>
             <p className="mt-1 text-xs leading-relaxed text-sub">
               Khung giờ tiếp đón của lịch hẹn này đã kết thúc. Vui lòng đặt lịch khám mới để được
               phục vụ.
@@ -264,15 +268,17 @@ export function AppointmentCard({
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-100 bg-canvas p-3 lg:col-span-8">
-            <p className="flex items-center gap-1.5 text-xs font-bold text-sub">
-              <Info className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-              <span>Lý do hủy lịch:</span>
-            </p>
-            <p className="mt-1 text-xs leading-relaxed text-sub">
-              {appointment.cancellationReason ?? 'Người bệnh chủ động hủy lịch hẹn trước giờ khám.'}
-            </p>
-          </div>
+          {appointment.status === 'CANCELLED' && appointment.cancellationReason?.trim() && (
+            <div className="rounded-xl border border-slate-100 bg-canvas p-3 lg:col-span-8">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-sub">
+                <Info className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                <span>Lý do hủy lịch:</span>
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-sub">
+                {appointment.cancellationReason.trim()}
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Cancelled Footer */}

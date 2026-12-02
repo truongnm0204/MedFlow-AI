@@ -130,9 +130,62 @@ describe('AppointmentCard — nhãn quá giờ/vắng mặt theo giờ server', 
     );
 
     expect(screen.getByText('Vắng mặt')).toBeInTheDocument();
+    expect(
+      screen.getByText('Không check-in trong khung giờ tiếp đón (09:00–09:30)'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Lý do hủy lịch:')).toBeNull();
+    expect(screen.queryByText('Người bệnh chủ động hủy lịch hẹn trước giờ khám.')).toBeNull();
     expect(screen.queryByText('Hủy lịch hẹn')).toBeNull();
     expect(screen.queryByText('Đổi lịch khám')).toBeNull();
     expect(screen.getByRole('button', { name: 'Đặt lịch mới' })).toBeInTheDocument();
+  });
+
+  it('CANCELLED có cancellationReason thật thì hiện lý do, không hiện câu mặc định', () => {
+    renderCard(
+      makeAppointment({
+        status: 'CANCELLED',
+        statusBannerLabel: 'ĐÃ HỦY BỞI NGƯỜI BỆNH',
+        cancellationReason: 'Người bệnh bận công tác đột xuất.',
+      }),
+    );
+
+    expect(screen.getByText('Lý do hủy lịch:')).toBeInTheDocument();
+    expect(screen.getByText('Người bệnh bận công tác đột xuất.')).toBeInTheDocument();
+    expect(screen.queryByText('Người bệnh chủ động hủy lịch hẹn trước giờ khám.')).toBeNull();
+  });
+
+  it('CANCELLED không có cancellationReason thì không hiện khối lý do', () => {
+    renderCard(
+      makeAppointment({
+        status: 'CANCELLED',
+        statusBannerLabel: 'ĐÃ HỦY',
+        cancellationReason: null,
+      }),
+    );
+
+    expect(screen.queryByText('Lý do hủy lịch:')).toBeNull();
+    expect(screen.queryByText('Người bệnh chủ động hủy lịch hẹn trước giờ khám.')).toBeNull();
+  });
+
+  it('đọc lateAfter/slotEndsAt/scheduledAt từ DTO BE thay vì fallback timeRange', () => {
+    const beAppointment = makeAppointment({
+      scheduledTimeRange: '09:00 - 09:30',
+      scheduledAt: '2026-10-13T10:00:00',
+      lateAfter: '2026-10-13T10:15:00',
+      slotEndsAt: '2026-10-13T10:30:00',
+    });
+    setClock(new Date(2026, 9, 13, 9, 20));
+
+    renderCard(beAppointment);
+
+    expect(screen.getByText('ĐÃ XÁC NHẬN - SẮP ĐẾN GIỜ KHÁM')).toBeInTheDocument();
+    expect(screen.queryByText('Đã quá giờ hẹn')).toBeNull();
+
+    setClock(new Date(2026, 9, 13, 10, 16));
+    expect(screen.getByText('Đã quá giờ hẹn')).toBeInTheDocument();
+    expect(
+      screen.getByText('Vui lòng check-in tại quầy trước 10:30 (giờ kết thúc khung)'),
+    ).toBeInTheDocument();
   });
 
   it('tự cập nhật nhãn khi giờ server đổi qua các mốc', () => {
@@ -189,9 +242,42 @@ describe('AppointmentDetailPage — nhãn quá giờ/vắng mặt theo giờ ser
 
     expect(await screen.findByText('Vắng mặt')).toBeInTheDocument();
     expect(screen.getByText('Lịch hẹn đã quá khung giờ tiếp đón')).toBeInTheDocument();
+    expect(
+      screen.getByText('Không check-in trong khung giờ tiếp đón (09:00–09:30)'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Lý do hủy lịch hẹn:')).toBeNull();
+    expect(screen.queryByText('Người bệnh chủ động hủy lịch hẹn trước giờ khám.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Đổi Lịch Khám' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Hủy lịch hẹn' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Cập nhật triệu chứng/i })).toBeNull();
     expect(screen.getByRole('button', { name: 'Đặt lịch mới' })).toBeInTheDocument();
+  });
+
+  it('CANCELLED có lý do thật thì hiện lý do, không hiện câu mặc định', async () => {
+    detailAppointment = makeAppointment({
+      status: 'CANCELLED',
+      statusBannerLabel: 'ĐÃ HỦY BỞI NGƯỜI BỆNH',
+      cancellationReason: 'Người bệnh bận công tác đột xuất.',
+    });
+
+    renderDetail('apt-1013-0902');
+
+    expect(await screen.findByText('Lý do hủy lịch hẹn:')).toBeInTheDocument();
+    expect(screen.getByText('Người bệnh bận công tác đột xuất.')).toBeInTheDocument();
+    expect(screen.queryByText('Người bệnh chủ động hủy lịch hẹn trước giờ khám.')).toBeNull();
+  });
+
+  it('CANCELLED không có lý do thì không hiện khối lý do', async () => {
+    detailAppointment = makeAppointment({
+      status: 'CANCELLED',
+      statusBannerLabel: 'ĐÃ HỦY',
+      cancellationReason: null,
+    });
+
+    renderDetail('apt-1013-0902');
+
+    expect(await screen.findByText('ĐÃ HỦY')).toBeInTheDocument();
+    expect(screen.queryByText('Lý do hủy lịch hẹn:')).toBeNull();
+    expect(screen.queryByText('Người bệnh chủ động hủy lịch hẹn trước giờ khám.')).toBeNull();
   });
 });

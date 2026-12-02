@@ -47,7 +47,6 @@ interface DateParts {
 
 interface StartPoint {
   timeMs: number;
-  dateParts: DateParts;
 }
 
 function parseClock(value: string): { hours: number; minutes: number } | null {
@@ -81,7 +80,7 @@ export function parseTimeRange(value?: string | null): ParsedTimeRange | null {
 }
 
 /** Parse ISO 8601 (có hoặc không kèm offset) thành Date; null khi rỗng/hỏng. */
-function parseIsoInstant(value?: string | null): Date | null {
+export function parseAppointmentInstant(value?: string | null): Date | null {
   if (!value) return null;
   const timeMs = Date.parse(value);
   return Number.isNaN(timeMs) ? null : new Date(timeMs);
@@ -132,35 +131,21 @@ function resolveStart(
     if (hasTimezone) {
       const timeMs = Date.parse(scheduledAt);
       if (!Number.isNaN(timeMs)) {
-        const local = new Date(timeMs);
-        return {
-          timeMs,
-          dateParts: {
-            year: local.getFullYear(),
-            month: local.getMonth() + 1,
-            day: local.getDate(),
-          },
-        };
+        return { timeMs };
       }
     } else {
       const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{1,2}):(\d{2})/.exec(scheduledAt);
       const dateParts = parseDateParts(match?.[1]);
       const clock = match ? parseClock(`${match[2]}:${match[3]}`) : null;
       if (dateParts && clock) {
-        return {
-          timeMs: buildLocalDate(dateParts, clock.hours * 60 + clock.minutes).getTime(),
-          dateParts,
-        };
+        return { timeMs: buildLocalDate(dateParts, clock.hours * 60 + clock.minutes).getTime() };
       }
     }
   }
 
   const dateParts = parseDateParts(source.appointmentDate);
   if (!dateParts || !range) return null;
-  return {
-    timeMs: buildLocalDate(dateParts, range.startMinutes).getTime(),
-    dateParts,
-  };
+  return { timeMs: buildLocalDate(dateParts, range.startMinutes).getTime() };
 }
 
 /**
@@ -175,10 +160,11 @@ function resolveFallbackWindow(source: AppointmentTimingSource): LateArrivalWind
   const start = resolveStart(source, range);
   if (!start) return null;
 
-  const slotDate = parseDateParts(source.appointmentDate) ?? start.dateParts;
+  // Giữ độ dài khung giờ hiển thị, neo vào giờ bắt đầu thật (scheduledAt ưu tiên).
+  const durationMs = (range.endMinutes - range.startMinutes) * 60_000;
   return {
     lateAfter: new Date(start.timeMs + FALLBACK_LATE_GRACE_MINUTES * 60_000),
-    slotEndsAt: buildLocalDate(slotDate, range.endMinutes),
+    slotEndsAt: new Date(start.timeMs + durationMs),
   };
 }
 
@@ -192,8 +178,8 @@ export function resolveLateArrivalWindow(
 ): LateArrivalWindow | null {
   const hasServerFields = source.lateAfter !== undefined || source.slotEndsAt !== undefined;
   if (hasServerFields) {
-    const lateAfter = parseIsoInstant(source.lateAfter);
-    const slotEndsAt = parseIsoInstant(source.slotEndsAt);
+    const lateAfter = parseAppointmentInstant(source.lateAfter);
+    const slotEndsAt = parseAppointmentInstant(source.slotEndsAt);
     if (!lateAfter || !slotEndsAt) return null;
     return { lateAfter, slotEndsAt };
   }

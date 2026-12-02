@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   formatPatientLateNotice,
+  formatPatientNoShowCheckInLine,
   isPatientAwaitingStatus,
   isPatientNoShowDisplay,
   PATIENT_NO_SHOW_NOTE,
   resolvePatientAppointmentTimeState,
+  toAppointmentTimingSource,
 } from '../utils/patient-appointment-time-state';
 
 const FALLBACK_SOURCE = {
@@ -58,6 +60,42 @@ describe('resolvePatientAppointmentTimeState', () => {
     expect(timing.slotEndsAtLabel).toBe('10:30');
   });
 
+  it('dùng scheduledAt ISO của BE thay vì ghép ngày + timeRange khi thiếu lateAfter/slotEndsAt', () => {
+    const timing = resolvePatientAppointmentTimeState(
+      {
+        appointmentDate: '2026-10-13',
+        timeRange: '09:00 - 09:30',
+        scheduledAt: '2026-10-13T10:00:00',
+      },
+      localTime(10, 16),
+    );
+
+    expect(timing.state).toBe('late');
+    expect(timing.lateAfter).toEqual(localTime(10, 15));
+    expect(timing.slotEndsAtLabel).toBe('10:30');
+  });
+
+  it('lateAfter null từ BE nhưng có slotEndsAt vẫn bỏ late và chuyển pastEnd đúng hạn', () => {
+    const source = {
+      lateAfter: null,
+      slotEndsAt: '2026-10-13T09:30:00',
+    };
+
+    expect(resolvePatientAppointmentTimeState(source, localTime(9, 20)).state).toBe('before');
+    expect(resolvePatientAppointmentTimeState(source, localTime(9, 30)).state).toBe('pastEnd');
+  });
+
+  it('không fallback khi BE trả field null (không có slot)', () => {
+    const timing = resolvePatientAppointmentTimeState(
+      { ...FALLBACK_SOURCE, lateAfter: null, slotEndsAt: null },
+      localTime(9, 20),
+    );
+
+    expect(timing.state).toBe('before');
+    expect(timing.lateAfter).toBeNull();
+    expect(timing.slotEndsAt).toBeNull();
+  });
+
   it('không có khung giờ thì giữ before và không cảnh báo', () => {
     const timing = resolvePatientAppointmentTimeState(
       { appointmentDate: '2026-10-13', timeRange: null },
@@ -91,5 +129,43 @@ describe('isPatientAwaitingStatus', () => {
     expect(isPatientAwaitingStatus('BOOKED')).toBe(true);
     expect(isPatientAwaitingStatus('CHECKED_IN')).toBe(false);
     expect(isPatientAwaitingStatus('COMPLETED')).toBe(false);
+  });
+});
+
+describe('toAppointmentTimingSource', () => {
+  it('map đủ lateAfter/slotEndsAt/scheduledAt của DTO bệnh nhân', () => {
+    expect(
+      toAppointmentTimingSource({
+        scheduledDate: '2026-10-13',
+        scheduledTimeRange: '09:00 - 09:30',
+        scheduledAt: '2026-10-13T09:00:00',
+        lateAfter: '2026-10-13T09:15:00',
+        slotEndsAt: '2026-10-13T09:30:00',
+      }),
+    ).toEqual({
+      appointmentDate: '2026-10-13',
+      timeRange: '09:00 - 09:30',
+      scheduledAt: '2026-10-13T09:00:00',
+      lateAfter: '2026-10-13T09:15:00',
+      slotEndsAt: '2026-10-13T09:30:00',
+    });
+  });
+});
+
+describe('formatPatientNoShowCheckInLine', () => {
+  it('ưu tiên scheduledAt + slotEndsAt của BE', () => {
+    expect(
+      formatPatientNoShowCheckInLine({
+        scheduledTimeRange: '09:00 - 09:30',
+        scheduledAt: '2026-10-13T10:00:00',
+        slotEndsAt: '2026-10-13T10:30:00',
+      }),
+    ).toBe('Không check-in trong khung giờ tiếp đón (10:00–10:30)');
+  });
+
+  it('fallback scheduledTimeRange khi BE chưa trả mốc ISO', () => {
+    expect(formatPatientNoShowCheckInLine({ scheduledTimeRange: '09:00 - 09:30' })).toBe(
+      'Không check-in trong khung giờ tiếp đón (09:00–09:30)',
+    );
   });
 });
