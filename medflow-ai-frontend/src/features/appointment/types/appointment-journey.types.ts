@@ -87,6 +87,11 @@ export interface AppointmentJourneyReturnQueueDto {
   status?: string | null;
   roomName?: string | null;
   roomLocation?: string | null;
+  /**
+   * ADDITIVE: true = lễ tân/điều dưỡng đã xác nhận bệnh nhân có mặt tại phòng.
+   * null/thiếu = payload cũ, không suy diễn trạng thái.
+   */
+  presenceConfirmed?: boolean | null;
 }
 
 export type AppointmentJourneyPharmacyQueueState =

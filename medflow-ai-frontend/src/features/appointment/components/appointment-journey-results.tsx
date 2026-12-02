@@ -1,4 +1,4 @@
-import { ClipboardList, MapPin } from 'lucide-react';
+import { ClipboardList, MapPin, QrCode } from 'lucide-react';
 
 import { formatDateTime } from '@/features/payment/utils/payment-format';
 import { resultStatusLabel } from '@/shared/lib/status-label';
@@ -11,6 +11,8 @@ import type {
 interface AppointmentJourneyResultsProps {
   pendingResults: AppointmentJourneyPendingResultDto[];
   returnQueue: AppointmentJourneyReturnQueueDto | null;
+  /** Instruction BE cấp cho bước kế tiếp; dùng làm hướng dẫn quét QR khi chưa xác nhận có mặt. */
+  nextActionInstruction?: string | null;
 }
 
 /**
@@ -20,7 +22,13 @@ interface AppointmentJourneyResultsProps {
 export function AppointmentJourneyResults({
   pendingResults,
   returnQueue,
+  nextActionInstruction,
 }: AppointmentJourneyResultsProps) {
+  const presenceConfirmed = returnQueue?.presenceConfirmed;
+  const qrInstruction = nextActionInstruction?.toLowerCase().includes('quét qr')
+    ? nextActionInstruction
+    : 'Quét QR tại phòng khi đến.';
+
   return (
     <div className="mt-3 space-y-2" data-testid="journey-results-queue">
       {pendingResults.length > 0 ? (
@@ -79,6 +87,30 @@ export function AppointmentJourneyResults({
           {returnQueue.roomName?.trim() ? <span> • {returnQueue.roomName.trim()}</span> : null}
           {returnQueue.roomLocation?.trim() ? (
             <span> ({returnQueue.roomLocation.trim()})</span>
+          ) : null}
+          {presenceConfirmed === false ? (
+            <span
+              data-testid="journey-return-presence-unconfirmed"
+              className="ml-1.5 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+            >
+              Chưa xác nhận có mặt
+            </span>
+          ) : presenceConfirmed === true ? (
+            <span
+              data-testid="journey-return-presence-confirmed"
+              className="ml-1.5 inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
+            >
+              Đã xác nhận có mặt
+            </span>
+          ) : null}
+          {presenceConfirmed === false ? (
+            <p
+              data-testid="journey-return-presence-guidance"
+              className="mt-1 flex items-start gap-1 text-[10px] font-normal text-amber-800"
+            >
+              <QrCode className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>{qrInstruction}</span>
+            </p>
           ) : null}
         </div>
       ) : null}

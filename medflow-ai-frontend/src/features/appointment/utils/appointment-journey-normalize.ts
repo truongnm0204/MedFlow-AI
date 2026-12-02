@@ -106,6 +106,7 @@ function normalizeReturnQueue(value: unknown): AppointmentJourneyReturnQueueDto 
     status: stringOrNull(record.status),
     roomName: stringOrNull(record.roomName),
     roomLocation: stringOrNull(record.roomLocation),
+    presenceConfirmed: booleanOrNull(record.presenceConfirmed),
   };
 }
 

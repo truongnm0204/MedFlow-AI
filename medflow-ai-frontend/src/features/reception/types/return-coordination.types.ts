@@ -33,6 +33,7 @@ export interface ReturnCoordinationDoctorCandidateDto {
 export interface VisitQueueEnrollmentTicketDto {
   queueEntryId: string;
   visitId: number;
+  ticketNo?: string | null;
   queueType: string | null;
   queueNumber: number;
   queueDate: string;
@@ -41,7 +42,18 @@ export interface VisitQueueEnrollmentTicketDto {
   servicePointId: number | null;
   servicePointName: string | null;
   coordinationPurpose: string | null;
+  /** ADDITIVE (migration 061): đã xác nhận có mặt tại phòng hay chưa. */
+  presenceConfirmed?: boolean | null;
+  presenceConfirmedAt?: string | null;
 }
+
+/** POST /reception/visits/{idOrCode}/presence — xác nhận bệnh nhân có mặt tại phòng. */
+export interface ConfirmVisitPresenceRequest {
+  method?: 'QR' | 'NURSE' | null;
+  note?: string | null;
+}
+
+export type ConfirmVisitPresenceResponse = VisitQueueEnrollmentTicketDto;
 
 export interface ReturnCoordinationContextDto {
   visitId: number;

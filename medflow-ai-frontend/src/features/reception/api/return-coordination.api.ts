@@ -1,6 +1,8 @@
 import { apiClient } from '@/shared/lib/axios';
 
 import type {
+  ConfirmVisitPresenceRequest,
+  ConfirmVisitPresenceResponse,
   CreateReturnEnrollmentRequestDto,
   ReturnCoordinationContextDto,
   ReturnEnrollmentResponseDto,
@@ -32,6 +34,23 @@ export async function enrollReturnConsultationApi(
   const encoded = encodeURIComponent(visitIdOrCode.trim());
   const { data } = await apiClient.post<ReturnEnrollmentResponseDto>(
     `/reception/visits/${encoded}/return-enrollment`,
+    payload,
+  );
+  return data;
+}
+
+/**
+ * POST /reception/visits/{idOrCode}/presence
+ * Xác nhận bệnh nhân đã có mặt tại phòng (QR/điều dưỡng) để lượt AUTO_RETURN được phép gọi.
+ * Reception / Clinical Nurse / Hospital Admin only.
+ */
+export async function confirmVisitPresenceApi(
+  visitIdOrCode: string,
+  payload: ConfirmVisitPresenceRequest,
+): Promise<ConfirmVisitPresenceResponse> {
+  const encoded = encodeURIComponent(visitIdOrCode.trim());
+  const { data } = await apiClient.post<ConfirmVisitPresenceResponse>(
+    `/reception/visits/${encoded}/presence`,
     payload,
   );
   return data;

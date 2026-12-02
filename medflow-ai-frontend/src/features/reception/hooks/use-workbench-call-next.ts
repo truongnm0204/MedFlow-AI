@@ -1,9 +1,8 @@
 import { useCallback } from 'react';
 
-import { getErrorMessage } from '@/shared/lib/get-error-message';
-
 import { useCallNextEligiblePatient } from './use-examination-queue';
 import type { ServicePointQueueDto } from '../types/examination-queue.types';
+import { resolveQueuePresenceErrorMessage } from '../utils/queue-presence-error';
 
 interface WorkbenchCallNextParams {
   onNotice: (message: string) => void;
@@ -27,7 +26,7 @@ export function useWorkbenchCallNext({ onNotice, onError, onDone }: WorkbenchCal
         );
         onDone();
       } catch (error) {
-        onError(getErrorMessage(error, 'Không thể gọi bệnh nhân tiếp theo.'));
+        onError(resolveQueuePresenceErrorMessage(error, 'Không thể gọi bệnh nhân tiếp theo.'));
       }
     },
     [mutation, onNotice, onError, onDone],

@@ -1,18 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import axios from 'axios';
-import { Clock, Info, RotateCcw, Save, Undo2 } from 'lucide-react';
+import { Clock, Info, RefreshCw, RotateCcw, Save, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
-import { Alert, Button, Spinner, toast } from '@/shared/ui';
+import { Alert, Button, Modal, Spinner, toast } from '@/shared/ui';
 
 import { QueuePolicyForm } from '../components/queue-policy-form';
 import { QueuePolicySidebar } from '../components/queue-policy-sidebar';
 import { DEFAULT_QUEUE_POLICY_VALUES } from '../data/queue-policy-defaults';
 import { useQueuePolicy, useUpdateQueuePolicy } from '../hooks/use-queue-policy';
+import { useReturnQueueSweep } from '../hooks/use-return-queue-sweep';
 import { queuePolicySchema, type QueuePolicyFormValues } from '../schemas/queue-policy.schema';
 import type { QueuePolicyDto } from '../types/queue-policy.types';
 
@@ -41,9 +42,12 @@ export function QueuePolicyPage() {
   const user = useAuthStore((state) => state.user);
   const policyQuery = useQueuePolicy();
   const updateMutation = useUpdateQueuePolicy();
+  const sweepMutation = useReturnQueueSweep();
 
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSweepConfirmOpen, setIsSweepConfirmOpen] = useState(false);
+  const [sweepError, setSweepError] = useState<string | null>(null);
 
   const {
     register,
@@ -111,6 +115,26 @@ export function QueuePolicyPage() {
     reset(baseline);
   };
 
+  const canSweepReturn = Boolean(
+    user?.roles.some((role) => role === 'HOSPITAL_ADMIN' || role === 'SYSTEM_ADMIN'),
+  );
+
+  const handleSweepReturn = async () => {
+    setSweepError(null);
+    try {
+      const result = await sweepMutation.mutateAsync();
+      setIsSweepConfirmOpen(false);
+      toast.success(
+        `Quét ${result.scanned}, tạo ${result.created}, bỏ qua ${result.skipped}`,
+        'Đã quét lượt quay lại',
+      );
+    } catch (err) {
+      const message = getErrorMessage(err, 'Không thể quét lượt quay lại.');
+      setSweepError(message);
+      toast.error(message, 'Lỗi quét lượt quay lại');
+    }
+  };
+
   const actionsDisabled = policyQuery.isPending || policyQuery.isError || updateMutation.isPending;
 
   return (
@@ -158,6 +182,35 @@ export function QueuePolicyPage() {
               <code className="font-mono">hospital_policies</code> và ghi nhật ký kiểm toán.
             </p>
           </div>
+
+          {canSweepReturn && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50/60 p-4">
+              <div className="flex items-start gap-3">
+                <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white text-emerald-600 shadow-2xs">
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div className="text-xs leading-relaxed text-emerald-900">
+                  <p className="font-bold">Quét lượt quay lại</p>
+                  <p className="mt-0.5">
+                    Tạo phiếu RETURN_CONSULTATION cho các lượt đã đủ kết quả bắt buộc nhưng chưa
+                    được cấp số quay lại. Thao tác idempotent — chạy lại không tạo trùng.
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSweepError(null);
+                  setIsSweepConfirmOpen(true);
+                }}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Quét lượt quay lại
+              </Button>
+            </div>
+          )}
 
           {isSystemAdminOnly && (
             <Alert tone="info" className="mb-5">
@@ -224,6 +277,43 @@ export function QueuePolicyPage() {
                 isDirty={isDirty}
               />
             </div>
+          )}
+
+          {isSweepConfirmOpen && (
+            <Modal open onClose={() => setIsSweepConfirmOpen(false)} maxWidth="max-w-md">
+              <div className="space-y-4 p-6">
+                <div>
+                  <h2 className="flex items-center gap-2 text-lg font-bold text-navy">
+                    <RefreshCw className="h-5 w-5 text-primary" aria-hidden="true" />
+                    Quét lượt quay lại
+                  </h2>
+                  <p className="mt-1 text-sm text-sub">
+                    Hệ thống sẽ quét các lượt đã đủ kết quả bắt buộc và tạo phiếu
+                    RETURN_CONSULTATION còn thiếu. Thao tác an toàn khi chạy lặp lại.
+                  </p>
+                </div>
+
+                {sweepError && <Alert tone="error">{sweepError}</Alert>}
+
+                <div className="flex justify-end gap-2 border-t border-border pt-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setIsSweepConfirmOpen(false)}
+                  >
+                    Hủy
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => void handleSweepReturn()}
+                    loading={sweepMutation.isPending}
+                  >
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    Quét ngay
+                  </Button>
+                </div>
+              </div>
+            </Modal>
           )}
         </main>
 

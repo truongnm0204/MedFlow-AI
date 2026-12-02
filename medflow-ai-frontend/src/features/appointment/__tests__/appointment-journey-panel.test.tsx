@@ -420,4 +420,79 @@ describe('AppointmentJourneyPanel — kết quả CLS & lượt quay lại', () 
     expect(screen.getByTestId('journey-payment')).toHaveTextContent('Cần thanh toán cận lâm sàng');
     expect(screen.queryByTestId('journey-diagnostics-total')).toBeNull();
   });
+
+  it('hiển thị chưa xác nhận có mặt và hướng dẫn quét QR khi presenceConfirmed=false', () => {
+    render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          nextAction: {
+            instruction:
+              'Đã đủ kết quả — STT R012, quay lại phòng Phòng khám Nội 102; quét QR khi đến.',
+          },
+          pendingResults: [],
+          returnQueue: {
+            queueEntryId: 77,
+            ticketNo: 'R012',
+            status: 'WAITING',
+            roomName: 'Phòng khám Nội 102',
+            roomLocation: 'Tầng 1 - Khu A',
+            presenceConfirmed: false,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('journey-return-presence-unconfirmed')).toHaveTextContent(
+      'Chưa xác nhận có mặt',
+    );
+    expect(screen.getByTestId('journey-return-presence-guidance')).toHaveTextContent(
+      'Đã đủ kết quả — STT R012, quay lại phòng Phòng khám Nội 102; quét QR khi đến.',
+    );
+    expect(screen.queryByTestId('journey-return-presence-confirmed')).toBeNull();
+  });
+
+  it('hiển thị đã xác nhận có mặt và không còn hướng dẫn QR khi presenceConfirmed=true', () => {
+    render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          pendingResults: [],
+          returnQueue: {
+            queueEntryId: 78,
+            ticketNo: 'R013',
+            status: 'WAITING',
+            roomName: 'Phòng khám Nội 102',
+            roomLocation: null,
+            presenceConfirmed: true,
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('journey-return-presence-confirmed')).toHaveTextContent(
+      'Đã xác nhận có mặt',
+    );
+    expect(screen.queryByTestId('journey-return-presence-unconfirmed')).toBeNull();
+    expect(screen.queryByTestId('journey-return-presence-guidance')).toBeNull();
+  });
+
+  it('không hiển thị nhãn xác nhận khi payload cũ thiếu presenceConfirmed', () => {
+    render(
+      <AppointmentJourneyPanel
+        journey={{
+          ...BASE_JOURNEY,
+          pendingResults: [],
+          returnQueue: {
+            queueEntryId: 79,
+            ticketNo: 'R014',
+            status: 'WAITING',
+          },
+        }}
+      />,
+    );
+
+    expect(screen.queryByTestId('journey-return-presence-unconfirmed')).toBeNull();
+    expect(screen.queryByTestId('journey-return-presence-confirmed')).toBeNull();
+  });
 });
