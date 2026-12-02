@@ -15,6 +15,7 @@ import {
   fetchAvailableRooms,
   fetchPatientDetail,
   fetchReceptionDashboardSummary,
+  fetchReceptionUpcomingAppointments,
   fetchWalkInCatalog,
   searchReceptionPatients,
   updatePatientAtReception,
@@ -27,6 +28,10 @@ import type { PatientEditableFields } from '../types/update-patient.types';
 import type { ClinicalPriority, PaymentMethod, WalkInPatient } from '../types/walk-in-visit.types';
 
 export const RECEPTION_DASHBOARD_SUMMARY_QUERY_KEY = ['reception', 'dashboard-summary'] as const;
+export const RECEPTION_UPCOMING_APPOINTMENTS_QUERY_KEY = [
+  'reception',
+  'upcoming-appointments',
+] as const;
 const HOSPITAL_QUEUE_CHANNEL: RealtimeChannel = { type: 'hospital-queue' };
 const DASHBOARD_SUMMARY_CONNECTED_POLL_MS = 30_000;
 const DASHBOARD_SUMMARY_FALLBACK_POLL_MS = 15_000;
@@ -61,6 +66,14 @@ export function useReceptionDashboardSummary(enabled = true) {
   });
 }
 
+export function useReceptionUpcomingAppointments(days?: number) {
+  return useQuery({
+    queryKey: [...RECEPTION_UPCOMING_APPOINTMENTS_QUERY_KEY, days ?? null],
+    queryFn: () => fetchReceptionUpcomingAppointments(days),
+    staleTime: 30_000,
+  });
+}
+
 export function useReceptionPatientSearch(query: string, tab: string, page = 1, pageSize = 20) {
   return useQuery({
     queryKey: ['reception', 'search', query, tab, page, pageSize],
@@ -77,6 +90,7 @@ export function useCheckInMutation() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['reception', 'search'] });
       void queryClient.invalidateQueries({ queryKey: RECEPTION_DASHBOARD_SUMMARY_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: RECEPTION_UPCOMING_APPOINTMENTS_QUERY_KEY });
     },
   });
 }

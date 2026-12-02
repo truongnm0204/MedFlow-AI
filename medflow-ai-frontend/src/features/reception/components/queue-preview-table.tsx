@@ -66,6 +66,8 @@ export function QueuePreviewTable({
   const safePage = Math.min(Math.max(currentPage, 1), totalPages);
   const fallbackDateLabel =
     formatQueueDate(queueDate) ?? formatQueueDate(getHospitalTodayIso()) ?? '—';
+  // Server đã lọc activeOnly và sắp theo giờ check-in; FE giữ nguyên thứ tự trang.
+  const visibleEntries = entries;
 
   return (
     <div>
@@ -87,7 +89,7 @@ export function QueuePreviewTable({
             </tr>
           </thead>
           <tbody>
-            {entries.map((entry) => {
+            {visibleEntries.map((entry) => {
               const statusMeta = STATUS_META[entry.status] ?? {
                 label: entry.status,
                 tone: 'slate' as const,

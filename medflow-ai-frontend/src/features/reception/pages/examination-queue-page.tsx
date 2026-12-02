@@ -32,11 +32,13 @@ import { ScanPanel } from '@/features/scan/components/scan-panel';
 
 import { ApplyClinicalPriorityModal } from '../components/apply-clinical-priority-modal';
 import { AdministrativeCheckoutModal } from '../components/administrative-checkout-modal';
+import { AssignExaminationRoomModal } from '../components/assign-examination-room-modal';
 import { CallNextResultBanner } from '../components/call-next-result-banner';
 import { CancelQueueEntryModal } from '../components/cancel-queue-entry-modal';
 import { EarlyArrivalBackfillModal } from '../components/early-arrival-backfill-modal';
 import { ExaminationQueueEmptyState } from '../components/examination-queue-empty-state';
 import { ExaminationQueueFilterBar } from '../components/examination-queue-filter-bar';
+import { ExaminationQueueRoomGrid } from '../components/examination-queue-room-grid';
 import {
   ARRIVAL_CLASS_META,
   EXAMINATION_QUEUE_PRIORITY_META,
@@ -45,6 +47,7 @@ import {
 import { LateArrivalMissedTurnModal } from '../components/late-arrival-missed-turn-modal';
 import { ExaminationQueueStatCards } from '../components/examination-queue-stat-cards';
 import { PatientDetailModal } from '../components/patient-detail-modal';
+import { PrintExaminationTicketModal } from '../components/print-examination-ticket-modal';
 import { ReceptionSidebar } from '../components/reception-sidebar';
 import {
   ReceptionCashCollectionModal,
@@ -52,14 +55,21 @@ import {
 } from '../components/reception-cash-collection-modal';
 import { ReceptionVisitResumeModal } from '../components/reception-visit-resume-modal';
 import { ReturnCoordinationModal } from '../components/return-coordination-modal';
+import { TransferVisitRoomModal } from '../components/transfer-visit-room-modal';
 import { UpdateQueueStatusModal } from '../components/update-queue-status-modal';
 import { ReturnToDoctorQueueModal } from '../components/return-to-doctor-queue-modal';
-import { usePatientDetail } from '../hooks/use-reception-api';
-import { useCallNextEligiblePatient, useExaminationQueue } from '../hooks/use-examination-queue';
+import { usePatientDetail, useWalkInCatalog } from '../hooks/use-reception-api';
+import {
+  useCallNextEligiblePatient,
+  useExaminationQueue,
+  useReceptionRoomSummary,
+} from '../hooks/use-examination-queue';
 import {
   examinationQueueFilterSchema,
   type ExaminationQueueFilterFormValues,
 } from '../schemas/examination-queue-filter.schema';
+import type { AssignRoomVisitTarget } from '../types/assign-examination-room.types';
+import type { TransferVisitRoomTarget } from '../types/visit-room-transfer.types';
 import type {
   CallNextPatientResponseDto,
   CreateReturnToDoctorQueueEntryResponseDto,
@@ -83,6 +93,28 @@ import type {
 import { recalculateServicePointServingOrder } from '../utils/early-arrival-backfill.utils';
 
 const DEFAULT_QUEUE_PAGE_SIZE = 20;
+
+/** Khoa mặc định khi chưa có lựa chọn. */
+const ALL_DEPARTMENTS = 'ALL';
+const DEPARTMENT_STORAGE_KEY = 'medflow.reception.examination-queue.department';
+
+function readStoredDepartment(): string {
+  try {
+    const stored = localStorage.getItem(DEPARTMENT_STORAGE_KEY);
+    return stored && stored.trim() ? stored : ALL_DEPARTMENTS;
+  } catch {
+    // Storage bị chặn/đầy: mặc định Tất cả khoa, không làm hỏng màn hình.
+    return ALL_DEPARTMENTS;
+  }
+}
+
+function persistDepartment(department: string): void {
+  try {
+    localStorage.setItem(DEPARTMENT_STORAGE_KEY, department);
+  } catch {
+    // Storage bị chặn/đầy: bỏ qua, lựa chọn vẫn có hiệu lực trong phiên hiện tại.
+  }
+}
 
 const STATUS_LABEL: Record<ExaminationQueueStatus, string> = {
   WAITING: 'Đang chờ',
@@ -117,7 +149,16 @@ export function ExaminationQueuePage() {
   const canManageQueue = hasPermission(user?.roles, 'QUEUE_MANAGE');
   const canCheckIn = hasPermission(user?.roles, 'PATIENT_CHECKIN');
   const canCollectCash = hasPermission(user?.roles, 'PAYMENT_COLLECT');
+  const canAssignVisit = hasPermission(user?.roles, 'VISIT_ASSIGN');
   const [cashTarget, setCashTarget] = useState<ReceptionCashCollectionTarget | null>(null);
+  const [printingVisitCode, setPrintingVisitCode] = useState<string | null>(null);
+  const [assigningVisitTarget, setAssigningVisitTarget] = useState<AssignRoomVisitTarget | null>(
+    null,
+  );
+  const [transferringTarget, setTransferringTarget] = useState<TransferVisitRoomTarget | null>(
+    null,
+  );
+  const [department, setDepartment] = useState<string>(readStoredDepartment);
   const [checkoutTarget, setCheckoutTarget] = useState<{
     visitCode: string;
     patientName: string;
@@ -166,13 +207,31 @@ export function ExaminationQueuePage() {
   const patientDetailQuery = usePatientDetail(selectedPatientCode);
   const selectedPatient = patientDetailQuery.data ?? null;
 
+  // Danh mục khoa kèm id để lọc server (examination-queue + room-summary).
+  const catalogQuery = useWalkInCatalog();
+  const departmentOptions = useMemo(
+    () =>
+      (catalogQuery.data?.departments ?? []).map((dept) => ({
+        id: dept.id,
+        name: dept.name,
+      })),
+    [catalogQuery.data?.departments],
+  );
+  const effectiveDepartmentId = useMemo(
+    () =>
+      departmentOptions.some((option) => option.id === department) ? department : ALL_DEPARTMENTS,
+    [department, departmentOptions],
+  );
+
   const queueQueryParams = useMemo<ExaminationQueueQueryParams>(() => {
     const params: ExaminationQueueQueryParams = {
       date: appliedFilters.queueDate,
       page,
       pageSize,
     };
-    if (appliedFilters.servicePointId !== 'ALL') {
+    const keyword = appliedFilters.keyword.trim();
+    // Tìm kiếm áp dụng toàn bộ phòng: không khóa theo phòng đang chọn.
+    if (!keyword && appliedFilters.servicePointId !== 'ALL') {
       params.servicePointId = appliedFilters.servicePointId;
     }
     if (appliedFilters.status !== 'ALL') {
@@ -187,14 +246,25 @@ export function ExaminationQueuePage() {
     if (appliedFilters.queueType !== 'ALL') {
       params.queueType = appliedFilters.queueType;
     }
-    const keyword = appliedFilters.keyword.trim();
     if (keyword) {
       params.keyword = keyword;
     }
+    if (effectiveDepartmentId !== ALL_DEPARTMENTS) {
+      params.departmentId = Number(effectiveDepartmentId);
+    }
     return params;
-  }, [appliedFilters, page, pageSize]);
+  }, [appliedFilters, page, pageSize, effectiveDepartmentId]);
 
   const { data, isPending, isError, error, refetch } = useExaminationQueue(queueQueryParams);
+
+  const isSearchingAllRooms = appliedFilters.keyword.trim().length > 0;
+  // Lưới thẻ phòng lấy từ endpoint tổng hợp server theo cùng ngày + khoa.
+  const roomSummaryQuery = useReceptionRoomSummary({
+    date: appliedFilters.queueDate,
+    ...(effectiveDepartmentId !== ALL_DEPARTMENTS
+      ? { departmentId: Number(effectiveDepartmentId) }
+      : {}),
+  });
 
   // Dọn các bản ghi override lạc hậu trên bảng khi có snapshot mới từ server (giữ nguyên toàn bộ modal/form đang mở #825).
   const lastGeneratedAtRef = useRef<string | undefined>(undefined);
@@ -229,6 +299,28 @@ export function ExaminationQueuePage() {
     setAppliedFilters(resetValues);
     setValidationError(null);
     setPage(1);
+    setDepartment(ALL_DEPARTMENTS);
+    persistDepartment(ALL_DEPARTMENTS);
+  };
+
+  const handleDepartmentChange = (nextDepartment: string) => {
+    setDepartment(nextDepartment);
+    persistDepartment(nextDepartment);
+    if (nextDepartment === ALL_DEPARTMENTS) return;
+
+    const selectedServicePoint = servicePoints.find(
+      (sp) => sp.servicePointId === appliedFilters.servicePointId,
+    );
+    const nextDepartmentName = departmentOptions.find(
+      (option) => option.id === nextDepartment,
+    )?.name;
+    if (
+      selectedServicePoint &&
+      nextDepartmentName &&
+      selectedServicePoint.departmentName !== nextDepartmentName
+    ) {
+      handleFilterChange({ servicePointId: ALL_DEPARTMENTS });
+    }
   };
 
   const handlePageSizeChange = (nextPageSize: number) => {
@@ -263,6 +355,8 @@ export function ExaminationQueuePage() {
       };
     });
   }, [data, appliedFilters.queueDate, entryOverridesByServicePoint, statusOverrides]);
+
+  const roomGridRooms = roomSummaryQuery.data?.rooms ?? [];
 
   const effectiveStats = data?.stats ?? null;
 
@@ -542,63 +636,18 @@ export function ExaminationQueuePage() {
   }, [servicePoints, appliedFilters.servicePointId]);
 
   const visibleServicePoints = useMemo<ServicePointQueueDto[]>(() => {
-    const kw = appliedFilters.keyword.trim().toLowerCase();
-    const hasEntryFilter =
-      appliedFilters.status !== 'ALL' ||
-      appliedFilters.priority !== 'ALL' ||
-      appliedFilters.queueType !== 'ALL' ||
-      appliedFilters.visitType !== 'ALL' ||
-      appliedFilters.arrivalClass !== 'ALL' ||
-      kw.length > 0;
+    // Server đã áp status/priority/queueType/visitType/keyword/khoa và phân trang.
+    // arrivalClass chưa có trong contract examination-queue nên vẫn lọc tại client (không sắp lại).
+    if (appliedFilters.arrivalClass === 'ALL') {
+      return servicePoints;
+    }
     return servicePoints
-      .filter(
-        (sp) =>
-          appliedFilters.servicePointId === 'ALL' ||
-          sp.servicePointId === appliedFilters.servicePointId,
-      )
-      .map((sp) => {
-        const overrideKey = `${appliedFilters.queueDate}:${sp.servicePointId}`;
-        const hasBackendOrderOverride = overrideKey in entryOverridesByServicePoint;
-        const matchingEntries = sp.entries.filter((entry) => {
-          if (appliedFilters.status !== 'ALL' && entry.status !== appliedFilters.status) {
-            return false;
-          }
-          if (appliedFilters.priority !== 'ALL' && entry.priority !== appliedFilters.priority) {
-            return false;
-          }
-          if (appliedFilters.queueType !== 'ALL' && entry.queueType !== appliedFilters.queueType) {
-            return false;
-          }
-          if (appliedFilters.visitType !== 'ALL' && entry.visitType !== appliedFilters.visitType) {
-            return false;
-          }
-          if (
-            appliedFilters.arrivalClass !== 'ALL' &&
-            entry.arrivalClass !== appliedFilters.arrivalClass
-          ) {
-            return false;
-          }
-          if (kw) {
-            const matchesKeyword =
-              entry.ticketNo.toLowerCase().includes(kw) ||
-              entry.patientName.toLowerCase().includes(kw) ||
-              entry.patientCode.toLowerCase().includes(kw) ||
-              entry.visitCode.toLowerCase().includes(kw) ||
-              entry.roomCode.toLowerCase().includes(kw);
-            if (!matchesKeyword) return false;
-          }
-          return true;
-        });
-        const filteredEntries = hasBackendOrderOverride
-          ? matchingEntries
-          : [...matchingEntries].sort((a, b) => a.servingOrder - b.servingOrder);
-        return {
-          ...sp,
-          entries: filteredEntries,
-        };
-      })
-      .filter((sp) => sp.entries.length > 0 || !hasEntryFilter);
-  }, [servicePoints, appliedFilters, entryOverridesByServicePoint]);
+      .map((sp) => ({
+        ...sp,
+        entries: sp.entries.filter((entry) => entry.arrivalClass === appliedFilters.arrivalClass),
+      }))
+      .filter((sp) => sp.entries.length > 0);
+  }, [servicePoints, appliedFilters.arrivalClass]);
 
   const totalMatchingEntries = useMemo(
     () => visibleServicePoints.reduce((acc, sp) => acc + sp.entries.length, 0),
@@ -759,12 +808,41 @@ export function ExaminationQueuePage() {
 
                 <ExaminationQueueFilterBar
                   filters={filters}
+                  department={effectiveDepartmentId}
+                  departmentOptions={departmentOptions}
                   servicePointOptions={servicePointOptions}
                   statusCounts={statusCounts}
                   validationError={validationError}
                   onFilterChange={handleFilterChange}
+                  onDepartmentChange={handleDepartmentChange}
                   onReset={handleResetFilters}
                 />
+
+                <section aria-label="Lưới phòng khám theo khoa" className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-bold text-navy">Phòng khám theo khoa</div>
+                      <div className="text-[11px] text-sub">
+                        {isSearchingAllRooms
+                          ? 'Đang tìm trên toàn bộ phòng khám — bấm thẻ phòng để mở hàng đợi riêng.'
+                          : 'Bấm thẻ phòng để mở hàng đợi của phòng đó.'}
+                      </div>
+                    </div>
+                    <Badge tone="sky">{roomGridRooms.length} phòng</Badge>
+                  </div>
+                  <ExaminationQueueRoomGrid
+                    rooms={roomGridRooms}
+                    selectedServicePointId={
+                      isSearchingAllRooms ? 'ALL' : appliedFilters.servicePointId
+                    }
+                    onOpenRoom={(room) =>
+                      handleFilterChange({
+                        servicePointId: room.servicePointId,
+                        keyword: '',
+                      })
+                    }
+                  />
+                </section>
 
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
                   {/* Left: Service point queue tables */}
@@ -849,6 +927,42 @@ export function ExaminationQueuePage() {
                               patientName: entry.patientName,
                             });
                           }}
+                          onPrintTicket={(entry) => {
+                            setUpdateNotice(null);
+                            setPrintingVisitCode(entry.visitCode);
+                          }}
+                          onAssignRoom={
+                            canAssignVisit
+                              ? (entry, sp) => {
+                                  setUpdateNotice(null);
+                                  setAssigningVisitTarget({
+                                    visitIdOrCode: entry.visitCode,
+                                    patientCode: entry.patientCode,
+                                    patientName: entry.patientName,
+                                    currentRoomCode: entry.roomCode,
+                                    priority: entry.priority,
+                                    assignedDoctorName: sp.doctorName,
+                                    departmentName: entry.departmentName,
+                                  });
+                                }
+                              : undefined
+                          }
+                          onTransferRoom={
+                            canAssignVisit
+                              ? (entry) => {
+                                  setUpdateNotice(null);
+                                  setTransferringTarget({
+                                    visitIdOrCode: entry.visitCode,
+                                    patientCode: entry.patientCode,
+                                    patientName: entry.patientName,
+                                    currentRoomCode: entry.roomCode,
+                                    ticketNo: entry.ticketNo,
+                                    departmentName: entry.departmentName,
+                                    assignedDoctorName: entry.doctorName,
+                                  });
+                                }
+                              : undefined
+                          }
                         />
                       ))
                     ) : (
@@ -1066,6 +1180,50 @@ export function ExaminationQueuePage() {
               void refetch();
               setUpdateNotice(
                 `Đã thu tiền mặt ${receipt.paymentCode} (${receipt.amount.toLocaleString('vi-VN')} VNĐ) cho bệnh nhân ${cashTarget.patientName}.`,
+              );
+            }}
+          />
+        )}
+
+        {printingVisitCode && (
+          <PrintExaminationTicketModal
+            key={printingVisitCode}
+            open
+            initialVisitCode={printingVisitCode}
+            onClose={() => setPrintingVisitCode(null)}
+            onPrinted={(ticket) => {
+              setUpdateNotice(
+                `Đã in phiếu khám ${ticket.ticketNo} (${ticket.visitCode}) cho bệnh nhân ${ticket.patientName}.`,
+              );
+            }}
+          />
+        )}
+
+        {assigningVisitTarget && (
+          <AssignExaminationRoomModal
+            open
+            target={assigningVisitTarget}
+            onClose={() => setAssigningVisitTarget(null)}
+            onAssigned={(result) => {
+              void refetch();
+              setAssigningVisitTarget(null);
+              setUpdateNotice(
+                `Đã phân buồng khám ${result.roomCode} (${result.roomName}) cho lượt khám ${result.visitCode}.`,
+              );
+            }}
+          />
+        )}
+
+        {transferringTarget && (
+          <TransferVisitRoomModal
+            open
+            target={transferringTarget}
+            onClose={() => setTransferringTarget(null)}
+            onTransferred={(result) => {
+              void refetch();
+              setTransferringTarget(null);
+              setUpdateNotice(
+                `Đã chuyển phòng khám cho ${transferringTarget.patientName} từ ${result.previousRoomCode} sang ${result.currentRoomCode} (${result.currentRoomName}).`,
               );
             }}
           />

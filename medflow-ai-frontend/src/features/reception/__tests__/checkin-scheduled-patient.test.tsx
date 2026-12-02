@@ -324,35 +324,89 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
     });
 
     it('opens CheckInModal when clicking Check-in button in appointment list', async () => {
-      vi.spyOn(apiClient, 'get').mockResolvedValue({
-        data: {
-          items: [
-            {
-              id: 1,
-              patientCode: 'BN-TEST-01',
-              fullName: 'Đỗ Gia Huy',
-              gender: 'MALE',
-              dateOfBirth: '1988-05-14',
-              identityCardMasked: '0010***345',
-              phone: '0912345678',
-              address: 'Hà Nội',
-              totalPastVisits: 2,
-              todayAppointment: {
-                id: 12,
-                time: '09:15',
-                doctorName: 'BS. CKII Trần Khánh',
-                department: 'Nội tổng quát',
-                roomName: 'P.102',
-                status: 'BOOKED',
-              },
+      vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+        if (url === '/reception/upcoming-appointments') {
+          return {
+            data: {
+              generatedAt: '2026-12-02T01:00:00Z',
+              from: '2026-12-02T00:00:00',
+              to: '2026-12-09T00:00:00',
+              days: 7,
+              total: 1,
+              items: [
+                {
+                  appointmentId: 12,
+                  appointmentCode: 'APT-2024-0012',
+                  patientId: 1,
+                  patientCode: 'BN-TEST-01',
+                  patientName: 'Đỗ Gia Huy',
+                  phone: '0912345678',
+                  scheduledAt: '2026-12-02T09:15:00+07:00',
+                  doctorName: 'BS. CKII Trần Khánh',
+                  departmentName: 'Nội tổng quát',
+                  roomName: 'P.102',
+                  status: 'BOOKED',
+                },
+              ],
             },
-          ],
-          totalCount: 1,
-          page: 1,
-          pageSize: 50,
-          counts: { all: 1, hasAppointment: 1, checkedIn: 0, noAppointment: 0 },
-        },
-      } as never);
+          } as never;
+        }
+        if (url === '/reception/appointments/12') {
+          return {
+            data: {
+              appointmentId: 12,
+              appointmentCode: 'APT-2024-0012',
+              patientCode: 'BN-TEST-01',
+              patientName: 'Đỗ Gia Huy',
+              gender: 'MALE',
+              birthYear: 1988,
+              identityCard: '0010***345',
+              phoneNumber: '0912345678',
+              doctorName: 'BS. CKII Trần Khánh',
+              department: 'Nội tổng quát',
+              roomName: 'P.102',
+              scheduledAt: '2026-12-02T09:15:00+07:00',
+              timeRange: '09:15 - 09:30',
+              status: 'BOOKED',
+              appointmentDate: '2026-12-02',
+              dateOfBirth: '1988-05-14',
+              reason: 'Khám định kỳ',
+            },
+          } as never;
+        }
+        if (url === '/reception/patients/search') {
+          return {
+            data: {
+              items: [
+                {
+                  id: 1,
+                  patientCode: 'BN-TEST-01',
+                  fullName: 'Đỗ Gia Huy',
+                  gender: 'MALE',
+                  dateOfBirth: '1988-05-14',
+                  identityCardMasked: '0010***345',
+                  phone: '0912345678',
+                  address: 'Hà Nội',
+                  totalPastVisits: 2,
+                  todayAppointment: {
+                    id: 12,
+                    time: '09:15',
+                    doctorName: 'BS. CKII Trần Khánh',
+                    department: 'Nội tổng quát',
+                    roomName: 'P.102',
+                    status: 'BOOKED',
+                  },
+                },
+              ],
+              totalCount: 1,
+              page: 1,
+              pageSize: 50,
+              counts: { all: 1, hasAppointment: 1, checkedIn: 0, noAppointment: 0 },
+            },
+          } as never;
+        }
+        return { data: {} } as never;
+      });
 
       useAuthStore.setState({
         user: {

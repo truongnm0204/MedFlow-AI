@@ -42,6 +42,13 @@ export function resolveEntryDateLabel(
   );
 }
 
+/** Giờ hẹn `HH:mm` từ ISO datetime; rỗng khi thiếu/không đọc được. */
+export function formatScheduledClock(value?: string | null): string {
+  if (!value) return '';
+  const match = /(?:T|\s)(\d{2}):(\d{2})(?::\d{2})?/.exec(value.trim());
+  return match ? `${match[1]}:${match[2]}` : '';
+}
+
 /** Ngày hẹn cho danh sách chờ check-in (patient search / dashboard). */
 export function resolveAppointmentDateLabel(
   appointment: QueueDateSource,

@@ -17,10 +17,13 @@ import type {
 export interface ExaminationQueueFilterBarProps {
   filters: ExaminationQueueFilterFormValues;
   defaultQueueDate?: string;
+  department: string;
+  departmentOptions: Array<{ id: string; name: string }>;
   servicePointOptions: Array<{ id: string; label: string; roomCode: string; count: number }>;
   statusCounts: Record<ExaminationQueueStatusFilter, number>;
   validationError: string | null;
   onFilterChange: (patch: Partial<ExaminationQueueFilterFormValues>) => void;
+  onDepartmentChange: (department: string) => void;
   onReset: () => void;
 }
 
@@ -37,13 +40,17 @@ const STATUS_TABS: Array<{ id: ExaminationQueueStatusFilter; label: string }> = 
 export function ExaminationQueueFilterBar({
   filters,
   defaultQueueDate = getHospitalTodayIso(),
+  department,
+  departmentOptions,
   servicePointOptions,
   statusCounts,
   validationError,
   onFilterChange,
+  onDepartmentChange,
   onReset,
 }: ExaminationQueueFilterBarProps) {
   const hasActiveFilters =
+    department !== 'ALL' ||
     filters.servicePointId !== 'ALL' ||
     filters.status !== 'ALL' ||
     filters.priority !== 'ALL' ||
@@ -82,6 +89,20 @@ export function ExaminationQueueFilterBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Lọc theo khoa"
+            value={department}
+            onChange={(e) => onDepartmentChange(e.target.value)}
+            className="rounded-xl border border-border bg-white px-3 py-2 text-xs font-medium text-ink focus:border-primary focus:outline-none"
+          >
+            <option value="ALL">Tất cả khoa</option>
+            {departmentOptions.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.name}
+              </option>
+            ))}
+          </select>
+
           <select
             aria-label="Lọc theo độ ưu tiên"
             value={filters.priority}

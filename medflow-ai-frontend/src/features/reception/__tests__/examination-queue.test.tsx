@@ -21,6 +21,7 @@ import {
 import { ExaminationQueuePage } from '../pages/examination-queue-page';
 import type {
   EarlyArrivalBackfillRequestPayload,
+  ExaminationQueueResponseDto,
   UpdateExaminationQueueStatusPayload,
 } from '../types/examination-queue.types';
 import { recalculateServicePointServingOrder } from '../utils/early-arrival-backfill.utils';
@@ -43,15 +44,89 @@ function renderQueuePage() {
   );
 }
 
+/** Mô phỏng filter + servingOrder server cho mock, để FE không phải lọc lại mảng trang. */
+function filterQueueResponse(
+  response: ExaminationQueueResponseDto,
+  params: Record<string, unknown>,
+): ExaminationQueueResponseDto {
+  const keyword = String(params.keyword ?? '')
+    .trim()
+    .toLowerCase();
+  const activeOnly = params.activeOnly === true;
+  const hasEntryFilter =
+    Boolean(params.status) ||
+    Boolean(params.priority) ||
+    Boolean(params.queueType) ||
+    Boolean(params.visitType) ||
+    Boolean(keyword) ||
+    activeOnly;
+
+  const servicePoints = response.servicePoints
+    .filter((sp) => !params.servicePointId || sp.servicePointId === params.servicePointId)
+    .map((sp) => {
+      const entries = sp.entries
+        .filter((entry) => {
+          if (activeOnly && !['WAITING', 'READY', 'CALLED', 'IN_PROGRESS'].includes(entry.status)) {
+            return false;
+          }
+          if (params.status && entry.status !== params.status) return false;
+          if (params.priority && entry.priority !== params.priority) return false;
+          if (params.queueType && entry.queueType !== params.queueType) return false;
+          if (params.visitType && entry.visitType !== params.visitType) return false;
+          if (keyword) {
+            const haystack = [
+              entry.ticketNo,
+              entry.patientName,
+              entry.patientCode,
+              entry.visitCode,
+              entry.roomCode,
+            ]
+              .join(' ')
+              .toLowerCase();
+            if (!haystack.includes(keyword)) return false;
+          }
+          return true;
+        })
+        .map((entry, index) => ({ ...entry, servingOrder: index + 1 }));
+      return { ...sp, entries };
+    })
+    .filter((sp) => sp.entries.length > 0 || !hasEntryFilter);
+
+  return {
+    ...response,
+    servicePoints,
+    total: servicePoints.reduce((acc, sp) => acc + sp.entries.length, 0),
+  };
+}
+
 describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
 
     let mockQueueState = buildMockExaminationQueueResponse();
-    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
       if (url === '/reception/examination-queue') {
-        return { data: mockQueueState };
+        const params = (config as { params?: Record<string, unknown> } | undefined)?.params ?? {};
+        return { data: filterQueueResponse(mockQueueState, params) };
+      }
+      if (url === '/reception/room-summary') {
+        return {
+          data: {
+            queueDate: getHospitalTodayIso(),
+            generatedAtUtc: '2026-11-04T01:50:00Z',
+            totalRooms: 0,
+            activeRooms: 0,
+            suspendedRooms: 0,
+            waitingCount: 0,
+            inProgressCount: 0,
+            completedCount: 0,
+            rooms: [],
+          },
+        };
+      }
+      if (url === '/reception/walk-in/catalog') {
+        return { data: { departments: [], symptomOptions: [] } };
       }
       const statusMatch = String(url).match(
         /^\/reception\/examination-queue\/entries\/([^/]+)\/status$/,
@@ -165,12 +240,12 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
     expect(screen.getByText('Hoàn tất / Qua lượt')).toBeInTheDocument();
 
     // Service points & room headers
-    expect(screen.getByText('P.102')).toBeInTheDocument();
-    expect(screen.getByText('Phòng khám Nội tổng quát 1')).toBeInTheDocument();
-    expect(screen.getByText('P.103')).toBeInTheDocument();
-    expect(screen.getByText('Phòng khám Tim mạch 1')).toBeInTheDocument();
-    expect(screen.getByText('P.104')).toBeInTheDocument();
-    expect(screen.getByText('Phòng khám Tai Mũi Họng')).toBeInTheDocument();
+    expect(screen.getAllByText('P.102').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Phòng khám Nội tổng quát 1').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('P.103').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Phòng khám Tim mạch 1').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('P.104').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Phòng khám Tai Mũi Họng').length).toBeGreaterThan(0);
 
     // Current serving tickets & entries
     expect(screen.getAllByText('A012').length).toBeGreaterThan(0);
@@ -196,18 +271,24 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
 
     // 1. Filter by service point P.103
     fireEvent.click(screen.getByRole('tab', { name: /P\.103 • Tim mạch 1/i }));
-    expect(screen.getByText('Lê Minh Cường')).toBeInTheDocument();
-    expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Lê Minh Cường')).toBeInTheDocument();
+      expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+    });
 
     // 2. Filter by status SKIPPED within P.103
     fireEvent.click(screen.getByRole('tab', { name: /Qua lượt/i }));
-    expect(screen.getByText('Ngô Minh Tuấn')).toBeInTheDocument();
-    expect(screen.getByText('Gọi 3 lần chưa có mặt tại cửa phòng khám')).toBeInTheDocument();
-    expect(screen.queryByText('Lê Minh Cường')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Ngô Minh Tuấn')).toBeInTheDocument();
+      expect(screen.getByText('Gọi 3 lần chưa có mặt tại cửa phòng khám')).toBeInTheDocument();
+      expect(screen.queryByText('Lê Minh Cường')).not.toBeInTheDocument();
+    });
 
     // Reset back to ALL rooms & ALL statuses
     fireEvent.click(screen.getByRole('button', { name: /Đặt lại bộ lọc/i }));
-    expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
+    });
 
     // 3. Filter by priority ELDERLY and visitType WALK_IN
     fireEvent.change(screen.getByLabelText('Lọc theo độ ưu tiên'), {
@@ -216,19 +297,23 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
     fireEvent.change(screen.getByLabelText('Lọc theo phân loại khám'), {
       target: { value: 'WALK_IN' },
     });
-    expect(screen.getByText('Hoàng Đức Em')).toBeInTheDocument();
-    expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
-    expect(screen.queryByText('Trần Thị Bích')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Hoàng Đức Em')).toBeInTheDocument();
+      expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+      expect(screen.queryByText('Trần Thị Bích')).not.toBeInTheDocument();
+    });
     // 4. Filter by keyword with no matches -> empty state -> reset
     const searchInput = screen.getByLabelText('Tìm kiếm trong hàng đợi khám');
     fireEvent.change(searchInput, { target: { value: 'KHONG_CO_BENH_NHAN_999' } });
 
     expect(
-      screen.getByText('Không có lượt khám nào trong hàng đợi khớp với bộ lọc'),
+      await screen.findByText('Không có lượt khám nào trong hàng đợi khớp với bộ lọc'),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Xóa bộ lọc' }));
-    expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Nguyễn Văn An')).toBeInTheDocument();
+    });
   });
 
   it('validates filter form inputs with Zod and displays inline error message for invalid keyword', async () => {
@@ -361,15 +446,38 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
     );
 
     const mockApiResponse = buildMockExaminationQueueResponse();
-    const getSpy = vi
-      .spyOn(apiClient, 'get')
-      .mockRejectedValueOnce(serverError)
-      .mockResolvedValueOnce({
-        data: {
-          ...mockApiResponse,
-          facilityName: 'Bệnh viện MedFlow Cơ sở API Live',
-        },
-      });
+    let queueCallCount = 0;
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/reception/room-summary') {
+        return {
+          data: {
+            queueDate: getHospitalTodayIso(),
+            generatedAtUtc: '2026-11-04T01:50:00Z',
+            totalRooms: 0,
+            activeRooms: 0,
+            suspendedRooms: 0,
+            waitingCount: 0,
+            inProgressCount: 0,
+            completedCount: 0,
+            rooms: [],
+          },
+        } as never;
+      }
+      if (url === '/reception/walk-in/catalog') {
+        return { data: { departments: [], symptomOptions: [] } } as never;
+      }
+      if (url === '/reception/examination-queue') {
+        queueCallCount += 1;
+        if (queueCallCount === 1) throw serverError;
+        return {
+          data: {
+            ...mockApiResponse,
+            facilityName: 'Bệnh viện MedFlow Cơ sở API Live',
+          },
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
 
     renderQueuePage();
 
@@ -728,9 +836,11 @@ describe('ExaminationQueuePage (UC28 - Issue #87 & #89)', () => {
       target: { value: 'RETURN_CONSULTATION' },
     });
 
-    expect(screen.getByText('Lê Minh Cường')).toBeInTheDocument();
-    expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
-    expect(screen.queryByText('Vũ Thị Phương')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText('Lê Minh Cường')).toBeInTheDocument();
+      expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+      expect(screen.queryByText('Vũ Thị Phương')).not.toBeInTheDocument();
+    });
   });
 
   it('applies clinical priority via live API and refetches examination queue with backend servingOrder', async () => {

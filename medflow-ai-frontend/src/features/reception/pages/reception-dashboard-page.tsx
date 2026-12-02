@@ -42,6 +42,7 @@ import {
   usePatientDetail,
   useReceptionDashboardSummary,
   useReceptionPatientSearch,
+  useReceptionUpcomingAppointments,
   useUpdatePatientMutation,
 } from '../hooks/use-reception-api';
 import { useExaminationQueue } from '../hooks/use-examination-queue';
@@ -51,10 +52,16 @@ import { ReceptionStatCards } from '../components/reception-stat-cards';
 import { isPriorityCode, type PriorityCode } from '@/shared/lib/priority';
 import { QUICK_ACTIONS_MOCK } from '../data/reception-mock-data';
 import type { AssignRoomVisitTarget } from '../types/assign-examination-room.types';
-import type { QueueEntry, ReceptionStats, QueueStatus } from '../types/reception.types';
+import type {
+  QueueEntry,
+  ReceptionStats,
+  ReceptionUpcomingAppointment,
+  QueueStatus,
+} from '../types/reception.types';
 import type { UpdatePatientFormData } from '../types/update-patient.types';
 import type { TransferVisitRoomTarget } from '../types/visit-room-transfer.types';
 import {
+  formatScheduledClock,
   isAppointmentLate,
   resolveAppointmentDateLabel,
   resolveAppointmentLateMinutes,
@@ -134,6 +141,16 @@ function toQueueEntry(entry: {
   };
 }
 
+interface DashboardAppointment extends ReceptionUpcomingAppointment {
+  appointmentDate: string | null;
+  timeRange: string | null;
+  lateAfter: string | null;
+  slotEndsAt: string | null;
+  checkInOpensAt: string | null;
+  isLate: boolean;
+  lateMinutes: number | null;
+}
+
 export function ReceptionDashboardPage() {
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
@@ -156,7 +173,14 @@ export function ReceptionDashboardPage() {
   const checkInMutation = useCheckInMutation();
   const createPatientMutation = useCreatePatientMutation();
   const updatePatientMutation = useUpdatePatientMutation();
-  const queueQuery = useExaminationQueue({ page: queuePage, pageSize: QUEUE_PREVIEW_PAGE_SIZE });
+  // Dashboard "Hàng đợi hiện tại": server lọc lượt đang xử lý và sắp theo giờ check-in.
+  const queueQuery = useExaminationQueue({
+    page: queuePage,
+    pageSize: QUEUE_PREVIEW_PAGE_SIZE,
+    activeOnly: true,
+    sort: 'checkin',
+  });
+  const upcomingAppointmentsQuery = useReceptionUpcomingAppointments();
   const [selectedCheckIn, setSelectedCheckIn] = useState<ScheduledCheckInAppointment | null>(null);
   const [resultError, setResultError] = useState<string | null>(null);
   const [selectedCheckInResult, setSelectedCheckInResult] = useState<CheckInSuccessResult | null>(
@@ -183,26 +207,27 @@ export function ReceptionDashboardPage() {
   const patientRows = searchQuery.data?.items ?? [];
   const stats: ReceptionStats | null =
     summaryQuery.data ?? searchQuery.data?.dashboardSummary ?? null;
-  const appointments = patientRows
-    .filter((row) => row.todayAppointment)
-    .map((row) => ({
-      id: row.todayAppointment!.id,
-      time: row.todayAppointment!.time,
-      timeRange: row.todayAppointment!.timeRange ?? row.todayAppointment!.time,
-      appointmentDate: row.todayAppointment!.appointmentDate ?? null,
-      scheduledAt: row.todayAppointment!.scheduledAt ?? null,
-      lateAfter: row.todayAppointment!.lateAfter,
-      slotEndsAt: row.todayAppointment!.slotEndsAt,
-      checkInOpensAt: row.todayAppointment!.checkInOpensAt,
-      isLate: row.todayAppointment!.isLate ?? false,
-      lateMinutes: row.todayAppointment!.lateMinutes ?? null,
-      patientName: row.fullName,
-      patientCode: row.patientCode,
-      doctorName: row.todayAppointment!.doctorName,
-      department: row.todayAppointment!.department,
-      roomName: row.todayAppointment!.roomName,
-      status: row.todayAppointment!.status,
-    }));
+  // Server đã sắp scheduledAt tăng dần; FE chỉ phân trang hiển thị.
+  // DTO upcoming không có lateAfter/slotEndsAt/checkInOpensAt → join theo appointmentId với
+  // danh sách tìm kiếm hôm nay; thiếu dữ liệu thì ẩn panel tình trạng đến (không tự suy đoán).
+  const appointments: DashboardAppointment[] = (upcomingAppointmentsQuery.data?.items ?? []).map(
+    (appointment) => {
+      const todayAppointment = patientRows.find(
+        (row) => row.todayAppointment?.id === String(appointment.appointmentId),
+      )?.todayAppointment;
+      return {
+        ...appointment,
+        appointmentDate: todayAppointment?.appointmentDate ?? null,
+        timeRange: todayAppointment?.timeRange ?? null,
+        lateAfter: todayAppointment?.lateAfter ?? null,
+        slotEndsAt: todayAppointment?.slotEndsAt ?? null,
+        checkInOpensAt: todayAppointment?.checkInOpensAt ?? null,
+        isLate: todayAppointment?.isLate ?? false,
+        lateMinutes: todayAppointment?.lateMinutes ?? null,
+      };
+    },
+  );
+  const appointmentTotal = upcomingAppointmentsQuery.data?.total ?? appointments.length;
   const appointmentTotalPages = Math.max(1, Math.ceil(appointments.length / APPOINTMENT_PAGE_SIZE));
   const safeAppointmentPage = Math.min(appointmentPage, appointmentTotalPages);
   const visibleAppointments = appointments.slice(
@@ -210,47 +235,41 @@ export function ReceptionDashboardPage() {
     safeAppointmentPage * APPOINTMENT_PAGE_SIZE,
   );
 
-  const toScheduledCheckIn = (appointmentId: string): ScheduledCheckInAppointment | null => {
-    const row = patientRows.find((item) => item.todayAppointment?.id === appointmentId);
-    if (!row?.todayAppointment) return null;
-    const birthYear = Number.parseInt(row.dateOfBirth.slice(0, 4), 10);
-    return {
-      id: row.todayAppointment.id,
-      appointmentId: Number(row.todayAppointment.id),
-      appointmentCode: `#${row.todayAppointment.id}`,
-      patientCode: row.patientCode,
-      patientName: row.fullName,
-      gender: row.gender,
-      birthYear: Number.isFinite(birthYear) ? birthYear : 0,
-      identityCard: row.identityCard,
-      dateOfBirth: row.dateOfBirth || null,
-      phoneNumber: row.phoneNumber,
-      doctorName: row.todayAppointment.doctorName,
-      department: row.todayAppointment.department,
-      roomName: row.todayAppointment.roomName,
-      time: row.todayAppointment.time,
-      date: todayLabel,
-      status: row.todayAppointment.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'BOOKED',
-      appointmentDate: row.todayAppointment.appointmentDate ?? null,
-      scheduledAt: row.todayAppointment.scheduledAt ?? null,
-      timeRange: row.todayAppointment.timeRange ?? row.todayAppointment.time,
-      lateAfter: row.todayAppointment.lateAfter,
-      slotEndsAt: row.todayAppointment.slotEndsAt,
-      checkInOpensAt: row.todayAppointment.checkInOpensAt,
-    };
-  };
+  const toScheduledCheckIn = (appointment: DashboardAppointment): ScheduledCheckInAppointment => ({
+    id: String(appointment.appointmentId),
+    appointmentId: appointment.appointmentId,
+    appointmentCode: appointment.appointmentCode ?? `#${appointment.appointmentId}`,
+    patientCode: appointment.patientCode,
+    patientName: appointment.patientName,
+    gender: 'OTHER',
+    birthYear: 0,
+    identityCard: '',
+    dateOfBirth: null,
+    phoneNumber: appointment.phone ?? '',
+    doctorName: appointment.doctorName ?? '',
+    department: appointment.departmentName ?? '',
+    roomName: appointment.roomName ?? '',
+    time: formatScheduledClock(appointment.scheduledAt),
+    date: resolveAppointmentDateLabel(appointment, todayLabel),
+    status: appointment.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'BOOKED',
+    appointmentDate: appointment.appointmentDate ?? appointment.scheduledAt?.slice(0, 10) ?? null,
+    scheduledAt: appointment.scheduledAt,
+    timeRange: appointment.timeRange,
+    lateAfter: appointment.lateAfter,
+    slotEndsAt: appointment.slotEndsAt,
+    checkInOpensAt: appointment.checkInOpensAt,
+  });
 
   /** Mở check-in với chi tiết lịch hẹn (Reason/DOB/ScheduledAt/TimeRange); lỗi mạng thì dùng dữ liệu danh sách. */
-  const openScheduledCheckIn = async (appointmentId: string) => {
+  const openScheduledCheckIn = async (appointment: DashboardAppointment) => {
     setResultError(null);
-    const fallback = toScheduledCheckIn(appointmentId);
-    if (!fallback) return;
+    const fallback = toScheduledCheckIn(appointment);
+    setSelectedCheckIn(fallback);
     try {
-      const detail = await fetchReceptionAppointmentDetailApi(appointmentId);
+      const detail = await fetchReceptionAppointmentDetailApi(String(appointment.appointmentId));
       setSelectedCheckIn(buildScheduledCheckInFromDetail(detail, fallback));
     } catch (error) {
       setResultError(getErrorMessage(error));
-      setSelectedCheckIn(fallback);
     }
   };
 
@@ -450,7 +469,7 @@ export function ReceptionDashboardPage() {
                     onAction={(id) => {
                       if (id === 'check-in') {
                         const next = appointments.find((item) => item.status === 'BOOKED');
-                        if (next) void openScheduledCheckIn(next.id);
+                        if (next) void openScheduledCheckIn(next);
                       } else if (id === 'new-patient') {
                         setCreateOpen(true);
                       } else if (id === 'walk-in') {
@@ -506,7 +525,7 @@ export function ReceptionDashboardPage() {
               <Card>
                 <CardHeader className="flex items-center justify-between">
                   <div className="text-sm font-bold text-slate-900">Lịch hẹn sắp tới</div>
-                  <Badge tone="amber">{appointments.length} ca</Badge>
+                  <Badge tone="amber">{appointmentTotal} ca</Badge>
                 </CardHeader>
                 <CardContent className="p-0">
                   <ul className="divide-y divide-slate-100">
@@ -525,10 +544,13 @@ export function ReceptionDashboardPage() {
                       const isSlotExpired = arrivalTiming?.state === 'expired';
                       const isCheckInLocked = arrivalTiming?.state === 'not-open';
                       return (
-                        <li key={ap.id} className="px-6 py-3 flex flex-wrap items-center gap-3">
+                        <li
+                          key={ap.appointmentId}
+                          className="px-6 py-3 flex flex-wrap items-center gap-3"
+                        >
                           <div className="w-14 text-center shrink-0">
                             <div className="font-mono text-xs font-bold text-slate-700">
-                              {ap.time}
+                              {formatScheduledClock(ap.scheduledAt) || '—'}
                             </div>
                             <div className="text-[9px] font-mono text-slate-500">
                               {resolveAppointmentDateLabel(ap, todayLabel)}
@@ -539,7 +561,7 @@ export function ReceptionDashboardPage() {
                               {ap.patientName}
                             </div>
                             <div className="text-[10px] text-slate-500 truncate">
-                              {ap.doctorName} • {ap.department}
+                              {ap.doctorName ?? '—'} • {ap.departmentName ?? '—'}
                             </div>
                           </div>
                           <Badge tone={APPOINTMENT_STATUS_LABEL[ap.status]?.tone ?? 'slate'}>
@@ -557,7 +579,7 @@ export function ReceptionDashboardPage() {
                             <button
                               type="button"
                               disabled={isCheckInLocked}
-                              onClick={() => void openScheduledCheckIn(ap.id)}
+                              onClick={() => void openScheduledCheckIn(ap)}
                               className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] shadow-2xs transition-colors shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               Check-in
@@ -566,7 +588,7 @@ export function ReceptionDashboardPage() {
                           {ap.status === 'CHECKED_IN' && (
                             <button
                               type="button"
-                              onClick={() => void openCheckInResult(ap.id)}
+                              onClick={() => void openCheckInResult(String(ap.appointmentId))}
                               className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 font-semibold text-[11px] transition-colors shrink-0"
                             >
                               Xem kết quả

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 import { AppRouter } from '@/app/router/app-router';
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -14,6 +14,15 @@ import {
   COMPATIBLE_TRANSFER_ROOMS_MOCK,
 } from '../data/reception-mock-data';
 import { ReceptionDashboardPage } from '../pages/reception-dashboard-page';
+
+const clock = { now: new Date(2026, 11, 2, 9, 16, 0) };
+
+vi.mock('@/shared/lib/server-clock', () => ({
+  getNow: () => clock.now,
+  getNowMs: () => clock.now.getTime(),
+  getServerClockVersion: () => 0,
+  subscribeServerClock: () => () => {},
+}));
 
 function LocationProbe() {
   const location = useLocation();
@@ -31,11 +40,109 @@ function renderPage() {
   );
 }
 
+function mockDashboardWithAppointment(options: {
+  joinTiming?: boolean;
+  lateAfter?: string | null;
+  slotEndsAt?: string | null;
+  checkInOpensAt?: string | null;
+}): MockInstance {
+  const { joinTiming = true, lateAfter = null, slotEndsAt = null, checkInOpensAt = null } = options;
+  return vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+    if (url === '/reception/examination-queue') {
+      return { data: buildMockExaminationQueueResponse() };
+    }
+    if (url === '/reception/dashboard-summary') {
+      return { data: { waitingCheckIn: 1, inQueue: 1, inConsultation: 0, completedToday: 0 } };
+    }
+    if (url === '/reception/upcoming-appointments') {
+      return {
+        data: {
+          generatedAt: '2026-12-02T02:16:00Z',
+          from: '2026-12-02T00:00:00',
+          to: '2026-12-09T00:00:00',
+          days: 7,
+          total: 1,
+          items: [
+            {
+              appointmentId: 12,
+              appointmentCode: 'APT-2024-0012',
+              patientId: 1,
+              patientCode: 'BN-2024-0018',
+              patientName: 'Đỗ Gia Huy',
+              phone: '0912345678',
+              scheduledAt: '2026-12-02T09:00:00',
+              doctorName: 'BS. CKII Trần Khánh',
+              departmentName: 'Nội tổng quát',
+              roomName: 'P.102',
+              status: 'BOOKED',
+            },
+          ],
+        },
+      };
+    }
+    if (url === '/reception/patients/search') {
+      return {
+        data: {
+          items: joinTiming
+            ? [
+                {
+                  id: 1,
+                  patientCode: 'BN-2024-0018',
+                  fullName: 'Đỗ Gia Huy',
+                  gender: 'MALE',
+                  dateOfBirth: '1988-05-14',
+                  identityCardMasked: '0010***345',
+                  phone: '0912345678',
+                  address: 'Hà Nội',
+                  totalPastVisits: 2,
+                  todayAppointment: {
+                    id: 12,
+                    time: '09:00 - 09:30',
+                    timeRange: '09:00 - 09:30',
+                    appointmentDate: '2026-12-02',
+                    scheduledAt: '2026-12-02T09:00:00',
+                    lateAfter,
+                    slotEndsAt,
+                    checkInOpensAt,
+                    doctorName: 'BS. CKII Trần Khánh',
+                    department: 'Nội tổng quát',
+                    roomName: 'P.102',
+                    status: 'BOOKED',
+                  },
+                },
+              ]
+            : [],
+          totalCount: joinTiming ? 1 : 0,
+          page: 1,
+          pageSize: 100,
+          counts: { all: joinTiming ? 1 : 0, hasAppointment: 0, checkedIn: 0, noAppointment: 0 },
+        },
+      };
+    }
+    throw new Error(`Unexpected GET ${url}`);
+  });
+}
+
+let getSpy: MockInstance;
+
 describe('ReceptionDashboardPage', () => {
   beforeEach(() => {
-    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+    clock.now = new Date(2026, 11, 2, 9, 16, 0);
+    getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
       if (url === '/reception/examination-queue') {
         return { data: buildMockExaminationQueueResponse() };
+      }
+      if (url === '/reception/upcoming-appointments') {
+        return {
+          data: {
+            generatedAt: '2026-12-02T01:00:00Z',
+            from: '2026-12-02T00:00:00',
+            to: '2026-12-09T00:00:00',
+            days: 7,
+            total: 0,
+            items: [],
+          },
+        };
       }
       if (url === '/reception/dashboard-summary') {
         return {
@@ -119,6 +226,10 @@ describe('ReceptionDashboardPage', () => {
     expect(screen.getAllByText('Tổng quan quầy tiếp đón').length).toBeGreaterThan(0);
     expect(screen.getByText('Chờ check-in')).toBeInTheDocument();
     expect(screen.getByText('Đang trong hàng đợi')).toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledWith('/reception/examination-queue', {
+      params: { page: 1, pageSize: 10, activeOnly: true, sort: 'checkin' },
+    });
+    expect(getSpy).toHaveBeenCalledWith('/reception/upcoming-appointments');
     // "Đang khám" xuất hiện ở cả stat card và queue status badge.
     expect(screen.getAllByText('Đang khám').length).toBeGreaterThan(0);
     expect(screen.getByText('Hoàn tất hôm nay')).toBeInTheDocument();
@@ -151,6 +262,18 @@ describe('ReceptionDashboardPage', () => {
     vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
       if (url === '/reception/examination-queue') {
         return { data: buildMockExaminationQueueResponse() };
+      }
+      if (url === '/reception/upcoming-appointments') {
+        return {
+          data: {
+            generatedAt: '2026-12-02T01:00:00Z',
+            from: '2026-12-02T00:00:00',
+            to: '2026-12-09T00:00:00',
+            days: 7,
+            total: 0,
+            items: [],
+          },
+        };
       }
       if (url === '/reception/dashboard-summary') {
         throw new Error('Backend unavailable');
@@ -260,6 +383,81 @@ describe('ReceptionDashboardPage', () => {
     expect(
       screen.queryByRole('button', { name: /Chuyển phòng khám tương thích/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it('hiển thị tình trạng đến khám khi join được timing từ danh sách hôm nay', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 5,
+        email: 'letan@medflow.test',
+        fullName: 'Lê Tân',
+        roles: ['RECEPTION'],
+        patientCode: null,
+      },
+      accessToken: 'tok',
+      refreshToken: 'rtok',
+      isAuthenticated: true,
+    });
+
+    getSpy = mockDashboardWithAppointment({
+      lateAfter: '2026-12-02T09:15:00',
+      slotEndsAt: '2026-12-02T09:30:00',
+    });
+    renderPage();
+
+    expect(await screen.findByText('Đến muộn 16 phút')).toBeInTheDocument();
+    expect(screen.getByText(/Hạn chót 09:30/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check-in' })).toBeEnabled();
+  });
+
+  it('khoá Check-in khi chưa tới checkInOpensAt từ timing join', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 5,
+        email: 'letan@medflow.test',
+        fullName: 'Lê Tân',
+        roles: ['RECEPTION'],
+        patientCode: null,
+      },
+      accessToken: 'tok',
+      refreshToken: 'rtok',
+      isAuthenticated: true,
+    });
+
+    getSpy = mockDashboardWithAppointment({
+      lateAfter: '2026-12-02T09:15:00',
+      slotEndsAt: '2026-12-02T09:30:00',
+      checkInOpensAt: '2026-12-02T09:20:00',
+    });
+    renderPage();
+
+    expect(await screen.findByText('Chưa tới giờ check-in')).toBeInTheDocument();
+    expect(screen.getByText(/Check-in mở từ 09:20/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check-in' })).toBeDisabled();
+  });
+
+  it('ẩn panel tình trạng đến khi không join được timing, không bịa trạng thái', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 5,
+        email: 'letan@medflow.test',
+        fullName: 'Lê Tân',
+        roles: ['RECEPTION'],
+        patientCode: null,
+      },
+      accessToken: 'tok',
+      refreshToken: 'rtok',
+      isAuthenticated: true,
+    });
+
+    getSpy = mockDashboardWithAppointment({ joinTiming: false });
+    renderPage();
+
+    expect(await screen.findByText('Đỗ Gia Huy')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check-in' })).toBeEnabled();
+    expect(screen.queryByText(/Đến muộn \d+ phút/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Chưa tới giờ check-in')).not.toBeInTheDocument();
+    expect(screen.queryByText('Đúng giờ')).not.toBeInTheDocument();
   });
 
   it('bao ve route /reception bang RequireAuth va RequireReception', () => {

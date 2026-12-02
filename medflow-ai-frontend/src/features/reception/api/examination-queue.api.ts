@@ -12,6 +12,8 @@ import type {
   MarkMissedTurnRequestPayload,
   QueueTurnActionResponseDto,
   RestoreQueueTurnRequestPayload,
+  RoomSummaryQueryParams,
+  RoomSummaryResponseDto,
   UpdateExaminationQueueStatusPayload,
   UpdateExaminationQueueStatusResponseDto,
 } from '../types/examination-queue.types';
@@ -21,6 +23,16 @@ export async function fetchExaminationQueue(
 ): Promise<ExaminationQueueResponseDto> {
   const { data } = await apiClient.get<ExaminationQueueResponseDto>(
     '/reception/examination-queue',
+    params ? { params } : undefined,
+  );
+  return data;
+}
+
+export async function fetchRoomSummary(
+  params?: RoomSummaryQueryParams,
+): Promise<RoomSummaryResponseDto> {
+  const { data } = await apiClient.get<RoomSummaryResponseDto>(
+    '/reception/room-summary',
     params ? { params } : undefined,
   );
   return data;

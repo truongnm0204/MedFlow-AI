@@ -10,6 +10,7 @@ import {
   callNextEligiblePatient,
   createReturnToDoctorQueueEntry,
   fetchExaminationQueue,
+  fetchRoomSummary,
   markQueueEntryMissedTurn,
   restoreSkippedQueueTurn,
   updateExaminationQueueStatus,
@@ -26,6 +27,7 @@ import type {
   MarkMissedTurnRequestPayload,
   QueueTurnActionResponseDto,
   RestoreQueueTurnRequestPayload,
+  RoomSummaryQueryParams,
   UpdateExaminationQueueStatusPayload,
   UpdateExaminationQueueStatusResponseDto,
 } from '../types/examination-queue.types';
@@ -52,6 +54,37 @@ export function useExaminationQueue(params?: ExaminationQueueQueryParams, enable
   return useQuery({
     queryKey: ['reception', 'examination-queue', params ?? null],
     queryFn: () => fetchExaminationQueue(params),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
+    refetchInterval:
+      enabled && isAuthenticated
+        ? isLive
+          ? STAFF_QUEUE_CONNECTED_POLL_MS
+          : STAFF_QUEUE_FALLBACK_POLL_MS
+        : false,
+  });
+}
+
+export function useReceptionRoomSummary(params?: RoomSummaryQueryParams, enabled = true) {
+  const queryClient = useQueryClient();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+
+  const handleRealtimeQueueChanged = useCallback(() => {
+    scheduleCoalescedInvalidation(queryClient, ['reception', 'room-summary']);
+  }, [queryClient]);
+
+  const { isLive } = useRealtimeSubscription({
+    channel: HOSPITAL_QUEUE_CHANNEL,
+    event: 'QueueChanged',
+    onEvent: handleRealtimeQueueChanged,
+    onReconnected: handleRealtimeQueueChanged,
+    enabled: enabled && isAuthenticated,
+  });
+
+  return useQuery({
+    queryKey: ['reception', 'room-summary', params ?? null],
+    queryFn: () => fetchRoomSummary(params),
     enabled,
     placeholderData: keepPreviousData,
     staleTime: 30_000,

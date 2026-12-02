@@ -1,4 +1,12 @@
-import { Banknote, DoorOpen, FileCheck2, Megaphone, Stethoscope, XCircle } from 'lucide-react';
+import {
+  Banknote,
+  DoorOpen,
+  FileCheck2,
+  Megaphone,
+  Printer,
+  Stethoscope,
+  XCircle,
+} from 'lucide-react';
 
 import { formatLateQueueOrderNote } from '@/shared/lib/late-recovery';
 import { blockedReasonLabel } from '@/shared/lib/status-label';
@@ -49,6 +57,9 @@ export interface ExaminationQueueServicePointCardProps {
   onCallNext?: (servicePoint: ServicePointQueueDto) => void;
   onCollectCash?: (entry: ExaminationQueueEntryDto) => void;
   onCheckOut?: (entry: ExaminationQueueEntryDto) => void;
+  onPrintTicket?: (entry: ExaminationQueueEntryDto) => void;
+  onAssignRoom?: (entry: ExaminationQueueEntryDto, servicePoint: ServicePointQueueDto) => void;
+  onTransferRoom?: (entry: ExaminationQueueEntryDto, servicePoint: ServicePointQueueDto) => void;
   isCallingNext?: boolean;
 }
 
@@ -172,6 +183,9 @@ export function ExaminationQueueServicePointCard({
   onCallNext,
   onCollectCash,
   onCheckOut,
+  onPrintTicket,
+  onAssignRoom,
+  onTransferRoom,
   isCallingNext,
 }: ExaminationQueueServicePointCardProps) {
   return (
@@ -483,6 +497,43 @@ export function ExaminationQueueServicePointCard({
                                 Hủy lượt
                               </Button>
                             )}
+                          {onPrintTicket && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => onPrintTicket(entry)}
+                              aria-label={`In phiếu khám cho ${entry.patientName}`}
+                            >
+                              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                              In phiếu
+                            </Button>
+                          )}
+                          {onAssignRoom && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={
+                                entry.status === 'IN_PROGRESS' || entry.status === 'COMPLETED'
+                              }
+                              onClick={() => onAssignRoom(entry, servicePoint)}
+                              aria-label={`Phân buồng khám cho ${entry.patientName}`}
+                            >
+                              Phân phòng
+                            </Button>
+                          )}
+                          {onTransferRoom && (
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              disabled={
+                                entry.status === 'IN_PROGRESS' || entry.status === 'COMPLETED'
+                              }
+                              onClick={() => onTransferRoom(entry, servicePoint)}
+                              aria-label={`Chuyển phòng khám cho ${entry.patientName}`}
+                            >
+                              Chuyển phòng
+                            </Button>
+                          )}
                           {onCollectCash && entry.status !== 'COMPLETED' && (
                             <Button
                               variant="secondary"

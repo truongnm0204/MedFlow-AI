@@ -48,6 +48,18 @@ describe('PrintExaminationTicketModal & ReceptionDashboardPage (UC29)', () => {
       if (url === '/reception/examination-queue') {
         return { data: buildMockExaminationQueueResponse() };
       }
+      if (url === '/reception/upcoming-appointments') {
+        return {
+          data: {
+            generatedAt: '2026-12-02T01:00:00Z',
+            from: '2026-12-02T00:00:00',
+            to: '2026-12-09T00:00:00',
+            days: 7,
+            total: 0,
+            items: [],
+          },
+        };
+      }
       if (url === '/reception/dashboard-summary') {
         return {
           data: {
