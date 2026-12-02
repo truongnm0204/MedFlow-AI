@@ -230,6 +230,10 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.NotNull(journey);
         Assert.Equal(VisitJourneySteps.Completed, journey!.CurrentStep);
         Assert.Null(journey.NextAction);
+        Assert.Null(journey.Prescription);
+        Assert.Null(journey.Pharmacy);
+        Assert.Null(journey.PharmacyCounter);
+        Assert.Empty(journey.UnpricedItems!);
 
         var timeline = await CreateSut().GetTimelineAsync(visit);
         Assert.Equal(VisitTimelinePhases.Completed, timeline.CurrentStageCode);
@@ -636,6 +640,136 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.Null(noFollowUpJourney.MedicalRecordId);
     }
 
+    [Fact]
+    public async Task GetJourneyAsync_PricedPrescription_ReturnsLineTotalsPaymentAndReadyPharmacy()
+    {
+        // Data path: prescription_items + medicine + MEDICINE charge có giá + payment PAID
+        // + medication_dispenses PREPARED + queue_entries PHARMACY.
+        var visit = AddVisit(920, "VIS-JNY-920", "COMPLETED");
+        var prescription = AddPrescription(visit.Id, "ISSUED");
+        var medicine = AddMedicine(92, "Paracetamol 500mg");
+        AddPrescriptionItem(
+            9201,
+            prescription.Id,
+            medicine.Id,
+            quantity: 2m,
+            singleDoseQuantity: 1m,
+            singleDoseUnit: "viên",
+            frequency: "2 lần/ngày",
+            durationDays: 5,
+            instructions: "Uống sau ăn");
+        var charge = AddCharge(
+            visit.Id,
+            VisitChargeTypes.Medicine,
+            40_000m,
+            diagnosticOrderId: null,
+            prescriptionId: prescription.Id,
+            prescriptionItemId: 9201,
+            medicineId: medicine.Id);
+        AddPaidPayment(visit.Id, charge.Id, 40_000m);
+        _db.MedicationDispenses.Add(new MedicationDispense
+        {
+            PrescriptionId = prescription.Id,
+            Status = "PREPARED",
+            PreparedAt = new DateTime(2026, 11, 2, 8, 40, 0),
+        });
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            PrescriptionId = prescription.Id,
+            QueueDate = new DateOnly(2026, 11, 2),
+            QueueNumber = 9,
+            QueueType = "PHARMACY",
+            Status = "WAITING",
+            ServicePointId = 920,
+        });
+        AddPharmacyPointForJourneyFields(920);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var rx = Assert.IsType<VisitJourneyPrescriptionDto>(journey!.Prescription);
+        Assert.Equal(prescription.Id, rx.PrescriptionId);
+        var item = Assert.Single(rx.Items);
+        Assert.Equal("Paracetamol 500mg", item.MedicineName);
+        Assert.Equal("1 viên, 2 lần/ngày, 5 ngày", item.Dose);
+        Assert.Equal("Uống sau ăn", item.Usage);
+        Assert.Equal(2m, item.Quantity);
+        Assert.Equal(40_000m, item.LineTotal);
+        Assert.Equal(40_000m, rx.TotalAmount);
+        Assert.Equal(40_000m, rx.PaidAmount);
+        Assert.Equal(0m, rx.OutstandingAmount);
+        Assert.False(rx.PaymentPending);
+        Assert.True(rx.CanDeclinePickup);
+
+        var pharmacy = Assert.IsType<VisitJourneyPharmacyDto>(journey.Pharmacy);
+        Assert.Equal("P009", pharmacy.TicketNo);
+        Assert.Equal(VisitJourneyPharmacyStates.Ready, pharmacy.State);
+        Assert.Equal("WAITING", pharmacy.QueueStatus);
+        Assert.Equal("Nhà thuốc bệnh viện", pharmacy.Counter!.Name);
+        Assert.Equal("Tầng 1", pharmacy.Counter.Floor);
+        Assert.Equal("Khu A", pharmacy.Counter.Zone);
+        Assert.Empty(journey.UnpricedItems!);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_PrescriptionItemWithoutCharge_ReportsUnpricedItemAndWaitingPayment()
+    {
+        var visit = AddVisit(921, "VIS-JNY-921", "COMPLETED");
+        var prescription = AddPrescription(visit.Id, "ISSUED");
+        var medicine = AddMedicine(93, "Thuốc chưa có giá");
+        AddPrescriptionItem(9211, prescription.Id, medicine.Id, quantity: 3m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var rx = Assert.IsType<VisitJourneyPrescriptionDto>(journey!.Prescription);
+        Assert.Null(Assert.Single(rx.Items).LineTotal);
+        Assert.Equal(0m, rx.TotalAmount);
+        Assert.Equal(0m, rx.OutstandingAmount);
+        Assert.True(rx.PaymentPending);
+        Assert.True(rx.CanDeclinePickup);
+
+        var unpriced = Assert.Single(journey.UnpricedItems!);
+        Assert.Equal("Thuốc chưa có giá", unpriced.MedicineName);
+        Assert.Equal(VisitJourneyPharmacyStates.WaitingPayment, journey.Pharmacy!.State);
+        Assert.Null(journey.Pharmacy.Counter);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_DispensedPrescription_PharmacyStateDispensedAndPickupClosed()
+    {
+        var visit = AddVisit(922, "VIS-JNY-922", "COMPLETED");
+        var prescription = AddPrescription(visit.Id, "DISPENSED");
+        var medicine = AddMedicine(94, "Amoxicillin 500mg");
+        AddPrescriptionItem(9221, prescription.Id, medicine.Id, quantity: 1m);
+        var charge = AddCharge(
+            visit.Id,
+            VisitChargeTypes.Medicine,
+            30_000m,
+            diagnosticOrderId: null,
+            prescriptionId: prescription.Id,
+            prescriptionItemId: 9221,
+            medicineId: medicine.Id);
+        AddPaidPayment(visit.Id, charge.Id, 30_000m);
+        _db.MedicationDispenses.Add(new MedicationDispense
+        {
+            PrescriptionId = prescription.Id,
+            Status = "DISPENSED",
+            DispensedAt = new DateTime(2026, 11, 2, 9, 0, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneyPharmacyStates.Dispensed, journey!.Pharmacy!.State);
+        Assert.False(journey.Prescription!.CanDeclinePickup);
+        Assert.False(journey.Prescription.PaymentPending);
+    }
+
     private Visit AddVisit(long id, string code, string status)
     {
         var visit = new Visit
@@ -736,6 +870,75 @@ public sealed class VisitJourneyServiceTests : IDisposable
             RoomId = id,
             PointType = "DIAGNOSTIC",
             Name = "Phòng Cận lâm sàng 205",
+            IsActive = true,
+        };
+        _db.QueueServicePoints.Add(point);
+        return point;
+    }
+
+    private Medicine AddMedicine(long id, string name)
+    {
+        var medicine = new Medicine
+        {
+            Id = id,
+            HospitalId = 1,
+            MedicineCode = $"MED-{id}",
+            Name = name,
+            IsActive = true,
+        };
+        _db.Medicines.Add(medicine);
+        return medicine;
+    }
+
+    private PrescriptionItem AddPrescriptionItem(
+        long id,
+        long prescriptionId,
+        long medicineId,
+        decimal? quantity,
+        decimal? singleDoseQuantity = null,
+        string? singleDoseUnit = null,
+        string? frequency = null,
+        int? durationDays = null,
+        string? instructions = null,
+        string? administrationRoute = null)
+    {
+        var item = new PrescriptionItem
+        {
+            Id = id,
+            PrescriptionId = prescriptionId,
+            MedicineId = medicineId,
+            PrescribedQuantity = quantity,
+            SingleDoseQuantity = singleDoseQuantity,
+            SingleDoseUnit = singleDoseUnit,
+            Frequency = frequency,
+            DurationDays = durationDays,
+            Instructions = instructions,
+            AdministrationRoute = administrationRoute,
+        };
+        _db.PrescriptionItems.Add(item);
+        return item;
+    }
+
+    private QueueServicePoint AddPharmacyPointForJourneyFields(long id)
+    {
+        _db.HospitalRooms.Add(new HospitalRoom
+        {
+            Id = id,
+            HospitalId = 1,
+            DepartmentId = 2,
+            RoomCode = $"PHR-{id}",
+            Name = "Nhà thuốc bệnh viện",
+            RoomType = "PHARMACY",
+            Location = "Tầng 1, Khu A",
+            Status = "ACTIVE",
+        });
+        var point = new QueueServicePoint
+        {
+            Id = id,
+            HospitalId = 1,
+            RoomId = id,
+            PointType = "PHARMACY",
+            Name = "Nhà thuốc bệnh viện",
             IsActive = true,
         };
         _db.QueueServicePoints.Add(point);

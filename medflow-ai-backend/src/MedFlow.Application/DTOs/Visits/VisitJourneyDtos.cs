@@ -124,6 +124,51 @@ public sealed record VisitJourneyFollowUpDto(
     string? DoctorName,
     string? BookingUrl);
 
+/// <summary>Một dòng thuốc trong đơn đang hoạt động; dữ liệu đọc từ prescription_items + visit_charges.</summary>
+public sealed record VisitJourneyPrescriptionItemDto(
+    string MedicineName,
+    string? Dose,
+    string? Usage,
+    decimal? Quantity,
+    decimal? LineTotal);
+
+/// <summary>Đơn thuốc đang hoạt động của lượt khám kèm thanh toán thật của khoản phí MEDICINE.</summary>
+public sealed record VisitJourneyPrescriptionDto(
+    long PrescriptionId,
+    string? PrescriptionCode,
+    IReadOnlyList<VisitJourneyPrescriptionItemDto> Items,
+    decimal TotalAmount,
+    decimal PaidAmount,
+    decimal OutstandingAmount,
+    bool PaymentPending,
+    bool CanDeclinePickup);
+
+/// <summary>Quầy/nhà thuốc của cơ sở; floor/zone tách từ vị trí phòng nếu có.</summary>
+public sealed record VisitJourneyCounterDto(
+    string Name,
+    string? Floor,
+    string? Zone);
+
+/// <summary>Các trạng thái nhà thuốc suy ra từ đơn thuốc, phiếu soạn/phát và thanh toán thật.</summary>
+public static class VisitJourneyPharmacyStates
+{
+    public const string WaitingPayment = "WAITING_PAYMENT";
+    public const string Preparing = "PREPARING";
+    public const string Ready = "READY";
+    public const string Dispensed = "DISPENSED";
+    public const string NotCollected = "NOT_COLLECTED";
+}
+
+/// <summary>Trạng thái nhận thuốc tại nhà thuốc bệnh viện; ticketNo null khi chưa có queue entry PHARMACY.</summary>
+public sealed record VisitJourneyPharmacyDto(
+    string? TicketNo,
+    string State,
+    string? QueueStatus,
+    VisitJourneyCounterDto? Counter);
+
+/// <summary>Dòng thuốc chưa có giá/khoản phí để bệnh nhân biết tên thuốc còn thiếu giá.</summary>
+public sealed record VisitJourneyUnpricedItemDto(string MedicineName);
+
 public sealed record VisitJourneyDto(
     string VisitCode,
     string VisitStatus,
@@ -135,8 +180,11 @@ public sealed record VisitJourneyDto(
     VisitJourneyReturnQueueDto? ReturnQueue = null,
     VisitJourneyQueuePositionDto? QueuePosition = null,
     VisitJourneyFollowUpDto? FollowUp = null,
-    long? MedicalRecordId = null);
-
+    long? MedicalRecordId = null,
+    VisitJourneyPrescriptionDto? Prescription = null,
+    VisitJourneyPharmacyDto? Pharmacy = null,
+    VisitJourneyCounterDto? PharmacyCounter = null,
+    IReadOnlyList<VisitJourneyUnpricedItemDto>? UnpricedItems = null);
 
 /// <summary>Tổng hợp khoản chưa thanh toán của một lượt khám cho hàng đợi lễ tân.</summary>
 public sealed record VisitUnpaidSummaryDto(
