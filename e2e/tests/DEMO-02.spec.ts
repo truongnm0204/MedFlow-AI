@@ -244,7 +244,7 @@ test.describe('DEMO-02 — early arrival → Safe Backfill', () => {
 
     const dialog = page.getByRole('dialog', { name: 'Xác Nhận Check-in Lịch Hẹn Khám' });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(`#${plan.patient01.appointmentId}`);
+    await expect(dialog).toContainText(plan.patient01.appointmentCode);
     await expect(dialog).toContainText(plan.patient01Time);
 
     await dialog

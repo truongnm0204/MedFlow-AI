@@ -332,7 +332,7 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
 
     const dialog = page.getByRole('dialog', { name: 'Xác Nhận Check-in Lịch Hẹn Khám' });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText(`#${state.appointmentId}`);
+    await expect(dialog).toContainText(state.appointmentCode);
     await dialog
       .locator('#reasonForVisit')
       .fill(`${REASON_MARKER}: bệnh nhân đến khám theo lịch hẹn`);
