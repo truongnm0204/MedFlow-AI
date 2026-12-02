@@ -327,7 +327,7 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
 
       fireEvent.click(checkInBtn);
 
-      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(await screen.findByRole('dialog', {}, { timeout: 3000 })).toBeInTheDocument();
       expect(screen.getByText(/Xác Nhận Check-in Lịch Hẹn Khám/i)).toBeInTheDocument();
     });
   });

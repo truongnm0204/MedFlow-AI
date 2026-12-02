@@ -1,5 +1,6 @@
 import { Calendar, Clock, MapPin, Phone, ShieldCheck, Stethoscope, User } from 'lucide-react';
 
+import { formatIsoToVn } from '@/shared/lib/dob';
 import { getNow } from '@/shared/lib/server-clock';
 import { Badge } from '@/shared/ui/badge';
 
@@ -17,6 +18,8 @@ const GENDER_LABEL: Record<string, string> = {
 
 export function CheckInAppointmentSummary({ appointment }: CheckInAppointmentSummaryProps) {
   const age = getNow().getFullYear() - appointment.birthYear;
+  const dateOfBirthLabel = formatIsoToVn(appointment.dateOfBirth ?? '') || '—';
+  const identityCardLabel = appointment.identityCard.trim() || '—';
 
   return (
     <div className="p-4.5 rounded-2xl bg-canvas border border-border space-y-4">
@@ -69,7 +72,10 @@ export function CheckInAppointmentSummary({ appointment }: CheckInAppointmentSum
         {/* Identity & Phone */}
         <div className="space-y-0.5 pt-1">
           <div className="text-slate-500 text-[11px]">CCCD / VNeID:</div>
-          <div className="font-mono font-medium text-slate-800">{appointment.identityCard}</div>
+          <div className="font-mono font-medium text-slate-800 break-all">{identityCardLabel}</div>
+          <div className="text-slate-500 text-[11px]">
+            Ngày sinh: <span className="font-semibold text-slate-800">{dateOfBirthLabel}</span>
+          </div>
           <div className="text-slate-500 flex items-center gap-1 text-[11px]">
             <Phone className="w-3 h-3 text-slate-400" aria-hidden="true" />
             {appointment.phoneNumber}
