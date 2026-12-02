@@ -28,6 +28,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
     public const string DiagnosticQueueMissedTurnAction = "DIAGNOSTIC_QUEUE_MISSED_TURN";
     public const string DiagnosticQueueTurnRestoredAction = "DIAGNOSTIC_QUEUE_TURN_RESTORED";
     public const string DiagnosticQueueEntryCancelledAction = "DIAGNOSTIC_QUEUE_ENTRY_CANCELLED";
+    public const string DiagnosticQueueAdminReleasedAction = "DIAGNOSTIC_QUEUE_ADMIN_RELEASED";
     public const string QueueEntryEntityType = "QUEUE_ENTRY";
     public const string DiagnosticOrderEntityType = "DIAGNOSTIC_ORDER";
 
@@ -363,7 +364,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         }
 
         var candidateDto = bucket.Entries
-            .Where(e => e.IsEligible && e.Status is "READY" or "WAITING")
+            .Where(e => e.IsEligible && e.IsPaymentSettled && e.OrderId.HasValue && e.Status is "READY" or "WAITING")
             .Where(e => normalizedCategory is null || string.Equals(e.Category, normalizedCategory, StringComparison.OrdinalIgnoreCase))
             .FirstOrDefault();
 
@@ -381,6 +382,17 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     MedFlow.Application.Services.Policies.CrossDayVisitPolicyReader.ExpiredOrderDoctorApprovalRequiredMessage);
             }
 
+            var missingOrderBlockedExists = bucket.Entries
+                .Where(e => e.Status is "READY" or "WAITING")
+                .Where(e => normalizedCategory is null || string.Equals(e.Category, normalizedCategory, StringComparison.OrdinalIgnoreCase))
+                .Any(e => !e.OrderId.HasValue && e.PresenceStatus == "PRESENT");
+
+            if (missingOrderBlockedExists)
+            {
+                throw new ConflictException(
+                    "[DIAGNOSTIC_PAYMENT_REQUIRED] Có lượt chờ cận lâm sàng chưa gắn chỉ định hợp lệ để xác định thanh toán, chưa thể gọi vào phòng thực hiện.");
+            }
+
             var unpaidBlockedExists = bucket.Entries
                 .Where(e => e.Status is "READY" or "WAITING")
                 .Where(e => normalizedCategory is null || string.Equals(e.Category, normalizedCategory, StringComparison.OrdinalIgnoreCase))
@@ -389,7 +401,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             if (unpaidBlockedExists)
             {
                 throw new ConflictException(
-                    "Các lượt chờ cận lâm sàng hiện có chưa hoàn tất thanh toán phí dịch vụ, chưa thể gọi vào phòng thực hiện.");
+                    "[DIAGNOSTIC_PAYMENT_REQUIRED] Các lượt chờ cận lâm sàng hiện có chưa hoàn tất thanh toán phí dịch vụ, chưa thể gọi vào phòng thực hiện.");
             }
 
             return new CallNextDiagnosticPatientResponseDto(
@@ -849,6 +861,170 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             cancelDisposition: request.CancelDisposition);
     }
 
+    public async Task<AdminReleaseDiagnosticQueueEntryResponseDto> AdminReleaseStuckQueueEntryAsync(
+        long actorUserId,
+        string idOrCode,
+        AdminReleaseDiagnosticQueueEntryRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        ValidateEntryIdentifier(idOrCode);
+        if (request is null)
+        {
+            throw new ValidationException("Dữ liệu gỡ điểm hàng đợi cận lâm sàng không được để trống.");
+        }
+
+        if (request.ExpectedStateVersion is < 1)
+        {
+            throw new ValidationException("Phiên bản trạng thái (ExpectedStateVersion) phải lớn hơn hoặc bằng 1.");
+        }
+
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason) ||
+            reason.Length < 5 ||
+            reason.Length > 500 ||
+            reason.Contains('<') ||
+            reason.Contains('>'))
+        {
+            throw new ValidationException("Lý do gỡ điểm hàng đợi cận lâm sàng phải từ 5 đến 500 ký tự.");
+        }
+
+        var notes = ValidateOptionalNotes(request.Notes);
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var (_, adminHospitalId) = await EnsureAdminAccessAsync(actorUserId, ct);
+
+        var parsed = QueueEntryRequestParsing.ParseIdentifier(idOrCode);
+        QueueEntry? queueEntry = null;
+        if (parsed.Id is long queueEntryId)
+        {
+            queueEntry = await _db.QueueEntries.FirstOrDefaultAsync(q => q.Id == queueEntryId, ct);
+        }
+        else if (!string.IsNullOrWhiteSpace(parsed.Code))
+        {
+            var orderCode = parsed.Code;
+            var matchedOrder = await _db.DiagnosticOrders.AsNoTracking()
+                .FirstOrDefaultAsync(o => o.OrderCode != null && o.OrderCode.ToUpper() == orderCode, ct);
+            if (matchedOrder?.QueueEntryId is long linkedQueueEntryId)
+            {
+                queueEntry = await _db.QueueEntries.FirstOrDefaultAsync(q => q.Id == linkedQueueEntryId, ct);
+            }
+        }
+
+        if (queueEntry is null)
+        {
+            throw new NotFoundException("DiagnosticQueueEntry", idOrCode);
+        }
+
+        var previousStatus = NormalizeQueueStatus(queueEntry.Status);
+        if (previousStatus is not ("CALLED" or "IN_PROGRESS"))
+        {
+            throw new ConflictException(
+                $"Chỉ gỡ điểm cho lượt cận lâm sàng đang ở trạng thái gọi tên/đang thực hiện; trạng thái hiện tại là '{FormatQueueStatusLabel(previousStatus)}'.");
+        }
+
+        if (request.ExpectedStateVersion.HasValue &&
+            request.ExpectedStateVersion.Value != (queueEntry.StateVersion ?? 1))
+        {
+            throw new ConflictException(
+                "Dữ liệu hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại hàng đợi.");
+        }
+
+        DiagnosticOrder? order = null;
+        if (queueEntry.DiagnosticOrderId.HasValue)
+        {
+            order = await _db.DiagnosticOrders.FirstOrDefaultAsync(o => o.Id == queueEntry.DiagnosticOrderId.Value, ct);
+        }
+
+        order ??= await _db.DiagnosticOrders.FirstOrDefaultAsync(o => o.QueueEntryId == queueEntry.Id, ct);
+
+        var hospitalId = await ResolveQueueEntryHospitalIdAsync(queueEntry, order, ct);
+        if (!hospitalId.HasValue)
+        {
+            throw new ConflictException("Không xác định được cơ sở y tế của lượt cận lâm sàng cần gỡ điểm.");
+        }
+
+        if (adminHospitalId.HasValue && adminHospitalId.Value != hospitalId.Value)
+        {
+            throw new ForbiddenException("Không được gỡ điểm hàng đợi ngoài cơ sở y tế được quản trị.");
+        }
+
+        string paymentStatus;
+        var isUnpaid = true;
+        if (order is not null)
+        {
+            var paymentGate = await _settlementReader.CheckDiagnosticOrderEligibilityAsync(order.Id, ct);
+            paymentStatus = paymentGate.StatusCode;
+            isUnpaid = !paymentGate.IsUnlocked;
+        }
+        else
+        {
+            paymentStatus = "MISSING_ORDER";
+        }
+
+        if (!isUnpaid)
+        {
+            throw new ConflictException(
+                "[DIAGNOSTIC_QUEUE_NOT_STUCK] Lượt cận lâm sàng đã hoàn tất thanh toán, không thuộc diện gỡ điểm do kẹt thanh toán. Vui lòng dùng thao tác hoàn tất/qua lượt thông thường.");
+        }
+
+        var previousStateVersion = queueEntry.StateVersion is > 0 ? queueEntry.StateVersion.Value : 1;
+        var nextStateVersion = previousStateVersion + 1;
+        var servicePointId = queueEntry.CurrentServicePointId ?? queueEntry.ServicePointId ?? order?.AssignedServicePointId;
+
+        queueEntry.Status = "SKIPPED";
+        queueEntry.StartedAt = null;
+        queueEntry.BlockedReason = reason;
+        queueEntry.PresenceStatus = "LEFT";
+        queueEntry.StateVersion = nextStateVersion;
+
+        if (order is not null && NormalizeOrderStatus(order.Status) == "IN_PROGRESS")
+        {
+            order.Status = "CONFIRMED";
+        }
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            HospitalId = hospitalId.Value,
+            Action = DiagnosticQueueAdminReleasedAction,
+            EntityType = QueueEntryEntityType,
+            EntityId = queueEntry.Id.ToString(CultureInfo.InvariantCulture),
+            Reason = reason,
+            ChangeData = JsonSerializer.Serialize(new
+            {
+                queueEntryId = queueEntry.Id,
+                orderId = order?.Id,
+                servicePointId,
+                previousStatus,
+                currentStatus = "SKIPPED",
+                previousStateVersion,
+                stateVersion = nextStateVersion,
+                paymentStatus,
+                reason,
+                notes,
+                releasedAtUtc = nowUtc,
+            }, AuditJsonOptions),
+            IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+            OccurredAt = nowUtc,
+        });
+
+        await _db.SaveChangesAsync(ct);
+
+        return new AdminReleaseDiagnosticQueueEntryResponseDto(
+            QueueEntryId: queueEntry.Id,
+            FormattedQueueEntryId: $"q-{queueEntry.Id:D3}",
+            TicketNo: queueEntry.QueueNumber is int queueNumber ? $"C{queueNumber:D3}" : null,
+            PreviousStatus: previousStatus,
+            CurrentStatus: "SKIPPED",
+            PreviousStateVersion: previousStateVersion,
+            StateVersion: nextStateVersion,
+            PaymentStatus: paymentStatus,
+            Reason: reason,
+            Notes: notes,
+            UpdatedAtUtc: nowUtc,
+            HospitalId: hospitalId.Value);
+    }
+
     private async Task<ManageDiagnosticQueueActionResponseDto> ExecuteDiagnosticQueueMutationAsync(
         long actorUserId,
         DiagnosticStaffAccessContext staffAccess,
@@ -932,10 +1108,14 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 if (!paymentEligibility.IsUnlocked)
                 {
                     throw new ConflictException(
-                        paymentEligibility.Message
-                        ?? "Phiếu chỉ định cận lâm sàng chưa hoàn tất thanh toán phí dịch vụ.");
+                        $"[DIAGNOSTIC_PAYMENT_REQUIRED] {paymentEligibility.Message ?? "Phiếu chỉ định cận lâm sàng chưa hoàn tất thanh toán phí dịch vụ."}");
                 }
             }
+        }
+        else if (targetStatus is "CALLED" or "IN_PROGRESS" or "COMPLETED")
+        {
+            throw new ConflictException(
+                "[DIAGNOSTIC_PAYMENT_REQUIRED] Lượt xếp hàng cận lâm sàng chưa gắn chỉ định hợp lệ để xác định thanh toán phí dịch vụ, không thể gọi hoặc bắt đầu thực hiện.");
         }
 
         var hospitalServicePoints = await TryLoadHospitalDiagnosticServicePointsAsync(staffAccess.Hospital.Id, ct);
@@ -2337,21 +2517,23 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             orderStatus,
             visitStatus);
 
-        var isPaymentSettled = paymentGate?.IsUnlocked ?? true;
-        var paymentStatus = paymentGate?.StatusCode ?? (order is not null ? "WAIVED" : null);
+        var isPaymentSettled = order is not null && paymentGate?.IsUnlocked == true;
+        var paymentStatus = paymentGate?.StatusCode ?? (order is not null ? "MISSING_PAYMENT_GATE" : "MISSING_ORDER");
         var effectiveBlockedReason = qe?.BlockedReason;
 
-        if (order is not null &&
-            !isPaymentSettled &&
+        if (!isPaymentSettled &&
             orderStatus is not ("CANCELLED" or "COMPLETED") &&
             !IsTerminalVisitStatus(visitStatus))
         {
             isEligible = false;
-            ineligibleReason = paymentGate?.Message
-                ?? "Chưa hoàn tất thanh toán phí dịch vụ cận lâm sàng.";
+            ineligibleReason = order is null
+                ? "Lượt cận lâm sàng chưa gắn chỉ định hợp lệ để xác định thanh toán phí dịch vụ."
+                : paymentGate?.Message ?? "Chưa hoàn tất thanh toán phí dịch vụ cận lâm sàng.";
             if (string.IsNullOrWhiteSpace(effectiveBlockedReason))
             {
-                effectiveBlockedReason = "UNPAID_DIAGNOSTIC_FEE";
+                effectiveBlockedReason = order is null
+                    ? "MISSING_DIAGNOSTIC_ORDER"
+                    : "UNPAID_DIAGNOSTIC_FEE";
             }
 
             allowedTargetStatuses = allowedTargetStatuses
@@ -3655,6 +3837,75 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         }
 
         return history;
+    }
+
+    private async Task<(bool IsSystemAdmin, long? HospitalId)> EnsureAdminAccessAsync(
+        long actorUserId,
+        CancellationToken ct)
+    {
+        if (actorUserId <= 0)
+        {
+            throw new ForbiddenException("Thông tin định danh người dùng không hợp lệ.");
+        }
+
+        var roleCodes = await (
+                from userRole in _db.UserRoles.AsNoTracking()
+                join role in _db.Roles.AsNoTracking() on userRole.RoleId equals role.Id
+                where userRole.UserId == actorUserId
+                select role.Code)
+            .ToListAsync(ct);
+
+        if (roleCodes.Any(code => string.Equals(code, RoleNames.SystemAdmin, StringComparison.OrdinalIgnoreCase)))
+        {
+            return (true, null);
+        }
+
+        if (!roleCodes.Any(code => string.Equals(code, RoleNames.HospitalAdmin, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new ForbiddenException("Chỉ quản trị bệnh viện hoặc quản trị hệ thống được gỡ điểm hàng đợi cận lâm sàng.");
+        }
+
+        var staff = await _db.Staff.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.UserId == actorUserId, ct);
+        if (staff?.HospitalId is not long hospitalId)
+        {
+            throw new ForbiddenException("Tài khoản quản trị chưa được gán cơ sở y tế.");
+        }
+
+        return (false, hospitalId);
+    }
+
+    private async Task<long?> ResolveQueueEntryHospitalIdAsync(
+        QueueEntry queueEntry,
+        DiagnosticOrder? order,
+        CancellationToken ct)
+    {
+        var servicePointId = queueEntry.CurrentServicePointId
+            ?? queueEntry.ServicePointId
+            ?? order?.AssignedServicePointId;
+        if (!servicePointId.HasValue)
+        {
+            return null;
+        }
+
+        var servicePoint = await _db.QueueServicePoints.AsNoTracking()
+            .FirstOrDefaultAsync(sp => sp.Id == servicePointId.Value, ct);
+        if (servicePoint?.HospitalId is long hospitalId)
+        {
+            return hospitalId;
+        }
+
+        if (servicePoint?.RoomId is long roomId)
+        {
+            var room = await _db.HospitalRooms.AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == roomId, ct);
+            if (room?.HospitalId is long roomHospitalId)
+            {
+                return roomHospitalId;
+            }
+        }
+
+        return null;
     }
 
     private async Task<DiagnosticStaffAccessContext> EnsureDiagnosticStaffAccessAsync(

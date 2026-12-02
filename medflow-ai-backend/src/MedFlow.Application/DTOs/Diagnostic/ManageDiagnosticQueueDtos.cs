@@ -267,6 +267,25 @@ public sealed record ManageDiagnosticQueueActionResponseDto(
     DiagnosticQueueEntryItemDto Entry,
     DiagnosticServicePointQueueBucketDto? ServicePointBucket);
 
+public sealed record AdminReleaseDiagnosticQueueEntryRequest(
+    string? Reason,
+    int? ExpectedStateVersion = null,
+    string? Notes = null);
+
+public sealed record AdminReleaseDiagnosticQueueEntryResponseDto(
+    long QueueEntryId,
+    string FormattedQueueEntryId,
+    string? TicketNo,
+    string PreviousStatus,
+    string CurrentStatus,
+    int PreviousStateVersion,
+    int StateVersion,
+    string? PaymentStatus,
+    string? Reason,
+    string? Notes,
+    DateTime UpdatedAtUtc,
+    long HospitalId);
+
 public sealed record CallNextDiagnosticPatientResponseDto(
     long? ServicePointId,
     string FormattedServicePointId,

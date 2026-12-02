@@ -19,6 +19,7 @@ public sealed class DiagnosticQueueEndpointTests : AuthTestBase
     private const string MissedTurnRoute = "/api/v1/diagnostic/queue/DIA-202610-0001/missed-turn";
     private const string RestoreTurnRoute = "/api/v1/diagnostic/queue/DIA-202610-0001/restore-turn";
     private const string CancelRoute = "/api/v1/diagnostic/queue/DIA-202610-0001/cancel";
+    private const string AdminReleaseRoute = "/api/v1/admin/diagnostic-queue/q-1/release";
 
     private readonly TestWebAppFactory _factory;
 
@@ -73,6 +74,12 @@ public sealed class DiagnosticQueueEndpointTests : AuthTestBase
         using var cancelRequest = new HttpRequestMessage(HttpMethod.Post, CancelRoute);
         var cancelResponse = await Client.SendAsync(cancelRequest);
         Assert.Equal(HttpStatusCode.Unauthorized, cancelResponse.StatusCode);
+
+        var adminReleaseResponse = await PostWithTokenAsync(
+            AdminReleaseRoute,
+            string.Empty,
+            new { reason = "Gỡ điểm do kẹt thanh toán" });
+        Assert.Equal(HttpStatusCode.Unauthorized, adminReleaseResponse.StatusCode);
     }
 
     [Theory]
@@ -118,6 +125,19 @@ public sealed class DiagnosticQueueEndpointTests : AuthTestBase
             token,
             new { reason = "Hủy lượt cận lâm sàng" });
         Assert.Equal(HttpStatusCode.Forbidden, cancelResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task AdminRelease_DiagnosticStaff_Returns403()
+    {
+        var token = GenerateToken(7, "diagnostic_staff01@medflow.test", "DIAGNOSTIC_STAFF");
+
+        var response = await PostWithTokenAsync(
+            AdminReleaseRoute,
+            token,
+            new { reason = "Gỡ điểm do kẹt thanh toán" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Theory]

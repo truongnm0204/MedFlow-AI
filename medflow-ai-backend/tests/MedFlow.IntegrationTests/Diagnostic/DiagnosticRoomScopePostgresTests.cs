@@ -314,6 +314,82 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task QueueStateMachine_BlocksCalledAndInProgress_WhenPaymentUnpaid()
+    {
+        var (userId, staffId, _) = await CreateClsStaffAsync();
+        var (assignedPoint, _) = await CreateDiagnosticServicePointsAsync();
+        var today = DateOnly.FromDateTime(HospitalClock.GetNow(TimeProvider.System));
+        await CreateAssignmentRowAsync(staffId, assignedPoint.Id, today, effectiveTo: null, isActive: true);
+        var queueEntryId = await CreateConfirmedQueueEntryAsync(assignedPoint, "WAITING", 1);
+
+        var service = new DiagnosticQueueService(_db, TimeProvider.System);
+
+        var callError = await Assert.ThrowsAsync<ConflictException>(() =>
+            service.UpdateDiagnosticQueueEntryStatusAsync(
+                userId,
+                queueEntryId.ToString(),
+                new UpdateDiagnosticQueueStatusRequest(TargetStatus: "CALLED")));
+        Assert.Contains("thanh toán", callError.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("DIAGNOSTIC_PAYMENT_REQUIRED", callError.Message, StringComparison.Ordinal);
+
+        var startError = await Assert.ThrowsAsync<ConflictException>(() =>
+            service.UpdateDiagnosticQueueEntryStatusAsync(
+                userId,
+                queueEntryId.ToString(),
+                new UpdateDiagnosticQueueStatusRequest(TargetStatus: "IN_PROGRESS")));
+        Assert.Contains("thanh toán", startError.Message, StringComparison.OrdinalIgnoreCase);
+
+        var persisted = await _db.QueueEntries.AsNoTracking().FirstAsync(q => q.Id == queueEntryId);
+        Assert.Equal("WAITING", persisted.Status);
+    }
+
+    [Fact]
+    public async Task AdminRelease_ReleasesUnpaidInProgressEntry_WithReasonAndAudit()
+    {
+        var (userId, staffId, _) = await CreateClsStaffAsync();
+        var (assignedPoint, _) = await CreateDiagnosticServicePointsAsync();
+        var today = DateOnly.FromDateTime(HospitalClock.GetNow(TimeProvider.System));
+        await CreateAssignmentRowAsync(staffId, assignedPoint.Id, today, effectiveTo: null, isActive: true);
+        var queueEntryId = await CreateConfirmedQueueEntryAsync(assignedPoint, "IN_PROGRESS", 2);
+        var adminUserId = await GetHospitalAdminUserIdAsync();
+        var service = new DiagnosticQueueService(_db, TimeProvider.System);
+
+        var forbidden = await Assert.ThrowsAsync<ForbiddenException>(() =>
+            service.AdminReleaseStuckQueueEntryAsync(
+                userId,
+                queueEntryId.ToString(),
+                new AdminReleaseDiagnosticQueueEntryRequest("Gỡ điểm do kẹt thanh toán")));
+        Assert.Contains("quản trị", forbidden.Message, StringComparison.OrdinalIgnoreCase);
+
+        var released = await service.AdminReleaseStuckQueueEntryAsync(
+            adminUserId,
+            queueEntryId.ToString(),
+            new AdminReleaseDiagnosticQueueEntryRequest("Gỡ điểm do kẹt thanh toán"));
+
+        Assert.Equal(queueEntryId, released.QueueEntryId);
+        Assert.Equal("IN_PROGRESS", released.PreviousStatus);
+        Assert.Equal("SKIPPED", released.CurrentStatus);
+        Assert.False(string.IsNullOrWhiteSpace(released.PaymentStatus));
+        Assert.Equal(assignedPoint.Id, (await _db.QueueEntries.AsNoTracking()
+            .Where(q => q.Id == queueEntryId)
+            .Select(q => q.ServicePointId)
+            .FirstAsync()));
+
+        var persisted = await _db.QueueEntries.AsNoTracking().FirstAsync(q => q.Id == queueEntryId);
+        Assert.Equal("SKIPPED", persisted.Status);
+        Assert.Null(persisted.StartedAt);
+        Assert.Equal("Gỡ điểm do kẹt thanh toán", persisted.BlockedReason);
+
+        var audit = await _db.AuditLogs.AsNoTracking()
+            .SingleAsync(a => a.Action == DiagnosticQueueService.DiagnosticQueueAdminReleasedAction &&
+                              a.EntityType == DiagnosticQueueService.QueueEntryEntityType &&
+                              a.EntityId == queueEntryId.ToString());
+        Assert.Equal("Gỡ điểm do kẹt thanh toán", audit.Reason);
+        Assert.Equal(adminUserId, audit.ActorUserId);
+        Assert.Contains("UNPAID", audit.ChangeData, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task DoctorDutyRoom_ReturnsCoveringSlotRoomAndServicePoint()
     {
         var (doctorUserId, doctorId, roomId, servicePointId) = await CreateDoctorWithDutySlotAsync();
@@ -698,6 +774,12 @@ public sealed class DiagnosticRoomScopePostgresTests : IAsyncLifetime
 
         if (_queueEntryIds.Count > 0)
         {
+            var queueEntryIds = _queueEntryIds.Select(id => id.ToString()).ToList();
+            await _db.AuditLogs
+                .Where(a => a.EntityType == DiagnosticQueueService.QueueEntryEntityType &&
+                            a.EntityId != null &&
+                            queueEntryIds.Contains(a.EntityId))
+                .ExecuteDeleteAsync();
             await _db.QueueEntries.Where(q => _queueEntryIds.Contains(q.Id)).ExecuteDeleteAsync();
         }
 

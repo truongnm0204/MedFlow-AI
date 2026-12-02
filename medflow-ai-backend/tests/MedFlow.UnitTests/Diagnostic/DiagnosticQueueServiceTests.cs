@@ -1276,6 +1276,55 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
             _service.CallNextDiagnosticPatientAsync(7, "sp-501"));
     }
 
+    [Fact]
+    public async Task UpdateDiagnosticQueueEntryStatusAsync_BlocksCalledAndInProgress_WhenNoLinkedOrder()
+    {
+        _dbContext.Patients.Add(new Patient
+        {
+            Id = 9001,
+            PatientCode = "TEST-P-9001",
+            FullName = "Bệnh nhân chưa gắn chỉ định",
+            Status = "ACTIVE",
+        });
+        _dbContext.Visits.Add(new Visit
+        {
+            Id = 9001,
+            VisitCode = "TEST-V-9001",
+            PatientId = 9001,
+            Status = "AWAITING_RESULTS",
+            CheckedInAt = FixedNowUtc.AddMinutes(-10),
+        });
+        _dbContext.QueueEntries.Add(new QueueEntry
+        {
+            Id = 9101,
+            VisitId = 9001,
+            ServicePointId = 501,
+            CurrentServicePointId = 501,
+            QueueDate = DateOnly.FromDateTime(FixedNowUtc),
+            QueueNumber = 90,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            StateVersion = 1,
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var callError = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.UpdateDiagnosticQueueEntryStatusAsync(
+                7,
+                "9101",
+                new UpdateDiagnosticQueueStatusRequest(TargetStatus: "CALLED")));
+        Assert.Contains("chỉ định", callError.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("DIAGNOSTIC_PAYMENT_REQUIRED", callError.Message, StringComparison.Ordinal);
+
+        var startError = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.UpdateDiagnosticQueueEntryStatusAsync(
+                7,
+                "9101",
+                new UpdateDiagnosticQueueStatusRequest(TargetStatus: "IN_PROGRESS")));
+        Assert.Contains("chỉ định", startError.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(201)]
