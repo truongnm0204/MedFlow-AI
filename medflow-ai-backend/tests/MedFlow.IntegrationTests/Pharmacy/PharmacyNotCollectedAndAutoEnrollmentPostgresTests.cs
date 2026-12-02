@@ -362,6 +362,54 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
         }
     }
 
+    [Fact]
+    public async Task NoPharmacyPoint_PaymentStaysPaid_NoQueueEntry_AndSkipAudit()
+    {
+        Scenario? scenario = null;
+        try
+        {
+            scenario = await CreateScenarioAsync(
+                $"X{UniqueSuffix()}",
+                "ISSUED",
+                createPharmacyPoint: false);
+            var token = await CreateTokenAsync(PharmacyUserId, "pharmacy_staff01@medflow.test", RoleNames.PharmacyStaff);
+
+            using var request = AuthedRequest(HttpMethod.Post,
+                $"/api/v1/pharmacy/visits/{scenario.VisitCode}/payments/cash", token);
+            request.Content = JsonContent.Create(new CollectCashPaymentRequestDto(
+                VisitChargeIds: [scenario.ChargeId],
+                IdempotencyKey: $"nnopoint-{scenario.Tag}"),
+                options: WebJson);
+            var response = await _client.SendAsync(request);
+            var responseBody = await response.Content.ReadAsStringAsync();
+            Assert.True(
+                response.StatusCode is HttpStatusCode.Created or HttpStatusCode.OK,
+                $"cash failed {(int)response.StatusCode}: {responseBody}");
+
+            Db.ChangeTracker.Clear();
+            Assert.False(await Db.QueueEntries.AsNoTracking().AnyAsync(q => q.VisitId == scenario.VisitId));
+            var paid = await Db.Payments.AsNoTracking()
+                .SingleAsync(p => p.VisitId == scenario.VisitId && p.PaymentMethod == PaymentMethods.Cash);
+            Assert.Equal(PaymentStatuses.Paid, paid.Status);
+
+            var skippedAudits = await Db.AuditLogs.AsNoTracking()
+                .Where(a => a.Action == PharmacyAutoEnrollmentService.AutoSkippedAuditAction)
+                .Select(a => a.ChangeData)
+                .ToListAsync();
+            Assert.Contains(skippedAudits, payload =>
+                payload is not null &&
+                payload.Contains(PharmacyAutoEnrollmentService.OutcomeSkippedNoPharmacyPoint) &&
+                payload.Contains(paid.Id.ToString()));
+        }
+        finally
+        {
+            if (scenario is not null)
+            {
+                await CleanupAsync(scenario);
+            }
+        }
+    }
+
     private async Task<Scenario> CreateScenarioAsync(
         string tag,
         string prescriptionStatus,
@@ -369,7 +417,8 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
         bool addWaitingQueue = false,
         bool dispensed = false,
         bool secondUnpricedItem = false,
-        long patientId = PatientId)
+        long patientId = PatientId,
+        bool createPharmacyPoint = true)
     {
         var medicine = new Medicine
         {
@@ -502,10 +551,17 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
             await Db.SaveChangesAsync();
         }
 
-        var (pharmacyPointId, temporaryRoomId) = await EnsurePharmacyPointAsync(tag);
+        var (pharmacyPointId, temporaryRoomId) = createPharmacyPoint
+            ? await EnsurePharmacyPointAsync(tag)
+            : (0L, 0L);
 
         if (addWaitingQueue)
         {
+            if (pharmacyPointId <= 0)
+            {
+                throw new InvalidOperationException("A waiting queue needs a pharmacy service point.");
+            }
+
             var maxQueue = await Db.QueueEntries.AsNoTracking()
                 .Where(q => q.ServicePointId == pharmacyPointId && q.QueueDate == TodayLocal)
                 .MaxAsync(q => (int?)q.QueueNumber) ?? 0;
@@ -551,8 +607,15 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
             .Where(m => m.MedicineCode != null && m.MedicineCode.EndsWith(scenario.Tag))
             .ExecuteDeleteAsync();
         await Db.Visits.Where(v => v.Id == scenario.VisitId).ExecuteDeleteAsync();
-        await Db.QueueServicePoints.Where(sp => sp.Id == scenario.PointId).ExecuteDeleteAsync();
-        await Db.HospitalRooms.Where(r => r.Id == scenario.RoomId).ExecuteDeleteAsync();
+        if (scenario.PointId > 0)
+        {
+            await Db.QueueServicePoints.Where(sp => sp.Id == scenario.PointId).ExecuteDeleteAsync();
+        }
+
+        if (scenario.RoomId > 0)
+        {
+            await Db.HospitalRooms.Where(r => r.Id == scenario.RoomId).ExecuteDeleteAsync();
+        }
     }
 
     private async Task<(long PointId, long RoomId)> EnsurePharmacyPointAsync(string tag)
