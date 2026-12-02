@@ -374,6 +374,20 @@ const DoctorKpiDashboardPage = withRouteSuspense(
     })),
   ),
 );
+const DoctorSchedulePage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/doctor/pages/doctor-schedule-page').then((m) => ({
+      default: m.DoctorSchedulePage,
+    })),
+  ),
+);
+const DoctorProfilePage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/doctor/pages/doctor-profile-page').then((m) => ({
+      default: m.DoctorProfilePage,
+    })),
+  ),
+);
 const DoctorAssignedQueuePage = withRouteSuspense(
   lazy(() =>
     import('@/features/doctor/pages/doctor-assigned-queue-page').then((m) => ({
@@ -952,6 +966,26 @@ function AppRoutes() {
           <RequireAuth>
             <RequireDoctor>
               <DoctorKpiDashboardPage />
+            </RequireDoctor>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/doctor/schedule"
+        element={
+          <RequireAuth>
+            <RequireDoctor>
+              <DoctorSchedulePage />
+            </RequireDoctor>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/doctor/profile"
+        element={
+          <RequireAuth>
+            <RequireDoctor>
+              <DoctorProfilePage />
             </RequireDoctor>
           </RequireAuth>
         }

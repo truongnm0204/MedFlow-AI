@@ -1,0 +1,289 @@
+import {
+  ArrowLeft,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  RefreshCw,
+  RotateCcw,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { useLogout } from '@/features/auth/hooks/use-auth';
+import { useAuthStore } from '@/features/auth/store/auth.store';
+import { useServerToday } from '@/shared/hooks/use-server-today';
+import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
+import { Alert } from '@/shared/ui/alert';
+import { Badge } from '@/shared/ui/badge';
+import { Card, CardContent } from '@/shared/ui/card';
+import { Spinner } from '@/shared/ui/spinner';
+
+import { DoctorScheduleDayView } from '../components/doctor-schedule-day-view';
+import { DoctorScheduleWeekView } from '../components/doctor-schedule-week-view';
+import { DoctorSidebar } from '../components/doctor-sidebar';
+import { DOCTOR_WORKBENCH_META } from '../data/doctor-mock-data';
+import { buildDoctorScheduleMock } from '../data/doctor-schedule-mock';
+import { useDoctorSchedule } from '../hooks/use-doctor-schedule';
+import type { DoctorScheduleDayDto } from '../types/doctor-schedule.types';
+import {
+  addDaysIso,
+  enumerateIsoDates,
+  formatScheduleFullDate,
+  formatScheduleWeekRange,
+  startOfWeekIso,
+} from '../utils/doctor-schedule-date';
+
+type ScheduleViewMode = 'day' | 'week';
+
+export function DoctorSchedulePage() {
+  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const logout = useLogout();
+  const { now } = useServerToday();
+  const todayIso = getHospitalTodayIso(now);
+
+  const [viewMode, setViewMode] = useState<ScheduleViewMode>('day');
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const activeDate = selectedDate ?? todayIso;
+
+  const weekStart = startOfWeekIso(activeDate);
+  const weekEnd = addDaysIso(weekStart, 6);
+  const range = useMemo(
+    () =>
+      viewMode === 'week'
+        ? { fromDate: weekStart, toDate: weekEnd }
+        : { fromDate: activeDate, toDate: activeDate },
+    [viewMode, weekStart, weekEnd, activeDate],
+  );
+
+  const { data, isPending, isFetching, isError, error, refetch } = useDoctorSchedule(range);
+  const fallback = useMemo(
+    () => buildDoctorScheduleMock(range.fromDate, range.toDate),
+    [range.fromDate, range.toDate],
+  );
+  const schedule = data ?? fallback;
+  const isProvisionalFallback = !data && isError;
+
+  const days = useMemo<DoctorScheduleDayDto[]>(() => {
+    const byDate = new Map(schedule.days.map((day) => [day.date, day]));
+    return enumerateIsoDates(range.fromDate, range.toDate).map(
+      (date) => byDate.get(date) ?? { date, shifts: [] },
+    );
+  }, [schedule.days, range.fromDate, range.toDate]);
+
+  const activeDay = days.find((day) => day.date === activeDate);
+  const totalShifts = days.reduce((total, day) => total + day.shifts.length, 0);
+  const totalPatients = days.reduce(
+    (total, day) =>
+      total + day.shifts.reduce((shiftTotal, shift) => shiftTotal + shift.patients.length, 0),
+    0,
+  );
+
+  const doctorDisplayName =
+    user?.fullName?.trim() ||
+    schedule.doctorName?.trim() ||
+    DOCTOR_WORKBENCH_META.defaultDoctorName;
+  const roomLabel = `${DOCTOR_WORKBENCH_META.roomCode} • ${DOCTOR_WORKBENCH_META.departmentName}`;
+  const isViewingToday =
+    viewMode === 'week'
+      ? todayIso >= range.fromDate && todayIso <= range.toDate
+      : activeDate === todayIso;
+  const headerDateLabel =
+    viewMode === 'week'
+      ? `Tuần ${formatScheduleWeekRange(range.fromDate, range.toDate)}`
+      : formatScheduleFullDate(activeDate);
+
+  const shiftRange = (daysToShift: number) => {
+    const base = viewMode === 'week' ? weekStart : activeDate;
+    setSelectedDate(addDaysIso(base, daysToShift));
+  };
+
+  const handleSelectDay = (date: string) => {
+    setSelectedDate(date);
+    setViewMode('day');
+  };
+
+  return (
+    <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
+      <DoctorSidebar doctorName={doctorDisplayName} roomLabel={roomLabel} />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 items-center justify-between gap-4 border-b border-border bg-white px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/doctor')}
+              aria-label="Quay lại tổng quan bàn khám"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-white text-navy transition-colors hover:bg-canvas"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-bold text-navy">Lịch làm việc bác sĩ</h1>
+              <div className="truncate text-[11px] text-sub">
+                {roomLabel} • {headerDateLabel}
+                {isViewingToday ? ' • Hôm nay' : ''}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+              aria-label="Làm mới lịch làm việc"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas disabled:opacity-60"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`}
+              />
+              <span className="hidden sm:inline">Làm mới</span>
+            </button>
+            <div className="flex items-center gap-2.5 border-l border-border pl-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-xs font-bold text-primary">
+                {doctorDisplayName.slice(0, 2).toUpperCase()}
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-bold text-navy">{doctorDisplayName}</div>
+                <button
+                  type="button"
+                  onClick={() => logout.mutate()}
+                  className="text-[10px] text-sub transition-colors hover:text-rose-600"
+                >
+                  Đăng xuất
+                </button>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 space-y-5 overflow-y-auto p-6">
+          <Card>
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg border border-border bg-white p-0.5">
+                  {(
+                    [
+                      { id: 'day', label: 'Ngày' },
+                      { id: 'week', label: 'Tuần' },
+                    ] as const
+                  ).map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      aria-pressed={viewMode === option.id}
+                      onClick={() => setViewMode(option.id)}
+                      className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        viewMode === option.id
+                          ? 'bg-primary text-white'
+                          : 'text-sub hover:bg-canvas'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => shiftRange(viewMode === 'week' ? -7 : -1)}
+                  aria-label={viewMode === 'week' ? 'Tuần trước' : 'Ngày trước'}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-white text-navy transition-colors hover:bg-canvas"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <input
+                  type="date"
+                  aria-label="Chọn ngày xem lịch"
+                  value={activeDate}
+                  onChange={(event) => setSelectedDate(event.target.value || null)}
+                  className="rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-medium text-ink focus:border-primary focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => shiftRange(viewMode === 'week' ? 7 : 1)}
+                  aria-label={viewMode === 'week' ? 'Tuần sau' : 'Ngày sau'}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-white text-navy transition-colors hover:bg-canvas"
+                >
+                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(null)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Hôm nay
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Badge tone="slate">{headerDateLabel}</Badge>
+                <Badge tone="sky">
+                  {totalShifts} ca • {totalPatients} bệnh nhân
+                </Badge>
+              </div>
+            </CardContent>
+          </Card>
+
+          {isProvisionalFallback && (
+            <Alert tone="info">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  API lịch trực <code className="font-mono">GET /doctor/me/schedule</code> chưa sẵn
+                  sàng — đang hiển thị dữ liệu mẫu tạm thời (PROVISIONAL).
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  className="rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-800 transition-colors hover:bg-sky-100"
+                >
+                  Thử lại
+                </button>
+              </div>
+              {isError && (
+                <div className="mt-1 text-[10px] text-sky-700/80">
+                  {getErrorMessage(error, 'Không thể tải lịch trực.')}
+                </div>
+              )}
+            </Alert>
+          )}
+
+          {isPending ? (
+            <div
+              role="status"
+              className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-border bg-white p-12 shadow-sm"
+            >
+              <Spinner className="h-6 w-6 text-primary" />
+              <div className="text-xs font-medium text-sub">Đang tải lịch làm việc...</div>
+            </div>
+          ) : viewMode === 'week' ? (
+            <DoctorScheduleWeekView
+              days={days}
+              todayIso={todayIso}
+              activeDate={activeDate}
+              onSelectDay={handleSelectDay}
+            />
+          ) : (
+            <DoctorScheduleDayView day={activeDay} todayIso={todayIso} now={now} />
+          )}
+
+          {!isPending && viewMode === 'day' && (
+            <Card>
+              <CardContent className="flex flex-wrap items-center gap-2 py-3 text-[11px] text-sub">
+                <CalendarDays className="h-4 w-4 text-primary" aria-hidden="true" />
+                <span>
+                  Lịch trực và danh sách bệnh nhân lấy theo giờ bệnh viện. Chuyển sang{' '}
+                  <strong className="text-ink">Tuần</strong> để xem nhanh cả tuần.
+                </span>
+              </CardContent>
+            </Card>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
