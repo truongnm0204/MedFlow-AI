@@ -1,7 +1,9 @@
+using System.Globalization;
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Services;
 using MedFlow.Domain.Constants;
@@ -211,7 +213,10 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         var appointmentsById = new Dictionary<long, Appointment>();
         var slotsById = new Dictionary<long, ExaminationSlot>();
         var medicalRecordsByVisitId = new Dictionary<long, MedicalRecord>();
+        var doctorsById = new Dictionary<long, Doctor>();
+        var dateOfBirthByVisitId = new Dictionary<long, DateOnly?>();
         List<VisitReturnSchedule> returnSchedules = [];
+        List<QueueEntry> queuePositionCandidates = [];
 
         // Kết quả CLS cần cho cả journey (PendingResults) lẫn timeline; giữ batch cố định, không N+1.
         var orderIds = orders.Select(o => o.Id).ToList();
@@ -260,34 +265,103 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                     .Where(s => slotIds.Contains(s.Id))
                     .ToListAsync(ct);
             slotsById = slots.ToDictionary(s => s.Id);
+        }
 
-            try
-            {
-                var records = await _db.MedicalRecords.AsNoTracking()
-                    .Where(r => r.VisitId != null && visitIds.Contains(r.VisitId.Value))
-                    .ToListAsync(ct);
-                medicalRecordsByVisitId = records
-                    .Where(r => r.VisitId.HasValue)
-                    .GroupBy(r => r.VisitId!.Value)
-                    .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.FinalizedAt).First());
-            }
-            catch (NotSupportedException)
-            {
-                // Minimal unit-test context without MedicalRecords DbSet.
-            }
+        try
+        {
+            var records = await _db.MedicalRecords.AsNoTracking()
+                .Where(r => r.VisitId != null && visitIds.Contains(r.VisitId.Value))
+                .ToListAsync(ct);
+            medicalRecordsByVisitId = records
+                .Where(r => r.VisitId.HasValue)
+                .GroupBy(r => r.VisitId!.Value)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.FinalizedAt).First());
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit-test context without MedicalRecords DbSet.
+        }
 
-            try
-            {
-                returnSchedules = await _db.VisitReturnSchedules.AsNoTracking()
-                    .Where(r => visitIds.Contains(r.VisitId))
-                    .OrderByDescending(r => r.ScheduledReturnAt)
-                    .ThenByDescending(r => r.Id)
-                    .ToListAsync(ct);
-            }
-            catch (NotSupportedException)
-            {
-                // Minimal unit-test context without VisitReturnSchedules DbSet.
-            }
+        try
+        {
+            returnSchedules = await _db.VisitReturnSchedules.AsNoTracking()
+                .Where(r => visitIds.Contains(r.VisitId))
+                .OrderByDescending(r => r.ScheduledReturnAt)
+                .ThenByDescending(r => r.Id)
+                .ToListAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit-test context without VisitReturnSchedules DbSet.
+        }
+
+        var followUpDoctorIds = visits
+            .Where(v =>
+                v.AssignedDoctorId.HasValue &&
+                returnSchedules.Any(r => r.VisitId == v.Id))
+            .Select(v => v.AssignedDoctorId!.Value)
+            .Distinct()
+            .ToList();
+        if (followUpDoctorIds.Count > 0)
+        {
+            var doctors = await _db.Doctors.AsNoTracking()
+                .Include(d => d.Staff)
+                .Where(d => followUpDoctorIds.Contains(d.Id))
+                .ToListAsync(ct);
+            doctorsById = doctors.ToDictionary(d => d.Id);
+        }
+
+        var activeJourneyQueues = visits
+            .Select(v => ResolveActiveJourneyQueue(queues.Where(q => q.VisitId == v.Id).ToList()))
+            .Where(q => q is not null)
+            .Select(q => q!)
+            .ToList();
+        var queueScopePointIds = activeJourneyQueues
+            .Select(ResolveQueueEntryServicePointId)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+        var queueScopeDates = activeJourneyQueues
+            .Where(q => q.QueueDate.HasValue)
+            .Select(q => q.QueueDate!.Value)
+            .Distinct()
+            .ToList();
+        if (queueScopePointIds.Count > 0 && queueScopeDates.Count > 0)
+        {
+            queuePositionCandidates = await _db.QueueEntries.AsNoTracking()
+                .Where(q =>
+                    q.QueueDate != null &&
+                    queueScopeDates.Contains(q.QueueDate.Value) &&
+                    ((q.CurrentServicePointId != null && queueScopePointIds.Contains(q.CurrentServicePointId.Value)) ||
+                     (q.ServicePointId != null && queueScopePointIds.Contains(q.ServicePointId.Value))))
+                .ToListAsync(ct);
+
+            var allQueueVisitIds = visitIds
+                .Concat(queuePositionCandidates
+                    .Where(q => q.VisitId.HasValue)
+                    .Select(q => q.VisitId!.Value))
+                .Distinct()
+                .ToList();
+            var visitPatientRows = await _db.Visits.AsNoTracking()
+                .Where(v => allQueueVisitIds.Contains(v.Id))
+                .Select(v => new { v.Id, v.PatientId })
+                .ToListAsync(ct);
+            var patientIds = visitPatientRows
+                .Where(row => row.PatientId.HasValue)
+                .Select(row => row.PatientId!.Value)
+                .Distinct()
+                .ToList();
+            var dateOfBirthByPatientId = patientIds.Count == 0
+                ? new Dictionary<long, DateOnly?>()
+                : await _db.Patients.AsNoTracking()
+                    .Where(p => patientIds.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id, p => p.DateOfBirth, ct);
+            dateOfBirthByVisitId = visitPatientRows.ToDictionary(
+                row => row.Id,
+                row => row.PatientId is long patientId
+                    ? dateOfBirthByPatientId.GetValueOrDefault(patientId)
+                    : null);
         }
 
         var serviceIds = orders
@@ -408,7 +482,10 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             SlotsById: slotsById,
             DiagnosticResultsByOrderId: resultsByOrderId,
             MedicalRecordsByVisitId: medicalRecordsByVisitId,
-            ReturnSchedules: returnSchedules);
+            ReturnSchedules: returnSchedules,
+            DoctorsById: doctorsById,
+            QueuePositionCandidates: queuePositionCandidates,
+            DateOfBirthByVisitId: dateOfBirthByVisitId);
     }
 
     private VisitJourneyDto Build(Visit visit, JourneyBatch batch, DateTime nowLocal)
@@ -428,7 +505,9 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         var (effectiveAllocations, _) =
             PaymentAllocationLookup.BuildEffectiveAllocations(visit.Id, payments, allocations);
 
+        var visitCode = string.IsNullOrWhiteSpace(visit.VisitCode) ? $"#{visit.Id}" : visit.VisitCode!.Trim();
         var diagnostics = BuildPendingDiagnostics(
+            visitCode,
             orders,
             charges,
             activeCharges,
@@ -437,6 +516,9 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             queues,
             batch,
             nowLocal);
+        var queuePosition = BuildQueuePosition(visit, batch);
+        var followUp = BuildFollowUp(visit, batch);
+        var medicalRecordId = batch.MedicalRecordsByVisitId.GetValueOrDefault(visit.Id)?.Id;
 
         var status = VisitBillingReadModel.Normalize(visit.Status);
         var activePrescription = ResolveActivePrescription(prescriptions);
@@ -457,7 +539,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         });
         var pharmacyPending = IsPharmacyPending(activePrescription, batch);
         var inConsultation = IsInConsultation(status, queues);
-        var pendingResults = BuildPendingResults(orders, batch);
+        var pendingResults = BuildPendingResults(orders, queues, batch);
         var returnQueue = BuildReturnQueue(queues, batch);
         var allRequiredResultsFinalized = HasAllRequiredResultsFinalized(orders, pendingResults);
 
@@ -504,14 +586,17 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             currentStep is VisitJourneySteps.ReturnConsultation or VisitJourneySteps.AwaitingResults;
 
         return new VisitJourneyDto(
-            VisitCode: string.IsNullOrWhiteSpace(visit.VisitCode) ? $"#{visit.Id}" : visit.VisitCode!.Trim(),
+            VisitCode: visitCode,
             VisitStatus: string.IsNullOrWhiteSpace(status) ? "UNKNOWN" : status,
             CurrentStep: currentStep,
             StatusLabel: VisitJourneyLabels.StatusBannerLabel(currentStep, showResultsReadyLabel),
             NextAction: nextAction,
             PendingDiagnostics: diagnostics,
             PendingResults: pendingResults,
-            ReturnQueue: returnQueue);
+            ReturnQueue: returnQueue,
+            QueuePosition: queuePosition,
+            FollowUp: followUp,
+            MedicalRecordId: medicalRecordId);
     }
 
     private static bool HasAllRequiredResultsFinalized(
@@ -521,6 +606,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
 
     private static List<VisitJourneyPendingResultDto> BuildPendingResults(
         IReadOnlyList<DiagnosticOrder> orders,
+        IReadOnlyList<QueueEntry> queues,
         JourneyBatch batch)
     {
         var pending = new List<VisitJourneyPendingResultDto>();
@@ -537,13 +623,21 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 continue;
 
             batch.ServicesById.TryGetValue(order.ServiceId ?? 0, out var service);
+            var queue = queues.FirstOrDefault(q =>
+                q.DiagnosticOrderId == order.Id ||
+                (order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value));
+            var point = ResolveServicePoint(queue, order, batch.PointsById);
+            var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
             var resultStatus = VisitBillingReadModel.Normalize(result?.Status);
             pending.Add(new VisitJourneyPendingResultDto(
                 OrderId: order.Id,
                 OrderCode: order.OrderCode,
                 ServiceName: service?.Name ?? string.Empty,
                 ResultStatus: string.IsNullOrWhiteSpace(resultStatus) ? "NONE" : resultStatus,
-                IsFinalized: false));
+                IsFinalized: false,
+                RoomName: room?.Name ?? point?.Name,
+                RoomLocation: room?.Location,
+                ExpectedAt: null));
         }
 
         return pending;
@@ -579,6 +673,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
     }
 
     private static List<VisitJourneyDiagnosticItemDto> BuildPendingDiagnostics(
+        string visitCode,
         IReadOnlyList<DiagnosticOrder> orders,
         IReadOnlyList<VisitCharge> charges,
         IReadOnlyList<VisitCharge> activeCharges,
@@ -616,6 +711,22 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             var point = ResolveServicePoint(queue, order, batch.PointsById);
             var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
 
+            var totalAmount = 0m;
+            foreach (var orderCharge in activeCharges.Where(c => c.DiagnosticOrderId == order.Id))
+            {
+                var orderSettlement = VisitBillingReadModel.Resolve(
+                    orderCharge,
+                    effectiveAllocations,
+                    activeCharges,
+                    payments,
+                    nowLocal);
+                if (orderSettlement.Status is VisitJourneyDiagnosticPaymentStatuses.Unpaid or
+                    VisitJourneyDiagnosticPaymentStatuses.PaymentPending)
+                {
+                    totalAmount += orderCharge.UnitPrice ?? 0m;
+                }
+            }
+
             result.Add(new VisitJourneyDiagnosticItemDto(
                 OrderId: order.Id,
                 OrderCode: order.OrderCode,
@@ -629,10 +740,134 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 PaymentStatus: settlement.Status,
                 PaymentStatusLabel: VisitBillingReadModel.PaymentStatusLabel(settlement.Status),
                 Amount: charge?.UnitPrice ?? 0m,
-                HasQr: settlement.HasQr));
+                HasQr: settlement.HasQr,
+                RequiresFasting: service?.RequiresFasting == true,
+                TotalAmount: totalAmount,
+                SlipUrl: $"/api/v1/visits/{Uri.EscapeDataString(visitCode)}/diagnostic-request-slip"));
         }
 
         return result;
+    }
+
+    private static VisitJourneyQueuePositionDto? BuildQueuePosition(Visit visit, JourneyBatch batch)
+    {
+        var queues = batch.QueuesByVisitId.GetValueOrDefault(visit.Id) ?? [];
+        var entry = ResolveActiveJourneyQueue(queues);
+        if (entry is null)
+            return null;
+
+        var servicePointId = ResolveQueueEntryServicePointId(entry);
+        var queueDate = entry.QueueDate;
+        var waitingAhead = 0;
+        if (servicePointId is long pointId && queueDate is DateOnly date)
+        {
+            waitingAhead = batch.QueuePositionCandidates.Count(other =>
+                other.Id != entry.Id &&
+                other.VisitId != entry.VisitId &&
+                other.QueueDate == date &&
+                ResolveQueueEntryServicePointId(other) == pointId &&
+                VisitBillingReadModel.Normalize(other.Status) is "WAITING" or "READY" &&
+                VisitBillingReadModel.Normalize(other.PresenceStatus) != "LEFT" &&
+                IsQueueEntryAhead(other, entry, batch.DateOfBirthByVisitId, date));
+        }
+
+        var point = servicePointId is long id ? batch.PointsById.GetValueOrDefault(id) : null;
+        var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
+        return new VisitJourneyQueuePositionDto(
+            TicketNo: entry.QueueNumber is int queueNumber
+                ? queueNumber.ToString("D3", CultureInfo.InvariantCulture)
+                : null,
+            Status: VisitBillingReadModel.Normalize(entry.Status),
+            RoomName: room?.Name ?? point?.Name,
+            RoomLocation: room?.Location,
+            WaitingAhead: waitingAhead,
+            ServicePointId: servicePointId);
+    }
+
+    private static VisitJourneyFollowUpDto? BuildFollowUp(Visit visit, JourneyBatch batch)
+    {
+        var schedule = batch.ReturnSchedules
+            .Where(r => r.VisitId == visit.Id)
+            .OrderByDescending(r => r.ScheduledReturnAt)
+            .ThenByDescending(r => r.Id)
+            .FirstOrDefault();
+        if (schedule is null)
+            return null;
+
+        string? doctorName = null;
+        if (visit.AssignedDoctorId is long doctorId &&
+            batch.DoctorsById.TryGetValue(doctorId, out var doctor))
+        {
+            doctorName = DoctorCatalogService.FormatDisplayName(
+                doctor.Staff?.FullName,
+                doctor.ProfessionalTitle ?? string.Empty);
+        }
+
+        return new VisitJourneyFollowUpDto(
+            Date: schedule.ScheduledReturnAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            DoctorName: doctorName,
+            BookingUrl: "/booking");
+    }
+
+    private static QueueEntry? ResolveActiveJourneyQueue(IReadOnlyList<QueueEntry> queues)
+    {
+        static bool IsActive(QueueEntry queue) =>
+            ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(queue.Status));
+
+        var examination = queues
+            .Where(q =>
+                IsActive(q) &&
+                ClinicalQueueRules.IsClinicalExaminationQueueType(q.QueueType) &&
+                ClinicalQueueRules.ResolveQueueType(q.QueueType, null) == ClinicalQueueRules.QueueTypeExamination)
+            .OrderByDescending(q => q.Id)
+            .FirstOrDefault();
+        if (examination is not null)
+            return examination;
+
+        return queues
+            .Where(q =>
+                IsActive(q) &&
+                ClinicalQueueRules.IsClinicalExaminationQueueType(q.QueueType) &&
+                ClinicalQueueRules.ResolveQueueType(q.QueueType, null) == ClinicalQueueRules.QueueTypeReturnConsultation)
+            .OrderByDescending(q => q.Id)
+            .FirstOrDefault();
+    }
+
+    private static long? ResolveQueueEntryServicePointId(QueueEntry entry)
+        => entry.CurrentServicePointId ?? entry.ServicePointId;
+
+    private static bool IsQueueEntryAhead(
+        QueueEntry other,
+        QueueEntry self,
+        IReadOnlyDictionary<long, DateOnly?> dateOfBirthByVisitId,
+        DateOnly queueDate)
+    {
+        var otherRank = QueuePriorityRank(other, dateOfBirthByVisitId, queueDate);
+        var selfRank = QueuePriorityRank(self, dateOfBirthByVisitId, queueDate);
+        if (otherRank != selfRank)
+            return otherRank < selfRank;
+
+        var otherTime = other.ReadyAt ?? other.ArrivedAt ?? other.ScheduledAt ?? DateTime.MaxValue;
+        var selfTime = self.ReadyAt ?? self.ArrivedAt ?? self.ScheduledAt ?? DateTime.MaxValue;
+        if (otherTime != selfTime)
+            return otherTime < selfTime;
+
+        return other.Id < self.Id;
+    }
+
+    private static int QueuePriorityRank(
+        QueueEntry entry,
+        IReadOnlyDictionary<long, DateOnly?> dateOfBirthByVisitId,
+        DateOnly queueDate)
+    {
+        var dateOfBirth = entry.VisitId is long visitId
+            ? dateOfBirthByVisitId.GetValueOrDefault(visitId)
+            : null;
+        var priority = ClinicalQueueRules.ResolveEffectivePriority(
+            entry.ManualPriority,
+            dateOfBirth,
+            queueDate);
+        return ClinicalQueueRules.IsElevated(priority) ? 0 : 1;
     }
 
     private static VisitJourneyNextActionDto? BuildNextAction(
@@ -1018,5 +1253,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         IReadOnlyDictionary<long, ExaminationSlot> SlotsById,
         IReadOnlyDictionary<long, DiagnosticResult> DiagnosticResultsByOrderId,
         IReadOnlyDictionary<long, MedicalRecord> MedicalRecordsByVisitId,
-        IReadOnlyList<VisitReturnSchedule> ReturnSchedules);
+        IReadOnlyList<VisitReturnSchedule> ReturnSchedules,
+        IReadOnlyDictionary<long, Doctor> DoctorsById,
+        IReadOnlyList<QueueEntry> QueuePositionCandidates,
+        IReadOnlyDictionary<long, DateOnly?> DateOfBirthByVisitId);
 }

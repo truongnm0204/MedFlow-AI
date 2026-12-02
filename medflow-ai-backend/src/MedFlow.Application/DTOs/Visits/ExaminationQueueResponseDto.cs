@@ -76,4 +76,5 @@ public sealed record ExaminationQueueEntryDto(
     string? VisitStatus = null,
     string? CurrentStep = null,
     decimal UnpaidAmount = 0m,
-    int UnpaidCount = 0);
+    int UnpaidCount = 0,
+    bool IsExaminationFeePaid = false);

@@ -77,7 +77,10 @@ public sealed record VisitJourneyDiagnosticItemDto(
     string PaymentStatus,
     string PaymentStatusLabel,
     decimal Amount,
-    bool HasQr);
+    bool HasQr,
+    bool RequiresFasting = false,
+    decimal TotalAmount = 0m,
+    string? SlipUrl = null);
 
 /// <summary>Việc bệnh nhân cần làm tiếp theo và nơi cần đến (kèm mã phòng/tầng-khu nếu dữ liệu có).</summary>
 public sealed record VisitJourneyNextActionDto(
@@ -87,13 +90,25 @@ public sealed record VisitJourneyNextActionDto(
     string? RoomCode,
     string? RoomLocation);
 
-/// <summary>Chỉ định bắt buộc chưa có kết quả chốt; dùng cho lộ trình khi bệnh nhân chờ kết quả.</summary>
+/// <summary>Vị trí hàng đợi hiện tại của lượt khám tại điểm dịch vụ (chỉ đọc từ queue_entries thật).</summary>
+public sealed record VisitJourneyQueuePositionDto(
+    string? TicketNo,
+    string? Status,
+    string? RoomName,
+    string? RoomLocation,
+    int WaitingAhead,
+    long? ServicePointId);
+
+/// <summary>Chỉ định bắt buộc chưa có kết quả chốt; kèm phòng và mốc kết quả dự kiến khi có dữ liệu thật.</summary>
 public sealed record VisitJourneyPendingResultDto(
     long OrderId,
     string? OrderCode,
     string ServiceName,
-    string ResultStatus,
-    bool IsFinalized);
+    string? ResultStatus = null,
+    bool IsFinalized = false,
+    string? RoomName = null,
+    string? RoomLocation = null,
+    DateTime? ExpectedAt = null);
 
 /// <summary>Lượt quay lại bác sĩ (RETURN_CONSULTATION) đang hoạt động của lượt khám, nếu đã được lễ tân tạo.</summary>
 public sealed record VisitJourneyReturnQueueDto(
@@ -103,6 +118,12 @@ public sealed record VisitJourneyReturnQueueDto(
     string? RoomLocation,
     long QueueEntryId);
 
+/// <summary>Hẹn quay lại/trả kết quả đọc từ visit_return_schedules thật.</summary>
+public sealed record VisitJourneyFollowUpDto(
+    string Date,
+    string? DoctorName,
+    string? BookingUrl);
+
 public sealed record VisitJourneyDto(
     string VisitCode,
     string VisitStatus,
@@ -110,8 +131,12 @@ public sealed record VisitJourneyDto(
     string StatusLabel,
     VisitJourneyNextActionDto? NextAction,
     IReadOnlyList<VisitJourneyDiagnosticItemDto> PendingDiagnostics,
-    IReadOnlyList<VisitJourneyPendingResultDto> PendingResults,
-    VisitJourneyReturnQueueDto? ReturnQueue);
+    IReadOnlyList<VisitJourneyPendingResultDto>? PendingResults = null,
+    VisitJourneyReturnQueueDto? ReturnQueue = null,
+    VisitJourneyQueuePositionDto? QueuePosition = null,
+    VisitJourneyFollowUpDto? FollowUp = null,
+    long? MedicalRecordId = null);
+
 
 /// <summary>Tổng hợp khoản chưa thanh toán của một lượt khám cho hàng đợi lễ tân.</summary>
 public sealed record VisitUnpaidSummaryDto(

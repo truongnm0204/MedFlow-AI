@@ -513,6 +513,129 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.Equal(queue.Id, journey.ReturnQueue.QueueEntryId);
     }
 
+    [Fact]
+    public async Task GetJourneyAsync_QueuePosition_CountsWaitingAheadAtSameServicePointAndDate()
+    {
+        var queueDate = new DateOnly(2026, 11, 2);
+        var point = AddDiagnosticPoint(930);
+        var first = AddVisit(930, "VIS-JNY-930", "WAITING");
+        var middle = AddVisit(931, "VIS-JNY-931", "WAITING");
+        var last = AddVisit(932, "VIS-JNY-932", "WAITING");
+        _db.QueueEntries.AddRange(
+            AddExaminationQueueEntry(first.Id, point.Id, queueDate, 1, new DateTime(2026, 11, 2, 8, 0, 0)),
+            AddExaminationQueueEntry(middle.Id, point.Id, queueDate, 2, new DateTime(2026, 11, 2, 8, 10, 0)),
+            AddExaminationQueueEntry(last.Id, point.Id, queueDate, 3, new DateTime(2026, 11, 2, 8, 20, 0)));
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(middle);
+
+        Assert.NotNull(journey);
+        Assert.NotNull(journey!.QueuePosition);
+        Assert.Equal(1, journey.QueuePosition!.WaitingAhead);
+        Assert.Equal("002", journey.QueuePosition.TicketNo);
+        Assert.Equal("WAITING", journey.QueuePosition.Status);
+        Assert.Equal(point.Id, journey.QueuePosition.ServicePointId);
+        Assert.Equal("Phòng Cận lâm sàng 205", journey.QueuePosition.RoomName);
+        Assert.Equal("Tầng 2, Khu A", journey.QueuePosition.RoomLocation);
+
+        var noQueueVisit = AddVisit(933, "VIS-JNY-933", "CHECKED_IN");
+        await _db.SaveChangesAsync();
+        var noQueueJourney = await CreateSut().GetJourneyAsync(noQueueVisit);
+        Assert.NotNull(noQueueJourney);
+        Assert.Null(noQueueJourney!.QueuePosition);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_PendingDiagnostic_ExposesFastingUnpaidTotalAndSlipUrl()
+    {
+        var visit = AddVisit(940, "VIS-JNY-940", "AWAITING_DIAGNOSTIC");
+        _db.Services.Single(s => s.Id == 5).RequiresFasting = true;
+        var point = AddDiagnosticPoint(940);
+        var order = AddOrder(visit.Id, 5, "ORDERED", point.Id);
+        AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 120_000m, order.Id);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var item = Assert.Single(journey!.PendingDiagnostics);
+        Assert.True(item.RequiresFasting);
+        Assert.Equal(120_000m, item.TotalAmount);
+        Assert.Equal(
+            "/api/v1/visits/VIS-JNY-940/diagnostic-request-slip",
+            item.SlipUrl);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_PendingResults_ExposeRoomAndNullExpectedAt()
+    {
+        var visit = AddVisit(941, "VIS-JNY-941", "AWAITING_RESULTS");
+        var point = AddDiagnosticPoint(941);
+        AddOrder(visit.Id, 5, "COMPLETED", point.Id);
+        var notPerformedVisit = AddVisit(942, "VIS-JNY-942", "AWAITING_DIAGNOSTIC");
+        AddOrder(notPerformedVisit.Id, 5, "ORDERED");
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+        var notPerformedJourney = await CreateSut().GetJourneyAsync(notPerformedVisit);
+
+        Assert.NotNull(journey);
+        var pending = Assert.Single(journey!.PendingResults!);
+        Assert.Equal("Công thức máu", pending.ServiceName);
+        Assert.False(pending.IsFinalized);
+        Assert.Null(pending.ExpectedAt);
+        Assert.Equal("Phòng Cận lâm sàng 205", pending.RoomName);
+        Assert.Equal("Tầng 2, Khu A", pending.RoomLocation);
+
+        Assert.NotNull(notPerformedJourney);
+        var notPerformedPending = Assert.Single(notPerformedJourney!.PendingResults!);
+        Assert.Null(notPerformedPending.RoomName);
+        Assert.Null(notPerformedPending.RoomLocation);
+        Assert.Null(notPerformedPending.ExpectedAt);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_ReturnScheduleAndMedicalRecord_ExposeFollowUpAndRecordId()
+    {
+        var visit = AddVisit(943, "VIS-JNY-943", "COMPLETED");
+        visit.AssignedDoctorId = 1;
+        var scheduledReturnAt = new DateTime(2026, 11, 10, 9, 0, 0);
+        _db.VisitReturnSchedules.Add(new VisitReturnSchedule
+        {
+            Id = 943,
+            HospitalId = 1,
+            VisitId = visit.Id,
+            ScheduleCode = "VRS-943",
+            ExpectedResultAt = scheduledReturnAt.AddDays(-1),
+            ScheduledReturnAt = scheduledReturnAt,
+            Status = VisitReturnScheduleStatuses.Scheduled,
+            CreatedAt = new DateTime(2026, 11, 2, 9, 0, 0),
+        });
+        _db.MedicalRecords.Add(new MedicalRecord
+        {
+            Id = 943,
+            VisitId = visit.Id,
+            Status = "FINALIZED",
+            FinalizedAt = new DateTime(2026, 11, 2, 9, 30, 0),
+        });
+        var noFollowUpVisit = AddVisit(944, "VIS-JNY-944", "COMPLETED");
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+        var noFollowUpJourney = await CreateSut().GetJourneyAsync(noFollowUpVisit);
+
+        Assert.NotNull(journey);
+        Assert.NotNull(journey!.FollowUp);
+        Assert.Equal("2026-11-10", journey.FollowUp!.Date);
+        Assert.Equal("BS.CKI Nguyễn Minh Đức", journey.FollowUp.DoctorName);
+        Assert.Equal("/booking", journey.FollowUp.BookingUrl);
+        Assert.Equal(943, journey.MedicalRecordId);
+
+        Assert.NotNull(noFollowUpJourney);
+        Assert.Null(noFollowUpJourney!.FollowUp);
+        Assert.Null(noFollowUpJourney.MedicalRecordId);
+    }
+
     private Visit AddVisit(long id, string code, string status)
     {
         var visit = new Visit
@@ -573,6 +696,25 @@ public sealed class VisitJourneyServiceTests : IDisposable
         _db.QueueServicePoints.Add(point);
         return point;
     }
+
+    private static QueueEntry AddExaminationQueueEntry(
+        long visitId,
+        long servicePointId,
+        DateOnly queueDate,
+        int queueNumber,
+        DateTime readyAt) => new()
+        {
+            VisitId = visitId,
+            QueueDate = queueDate,
+            QueueNumber = queueNumber,
+            QueueType = "EXAMINATION",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            ServicePointId = servicePointId,
+            CurrentServicePointId = servicePointId,
+            ArrivedAt = readyAt,
+            ReadyAt = readyAt,
+        };
 
     private QueueServicePoint AddDiagnosticPoint(long id)
     {
