@@ -480,6 +480,20 @@ JOIN "doctors" d ON d."hospital_id" IN (SELECT "id" FROM _h) AND d."doctor_code"
 JOIN "services" sv ON sv."hospital_id" IN (SELECT "id" FROM _h)
                   AND (sv."service_code" = m."service_code" OR sv."service_type" = 'DIAGNOSTIC');
 
+-- Capacity settings for the overload scenarios (plan 3.6):
+--   BS Dương Văn Tài (DOC-D011): daily 4 / shift 3 -> 3 morning loads = shift full.
+--   BS Phan Thị Yến (DOC-D016): daily 3 / shift 5 -> 3 loads = daily limit reached.
+--   BS Nguyễn Thị Bích (DOC-D018): daily 12 / shift 8 -> 1/12 reference case.
+INSERT INTO "doctor_capacity_settings" ("hospital_id", "doctor_id", "daily_limit", "shift_limit",
+                                       "version", "effective_from", "effective_to")
+SELECT h."id", d."id", v."daily", v."shift", 1, CURRENT_DATE - 30, NULL
+FROM (VALUES ('DOC-D011', 4, 3),
+             ('DOC-D016', 3, 5),
+             ('DOC-D018', 12, 8)
+     ) v("doctor_code", "daily", "shift")
+JOIN "doctors" d ON d."hospital_id" IN (SELECT "id" FROM _h) AND d."doctor_code" = v."doctor_code"
+CROSS JOIN _h h;
+
 -- ---------------------------------------------------------------------------
 -- 9. Queue service points (A### exam, C### CLS, R## reception, P### pharmacy)
 -- ---------------------------------------------------------------------------
@@ -608,19 +622,20 @@ INSERT INTO _cases VALUES
   ( 5,'DOC-D006','EX-GI-02','A102',CURRENT_DATE + TIME '08:00','OPEN','CHECKED_IN','COUNTER',NULL,'Đầy bụng, ợ nóng','COMPLETED',now() - INTERVAL '150 minutes',now() - INTERVAL '60 minutes'),
   ( 6,'DOC-D009','EX-RESP-01','A301',CURRENT_DATE + TIME '07:00','CLOSED','NO_SHOW','ONLINE','Không đến trong khung giờ tiếp đón','Ho kéo dài',NULL,NULL,NULL),
   -- B. eight checked-in, waiting for exam
-  ( 7,'DOC-D001','EX-CARD-01','A201',CURRENT_DATE + TIME '09:00','OPEN','CHECKED_IN','COUNTER',NULL,'Tái khám tim mạch','WAITING',now() - INTERVAL '22 minutes',NULL),
-  ( 8,'DOC-D002','EX-CARD-02','A202',CURRENT_DATE + TIME '09:00','OPEN','CHECKED_IN','ONLINE',NULL,'Theo dõi rối loạn nhịp','WAITING',now() - INTERVAL '18 minutes',NULL),
-  ( 9,'DOC-D002','EX-CARD-02','A202',CURRENT_DATE + TIME '09:30','OPEN','CHECKED_IN','COUNTER',NULL,'Kiểm tra huyết áp','WAITING',now() - INTERVAL '12 minutes',NULL),
-  (10,'DOC-D005','EX-GI-01','A101',CURRENT_DATE + TIME '09:00','OPEN','CHECKED_IN','ONLINE',NULL,'Đau bụng vùng trên','WAITING',now() - INTERVAL '20 minutes',NULL),
+  -- Group B also builds the 3/3 capacity loads for BS Tài (A303) and BS Yến (A404)
+  ( 7,'DOC-D011','EX-RESP-01','A303',CURRENT_DATE + TIME '09:00','OPEN','CHECKED_IN','COUNTER',NULL,'Tái khám hô hấp','WAITING',now() - INTERVAL '22 minutes',NULL),
+  ( 8,'DOC-D011','EX-RESP-01','A303',CURRENT_DATE + TIME '09:30','OPEN','CHECKED_IN','ONLINE',NULL,'Ho kéo dài','WAITING',now() - INTERVAL '18 minutes',NULL),
+  ( 9,'DOC-D016','EX-MSK-02','A404',CURRENT_DATE + TIME '09:30','OPEN','CHECKED_IN','COUNTER',NULL,'Đau khớp gối','WAITING',now() - INTERVAL '12 minutes',NULL),
+  (10,'DOC-D016','EX-MSK-02','A404',CURRENT_DATE + TIME '10:00','OPEN','CHECKED_IN','ONLINE',NULL,'Đau vai mạn tính','WAITING',now() - INTERVAL '20 minutes',NULL),
   (11,'DOC-D006','EX-GI-02','A102',CURRENT_DATE + TIME '09:00','OPEN','CHECKED_IN','COUNTER',NULL,'Ợ chua tái phát','WAITING',now() - INTERVAL '10 minutes',NULL),
-  (12,'DOC-D009','EX-RESP-01','A301',CURRENT_DATE + TIME '09:00','OPEN','CHECKED_IN','COUNTER',NULL,'Khó thở khi gắng sức','WAITING',now() - INTERVAL '15 minutes',NULL),
-  (13,'DOC-D010','EX-RESP-02','A302',CURRENT_DATE + TIME '09:00','OPEN','CHECKED_IN','ONLINE',NULL,'Ho có đờm','WAITING',now() - INTERVAL '14 minutes',NULL),
-  (14,'DOC-D013','EX-MSK-01','A401',CURRENT_DATE + TIME '09:00','OPEN','CHECKED_IN','COUNTER',NULL,'Đau lưng dưới','WAITING',now() - INTERVAL '8 minutes',NULL),
+  (12,'DOC-D011','EX-RESP-01','A303',CURRENT_DATE + TIME '10:00','OPEN','CHECKED_IN','COUNTER',NULL,'Khó thở khi gắng sức','IN_CONSULTATION',now() - INTERVAL '15 minutes',NULL),
+  (13,'DOC-D018','EX-GEN-02','A502',CURRENT_DATE + TIME '09:00','OPEN','CHECKED_IN','ONLINE',NULL,'Mệt mỏi, chán ăn','WAITING',now() - INTERVAL '14 minutes',NULL),
+  (14,'DOC-D016','EX-MSK-02','A404',CURRENT_DATE + TIME '09:00','OPEN','CHECKED_IN','COUNTER',NULL,'Đau lưng dưới','WAITING',now() - INTERVAL '8 minutes',NULL),
   -- C. six later appointments today (3 unpaid counter, 3 confirmed online)
-  (15,'DOC-D011','EX-RESP-01','A303',CURRENT_DATE + TIME '14:00','OPEN','BOOKED','COUNTER',NULL,'Khám hô hấp định kỳ',NULL,NULL,NULL),
+  (15,'DOC-D012','EX-RESP-02','A304',CURRENT_DATE + TIME '14:00','OPEN','BOOKED','COUNTER',NULL,'Khám hô hấp định kỳ',NULL,NULL,NULL),
   (16,'DOC-D012','EX-RESP-02','A304',CURRENT_DATE + TIME '14:30','OPEN','BOOKED','COUNTER',NULL,'Tái khám viêm phổi',NULL,NULL,NULL),
   (17,'DOC-D015','EX-MSK-01','A403',CURRENT_DATE + TIME '15:00','OPEN','BOOKED','ONLINE',NULL,'Đau khớp gối',NULL,NULL,NULL),
-  (18,'DOC-D016','EX-MSK-02','A404',CURRENT_DATE + TIME '15:30','OPEN','CONFIRMED','ONLINE',NULL,'Đau vai mạn tính',NULL,NULL,NULL),
+  (18,'DOC-D014','EX-MSK-02','A402',CURRENT_DATE + TIME '15:30','OPEN','CONFIRMED','ONLINE',NULL,'Đau vai mạn tính',NULL,NULL,NULL),
   (19,'DOC-D017','EX-GEN-01','A501',CURRENT_DATE + TIME '16:00','OPEN','CONFIRMED','ONLINE',NULL,'Khám sức khỏe tổng quát',NULL,NULL,NULL),
   (20,'DOC-D019','EX-GEN-01','A503',CURRENT_DATE + TIME '16:30','OPEN','CONFIRMED','ONLINE',NULL,'Mệt mỏi kéo dài',NULL,NULL,NULL),
   -- D. tomorrow / +2 days (booked, reschedule + cancel playground)
@@ -821,17 +836,17 @@ CREATE TEMP TABLE _queues (
 ) ON COMMIT DROP;
 INSERT INTO _queues VALUES
   ( 2,'EXAM','DOC-D001',NULL,NULL,1,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '34 minutes',NULL,NULL,NULL,NULL),
-  ( 7,'EXAM','DOC-D001',NULL,NULL,2,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '20 minutes',NULL,NULL,NULL,NULL),
+  ( 7,'EXAM','DOC-D011',NULL,NULL,1,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '20 minutes',NULL,NULL,NULL,NULL),
   ( 3,'EXAM','DOC-D002',NULL,NULL,1,'EXAMINATION','IN_CONSULTATION','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '39 minutes',now() - INTERVAL '28 minutes',now() - INTERVAL '20 minutes',NULL,NULL),
-  ( 8,'EXAM','DOC-D002',NULL,NULL,2,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '16 minutes',NULL,NULL,NULL,NULL),
-  ( 9,'EXAM','DOC-D002',NULL,NULL,3,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '11 minutes',NULL,NULL,NULL,NULL),
+  ( 8,'EXAM','DOC-D011',NULL,NULL,2,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '16 minutes',NULL,NULL,NULL,NULL),
+  ( 9,'EXAM','DOC-D016',NULL,NULL,2,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '11 minutes',NULL,NULL,NULL,NULL),
   ( 4,'EXAM','DOC-D005',NULL,NULL,1,'EXAMINATION','COMPLETED','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '119 minutes',now() - INTERVAL '118 minutes',now() - INTERVAL '115 minutes',now() - INTERVAL '100 minutes',NULL),
-  (10,'EXAM','DOC-D005',NULL,NULL,2,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '17 minutes',NULL,NULL,NULL,NULL),
+  (10,'EXAM','DOC-D016',NULL,NULL,3,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '17 minutes',NULL,NULL,NULL,NULL),
   ( 5,'EXAM','DOC-D006',NULL,NULL,1,'EXAMINATION','COMPLETED','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '149 minutes',now() - INTERVAL '145 minutes',now() - INTERVAL '140 minutes',now() - INTERVAL '110 minutes',NULL),
   (11,'EXAM','DOC-D006',NULL,NULL,2,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '9 minutes',NULL,NULL,NULL,NULL),
-  (12,'EXAM','DOC-D009',NULL,NULL,1,'EXAMINATION','WAITING','ELDERLY',CURRENT_DATE,NULL,now() - INTERVAL '15 minutes',NULL,NULL,NULL,NULL),
-  (13,'EXAM','DOC-D010',NULL,NULL,1,'EXAMINATION','WAITING','CHILD_UNDER_6',CURRENT_DATE,NULL,now() - INTERVAL '14 minutes',NULL,NULL,NULL,NULL),
-  (14,'EXAM','DOC-D013',NULL,NULL,1,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '8 minutes',NULL,NULL,NULL,NULL),
+  (12,'EXAM','DOC-D011',NULL,NULL,3,'EXAMINATION','IN_CONSULTATION','ELDERLY',CURRENT_DATE,NULL,now() - INTERVAL '15 minutes',now() - INTERVAL '9 minutes',now() - INTERVAL '6 minutes',NULL,NULL),
+  (13,'EXAM','DOC-D018',NULL,NULL,1,'EXAMINATION','WAITING','CHILD_UNDER_6',CURRENT_DATE,NULL,now() - INTERVAL '14 minutes',NULL,NULL,NULL,NULL),
+  (14,'EXAM','DOC-D016',NULL,NULL,1,'EXAMINATION','WAITING','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '8 minutes',NULL,NULL,NULL,NULL),
   ( 4,'DIAG',NULL,'DIA-CBC','CLS205',1,'DIAGNOSTIC','COMPLETED','NORMAL',CURRENT_DATE,NULL,now() - INTERVAL '95 minutes',now() - INTERVAL '90 minutes',now() - INTERVAL '88 minutes',now() - INTERVAL '30 minutes','DIA-D04-01'),
   (25,'EXAM','DOC-D001',NULL,NULL,1,'EXAMINATION','COMPLETED','NORMAL',CURRENT_DATE - 1,CURRENT_DATE - 1 + TIME '08:10',CURRENT_DATE - 1 + TIME '08:05',CURRENT_DATE - 1 + TIME '08:15',CURRENT_DATE - 1 + TIME '08:20',CURRENT_DATE - 1 + TIME '10:30',NULL),
   (26,'EXAM','DOC-D005',NULL,NULL,1,'EXAMINATION','COMPLETED','NORMAL',CURRENT_DATE - 1,CURRENT_DATE - 1 + TIME '08:30',CURRENT_DATE - 1 + TIME '08:25',CURRENT_DATE - 1 + TIME '08:35',CURRENT_DATE - 1 + TIME '08:40',CURRENT_DATE - 1 + TIME '10:40',NULL),
