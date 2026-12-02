@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, RefreshCw, Stethoscope } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -90,6 +90,17 @@ export function VisitRoutingPage() {
             </div>
             <div className="text-[11px] text-sub">Receptionist Workbench</div>
           </div>
+          {visitId ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="ml-auto"
+              onClick={() => navigate(`/reception/dispatch?visitId=${encodeURIComponent(visitId)}`)}
+            >
+              <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
+              Điều phối theo công suất
+            </Button>
+          ) : null}
         </header>
 
         <main className="p-6 flex-1 max-w-4xl w-full mx-auto space-y-4">

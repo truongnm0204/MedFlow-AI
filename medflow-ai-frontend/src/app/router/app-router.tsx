@@ -563,6 +563,13 @@ const VisitRoutingPage = withRouteSuspense(
     })),
   ),
 );
+const DoctorDispatchPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/reception/pages/doctor-dispatch-page').then((m) => ({
+      default: m.DoctorDispatchPage,
+    })),
+  ),
+);
 const ExaminationQueuePage = withRouteSuspense(
   lazy(() =>
     import('@/features/reception/pages/examination-queue-page').then((m) => ({
@@ -904,6 +911,16 @@ function AppRoutes() {
             <RequireReception>
               <VisitRoutingPage />
             </RequireReception>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/reception/dispatch"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['RECEPTION', 'HOSPITAL_ADMIN']}>
+              <DoctorDispatchPage />
+            </RequireRole>
           </RequireAuth>
         }
       />
