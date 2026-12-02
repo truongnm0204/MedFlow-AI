@@ -23,10 +23,45 @@ export interface DoctorAdminApiItemDto {
   profileImageUrl?: string | null;
   professionalBio?: string | null;
   qualificationsSummary?: string | null;
+  defaultRoomId?: number | null;
+  defaultRoomCode?: string | null;
+  defaultRoomName?: string | null;
   room?: string | null;
   history?: WorkHistoryEntry[];
   hasPendingAppointments?: boolean;
   pendingAppointmentsCount?: number;
+}
+
+export interface AdminDoctorDepartmentOption {
+  id: number;
+  code: string;
+  name: string;
+  isActive: boolean;
+}
+
+export interface AdminDoctorRoomOption {
+  id: number;
+  roomCode: string;
+  name: string;
+  label: string;
+  departmentName: string;
+  status: string;
+}
+
+export interface AdminDoctorSpecialtyOption {
+  id: number;
+  code: string;
+  name: string;
+}
+
+export interface AdminDoctorStaffOption {
+  staffId: number;
+  code: string;
+  fullName: string;
+  email: string;
+  roleCode: string;
+  department: string;
+  status: string;
 }
 
 interface DoctorAdminListApiResponseDto {
@@ -99,6 +134,12 @@ function serializeQualifications(scope: string, history: WorkHistoryEntry[]): st
 
 export function mapAdminDoctorDto(dto: DoctorAdminApiItemDto): AdminDoctorRecord {
   const { scope, history } = parseQualifications(dto.qualificationsSummary, dto.history);
+  const formattedRoom =
+    dto.room ||
+    (dto.defaultRoomCode && dto.defaultRoomName
+      ? `${dto.defaultRoomCode} (${dto.defaultRoomName})`
+      : dto.defaultRoomCode) ||
+    'Chưa phân buồng';
   return {
     backendId: String(dto.id),
     id: dto.doctorCode || `DOC-${String(dto.id).padStart(4, '0')}`,
@@ -109,7 +150,8 @@ export function mapAdminDoctorDto(dto: DoctorAdminApiItemDto): AdminDoctorRecord
     specialty: dto.specialtyName || '',
     department: dto.departmentName || '',
     license: dto.licenseNumber || '',
-    room: dto.room || 'Chưa phân buồng',
+    defaultRoomId: dto.defaultRoomId ?? null,
+    room: formattedRoom,
     phone: dto.phone || '',
     experience: dto.yearsOfExperience ?? 0,
     scope,
@@ -150,11 +192,12 @@ export async function createAdminDoctorApi(doctor: Doctor): Promise<AdminDoctorR
       scope: serializeQualifications(doctor.scope, doctor.history),
       portrait: doctor.portrait ?? null,
       phone: doctor.phone,
+      defaultRoomId: doctor.defaultRoomId ?? null,
+      room: doctor.room,
       active: doctor.active,
     });
     return mapAdminDoctorDto({
       ...data,
-      room: doctor.room,
       history: doctor.history,
     });
   } catch (error) {
@@ -180,16 +223,130 @@ export async function updateAdminDoctorApi(
         profileImageUrl: doctor.portrait ?? null,
         biography: doctor.biography,
         qualificationsSummary: serializeQualifications(doctor.scope, doctor.history),
+        defaultRoomId: doctor.defaultRoomId ?? null,
+        room: doctor.room,
+        phone: doctor.phone,
         isActive: doctor.active,
       },
     );
     return mapAdminDoctorDto({
       ...data,
-      room: doctor.room,
       history: doctor.history,
     });
   } catch (error) {
     throw extractDoctorApiError(error, 'Không thể cập nhật hồ sơ bác sĩ.');
+  }
+}
+
+export async function fetchDoctorDepartmentsApi(): Promise<AdminDoctorDepartmentOption[]> {
+  try {
+    const { data } = await apiClient.get<
+      | {
+          data?: Array<{
+            id: number;
+            code?: string;
+            name: string;
+            isActive?: boolean;
+            status?: string;
+          }>;
+        }
+      | Array<{ id: number; code?: string; name: string; isActive?: boolean; status?: string }>
+    >('/admin/departments', { params: { page: 1, pageSize: 100 } });
+    const raw = Array.isArray(data) ? data : (data?.data ?? []);
+    return raw.map((d) => ({
+      id: d.id,
+      code: d.code ?? '',
+      name: d.name,
+      isActive: d.isActive ?? d.status === 'ACTIVE',
+    }));
+  } catch (error) {
+    throw extractDoctorApiError(error, 'Không thể tải danh mục khoa phòng.');
+  }
+}
+
+export async function fetchDoctorRoomsApi(): Promise<AdminDoctorRoomOption[]> {
+  try {
+    const { data } = await apiClient.get<
+      | {
+          data?: Array<{
+            id: number;
+            roomCode: string;
+            name: string;
+            departmentName?: string | null;
+            status?: string | null;
+            isActive?: boolean;
+          }>;
+        }
+      | Array<{
+          id: number;
+          roomCode: string;
+          name: string;
+          departmentName?: string | null;
+          status?: string | null;
+          isActive?: boolean;
+        }>
+    >('/admin/rooms', { params: { page: 1, pageSize: 100 } });
+    const raw = Array.isArray(data) ? data : (data?.data ?? []);
+    return raw.map((r) => ({
+      id: r.id,
+      roomCode: r.roomCode,
+      name: r.name,
+      label: `${r.roomCode} (${r.name})`,
+      departmentName: r.departmentName ?? '',
+      status: (r.status ?? (r.isActive === false ? 'INACTIVE' : 'ACTIVE')).toUpperCase(),
+    }));
+  } catch (error) {
+    throw extractDoctorApiError(error, 'Không thể tải danh mục buồng khám.');
+  }
+}
+
+export async function fetchDoctorSpecialtiesApi(): Promise<AdminDoctorSpecialtyOption[]> {
+  try {
+    const { data } = await apiClient.get<AdminDoctorSpecialtyOption[]>(
+      '/admin/doctors/specialties',
+    );
+    return Array.isArray(data) ? data : [];
+  } catch (error) {
+    throw extractDoctorApiError(error, 'Không thể tải danh mục chuyên khoa.');
+  }
+}
+
+export async function fetchDoctorStaffOptionsApi(): Promise<AdminDoctorStaffOption[]> {
+  try {
+    const { data } = await apiClient.get<
+      | {
+          data?: Array<{
+            staffId: number;
+            code: string;
+            fullName: string;
+            email?: string;
+            roleCode?: string;
+            department?: string;
+            status?: string;
+          }>;
+        }
+      | Array<{
+          staffId: number;
+          code: string;
+          fullName: string;
+          email?: string;
+          roleCode?: string;
+          department?: string;
+          status?: string;
+        }>
+    >('/admin/staff', { params: { page: 1, pageSize: 100 } });
+    const raw = Array.isArray(data) ? data : (data?.data ?? []);
+    return raw.map((s) => ({
+      staffId: s.staffId,
+      code: s.code,
+      fullName: s.fullName,
+      email: s.email ?? '',
+      roleCode: s.roleCode ?? '',
+      department: s.department ?? '',
+      status: (s.status ?? 'ACTIVE').toUpperCase(),
+    }));
+  } catch (error) {
+    throw extractDoctorApiError(error, 'Không thể tải danh sách nhân sự.');
   }
 }
 

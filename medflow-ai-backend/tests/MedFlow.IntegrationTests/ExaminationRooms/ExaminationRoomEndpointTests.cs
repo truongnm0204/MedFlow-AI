@@ -226,6 +226,7 @@ public sealed class ExaminationRoomEndpointTests : AuthTestBase
         var payload = new CreateExaminationRoomRequest(
             RoomCode: uniqueCode,
             Name: "Phòng Khám Mới Tự Động Test",
+            DepartmentId: 1,
             HospitalId: 1,
             RoomType: "EXAMINATION",
             Location: "Tầng 2 Tòa Nhà B",
@@ -377,6 +378,7 @@ public sealed class ExaminationRoomEndpointTests : AuthTestBase
             createRequest.Content = JsonContent.Create(new CreateExaminationRoomRequest(
                 RoomCode: uniqueCode,
                 Name: "Phòng Khám Trước Khi Cập Nhật",
+                DepartmentId: 1,
                 HospitalId: 1,
                 RoomType: "EXAMINATION",
                 Location: "Tầng 1 Khu A",

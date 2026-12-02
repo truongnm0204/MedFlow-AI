@@ -1178,6 +1178,99 @@ public sealed class FamilyProfileServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateFamilyMember_DuplicatePendingOwnerCreatedCccd_ThrowsConflictAndPreservesIdentity()
+    {
+        var user = new User { Id = 508, Email = "dup_pending_owner@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 518, UserId = user.Id, User = user, Status = "ACTIVE" };
+        _db.Users.Add(user);
+        _db.Patients.Add(owner);
+        await _db.SaveChangesAsync();
+
+        var cccd = "001188555666";
+        var created = await _sut.CreateFamilyMemberAsync(user.Id, new CreateFamilyMemberRequest
+        {
+            FullName = "Ngọc Đức",
+            Relationship = "Con trai",
+            Gender = "Nam",
+            BirthDate = "2018-06-15",
+            Address = "Hà Nội",
+            IdentificationNo = cccd
+        });
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _sut.CreateFamilyMemberAsync(user.Id, new CreateFamilyMemberRequest
+            {
+                FullName = "Tên Khác Trùng CCCD",
+                Relationship = "Em trai",
+                Gender = "Nam",
+                BirthDate = "2018-06-15",
+                Address = "Hà Nội",
+                IdentificationNo = cccd
+            }));
+
+        var link = await _db.PatientFamilyLinks.FirstAsync(
+            l => l.OwnerPatientId == owner.Id && l.MemberPatientId == created.MemberPatientId);
+        Assert.Equal("PENDING", link.VerificationStatus);
+        Assert.True(link.MemberCreatedByOwner);
+        Assert.Equal("CHILD", link.Relationship);
+
+        var members = await _sut.GetFamilyMembersAsync(user.Id, includeSelf: false);
+        var member = Assert.Single(members);
+        Assert.Equal("Ngọc Đức", member.FullName);
+        Assert.NotNull(member.PatientCode);
+    }
+
+    [Fact]
+    public async Task CreateFamilyMember_DuplicatePendingExistingPatientLink_ThrowsConflict()
+    {
+        var user = new User { Id = 509, Email = "dup_pending_existing@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 519, UserId = user.Id, User = user, Status = "ACTIVE" };
+
+        var cccd = "001188777888";
+        var cccdHmac = IdentificationNumber.ComputeHmac(
+            IdentificationNumber.Normalize(cccd),
+            IdentificationNumber.RequireKey(Options.Create(new IdentityHashOptions
+            {
+                HashKey = "unit-test-identity-key"
+            })));
+
+        var existingMember = new Patient
+        {
+            Id = 559,
+            PatientCode = "PAT-0559",
+            FullName = "Hồ Sơ Có Sẵn",
+            IdentificationHashHmac = cccdHmac,
+            HashVersion = IdentificationNumber.CurrentHashVersion,
+            Status = "ACTIVE"
+        };
+        var pendingLink = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = existingMember.Id,
+            Relationship = "SPOUSE",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = false,
+            RevokedAt = null
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, existingMember);
+        _db.PatientFamilyLinks.Add(pendingLink);
+        await _db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _sut.CreateFamilyMemberAsync(user.Id, new CreateFamilyMemberRequest
+            {
+                FullName = "Hồ Sơ Có Sẵn",
+                Relationship = "Vợ",
+                Gender = "Nữ",
+                BirthDate = "1992-03-04",
+                Address = "Hà Nội",
+                IdentificationNo = cccd
+            }));
+    }
+
+    [Fact]
     public async Task CreateFamilyMember_ExistingPatientRevokedLink_ReactivatesLink()
     {
         var user = new User { Id = 505, Email = "reactivate_user@test.com", AccountStatus = AccountStatus.ACTIVE };

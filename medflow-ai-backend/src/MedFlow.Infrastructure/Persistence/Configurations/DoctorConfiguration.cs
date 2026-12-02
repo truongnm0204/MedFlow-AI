@@ -26,6 +26,8 @@ public class DoctorConfiguration : IEntityTypeConfiguration<Doctor>
         builder.Property(d => d.LicenseNumber).HasColumnName("license_number").HasMaxLength(100);
         builder.Property(d => d.ProfessionalBio).HasColumnName("professional_bio");
         builder.Property(d => d.QualificationsSummary).HasColumnName("qualifications_summary");
+        builder.Property(d => d.DefaultRoomId).HasColumnName("default_room_id");
+        builder.Property(d => d.WorkPhone).HasColumnName("work_phone").HasMaxLength(30);
 
         builder.HasIndex(d => d.DoctorCode)
             .IsUnique()

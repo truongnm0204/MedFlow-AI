@@ -1,17 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 
+import {
+  useAdminDepartments,
+  useAdminHospitalOptions,
+} from '@/features/admin-departments/hooks/use-departments';
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
 import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsaved-changes';
 import { Button } from '@/shared/ui/button';
 
 import { useCreateStaffAccountMutation } from '../hooks/use-staff-accounts';
 import {
-  STAFF_DEPARTMENTS,
-  STAFF_FACILITIES,
   STAFF_ROLE_OPTIONS,
   staffCreateSchema,
   type StaffCreateFormValues,
@@ -23,12 +25,12 @@ const DEFAULT_VALUES: StaffCreateFormValues = {
   staffCode: '',
   fullName: '',
   authProvider: 'LOCAL',
-  facility: STAFF_FACILITIES[0],
+  facility: '',
   email: '',
   password: '',
   status: 'ACTIVE',
   role: 'DOCTOR',
-  department: STAFF_DEPARTMENTS[0],
+  department: '',
 };
 
 const FIELD =
@@ -54,6 +56,18 @@ function PreviewRow({ label, value }: { label: string; value: string }) {
 export function StaffAccountCreatePage() {
   const navigate = useNavigate();
   const createStaffMutation = useCreateStaffAccountMutation();
+  const {
+    data: apiHospitals = [],
+    isPending: isLoadingHospitals,
+    isError: isHospitalsError,
+    refetch: refetchHospitals,
+  } = useAdminHospitalOptions();
+  const {
+    data: apiDepartments = [],
+    isPending: isLoadingDepartments,
+    isError: isDepartmentsError,
+    refetch: refetchDepartments,
+  } = useAdminDepartments();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
@@ -75,6 +89,24 @@ export function StaffAccountCreatePage() {
   const values = useWatch({ control });
   const roleLabel = STAFF_ROLE_OPTIONS.find((r) => r.value === values.role)?.label ?? '';
   const isLocal = values.authProvider === 'LOCAL';
+
+  const facilityOptions = useMemo(
+    () => Array.from(new Set(apiHospitals.map((h) => h.name).filter(Boolean))),
+    [apiHospitals],
+  );
+
+  const departmentOptions = useMemo(() => {
+    const selectedFacility = values.facility ?? '';
+    const activeDepartments = apiDepartments.filter((d) => d.status === 'ACTIVE');
+    const matchingDepartments = selectedFacility
+      ? activeDepartments.filter(
+          (d) => !d.facility || d.facility === 'Cơ sở y tế' || d.facility === selectedFacility,
+        )
+      : activeDepartments;
+    return Array.from(new Set(matchingDepartments.map((d) => d.name).filter(Boolean)));
+  }, [apiDepartments, values.facility]);
+
+  const facilityField = register('facility');
 
   const onSubmit = async (formValues: StaffCreateFormValues) => {
     setSubmitError(null);
@@ -176,13 +208,51 @@ export function StaffAccountCreatePage() {
                     >
                       Cơ sở *
                     </label>
-                    <select id="facility" className={FIELD} {...register('facility')}>
-                      {STAFF_FACILITIES.map((f) => (
+                    <select
+                      id="facility"
+                      className={FIELD}
+                      {...facilityField}
+                      onChange={(e) => {
+                        void facilityField.onChange(e);
+                        const nextFacility = e.target.value;
+                        const currentDept = getValues('department');
+                        if (currentDept) {
+                          const stillValid = apiDepartments.some(
+                            (d) =>
+                              d.status === 'ACTIVE' &&
+                              d.name === currentDept &&
+                              (!nextFacility ||
+                                !d.facility ||
+                                d.facility === 'Cơ sở y tế' ||
+                                d.facility === nextFacility),
+                          );
+                          if (!stillValid) {
+                            setValue('department', '', { shouldDirty: true, shouldValidate: true });
+                          }
+                        }
+                      }}
+                    >
+                      <option value="">
+                        {isLoadingHospitals ? 'Đang tải danh sách cơ sở...' : '-- Chọn cơ sở --'}
+                      </option>
+                      {facilityOptions.map((f) => (
                         <option key={f} value={f}>
                           {f}
                         </option>
                       ))}
                     </select>
+                    {isHospitalsError ? (
+                      <p role="alert" className="mt-1 text-xs text-danger">
+                        Không tải được danh sách cơ sở từ máy chủ.{' '}
+                        <button
+                          type="button"
+                          onClick={() => void refetchHospitals()}
+                          className="font-semibold underline"
+                        >
+                          Thử lại
+                        </button>
+                      </p>
+                    ) : null}
                     <FieldError message={errors.facility?.message} />
                   </div>
                   <div>
@@ -213,6 +283,9 @@ export function StaffAccountCreatePage() {
                         className={FIELD}
                         {...register('password')}
                       />
+                      <p className="mt-1 text-xs text-sub">
+                        Tối thiểu 8 ký tự, nên gồm chữ hoa, chữ thường và chữ số.
+                      </p>
                       <FieldError message={errors.password?.message} />
                     </div>
                   )}
@@ -247,12 +320,29 @@ export function StaffAccountCreatePage() {
                       Khoa công tác *
                     </label>
                     <select id="department" className={FIELD} {...register('department')}>
-                      {STAFF_DEPARTMENTS.map((d) => (
+                      <option value="">
+                        {isLoadingDepartments
+                          ? 'Đang tải danh sách khoa phòng...'
+                          : '-- Chọn khoa công tác --'}
+                      </option>
+                      {departmentOptions.map((d) => (
                         <option key={d} value={d}>
                           {d}
                         </option>
                       ))}
                     </select>
+                    {isDepartmentsError ? (
+                      <p role="alert" className="mt-1 text-xs text-danger">
+                        Không tải được danh sách khoa phòng từ máy chủ.{' '}
+                        <button
+                          type="button"
+                          onClick={() => void refetchDepartments()}
+                          className="font-semibold underline"
+                        >
+                          Thử lại
+                        </button>
+                      </p>
+                    ) : null}
                     <FieldError message={errors.department?.message} />
                   </div>
                   <div className="md:col-span-2">

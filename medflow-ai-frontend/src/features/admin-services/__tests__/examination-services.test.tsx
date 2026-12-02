@@ -34,23 +34,40 @@ describe('ExaminationServiceListPage (SCR-ADM-ESV-01 real API)', () => {
       updatePriceService: null,
     });
 
-    vi.mocked(apiClient.get).mockResolvedValue({
-      data: {
-        data: INITIAL_SERVICES.map((srv, idx) => ({
-          id: idx + 1,
-          serviceCode: srv.code,
-          name: srv.name,
-          description: srv.description,
-          category: srv.category,
-          departmentName: srv.department,
-          price: srv.price,
-          allowsOnlineBooking: srv.onlineBooking,
-          isActive: srv.status === 'ACTIVE',
-          status: srv.status,
-          effectiveDate: srv.effectiveDate,
-          decisionNumber: srv.decisionNumber,
-        })),
-      },
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (String(url).includes('/admin/departments')) {
+        return {
+          data: {
+            data: Array.from(new Set(INITIAL_SERVICES.map((s) => s.department))).map(
+              (name, idx) => ({
+                id: idx + 1,
+                code: `DEP-${idx + 1}`,
+                name,
+                isActive: true,
+                status: 'ACTIVE',
+              }),
+            ),
+          },
+        };
+      }
+      return {
+        data: {
+          data: INITIAL_SERVICES.map((srv, idx) => ({
+            id: idx + 1,
+            serviceCode: srv.code,
+            name: srv.name,
+            description: srv.description,
+            category: srv.category,
+            departmentName: srv.department,
+            price: srv.price,
+            allowsOnlineBooking: srv.onlineBooking,
+            isActive: srv.status === 'ACTIVE',
+            status: srv.status,
+            effectiveDate: srv.effectiveDate,
+            decisionNumber: srv.decisionNumber,
+          })),
+        },
+      };
     });
     vi.mocked(apiClient.patch).mockResolvedValue({ data: {} });
   });

@@ -3,6 +3,10 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import {
+  useAdminDepartments,
+  useAdminHospitalOptions,
+} from '@/features/admin-departments/hooks/use-departments';
+import {
   FormField,
   FormSectionCard,
   FormSelect,
@@ -13,12 +17,7 @@ import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell'
 import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsaved-changes';
 import { Button } from '@/shared/ui/button';
 
-import {
-  STAFF_DEPARTMENTS,
-  STAFF_FACILITIES,
-  STAFF_ROLE_LABELS,
-  STAFF_STATUS_LABELS,
-} from '../data/staff-demo-data';
+import { STAFF_ROLE_LABELS, STAFF_STATUS_LABELS } from '../data/staff-demo-data';
 import { useAdminStaffAccounts, useUpdateStaffAccountMutation } from '../hooks/use-staff-accounts';
 import { staffUpdateSchema } from '../schemas/staff-update.schema';
 import type {
@@ -104,6 +103,16 @@ function areStaffInputsEqual(a: UpdateStaffAccountInput, b: UpdateStaffAccountIn
 function StaffAccountEditForm({ record }: { record: StaffAccountRecord }) {
   const navigate = useNavigate();
   const updateMutation = useUpdateStaffAccountMutation();
+  const {
+    data: apiHospitals = [],
+    isError: isHospitalsError,
+    refetch: refetchHospitals,
+  } = useAdminHospitalOptions();
+  const {
+    data: apiDepartments = [],
+    isError: isDepartmentsError,
+    refetch: refetchDepartments,
+  } = useAdminDepartments();
   const { staffCode, ...initial } = record;
   const [values, setValues] = useState<UpdateStaffAccountInput>(() => ({ ...initial }));
   const [baselineValues, setBaselineValues] = useState<UpdateStaffAccountInput>(() => ({
@@ -118,16 +127,24 @@ function StaffAccountEditForm({ record }: { record: StaffAccountRecord }) {
   const latestValuesRef = useRef<UpdateStaffAccountInput>(values);
 
   const facilityOptions = useMemo(() => {
-    const set = new Set<string>(STAFF_FACILITIES);
+    const set = new Set<string>(apiHospitals.map((h) => h.name).filter(Boolean));
     if (record.facility) set.add(record.facility);
     return Array.from(set);
-  }, [record.facility]);
+  }, [apiHospitals, record.facility]);
 
   const departmentOptions = useMemo(() => {
-    const set = new Set<string>(STAFF_DEPARTMENTS);
-    if (record.department) set.add(record.department);
+    const activeDepartments = apiDepartments.filter((d) => d.status === 'ACTIVE');
+    const matchingDepartments = values.facility
+      ? activeDepartments.filter(
+          (d) => !d.facility || d.facility === 'Cơ sở y tế' || d.facility === values.facility,
+        )
+      : activeDepartments;
+    const set = new Set<string>(matchingDepartments.map((d) => d.name).filter(Boolean));
+    if (record.department && (!values.facility || values.facility === record.facility)) {
+      set.add(record.department);
+    }
     return Array.from(set);
-  }, [record.department]);
+  }, [apiDepartments, record.department, record.facility, values.facility]);
 
   const update = <K extends keyof UpdateStaffAccountInput>(
     key: K,
@@ -135,6 +152,17 @@ function StaffAccountEditForm({ record }: { record: StaffAccountRecord }) {
   ) =>
     setValues((prev) => {
       const next = { ...prev, [key]: value };
+      if (key === 'facility' && typeof value === 'string' && prev.department) {
+        const stillValid = apiDepartments.some(
+          (d) =>
+            d.status === 'ACTIVE' &&
+            d.name === prev.department &&
+            (!value || !d.facility || d.facility === 'Cơ sở y tế' || d.facility === value),
+        );
+        if (!stillValid) {
+          next.department = '';
+        }
+      }
       latestValuesRef.current = next;
       return next;
     });
@@ -235,12 +263,25 @@ function StaffAccountEditForm({ record }: { record: StaffAccountRecord }) {
                   value={values.facility}
                   onChange={(e) => update('facility', e.target.value)}
                 >
+                  <option value="">-- Chọn cơ sở --</option>
                   {facilityOptions.map((item) => (
                     <option key={item} value={item}>
                       {item}
                     </option>
                   ))}
                 </FormSelect>
+                {isHospitalsError ? (
+                  <p role="alert" className="mt-1 text-xs text-rose-600">
+                    Không tải được danh sách cơ sở.{' '}
+                    <button
+                      type="button"
+                      onClick={() => void refetchHospitals()}
+                      className="font-semibold underline"
+                    >
+                      Thử lại
+                    </button>
+                  </p>
+                ) : null}
               </FormField>
               <FormField
                 label="Email đăng nhập"
@@ -276,12 +317,25 @@ function StaffAccountEditForm({ record }: { record: StaffAccountRecord }) {
                   value={values.department}
                   onChange={(e) => update('department', e.target.value)}
                 >
+                  <option value="">-- Chọn khoa công tác --</option>
                   {departmentOptions.map((item) => (
                     <option key={item} value={item}>
                       {item}
                     </option>
                   ))}
                 </FormSelect>
+                {isDepartmentsError ? (
+                  <p role="alert" className="mt-1 text-xs text-rose-600">
+                    Không tải được danh sách khoa phòng.{' '}
+                    <button
+                      type="button"
+                      onClick={() => void refetchDepartments()}
+                      className="font-semibold underline"
+                    >
+                      Thử lại
+                    </button>
+                  </p>
+                ) : null}
               </FormField>
               <div
                 role="group"

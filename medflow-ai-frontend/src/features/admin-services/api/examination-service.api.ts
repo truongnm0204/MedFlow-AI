@@ -312,8 +312,42 @@ export async function fetchServicePriceHistoryApi(idOrCode: string): Promise<Pri
   }
 }
 
+export interface AdminServiceDepartmentOption {
+  id: number;
+  code: string;
+  name: string;
+  isActive: boolean;
+}
+
+export async function fetchServiceDepartmentsApi(): Promise<AdminServiceDepartmentOption[]> {
+  try {
+    const { data } = await apiClient.get<
+      | {
+          data?: Array<{
+            id: number;
+            code?: string;
+            name: string;
+            isActive?: boolean;
+            status?: string;
+          }>;
+        }
+      | Array<{ id: number; code?: string; name: string; isActive?: boolean; status?: string }>
+    >('/admin/departments', { params: { page: 1, pageSize: 100 } });
+    const raw = Array.isArray(data) ? data : (data?.data ?? []);
+    return raw.map((d) => ({
+      id: d.id,
+      code: d.code ?? '',
+      name: d.name,
+      isActive: d.isActive ?? d.status === 'ACTIVE',
+    }));
+  } catch (error) {
+    throw extractServiceApiError(error, 'Không thể tải danh mục khoa phòng.');
+  }
+}
+
 export async function createExaminationServiceApi(
   values: ExaminationServiceFormValues,
+  departmentId?: number | null,
 ): Promise<ExaminationService> {
   try {
     const { data } = await apiClient.post<ExaminationServiceApiItemDto>(
@@ -323,6 +357,7 @@ export async function createExaminationServiceApi(
         code: values.code,
         name: values.name,
         category: values.category,
+        departmentId: departmentId ?? undefined,
         department: values.department,
         description: values.description ?? '',
         allowsOnlineBooking: values.onlineBooking,
@@ -340,6 +375,7 @@ export async function createExaminationServiceApi(
 export async function updateExaminationServiceApi(
   serviceId: string,
   values: Partial<ExaminationServiceFormValues> & { price?: number },
+  departmentId?: number | null,
 ): Promise<ExaminationService> {
   const numericId = serviceId.replace(/\D/g, '') || serviceId;
   try {
@@ -350,6 +386,7 @@ export async function updateExaminationServiceApi(
         serviceCode: values.code,
         name: values.name,
         category: values.category,
+        departmentId: departmentId ?? undefined,
         department: values.department,
         description: values.description,
         price: values.price,

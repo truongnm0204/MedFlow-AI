@@ -37,6 +37,24 @@ export function AddFamilyMemberModal({
   onAddMember,
   isSubmitting = false,
 }: AddFamilyMemberModalProps) {
+  if (!open) return null;
+
+  return (
+    <AddFamilyMemberModalContent
+      open={open}
+      onClose={onClose}
+      onAddMember={onAddMember}
+      isSubmitting={isSubmitting}
+    />
+  );
+}
+
+function AddFamilyMemberModalContent({
+  open,
+  onClose,
+  onAddMember,
+  isSubmitting = false,
+}: AddFamilyMemberModalProps) {
   const createMutation = useCreateFamilyMember();
 
   const [fullName, setFullName] = useState('');
@@ -54,6 +72,28 @@ export function AddFamilyMemberModal({
   const [emergencyPhone, setEmergencyPhone] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+
+  const resetForm = () => {
+    setFullName('');
+    setRelationship('Con trai');
+    setBirthDate('');
+    setGender('Nam');
+    setIdentificationNo('');
+    setNationality('Việt Nam');
+    setPhone('');
+    setEmail('');
+    setAddress('');
+    setEmergencyContactName('');
+    setEmergencyPhone('');
+    setValidationError(null);
+    setFieldErrors({});
+    createMutation.reset();
+  };
+
+  const handleClose = () => {
+    resetForm();
+    onClose();
+  };
 
   const clearFieldError = (field: string) => {
     if (fieldErrors[field]) {
@@ -105,6 +145,7 @@ export function AddFamilyMemberModal({
     try {
       const created = await createMutation.mutateAsync(result.data);
       onAddMember(created);
+      resetForm();
       onClose();
     } catch (err: unknown) {
       setValidationError(err instanceof Error ? err.message : 'Có lỗi khi thêm người thân.');
@@ -112,7 +153,7 @@ export function AddFamilyMemberModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} maxWidth="max-w-2xl">
+    <Modal open={open} onClose={handleClose} maxWidth="max-w-2xl">
       <form onSubmit={handleSubmit} className="p-6 sm:p-7" noValidate>
         {/* Header */}
         <div className="flex items-center gap-3.5 pr-8">
@@ -491,7 +532,7 @@ export function AddFamilyMemberModal({
         <div className="mt-7 flex items-center justify-end gap-3 border-t border-slate-100 pt-4">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={isPending}
             className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 disabled:opacity-50"
           >

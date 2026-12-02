@@ -123,8 +123,9 @@ public sealed class ExaminationRoomServiceTests : IDisposable
 
         var dept1 = new Department { Id = 1, HospitalId = 1, DepartmentCode = "DEP-001", Name = "Khoa Nội Tiêu hóa", IsActive = true };
         var dept2 = new Department { Id = 2, HospitalId = 1, DepartmentCode = "DEP-002", Name = "Khoa Tim mạch", IsActive = true };
+        var dept3 = new Department { Id = 3, HospitalId = 2, DepartmentCode = "DEP-003", Name = "Khoa Nội tổng quát CS2", IsActive = true };
 
-        _dbContext.Departments.AddRange(dept1, dept2);
+        _dbContext.Departments.AddRange(dept1, dept2, dept3);
 
         _dbContext.HospitalRooms.AddRange(
             new HospitalRoom
@@ -497,6 +498,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
         var request = new CreateExaminationRoomRequest(
             RoomCode: "BK-INACT-01",
             Name: "Phòng Khám Tạm Dừng Hoạt Động",
+            DepartmentId: 1,
             HospitalId: 1,
             Status: "INACTIVE"
         );
@@ -516,6 +518,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
         var request = new CreateExaminationRoomRequest(
             Code: "BK-ALT-01",
             Name: "Phòng Khám Dùng Trường Code Thay Vì RoomCode",
+            DepartmentId: 1,
             HospitalId: 1
         );
 
@@ -531,6 +534,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
         var request = new CreateExaminationRoomRequest(
             RoomCode: "   bk-norm-01   ",
             Name: "   Phòng Khám Chuẩn Hóa Cắt Khoảng Trắng   ",
+            DepartmentId: 1,
             HospitalId: 1,
             RoomType: "   examination   ",
             Location: "   Tầng 2   "
@@ -563,6 +567,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
         var request = new CreateExaminationRoomRequest(
             RoomCode: "BK-STAFF-HOSP",
             Name: "Phòng Khám Theo Cơ Sở Của Quản Trị Viên",
+            DepartmentId: 1,
             HospitalId: null
         );
 
@@ -604,7 +609,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateExaminationRoomAsync_WhenDepartmentIdNull_SucceedsWithoutDepartment()
+    public async Task CreateExaminationRoomAsync_WhenDepartmentIdNullAndDepartmentMissing_ThrowsArgumentException()
     {
         var request = new CreateExaminationRoomRequest(
             RoomCode: "BK-NO-DEPT",
@@ -613,11 +618,8 @@ public sealed class ExaminationRoomServiceTests : IDisposable
             DepartmentId: null
         );
 
-        var result = await _service.CreateExaminationRoomAsync(101, request);
-
-        Assert.Null(result.DepartmentId);
-        Assert.Null(result.DepartmentCode);
-        Assert.Null(result.DepartmentName);
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() => _service.CreateExaminationRoomAsync(101, request));
+        Assert.Contains("Vui lòng chọn khoa phụ trách hợp lệ", ex.Message);
     }
 
     [Theory]
@@ -697,6 +699,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
         var request = new CreateExaminationRoomRequest(
             RoomCode: "RM-101",
             Name: "Phòng Khám Cơ Sở 2 Dùng Chung Mã",
+            DepartmentId: 3,
             HospitalId: 2
         );
 

@@ -320,6 +320,11 @@ public sealed class ExaminationRoomService : IExaminationRoomService
             throw new ArgumentException("Sức chứa buồng khám phải lớn hơn 0.", nameof(request.Capacity));
         }
 
+        if (request.DepartmentId.HasValue && request.DepartmentId.Value <= 0)
+        {
+            throw new ArgumentException("ID khoa phụ trách phải lớn hơn 0.", nameof(request.DepartmentId));
+        }
+
         var normalizedRoomType = string.IsNullOrWhiteSpace(request.RoomType)
             ? "EXAMINATION"
             : request.RoomType.Trim().ToUpperInvariant();
@@ -375,6 +380,12 @@ public sealed class ExaminationRoomService : IExaminationRoomService
             throw new InvalidOperationException($"Mã buồng khám '{normalizedRoomCode}' đã tồn tại trong cơ sở y tế này.");
         }
 
+        if ((!request.DepartmentId.HasValue || request.DepartmentId.Value <= 0)
+            && string.IsNullOrWhiteSpace(request.Department))
+        {
+            throw new ArgumentException("Vui lòng chọn khoa phụ trách hợp lệ cho buồng khám.", nameof(request.DepartmentId));
+        }
+
         Department? department = null;
         if (request.DepartmentId.HasValue && request.DepartmentId.Value > 0)
         {
@@ -388,6 +399,24 @@ public sealed class ExaminationRoomService : IExaminationRoomService
             {
                 throw new ArgumentException("Khoa phòng không thuộc cơ sở y tế của buồng khám.", nameof(request.DepartmentId));
             }
+        }
+        else if (!string.IsNullOrWhiteSpace(request.Department))
+        {
+            var deptQuery = request.Department.Trim().ToLower();
+            department = await _dbContext.Departments.FirstOrDefaultAsync(
+                d => (d.HospitalId == null || d.HospitalId == hospitalId)
+                    && (d.Name.ToLower() == deptQuery || d.DepartmentCode.ToLower() == deptQuery),
+                ct);
+
+            if (department == null)
+            {
+                throw new KeyNotFoundException($"Không tìm thấy khoa phòng '{request.Department.Trim()}'.");
+            }
+        }
+
+        if (department is not null && department.IsActive == false)
+        {
+            throw new ArgumentException("Khoa phòng được chọn đang tạm ngưng hoạt động.", nameof(request.DepartmentId));
         }
 
         var normalizedLocation = string.IsNullOrWhiteSpace(request.Location)
@@ -591,11 +620,21 @@ public sealed class ExaminationRoomService : IExaminationRoomService
                 throw new ArgumentException("Khoa phòng không thuộc cơ sở y tế của buồng khám.", nameof(request.DepartmentId));
             }
 
+            if (department.IsActive == false)
+            {
+                throw new ArgumentException("Khoa phòng được chọn đang tạm ngưng hoạt động.", nameof(request.DepartmentId));
+            }
+
             room.DepartmentId = department.Id;
             room.Department = department;
         }
-        else if (!string.IsNullOrWhiteSpace(request.Department))
+        else if (request.Department is not null)
         {
+            if (string.IsNullOrWhiteSpace(request.Department))
+            {
+                throw new ArgumentException("Khoa phụ trách không được để trống.", nameof(request.Department));
+            }
+
             var deptQuery = request.Department.Trim().ToLower();
             department = await _dbContext.Departments.FirstOrDefaultAsync(
                 d => (d.HospitalId == null || d.HospitalId == targetHospitalId)
@@ -605,6 +644,11 @@ public sealed class ExaminationRoomService : IExaminationRoomService
             if (department == null)
             {
                 throw new KeyNotFoundException($"Không tìm thấy khoa phòng '{request.Department.Trim()}'.");
+            }
+
+            if (department.IsActive == false)
+            {
+                throw new ArgumentException("Khoa phòng được chọn đang tạm ngưng hoạt động.", nameof(request.Department));
             }
 
             room.DepartmentId = department.Id;

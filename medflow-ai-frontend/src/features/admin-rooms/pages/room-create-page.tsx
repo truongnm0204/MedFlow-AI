@@ -14,7 +14,6 @@ import { useCreateRoomMutation } from '../hooks/use-rooms';
 import {
   DEFAULT_ROOM_FORM_VALUES,
   ROOM_CAPACITY_OPTIONS,
-  ROOM_DEPARTMENTS,
   roomCreateSchema,
   type RoomCreateFormValues,
 } from '../schemas/room-create.schema';
@@ -56,14 +55,19 @@ export function RoomCreatePage() {
   const [message, setMessage] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const { data: apiDepartments = [] } = useAdminDepartments();
+  const {
+    data: apiDepartments = [],
+    isPending: isLoadingDepartments,
+    isError: isDepartmentsError,
+    refetch: refetchDepartments,
+  } = useAdminDepartments();
   const createRoomMutation = useCreateRoomMutation();
 
-  const departmentOptions = useMemo(() => {
-    const names = new Set<string>(apiDepartments.map((d) => d.name));
-    for (const fallback of ROOM_DEPARTMENTS) names.add(fallback);
-    return Array.from(names);
-  }, [apiDepartments]);
+  const departmentOptions = useMemo(
+    () =>
+      Array.from(new Set(apiDepartments.filter((d) => d.status === 'ACTIVE').map((d) => d.name))),
+    [apiDepartments],
+  );
 
   const [initialValues] = useState<RoomCreateFormValues>(() => loadDraft(user?.id ?? null));
 
@@ -89,15 +93,21 @@ export function RoomCreatePage() {
     setSubmitError(null);
     const rawSnapshot = structuredClone(getValues());
     const matchedDepartment = apiDepartments.find((d) => d.name === data.department);
-    const parsedDepartmentId = matchedDepartment ? Number(matchedDepartment.id) : null;
+    const parsedDepartmentId = matchedDepartment ? Number(matchedDepartment.id) : NaN;
+    if (!matchedDepartment || !Number.isFinite(parsedDepartmentId) || parsedDepartmentId <= 0) {
+      setSubmitError(
+        'Khoa phụ trách không tồn tại trong danh mục DB. Vui lòng chọn lại khoa hợp lệ.',
+      );
+      return;
+    }
 
     try {
       await createRoomMutation.mutateAsync({
         code: data.code,
         name: data.name,
         type: data.type,
-        department: data.department,
-        departmentId: Number.isFinite(parsedDepartmentId) ? parsedDepartmentId : null,
+        department: matchedDepartment.name,
+        departmentId: parsedDepartmentId,
         location: data.location,
         capacity: data.capacity,
         status: data.status,
@@ -238,13 +248,34 @@ export function RoomCreatePage() {
                     Khoa phụ trách *
                   </label>
                   <select id="room-department" className={inputClass} {...register('department')}>
-                    <option value="">Chọn khoa phụ trách</option>
+                    <option value="">
+                      {isLoadingDepartments ? 'Đang tải danh sách khoa...' : 'Chọn khoa phụ trách'}
+                    </option>
                     {departmentOptions.map((department) => (
                       <option key={department} value={department}>
                         {department}
                       </option>
                     ))}
                   </select>
+                  {isDepartmentsError ? (
+                    <p className={errorClass}>
+                      Không thể tải danh mục khoa từ hệ thống.{' '}
+                      <button
+                        type="button"
+                        onClick={() => void refetchDepartments()}
+                        className="font-semibold underline"
+                      >
+                        Thử lại
+                      </button>
+                    </p>
+                  ) : null}
+                  {!isLoadingDepartments &&
+                  !isDepartmentsError &&
+                  departmentOptions.length === 0 ? (
+                    <p className="mt-1 text-xs text-amber-700">
+                      Chưa có khoa phòng nào đang hoạt động trong danh mục.
+                    </p>
+                  ) : null}
                   {errors.department ? (
                     <p className={errorClass}>{errors.department.message}</p>
                   ) : null}

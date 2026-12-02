@@ -93,16 +93,28 @@ function renderPage() {
 describe('StaffAccountListPage (SCR-ADM-STAFF-01 real API)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(apiClient.get).mockResolvedValue({
-      data: {
-        data: MOCK_STAFF_ITEMS,
-        metrics: {
-          total: 56,
-          active: 48,
-          locked: 5,
-          disabled: 3,
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (String(url).includes('/admin/departments')) {
+        return {
+          data: {
+            data: [
+              { id: 1, code: 'OPD', name: 'Khoa Khám bệnh', isActive: true, status: 'ACTIVE' },
+              { id: 2, code: 'GI', name: 'Khoa Tiêu hóa', isActive: true, status: 'ACTIVE' },
+            ],
+          },
+        };
+      }
+      return {
+        data: {
+          data: MOCK_STAFF_ITEMS,
+          metrics: {
+            total: 56,
+            active: 48,
+            locked: 5,
+            disabled: 3,
+          },
         },
-      },
+      };
     });
   });
 
