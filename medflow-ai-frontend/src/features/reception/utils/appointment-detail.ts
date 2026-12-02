@@ -61,7 +61,5 @@ export function buildScheduledCheckInFromDetail(
     slotEndsAt: detail.slotEndsAt === undefined ? fallback.slotEndsAt : detail.slotEndsAt,
     checkInOpensAt:
       detail.checkInOpensAt === undefined ? fallback.checkInOpensAt : detail.checkInOpensAt,
-    price: detail.price === undefined ? fallback.price : detail.price,
-    priceSource: detail.priceSource === undefined ? fallback.priceSource : detail.priceSource,
   };
 }

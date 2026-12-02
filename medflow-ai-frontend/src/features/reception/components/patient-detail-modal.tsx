@@ -123,8 +123,6 @@ export function PatientDetailModal({
           appointmentDate: todayAppointment.date ?? null,
           serviceId: todayAppointment.serviceId ?? null,
           serviceName: todayAppointment.serviceName ?? null,
-          currentPrice: todayAppointment.price ?? null,
-          currentPriceSource: todayAppointment.priceSource ?? null,
         }
       : null;
 

@@ -2,13 +2,15 @@ import axios from 'axios';
 
 import { apiClient } from '@/shared/lib/axios';
 import { fetchAllPages } from '@/shared/lib/fetch-all-pages';
-import type { ServicePriceRange } from '@/shared/types/service-price.types';
 
 import type { ExaminationServiceFormValues } from '../schemas/examination-service.schema';
 import type {
+  ExaminationPriceRange,
+  ExaminationPriceRangeHistoryEntry,
   ExaminationService,
   PriceHistoryEntry,
   ServiceCategory,
+  SetExaminationPriceRangePayload,
   UpdateServicePricePayload,
 } from '../types/examination-service.types';
 
@@ -57,16 +59,6 @@ export interface ExaminationServiceApiItemDto {
   appliedBy?: string | null;
   note?: string | null;
   priceHistory?: ServicePriceHistoryApiEntryDto[];
-  /** PROVISIONAL: khung giá có thể được BE trả kèm item danh sách. */
-  priceRange?: ServicePriceRangeApiDto | null;
-}
-
-/** PROVISIONAL: thay theo contract BE khi endpoint khung giá chính thức được ship. */
-export interface ServicePriceRangeApiDto {
-  minPrice?: number | null;
-  maxPrice?: number | null;
-  priceMin?: number | null;
-  priceMax?: number | null;
 }
 
 interface ExaminationServiceAdminListResponseDto {
@@ -118,6 +110,23 @@ function extractServiceApiError(error: unknown, fallbackMessage: string): Error 
   return new Error(fallbackMessage);
 }
 
+/** Lỗi cấu hình khung giá: 400 ngoài khung/không hợp lệ, 409 chồng lấn hiệu lực. */
+function extractPriceConfigApiError(error: unknown, fallbackMessage: string): Error {
+  if (axios.isAxiosError(error)) {
+    const body = error.response?.data as ProblemDetailsBody | undefined;
+    const msg = body?.detail || body?.message || body?.title;
+    if (msg && msg.trim().length > 0) return new Error(msg.trim());
+    const status = error.response?.status;
+    if (status === 400) return new Error('Dữ liệu khung giá không hợp lệ.');
+    if (status === 409) {
+      return new Error('Khoảng hiệu lực của khung giá bị chồng lấn. Vui lòng chọn khoảng khác.');
+    }
+    if (status === 404) return new Error('Không tìm thấy dịch vụ khám.');
+  }
+  if (error instanceof Error) return error;
+  return new Error(fallbackMessage);
+}
+
 function normalizeServiceCategory(
   rawCategory?: string | null,
   rawType?: string | null,
@@ -153,25 +162,67 @@ function mapPriceHistoryEntryDto(entry: ServicePriceHistoryApiEntryDto): PriceHi
   };
 }
 
-export function mapServicePriceRangeDto(dto: unknown): ServicePriceRange | null {
-  if (typeof dto !== 'object' || dto === null) return null;
-  const raw = dto as ServicePriceRangeApiDto;
-  const minPrice = raw.minPrice ?? raw.priceMin;
-  const maxPrice = raw.maxPrice ?? raw.priceMax;
-  if (
-    typeof minPrice !== 'number' ||
-    typeof maxPrice !== 'number' ||
-    !Number.isFinite(minPrice) ||
-    !Number.isFinite(maxPrice)
-  ) {
-    return null;
+function pickNullableNumber(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) return parsed;
   }
-  return { minPrice, maxPrice };
+  return null;
 }
 
-function unwrapServicePriceRangePayload(data: unknown): unknown {
-  if (typeof data === 'object' && data !== null && 'data' in data) return data.data;
-  return data;
+function pickNullableText(raw: unknown): string | null {
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
+
+function mapPriceRangeHistoryEntry(raw: unknown): ExaminationPriceRangeHistoryEntry | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const entry = raw as Record<string, unknown>;
+  const id = pickNullableNumber(entry.id);
+  const minPrice = pickNullableNumber(entry.minPrice);
+  const maxPrice = pickNullableNumber(entry.maxPrice);
+  const effectiveFrom = pickNullableText(entry.effectiveFrom);
+  if (id === null || minPrice === null || maxPrice === null || !effectiveFrom) return null;
+
+  return {
+    id,
+    minPrice,
+    maxPrice,
+    effectiveFrom,
+    effectiveTo: pickNullableText(entry.effectiveTo),
+    status: pickNullableText(entry.status) ?? 'EXPIRED',
+    reason: pickNullableText(entry.reason),
+    createdAt: pickNullableText(entry.createdAt),
+  };
+}
+
+/** Map đúng contract `GET/POST/PUT /admin/examination-services/{idOrCode}/price-range`. */
+export function mapExaminationPriceRangeDto(dto: unknown): ExaminationPriceRange {
+  if (typeof dto !== 'object' || dto === null) {
+    throw new Error('Máy chủ không trả về khung giá dịch vụ khám.');
+  }
+  const raw = dto as Record<string, unknown>;
+  const serviceId = raw.serviceId ?? raw.id;
+  if (typeof serviceId !== 'number' && typeof serviceId !== 'string') {
+    throw new Error('Máy chủ không trả về mã dịch vụ của khung giá.');
+  }
+
+  return {
+    serviceId,
+    serviceCode: pickNullableText(raw.serviceCode) ?? String(serviceId),
+    serviceName: pickNullableText(raw.serviceName) ?? 'Chưa cập nhật tên dịch vụ',
+    minPrice: pickNullableNumber(raw.minPrice),
+    maxPrice: pickNullableNumber(raw.maxPrice),
+    effectiveFrom: pickNullableText(raw.effectiveFrom),
+    effectiveTo: pickNullableText(raw.effectiveTo),
+    hasActiveRange: raw.hasActiveRange === true,
+    reason: pickNullableText(raw.reason),
+    history: Array.isArray(raw.history)
+      ? raw.history
+          .map(mapPriceRangeHistoryEntry)
+          .filter((entry): entry is ExaminationPriceRangeHistoryEntry => entry !== null)
+      : [],
+  };
 }
 
 export function mapExaminationServiceDto(dto: ExaminationServiceApiItemDto): ExaminationService {
@@ -200,7 +251,6 @@ export function mapExaminationServiceDto(dto: ExaminationServiceApiItemDto): Exa
     appliedBy: dto.appliedBy ?? undefined,
     priceNote: dto.note ?? undefined,
     priceHistory: dto.priceHistory ? dto.priceHistory.map(mapPriceHistoryEntryDto) : undefined,
-    priceRange: mapServicePriceRangeDto(dto.priceRange),
     hasActiveBookings: dto.hasActiveBookings ?? (dto.activeBookingsCount ?? 0) > 0,
     activeBookingsCount: dto.activeBookingsCount ?? 0,
   };
@@ -370,42 +420,44 @@ export async function updateServicePriceApi(
 }
 
 /**
- * PROVISIONAL: thay theo contract BE khi endpoint khung giá chính thức được ship.
  * GET /api/v1/admin/examination-services/{idOrCode}/price-range
  */
 export async function fetchExaminationServicePriceRangeApi(
   idOrCode: string,
-): Promise<ServicePriceRange | null> {
+): Promise<ExaminationPriceRange> {
   const target = idOrCode.trim();
   try {
     const { data } = await apiClient.get<unknown>(
       `/admin/examination-services/${encodeURIComponent(target)}/price-range`,
     );
-    return mapServicePriceRangeDto(unwrapServicePriceRangePayload(data));
+    return mapExaminationPriceRangeDto(data);
   } catch (error) {
-    throw extractServiceApiError(error, 'Không thể tải khung giá dịch vụ khám.');
+    throw extractPriceConfigApiError(error, 'Không thể tải khung giá dịch vụ khám.');
   }
 }
 
 /**
- * PROVISIONAL: thay theo contract BE khi endpoint khung giá chính thức được ship.
- * PUT /api/v1/admin/examination-services/{idOrCode}/price-range
+ * POST|PUT /api/v1/admin/examination-services/{idOrCode}/price-range
+ * Body thật: { minPrice, maxPrice, effectiveFrom, validTo, reason }.
  */
 export async function updateExaminationServicePriceRangeApi(
   idOrCode: string,
-  range: ServicePriceRange,
-): Promise<ServicePriceRange> {
+  payload: SetExaminationPriceRangePayload,
+): Promise<ExaminationPriceRange> {
   const target = idOrCode.trim();
   try {
     const { data } = await apiClient.put<unknown>(
       `/admin/examination-services/${encodeURIComponent(target)}/price-range`,
       {
-        minPrice: range.minPrice,
-        maxPrice: range.maxPrice,
+        minPrice: payload.minPrice,
+        maxPrice: payload.maxPrice,
+        effectiveFrom: payload.effectiveFrom || null,
+        validTo: payload.validTo || null,
+        reason: payload.reason?.trim() || null,
       },
     );
-    return mapServicePriceRangeDto(unwrapServicePriceRangePayload(data)) ?? range;
+    return mapExaminationPriceRangeDto(data);
   } catch (error) {
-    throw extractServiceApiError(error, 'Không thể cập nhật khung giá dịch vụ khám.');
+    throw extractPriceConfigApiError(error, 'Không thể cập nhật khung giá dịch vụ khám.');
   }
 }

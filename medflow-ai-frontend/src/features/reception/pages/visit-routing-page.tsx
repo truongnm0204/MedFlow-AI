@@ -1,16 +1,27 @@
-import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { getPriceSourceLabel } from '@/features/appointment/utils/price-presentation';
 import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
 
+import { resolveAssignDoctorError } from '../api/reception.api';
 import { AssignDoctorPanel } from '../components/assign-doctor-panel';
 import { ReceptionSidebar } from '../components/reception-sidebar';
-import { useAssignableDoctors, useAssignDoctorMutation } from '../hooks/use-reception-api';
+import {
+  useAssignableDoctors,
+  useAssignDoctorMutation,
+  useReceptionVisitCharges,
+} from '../hooks/use-reception-api';
+import type { DoctorChangeSource } from '../types/assign-doctor.types';
+
+function formatVnd(value: number): string {
+  return `${value.toLocaleString('vi-VN')} đ`;
+}
 
 export function VisitRoutingPage() {
   const navigate = useNavigate();
@@ -18,17 +29,45 @@ export function VisitRoutingPage() {
   const visitId = searchParams.get('visitId')?.trim() ?? '';
 
   const doctorsQuery = useAssignableDoctors(visitId);
+  const chargesQuery = useReceptionVisitCharges(visitId);
   const assignDoctor = useAssignDoctorMutation(visitId);
+
   const [selectedDoctorId, setSelectedDoctorId] = useState<string | null>(null);
+  const [changeSource, setChangeSource] = useState<DoctorChangeSource>('HOSPITAL');
+  const [reason, setReason] = useState('');
+  const [patientPriceConfirmed, setPatientPriceConfirmed] = useState(false);
+  const [priceBeforeAssignment, setPriceBeforeAssignment] = useState<number | null>(null);
 
   const doctors = doctorsQuery.data?.doctors ?? [];
   const patient = doctorsQuery.data?.patient ?? null;
+  const isReassign = Boolean(doctorsQuery.data?.currentDoctorId);
+  const hasPendingQr = (chargesQuery.data?.activePendingQrPaymentId ?? null) != null;
+  const confirmedExamCharge = chargesQuery.data?.charges?.find(
+    (charge) =>
+      (charge.chargeType ?? 'EXAMINATION') === 'EXAMINATION' &&
+      (charge.chargeStatus ?? 'ACTIVE') === 'ACTIVE',
+  );
+  const currentConfirmedPrice =
+    confirmedExamCharge?.unitPrice ?? (patient?.price != null ? patient.price : null);
   const assigned = assignDoctor.data;
+  const priceDelta =
+    assigned?.confirmedPriceAmount != null && priceBeforeAssignment != null
+      ? assigned.confirmedPriceAmount - priceBeforeAssignment
+      : null;
+  const priceChanged = priceDelta != null && priceDelta !== 0;
 
   const handleConfirm = () => {
     const doctor = doctors.find((item) => item.id === selectedDoctorId);
     if (!doctor || !visitId) return;
-    assignDoctor.mutate({ visitId, doctorId: doctor.id, roomName: doctor.roomName });
+    if (isReassign && changeSource === 'PATIENT' && !patientPriceConfirmed) return;
+    setPriceBeforeAssignment(currentConfirmedPrice);
+    assignDoctor.mutate({
+      visitId,
+      doctorId: doctor.id,
+      roomName: doctor.roomName,
+      changeSource: isReassign ? changeSource : 'HOSPITAL',
+      reason: isReassign ? reason.trim() || undefined : undefined,
+    });
   };
 
   return (
@@ -85,27 +124,60 @@ export function VisitRoutingPage() {
           {assigned ? (
             <div
               role="status"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+              className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
             >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  Đã {assigned.previousDoctorId ? 'đổi' : 'phân bổ'} {assigned.assignedDoctorName} —{' '}
+                  {assigned.roomName}
+                </span>
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    navigate(`/reception/assign-room?visitId=${encodeURIComponent(visitId)}`)
+                  }
+                >
+                  Gán buồng khám
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </div>
+              {priceDelta != null && priceBeforeAssignment != null ? (
+                <p className="text-xs">
+                  Giá khám: {formatVnd(priceBeforeAssignment)} →{' '}
+                  <strong>{formatVnd(assigned.confirmedPriceAmount ?? 0)}</strong>
+                  {priceChanged ? (
+                    <span className="ml-1 font-semibold">
+                      (chênh {priceDelta > 0 ? '+' : ''}
+                      {formatVnd(priceDelta)})
+                    </span>
+                  ) : (
+                    <span className="ml-1">(không đổi)</span>
+                  )}
+                  {getPriceSourceLabel(assigned.priceSource)
+                    ? ` • ${getPriceSourceLabel(assigned.priceSource)}`
+                    : ''}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {assigned && priceChanged ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                Đã phân bổ {assigned.doctorName} — {assigned.roomName}
+                Giá khám đã thay đổi sau khi đổi bác sĩ. Mọi QR thanh toán đang chờ của lượt khám đã
+                bị huỷ — vui lòng tạo lại QR theo giá mới trước khi bệnh nhân thanh toán.
               </span>
-              <Button
-                size="sm"
-                onClick={() =>
-                  navigate(`/reception/assign-room?visitId=${encodeURIComponent(visitId)}`)
-                }
-              >
-                Gán buồng khám
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
             </div>
           ) : null}
 
           {assignDoctor.isError ? (
             <Alert tone="error">
               {resolveDoctorCapacityError(assignDoctor.error) ??
-                getErrorMessage(assignDoctor.error)}
+                resolveAssignDoctorError(assignDoctor.error)}
             </Alert>
           ) : null}
 
@@ -114,8 +186,23 @@ export function VisitRoutingPage() {
               patient={patient}
               doctors={doctors}
               selectedDoctorId={selectedDoctorId}
-              onSelectDoctor={setSelectedDoctorId}
+              onSelectDoctor={(doctorId) => {
+                setSelectedDoctorId(doctorId);
+                setPatientPriceConfirmed(false);
+              }}
               onConfirm={handleConfirm}
+              isSubmitting={assignDoctor.isPending}
+              isReassign={isReassign}
+              changeSource={changeSource}
+              onChangeSource={(source) => {
+                setChangeSource(source);
+                if (source === 'HOSPITAL') setPatientPriceConfirmed(false);
+              }}
+              reason={reason}
+              onReasonChange={setReason}
+              patientPriceConfirmed={patientPriceConfirmed}
+              onPatientPriceConfirmedChange={setPatientPriceConfirmed}
+              hasPendingQr={hasPendingQr}
             />
           ) : null}
 

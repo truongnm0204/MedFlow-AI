@@ -174,6 +174,16 @@ describe('AppointmentDetailPage (SCR-APT-09 — Issue #53 & #812)', () => {
     expect(screen.getByRole('button', { name: /Hủy lịch hẹn/i })).toBeInTheDocument();
   });
 
+  it('hiển thị nguồn giá bác sĩ ở khối biểu phí khi BE trả priceSource', async () => {
+    const target = MOCK_APPOINTMENTS.find((a) => a.id === 'apt-1013-0902')!;
+    target.priceSource = 'DOCTOR_SERVICE';
+
+    renderAppointmentDetailPage('/appointments/apt-1013-0902');
+
+    expect(await screen.findByText('Biểu Phí Niêm Yết')).toBeInTheDocument();
+    expect(screen.getByText('Giá riêng bác sĩ')).toBeInTheDocument();
+  });
+
   it('displays Chưa cập nhật instead of hardcoded phone when patientPhone is missing', async () => {
     const target = MOCK_APPOINTMENTS.find((a) => a.id === 'apt-1013-0902')!;
     target.patientPhone = '';

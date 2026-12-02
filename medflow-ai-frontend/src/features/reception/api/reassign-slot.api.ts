@@ -2,7 +2,6 @@ import { AxiosError } from 'axios';
 
 import { apiClient } from '@/shared/lib/axios';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
-import type { ServicePriceSource } from '@/shared/types/service-price.types';
 
 import type {
   AlternativeSlot,
@@ -56,19 +55,6 @@ function normalizeShift(raw: string | null): 'MORNING' | 'AFTERNOON' | null {
   return normalized === 'MORNING' || normalized === 'AFTERNOON' ? normalized : null;
 }
 
-function pickPrice(raw: unknown): number | null {
-  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) return raw;
-  if (typeof raw === 'string' && raw.trim()) {
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
-  }
-  return null;
-}
-
-function normalizePriceSource(raw: string | null): ServicePriceSource | null {
-  return raw === 'SERVICE_DEFAULT' || raw === 'DOCTOR_SERVICE' ? raw : null;
-}
-
 interface AlternativeSlotDto {
   slotId?: unknown;
   doctorId?: unknown;
@@ -81,11 +67,6 @@ interface AlternativeSlotDto {
   remainingSlots?: unknown;
   /** Field cũ trước contract provisional — chỉ dùng fallback. */
   remainingCapacity?: unknown;
-  /** PROVISIONAL: giá khám của bác sĩ tại slot. */
-  price?: unknown;
-  priceAmount?: unknown;
-  doctorPrice?: unknown;
-  priceSource?: unknown;
 }
 
 function normalizeAlternativeSlot(raw: unknown): AlternativeSlot | null {
@@ -112,8 +93,6 @@ function normalizeAlternativeSlot(raw: unknown): AlternativeSlot | null {
     timeRange,
     shift: normalizeShift(pickString(dto, 'shift')),
     remainingSlots: pickCapacity(dto.remainingSlots ?? dto.remainingCapacity),
-    price: pickPrice(dto.price ?? dto.priceAmount ?? dto.doctorPrice),
-    priceSource: normalizePriceSource(pickString(dto, 'priceSource')),
   };
 }
 
@@ -155,10 +134,6 @@ interface ReassignSlotResponseDto {
   timeRange?: unknown;
   status?: unknown;
   message?: unknown;
-  /** PROVISIONAL: giá khám mới nếu BE trả kèm. */
-  price?: unknown;
-  priceAmount?: unknown;
-  priceSource?: unknown;
 }
 
 /**
@@ -219,10 +194,6 @@ export async function reassignAppointmentSlot(
         ? payload.status.trim()
         : undefined,
     message: typeof payload.message === 'string' ? payload.message : undefined,
-    price: pickPrice(payload.price ?? payload.priceAmount),
-    priceSource: normalizePriceSource(
-      typeof payload.priceSource === 'string' ? payload.priceSource : null,
-    ),
   };
 }
 

@@ -55,6 +55,7 @@ import {
   resolvePatientAppointmentTimeState,
   toAppointmentTimingSource,
 } from '../utils/patient-appointment-time-state';
+import { getPriceSourceLabel } from '../utils/price-presentation';
 
 export function AppointmentDetailPage() {
   const { appointmentId = '' } = useParams<{ appointmentId: string }>();
@@ -784,6 +785,11 @@ export function AppointmentDetailPage() {
                         {appointment.listedFee.toLocaleString('vi-VN')} VNĐ
                       </span>
                     </div>
+                    {getPriceSourceLabel(appointment.priceSource) ? (
+                      <p className="mt-2 text-xs font-semibold text-sub">
+                        {getPriceSourceLabel(appointment.priceSource)}
+                      </p>
+                    ) : null}
 
                     <div className="mt-3 flex items-center justify-between gap-2 text-xs">
                       <span className="text-sub">Trạng thái thanh toán:</span>

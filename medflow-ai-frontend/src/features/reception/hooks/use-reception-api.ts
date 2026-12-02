@@ -26,6 +26,7 @@ import type { CheckInFormData } from '../types/checkin.types';
 import type { CreatePatientFormData } from '../types/create-patient.types';
 import type { PatientEditableFields } from '../types/update-patient.types';
 import type { ClinicalPriority, PaymentMethod, WalkInPatient } from '../types/walk-in-visit.types';
+import { fetchReceptionVisitChargesApi } from '../api/reception-cash-payment.api';
 
 export const RECEPTION_DASHBOARD_SUMMARY_QUERY_KEY = ['reception', 'dashboard-summary'] as const;
 export const RECEPTION_UPCOMING_APPOINTMENTS_QUERY_KEY = [
@@ -135,9 +136,29 @@ export function useAssignableDoctors(visitIdOrCode: string) {
   });
 }
 
+/** Khoản phí + QR đang chờ của lượt khám, dùng để cảnh báo trước khi đổi giá bác sĩ. */
+export function useReceptionVisitCharges(visitIdOrCode: string) {
+  return useQuery({
+    queryKey: ['reception', 'visit', visitIdOrCode, 'charges'],
+    queryFn: () => fetchReceptionVisitChargesApi(visitIdOrCode),
+    enabled: Boolean(visitIdOrCode),
+    retry: false,
+  });
+}
+
 export function useAssignDoctorMutation(visitIdOrCode: string) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: AssignDoctorPayload) => assignDoctorToVisit(visitIdOrCode, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['reception', 'visit', visitIdOrCode, 'doctors'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['reception', 'visit', visitIdOrCode, 'charges'],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['reception'] });
+    },
   });
 }
 

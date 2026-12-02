@@ -1,3 +1,5 @@
+import type { ServicePriceSource } from '@/shared/types/service-price.types';
+
 export type ReviewBookingMode = 'doctor' | 'service';
 
 export interface ReviewBookingQueryParams {
@@ -64,6 +66,8 @@ export interface ReviewFeeSummary {
   totalAmount: number;
   totalDisclaimer: string;
   paymentMethodNote: string;
+  /** Nguồn giá BE resolve cho buổi khám. */
+  priceSource?: ServicePriceSource | null;
 }
 
 export interface ReviewReceptionPolicy {
@@ -98,4 +102,7 @@ export interface ConfirmBookingResponse {
   appointmentCode: string;
   queueNumber: string;
   status: 'CONFIRMED';
+  /** Nguồn giá đã chốt khi tạo lịch hẹn. */
+  priceSource?: ServicePriceSource | null;
+  confirmedPriceAmount?: number | null;
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
+  fetchDoctorPricesForServiceApi,
   fetchDoctorServicePricesApi,
   updateDoctorServicePriceApi,
 } from '../api/doctor-service-price.api';
@@ -9,7 +10,10 @@ import type { UpdateDoctorServicePricePayload } from '../types/doctor-service-pr
 export const doctorServicePricesQueryKey = (doctorIdOrCode: string) =>
   ['admin', 'doctors', doctorIdOrCode, 'service-prices'] as const;
 
-/** PROVISIONAL: giá khám theo bác sĩ; thay theo contract BE. */
+export const doctorPricesForServiceQueryKey = (serviceIdOrCode: string) =>
+  ['admin', 'examination-services', serviceIdOrCode, 'doctor-prices'] as const;
+
+/** Giá khám của một bác sĩ trên các dịch vụ được phân quyền. */
 export function useDoctorServicePrices(doctorIdOrCode: string | null) {
   return useQuery({
     queryKey: doctorServicePricesQueryKey(doctorIdOrCode ?? ''),
@@ -18,7 +22,17 @@ export function useDoctorServicePrices(doctorIdOrCode: string | null) {
   });
 }
 
-/** PROVISIONAL: cập nhật giá khám riêng của bác sĩ; thay theo contract BE. */
+/** Danh sách bác sĩ + lịch sử giá của một dịch vụ (chỉ tải khi mở lịch sử). */
+export function useDoctorPricesForService(serviceIdOrCode: string | null) {
+  return useQuery({
+    queryKey: doctorPricesForServiceQueryKey(serviceIdOrCode ?? ''),
+    queryFn: () => fetchDoctorPricesForServiceApi(serviceIdOrCode!),
+    enabled: Boolean(serviceIdOrCode && serviceIdOrCode.trim().length > 0),
+    staleTime: 0,
+  });
+}
+
+/** Cập nhật giá riêng của bác sĩ trong khung giá dịch vụ. */
 export function useUpdateDoctorServicePriceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -33,6 +47,10 @@ export function useUpdateDoctorServicePriceMutation() {
       void queryClient.invalidateQueries({
         queryKey: doctorServicePricesQueryKey(variables.doctorIdOrCode),
       });
+      void queryClient.invalidateQueries({
+        queryKey: doctorPricesForServiceQueryKey(variables.payload.serviceId),
+      });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'examination-services'] });
     },
   });
 }

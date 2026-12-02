@@ -17,8 +17,7 @@ import type {
   ReassignSlotResult,
 } from '../types/reassign-slot.types';
 import { REASSIGN_REASON_PRESETS } from '../types/reassign-slot.types';
-import { resolveAppointmentReason, resolveReassignPriceChange } from '../utils/appointment-change';
-import { getPriceSourceLabel } from '@/features/appointment/utils/price-presentation';
+import { resolveAppointmentReason } from '../utils/appointment-change';
 import { AppointmentReasonField } from './appointment-reason-field';
 
 const EMPTY_REASON: AppointmentReasonValue = { preset: '', customText: '' };
@@ -63,10 +62,6 @@ const SHIFT_LABELS: Readonly<Record<NonNullable<AlternativeSlot['shift']>, strin
   AFTERNOON: 'Ca chiều',
 };
 
-function formatVnd(value: number): string {
-  return `${value.toLocaleString('vi-VN')} đ`;
-}
-
 interface ReassignSlotModalProps {
   open: boolean;
   onClose: () => void;
@@ -92,21 +87,14 @@ export function ReassignSlotModal({
   const [selectedSlotId, setSelectedSlotId] = useState<number | string | null>(null);
   const [reason, setReason] = useState<AppointmentReasonValue>(EMPTY_REASON);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [priceConfirmed, setPriceConfirmed] = useState(false);
   const slots = sortSlotsByProximity(slotsQuery.data ?? [], appointment?.timeRange);
   const selectedSlot = slots.find((slot) => slot.slotId === selectedSlotId) ?? null;
-  const priceChange = resolveReassignPriceChange(appointment?.currentPrice, selectedSlot?.price);
   const resolvedReason = resolveAppointmentReason(reason);
   const canSubmit =
-    Boolean(appointment) &&
-    Boolean(selectedSlot) &&
-    resolvedReason !== null &&
-    (!priceChange || priceConfirmed) &&
-    !mutation.isPending;
+    Boolean(appointment) && Boolean(selectedSlot) && resolvedReason !== null && !mutation.isPending;
 
   const handleConfirm = () => {
     if (!appointment || !selectedSlot || !resolvedReason) return;
-    if (priceChange && !priceConfirmed) return;
     setSubmitError(null);
     mutation.mutate(
       {
@@ -145,7 +133,6 @@ export function ReassignSlotModal({
           disabled={soldOut}
           onChange={() => {
             setSelectedSlotId(slot.slotId);
-            setPriceConfirmed(false);
           }}
           className="mt-1 h-4 w-4 shrink-0 accent-primary"
         />
@@ -160,14 +147,6 @@ export function ReassignSlotModal({
               {slot.timeRange || '—'}
             </span>
             <span>{formatRoomLabel(slot)}</span>
-            {slot.price != null ? (
-              <span className="font-semibold text-ink">
-                {formatVnd(slot.price)}
-                {getPriceSourceLabel(slot.priceSource)
-                  ? ` • ${getPriceSourceLabel(slot.priceSource)}`
-                  : ''}
-              </span>
-            ) : null}
             <span
               className={soldOut ? 'font-semibold text-danger' : 'font-semibold text-emerald-700'}
             >
@@ -276,42 +255,6 @@ export function ReassignSlotModal({
           onChange={setReason}
           disabled={mutation.isPending || !appointment}
         />
-
-        {priceChange ? (
-          <section
-            aria-label="Chênh lệch giá khám"
-            className="space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-bold">Giá khám thay đổi khi đổi bác sĩ</h3>
-              <span className="font-mono font-semibold">
-                {formatVnd(priceChange.oldPrice)} → {formatVnd(priceChange.newPrice)}
-              </span>
-            </div>
-            <p className="font-semibold">
-              Chênh lệch:{' '}
-              <span className={priceChange.difference > 0 ? 'text-rose-700' : 'text-emerald-700'}>
-                {priceChange.difference > 0 ? '+' : ''}
-                {formatVnd(priceChange.difference)}
-              </span>
-            </p>
-            <p className="leading-relaxed">
-              Hệ thống chỉ hiển thị chênh lệch để đối chiếu; không tự thu thêm hoặc hoàn tiền. Bệnh
-              viện điều phối không thu thêm/giảm trừ tự động — vui lòng xác nhận mức giá mới với
-              bệnh nhân trước khi đổi lịch.
-            </p>
-            <label className="flex items-start gap-2 font-semibold">
-              <input
-                type="checkbox"
-                checked={priceConfirmed}
-                onChange={(event) => setPriceConfirmed(event.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-                aria-label="Xác nhận giá khám mới với bệnh nhân"
-              />
-              <span>Tôi đã xác nhận mức giá khám mới với bệnh nhân.</span>
-            </label>
-          </section>
-        ) : null}
 
         {submitError ? (
           <div role="alert">

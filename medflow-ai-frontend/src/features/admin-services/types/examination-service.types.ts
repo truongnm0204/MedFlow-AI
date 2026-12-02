@@ -19,6 +19,42 @@ export interface PriceHistoryEntry {
   status?: string;
 }
 
+export type PriceRangeStatus = 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | (string & {});
+
+/** Một dòng lịch sử khung giá min–max (`GET/POST/PUT /admin/examination-services/{id}/price-range`). */
+export interface ExaminationPriceRangeHistoryEntry {
+  id: number;
+  minPrice: number;
+  maxPrice: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  status: PriceRangeStatus;
+  reason: string | null;
+  createdAt: string | null;
+}
+
+/** Khung giá hiện hành + lịch sử của một dịch vụ khám. */
+export interface ExaminationPriceRange {
+  serviceId: number | string;
+  serviceCode: string;
+  serviceName: string;
+  minPrice: number | null;
+  maxPrice: number | null;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  hasActiveRange: boolean;
+  reason: string | null;
+  history: ExaminationPriceRangeHistoryEntry[];
+}
+
+export interface SetExaminationPriceRangePayload {
+  minPrice: number;
+  maxPrice: number;
+  effectiveFrom?: string;
+  validTo?: string | null;
+  reason?: string;
+}
+
 export interface UpdateServicePricePayload {
   price: number;
   decisionNumber: string;

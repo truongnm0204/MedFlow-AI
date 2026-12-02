@@ -15,8 +15,10 @@ import {
 } from '../api/examination-service.api';
 import type { ExaminationServiceFormValues } from '../schemas/examination-service.schema';
 import { useExaminationServiceStore } from '../store/examination-service.store';
-import type { UpdateServicePricePayload } from '../types/examination-service.types';
-import type { ServicePriceRange } from '@/shared/types/service-price.types';
+import type {
+  SetExaminationPriceRangePayload,
+  UpdateServicePricePayload,
+} from '../types/examination-service.types';
 
 export const adminExaminationServicesQueryKey = ['admin', 'examination-services'] as const;
 export const adminServicePricesQueryKey = ['admin', 'service-prices'] as const;
@@ -59,7 +61,7 @@ export function useServicePriceHistory(idOrCode: string | null) {
   });
 }
 
-/** PROVISIONAL: khung giá min–max của dịch vụ khám; thay theo contract BE. */
+/** Khung giá min–max hiện hành + lịch sử của dịch vụ khám. */
 export function useExaminationServicePriceRange(idOrCode: string | null) {
   return useQuery({
     queryKey: ['admin', 'examination-services', 'price-range', idOrCode ?? ''] as const,
@@ -68,12 +70,17 @@ export function useExaminationServicePriceRange(idOrCode: string | null) {
   });
 }
 
-/** PROVISIONAL: cập nhật khung giá min–max; thay theo contract BE. */
+/** POST|PUT khung giá min–max kèm hiệu lực và lý do. */
 export function useUpdateExaminationServicePriceRangeMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ idOrCode, range }: { idOrCode: string; range: ServicePriceRange }) =>
-      updateExaminationServicePriceRangeApi(idOrCode, range),
+    mutationFn: ({
+      idOrCode,
+      payload,
+    }: {
+      idOrCode: string;
+      payload: SetExaminationPriceRangePayload;
+    }) => updateExaminationServicePriceRangeApi(idOrCode, payload),
     onSuccess: (_range, variables) => {
       void queryClient.invalidateQueries({ queryKey: adminExaminationServicesQueryKey });
       void queryClient.invalidateQueries({ queryKey: adminServicePricesQueryKey });

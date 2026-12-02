@@ -1,5 +1,4 @@
 import type { VisitPurpose } from '../constants/visit-purpose';
-import type { ServicePriceSource } from '@/shared/types/service-price.types';
 import type { PriorityCode } from '@/shared/lib/priority';
 
 export type CheckInPriority = PriorityCode;
@@ -41,9 +40,6 @@ export interface ScheduledCheckInAppointment {
   slotEndsAt?: string | null;
   /** Mốc mở check-in do BE trả (CheckInOpensAt), ISO 8601; thiếu → không khoá. */
   checkInOpensAt?: string | null;
-  /** PROVISIONAL: giá khám hiện tại của lịch hẹn; thiếu → không hiển thị chênh lệch khi đổi ca. */
-  price?: number | null;
-  priceSource?: ServicePriceSource | null;
 }
 
 /**
@@ -80,9 +76,6 @@ export interface ReceptionAppointmentDetail {
   slotEndsAt?: string | null;
   /** Mốc mở check-in (BE thêm ở scanresolve-late-slots), ISO 8601; null/thiếu → không khoá. */
   checkInOpensAt?: string | null;
-  /** PROVISIONAL: giá khám hiện tại; thiếu → không hiển thị chênh lệch khi đổi ca. */
-  price?: number | null;
-  priceSource?: ServicePriceSource | null;
 }
 
 export interface CheckInFormData {

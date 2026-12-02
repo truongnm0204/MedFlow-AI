@@ -92,38 +92,6 @@ export function resolveAppointmentReason(value: AppointmentReasonValue): string 
   return value.preset;
 }
 
-export interface ReassignPriceChange {
-  oldPrice: number;
-  newPrice: number;
-  difference: number;
-  direction: 'INCREASE' | 'DECREASE';
-}
-
-/**
- * Chênh lệch giá khám khi đổi bác sĩ. Chỉ trả kết quả khi BE có cả giá cũ và giá mới;
- * không tự suy diễn giá khi thiếu dữ liệu.
- */
-export function resolveReassignPriceChange(
-  oldPrice: number | null | undefined,
-  newPrice: number | null | undefined,
-): ReassignPriceChange | null {
-  if (
-    typeof oldPrice !== 'number' ||
-    typeof newPrice !== 'number' ||
-    !Number.isFinite(oldPrice) ||
-    !Number.isFinite(newPrice) ||
-    oldPrice === newPrice
-  ) {
-    return null;
-  }
-  return {
-    oldPrice,
-    newPrice,
-    difference: newPrice - oldPrice,
-    direction: newPrice > oldPrice ? 'INCREASE' : 'DECREASE',
-  };
-}
-
 export function buildCheckInActionContext(
   appointment: ScheduledCheckInAppointment,
 ): AppointmentActionContext {
@@ -137,8 +105,6 @@ export function buildCheckInActionContext(
     appointmentDate: appointment.date,
     serviceId: null,
     serviceName: appointment.department || null,
-    currentPrice: appointment.price ?? null,
-    currentPriceSource: appointment.priceSource ?? null,
   };
 }
 
@@ -188,7 +154,5 @@ export function applyReassignResultToCheckIn(
     checkInOpensAt: undefined,
     status: 'BOOKED',
     rescheduleRequired: false,
-    price: result.price ?? result.slot.price ?? appointment.price ?? null,
-    priceSource: result.priceSource ?? result.slot.priceSource ?? appointment.priceSource ?? null,
   };
 }

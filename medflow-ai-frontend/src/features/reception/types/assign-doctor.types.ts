@@ -1,4 +1,9 @@
+import type { ServicePriceSource } from '@/shared/types/service-price.types';
+
 export type WorkloadLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+
+/** BE `DoctorPriceChangeSources`: HOSPITAL là bệnh viện điều phối, PATIENT là bệnh nhân yêu cầu. */
+export type DoctorChangeSource = 'HOSPITAL' | 'PATIENT';
 
 export interface DoctorWorkloadItem {
   id: string;
@@ -16,6 +21,22 @@ export interface AssignDoctorPayload {
   visitId: string;
   doctorId: string;
   roomName: string;
+  changeSource: DoctorChangeSource;
+  reason?: string;
+}
+
+/** Response 200 `PUT /reception/visits/{idOrCode}/doctor`. */
+export interface AssignDoctorResult {
+  visitId: number | null;
+  visitCode: string;
+  visitStatus: string | null;
+  previousDoctorId: number | null;
+  previousDoctorName: string | null;
+  assignedDoctorId: number | null;
+  assignedDoctorName: string;
+  roomName: string;
+  confirmedPriceAmount: number | null;
+  priceSource: ServicePriceSource | null;
 }
 
 export interface VisitPatientSummary {
@@ -27,5 +48,6 @@ export interface VisitPatientSummary {
   cccdVerified: boolean;
   serviceName: string;
   serviceCode: string;
+  serviceId: number | null;
   price: number;
 }

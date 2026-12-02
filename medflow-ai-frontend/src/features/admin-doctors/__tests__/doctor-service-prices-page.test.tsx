@@ -29,46 +29,80 @@ const DOCTOR_DTO = {
   isActive: true,
 };
 
-const PRICE_ITEMS = [
-  {
-    serviceId: 11,
-    serviceCode: 'DV-TH-01',
-    serviceName: 'Khám Chuyên khoa Tiêu Hóa',
-    departmentName: 'Khoa Nội Tiêu hóa',
-    priceRange: { minPrice: 250000, maxPrice: 450000 },
-    doctorPrice: 350000,
-    defaultPrice: 300000,
-    priceSource: 'DOCTOR_SERVICE',
-    priceHistory: [
-      {
-        id: 1,
-        price: 350000,
-        effectiveFrom: '2026-11-01',
-        decisionNumber: 'QĐ-123/BV-KH',
-        appliedBy: 'Hội đồng Giá',
-        note: 'Áp dụng giá riêng',
-      },
-    ],
-  },
-  {
-    serviceId: 12,
-    serviceCode: 'DV-TH-02',
-    serviceName: 'Nội soi Tiêu hóa không gây mê',
-    departmentName: 'Khoa Nội Tiêu hóa',
-    priceRange: { minPrice: 600000, maxPrice: 900000 },
-    doctorPrice: null,
-    defaultPrice: 700000,
-    priceSource: 'SERVICE_DEFAULT',
-    priceHistory: [],
-  },
-];
+const PRICE_ENTRY = {
+  doctorId: 142,
+  serviceId: 11,
+  serviceCode: 'DV-TH-01',
+  serviceName: 'Khám Chuyên khoa Tiêu Hóa',
+  priceAmount: 350000,
+  effectiveFrom: '2026-11-01T00:00:00',
+  effectiveTo: null,
+  priceSource: 'DOCTOR_SERVICE',
+  minPrice: 250000,
+  maxPrice: 450000,
+};
 
-function makeAxiosError(detail: string): AxiosError {
+const BY_DOCTOR_DTO = {
+  doctorId: 142,
+  doctorCode: 'DOC-0142',
+  doctorName: 'BS. CKI Lê Hoàng Minh',
+  professionalTitle: 'Bác sĩ Chuyên khoa I',
+  services: [
+    PRICE_ENTRY,
+    {
+      doctorId: 142,
+      serviceId: 12,
+      serviceCode: 'DV-TH-02',
+      serviceName: 'Nội soi Tiêu hóa không gây mê',
+      priceAmount: 700000,
+      effectiveFrom: '2026-11-01T00:00:00',
+      effectiveTo: null,
+      priceSource: 'SERVICE_DEFAULT',
+      minPrice: 600000,
+      maxPrice: 900000,
+    },
+  ],
+};
+
+const SERVICE_DOCTOR_PRICES_DTO = {
+  serviceId: 11,
+  serviceCode: 'DV-TH-01',
+  serviceName: 'Khám Chuyên khoa Tiêu Hóa',
+  minPrice: 250000,
+  maxPrice: 450000,
+  doctors: [
+    {
+      doctorId: 142,
+      doctorCode: 'DOC-0142',
+      doctorName: 'BS. CKI Lê Hoàng Minh',
+      professionalTitle: 'Bác sĩ Chuyên khoa I',
+      isAuthorized: true,
+      currentPriceAmount: 350000,
+      currentSource: 'DOCTOR_SERVICE',
+      effectiveFrom: '2026-11-01T00:00:00',
+      effectiveTo: null,
+      history: [
+        {
+          id: 1,
+          priceAmount: 350000,
+          effectiveFrom: '2026-11-01T00:00:00',
+          effectiveTo: null,
+          status: 'ACTIVE',
+          reason: 'Áp dụng giá riêng',
+          setByUserId: 2,
+          createdAt: '2026-10-30T09:00:00',
+        },
+      ],
+    },
+  ],
+};
+
+function makeAxiosError(status: number, detail: string): AxiosError {
   const config = { headers: {} } as InternalAxiosRequestConfig;
   const response: AxiosResponse = {
     data: { detail },
-    status: 400,
-    statusText: '400',
+    status,
+    statusText: String(status),
     headers: {},
     config,
   };
@@ -88,76 +122,86 @@ function renderPage() {
   );
 }
 
-describe('DoctorServicePricesPage (PROVISIONAL doctor service prices)', () => {
+describe('DoctorServicePricesPage (real B3 contract)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(apiClient.get).mockImplementation(async (url) => {
       if (String(url) === '/admin/doctors') {
-        return { data: { data: [DOCTOR_DTO], total: 1 } };
+        return { data: { data: [DOCTOR_DTO], total: 1 } } as never;
       }
-      return { data: { data: PRICE_ITEMS } };
+      if (String(url).includes('/doctor-prices')) {
+        return { data: SERVICE_DOCTOR_PRICES_DTO } as never;
+      }
+      return { data: BY_DOCTOR_DTO } as never;
     });
     vi.mocked(apiClient.put).mockResolvedValue({
-      data: { data: PRICE_ITEMS[0] },
+      data: { ...PRICE_ENTRY, priceAmount: 400000 },
     });
   });
 
-  it('loads authorized services with range, current price/source and history', async () => {
+  it('hiển thị dịch vụ được phân quyền, khung giá, giá + nguồn và lịch sử', async () => {
     renderPage();
 
     expect(await screen.findByText('Khám Chuyên khoa Tiêu Hóa')).toBeInTheDocument();
+    expect(screen.getByText('DV-TH-01')).toBeInTheDocument();
     expect(screen.getByText('250.000 đ – 450.000 đ')).toBeInTheDocument();
     expect(screen.getByText('350.000 đ')).toBeInTheDocument();
     expect(screen.getByText('Giá riêng bác sĩ')).toBeInTheDocument();
-    expect(screen.getByText('Giá dịch vụ')).toBeInTheDocument();
-    expect(screen.getByText('700.000 đ')).toBeInTheDocument();
+    expect(screen.getByText('Giá dịch vụ mặc định')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Lịch sử giá Khám Chuyên khoa Tiêu Hóa' }));
-    expect(await screen.findByText('QĐ-123/BV-KH')).toBeInTheDocument();
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Lịch sử giá Nội soi Tiêu hóa không gây mê' }),
-    );
-    expect(screen.getByText('Chưa có lịch sử giá được ghi nhận.')).toBeInTheDocument();
+    expect(await screen.findByText('Áp dụng giá riêng')).toBeInTheDocument();
+    expect(screen.getByText('Đang hiệu lực')).toBeInTheDocument();
+    expect(apiClient.get).toHaveBeenCalledWith('/admin/examination-services/11/doctor-prices');
   });
 
-  it('blocks a price outside the min–max range before calling PUT', async () => {
+  it('chặn giá ngoài khung trước khi gọi PUT', async () => {
     renderPage();
 
     const input = await screen.findByLabelText('Giá khám Khám Chuyên khoa Tiêu Hóa');
-    fireEvent.change(input, { target: { value: '500000' } });
+    fireEvent.change(input, { target: { value: '100000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu giá Khám Chuyên khoa Tiêu Hóa' }));
 
     expect(
-      await screen.findByText('Giá khám phải nằm trong khung 250.000 – 450.000 đ.'),
+      await screen.findByText(/Giá khám phải nằm trong khung 250\.000 – 450\.000 đ\./),
     ).toBeInTheDocument();
     expect(apiClient.put).not.toHaveBeenCalled();
   });
 
-  it('saves a valid doctor price via PUT /admin/doctors/:id/service-prices', async () => {
+  it('lưu giá trong khung kèm lý do và hiện phản hồi', async () => {
     renderPage();
 
     const input = await screen.findByLabelText('Giá khám Khám Chuyên khoa Tiêu Hóa');
     fireEvent.change(input, { target: { value: '400000' } });
+    fireEvent.change(screen.getByLabelText('Lý do giá Khám Chuyên khoa Tiêu Hóa'), {
+      target: { value: 'Điều chỉnh giá' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu giá Khám Chuyên khoa Tiêu Hóa' }));
 
     await waitFor(() => {
-      expect(apiClient.put).toHaveBeenCalledWith('/admin/doctors/DOC-0142/service-prices', {
+      expect(apiClient.put).toHaveBeenCalledWith('/admin/doctors/142/service-prices', {
         serviceId: '11',
-        price: 400000,
+        priceAmount: 400000,
+        effectiveFrom: null,
+        validTo: null,
+        reason: 'Điều chỉnh giá',
       });
     });
-    expect(await screen.findByText(/Đã lưu giá khám 400.000 đ/)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Đã lưu giá khám 400.000 đ cho Khám Chuyên khoa Tiêu Hóa.'),
+    ).toBeInTheDocument();
   });
 
-  it('shows the BE error on the row when the server rejects the price', async () => {
-    vi.mocked(apiClient.put).mockRejectedValue(makeAxiosError('BE từ chối mức giá này'));
+  it('hiện message 400 từ BE trên dòng khi server từ chối giá', async () => {
+    vi.mocked(apiClient.put).mockRejectedValue(
+      makeAxiosError(400, 'Giá khám của bác sĩ phải nằm trong khung giá của dịch vụ.'),
+    );
     renderPage();
 
     const input = await screen.findByLabelText('Giá khám Khám Chuyên khoa Tiêu Hóa');
     fireEvent.change(input, { target: { value: '400000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu giá Khám Chuyên khoa Tiêu Hóa' }));
 
-    expect(await screen.findByText('BE từ chối mức giá này')).toBeInTheDocument();
+    expect(await screen.findByText(/phải nằm trong khung giá của dịch vụ/)).toBeInTheDocument();
   });
 });

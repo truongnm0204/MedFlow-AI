@@ -19,25 +19,99 @@ import { Button } from '@/shared/ui/button';
 import { AdminDoctorShell } from '../components/admin-doctor-shell';
 import { useAdminDoctors } from '../hooks/use-admin-doctors';
 import {
+  useDoctorPricesForService,
   useDoctorServicePrices,
   useUpdateDoctorServicePriceMutation,
 } from '../hooks/use-doctor-service-prices';
-import type { DoctorServicePriceItem } from '../types/doctor-service-price.types';
+import type {
+  DoctorServicePriceEntry,
+  DoctorServicePriceHistoryEntry,
+} from '../types/doctor-service-price.types';
 import { validateDoctorServicePrice } from '../utils/doctor-service-price';
 
-const EMPTY_ITEMS: DoctorServicePriceItem[] = [];
+const EMPTY_SERVICES: DoctorServicePriceEntry[] = [];
+const EMPTY_HISTORY: DoctorServicePriceHistoryEntry[] = [];
+
+const HISTORY_STATUS_LABELS: Readonly<Record<string, string>> = {
+  ACTIVE: 'Đang hiệu lực',
+  SCHEDULED: 'Chờ hiệu lực',
+  EXPIRED: 'Hết hiệu lực',
+};
 
 function formatVnd(value: number): string {
   return `${value.toLocaleString('vi-VN')} đ`;
 }
 
-function priceSourceLabel(item: DoctorServicePriceItem): string {
-  if (item.priceSource === 'DOCTOR_SERVICE') return 'Giá riêng bác sĩ';
-  if (item.priceSource === 'SERVICE_DEFAULT') return 'Giá dịch vụ';
+function formatDate(value: string | null): string {
+  return value ? value.slice(0, 10).split('-').reverse().join('/') : '—';
+}
+
+function priceSourceLabel(entry: DoctorServicePriceEntry): string {
+  if (entry.priceSource === 'DOCTOR_SERVICE') return 'Giá riêng bác sĩ';
+  if (entry.priceSource === 'SERVICE_DEFAULT') return 'Giá dịch vụ mặc định';
   return 'Chưa xác định nguồn giá';
 }
 
-/** PROVISIONAL: UI gọi API tạm `/admin/doctors/{id}/service-prices`. */
+function HistoryPanel({ serviceId, doctorId }: { serviceId: string; doctorId: string }) {
+  const historyQuery = useDoctorPricesForService(serviceId);
+  const doctor = historyQuery.data?.doctors.find((item) => String(item.doctorId) === doctorId);
+  const history = doctor?.history ?? EMPTY_HISTORY;
+
+  return (
+    <div className="mt-2 overflow-hidden rounded-lg border border-border bg-white">
+      {historyQuery.isLoading ? (
+        <div className="flex items-center gap-2 px-3 py-4 text-xs text-sub">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          Đang tải lịch sử giá...
+        </div>
+      ) : historyQuery.isError ? (
+        <p className="px-3 py-4 text-xs text-red-700">
+          {historyQuery.error instanceof Error
+            ? historyQuery.error.message
+            : 'Không tải được lịch sử giá.'}
+        </p>
+      ) : (
+        <table className="w-full text-left text-[11px]">
+          <thead className="border-b border-border bg-slate-50 text-[10px] font-bold uppercase text-sub">
+            <tr>
+              <th className="px-3 py-2">Hiệu lực từ</th>
+              <th className="px-3 py-2">Hiệu lực đến</th>
+              <th className="px-3 py-2">Mức giá</th>
+              <th className="px-3 py-2">Trạng thái</th>
+              <th className="px-3 py-2">Lý do</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {history.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-3 py-4 text-center text-sub">
+                  Bác sĩ chưa có lịch sử giá riêng cho dịch vụ này.
+                </td>
+              </tr>
+            ) : (
+              history.map((entry) => (
+                <tr key={entry.id}>
+                  <td className="px-3 py-2 font-medium text-slate-800">
+                    {formatDate(entry.effectiveFrom)}
+                  </td>
+                  <td className="px-3 py-2 text-sub">{formatDate(entry.effectiveTo)}</td>
+                  <td className="px-3 py-2 font-mono font-bold text-emerald-700">
+                    {formatVnd(entry.priceAmount)}
+                  </td>
+                  <td className="px-3 py-2 text-sub">
+                    {HISTORY_STATUS_LABELS[entry.status] ?? entry.status}
+                  </td>
+                  <td className="px-3 py-2 text-sub">{entry.reason || '—'}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 export function DoctorServicePricesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const doctorsQuery = useAdminDoctors();
@@ -48,43 +122,56 @@ export function DoctorServicePricesPage() {
     doctors.find((doctor) => doctor.id === queryDoctorId || doctor.backendId === queryDoctorId) ??
     doctors[0] ??
     null;
+  const selectedDoctorIdOrCode = selectedDoctor?.backendId || selectedDoctor?.id || '';
 
-  const pricesQuery = useDoctorServicePrices(selectedDoctor?.id ?? null);
+  const pricesQuery = useDoctorServicePrices(selectedDoctorIdOrCode || null);
   const updateMutation = useUpdateDoctorServicePriceMutation();
-  const items = pricesQuery.data ?? EMPTY_ITEMS;
+  const services = pricesQuery.data?.services ?? EMPTY_SERVICES;
+  const doctor = pricesQuery.data ?? null;
 
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [reasons, setReasons] = useState<Record<string, string>>({});
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [expandedServiceId, setExpandedServiceId] = useState<string | null>(null);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const draftValue = (item: DoctorServicePriceItem) =>
-    drafts[item.serviceId] ?? (item.doctorPrice == null ? '' : String(item.doctorPrice));
+  const draftValue = (item: DoctorServicePriceEntry) =>
+    drafts[item.serviceId] ?? (item.priceAmount == null ? '' : String(item.priceAmount));
 
-  const filteredItems = useMemo(() => {
+  const filteredServices = useMemo(() => {
     const term = searchQuery.trim().toLocaleLowerCase('vi');
-    if (!term) return items;
-    return items.filter((item) =>
-      [item.serviceCode, item.serviceName, item.departmentName]
-        .join(' ')
-        .toLocaleLowerCase('vi')
-        .includes(term),
+    if (!term) return services;
+    return services.filter((item) =>
+      [item.serviceCode, item.serviceName].join(' ').toLocaleLowerCase('vi').includes(term),
     );
-  }, [items, searchQuery]);
+  }, [services, searchQuery]);
 
   const handleSelectDoctor = (doctorId: string) => {
     setSearchParams({ doctorId });
     setFeedbackMessage(null);
     setDrafts({});
+    setReasons({});
     setRowErrors({});
     setExpandedServiceId(null);
   };
 
-  const handleSave = async (item: DoctorServicePriceItem) => {
-    if (!selectedDoctor) return;
-    const price = Number(draftValue(item));
-    const validationError = validateDoctorServicePrice(price, item.priceRange);
+  const handleSave = async (item: DoctorServicePriceEntry) => {
+    if (!selectedDoctorIdOrCode) return;
+    const priceAmount = Number(draftValue(item));
+    const reason = (reasons[item.serviceId] ?? '').trim();
+    const validationError =
+      validateDoctorServicePrice(priceAmount, {
+        minPrice: item.minPrice ?? 0,
+        maxPrice: item.maxPrice ?? 0,
+      }) ?? (reason.length > 0 && reason.length < 3 ? 'Lý do phải có ít nhất 3 ký tự.' : null);
+    if (item.minPrice == null || item.maxPrice == null) {
+      setRowErrors((current) => ({
+        ...current,
+        [item.serviceId]: 'Dịch vụ chưa có khung giá hiệu lực. Vui lòng cấu hình khung giá trước.',
+      }));
+      return;
+    }
     if (validationError) {
       setRowErrors((current) => ({ ...current, [item.serviceId]: validationError }));
       return;
@@ -97,14 +184,19 @@ export function DoctorServicePricesPage() {
     });
     try {
       const saved = await updateMutation.mutateAsync({
-        doctorIdOrCode: selectedDoctor.id,
-        payload: { serviceId: item.serviceId, price },
+        doctorIdOrCode: selectedDoctorIdOrCode,
+        payload: {
+          serviceId: String(item.serviceId),
+          priceAmount,
+          reason: reason || undefined,
+        },
       });
       setDrafts((current) => ({
         ...current,
-        [item.serviceId]: String(saved?.doctorPrice ?? price),
+        [item.serviceId]: saved.priceAmount == null ? '' : String(saved.priceAmount),
       }));
-      setFeedbackMessage(`Đã lưu giá khám ${formatVnd(price)} cho ${item.serviceName}.`);
+      setReasons((current) => ({ ...current, [item.serviceId]: '' }));
+      setFeedbackMessage(`Đã lưu giá khám ${formatVnd(priceAmount)} cho ${item.serviceName}.`);
     } catch (error) {
       setRowErrors((current) => ({
         ...current,
@@ -114,7 +206,8 @@ export function DoctorServicePricesPage() {
   };
 
   const isSaving = (serviceId: string) =>
-    updateMutation.isPending && updateMutation.variables?.payload.serviceId === serviceId;
+    updateMutation.isPending &&
+    String(updateMutation.variables?.payload.serviceId) === String(serviceId);
 
   return (
     <AdminDoctorShell>
@@ -129,8 +222,8 @@ export function DoctorServicePricesPage() {
               Giá khám riêng của Bác sĩ
             </h1>
             <p className="mt-0.5 max-w-3xl text-xs text-sub">
-              Chỉ các dịch vụ bác sĩ được phân quyền mới hiển thị. Giá nhập phải nằm trong khung giá
-              min–max của dịch vụ; ngoài khung sẽ bị chặn ngay trên giao diện.
+              Chỉ dịch vụ bác sĩ được phân quyền mới hiển thị. Giá nhập phải nằm trong khung giá
+              min–max của dịch vụ; ngoài khung sẽ bị chặn trên giao diện và bởi máy chủ.
             </p>
           </div>
 
@@ -142,9 +235,9 @@ export function DoctorServicePricesPage() {
               onChange={(event) => handleSelectDoctor(event.target.value)}
               className="rounded-lg border border-border bg-white px-3 py-2 text-xs font-medium text-ink shadow-xs outline-none focus:border-primary"
             >
-              {doctors.map((doctor) => (
-                <option key={doctor.id} value={doctor.id}>
-                  {doctor.name} ({doctor.id})
+              {doctors.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} ({item.backendId || item.id})
                 </option>
               ))}
             </select>
@@ -180,10 +273,13 @@ export function DoctorServicePricesPage() {
           <section className="rounded-xl border border-border bg-white p-4 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-bold text-ink">{selectedDoctor.name}</p>
+                <p className="text-sm font-bold text-ink">
+                  {doctor?.doctorName ?? selectedDoctor.name}
+                </p>
                 <p className="text-xs text-sub">
-                  {selectedDoctor.id} • {selectedDoctor.specialty || 'Chưa cập nhật chuyên khoa'} •{' '}
-                  {selectedDoctor.department || 'Chưa phân khoa'}
+                  {doctor?.doctorCode ?? (selectedDoctor.backendId || selectedDoctor.id)}
+                  {doctor?.professionalTitle ? ` • ${doctor.professionalTitle}` : ''}
+                  {selectedDoctor.department ? ` • ${selectedDoctor.department}` : ''}
                 </p>
               </div>
               <div className="relative min-w-64">
@@ -246,22 +342,24 @@ export function DoctorServicePricesPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1080px] text-left text-xs">
+              <table className="w-full min-w-[1180px] text-left text-xs">
                 <thead className="border-b border-border bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-sub">
                   <tr>
-                    <th className="w-[10%] px-4 py-3.5">Mã dịch vụ</th>
-                    <th className="w-[24%] px-4 py-3.5">Tên dịch vụ</th>
-                    <th className="w-[14%] px-4 py-3.5">Khung giá</th>
-                    <th className="w-[14%] px-4 py-3.5">Giá hiện hành</th>
-                    <th className="w-[16%] px-4 py-3.5">Nhập giá khám</th>
-                    <th className="w-[22%] px-4 py-3.5 text-right pr-6">Thao tác</th>
+                    <th className="w-[9%] px-4 py-3.5">Mã dịch vụ</th>
+                    <th className="w-[19%] px-4 py-3.5">Tên dịch vụ</th>
+                    <th className="w-[13%] px-4 py-3.5">Khung giá</th>
+                    <th className="w-[13%] px-4 py-3.5">Giá hiện hành</th>
+                    <th className="w-[14%] px-4 py-3.5">Nhập giá khám</th>
+                    <th className="w-[15%] px-4 py-3.5">Lý do</th>
+                    <th className="w-[17%] px-4 py-3.5 text-right pr-6">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredItems.map((item) => {
+                  {filteredServices.map((item) => {
                     const rowError = rowErrors[item.serviceId];
-                    const expanded = expandedServiceId === item.serviceId;
-                    const saving = isSaving(item.serviceId);
+                    const expanded = expandedServiceId === String(item.serviceId);
+                    const saving = isSaving(String(item.serviceId));
+                    const hasRange = item.minPrice != null && item.maxPrice != null;
                     return (
                       <Fragment key={item.serviceId}>
                         <tr className="align-top transition-colors hover:bg-sky-50/30">
@@ -270,23 +368,23 @@ export function DoctorServicePricesPage() {
                           </td>
                           <td className="px-4 py-3.5">
                             <p className="font-bold text-ink">{item.serviceName}</p>
-                            <p className="mt-0.5 text-[11px] text-sub">{item.departmentName}</p>
                           </td>
                           <td className="px-4 py-3.5">
-                            {item.priceRange ? (
+                            {hasRange ? (
                               <span className="font-semibold text-slate-700">
-                                {formatVnd(item.priceRange.minPrice)} –{' '}
-                                {formatVnd(item.priceRange.maxPrice)}
+                                {formatVnd(item.minPrice!)} – {formatVnd(item.maxPrice!)}
                               </span>
                             ) : (
-                              <span className="text-sub">Chưa có khung giá</span>
+                              <span className="font-semibold text-amber-700">
+                                Chưa có khung giá
+                              </span>
                             )}
                           </td>
                           <td className="px-4 py-3.5">
-                            {item.doctorPrice != null || item.defaultPrice != null ? (
+                            {item.priceAmount != null ? (
                               <div className="space-y-1">
                                 <p className="font-bold text-emerald-700">
-                                  {formatVnd(item.doctorPrice ?? item.defaultPrice ?? 0)}
+                                  {formatVnd(item.priceAmount)}
                                 </p>
                                 <Badge
                                   tone={item.priceSource === 'DOCTOR_SERVICE' ? 'emerald' : 'slate'}
@@ -319,11 +417,12 @@ export function DoctorServicePricesPage() {
                                 });
                               }}
                               placeholder={
-                                item.defaultPrice != null
-                                  ? String(item.defaultPrice)
+                                item.minPrice != null && item.maxPrice != null
+                                  ? `${item.minPrice} - ${item.maxPrice}`
                                   : 'Nhập giá...'
                               }
-                              className={`w-full rounded-lg border px-3 py-2 font-mono text-xs font-semibold text-ink outline-none focus:bg-white ${
+                              disabled={!hasRange}
+                              className={`w-full rounded-lg border px-3 py-2 font-mono text-xs font-semibold text-ink outline-none focus:bg-white disabled:cursor-not-allowed disabled:opacity-60 ${
                                 rowError
                                   ? 'border-red-300 bg-red-50/40 focus:border-red-400'
                                   : 'border-border bg-canvas focus:border-primary'
@@ -339,6 +438,22 @@ export function DoctorServicePricesPage() {
                               </p>
                             ) : null}
                           </td>
+                          <td className="px-4 py-3.5">
+                            <input
+                              type="text"
+                              maxLength={500}
+                              aria-label={`Lý do giá ${item.serviceName}`}
+                              value={reasons[item.serviceId] ?? ''}
+                              onChange={(event) =>
+                                setReasons((current) => ({
+                                  ...current,
+                                  [item.serviceId]: event.target.value,
+                                }))
+                              }
+                              placeholder="Lý do thay đổi (tùy chọn)"
+                              className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-xs text-ink outline-none focus:border-primary focus:bg-white"
+                            />
+                          </td>
                           <td className="px-4 py-3.5 text-right pr-6">
                             <div className="flex items-center justify-end gap-1.5">
                               <Button
@@ -346,7 +461,7 @@ export function DoctorServicePricesPage() {
                                 size="sm"
                                 className="h-8 gap-1 px-2.5 text-[11px]"
                                 loading={saving}
-                                disabled={saving}
+                                disabled={saving || !hasRange}
                                 onClick={() => void handleSave(item)}
                                 aria-label={`Lưu giá ${item.serviceName}`}
                               >
@@ -360,7 +475,9 @@ export function DoctorServicePricesPage() {
                                 className="h-8 gap-1 px-2.5 text-[11px]"
                                 onClick={() =>
                                   setExpandedServiceId((current) =>
-                                    current === item.serviceId ? null : item.serviceId,
+                                    current === String(item.serviceId)
+                                      ? null
+                                      : String(item.serviceId),
                                   )
                                 }
                                 aria-expanded={expanded}
@@ -379,54 +496,14 @@ export function DoctorServicePricesPage() {
                         </tr>
                         {expanded ? (
                           <tr className="bg-slate-50/60">
-                            <td colSpan={6} className="px-6 py-4">
+                            <td colSpan={7} className="px-6 py-4">
                               <h3 className="mb-2 text-xs font-bold text-ink">
                                 Lịch sử giá khám — {item.serviceName}
                               </h3>
-                              <div className="overflow-hidden rounded-lg border border-border bg-white">
-                                <table className="w-full text-left text-[11px]">
-                                  <thead className="border-b border-border bg-slate-50 text-[10px] font-bold uppercase text-sub">
-                                    <tr>
-                                      <th className="px-3 py-2">Ngày hiệu lực</th>
-                                      <th className="px-3 py-2">Mức giá</th>
-                                      <th className="px-3 py-2">Số quyết định</th>
-                                      <th className="px-3 py-2">Người áp dụng</th>
-                                      <th className="px-3 py-2">Ghi chú</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-slate-100">
-                                    {item.priceHistory.length === 0 ? (
-                                      <tr>
-                                        <td colSpan={5} className="px-3 py-4 text-center text-sub">
-                                          Chưa có lịch sử giá được ghi nhận.
-                                        </td>
-                                      </tr>
-                                    ) : (
-                                      item.priceHistory.map((entry, index) => (
-                                        <tr key={entry.id ?? `${entry.price}-${index}`}>
-                                          <td className="px-3 py-2 font-medium text-slate-800">
-                                            {entry.effectiveFrom
-                                              ? entry.effectiveFrom.slice(0, 10)
-                                              : 'Chưa cập nhật'}
-                                          </td>
-                                          <td className="px-3 py-2 font-bold text-emerald-700">
-                                            {formatVnd(entry.price)}
-                                          </td>
-                                          <td className="px-3 py-2 font-mono text-slate-600">
-                                            {entry.decisionNumber || 'Chưa cập nhật'}
-                                          </td>
-                                          <td className="px-3 py-2 text-sub">
-                                            {entry.appliedBy || 'Chưa cập nhật'}
-                                          </td>
-                                          <td className="px-3 py-2 text-sub">
-                                            {entry.note || '—'}
-                                          </td>
-                                        </tr>
-                                      ))
-                                    )}
-                                  </tbody>
-                                </table>
-                              </div>
+                              <HistoryPanel
+                                serviceId={String(item.serviceId)}
+                                doctorId={String(item.doctorId)}
+                              />
                             </td>
                           </tr>
                         ) : null}
@@ -438,9 +515,9 @@ export function DoctorServicePricesPage() {
             </div>
           )}
 
-          {!pricesQuery.isLoading && !pricesQuery.isError && filteredItems.length === 0 ? (
+          {!pricesQuery.isLoading && !pricesQuery.isError && filteredServices.length === 0 ? (
             <div className="py-14 text-center text-sm text-sub">
-              {items.length === 0
+              {services.length === 0
                 ? 'Bác sĩ chưa được phân quyền dịch vụ khám nào.'
                 : 'Không tìm thấy dịch vụ phù hợp với từ khóa.'}
             </div>

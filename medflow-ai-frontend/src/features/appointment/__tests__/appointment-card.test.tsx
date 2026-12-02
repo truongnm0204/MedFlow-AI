@@ -35,6 +35,17 @@ describe('AppointmentCard (SCR-APT-08)', () => {
     expect(onViewTicketModal).toHaveBeenCalledWith(upcomingApt);
   });
 
+  it('renders the resolved price source label on the fee block', () => {
+    const appointment = {
+      ...MOCK_APPOINTMENTS[0],
+      priceSource: 'DOCTOR_SERVICE' as const,
+    };
+
+    render(<AppointmentCard appointment={appointment} onViewTicketModal={vi.fn()} />);
+
+    expect(screen.getByText('Giá riêng bác sĩ')).toBeInTheDocument();
+  });
+
   it('renders completed appointment card with clinical summary and VietQR payment badge', () => {
     const onViewTicketModal = vi.fn();
     const completedApt = MOCK_APPOINTMENTS[1];

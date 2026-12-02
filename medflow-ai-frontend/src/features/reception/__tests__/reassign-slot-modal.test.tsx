@@ -140,30 +140,17 @@ describe('ReassignSlotModal', () => {
     });
   });
 
-  it('hiển thị chênh lệch giá và bắt buộc xác nhận trước khi đổi bác sĩ', async () => {
-    vi.spyOn(apiClient, 'get').mockResolvedValue({
-      data: {
-        slots: [
-          {
-            ...slotsPayload.slots[0],
-            price: 350000,
-            priceSource: 'DOCTOR_SERVICE',
-          },
-        ],
-      },
-    });
+  it('không tự suy diễn giá hay bắt xác nhận giá khi BE không trả giá slot', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: slotsPayload });
     const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
-    renderModal(vi.fn(), { ...appointment, currentPrice: 250000 });
+    renderModal();
 
     fireEvent.click(await screen.findByRole('radio', { name: /BS\. CKII Nguyễn Văn A/ }));
-    expect(screen.getByText('250.000 đ → 350.000 đ')).toBeInTheDocument();
-    expect(screen.getByText('+100.000 đ')).toBeInTheDocument();
+    expect(screen.queryByText('Giá khám thay đổi khi đổi bác sĩ')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Xác nhận giá khám mới với bệnh nhân')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Bác sĩ nghỉ' }));
     const confirmButton = screen.getByRole('button', { name: /Xác nhận đổi lịch hẹn/i });
-    expect(confirmButton).toBeDisabled();
-
-    fireEvent.click(screen.getByLabelText('Xác nhận giá khám mới với bệnh nhân'));
     expect(confirmButton).toBeEnabled();
     fireEvent.click(confirmButton);
 
