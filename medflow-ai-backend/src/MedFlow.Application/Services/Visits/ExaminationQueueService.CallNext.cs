@@ -4,6 +4,7 @@ using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Visits.Queueing;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -131,7 +132,10 @@ public sealed partial class ExaminationQueueService
         if (selected is null)
         {
             var firstEligible = boardBucket.Entries.FirstOrDefault(e => e.Evaluation.IsEligible);
-            if (firstEligible is null && HasPresentUnpaidWaitingCandidate(boardBucket))
+            var hasPresentUnpaidVisit = firstEligible is null &&
+                await HasPresentUnpaidVisitWithoutQueueAsync(boardBucket, today, ct);
+            if (firstEligible is null &&
+                (HasPresentUnpaidWaitingCandidate(boardBucket) || hasPresentUnpaidVisit))
             {
                 throw new ConflictException(
                     "Bệnh nhân đang chờ tại điểm phục vụ chưa hoàn tất thanh toán phí khám. Vui lòng thanh toán trước khi gọi khám.");
@@ -499,9 +503,47 @@ public sealed partial class ExaminationQueueService
         return null;
     }
 
+    /// <summary>
+    /// Lượt khám đã check-in tại phòng nhưng chưa trả phí khám nên gate check-in (item 215) không tạo
+    /// queue entry. Khi đó call-next vẫn phải trả 409 "chưa thanh toán phí khám" thay vì NO_ELIGIBLE_PATIENT.
+    /// </summary>
+    private async Task<bool> HasPresentUnpaidVisitWithoutQueueAsync(
+        QueueBoardBucket bucket,
+        DateOnly today,
+        CancellationToken ct)
+    {
+        if (bucket.Bucket.RoomId is not long roomId)
+        {
+            return false;
+        }
+
+        var candidates = await _db.Visits.AsNoTracking()
+            .Where(v => v.ExaminationRoomId == roomId &&
+                        v.LastPresentDate == today &&
+                        v.PresenceState == VisitPresenceStates.Present &&
+                        (v.Status == "CHECKED_IN" || v.Status == "WAITING") &&
+                        !_db.QueueEntries.Any(q => q.VisitId == v.Id &&
+                            (q.QueueType == null || q.QueueType.ToUpper() == "EXAMINATION") &&
+                            (q.Status.ToUpper() == "WAITING" || q.Status.ToUpper() == "READY" ||
+                             q.Status.ToUpper() == "CALLED" || q.Status.ToUpper() == "IN_PROGRESS")))
+            .Select(v => v.Id)
+            .Take(20)
+            .ToListAsync(ct);
+
+        foreach (var visitId in candidates)
+        {
+            var gate = await TryCheckExaminationEligibilitySafeAsync(visitId, ct);
+            if (gate is { IsUnlocked: false })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static bool HasPresentUnpaidWaitingCandidate(QueueBoardBucket bucket)
         => bucket.Entries.Any(e =>
-            e.QueueEntry is not null &&
             e.Dto.Status is "WAITING" or "READY" &&
             string.Equals(e.Dto.PresenceStatus, "PRESENT", StringComparison.OrdinalIgnoreCase) &&
             string.Equals(e.Dto.BlockedReason, UnpaidExaminationFeeReason, StringComparison.OrdinalIgnoreCase));
