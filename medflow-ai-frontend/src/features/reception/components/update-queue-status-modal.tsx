@@ -9,7 +9,6 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
@@ -17,6 +16,7 @@ import { Modal } from '@/shared/ui/modal';
 
 import { getAllowedNextQueueStatuses } from '../data/examination-queue-mock';
 import { useQueueEntryStatusDetail, useUpdateQueueStatus } from '../hooks/use-queue-status-update';
+import { resolveQueuePresenceErrorMessage } from '../utils/queue-presence-error';
 import {
   updateQueueStatusSchema,
   type UpdateQueueStatusFormValues,
@@ -263,7 +263,9 @@ export function UpdateQueueStatusModal({
         response,
       });
     } catch (error) {
-      setApiError(getErrorMessage(error, 'Không thể cập nhật trạng thái hàng đợi khám.'));
+      setApiError(
+        resolveQueuePresenceErrorMessage(error, 'Không thể cập nhật trạng thái hàng đợi khám.'),
+      );
     } finally {
       setIsSubmitting(false);
     }

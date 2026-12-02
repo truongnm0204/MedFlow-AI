@@ -17,6 +17,29 @@ import type {
   UpdateExaminationQueueStatusPayload,
   UpdateExaminationQueueStatusResponseDto,
 } from '../types/examination-queue.types';
+import { normalizePresenceConfirmed } from '../utils/examination-queue-presence';
+
+function normalizeQueueEntry(
+  entry: ExaminationQueueResponseDto['servicePoints'][number]['entries'][number],
+) {
+  return {
+    ...entry,
+    presenceConfirmed: normalizePresenceConfirmed(entry.presenceConfirmed),
+  };
+}
+
+function normalizeQueueResponse(data: ExaminationQueueResponseDto): ExaminationQueueResponseDto {
+  if (!data || !Array.isArray(data.servicePoints)) return data;
+  return {
+    ...data,
+    servicePoints: data.servicePoints.map((point) => ({
+      ...point,
+      entries: Array.isArray(point.entries)
+        ? point.entries.map(normalizeQueueEntry)
+        : point.entries,
+    })),
+  };
+}
 
 export async function fetchExaminationQueue(
   params?: ExaminationQueueQueryParams,
@@ -25,7 +48,7 @@ export async function fetchExaminationQueue(
     '/reception/examination-queue',
     params ? { params } : undefined,
   );
-  return data;
+  return normalizeQueueResponse(data);
 }
 
 export async function fetchRoomSummary(

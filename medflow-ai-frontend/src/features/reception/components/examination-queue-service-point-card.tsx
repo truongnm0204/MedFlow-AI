@@ -6,6 +6,7 @@ import {
   Printer,
   Route,
   Stethoscope,
+  UserCheck,
   XCircle,
 } from 'lucide-react';
 
@@ -28,6 +29,7 @@ import type {
   ServicePointQueueDto,
 } from '../types/examination-queue.types';
 import { CANCELLABLE_QUEUE_STATUSES } from '../types/queue-status-update.types';
+import { isReturnQueuePresencePending } from '../utils/examination-queue-presence';
 import {
   isEntryLate,
   resolveEntryDateLabel,
@@ -55,6 +57,8 @@ export interface ExaminationQueueServicePointCardProps {
     servicePoint: ServicePointQueueDto,
     mode: ReturnToDoctorModalMode,
   ) => void;
+  /** Mở modal xác nhận có mặt (QR/điều dưỡng) cho lượt quay lại chưa được gọi. */
+  onConfirmPresence?: (entry: ExaminationQueueEntryDto, servicePoint: ServicePointQueueDto) => void;
   onCallNext?: (servicePoint: ServicePointQueueDto) => void;
   onCollectCash?: (entry: ExaminationQueueEntryDto) => void;
   onCheckOut?: (entry: ExaminationQueueEntryDto) => void;
@@ -217,6 +221,7 @@ export function ExaminationQueueServicePointCard({
   onOpenRestoreTurn,
   onOpenCancelEntry,
   onOpenReturnToDoctor,
+  onConfirmPresence,
   onCallNext,
   onCollectCash,
   onCheckOut,
@@ -333,6 +338,11 @@ export function ExaminationQueueServicePointCard({
                   : null;
                 const isServingOrCalled =
                   entry.status === 'IN_PROGRESS' || entry.status === 'CALLED';
+                // Lượt quay lại chưa được xác nhận có mặt: BE chặn gọi (409 PATIENT_NOT_PRESENT).
+                const isReturnPresencePending =
+                  isReturnQueuePresencePending(entry) &&
+                  entry.status !== 'COMPLETED' &&
+                  entry.status !== 'SKIPPED';
                 // null/thiếu chưa xác nhận được phí khám -> chặn, không coi là "không chặn".
                 const examinationFeeBlockedLabel =
                   entry.isExaminationFeePaid === true
@@ -395,6 +405,9 @@ export function ExaminationQueueServicePointCard({
                           {entry.visitType === 'SCHEDULED' ? 'Hẹn trước' : 'Walk-in'}
                         </Badge>
                         <Badge tone={presenceMeta.tone}>{presenceMeta.label}</Badge>
+                        {isReturnPresencePending && (
+                          <Badge tone="amber">Chưa xác nhận có mặt</Badge>
+                        )}
                         <Badge tone={arrivalMeta.tone}>{arrivalMeta.label}</Badge>
                         {isLateEntry && entry.arrivalClass !== 'LATE' && (
                           <Badge tone="amber">Đến muộn</Badge>
@@ -570,15 +583,32 @@ export function ExaminationQueueServicePointCard({
                                   Áp dụng ưu tiên
                                 </Button>
                               )}
+                              {onConfirmPresence && isReturnPresencePending && (
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  onClick={() => onConfirmPresence(entry, servicePoint)}
+                                  aria-label={`Xác nhận có mặt cho ${entry.patientName}`}
+                                >
+                                  <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                                  Xác nhận có mặt
+                                </Button>
+                              )}
                               {onUpdateStatus && (
                                 <Button
                                   variant="primary"
                                   size="sm"
-                                  disabled={entry.status === 'COMPLETED' || examinationFeeBlocked}
+                                  disabled={
+                                    entry.status === 'COMPLETED' ||
+                                    examinationFeeBlocked ||
+                                    isReturnPresencePending
+                                  }
                                   title={
-                                    examinationFeeBlocked
-                                      ? `${examinationFeeBlockedLabel} — không thể chuyển sang Chờ khám`
-                                      : undefined
+                                    isReturnPresencePending
+                                      ? 'Cần xác nhận có mặt trước khi gọi.'
+                                      : examinationFeeBlocked
+                                        ? `${examinationFeeBlockedLabel} — không thể chuyển sang Chờ khám`
+                                        : undefined
                                   }
                                   aria-label={`Cập nhật trạng thái hàng đợi cho ${entry.patientName}`}
                                   onClick={() => onUpdateStatus(entry)}

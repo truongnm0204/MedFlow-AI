@@ -14,3 +14,10 @@ export interface QueuePolicyDto {
 }
 
 export type UpdateQueuePolicyRequest = Omit<QueuePolicyDto, 'lastUpdatedAt'>;
+
+/** POST /admin/queue-entries/sweep-return — kết quả quét lượt quay lại còn thiếu phiếu. */
+export interface ReturnQueueSweepResultDto {
+  scanned: number;
+  created: number;
+  skipped: number;
+}

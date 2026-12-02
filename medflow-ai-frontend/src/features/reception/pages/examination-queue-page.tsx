@@ -35,6 +35,10 @@ import { AdministrativeCheckoutModal } from '../components/administrative-checko
 import { AssignExaminationRoomModal } from '../components/assign-examination-room-modal';
 import { CallNextResultBanner } from '../components/call-next-result-banner';
 import { CancelQueueEntryModal } from '../components/cancel-queue-entry-modal';
+import {
+  ConfirmVisitPresenceModal,
+  type ConfirmVisitPresenceTarget,
+} from '../components/confirm-visit-presence-modal';
 import { EarlyArrivalBackfillModal } from '../components/early-arrival-backfill-modal';
 import { ExaminationQueueEmptyState } from '../components/examination-queue-empty-state';
 import { ExaminationQueueFilterBar } from '../components/examination-queue-filter-bar';
@@ -91,6 +95,7 @@ import type {
   UpdateQueueStatusTarget,
 } from '../types/queue-status-update.types';
 import { recalculateServicePointServingOrder } from '../utils/early-arrival-backfill.utils';
+import { resolveQueuePresenceErrorMessage } from '../utils/queue-presence-error';
 
 const DEFAULT_QUEUE_PAGE_SIZE = 20;
 
@@ -197,6 +202,13 @@ export function ExaminationQueuePage() {
   const [cancelTarget, setCancelTarget] = useState<CancelQueueEntryTarget | null>(null);
   const [returnToDoctorTarget, setReturnToDoctorTarget] =
     useState<ReturnToDoctorQueueTarget | null>(null);
+  const [confirmPresenceTarget, setConfirmPresenceTarget] = useState<
+    | (ConfirmVisitPresenceTarget & {
+        entry: ExaminationQueueEntryDto;
+        servicePoint: ServicePointQueueDto;
+      })
+    | null
+  >(null);
   const [statusOverrides, setStatusOverrides] = useState<
     Record<string, Partial<ExaminationQueueEntryDto>>
   >({});
@@ -584,7 +596,7 @@ export function ExaminationQueuePage() {
       });
       setCallNextResult(result);
     } catch (err) {
-      setCallNextError(getErrorMessage(err, 'Không thể gọi bệnh nhân tiếp theo.'));
+      setCallNextError(resolveQueuePresenceErrorMessage(err, 'Không thể gọi bệnh nhân tiếp theo.'));
     } finally {
       setCallingServicePointId(null);
     }
@@ -674,6 +686,17 @@ export function ExaminationQueuePage() {
             }
             onCallNext={canManageQueue ? (sp) => void handleCallNext(sp) : undefined}
             isCallingNext={callingServicePointId === servicePoint.servicePointId}
+            onConfirmPresence={(entry, sp) => {
+              setUpdateNotice(null);
+              setConfirmPresenceTarget({
+                visitCode: entry.visitCode,
+                patientName: entry.patientName,
+                ticketNo: entry.ticketNo,
+                roomCode: entry.roomCode,
+                entry,
+                servicePoint: sp,
+              });
+            }}
             onOpenEarlyArrivalBackfill={(entry, sp) =>
               setBackfillTarget({ entry, servicePoint: sp })
             }
@@ -1300,6 +1323,29 @@ export function ExaminationQueuePage() {
             onDeferred={(res) => {
               void refetch();
               setUpdateNotice(`Đã ghi nhận tạm hoãn / rời viện cho lượt khám ${res.visitCode}.`);
+            }}
+          />
+        )}
+
+        {confirmPresenceTarget && (
+          <ConfirmVisitPresenceModal
+            open
+            target={confirmPresenceTarget}
+            onClose={() => setConfirmPresenceTarget(null)}
+            onConfirmed={(ticket) => {
+              const target = confirmPresenceTarget;
+              setStatusOverrides((prev) => ({
+                ...prev,
+                [target.entry.id]: {
+                  ...prev[target.entry.id],
+                  presenceStatus: 'PRESENT',
+                },
+              }));
+              void refetch();
+              setConfirmPresenceTarget(null);
+              setUpdateNotice(
+                `Đã xác nhận có mặt cho phiếu ${ticket.ticketNo ?? target.entry.ticketNo} (${target.entry.patientName}) — có thể gọi vào phòng.`,
+              );
             }}
           />
         )}

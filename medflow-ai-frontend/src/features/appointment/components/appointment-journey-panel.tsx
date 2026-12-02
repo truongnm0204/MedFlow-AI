@@ -93,6 +93,7 @@ export function AppointmentJourneyPanel({
       <AppointmentJourneyResults
         pendingResults={pendingResults}
         returnQueue={normalizedJourney.returnQueue ?? null}
+        nextActionInstruction={nextAction?.instruction}
       />
 
       <AppointmentJourneyDiagnostics

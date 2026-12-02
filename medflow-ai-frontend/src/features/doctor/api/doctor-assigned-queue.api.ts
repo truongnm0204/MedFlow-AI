@@ -8,13 +8,16 @@ import type {
   DoctorCallNextRequestPayload,
   DoctorCallNextResponseDto,
 } from '../types/doctor-assigned-queue.types';
-import { normalizeIsExaminationFeePaid } from '../utils/doctor-assigned-queue-entry';
+import {
+  normalizeIsExaminationFeePaid,
+  normalizePresenceConfirmed,
+} from '../utils/doctor-assigned-queue-entry';
 
 function normalizeEntry(entry: DoctorAssignedQueueEntryDto): DoctorAssignedQueueEntryDto {
-  if (typeof entry.isExaminationFeePaid === 'boolean') return entry;
   return {
     ...entry,
     isExaminationFeePaid: normalizeIsExaminationFeePaid(entry.isExaminationFeePaid),
+    presenceConfirmed: normalizePresenceConfirmed(entry.presenceConfirmed),
   };
 }
 
