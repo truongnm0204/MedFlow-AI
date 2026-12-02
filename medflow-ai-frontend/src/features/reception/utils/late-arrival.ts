@@ -43,7 +43,7 @@ export interface LateArrivalWindow {
 export interface LateArrivalInfo extends LateArrivalWindow {
   /** Đang trong khung muộn: quá `lateAfter` và trước `slotEndsAt`. */
   isLate: boolean;
-  /** Số phút quá `lateAfter` (làm tròn xuống), 0 khi chưa muộn. */
+  /** Số phút muộn so với giờ hẹn (`scheduledAt`, làm tròn xuống), 0 khi chưa muộn. */
   lateMinutes: number;
 }
 
@@ -130,7 +130,10 @@ function buildLocalDate(parts: DateParts, minutesOfDay: number): Date {
  * Mốc bắt đầu slot: ưu tiên `scheduledAt`; nếu thiếu thì ghép ngày hẹn + giờ bắt đầu timeRange.
  * `scheduledAt` có timezone (Z/offset) dùng epoch chính xác; không có thì hiểu là giờ local server.
  */
-function resolveStart(source: AppointmentTimingSource, range: ParsedTimeRange): StartPoint | null {
+function resolveStart(
+  source: AppointmentTimingSource,
+  range: ParsedTimeRange | null,
+): StartPoint | null {
   const scheduledAt = source.scheduledAt?.trim();
   if (scheduledAt) {
     const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(scheduledAt);
@@ -161,7 +164,7 @@ function resolveStart(source: AppointmentTimingSource, range: ParsedTimeRange): 
   }
 
   const dateParts = parseDateParts(source.appointmentDate);
-  if (!dateParts) return null;
+  if (!dateParts || !range) return null;
   return {
     timeMs: buildLocalDate(dateParts, range.startMinutes).getTime(),
     dateParts,
@@ -213,6 +216,9 @@ export function resolveLateArrival(
   const window = resolveLateArrivalWindow(source);
   if (!window) return null;
 
+  // Mốc hiển thị "Đến muộn X phút" là giờ BẮT ĐẦU slot (giờ hẹn), không phải lateAfter.
+  const range = parseTimeRange(source.timeRange);
+  const scheduledStartMs = resolveStart(source, range)?.timeMs;
   const nowMs = now.getTime();
   const lateAfterMs = window.lateAfter.getTime();
   const slotEndsAtMs = window.slotEndsAt.getTime();
@@ -221,7 +227,10 @@ export function resolveLateArrival(
   return {
     ...window,
     isLate,
-    lateMinutes: isLate ? Math.max(0, Math.floor((nowMs - lateAfterMs) / 60_000)) : 0,
+    lateMinutes:
+      isLate && scheduledStartMs !== undefined
+        ? Math.max(0, Math.floor((nowMs - scheduledStartMs) / 60_000))
+        : 0,
   };
 }
 
