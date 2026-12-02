@@ -59,6 +59,8 @@ export interface GetDiagnosticQueueParams {
   activeOnly?: boolean;
   keyword?: string;
   limit?: number;
+  page?: number;
+  pageSize?: number;
 }
 
 export interface UpdateDiagnosticQueueStatusRequest {
@@ -270,6 +272,9 @@ export interface DiagnosticQueueBoardResponseDto {
   entries: DiagnosticQueueEntryItemDto[];
   items: DiagnosticQueueEntryItemDto[];
   quickActions: DiagnosticQuickAction[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface QueueStatusTransitionHistoryItemDto {

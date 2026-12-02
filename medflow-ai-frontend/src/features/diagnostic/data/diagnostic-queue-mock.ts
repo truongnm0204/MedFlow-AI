@@ -1063,9 +1063,10 @@ export function resolveMockDiagnosticQueueBoard(
     });
   }
 
-  if (params?.limit && params.limit > 0) {
-    filteredEntries = filteredEntries.slice(0, params.limit);
-  }
+  const total = filteredEntries.length;
+  const pageSize = Math.max(1, Math.trunc(params?.pageSize ?? params?.limit ?? 20));
+  const page = Math.max(1, Math.trunc(params?.page ?? 1));
+  filteredEntries = filteredEntries.slice((page - 1) * pageSize, page * pageSize);
 
   return {
     hospitalId: DIAGNOSTIC_QUEUE_STAFF_PROFILE_MOCK.hospitalId,
@@ -1085,6 +1086,9 @@ export function resolveMockDiagnosticQueueBoard(
     entries: filteredEntries,
     items: filteredEntries,
     quickActions: DIAGNOSTIC_QUICK_ACTIONS_MOCK.map((qa) => ({ ...qa })),
+    total,
+    page,
+    pageSize,
   };
 }
 

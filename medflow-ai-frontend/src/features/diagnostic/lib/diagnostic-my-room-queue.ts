@@ -6,11 +6,12 @@ export type MyRoomQueueActionId = 'ready' | 'call' | 'start' | 'complete' | 'mis
 
 export type MyRoomQueueTab = 'ready' | 'waiting' | 'history';
 
+export const MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE = 20;
+
 export interface MyRoomQueueTabQueryConfig {
   label: string;
   queueStatus: string;
   activeOnly: boolean;
-  limit: number;
 }
 
 /**
@@ -18,9 +19,9 @@ export interface MyRoomQueueTabQueryConfig {
  * status/request; lịch sử dùng COMPLETED (CANCELLED/SKIPPED sẽ bổ sung khi BE hỗ trợ list).
  */
 export const MY_ROOM_QUEUE_TAB_QUERY: Record<MyRoomQueueTab, MyRoomQueueTabQueryConfig> = {
-  ready: { label: 'Sẵn sàng', queueStatus: 'READY', activeOnly: true, limit: 50 },
-  waiting: { label: 'Chờ tiếp nhận', queueStatus: 'WAITING', activeOnly: true, limit: 50 },
-  history: { label: 'Lịch sử', queueStatus: 'COMPLETED', activeOnly: false, limit: 50 },
+  ready: { label: 'Sẵn sàng', queueStatus: 'READY', activeOnly: true },
+  waiting: { label: 'Chờ tiếp nhận', queueStatus: 'WAITING', activeOnly: true },
+  history: { label: 'Lịch sử', queueStatus: 'COMPLETED', activeOnly: false },
 };
 
 export interface MyRoomQueueActionView {
@@ -206,4 +207,54 @@ export function queueStatusTone(status: string): QueueBadgeTone {
     default:
       return 'slate';
   }
+}
+
+export interface MyRoomQueuePagination {
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+interface MyRoomQueuePaginationSource {
+  total?: number | null;
+  page?: number | null;
+  pageSize?: number | null;
+  entries?: readonly unknown[] | null;
+  items?: readonly unknown[] | null;
+}
+
+function positiveInt(value: unknown): number | null {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) return null;
+  return Math.trunc(parsed);
+}
+
+function nonNegativeInt(value: unknown): number | null {
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return Math.trunc(parsed);
+}
+
+/**
+ * Chuẩn hóa metadata phân trang BE. Response thiếu `total` (BE cũ) -> coi như một trang
+ * duy nhất: `total` = số dòng đang có và `page` = 1 để không hiển thị số trang sai.
+ */
+export function normalizeMyRoomQueuePagination(
+  source: MyRoomQueuePaginationSource,
+  fallback: { page: number; pageSize: number },
+): MyRoomQueuePagination {
+  const entries = source.entries ?? source.items ?? [];
+  const fallbackPage = positiveInt(fallback.page) ?? 1;
+  const fallbackPageSize = positiveInt(fallback.pageSize) ?? MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE;
+  const total = nonNegativeInt(source.total);
+
+  if (total === null) {
+    return { total: entries.length, page: 1, pageSize: fallbackPageSize };
+  }
+
+  return {
+    total,
+    page: positiveInt(source.page) ?? fallbackPage,
+    pageSize: positiveInt(source.pageSize) ?? fallbackPageSize,
+  };
 }
