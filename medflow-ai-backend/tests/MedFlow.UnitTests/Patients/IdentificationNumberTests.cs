@@ -53,6 +53,14 @@ public sealed class IdentificationNumberTests
         Assert.NotEqual(nine, twelve);
     }
 
+    [Theory]
+    [InlineData("012345678", "5678")]
+    [InlineData("012345678901", "8901")]
+    public void Last4_ReturnsFinalFourDigits(string canonical, string expected)
+    {
+        Assert.Equal(expected, IdentificationNumber.Last4(canonical));
+    }
+
     [Fact]
     public void ComputeSha256_IsStableAndLowercaseHex()
     {

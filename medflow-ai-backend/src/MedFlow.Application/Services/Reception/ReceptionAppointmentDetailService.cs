@@ -4,7 +4,6 @@ using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
-using MedFlow.Application.Services.Patients;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Entities;
@@ -17,12 +16,14 @@ namespace MedFlow.Application.Services.Reception;
 /// GET /api/v1/reception/appointments/{idOrCode} — chi tiết lịch hẹn để lễ tân check-in (UC24).
 /// Authz 2 lớp: role RECEPTION (controller) + permission PATIENT_CHECKIN và cùng hospital_id (service).
 /// Lịch hẹn không tồn tại hoặc thuộc cơ sở khác đều trả 404 để không lộ sự tồn tại.
-/// CCCD dùng đúng cách che của luồng reception detail (<see cref="PatientProfileService.MaskedVerifiedIdentityText"/>),
-/// ngược lại trả <c>null</c>. Mỗi lần xem thành công ghi đúng một dòng audit.
+/// CCCD chỉ trả 4 số cuối từ <see cref="Patient.IdentificationLast4"/> dưới dạng
+/// <c>********</c> + 4 số (owner decision 2026-12-02), <c>null</c> khi hồ sơ chưa có tail.
+/// Mỗi lần xem thành công ghi đúng một dòng audit (audit không chứa số CCCD).
 /// </summary>
 public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDetailService
 {
     public const string ViewedAction = "RECEPTION_APPOINTMENT_DETAIL_VIEWED";
+    public const string MaskedIdentityPrefix = "********";
 
     private const string AppointmentEntityType = "APPOINTMENT";
     private const string AppointmentNotFoundMessage = "Không tìm thấy lịch hẹn hoặc lịch hẹn không thuộc cơ sở y tế của bạn.";
@@ -110,8 +111,8 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
             throw new NotFoundException(AppointmentNotFoundMessage);
         }
 
-        var identityCard = !string.IsNullOrWhiteSpace(patient.IdentificationHash)
-            ? PatientProfileService.MaskedVerifiedIdentityText
+        var identityCard = !string.IsNullOrWhiteSpace(patient.IdentificationLast4)
+            ? string.Concat(MaskedIdentityPrefix, patient.IdentificationLast4)
             : null;
 
         var reason = string.IsNullOrWhiteSpace(appointment.ReasonForVisit)

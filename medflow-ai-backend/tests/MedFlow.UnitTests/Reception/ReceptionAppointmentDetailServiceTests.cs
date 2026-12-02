@@ -1,5 +1,4 @@
 using MedFlow.Application.Interfaces.Persistence;
-using MedFlow.Application.Services.Patients;
 using MedFlow.Application.Services.Reception;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -280,6 +279,7 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
                 Email = "patient100@medflow.test",
                 Address = "123 Nguyễn Trãi, Quận 1",
                 IdentificationHash = "hash-verified",
+                IdentificationLast4 = "2345",
                 Status = "ACTIVE",
             },
             new Patient
@@ -327,7 +327,7 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetAppointmentDetail_ByCode_MapsCheckInFieldsAndMasksVerifiedIdentity()
+    public async Task GetAppointmentDetail_ByCode_MapsCheckInFieldsAndReturnsLast4Identity()
     {
         var result = await _service.GetAppointmentDetailAsync(5, "  apt-202612-0001 ", "127.0.0.1");
 
@@ -338,8 +338,7 @@ public sealed class ReceptionAppointmentDetailServiceTests : IDisposable
         Assert.Equal("MALE", result.Gender);
         Assert.Equal(1988, result.BirthYear);
         Assert.Equal(new DateOnly(1988, 5, 14), result.DateOfBirth);
-        Assert.Equal(PatientProfileService.MaskedVerifiedIdentityText, result.IdentityCard);
-        Assert.DoesNotContain("001", result.IdentityCard, StringComparison.Ordinal);
+        Assert.Equal("********2345", result.IdentityCard);
         Assert.Equal("0901234567", result.PhoneNumber);
         Assert.Equal("BS. Trần Văn Hùng", result.DoctorName);
         Assert.Equal("Khoa Nội Tổng Quát", result.Department);

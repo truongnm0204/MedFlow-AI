@@ -158,6 +158,7 @@ public sealed class UpdatePatientAtReceptionServiceTests : IDisposable
         Assert.Equal("12 Lê Lợi, Hà Nội", stored.Address);
         Assert.NotNull(stored.IdentificationHash);
         Assert.DoesNotContain("012345678901", stored.IdentificationHash);
+        Assert.Equal("8901", stored.IdentificationLast4);
     }
 
     [Fact]

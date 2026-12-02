@@ -77,6 +77,37 @@ public sealed class PatientProfileEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task GetMyProfile_PatientWithStoredLast4_DoesNotLeakIdentity()
+    {
+        var (email, tokens) = await RegisterVerifyLoginAsync();
+        var patient = await Db.Patients.SingleAsync(p => p.Email == email);
+        const string last4 = "3456";
+        patient.IdentificationHash = $"portal-{Guid.NewGuid():N}";
+        patient.IdentificationLast4 = last4;
+        await Db.SaveChangesAsync();
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/patients/me/profile");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+            var response = await Client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var profile = await response.Content.ReadFromJsonAsync<PatientProfileResponse>();
+            Assert.NotNull(profile);
+            Assert.True(profile.IsIdentityVerified);
+            Assert.Equal("****** (Đã xác thực CCCD)", profile.MaskedIdentification);
+            Assert.DoesNotContain(last4, profile.MaskedIdentification, StringComparison.Ordinal);
+        }
+        finally
+        {
+            patient.IdentificationHash = null;
+            patient.IdentificationLast4 = null;
+            await Db.SaveChangesAsync();
+        }
+    }
+
+    [Fact]
     public async Task GetMyProfile_NonPatientRole_Returns403Forbidden()
     {
         var doctorTokens = await LoginAsync("doctor01@medflow.test", "Demo@12345");

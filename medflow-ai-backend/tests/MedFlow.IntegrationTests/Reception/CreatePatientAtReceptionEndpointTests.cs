@@ -6,6 +6,7 @@ using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Entities;
 using MedFlow.IntegrationTests.Auth;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace MedFlow.IntegrationTests.Reception;
@@ -86,6 +87,36 @@ public sealed class CreatePatientAtReceptionEndpointTests : AuthTestBase
         Assert.StartsWith($"BN-{DateTime.UtcNow.Year}-", body.PatientCode);
         Assert.Equal("Trần Thị Bình", body.FullName);
         Assert.Equal("********" + payload.IdentityCard![^4..], body.IdentityCardMasked);
+    }
+
+    [Fact]
+    public async Task Create_WithIdentityCard_PersistsLast4AndKeepsHash()
+    {
+        var payload = ValidPayload();
+        long? createdId = null;
+        try
+        {
+            using var request = AuthedPost(payload);
+            var response = await Client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            var body = await response.Content.ReadFromJsonAsync<CreatePatientResponseDto>();
+            Assert.NotNull(body);
+            createdId = body.PatientId;
+
+            var stored = await Db.Patients.AsNoTracking().SingleAsync(p => p.Id == body.PatientId);
+            Assert.Equal(payload.IdentityCard![^4..], stored.IdentificationLast4);
+            Assert.NotNull(stored.IdentificationHash);
+            Assert.NotEqual(payload.IdentityCard, stored.IdentificationHash);
+            Assert.NotNull(stored.IdentificationHashHmac);
+        }
+        finally
+        {
+            if (createdId.HasValue)
+            {
+                await Db.Patients.Where(p => p.Id == createdId.Value).ExecuteDeleteAsync();
+            }
+        }
     }
 
     [Fact]

@@ -140,6 +140,7 @@ public sealed class CreatePatientAtReceptionServiceTests : IDisposable
 
         var saved = await _db.Patients.SingleAsync();
         Assert.Equal("ACTIVE", saved.Status);
+        Assert.Equal("8901", saved.IdentificationLast4);
         Assert.Equal(Hash("012345678901"), saved.IdentificationHash);
         Assert.Equal(
             IdentificationNumber.ComputeHmac("012345678901", "unit-test-identity-key"),
@@ -155,6 +156,7 @@ public sealed class CreatePatientAtReceptionServiceTests : IDisposable
 
         Assert.Equal("********5678", result.IdentityCardMasked);
         var saved = await _db.Patients.SingleAsync();
+        Assert.Equal("5678", saved.IdentificationLast4);
         Assert.Equal(Hash("012345678"), saved.IdentificationHash);
         Assert.Equal(
             IdentificationNumber.ComputeHmac("012345678", "unit-test-identity-key"),
@@ -180,6 +182,7 @@ public sealed class CreatePatientAtReceptionServiceTests : IDisposable
 
         Assert.Null(result.IdentityCardMasked);
         Assert.Null((await _db.Patients.SingleAsync()).IdentificationHash);
+        Assert.Null((await _db.Patients.SingleAsync()).IdentificationLast4);
     }
 
     [Fact]

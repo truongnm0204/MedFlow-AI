@@ -667,7 +667,8 @@ for pid in range(11, 101):
     patients.append(dict(
         id=pid, user_id=uid, patient_code=f"PAT-{pid:04d}", full_name=name,
         date_of_birth=dob.isoformat(), gender=gender, phone=phone(), email=email,
-        identification_hash=ident_hash, status="ACTIVE", address=address(),
+        identification_hash=ident_hash, identification_last4=(ident[-4:] if ident else None),
+        status="ACTIVE", address=address(),
         blood_type=rng.choice([None, "O+", "O+", "A+", "B+", "AB+", "O-", "A-"]),
         identification_hash_hmac=None, hash_version=None,
         emergency_contact_name=person_name("FEMALE" if gender == "MALE" else "MALE"),
@@ -1658,7 +1659,8 @@ parts.append(ins("medicine_batches", ["id", "medicine_id", "batch_number", "rece
                                       "expiry_date", "quantity_on_hand", "is_blocked"], batches))
 parts.append("-- 6. patients / family links\n")
 parts.append(ins("patients", ["id", "user_id", "patient_code", "full_name", "date_of_birth",
-                              "gender", "phone", "email", "identification_hash", "status",
+                              "gender", "phone", "email", "identification_hash",
+                              "identification_last4", "status",
                               "address", "blood_type", "identification_hash_hmac", "hash_version",
                               "emergency_contact_name", "emergency_contact_relationship",
                               "emergency_contact_phone", "identity_status", "unverified_reason",
@@ -1976,10 +1978,10 @@ sheet("Dịch vụ & giá", ["Mã dịch vụ", "Tên dịch vụ", "Khoa", "Lo�
       [[s["service_code"], s["name"], dept_name[s["department_id"]], s["service_type"],
         s["diagnostic_group"] or "", SERVICE_PRICE.get(s["id"], 0), "Có" if s["allows_online_booking"] else "Không"]
        for s in services])
-sheet("Bệnh nhân", ["Mã bệnh nhân", "Họ tên", "Ngày sinh", "Giới tính", "Điện thoại", "Email", "Địa chỉ", "Nhóm máu", "eKYC", "Lý do chưa xác thực", "Có tài khoản"],
+sheet("Bệnh nhân", ["Mã bệnh nhân", "Họ tên", "Ngày sinh", "Giới tính", "Điện thoại", "Email", "Địa chỉ", "Nhóm máu", "4 số cuối CCCD", "eKYC", "Lý do chưa xác thực", "Có tài khoản"],
       [[p["patient_code"], p["full_name"], p["date_of_birth"], p["gender"], p["phone"], p["email"] or "",
-        p["address"], p["blood_type"] or "", p["identity_status"], p["unverified_reason"] or "",
-        "Có" if p["user_id"] else "Không"] for p in patients])
+        p["address"], p["blood_type"] or "", p["identification_last4"] or "", p["identity_status"],
+        p["unverified_reason"] or "", "Có" if p["user_id"] else "Không"] for p in patients])
 role_name = {1: "Bệnh nhân", 2: "Bác sĩ", 3: "Lễ tân", 4: "KTV cận lâm sàng",
              5: "Dược sĩ", 6: "Quản trị bệnh viện", 7: "Quản trị hệ thống"}
 EXISTING_ACCOUNTS = [

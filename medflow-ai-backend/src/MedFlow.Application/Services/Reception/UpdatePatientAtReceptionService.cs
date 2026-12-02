@@ -110,6 +110,7 @@ public sealed partial class UpdatePatientAtReceptionService : IUpdatePatientAtRe
         patient.BloodType = string.IsNullOrWhiteSpace(request.BloodType) ? null : request.BloodType.Trim();
         if (hmacHash is not null)
         {
+            patient.IdentificationLast4 = IdentificationNumber.Last4(canonicalIdentityCard);
             patient.IdentificationHashHmac = hmacHash;
             patient.HashVersion = IdentificationNumber.CurrentHashVersion;
             if (allowShaFallback)

@@ -4,7 +4,6 @@ using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
-using MedFlow.Application.Services.Patients;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -119,13 +118,15 @@ public sealed class ReceptionPatientDetailService : IReceptionPatientDetailServi
             ? patient.DateOfBirth.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
             : NotUpdated;
 
-        var isIdentityVerified = !string.IsNullOrWhiteSpace(patient.IdentificationHash);
-        var identityCardMasked = isIdentityVerified
-            ? PatientProfileService.MaskedVerifiedIdentityText
+        var isIdentityVerified = !string.IsNullOrWhiteSpace(patient.IdentificationHash)
+            || !string.IsNullOrWhiteSpace(patient.IdentificationHashHmac);
+        // Reception sees only the last 4 digits (owner decision 2026-12-02); legacy rows without
+        // the captured tail still show the "not updated" placeholder.
+        var cccdMasked = !string.IsNullOrWhiteSpace(patient.IdentificationLast4)
+            ? string.Concat(ReceptionAppointmentDetailService.MaskedIdentityPrefix, patient.IdentificationLast4)
             : null;
-        var cccdDisplay = isIdentityVerified
-            ? PatientProfileService.MaskedVerifiedIdentityText
-            : NotUpdated;
+        var identityCardMasked = cccdMasked;
+        var cccdDisplay = cccdMasked ?? NotUpdated;
 
         var phone = !string.IsNullOrWhiteSpace(patient.Phone)
             ? patient.Phone.Trim()

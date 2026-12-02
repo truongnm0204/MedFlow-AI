@@ -31,7 +31,7 @@ While reception staff already have search (`GET /api/v1/reception/patients/searc
      - Non-`SYSTEM_ADMIN` actors have an `ACTIVE` `staff` record bound to an active `hospital` (`is_active == true`).
 
 3. **PII Masking & Demographics**:
-   - When `patients.identification_hash` is populated, `isIdentityVerified = true` and both `cccd` and `identityCardMasked` return `"****** (Đã xác thực CCCD)"`. When null/blank, `isIdentityVerified = false`, `identityCardMasked = null`, and `cccd = "Chưa cập nhật"`.
+   - Owner decision 2026-12-02 (migration 051): `cccd` and `identityCardMasked` return `"********" + patients.identification_last4` (8 stars + last 4 digits) when captured; legacy rows return `"Chưa cập nhật"` / `null`. The full number is never stored or returned. Patient-portal endpoints keep their generic masked marker.
    - `gender` is normalized to `"MALE" | "FEMALE" | "OTHER"` (defaulting to `"OTHER"`) with Vietnamese `genderLabel` (`"Nam" | "Nữ" | "Khác"`).
    - `age` is calculated in Vietnam time (`Asia/Ho_Chi_Minh`, UTC+7) via `AppointmentSlotService.CalculateAge`.
 

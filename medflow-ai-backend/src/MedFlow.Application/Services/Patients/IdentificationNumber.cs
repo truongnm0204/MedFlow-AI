@@ -32,6 +32,9 @@ internal static class IdentificationNumber
         return compact;
     }
 
+    /// <summary>Last 4 characters of an already-normalized number (9/12 digits).</summary>
+    public static string Last4(string canonical) => canonical[^4..];
+
     /// <summary>SHA-256 không khóa — chỉ dùng cho dual-read/dual-write trong giai đoạn chuyển tiếp.</summary>
     public static string ComputeSha256(string canonical)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();

@@ -62,6 +62,7 @@ CREATE TABLE "patients" (
     "phone" varchar(30),
     "email" varchar(255),
     "identification_hash" varchar(128),
+    "identification_last4" char(4),
     "identity_status" varchar(16) NOT NULL DEFAULT 'UNVERIFIED',
     "unverified_reason" varchar(32),
     "identity_note" text,
