@@ -18,10 +18,11 @@ import { DoctorDeactivateModal } from '../components/doctor-deactivate-modal';
 import { DoctorMetrics } from '../components/doctor-metrics';
 import { DoctorPagination } from '../components/doctor-pagination';
 import { DoctorTable } from '../components/doctor-table';
-import { DEGREES, DEPARTMENTS } from '../data/doctor-demo-data';
+import { DEGREES } from '../data/doctor-demo-data';
 import {
   useAdminDoctors,
   useDeactivateAdminDoctorMutation,
+  useDoctorDepartments,
   useReactivateAdminDoctorMutation,
 } from '../hooks/use-admin-doctors';
 import type { Doctor } from '../types/doctor.types';
@@ -55,6 +56,7 @@ function downloadCsv(doctors: Doctor[]) {
 export function DoctorListPage() {
   const navigate = useNavigate();
   const { data: doctors = [], isLoading, isError, error, refetch } = useAdminDoctors();
+  const { data: apiDepartments = [] } = useDoctorDepartments();
   const deactivateMutation = useDeactivateAdminDoctorMutation();
   const reactivateMutation = useReactivateAdminDoctorMutation();
 
@@ -85,12 +87,12 @@ export function DoctorListPage() {
   }, [navigate]);
 
   const departmentOptions = useMemo(() => {
-    const set = new Set<string>(DEPARTMENTS);
+    const set = new Set<string>(apiDepartments.map((dept) => dept.name));
     for (const doc of doctors) {
       if (doc.department) set.add(doc.department);
     }
     return Array.from(set);
-  }, [doctors]);
+  }, [apiDepartments, doctors]);
 
   const filtered = useMemo(
     () =>

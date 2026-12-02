@@ -35,7 +35,7 @@ public sealed class DoctorAdminServiceTests : IDisposable
         public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
         public DbSet<Hospital> Hospitals => Set<Hospital>();
         public DbSet<Department> Departments => Set<Department>();
-        public DbSet<HospitalRoom> HospitalRooms => throw NotUsed();
+        public DbSet<HospitalRoom> HospitalRooms => Set<HospitalRoom>();
         public DbSet<Specialty> Specialties => Set<Specialty>();
         public DbSet<Service> Services => throw NotUsed();
         public DbSet<ServicePrice> ServicePrices => throw NotUsed();
@@ -54,7 +54,6 @@ public sealed class DoctorAdminServiceTests : IDisposable
             modelBuilder.Ignore<Patient>();
             modelBuilder.Ignore<AuthSession>();
             modelBuilder.Ignore<AuthVerificationChallenge>();
-            modelBuilder.Ignore<HospitalRoom>();
             modelBuilder.Ignore<Service>();
             modelBuilder.Ignore<ServicePrice>();
             modelBuilder.Ignore<HospitalPolicy>();
@@ -70,6 +69,11 @@ public sealed class DoctorAdminServiceTests : IDisposable
             modelBuilder.Entity<RolePermission>().HasKey(rp => new { rp.RoleId, rp.PermissionId });
             modelBuilder.Entity<Hospital>().HasKey(h => h.Id);
             modelBuilder.Entity<Department>().HasKey(d => d.Id);
+            modelBuilder.Entity<HospitalRoom>(b =>
+            {
+                b.HasKey(r => r.Id);
+                b.HasOne(r => r.Department).WithMany(d => d.HospitalRooms).HasForeignKey(r => r.DepartmentId);
+            });
             modelBuilder.Entity<Specialty>().HasKey(s => s.Id);
             modelBuilder.Entity<ExaminationSlot>().HasKey(s => s.Id);
             modelBuilder.Entity<Appointment>().HasKey(a => a.Id);
@@ -121,6 +125,13 @@ public sealed class DoctorAdminServiceTests : IDisposable
         var dept2 = new Department { Id = 2, HospitalId = 1, DepartmentCode = "KTM", Name = "Khoa Tim Mạch", IsActive = true };
         var dept3Inactive = new Department { Id = 3, HospitalId = 1, DepartmentCode = "KCLS", Name = "Khoa Chẩn đoán Hình ảnh", IsActive = false };
         var dept4Hosp2 = new Department { Id = 4, HospitalId = 2, DepartmentCode = "KNHI", Name = "Khoa Nhi Cơ sở 2", IsActive = true };
+
+        _db.HospitalRooms.AddRange(
+            new HospitalRoom { Id = 1, HospitalId = 1, DepartmentId = 1, RoomCode = "RM-001", Name = "Khám Tiêu hóa 101", RoomType = "OUTPATIENT", Status = "ACTIVE" },
+            new HospitalRoom { Id = 2, HospitalId = 1, DepartmentId = 2, RoomCode = "RM-002", Name = "Khám Tim mạch 201", RoomType = "OUTPATIENT", Status = "ACTIVE" },
+            new HospitalRoom { Id = 3, HospitalId = 1, DepartmentId = 1, RoomCode = "RM-INACT", Name = "Phòng bảo trì", RoomType = "OUTPATIENT", Status = "INACTIVE" },
+            new HospitalRoom { Id = 4, HospitalId = 2, DepartmentId = 4, RoomCode = "RM-CS2-01", Name = "Phòng Nhi CS2", RoomType = "OUTPATIENT", Status = "ACTIVE" }
+        );
 
         var spec1 = new Specialty { Id = 1, SpecialtyCode = "TH", Name = "Tiêu hóa - Gan Mật", IsActive = true };
         var spec2 = new Specialty { Id = 2, SpecialtyCode = "TM", Name = "Tim mạch can thiệp", IsActive = true };
@@ -1250,5 +1261,64 @@ public sealed class DoctorAdminServiceTests : IDisposable
             _service.GetDoctorListAsync(invalidActorId, new GetDoctorListAdminRequest()));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             _service.CreateDoctorAsync(invalidActorId, new CreateDoctorRequest(DoctorCode: "DOC-UNAUTH", StaffId: 4)));
+    }
+
+    [Fact]
+    public async Task CreateAndUpdateDoctorAsync_PersistsDefaultRoomAndWorkPhoneAcrossReload()
+    {
+        var created = await _service.CreateDoctorAsync(
+            actorUserId: 11,
+            request: new CreateDoctorRequest(
+                DoctorCode: "DOC-0004",
+                StaffId: 4,
+                DepartmentId: 1,
+                SpecialtyId: 1,
+                ProfessionalTitle: "BS.CKI",
+                LicenseNumber: "009999/BYT-CCHN",
+                YearsOfExperience: 6,
+                Phone: "02438251122",
+                DefaultRoomId: 1));
+
+        Assert.Equal(1, created.DefaultRoomId);
+        Assert.Equal("RM-001", created.DefaultRoomCode);
+        Assert.Equal("RM-001 (Khám Tiêu hóa 101)", created.Room);
+        Assert.Equal("02438251122", created.Phone);
+
+        var updated = await _service.UpdateDoctorAsync(
+            actorUserId: 11,
+            idOrCode: "DOC-0004",
+            request: new UpdateDoctorAdminRequest(
+                DefaultRoomId: 2,
+                Phone: "0988777666"));
+
+        Assert.Equal(2, updated.DefaultRoomId);
+        Assert.Equal("RM-002", updated.DefaultRoomCode);
+        Assert.Equal("RM-002 (Khám Tim mạch 201)", updated.Room);
+        Assert.Equal("0988777666", updated.Phone);
+
+        var list = await _service.GetDoctorListAsync(11, new GetDoctorListAdminRequest(Keyword: "DOC-0004"));
+        var fetched = Assert.Single(list.Data);
+        Assert.Equal(2, fetched.DefaultRoomId);
+        Assert.Equal("RM-002 (Khám Tim mạch 201)", fetched.Room);
+        Assert.Equal("0988777666", fetched.Phone);
+    }
+
+    [Fact]
+    public async Task UpdateDoctorAsync_CrossHospitalOrInactiveDefaultRoom_ThrowsValidationException()
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.UpdateDoctorAsync(11, 1L, new UpdateDoctorAdminRequest(DefaultRoomId: 4)));
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.UpdateDoctorAsync(11, 1L, new UpdateDoctorAdminRequest(DefaultRoomId: 3)));
+    }
+
+    [Fact]
+    public async Task GetSpecialtyOptionsAsync_ReturnsOnlyActiveSpecialties()
+    {
+        var options = await _service.GetSpecialtyOptionsAsync(11);
+
+        Assert.Equal(2, options.Count);
+        Assert.DoesNotContain(options, s => s.Code == "DL");
     }
 }

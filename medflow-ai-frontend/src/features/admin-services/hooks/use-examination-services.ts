@@ -7,6 +7,7 @@ import {
   fetchAdminServicePricesApi,
   fetchExaminationServicePriceRangeApi,
   fetchExaminationServicesApi,
+  fetchServiceDepartmentsApi,
   fetchServicePriceHistoryApi,
   reactivateExaminationServiceApi,
   updateExaminationServiceApi,
@@ -22,6 +23,13 @@ import type {
 
 export const adminExaminationServicesQueryKey = ['admin', 'examination-services'] as const;
 export const adminServicePricesQueryKey = ['admin', 'service-prices'] as const;
+
+export function useServiceDepartments() {
+  return useQuery({
+    queryKey: ['admin', 'examination-services', 'departments'] as const,
+    queryFn: fetchServiceDepartmentsApi,
+  });
+}
 
 export function useAdminExaminationServices() {
   const query = useQuery({
@@ -94,7 +102,16 @@ export function useUpdateExaminationServicePriceRangeMutation() {
 export function useCreateExaminationServiceMutation() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: createExaminationServiceApi,
+    mutationFn: (
+      input:
+        | ExaminationServiceFormValues
+        | { values: ExaminationServiceFormValues; departmentId?: number | null },
+    ) => {
+      if ('values' in input) {
+        return createExaminationServiceApi(input.values, input.departmentId);
+      }
+      return createExaminationServiceApi(input);
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminExaminationServicesQueryKey });
       void queryClient.invalidateQueries({ queryKey: adminServicePricesQueryKey });
@@ -108,10 +125,12 @@ export function useUpdateExaminationServiceMutation() {
     mutationFn: ({
       serviceId,
       values,
+      departmentId,
     }: {
       serviceId: string;
       values: Partial<ExaminationServiceFormValues> & { price?: number };
-    }) => updateExaminationServiceApi(serviceId, values),
+      departmentId?: number | null;
+    }) => updateExaminationServiceApi(serviceId, values, departmentId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminExaminationServicesQueryKey });
       void queryClient.invalidateQueries({ queryKey: adminServicePricesQueryKey });

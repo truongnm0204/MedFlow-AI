@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { DollarSign, Info, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { type FieldErrors, useForm, useWatch } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { FormField, formControlClass } from '@/shared/components/form/form-primitives';
@@ -11,9 +11,9 @@ import { Button } from '@/shared/ui/button';
 import { ServiceEditFooter, ServiceEditHeader } from '../components/service-edit-chrome';
 import { ServicePriceHistoryModal } from '../components/service-price-history-modal';
 import { ServicePriceUpdateModal } from '../components/service-price-update-modal';
-import { DEPARTMENTS } from '../data/examination-services-data';
 import {
   useAdminExaminationServices,
+  useServiceDepartments,
   useUpdateExaminationServiceMutation,
 } from '../hooks/use-examination-services';
 import {
@@ -27,6 +27,7 @@ export function ServiceEditModal() {
   const navigate = useNavigate();
 
   const { isLoading } = useAdminExaminationServices();
+  const { data: apiDepartments = [], isPending: isLoadingDepartments } = useServiceDepartments();
   const updateMutation = useUpdateExaminationServiceMutation();
 
   const services = useExaminationServiceStore((state) => state.services);
@@ -48,10 +49,18 @@ export function ServiceEditModal() {
 
   const serviceDepartment = service?.department;
   const departmentOptions = useMemo(() => {
-    const set = new Set<string>(DEPARTMENTS);
-    if (serviceDepartment) set.add(serviceDepartment);
+    const set = new Set<string>(
+      apiDepartments.filter((item) => item.isActive).map((item) => item.name),
+    );
+    if (
+      serviceDepartment &&
+      serviceDepartment !== 'Chưa phân khoa' &&
+      (isLoadingDepartments || !set.has(serviceDepartment))
+    ) {
+      set.add(serviceDepartment);
+    }
     return Array.from(set);
-  }, [serviceDepartment]);
+  }, [apiDepartments, isLoadingDepartments, serviceDepartment]);
 
   const [message, setMessage] = useState('');
 
@@ -126,13 +135,28 @@ export function ServiceEditModal() {
     );
   }
 
+  const handleInvalid = (fieldErrors: FieldErrors<ExaminationServiceFormValues>) => {
+    const firstError = Object.values(fieldErrors).find((item) => item?.message);
+    setMessage(
+      firstError?.message
+        ? `Không thể cập nhật dịch vụ: ${firstError.message}`
+        : 'Vui lòng kiểm tra lại các trường bắt buộc trước khi lưu.',
+    );
+  };
+
   const save = async (values: ExaminationServiceFormValues) => {
     setMessage('');
+    const matchedDept = apiDepartments.find((dept) => dept.name === values.department);
+    if (apiDepartments.length > 0 && !matchedDept) {
+      setMessage('Khoa chuyên môn không tồn tại trong danh mục DB. Vui lòng chọn lại.');
+      return;
+    }
     const rawSnapshot = structuredClone(getValues());
     try {
       await updateMutation.mutateAsync({
         serviceId: service.id,
         values,
+        departmentId: matchedDept?.id ?? null,
       });
       const editedDuringSubmit = JSON.stringify(getValues()) !== JSON.stringify(rawSnapshot);
       updateServiceInStore(service.id, {
@@ -167,7 +191,7 @@ export function ServiceEditModal() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="service-edit-title"
-        onSubmit={handleSubmit(save)}
+        onSubmit={handleSubmit(save, handleInvalid)}
         noValidate
         className="my-auto flex max-h-[calc(100vh-24px)] w-full max-w-[896px] flex-col overflow-hidden rounded-2xl border border-border bg-white shadow-2xl"
       >
@@ -200,7 +224,8 @@ export function ServiceEditModal() {
             <FormField
               label="Mã Dịch vụ khám (Service ID)"
               required
-              hint="Định danh chuẩn quốc tế và HIS (EX-x-xx)."
+              hint="Định danh chuẩn quốc tế và HIS (VD: EX-GI-01, EX-2-09)."
+              error={errors.code?.message}
             >
               <input
                 readOnly

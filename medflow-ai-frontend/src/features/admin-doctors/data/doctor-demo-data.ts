@@ -144,4 +144,10 @@ export const INITIAL_DOCTORS: Doctor[] = [
 ];
 
 export const DEPARTMENTS = [...new Set(INITIAL_DOCTORS.map((item) => item.department))];
-export const DEGREES = [...new Set(INITIAL_DOCTORS.map((item) => item.degree))];
+export const DEGREES = [
+  'BS.CKI',
+  'BS.CKII',
+  'ThS.BS',
+  'TS.BS',
+  ...new Set(INITIAL_DOCTORS.map((item) => item.degree)),
+];

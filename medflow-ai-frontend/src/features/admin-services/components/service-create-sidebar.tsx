@@ -45,7 +45,7 @@ export function ServiceCreateSidebar() {
             <ul className="space-y-1.5 text-[11px] text-slate-600">
               <li className="flex items-center gap-1.5">
                 <span className="h-1 w-1 rounded-full bg-slate-400" />
-                <span>Cơ sở áp dụng · Hà Nội HN-01</span>
+                <span>Cơ sở áp dụng · Theo cơ sở đang quản trị</span>
               </li>
               <li className="flex items-center gap-1.5">
                 <span className="h-1 w-1 rounded-full bg-slate-400" />

@@ -9,7 +9,6 @@ import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell'
 import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsaved-changes';
 
 import { useAdminRooms, useUpdateRoomMutation } from '../hooks/use-rooms';
-import { ROOM_DEPARTMENTS } from '../schemas/room-create.schema';
 import { roomUpdateSchema, type RoomUpdateFormValues } from '../schemas/room-update.schema';
 import type { RoomRecord, RoomStatus, RoomType } from '../types/room-update.types';
 
@@ -33,18 +32,27 @@ const EMPTY_DEPARTMENTS: NonNullable<ReturnType<typeof useAdminDepartments>['dat
 
 function RoomEditForm({ room }: { room: RoomRecord }) {
   const navigate = useNavigate();
-  const { data: apiDepartments = EMPTY_DEPARTMENTS } = useAdminDepartments();
+  const {
+    data: apiDepartments = EMPTY_DEPARTMENTS,
+    isPending: isLoadingDepartments,
+    isError: isDepartmentsError,
+    refetch: refetchDepartments,
+  } = useAdminDepartments();
   const updateRoomMutation = useUpdateRoomMutation();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const roomDepartment = room.department;
 
   const departmentOptions = useMemo(() => {
-    const names = new Set<string>();
-    if (roomDepartment) names.add(roomDepartment);
-    for (const dept of apiDepartments) names.add(dept.name);
-    for (const fallback of ROOM_DEPARTMENTS) names.add(fallback);
+    const names = new Set<string>(
+      apiDepartments
+        .filter((d) => d.status === 'ACTIVE' || (roomDepartment && d.name === roomDepartment))
+        .map((d) => d.name),
+    );
+    if (isLoadingDepartments && roomDepartment) {
+      names.add(roomDepartment);
+    }
     return Array.from(names);
-  }, [apiDepartments, roomDepartment]);
+  }, [apiDepartments, isLoadingDepartments, roomDepartment]);
 
   const {
     register,
@@ -75,7 +83,11 @@ function RoomEditForm({ room }: { room: RoomRecord }) {
     setSubmitError(null);
     const rawSnapshot = structuredClone(getValues());
     const matchedDepartment = apiDepartments.find((d) => d.name === formValues.department);
-    const parsedDepartmentId = matchedDepartment ? Number(matchedDepartment.id) : null;
+    const parsedDepartmentId = matchedDepartment ? Number(matchedDepartment.id) : NaN;
+    if (!matchedDepartment || !Number.isFinite(parsedDepartmentId) || parsedDepartmentId <= 0) {
+      setSubmitError('Khoa phụ trách không tồn tại trong danh mục DB. Vui lòng chọn khoa hợp lệ.');
+      return;
+    }
 
     try {
       await updateRoomMutation.mutateAsync({
@@ -84,8 +96,8 @@ function RoomEditForm({ room }: { room: RoomRecord }) {
           roomCode: room.code,
           name: formValues.name,
           type: formValues.type,
-          department: formValues.department,
-          departmentId: Number.isFinite(parsedDepartmentId) ? parsedDepartmentId : null,
+          department: matchedDepartment.name,
+          departmentId: parsedDepartmentId,
           location: formValues.location,
           capacity: formValues.capacity,
           status: formValues.status,
@@ -191,13 +203,27 @@ function RoomEditForm({ room }: { room: RoomRecord }) {
                     Khoa phụ trách *
                   </label>
                   <select id="room-dept" {...register('department')} className={inputClass}>
-                    <option value="">-- Chọn khoa --</option>
+                    <option value="">
+                      {isLoadingDepartments ? 'Đang tải danh sách khoa...' : '-- Chọn khoa --'}
+                    </option>
                     {departmentOptions.map((d) => (
                       <option key={d} value={d}>
                         {d}
                       </option>
                     ))}
                   </select>
+                  {isDepartmentsError ? (
+                    <p role="alert" className="mt-1 text-xs text-red-600">
+                      Không thể tải danh mục khoa từ hệ thống.{' '}
+                      <button
+                        type="button"
+                        onClick={() => void refetchDepartments()}
+                        className="font-semibold underline"
+                      >
+                        Thử lại
+                      </button>
+                    </p>
+                  ) : null}
                   {errors.department && (
                     <p role="alert" className="mt-1 text-xs text-red-600">
                       {errors.department.message}

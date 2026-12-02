@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { INITIAL_DOCTORS } from '../data/doctor-demo-data';
-import { doctorSchema } from '../schemas/doctor.schema';
+import { doctorEditSchema, doctorSchema } from '../schemas/doctor.schema';
 
 const baseDoctor = INITIAL_DOCTORS[0];
 
@@ -17,17 +17,37 @@ describe('doctorSchema', () => {
     }
   });
 
-  it.each(['DOC-142', 'doc-0142', 'DOC-01420'])(
+  it.each(['DOC-001', 'DOC-142', 'DOC-0142', 'DOC-01420'])(
+    'accepts valid practitioner id format "%s"',
+    (validId) => {
+      const result = doctorSchema.safeParse({ ...baseDoctor, id: validId });
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.id).toBe(validId);
+      }
+    },
+  );
+
+  it.each(['DOC-12', 'doc-0142', 'BS-001', 'DOC-'])(
     'rejects invalid practitioner id format "%s"',
     (invalidId) => {
       const result = doctorSchema.safeParse({ ...baseDoctor, id: invalidId });
 
       expect(result.success).toBe(false);
       if (!result.success) {
-        expect(result.error.issues.map((i) => i.message)).toContain('Mã bác sĩ có dạng DOC-0000');
+        expect(result.error.issues.map((i) => i.message)).toContain(
+          'Mã bác sĩ phải có dạng DOC-001 hoặc DOC-0000',
+        );
       }
     },
   );
+
+  it('allows empty email in doctorEditSchema while still rejecting invalid non-empty email', () => {
+    expect(doctorEditSchema.safeParse({ ...baseDoctor, email: '' }).success).toBe(true);
+    const invalid = doctorEditSchema.safeParse({ ...baseDoctor, email: 'abc' });
+    expect(invalid.success).toBe(false);
+  });
 
   it('rejects invalid email address', () => {
     const result = doctorSchema.safeParse({ ...baseDoctor, email: 'abc' });

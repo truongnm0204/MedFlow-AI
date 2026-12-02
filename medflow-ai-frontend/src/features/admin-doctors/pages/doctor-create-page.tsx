@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Info, Save } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { type FieldErrors, useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -15,7 +15,14 @@ import {
   DoctorCreateBiography,
   DoctorCreateCredentials,
 } from '../components/doctor-create-professional';
-import { useCreateAdminDoctorMutation } from '../hooks/use-admin-doctors';
+import {
+  useAdminDoctors,
+  useCreateAdminDoctorMutation,
+  useDoctorDepartments,
+  useDoctorRooms,
+  useDoctorSpecialties,
+  useDoctorStaffOptions,
+} from '../hooks/use-admin-doctors';
 import { doctorSchema, type DoctorFormValues } from '../schemas/doctor.schema';
 import type { Doctor, WorkHistoryEntry } from '../types/doctor.types';
 
@@ -66,6 +73,26 @@ export function DoctorCreatePage() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const createDoctorMutation = useCreateAdminDoctorMutation();
+  const { data: existingDoctors = [] } = useAdminDoctors();
+  const { data: apiDepartments = [], isPending: isLoadingDepartments } = useDoctorDepartments();
+  const { data: apiRooms = [], isPending: isLoadingRooms } = useDoctorRooms();
+  const { data: apiSpecialties = [], isPending: isLoadingSpecialties } = useDoctorSpecialties();
+  const { data: apiStaff = [] } = useDoctorStaffOptions();
+
+  const activeDepartments = useMemo(
+    () => apiDepartments.filter((dept) => dept.isActive),
+    [apiDepartments],
+  );
+  const activeRooms = useMemo(
+    () => apiRooms.filter((room) => room.status === 'ACTIVE'),
+    [apiRooms],
+  );
+  const availableStaff = useMemo(() => {
+    const linkedCodes = new Set(existingDoctors.map((doc) => doc.staffId.trim().toUpperCase()));
+    return apiStaff.filter(
+      (staff) => staff.status === 'ACTIVE' && !linkedCodes.has(staff.code.trim().toUpperCase()),
+    );
+  }, [apiStaff, existingDoctors]);
 
   const [initialDraft] = useState<Doctor | null>(() => loadDoctorDraft(user?.id ?? null));
   const [history, setHistory] = useState<WorkHistoryEntry[]>(initialDraft?.history ?? []);
@@ -79,6 +106,7 @@ export function DoctorCreatePage() {
   const {
     register,
     handleSubmit,
+    setValue,
     getValues,
     reset,
     control,
@@ -87,6 +115,28 @@ export function DoctorCreatePage() {
     resolver: zodResolver(doctorSchema),
     defaultValues: initialDraft ?? EMPTY_DOCTOR_FORM,
   });
+
+  const handlePickStaff = useCallback(
+    (staffCode: string) => {
+      const normalized = staffCode.trim().toUpperCase();
+      const matched = apiStaff.find((item) => item.code.trim().toUpperCase() === normalized);
+      if (!matched) return;
+      setValue('staffId', matched.code, { shouldDirty: true, shouldValidate: true });
+      if (matched.fullName) {
+        setValue('name', matched.fullName, { shouldDirty: true, shouldValidate: true });
+      }
+      if (matched.email) {
+        setValue('email', matched.email, { shouldDirty: true, shouldValidate: true });
+      }
+      if (
+        matched.department &&
+        activeDepartments.some((dept) => dept.name === matched.department)
+      ) {
+        setValue('department', matched.department, { shouldDirty: true, shouldValidate: true });
+      }
+    },
+    [activeDepartments, apiStaff, setValue],
+  );
 
   // Portrait images are intentionally excluded from sessionStorage drafts,
   // so an unsubmitted portrait keeps the form dirty until final submit.
@@ -162,14 +212,27 @@ export function DoctorCreatePage() {
     setMessage('Đã lưu bản nháp trong phiên hiện tại.');
   };
 
+  const handleInvalid = (fieldErrors: FieldErrors<DoctorFormValues>) => {
+    const firstError = Object.values(fieldErrors).find((item) => item?.message);
+    setMessage(
+      firstError?.message
+        ? `Không thể tạo hồ sơ: ${firstError.message}`
+        : 'Vui lòng kiểm tra lại các thông tin bắt buộc trước khi tạo hồ sơ.',
+    );
+  };
+
   const handleCreate = async (values: DoctorFormValues) => {
     setMessage('');
+    const matchedRoom = activeRooms.find(
+      (item) => item.label === values.room || item.roomCode === values.room,
+    );
     const rawSnapshot = structuredClone(getValues());
     const submittedHistory = history.map((entry) => ({ ...entry }));
     const submittedPortrait = portrait;
     try {
       await createDoctorMutation.mutateAsync({
         ...values,
+        defaultRoomId: matchedRoom?.id ?? null,
         history: submittedHistory,
         portrait: submittedPortrait ?? undefined,
       });
@@ -196,7 +259,7 @@ export function DoctorCreatePage() {
 
   return (
     <AdminDoctorShell>
-      <form onSubmit={handleSubmit(handleCreate)} noValidate>
+      <form onSubmit={handleSubmit(handleCreate, handleInvalid)} noValidate>
         <main className="mx-auto max-w-[1280px] px-6 pb-24 pt-7">
           <div className="flex flex-wrap items-center gap-3 text-[11px]">
             <Link
@@ -239,11 +302,25 @@ export function DoctorCreatePage() {
                 portrait={portrait}
                 onPortraitChange={handlePortrait}
                 portraitError={portraitError}
+                availableStaff={availableStaff}
+                onPickStaff={handlePickStaff}
               />
-              <DoctorCreateAssignment register={register} errors={errors} />
+              <DoctorCreateAssignment
+                register={register}
+                errors={errors}
+                departments={activeDepartments}
+                rooms={activeRooms}
+                isLoadingDepartments={isLoadingDepartments}
+                isLoadingRooms={isLoadingRooms}
+              />
             </div>
             <div className="space-y-6">
-              <DoctorCreateCredentials register={register} errors={errors} />
+              <DoctorCreateCredentials
+                register={register}
+                errors={errors}
+                specialties={apiSpecialties}
+                isLoadingSpecialties={isLoadingSpecialties}
+              />
               <DoctorCreateBiography
                 register={register}
                 errors={errors}
