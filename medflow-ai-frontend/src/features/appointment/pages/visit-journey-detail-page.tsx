@@ -13,6 +13,7 @@ import {
   VisitTimelineDiagnostics,
   VisitTimelineStepper,
 } from '../components/visit-timeline-stepper';
+import type { VisitTimelineAudience } from '../api/visit-timeline.api';
 import { VISIT_TIMELINE_POLL_MS, useVisitTimelineQuery } from '../hooks/use-visit-timeline';
 import type { VisitTimelineStageDto } from '../types/visit-timeline.types';
 
@@ -28,15 +29,23 @@ function findNextStage(stages: VisitTimelineStageDto[]) {
 }
 
 /**
- * Màn chi tiết lượt khám (UI-first).
+ * Màn chi tiết lượt khám.
  *
- * PROVISIONAL: dữ liệu lấy từ `GET /visits/{idOrCode}/timeline` — contract BE chưa chốt; shape được
- * chuẩn hóa tại `schemas/visit-timeline.schema.ts`. Không dùng mock/fallback giả trong đường chạy thật.
+ * BE chốt 4 alias cùng payload (patient/reception/doctor/staff); `audience` quyết định alias
+ * và được truyền từ route theo vai trò. Shape chuẩn hóa tại `schemas/visit-timeline.schema.ts`.
+ * Không dùng mock/fallback giả trong đường chạy thật.
  */
-export function VisitJourneyDetailPage() {
+export interface VisitJourneyDetailPageProps {
+  /** Vai trò người xem -> chọn path API tương ứng; mặc định 'patient' cho cổng bệnh nhân. */
+  audience?: VisitTimelineAudience;
+}
+
+export function VisitJourneyDetailPage({ audience = 'patient' }: VisitJourneyDetailPageProps = {}) {
   const { visitIdOrCode = '' } = useParams<{ visitIdOrCode: string }>();
-  const { data, isPending, isError, error, refetch, isFetching } =
-    useVisitTimelineQuery(visitIdOrCode);
+  const { data, isPending, isError, error, refetch, isFetching } = useVisitTimelineQuery(
+    visitIdOrCode,
+    audience,
+  );
   const stages = data?.stages ?? [];
   const current = findCurrentStage(stages);
   const nextStage = findNextStage(stages);

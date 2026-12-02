@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { visitTimelinePath } from '../api/visit-timeline.api';
 import { normalizeVisitTimeline } from '../schemas/visit-timeline.schema';
 
 describe('normalizeVisitTimeline (PROVISIONAL contract)', () => {
@@ -190,5 +191,14 @@ describe('normalizeVisitTimeline (PROVISIONAL contract)', () => {
     expect(timeline.stages[0].state).toBe('UPCOMING');
     expect(timeline.stages[1].label).toBe('Giai đoạn 2');
     expect(timeline.visitCode).toBe('');
+  });
+});
+
+describe('visitTimelinePath — alias theo vai trò (BE chốt)', () => {
+  it('dùng đúng path cho từng vai trò và giữ id đã encode', () => {
+    expect(visitTimelinePath('VIS-1', 'patient')).toBe('/patients/me/visits/VIS-1/timeline');
+    expect(visitTimelinePath('VIS-1', 'reception')).toBe('/reception/visits/VIS-1/timeline');
+    expect(visitTimelinePath('VIS-1', 'doctor')).toBe('/doctor/visits/VIS-1/timeline');
+    expect(visitTimelinePath('VIS-1', 'staff')).toBe('/visits/VIS-1/timeline');
   });
 });
