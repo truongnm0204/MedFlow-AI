@@ -3,7 +3,8 @@ import { ChevronRight } from 'lucide-react';
 import { Badge } from '@/shared/ui/badge';
 
 import type { DoctorScheduleDayDto } from '../types/doctor-schedule.types';
-import { formatScheduleFullDate, formatScheduleShortDate } from '../utils/doctor-schedule-date';
+import { formatScheduleFullDate } from '../utils/doctor-schedule-date';
+import { resolveShiftStatusMeta } from '../utils/doctor-schedule-meta';
 
 interface DoctorScheduleWeekViewProps {
   days: DoctorScheduleDayDto[];
@@ -23,6 +24,7 @@ export function DoctorScheduleWeekView({
       {days.map((day) => {
         const isToday = day.date === todayIso;
         const isActive = day.date === activeDate;
+        const bookedCount = day.shifts.reduce((total, shift) => total + shift.bookedCount, 0);
         return (
           <button
             key={day.date}
@@ -36,11 +38,9 @@ export function DoctorScheduleWeekView({
           >
             <div className="flex items-start justify-between gap-2">
               <div>
-                <div className="text-xs font-bold text-navy">
-                  {formatScheduleShortDate(day.date)}
-                </div>
+                <div className="text-xs font-bold text-navy">{day.dayOfWeek}</div>
                 <div className="mt-0.5 font-mono text-[10px] text-sub">
-                  {day.shifts.length} ca trực
+                  {day.dateDisplay} • {day.shifts.length} ca
                 </div>
               </div>
               {isToday && <Badge tone="sky">Hôm nay</Badge>}
@@ -52,28 +52,41 @@ export function DoctorScheduleWeekView({
                   Chưa có ca trực
                 </div>
               ) : (
-                day.shifts.map((shift) => (
-                  <div
-                    key={shift.shiftId}
-                    className="rounded-xl border border-border bg-canvas px-3 py-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-ink">{shift.label}</span>
-                      <span className="font-mono text-[10px] font-semibold text-primary">
-                        {shift.patients.length} BN
-                      </span>
+                day.shifts.map((shift) => {
+                  const statusMeta = resolveShiftStatusMeta(shift.status, shift.statusLabel);
+                  return (
+                    <div
+                      key={shift.shiftId}
+                      className="rounded-xl border border-border bg-canvas px-3 py-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] font-bold text-ink">
+                          {shift.startTime} – {shift.endTime}
+                        </span>
+                        <span className="font-mono text-[10px] font-semibold text-primary">
+                          {shift.bookedCount}/{shift.capacity} BN
+                        </span>
+                      </div>
+                      <div className="mt-0.5 truncate text-[10px] text-sub">
+                        {[shift.serviceName, shift.room ?? shift.roomCode]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </div>
+                      <Badge tone={statusMeta.tone} className="mt-1">
+                        {statusMeta.label}
+                      </Badge>
                     </div>
-                    <div className="mt-0.5 font-mono text-[10px] text-sub">
-                      {shift.startTime} – {shift.endTime}
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
 
-            <div className="mt-3 flex items-center justify-end gap-1 text-[10px] font-bold text-primary">
-              Xem chi tiết
-              <ChevronRight className="h-3 w-3" aria-hidden="true" />
+            <div className="mt-3 flex items-center justify-between gap-1 text-[10px] font-bold">
+              <span className="text-sub">{bookedCount} bệnh nhân</span>
+              <span className="flex items-center gap-1 text-primary">
+                Xem chi tiết
+                <ChevronRight className="h-3 w-3" aria-hidden="true" />
+              </span>
             </div>
           </button>
         );

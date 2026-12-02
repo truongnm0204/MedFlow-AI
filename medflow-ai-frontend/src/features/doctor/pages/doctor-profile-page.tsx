@@ -1,6 +1,5 @@
 import {
   ArrowLeft,
-  BadgeCheck,
   Building2,
   IdCard,
   Lock,
@@ -23,21 +22,26 @@ import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { Spinner } from '@/shared/ui/spinner';
 
 import { DoctorSidebar } from '../components/doctor-sidebar';
-import { DOCTOR_WORKBENCH_META } from '../data/doctor-mock-data';
 import { useDoctorProfile } from '../hooks/use-doctor-schedule';
 
 function InfoRow({
   label,
   value,
   mono = false,
+  wide = false,
 }: {
   label: string;
   value?: string | number | null;
   mono?: boolean;
+  wide?: boolean;
 }) {
   const display = value === null || value === undefined || value === '' ? '—' : String(value);
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-border py-2.5 text-xs last:border-b-0">
+    <div
+      className={`flex items-start justify-between gap-3 border-b border-border py-2.5 text-xs last:border-b-0 ${
+        wide ? 'sm:col-span-2' : ''
+      }`}
+    >
       <dt className="shrink-0 text-sub">{label}</dt>
       <dd className={`text-right font-semibold text-ink ${mono ? 'font-mono' : ''}`}>{display}</dd>
     </div>
@@ -51,12 +55,13 @@ export function DoctorProfilePage() {
   const { data: profile, isPending, isFetching, isError, error, refetch } = useDoctorProfile();
 
   const displayName =
-    profile?.fullName?.trim() || user?.fullName?.trim() || DOCTOR_WORKBENCH_META.defaultDoctorName;
-  const roomLabel = `${
-    profile?.roomCode ?? DOCTOR_WORKBENCH_META.roomCode
-  } • ${profile?.departmentName ?? DOCTOR_WORKBENCH_META.departmentName}`;
-  const roomDisplay = [profile?.roomCode, profile?.roomName].filter(Boolean).join(' – ');
-  const doctorCode = profile?.doctorCode ?? profile?.staffCode;
+    profile?.displayName?.trim() || profile?.fullName?.trim() || user?.fullName?.trim() || 'Bác sĩ';
+  const roomLabel =
+    [profile?.departmentName, profile?.specialtyName].filter(Boolean).join(' • ') ||
+    'Hồ sơ chuyên môn';
+  const doctorCode = profile?.doctorCode;
+  const experienceLabel =
+    profile?.yearsOfExperience != null ? `${profile.yearsOfExperience} năm` : null;
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
@@ -157,6 +162,9 @@ export function DoctorProfilePage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-lg font-bold text-navy">{displayName}</h2>
                         <Badge tone="slate">Chỉ đọc</Badge>
+                        <Badge tone={profile.isActive ? 'emerald' : 'rose'}>
+                          {profile.isActive ? 'Đang hoạt động' : 'Tạm ngưng'}
+                        </Badge>
                       </div>
                       <div className="mt-1 text-sm font-medium text-sub">
                         {profile.professionalTitle ?? 'Bác sĩ'}
@@ -171,7 +179,7 @@ export function DoctorProfilePage() {
                         {profile.departmentName && (
                           <Badge tone="emerald">{profile.departmentName}</Badge>
                         )}
-                        {profile.roomCode && <Badge tone="amber">Phòng {profile.roomCode}</Badge>}
+                        {profile.hospitalName && <Badge tone="amber">{profile.hospitalName}</Badge>}
                       </div>
                     </div>
                   </CardContent>
@@ -187,18 +195,17 @@ export function DoctorProfilePage() {
                       <InfoRow label="Học hàm / học vị" value={profile.professionalTitle} />
                       <InfoRow label="Chuyên khoa" value={profile.specialtyName} />
                       <InfoRow label="Khoa" value={profile.departmentName} />
-                      <InfoRow label="Phòng khám" value={roomDisplay} />
                       <InfoRow label="Mã bác sĩ" value={doctorCode} mono />
+                      <InfoRow label="Mã nhân sự" value={profile.staffCode} mono />
                       <InfoRow label="Số CCHN" value={profile.licenseNumber} mono />
-                      <InfoRow
-                        label="Kinh nghiệm"
-                        value={
-                          profile.yearsOfExperience != null
-                            ? `${profile.yearsOfExperience} năm`
-                            : null
-                        }
-                      />
+                      <InfoRow label="Kinh nghiệm" value={experienceLabel} />
                       <InfoRow label="Bệnh viện" value={profile.hospitalName} />
+                      <InfoRow label="Mã cơ sở" value={profile.hospitalCode} mono />
+                      <InfoRow
+                        label="Tóm tắt bằng cấp"
+                        value={profile.qualificationsSummary}
+                        wide
+                      />
                     </dl>
                   </CardContent>
                 </Card>
@@ -223,18 +230,6 @@ export function DoctorProfilePage() {
                     </div>
                   </CardContent>
                 </Card>
-
-                {profile.bio && (
-                  <Card>
-                    <CardHeader className="flex items-center gap-2">
-                      <BadgeCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                      <h2 className="text-sm font-bold text-navy">Giới thiệu</h2>
-                    </CardHeader>
-                    <CardContent className="pt-0 text-xs leading-relaxed text-ink">
-                      {profile.bio}
-                    </CardContent>
-                  </Card>
-                )}
               </div>
 
               <div className="space-y-5">
@@ -245,15 +240,14 @@ export function DoctorProfilePage() {
                   </CardHeader>
                   <CardContent className="space-y-3 pt-0">
                     <p className="text-xs leading-relaxed text-sub">
-                      Hợp đồng cập nhật hồ sơ (PUT/PATCH{' '}
-                      <code className="font-mono">/doctor/me/profile</code>) chưa được chốt nên biểu
-                      mẫu chỉnh sửa tạm khóa. Hồ sơ hiện chỉ đọc.
+                      BE chưa mở endpoint cập nhật hồ sơ nên biểu mẫu chỉnh sửa tạm khóa. Hồ sơ hiện
+                      chỉ đọc.
                     </p>
                     <Button
                       variant="secondary"
                       size="sm"
                       disabled
-                      title="Chưa có hợp đồng cập nhật hồ sơ — nút chỉnh sửa tạm khóa"
+                      title="Chưa có endpoint cập nhật hồ sơ — nút chỉnh sửa tạm khóa"
                     >
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       Chỉnh sửa hồ sơ
@@ -271,8 +265,7 @@ export function DoctorProfilePage() {
                       Endpoint: <code className="font-mono text-ink">GET /doctor/me/profile</code>
                     </p>
                     <p>
-                      Trạng thái: <Badge tone="amber">PROVISIONAL</Badge> — BE chưa chốt contract,
-                      DTO có thể thay đổi.
+                      Trạng thái: <Badge tone="emerald">Hợp đồng BE đã chốt</Badge>
                     </p>
                   </CardContent>
                 </Card>

@@ -1,52 +1,84 @@
-// PROVISIONAL — shape dự kiến cho màn "Lịch làm việc" + "Thông tin cá nhân" bác sĩ.
-// BE chưa ship contract `GET /doctor/me/schedule` / `GET /doctor/me/profile`;
-// khi BE chốt DTO, cập nhật file này + `api/doctor-schedule.api.ts` (một chỗ duy nhất).
-
-export type DoctorScheduleShiftCode = 'MORNING' | 'AFTERNOON' | 'EVENING' | 'NIGHT';
-
-export type DoctorScheduleArrivalStatus =
-  'NOT_ARRIVED' | 'CHECKED_IN' | 'LATE' | 'IN_PROGRESS' | 'COMPLETED' | 'NO_SHOW' | 'CANCELLED';
-
-export interface DoctorSchedulePatientDto {
-  id: string;
-  patientName: string;
-  patientCode: string;
-  /** Giờ hẹn hiển thị `HH:mm` theo giờ bệnh viện. */
-  appointmentTime: string;
-  arrivalStatus: DoctorScheduleArrivalStatus;
-  visitCode?: string | null;
-  queueNo?: string | null;
-}
+// Contract thật của BE (prefix `/api/v1`, camelCase):
+// - GET /doctor/me/schedule?fromDate=&toDate=&doctorId=
+// - GET /doctor/me/schedule/{shiftId}/patients?doctorId=
+// - GET /doctor/me/profile?doctorId=
 
 export interface DoctorScheduleShiftDto {
-  shiftId: string;
-  code: DoctorScheduleShiftCode;
-  label: string;
+  shiftId: number;
+  shiftCode: string;
+  /** `yyyy-MM-dd` theo giờ bệnh viện. */
+  date: string;
+  /** `dd/MM/yyyy` theo giờ bệnh viện. */
+  dateDisplay: string;
+  /** Thứ trong tuần tiếng Việt, vd "Thứ Hai". */
+  dayOfWeek: string;
   /** `HH:mm` theo giờ bệnh viện. */
   startTime: string;
   /** `HH:mm` theo giờ bệnh viện. */
   endTime: string;
-  roomCode?: string | null;
-  roomName?: string | null;
-  departmentName?: string | null;
-  patients: DoctorSchedulePatientDto[];
+  roomId: number | null;
+  roomCode: string | null;
+  roomName: string | null;
+  room: string | null;
+  serviceId: number | null;
+  serviceCode: string | null;
+  serviceName: string | null;
+  capacity: number;
+  bookedCount: number;
+  status: string;
+  statusLabel: string;
+}
+
+export interface ShiftPatientDto {
+  appointmentId: number;
+  appointmentCode: string;
+  visitId: number | null;
+  patientCode: string;
+  patientName: string;
+  status: string;
+  appointmentStatus: string;
+  visitStatus: string | null;
+  /** `HH:mm` theo giờ bệnh viện. */
+  scheduledTime: string;
+}
+
+export interface ShiftPatientListResponseDto {
+  shiftId: number;
+  shiftCode: string;
+  /** `yyyy-MM-dd` theo giờ bệnh viện. */
+  date: string;
+  startTime: string;
+  endTime: string;
+  doctorId: number;
+  doctorName: string;
+  roomId: number | null;
+  roomCode: string | null;
+  roomName: string | null;
+  serviceId: number | null;
+  serviceName: string | null;
+  patients: ShiftPatientDto[];
 }
 
 export interface DoctorScheduleDayDto {
   /** `yyyy-MM-dd` theo giờ bệnh viện. */
   date: string;
+  dateDisplay: string;
+  dayOfWeek: string;
   shifts: DoctorScheduleShiftDto[];
 }
 
 export interface DoctorScheduleResponseDto {
-  /** `yyyy-MM-dd`. */
-  rangeStartDate: string;
-  /** `yyyy-MM-dd`. */
-  rangeEndDate: string;
-  generatedAtUtc: string;
-  doctorId?: number | null;
+  doctorId: number;
+  doctorCode: string;
   doctorName: string;
-  days: DoctorScheduleDayDto[];
+  departmentName: string | null;
+  specialtyName: string | null;
+  /** `yyyy-MM-dd`. */
+  fromDate: string;
+  /** `yyyy-MM-dd`. */
+  toDate: string;
+  generatedAtUtc: string;
+  shifts: DoctorScheduleShiftDto[];
 }
 
 export interface DoctorScheduleQueryParams {
@@ -54,24 +86,40 @@ export interface DoctorScheduleQueryParams {
   fromDate: string;
   /** `yyyy-MM-dd` theo giờ bệnh viện. */
   toDate: string;
+  /** Bỏ trống khi tài khoản là DOCTOR (xem lịch của chính mình). */
+  doctorId?: number;
+}
+
+export interface ShiftPatientsQueryParams {
+  /** Bỏ trống khi tài khoản là DOCTOR (xem ca của chính mình). */
+  doctorId?: number;
+}
+
+export interface DoctorProfileQueryParams {
+  /** Bỏ trống khi tài khoản là DOCTOR (xem hồ sơ của chính mình). */
+  doctorId?: number;
 }
 
 export interface DoctorProfileDto {
-  userId?: number | null;
-  doctorId?: number | null;
-  doctorCode?: string | null;
-  staffCode?: string | null;
+  doctorId: number;
+  userId: number | null;
+  doctorCode: string;
+  staffCode: string | null;
   fullName: string;
-  /** Học hàm / học vị, vd "BS.CKII". */
-  professionalTitle?: string | null;
-  specialtyName?: string | null;
-  departmentName?: string | null;
-  roomCode?: string | null;
-  roomName?: string | null;
-  phone?: string | null;
-  email?: string | null;
-  licenseNumber?: string | null;
-  hospitalName?: string | null;
-  yearsOfExperience?: number | null;
-  bio?: string | null;
+  displayName: string;
+  professionalTitle: string | null;
+  qualificationsSummary: string | null;
+  specialtyCode: string | null;
+  specialtyName: string | null;
+  departmentId: number | null;
+  departmentName: string | null;
+  hospitalCode: string | null;
+  hospitalName: string | null;
+  email: string | null;
+  /** Schema bác sĩ không có số điện thoại → BE trả `null`. */
+  phone: string | null;
+  licenseNumber: string | null;
+  yearsOfExperience: number | null;
+  profileImageUrl: string | null;
+  isActive: boolean;
 }

@@ -22,14 +22,15 @@ import { Spinner } from '@/shared/ui/spinner';
 import { DoctorScheduleDayView } from '../components/doctor-schedule-day-view';
 import { DoctorScheduleWeekView } from '../components/doctor-schedule-week-view';
 import { DoctorSidebar } from '../components/doctor-sidebar';
-import { DOCTOR_WORKBENCH_META } from '../data/doctor-mock-data';
 import { useDoctorSchedule } from '../hooks/use-doctor-schedule';
 import type { DoctorScheduleDayDto } from '../types/doctor-schedule.types';
 import {
   addDaysIso,
   enumerateIsoDates,
   formatScheduleFullDate,
+  formatScheduleNumericDate,
   formatScheduleWeekRange,
+  getScheduleDayOfWeek,
   startOfWeekIso,
 } from '../utils/doctor-schedule-date';
 
@@ -56,26 +57,38 @@ export function DoctorSchedulePage() {
     [viewMode, weekStart, weekEnd, activeDate],
   );
 
+  // Tài khoản DOCTOR xem lịch của chính mình → không gửi doctorId.
   const { data, isPending, isFetching, isError, error, refetch } = useDoctorSchedule(range);
 
   const days = useMemo<DoctorScheduleDayDto[]>(() => {
-    if (!data) return [];
-    const byDate = new Map(data.days.map((day) => [day.date, day]));
-    return enumerateIsoDates(range.fromDate, range.toDate).map(
-      (date) => byDate.get(date) ?? { date, shifts: [] },
-    );
+    const shiftsByDate = new Map<string, DoctorScheduleDayDto['shifts']>();
+    for (const shift of data?.shifts ?? []) {
+      const shifts = shiftsByDate.get(shift.date) ?? [];
+      shifts.push(shift);
+      shiftsByDate.set(shift.date, shifts);
+    }
+
+    return enumerateIsoDates(range.fromDate, range.toDate).map((date) => {
+      const shifts = shiftsByDate.get(date) ?? [];
+      return {
+        date,
+        dateDisplay: shifts[0]?.dateDisplay ?? formatScheduleNumericDate(date),
+        dayOfWeek: shifts[0]?.dayOfWeek ?? getScheduleDayOfWeek(date),
+        shifts,
+      };
+    });
   }, [data, range.fromDate, range.toDate]);
 
   const activeDay = days.find((day) => day.date === activeDate);
   const totalShifts = days.reduce((total, day) => total + day.shifts.length, 0);
   const totalPatients = days.reduce(
-    (total, day) =>
-      total + day.shifts.reduce((shiftTotal, shift) => shiftTotal + shift.patients.length, 0),
+    (total, day) => total + day.shifts.reduce((sum, shift) => sum + shift.bookedCount, 0),
     0,
   );
 
-  const doctorDisplayName = user?.fullName?.trim() || DOCTOR_WORKBENCH_META.defaultDoctorName;
-  const roomLabel = `${DOCTOR_WORKBENCH_META.roomCode} • ${DOCTOR_WORKBENCH_META.departmentName}`;
+  const doctorDisplayName = data?.doctorName?.trim() || user?.fullName?.trim() || 'Bác sĩ';
+  const roomLabel =
+    [data?.departmentName, data?.specialtyName].filter(Boolean).join(' • ') || 'Bác sĩ điều trị';
   const isViewingToday =
     viewMode === 'week'
       ? todayIso >= range.fromDate && todayIso <= range.toDate
@@ -83,7 +96,9 @@ export function DoctorSchedulePage() {
   const headerDateLabel =
     viewMode === 'week'
       ? `Tuần ${formatScheduleWeekRange(range.fromDate, range.toDate)}`
-      : formatScheduleFullDate(activeDate);
+      : activeDay
+        ? `${activeDay.dayOfWeek}, ${activeDay.dateDisplay}`
+        : formatScheduleFullDate(activeDate);
 
   const shiftRange = (daysToShift: number) => {
     const base = viewMode === 'week' ? weekStart : activeDate;
@@ -275,8 +290,8 @@ export function DoctorSchedulePage() {
               <CardContent className="flex flex-wrap items-center gap-2 py-3 text-[11px] text-sub">
                 <CalendarDays className="h-4 w-4 text-primary" aria-hidden="true" />
                 <span>
-                  Lịch trực và danh sách bệnh nhân lấy theo giờ bệnh viện. Chuyển sang{' '}
-                  <strong className="text-ink">Tuần</strong> để xem nhanh cả tuần.
+                  Lịch trực lấy theo giờ bệnh viện. Mở từng ca để tải danh sách bệnh nhân đăng ký;
+                  chuyển sang <strong className="text-ink">Tuần</strong> để xem nhanh cả tuần.
                 </span>
               </CardContent>
             </Card>

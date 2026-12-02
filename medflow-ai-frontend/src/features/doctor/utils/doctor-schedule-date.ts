@@ -49,8 +49,6 @@ const WEEKDAY_FULL = [
   'Thứ Bảy',
 ] as const;
 
-const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'] as const;
-
 function getIsoParts(iso: string): { year: string; month: string; day: string; weekday: number } {
   const date = parseIsoDate(iso);
   const [year, month, day] = iso.split('-');
@@ -62,9 +60,15 @@ export function formatScheduleFullDate(iso: string): string {
   return `${WEEKDAY_FULL[weekday]}, ${day}/${month}/${year}`;
 }
 
-export function formatScheduleShortDate(iso: string): string {
-  const { month, day, weekday } = getIsoParts(iso);
-  return `${WEEKDAY_SHORT[weekday]}, ${day}/${month}`;
+/** `dd/MM/yyyy` — cùng định dạng `dateDisplay` của BE, dùng cho ngày không có ca. */
+export function formatScheduleNumericDate(iso: string): string {
+  const { year, month, day } = getIsoParts(iso);
+  return `${day}/${month}/${year}`;
+}
+
+export function getScheduleDayOfWeek(iso: string): string {
+  const { weekday } = getIsoParts(iso);
+  return WEEKDAY_FULL[weekday];
 }
 
 export function formatScheduleDayMonth(iso: string): string {
