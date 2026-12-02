@@ -132,9 +132,10 @@ public sealed class VisitJourneyServiceTests : IDisposable
     public async Task GetJourneyAsync_UnpaidMedicinePrescription_PrescriptionPaymentPending()
     {
         // Data path: prescriptions(ISSUED, HOSPITAL_PHARMACY) + visit_charges(MEDICINE, ACTIVE, REQUIRED)
-        // chưa có payment PAID.
+        // chưa có payment PAID. Tiền thuốc thu tại QUẦY NHÀ THUỐC, không phải quầy thu ngân.
         var visit = AddVisit(905, "VIS-JNY-905", "COMPLETED");
         var prescription = AddPrescription(visit.Id, "ISSUED");
+        AddPharmacyPoint(950);
         AddCharge(
             visit.Id,
             VisitChargeTypes.Medicine,
@@ -149,7 +150,38 @@ public sealed class VisitJourneyServiceTests : IDisposable
 
         Assert.NotNull(journey);
         Assert.Equal(VisitJourneySteps.PrescriptionPaymentPending, journey!.CurrentStep);
-        Assert.Equal(VisitJourneyDestinationTypes.Cashier, journey.NextAction!.DestinationType);
+        Assert.Equal(VisitJourneyDestinationTypes.Pharmacy, journey.NextAction!.DestinationType);
+        Assert.Equal("Quầy nhà thuốc", journey.NextAction.DestinationName);
+        Assert.Equal("Tầng 1, Khu Dược", journey.NextAction.RoomLocation);
+        Assert.Contains("quầy nhà thuốc Tầng 1, Khu Dược", journey.NextAction.Instruction);
+        Assert.DoesNotContain("quầy thu ngân", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_UnpaidMedicinePrescription_WithoutPharmacyPoint_StillTargetsPharmacyCounter()
+    {
+        var visit = AddVisit(914, "VIS-JNY-914", "COMPLETED");
+        var prescription = AddPrescription(visit.Id, "ISSUED");
+        AddCharge(
+            visit.Id,
+            VisitChargeTypes.Medicine,
+            50_000m,
+            diagnosticOrderId: null,
+            prescriptionId: prescription.Id,
+            prescriptionItemId: 9003,
+            medicineId: 1);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.PrescriptionPaymentPending, journey!.CurrentStep);
+        Assert.Equal(VisitJourneyDestinationTypes.Pharmacy, journey.NextAction!.DestinationType);
+        Assert.Equal("Quầy nhà thuốc", journey.NextAction.DestinationName);
+        Assert.Null(journey.NextAction.RoomLocation);
+        Assert.Equal(
+            "Vui lòng đến quầy nhà thuốc để thanh toán tiền thuốc.",
+            journey.NextAction.Instruction);
     }
 
     [Fact]
@@ -514,6 +546,32 @@ public sealed class VisitJourneyServiceTests : IDisposable
         };
         _db.DiagnosticOrders.Add(order);
         return order;
+    }
+
+    private QueueServicePoint AddPharmacyPoint(long id)
+    {
+        _db.HospitalRooms.Add(new HospitalRoom
+        {
+            Id = id,
+            HospitalId = 1,
+            DepartmentId = 2,
+            RoomCode = "PHA-01",
+            Name = "Quầy thuốc bệnh viện",
+            RoomType = "PHARMACY",
+            Location = "Tầng 1, Khu Dược",
+            Status = "ACTIVE",
+        });
+        var point = new QueueServicePoint
+        {
+            Id = id,
+            HospitalId = 1,
+            RoomId = id,
+            PointType = "PHARMACY",
+            Name = "Quầy thuốc bệnh viện",
+            IsActive = true,
+        };
+        _db.QueueServicePoints.Add(point);
+        return point;
     }
 
     private QueueServicePoint AddDiagnosticPoint(long id)

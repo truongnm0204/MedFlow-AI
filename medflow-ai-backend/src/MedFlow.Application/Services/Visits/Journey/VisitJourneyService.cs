@@ -331,6 +331,48 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 .Where(r => roomIds.Contains(r.Id))
                 .ToDictionaryAsync(r => r.Id, ct);
 
+        // PM: medicine money is collected at the pharmacy counter, so the journey needs the
+        // facility's PHARMACY service point even before a pharmacy queue entry is created.
+        var hospitalIds = visits
+            .Select(v => v.ExaminationRoomId)
+            .Where(id => id.HasValue)
+            .Select(id => rooms.GetValueOrDefault(id!.Value)?.HospitalId)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+
+        if (hospitalIds.Count > 0)
+        {
+            var pharmacyPoints = await _db.QueueServicePoints.AsNoTracking()
+                .Where(p => p.HospitalId.HasValue && hospitalIds.Contains(p.HospitalId.Value))
+                .Where(p => p.PointType != null && p.PointType.ToUpper() == "PHARMACY")
+                .Where(p => p.IsActive == null || p.IsActive == true)
+                .OrderBy(p => p.Id)
+                .ToListAsync(ct);
+
+            foreach (var pharmacyPoint in pharmacyPoints)
+            {
+                points.TryAdd(pharmacyPoint.Id, pharmacyPoint);
+            }
+
+            var missingPharmacyRoomIds = pharmacyPoints
+                .Where(p => p.RoomId.HasValue && !rooms.ContainsKey(p.RoomId.Value))
+                .Select(p => p.RoomId!.Value)
+                .Distinct()
+                .ToList();
+            if (missingPharmacyRoomIds.Count > 0)
+            {
+                var pharmacyRooms = await _db.HospitalRooms.AsNoTracking()
+                    .Where(r => missingPharmacyRoomIds.Contains(r.Id))
+                    .ToDictionaryAsync(r => r.Id, ct);
+                foreach (var (roomId, room) in pharmacyRooms)
+                {
+                    rooms.TryAdd(roomId, room);
+                }
+            }
+        }
+
         return new JourneyBatch(
             QueuesByVisitId: queues
                 .Where(q => q.VisitId.HasValue)
@@ -737,12 +779,18 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 }
 
             case VisitJourneySteps.PrescriptionPaymentPending:
-                return new VisitJourneyNextActionDto(
-                    "Vui lòng thanh toán tiền thuốc tại quầy thu ngân trước khi nhận thuốc.",
-                    VisitJourneyDestinationTypes.Cashier,
-                    "Quầy thu ngân",
-                    null,
-                    null);
+                {
+                    var pharmacyCounter = ResolvePharmacyCounterDestination(visit, batch);
+                    var paymentInstruction = string.IsNullOrWhiteSpace(pharmacyCounter.Location)
+                        ? "Vui lòng đến quầy nhà thuốc để thanh toán tiền thuốc."
+                        : $"Vui lòng đến quầy nhà thuốc {pharmacyCounter.Location} để thanh toán tiền thuốc.";
+                    return new VisitJourneyNextActionDto(
+                        paymentInstruction,
+                        VisitJourneyDestinationTypes.Pharmacy,
+                        pharmacyCounter.Name,
+                        pharmacyCounter.RoomCode,
+                        pharmacyCounter.Location);
+                }
 
             case VisitJourneySteps.Pharmacy:
                 {
@@ -898,6 +946,35 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         }
 
         return null;
+    }
+
+    private static (string Name, string? RoomCode, string? Location) ResolvePharmacyCounterDestination(
+        Visit visit,
+        JourneyBatch batch)
+    {
+        var hospitalId = visit.ExaminationRoomId is long examinationRoomId &&
+                         batch.RoomsById.TryGetValue(examinationRoomId, out var examinationRoom)
+            ? examinationRoom.HospitalId
+            : null;
+
+        var candidates = batch.PointsById.Values
+            .Where(p => string.Equals(p.PointType?.Trim(), "PHARMACY", StringComparison.OrdinalIgnoreCase))
+            .Where(p => p.IsActive != false)
+            .OrderBy(p => p.Id)
+            .ToList();
+
+        var point = hospitalId.HasValue
+            ? candidates.FirstOrDefault(p => p.HospitalId == hospitalId) ??
+              candidates.FirstOrDefault(p => p.HospitalId == null)
+            : candidates.FirstOrDefault();
+
+        if (point?.RoomId is long roomId &&
+            batch.RoomsById.TryGetValue(roomId, out var room))
+        {
+            return ("Quầy nhà thuốc", room.RoomCode, room.Location);
+        }
+
+        return ("Quầy nhà thuốc", null, null);
     }
 
     private static (string? Name, string? RoomCode, string? Location) ResolvePharmacyDestination(
