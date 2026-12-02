@@ -12,6 +12,7 @@ export interface ScheduledCheckInAppointment {
   patientName: string;
   gender: 'MALE' | 'FEMALE' | 'OTHER';
   birthYear: number;
+  /** Chuỗi CCCD đã che do BE trả — hiển thị nguyên văn, FE không parse/tách số. */
   identityCard: string;
   phoneNumber: string;
   healthInsuranceNumber?: string;
@@ -23,11 +24,22 @@ export interface ScheduledCheckInAppointment {
   status: 'BOOKED' | 'CHECKED_IN';
   /** BE báo lịch hẹn cần dời/đổi ca (bác sĩ nghỉ, ca đóng…). */
   rescheduleRequired?: boolean;
+  /** Lý do khám đặt trước (ReceptionAppointmentDetailDto.Reason) — prefill, cho sửa. */
+  reason?: string | null;
+  /** Ngày hẹn ISO `yyyy-MM-dd` (ReceptionAppointmentDetailDto.AppointmentDate). */
+  appointmentDate?: string | null;
+  /** Ngày sinh ISO `yyyy-MM-dd` (ReceptionAppointmentDetailDto.DateOfBirth) — hiển thị dd/MM/yyyy. */
+  dateOfBirth?: string | null;
+  /** Giờ hẹn ISO đầy đủ (ReceptionAppointmentDetailDto.ScheduledAt). */
+  scheduledAt?: string | null;
+  /** Khung giờ `HH:mm - HH:mm` (ReceptionAppointmentDetailDto.TimeRange). */
+  timeRange?: string | null;
 }
 
 /**
  * Chi tiết lịch hẹn tối thiểu cho lễ tân check-in — `GET /reception/appointments/{idOrCode}`.
- * `identityCard` backend đã che, không phải số CCCD đầy đủ.
+ * `identityCard` backend đã che (hoặc null khi chưa xác thực), không phải số CCCD đầy đủ.
+ * FE hiển thị nguyên chuỗi BE trả, không parse/tách số.
  */
 export interface ReceptionAppointmentDetail {
   appointmentId: number;
@@ -36,7 +48,7 @@ export interface ReceptionAppointmentDetail {
   patientName: string;
   gender: 'MALE' | 'FEMALE' | 'OTHER';
   birthYear: number | null;
-  identityCard: string;
+  identityCard: string | null;
   phoneNumber: string;
   doctorName: string;
   department: string;
@@ -46,6 +58,12 @@ export interface ReceptionAppointmentDetail {
   status: string;
   /** BE thêm ở nhánh fix/checkin-block-closed-slot — true thì phải đổi ca/huỷ trước check-in. */
   rescheduleRequired?: boolean;
+  /** Lý do khám đặt trước — prefill ô lý do, lễ tân vẫn sửa được. */
+  reason?: string | null;
+  /** Ngày hẹn `yyyy-MM-dd`. */
+  appointmentDate?: string | null;
+  /** Ngày sinh `yyyy-MM-dd` để đối chiếu giấy tờ. */
+  dateOfBirth?: string | null;
 }
 
 export interface CheckInFormData {
@@ -54,6 +72,8 @@ export interface CheckInFormData {
   priority: CheckInPriority;
   priorityVerificationConfirmed?: boolean;
   visitPurpose?: VisitPurpose;
+  /** Bắt buộc tick khi đang trong khung đến muộn (quá lateAfter, trước slotEndsAt). */
+  lateArrivalConfirmed?: boolean;
 }
 
 export interface CheckInSuccessResult {

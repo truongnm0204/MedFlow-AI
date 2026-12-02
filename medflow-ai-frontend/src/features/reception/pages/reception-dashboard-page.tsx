@@ -31,8 +31,9 @@ import { ReceptionVisitResumeModal } from '../components/reception-visit-resume-
 import { UpdatePatientModal } from '../components/update-patient-modal';
 import { TransferVisitRoomModal } from '../components/transfer-visit-room-modal';
 import { QuickActionsPanel } from '../components/quick-actions-panel';
-import { fetchCheckInResult } from '../api/reception.api';
+import { fetchCheckInResult, fetchReceptionAppointmentDetailApi } from '../api/reception.api';
 import type { CheckInSuccessResult, ScheduledCheckInAppointment } from '../types/checkin.types';
+import { buildScheduledCheckInFromDetail } from '../utils/appointment-detail';
 import {
   useCheckInMutation,
   useCreatePatientMutation,
@@ -206,6 +207,7 @@ export function ReceptionDashboardPage() {
       gender: row.gender,
       birthYear: Number.isFinite(birthYear) ? birthYear : 0,
       identityCard: row.identityCard,
+      dateOfBirth: row.dateOfBirth || null,
       phoneNumber: row.phoneNumber,
       doctorName: row.todayAppointment.doctorName,
       department: row.todayAppointment.department,
@@ -213,7 +215,23 @@ export function ReceptionDashboardPage() {
       time: row.todayAppointment.time,
       date: todayLabel,
       status: row.todayAppointment.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'BOOKED',
+      appointmentDate: row.todayAppointment.appointmentDate ?? null,
+      scheduledAt: row.todayAppointment.scheduledAt ?? null,
     };
+  };
+
+  /** Mở check-in với chi tiết lịch hẹn (Reason/DOB/ScheduledAt/TimeRange); lỗi mạng thì dùng dữ liệu danh sách. */
+  const openScheduledCheckIn = async (appointmentId: string) => {
+    setResultError(null);
+    const fallback = toScheduledCheckIn(appointmentId);
+    if (!fallback) return;
+    try {
+      const detail = await fetchReceptionAppointmentDetailApi(appointmentId);
+      setSelectedCheckIn(buildScheduledCheckInFromDetail(detail, fallback));
+    } catch (error) {
+      setResultError(getErrorMessage(error));
+      setSelectedCheckIn(fallback);
+    }
   };
 
   const openCheckInResult = async (appointmentId: string) => {
@@ -407,7 +425,7 @@ export function ReceptionDashboardPage() {
                     onAction={(id) => {
                       if (id === 'check-in') {
                         const next = appointments.find((item) => item.status === 'BOOKED');
-                        if (next) setSelectedCheckIn(toScheduledCheckIn(next.id));
+                        if (next) void openScheduledCheckIn(next.id);
                       } else if (id === 'new-patient') {
                         setCreateOpen(true);
                       } else if (id === 'walk-in') {
@@ -498,7 +516,7 @@ export function ReceptionDashboardPage() {
                         {ap.status === 'BOOKED' && (
                           <button
                             type="button"
-                            onClick={() => setSelectedCheckIn(toScheduledCheckIn(ap.id))}
+                            onClick={() => void openScheduledCheckIn(ap.id)}
                             className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[11px] shadow-2xs transition-colors shrink-0"
                           >
                             Check-in

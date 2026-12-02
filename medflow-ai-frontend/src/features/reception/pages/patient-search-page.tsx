@@ -1,5 +1,5 @@
 import { ArrowLeft, RefreshCw, UserPlus, Users } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
@@ -17,12 +17,14 @@ import { PatientSearchFilterBar } from '../components/patient-search-filter-bar'
 import { PatientSearchResultTable } from '../components/patient-search-result-table';
 import { ReceptionSidebar } from '../components/reception-sidebar';
 import { useCheckInMutation, useReceptionPatientSearch } from '../hooks/use-reception-api';
+import { fetchReceptionAppointmentDetailApi } from '../api/reception.api';
 import type { PatientSearchResultItem, SearchFilterTab } from '../types/patient-search.types';
 import type {
   CheckInFormData,
   CheckInSuccessResult,
   ScheduledCheckInAppointment,
 } from '../types/checkin.types';
+import { buildScheduledCheckInFromDetail } from '../utils/appointment-detail';
 
 export function PatientSearchPage() {
   const navigate = useNavigate();
@@ -33,7 +35,10 @@ export function PatientSearchPage() {
   const [activeTab, setActiveTab] = useState<SearchFilterTab>('ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [checkInTarget, setCheckInTarget] = useState<PatientSearchResultItem | null>(null);
+  const [checkInAppointment, setCheckInAppointment] = useState<ScheduledCheckInAppointment | null>(
+    null,
+  );
+  const [checkInDetailError, setCheckInDetailError] = useState<string | null>(null);
   const { todayLabel } = useServerToday();
 
   const searchQuery = useReceptionPatientSearch(query, activeTab, page, pageSize);
@@ -68,28 +73,48 @@ export function PatientSearchPage() {
     setPage(1);
   };
 
-  const checkInAppointment = useMemo<ScheduledCheckInAppointment | null>(() => {
-    const appointment = checkInTarget?.todayAppointment;
-    if (!checkInTarget || !appointment) return null;
-    const birthYear = Number.parseInt(checkInTarget.dateOfBirth.slice(0, 4), 10);
+  const buildCheckInFallback = (
+    patient: PatientSearchResultItem,
+  ): ScheduledCheckInAppointment | null => {
+    const appointment = patient.todayAppointment;
+    if (!appointment) return null;
+    const birthYear = Number.parseInt(patient.dateOfBirth.slice(0, 4), 10);
     return {
-      id: checkInTarget.id,
+      id: patient.id,
       appointmentId: Number(appointment.id),
       appointmentCode: `#${appointment.id}`,
-      patientCode: checkInTarget.patientCode,
-      patientName: checkInTarget.fullName,
-      gender: checkInTarget.gender,
+      patientCode: patient.patientCode,
+      patientName: patient.fullName,
+      gender: patient.gender,
       birthYear: Number.isFinite(birthYear) ? birthYear : 0,
-      identityCard: checkInTarget.identityCard,
-      phoneNumber: checkInTarget.phoneNumber,
+      identityCard: patient.identityCard,
+      dateOfBirth: patient.dateOfBirth || null,
+      phoneNumber: patient.phoneNumber,
       doctorName: appointment.doctorName,
       department: appointment.department,
       roomName: appointment.roomName,
       time: appointment.time,
       date: todayLabel,
       status: appointment.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'BOOKED',
+      appointmentDate: appointment.appointmentDate ?? null,
+      scheduledAt: appointment.scheduledAt ?? null,
     };
-  }, [checkInTarget, todayLabel]);
+  };
+
+  /** Mở check-in với chi tiết lịch hẹn (Reason/DOB/ScheduledAt/TimeRange); lỗi mạng thì dùng dữ liệu danh sách. */
+  const handleOpenCheckIn = async (patient: PatientSearchResultItem) => {
+    const fallback = buildCheckInFallback(patient);
+    if (!fallback || !patient.todayAppointment) return;
+
+    setCheckInDetailError(null);
+    try {
+      const detail = await fetchReceptionAppointmentDetailApi(patient.todayAppointment.id);
+      setCheckInAppointment(buildScheduledCheckInFromDetail(detail, fallback));
+    } catch (error) {
+      setCheckInDetailError(getErrorMessage(error));
+      setCheckInAppointment(fallback);
+    }
+  };
 
   const handleSubmitCheckIn = async (form: CheckInFormData): Promise<CheckInSuccessResult> => {
     if (!checkInAppointment) throw new Error('Không xác định được lịch hẹn cần tiếp nhận.');
@@ -102,7 +127,8 @@ export function PatientSearchPage() {
   };
 
   const handleCheckInSuccess = (result: CheckInSuccessResult) => {
-    setCheckInTarget(null);
+    setCheckInAppointment(null);
+    setCheckInDetailError(null);
     if (result.visitCode) {
       navigate(`/reception/routing?visitId=${encodeURIComponent(result.visitCode)}`);
     }
@@ -170,6 +196,8 @@ export function PatientSearchPage() {
             counts={counts}
           />
 
+          {checkInDetailError ? <Alert tone="error">{checkInDetailError}</Alert> : null}
+
           {searchQuery.isPending ? (
             <div className="flex items-center justify-center gap-2 py-16 text-xs text-sub">
               <Spinner className="h-4 w-4" />
@@ -210,8 +238,7 @@ export function PatientSearchPage() {
                   )
                 }
                 onCheckInPatient={(patient) => {
-                  if (!patient.todayAppointment) return;
-                  setCheckInTarget(patient);
+                  void handleOpenCheckIn(patient);
                 }}
               />
               <Pagination
@@ -230,8 +257,11 @@ export function PatientSearchPage() {
       </div>
 
       <CheckInModal
-        isOpen={Boolean(checkInTarget)}
-        onClose={() => setCheckInTarget(null)}
+        isOpen={Boolean(checkInAppointment)}
+        onClose={() => {
+          setCheckInAppointment(null);
+          setCheckInDetailError(null);
+        }}
         appointment={checkInAppointment}
         onSubmit={handleSubmitCheckIn}
         onSuccess={handleCheckInSuccess}
