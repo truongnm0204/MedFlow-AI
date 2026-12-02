@@ -533,4 +533,20 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     fireEvent.click(screen.getByTestId('my-room-queue-retry'));
     expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
   });
+
+  it('route /diagnostic/my-room-queue render trang Hàng đợi phòng tôi (không 404)', async () => {
+    mockBoardGet();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/diagnostic/my-room-queue']}>
+          <AppRouter />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Hàng đợi phòng tôi' })).toBeInTheDocument();
+    expect(screen.queryByText(/404|Not Found/i)).not.toBeInTheDocument();
+  });
 });

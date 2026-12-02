@@ -191,34 +191,21 @@ export function DiagnosticSidebar({
       )}
 
       {/* Nav */}
-      <nav aria-label="Menu nghiệp vụ cận lâm sàng" className="flex-1 space-y-1 px-3 py-2">
-        {!isCollapsed && (
-          <div className="mb-1 px-2 font-mono text-[10px] font-bold tracking-wider text-sub uppercase">
-            Nghiệp vụ cận lâm sàng
-          </div>
-        )}
-        {NAV_ITEMS.map((item) => {
-          const isActive = activeNavId === item.id;
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => navigate(item.href, { state: { navId: item.id } })}
-              aria-current={isActive ? 'page' : undefined}
-              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-semibold transition-all focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none ${
-                isActive
-                  ? 'bg-primary text-white shadow-sm shadow-sky-600/30'
-                  : 'text-sub hover:bg-slate-50 hover:text-ink'
-              }`}
-              title={item.label}
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <Icon
-                  aria-hidden="true"
-                  className={`h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-sub'}`}
-                />
-                {!isCollapsed && <span className="truncate">{item.label}</span>}
+      <nav
+        aria-label="Menu nghiệp vụ cận lâm sàng"
+        className="flex-1 space-y-3 overflow-y-auto px-3 py-2"
+      >
+        {visibleGroups.map((group, groupIndex) => (
+          <div
+            key={group.id}
+            role="group"
+            aria-label={group.label}
+            data-testid={`diagnostic-nav-group-${group.id}`}
+            className={groupIndex > 0 && isCollapsed ? 'border-t border-border pt-3' : undefined}
+          >
+            {!isCollapsed && (
+              <div className="mb-1 px-2 font-mono text-[10px] font-bold tracking-wider text-sub uppercase">
+                {group.label}
               </div>
             )}
             <div className="space-y-1">
