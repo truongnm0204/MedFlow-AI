@@ -121,6 +121,13 @@ interface ProblemDetailsBody {
   code?: string;
 }
 
+interface AppointmentDetailResponse {
+  appointmentId: number;
+  appointmentCode: string;
+  patientCode: string;
+  identityCard: string | null;
+}
+
 let pool: Pool;
 let api: APIRequestContext;
 let reception: LoginResponse;
@@ -133,6 +140,8 @@ let slotStart: string;
 let slotId: string;
 let originalChildDob: string | null;
 let childDob: string;
+let originalChildLast4: string | null;
+let originalScheduledLast4: string | null;
 
 const createdAppointmentIds: number[] = [];
 let childAppointment: CreateAppointmentResponse;
@@ -176,6 +185,23 @@ test.describe('A-batch — priority eligibility, doctor queue/workspace, recepti
     await pool.query(`UPDATE patients SET date_of_birth = $1::date WHERE patient_code = $2`, [
       childDob,
       CHILD_PATIENT.patientCode,
+    ]);
+
+    // Migration 051: only the 4-digit tail is stored (never the full CCCD). Seed it directly for
+    // the mask test; the scheduled patient stays without a card.
+    const last4Rows = await pool.query<{ patient_code: string; last4: string | null }>(
+      `SELECT patient_code, btrim(identification_last4) AS last4
+         FROM patients WHERE patient_code = ANY($1::text[])`,
+      [[CHILD_PATIENT.patientCode, SCHEDULED_PATIENT.patientCode]],
+    );
+    const last4ByCode = new Map(last4Rows.rows.map((row) => [row.patient_code, row.last4]));
+    originalChildLast4 = last4ByCode.get(CHILD_PATIENT.patientCode) ?? null;
+    originalScheduledLast4 = last4ByCode.get(SCHEDULED_PATIENT.patientCode) ?? null;
+    await pool.query(`UPDATE patients SET identification_last4 = '1234' WHERE patient_code = $1`, [
+      CHILD_PATIENT.patientCode,
+    ]);
+    await pool.query(`UPDATE patients SET identification_last4 = NULL WHERE patient_code = $1`, [
+      SCHEDULED_PATIENT.patientCode,
     ]);
 
     childAppointment = await bookAppointment(patient01, CHILD_PATIENT.patientId);
@@ -231,6 +257,19 @@ test.describe('A-batch — priority eligibility, doctor queue/workspace, recepti
     }
 
     try {
+      await pool.query(`UPDATE patients SET identification_last4 = $1 WHERE patient_code = $2`, [
+        originalChildLast4,
+        CHILD_PATIENT.patientCode,
+      ]);
+      await pool.query(`UPDATE patients SET identification_last4 = $1 WHERE patient_code = $2`, [
+        originalScheduledLast4,
+        SCHEDULED_PATIENT.patientCode,
+      ]);
+    } catch (error) {
+      console.warn(`A-BATCH: identification_last4 restore failed: ${String(error)}`);
+    }
+
+    try {
       await removeRowsByIds(pool, createdAppointmentIds);
     } finally {
       await closeE2EPool(pool);
@@ -238,10 +277,20 @@ test.describe('A-batch — priority eligibility, doctor queue/workspace, recepti
     }
   });
 
+  test('1. appointment detail exposes only "********" + the CCCD last 4 digits', async () => {
+    const withCard = await getAppointmentDetail(childAppointment.appointmentId);
+    expect(withCard.appointmentCode).toBe(childAppointment.appointmentCode);
+    expect(withCard.identityCard).toBe('********1234');
+    expect(withCard.identityCard).toMatch(/^\*{8}\d{4}$/);
+
+    const withoutCard = await getAppointmentDetail(scheduledAppointment.appointmentId);
+    expect(withoutCard.identityCard).toBeNull();
+  });
+
   // Runs before any elevated-priority check-in: the assigned-queue page's PRIORITY_META still only
   // maps NORMAL/ELDERLY/PREGNANT, so a CHILD_UNDER_6 row crashes that page (seen in this batch,
   // reported as a product bug, not fixed here).
-  test('1. doctor queue marks the booked patient RESERVED_NOT_ARRIVED and the workspace 409s', async ({
+  test('2. doctor queue marks the booked patient RESERVED_NOT_ARRIVED and the workspace 409s', async ({
     page,
   }) => {
     const dashboard = await getDoctorDashboard();
@@ -296,7 +345,7 @@ test.describe('A-batch — priority eligibility, doctor queue/workspace, recepti
     expect(stillReserved).toHaveLength(0);
   });
 
-  test('2. CHILD_UNDER_6 requires document verification and a DOB under 6', async () => {
+  test('3. CHILD_UNDER_6 requires document verification and a DOB under 6', async () => {
     // (a) elevated priority without the mandatory verification flag.
     const unverified = await postCheckIn(childAppointment.appointmentId, {
       priority: PRIORITY_CHILD,
@@ -329,7 +378,7 @@ test.describe('A-batch — priority eligibility, doctor queue/workspace, recepti
     expect(ineligibleProblem.detail).toBe(CHILD_ELIGIBILITY_MESSAGE);
   });
 
-  test('3. reception dashboard-summary agrees with the in-day examination queue', async () => {
+  test('4. reception dashboard-summary agrees with the in-day examination queue', async () => {
     const queue = await getExaminationQueue();
     expect(queue.queueDate).toBe(demoDate);
     expect(queue.total).toBeLessThanOrEqual(queue.pageSize);
@@ -470,6 +519,18 @@ test.describe('A-batch — priority eligibility, doctor queue/workspace, recepti
       throw new Error(`dashboard-summary failed (${response.status()}): ${body}`);
     }
     return JSON.parse(body) as DashboardSummaryResponse;
+  }
+
+  async function getAppointmentDetail(appointmentId: string): Promise<AppointmentDetailResponse> {
+    const response = await api.get(
+      `/api/v1/reception/appointments/${encodeURIComponent(appointmentId)}`,
+      { headers: authHeaders(reception) },
+    );
+    const body = await response.text();
+    if (!response.ok()) {
+      throw new Error(`appointment detail failed (${response.status()}): ${body}`);
+    }
+    return JSON.parse(body) as AppointmentDetailResponse;
   }
 });
 
