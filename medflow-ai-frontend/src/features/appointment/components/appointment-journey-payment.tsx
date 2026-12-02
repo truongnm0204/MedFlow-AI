@@ -37,7 +37,7 @@ export function AppointmentJourneyPaymentBlock({
   const qrChargeIds = payment.charges
     .filter((charge) => charge.canPayByQr)
     .map((charge) => charge.chargeId);
-  const canPay = payment.qrAvailable && outstanding > 0 && Boolean(visit);
+  const canPay = payment.qrAvailable && outstanding > 0 && qrChargeIds.length > 0 && Boolean(visit);
   const reason = payment.reason?.trim() ?? '';
   const stageLabel = (payment.stage && STAGE_LABELS[payment.stage]) || 'viện phí';
 
@@ -47,6 +47,9 @@ export function AppointmentJourneyPaymentBlock({
     void queryClient.invalidateQueries({ queryKey: ['appointments'] });
     void queryClient.invalidateQueries({ queryKey: ['appointment'] });
   };
+
+  // Không còn gì phải trả thì ẩn cả khối, không hiện 0đ.
+  if (outstanding <= 0) return null;
 
   return (
     <div
@@ -120,8 +123,9 @@ export function AppointmentJourneyPaymentBlock({
           open={qrOpen}
           title={`Thanh toán ${stageLabel}`}
           amount={outstanding}
-          visitChargeIds={qrChargeIds.length > 0 ? qrChargeIds : undefined}
+          visitChargeIds={qrChargeIds}
           visitIdOrCode={visit}
+          qrEndpoint={payment.qrEndpoint}
           onClose={() => setQrOpen(false)}
           onPaid={handlePaid}
         />
