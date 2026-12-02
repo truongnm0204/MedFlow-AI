@@ -1,5 +1,6 @@
 import { useAuthStore } from '@/features/auth/store/auth.store';
 
+import { resolveDefaultDiagnosticAssignment } from '../lib/diagnostic-assignment';
 import { useDiagnosticOrdersForResultEntry } from './use-diagnostic-result-entry';
 import { useDiagnosticOrdersForReview } from './use-diagnostic-order-review';
 import { useDiagnosticQueueBoard } from './use-diagnostic-queue';
@@ -30,11 +31,9 @@ export function useDiagnosticNavBadges(): DiagnosticNavBadgeCounts {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
 
   const assignmentQuery = useMyDiagnosticAssignment();
-  const assignment = assignmentQuery.data;
-  const servicePointId =
-    assignment?.isAssigned === true && assignment.servicePointId != null
-      ? String(assignment.servicePointId)
-      : null;
+  // Badge "phòng tôi" đếm tại điểm mặc định của BE để khớp trang Hàng đợi phòng tôi.
+  const defaultAssignment = resolveDefaultDiagnosticAssignment(assignmentQuery.data);
+  const servicePointId = defaultAssignment ? String(defaultAssignment.servicePointId) : null;
 
   const queueQuery = useDiagnosticQueueBoard(
     servicePointId ? { servicePointId, limit: 100 } : undefined,

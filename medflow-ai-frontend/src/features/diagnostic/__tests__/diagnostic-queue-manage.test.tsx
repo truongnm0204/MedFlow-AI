@@ -25,17 +25,23 @@ import type { GetDiagnosticQueueParams } from '../types/diagnostic.types';
 vi.mock('../hooks/use-my-diagnostic-assignment', () => ({
   useMyDiagnosticAssignment: () => ({
     data: {
-      assignmentId: 1,
       isAssigned: true,
-      servicePointId: 1,
-      servicePointCode: 'SP-01',
-      servicePointName: 'Phòng Xét nghiệm 1',
-      roomId: 1,
-      roomCode: 'XN-101',
-      roomName: 'Phòng XN 101',
-      roomLocation: 'Tầng 2',
-      effectiveFrom: '2026-04-20T00:00:00Z',
-      effectiveTo: '2026-12-31T00:00:00Z',
+      assignments: [
+        {
+          assignmentId: 1,
+          servicePointId: 1,
+          servicePointCode: 'SP-01',
+          servicePointName: 'Phòng Xét nghiệm 1',
+          roomId: 1,
+          roomCode: 'XN-101',
+          roomName: 'Phòng XN 101',
+          roomLocation: 'Tầng 2',
+          effectiveFrom: '2026-04-20',
+          effectiveTo: '2026-12-31',
+          isActive: true,
+        },
+      ],
+      defaultServicePointId: 1,
     },
     isPending: false,
     isError: false,

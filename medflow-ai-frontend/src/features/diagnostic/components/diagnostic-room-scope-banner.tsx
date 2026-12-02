@@ -4,6 +4,11 @@ import { MapPin } from 'lucide-react';
 import { getErrorDetail } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 
+import {
+  diagnosticAssignments,
+  isDiagnosticAssigned,
+  resolveDefaultDiagnosticAssignment,
+} from '../lib/diagnostic-assignment';
 import type { MyDiagnosticAssignment } from '../types/diagnostic-room-scope.types';
 
 interface DiagnosticRoomScopeBannerProps {
@@ -12,9 +17,10 @@ interface DiagnosticRoomScopeBannerProps {
 }
 
 /**
- * Header phạm vi phòng CLS. Contract đã merge ở backend (BE 3d32f40).
- * - isAssigned=false: báo chưa được phân công + danh sách rỗng, không hiện dữ liệu toàn khoa.
+ * Header phạm vi phòng CLS. Contract chốt Item 171 QĐ1 trả danh sách điểm phục vụ.
+ * - Rỗng/không phân công: báo chưa được phân công, không hiện dữ liệu toàn khoa.
  * - Lỗi mạng/404: báo lỗi thật, không bịa phòng.
+ * - Nhiều điểm: hiện điểm mặc định + số điểm còn lại, không thay thế bằng dữ liệu toàn khoa.
  */
 export function DiagnosticRoomScopeBanner({
   query,
@@ -57,7 +63,8 @@ export function DiagnosticRoomScopeBanner({
     );
   }
 
-  if (!data?.isAssigned) {
+  const assignment = resolveDefaultDiagnosticAssignment(data);
+  if (!isDiagnosticAssigned(data) || !assignment) {
     return (
       <div className={className}>
         <Alert tone="warning">
@@ -73,9 +80,13 @@ export function DiagnosticRoomScopeBanner({
     );
   }
 
-  const pointLabel = data.servicePointName || data.servicePointCode || 'Điểm dịch vụ CLS';
-  const showRoomName = Boolean(data.roomName && data.roomName !== data.servicePointName);
-  const extraParts = [showRoomName ? data.roomName : null, data.roomLocation].filter(
+  const totalPoints = diagnosticAssignments(data).length;
+  const pointLabel =
+    assignment.servicePointName || assignment.servicePointCode || 'Điểm dịch vụ CLS';
+  const showRoomName = Boolean(
+    assignment.roomName && assignment.roomName !== assignment.servicePointName,
+  );
+  const extraParts = [showRoomName ? assignment.roomName : null, assignment.roomLocation].filter(
     (part): part is string => Boolean(part),
   );
 
@@ -90,9 +101,14 @@ export function DiagnosticRoomScopeBanner({
         Phòng đang phụ trách: {pointLabel}
         {extraParts.length > 0 ? ` • ${extraParts.join(' • ')}` : ''}
       </span>
-      {data.roomCode ? (
+      {assignment.roomCode ? (
         <span className="rounded-md border border-sky-200 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-sky-700">
-          {data.roomCode}
+          {assignment.roomCode}
+        </span>
+      ) : null}
+      {totalPoints > 1 ? (
+        <span className="rounded-md border border-sky-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-sky-700">
+          {totalPoints} điểm phục vụ được phân công
         </span>
       ) : null}
     </div>
