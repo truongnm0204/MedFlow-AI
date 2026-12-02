@@ -7,6 +7,7 @@ import { scheduleCoalescedInvalidation, type RealtimeChannel } from '@/shared/li
 
 import { fetchDiagnosticQueueBoard } from '../api/diagnostic.api';
 import {
+  MY_ROOM_QUEUE_ALL_POINTS,
   MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE,
   MY_ROOM_QUEUE_TAB_QUERY,
   normalizeMyRoomQueuePagination,
@@ -42,8 +43,10 @@ export function buildMyRoomQueueBoardParams(
   scope: MyRoomQueueBoardScope,
 ): GetDiagnosticQueueParams {
   const tabQuery = MY_ROOM_QUEUE_TAB_QUERY[scope.tab];
+  const allPoints = scope.servicePointId === MY_ROOM_QUEUE_ALL_POINTS;
   return {
-    servicePointId: scope.servicePointId,
+    // "Tất cả phòng của tôi" = không gửi servicePointId; BE tự trả mọi điểm được gán.
+    ...(allPoints ? {} : { servicePointId: scope.servicePointId }),
     queueDate: scope.date,
     queueStatus: tabQuery.queueStatus,
     activeOnly: tabQuery.activeOnly,
@@ -101,7 +104,7 @@ export function useMyRoomQueueBoard({
         ...normalizeMyRoomQueuePagination(board, { page: safePage, pageSize: safePageSize }),
       };
     },
-    enabled: enabled && Boolean(servicePointId) && Boolean(date),
+    enabled: enabled && Boolean(date),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     refetchInterval: enabled && isAuthenticated ? 30_000 : false,

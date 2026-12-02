@@ -38,13 +38,10 @@ import {
 } from '../hooks/use-diagnostic-queue';
 import { useMyDiagnosticAssignment } from '../hooks/use-my-diagnostic-assignment';
 import { myRoomQueueBoardQueryKey, useMyRoomQueueBoard } from '../hooks/use-my-room-queue-board';
-import {
-  diagnosticAssignments,
-  isDiagnosticAssigned,
-  resolveDefaultDiagnosticAssignment,
-} from '../lib/diagnostic-assignment';
+import { diagnosticAssignments, isDiagnosticAssigned } from '../lib/diagnostic-assignment';
 import {
   MY_ROOM_QUEUE_ACTION_SUCCESS,
+  MY_ROOM_QUEUE_ALL_POINTS,
   MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE,
   MY_ROOM_QUEUE_TAB_QUERY,
   POINT_REQUIRED_REASON,
@@ -52,6 +49,9 @@ import {
   formatQueueTime,
   pickPrimaryMyRoomQueueAction,
   queueStatusTone,
+  readMyRoomQueuePointPreference,
+  resolveQueueEntryServicePointId,
+  writeMyRoomQueuePointPreference,
   type MyRoomQueueActionId,
   type MyRoomQueueActionView,
   type MyRoomQueueTab,
@@ -60,6 +60,7 @@ import type {
   DiagnosticQueueBoardResponseDto,
   DiagnosticQueueEntryItemDto,
   DiagnosticQueueTurnActionRequest,
+  DiagnosticServicePointQueueBucketDto,
   ManageDiagnosticQueueActionResponseDto,
 } from '../types/diagnostic.types';
 
@@ -221,8 +222,10 @@ export function DiagnosticMyRoomQueuePage() {
   const { now } = useServerToday();
   const queueDate = getHospitalTodayIso(now);
 
-  // undefined = người dùng chưa chọn -> preselect điểm mặc định của BE; null = chọn "Tất cả".
-  const [selectedPointId, setSelectedPointId] = useState<string | null | undefined>(undefined);
+  // Lựa chọn nhớ qua localStorage; lần đầu (chưa có bản ghi) = "Tất cả phòng của tôi".
+  const [selectedPointId, setSelectedPointId] = useState<string>(
+    () => readMyRoomQueuePointPreference() ?? MY_ROOM_QUEUE_ALL_POINTS,
+  );
   const [activeTab, setActiveTab] = useState<MyRoomQueueTab>('ready');
   const [pageState, setPageState] = useState<{ page: number; date: string }>({
     page: 1,
@@ -242,8 +245,8 @@ export function DiagnosticMyRoomQueuePage() {
   const isAssigned = isDiagnosticAssigned(assignmentQuery.data);
 
   /**
-   * Contract chốt Item 171 QĐ1 trả danh sách điểm phục vụ. Mỗi điểm thành một option;
-   * option "Tất cả phòng của tôi" chỉ để xem, thao tác vẫn bắt buộc chọn một điểm.
+   * Contract chốt Item 171 QĐ1 trả danh sách điểm phục vụ. Mỗi điểm thành một option.
+   * "Tất cả phòng của tôi" gộp hàng đợi mọi điểm; thao tác trên dòng dùng điểm CỦA DÒNG.
    */
   const assignedPoints = useMemo(
     () =>
@@ -257,17 +260,13 @@ export function DiagnosticMyRoomQueuePage() {
     [assignmentQuery.data],
   );
 
-  const defaultAssignment = resolveDefaultDiagnosticAssignment(assignmentQuery.data);
-  const defaultPointId = defaultAssignment ? String(defaultAssignment.servicePointId) : null;
-  const hasExplicitPoint =
-    selectedPointId != null && assignedPoints.some((point) => point.id === selectedPointId);
-  const effectivePointId =
-    selectedPointId === null
-      ? 'ALL'
-      : hasExplicitPoint
-        ? selectedPointId
-        : (defaultPointId ?? 'ALL');
-  const actionPointId = effectivePointId === 'ALL' ? null : effectivePointId;
+  // Chỉ khôi phục lựa chọn đã nhớ khi điểm đó còn trong danh sách phân công; nếu không -> ALL.
+  const rememberedPointStillAssigned =
+    selectedPointId !== MY_ROOM_QUEUE_ALL_POINTS &&
+    assignedPoints.some((point) => point.id === selectedPointId);
+  const effectivePointId = rememberedPointStillAssigned
+    ? selectedPointId
+    : MY_ROOM_QUEUE_ALL_POINTS;
 
   const boardScope = useMemo(
     () => ({
@@ -281,10 +280,7 @@ export function DiagnosticMyRoomQueuePage() {
   );
   const currentBoardQueryKey = useMemo(() => myRoomQueueBoardQueryKey(boardScope), [boardScope]);
 
-  const boardQuery = useMyRoomQueueBoard({
-    ...boardScope,
-    enabled: isAssigned && effectivePointId !== 'ALL',
-  });
+  const boardQuery = useMyRoomQueueBoard({ ...boardScope, enabled: isAssigned });
 
   const markReadyMutation = useMarkDiagnosticQueueReady({ invalidateRelatedQueries: false });
   const callEntryMutation = useCallDiagnosticQueueEntry({ invalidateRelatedQueries: false });
@@ -305,6 +301,10 @@ export function DiagnosticMyRoomQueuePage() {
     completeExecutionMutation.isPending ||
     missedTurnMutation.isPending;
 
+  const servicePointBuckets = useMemo(
+    () => boardQuery.data?.servicePoints ?? [],
+    [boardQuery.data?.servicePoints],
+  );
   const entries = useMemo(
     () => boardQuery.data?.entries ?? boardQuery.data?.items ?? [],
     [boardQuery.data?.entries, boardQuery.data?.items],
@@ -312,94 +312,122 @@ export function DiagnosticMyRoomQueuePage() {
   const totalEntries = boardQuery.data?.total ?? entries.length;
   const activePageSize = boardQuery.data?.pageSize ?? pageSize;
 
-  const boardBucket = useMemo(() => {
-    const buckets = boardQuery.data?.servicePoints ?? [];
-    return (
-      buckets.find(
-        (bucket) =>
-          bucket.servicePointId != null && String(bucket.servicePointId) === effectivePointId,
-      ) ??
-      buckets[0] ??
-      null
-    );
-  }, [boardQuery.data?.servicePoints, effectivePointId]);
+  /**
+   * "Tất cả phòng của tôi" gộp nhiều điểm: lấy entries của từng bucket để có cả lượt
+   * đang phục vụ / đang chiếm điểm nằm ngoài trang hiện tại.
+   */
+  const allBoardEntries = useMemo(() => {
+    const bucketed = servicePointBuckets.flatMap((bucket) => bucket.entries ?? []);
+    return bucketed.length > 0 ? bucketed : entries;
+  }, [servicePointBuckets, entries]);
 
-  const allPointEntries = boardBucket?.entries ?? entries;
-
+  // Ưu tiên dòng thuộc tab/trang đang hiển thị (entries) trước bucket đầy đủ, vì bucket
+  // có thể chứa bản ghi cũ của cùng lượt ở điểm khác.
   const selectedEntry = useMemo(
     () =>
-      allPointEntries.find((entry) => entry.formattedQueueEntryId === drawerEntryKey) ??
       entries.find((entry) => entry.formattedQueueEntryId === drawerEntryKey) ??
+      allBoardEntries.find((entry) => entry.formattedQueueEntryId === drawerEntryKey) ??
       null,
-    [allPointEntries, entries, drawerEntryKey],
+    [entries, allBoardEntries, drawerEntryKey],
   );
-
-  const servingEntry =
-    boardBucket?.currentServingEntry?.status === 'IN_PROGRESS'
-      ? boardBucket.currentServingEntry
-      : null;
-  const inProgressCount = boardBucket?.inProgressCount ?? (servingEntry ? 1 : 0);
 
   /**
    * Điểm chỉ phục vụ một lượt tại một thời điểm. Lượt CALLED/IN_PROGRESS đang chiếm điểm
-   * phải khoá Gọi/Bắt đầu cho các lượt khác trước khi bấm, thay vì chờ backend trả 409.
+   * của chính dòng phải khoá Gọi/Bắt đầu cho các lượt khác cùng điểm.
    */
-  const pointBusyEntry =
-    boardBucket?.currentServingEntry &&
-    (boardBucket.currentServingEntry.status === 'CALLED' ||
-      boardBucket.currentServingEntry.status === 'IN_PROGRESS')
-      ? boardBucket.currentServingEntry
-      : null;
+  const busyEntryFor = (entry: DiagnosticQueueEntryItemDto): DiagnosticQueueEntryItemDto | null => {
+    const entryPointId = resolveQueueEntryServicePointId(entry);
+    if (!entryPointId) return null;
+    return (
+      allBoardEntries.find(
+        (other) =>
+          other.formattedQueueEntryId !== entry.formattedQueueEntryId &&
+          resolveQueueEntryServicePointId(other) === entryPointId &&
+          (other.status === 'CALLED' || other.status === 'IN_PROGRESS'),
+      ) ?? null
+    );
+  };
+
+  const servingEntry = useMemo(
+    () =>
+      allBoardEntries.find((entry) => entry.status === 'IN_PROGRESS') ??
+      allBoardEntries.find((entry) => entry.status === 'CALLED') ??
+      null,
+    [allBoardEntries],
+  );
+  const inProgressCount =
+    servicePointBuckets.reduce((sum, bucket) => sum + bucket.inProgressCount, 0) ||
+    (servingEntry ? 1 : 0);
 
   const nextEntry = useMemo(() => {
-    if (boardBucket?.currentServingEntry?.status === 'CALLED') {
-      return boardBucket.currentServingEntry;
-    }
+    const called = allBoardEntries.find((entry) => entry.status === 'CALLED');
+    if (called) return called;
     return (
-      boardBucket?.nextWaitingEntry ??
+      allBoardEntries.find(
+        (entry) => entry.isEligible && (entry.status === 'READY' || entry.status === 'WAITING'),
+      ) ??
       entries.find((entry) => entry.isEligible) ??
       entries.find((entry) => entry.status === 'CALLED') ??
       null
     );
-  }, [boardBucket, entries]);
+  }, [allBoardEntries, entries]);
 
-  const tabCounts = useMemo<Record<MyRoomQueueTab, number>>(() => {
-    if (!boardBucket) {
-      return {
-        ready: entries.filter((entry) => entry.status === 'READY').length,
-        waiting: entries.filter(
-          (entry) => entry.status === 'WAITING' || entry.status === 'RESERVED',
-        ).length,
-        history: entries.filter((entry) => entry.status === 'COMPLETED').length,
-      };
-    }
-    return {
-      ready: boardBucket.readyCount,
-      waiting: boardBucket.waitingCount,
-      history: boardBucket.completedCount,
-    };
-  }, [boardBucket, entries]);
+  const tabCounts: Record<MyRoomQueueTab, number> =
+    servicePointBuckets.length > 0
+      ? servicePointBuckets.reduce(
+          (counts, bucket) => ({
+            ready: counts.ready + bucket.readyCount,
+            waiting: counts.waiting + bucket.waitingCount,
+            history: counts.history + bucket.completedCount,
+          }),
+          { ready: 0, waiting: 0, history: 0 },
+        )
+      : {
+          ready: entries.filter((entry) => entry.status === 'READY').length,
+          waiting: entries.filter(
+            (entry) => entry.status === 'WAITING' || entry.status === 'RESERVED',
+          ).length,
+          history: entries.filter((entry) => entry.status === 'COMPLETED').length,
+        };
 
-  const servingActions = useMemo(
-    () =>
-      servingEntry ? buildMyRoomQueueActions(servingEntry, actionPointId, pointBusyEntry) : [],
-    [servingEntry, actionPointId, pointBusyEntry],
+  const tabCountForBucket = (bucket: DiagnosticServicePointQueueBucketDto): number => {
+    if (activeTab === 'ready') return bucket.readyCount;
+    if (activeTab === 'waiting') return bucket.waitingCount;
+    return bucket.completedCount;
+  };
+  const allPointsTabCount = servicePointBuckets.reduce(
+    (sum, bucket) => sum + tabCountForBucket(bucket),
+    0,
   );
+
+  // Thao tác luôn dùng servicePointId của chính dòng, kể cả khi header đang "Tất cả".
+  const servingActions = servingEntry
+    ? buildMyRoomQueueActions(
+        servingEntry,
+        resolveQueueEntryServicePointId(servingEntry),
+        busyEntryFor(servingEntry),
+      )
+    : [];
   const servingPrimary = servingEntry
     ? pickPrimaryMyRoomQueueAction(servingEntry, servingActions)
     : null;
 
-  const nextActions = useMemo(
-    () => (nextEntry ? buildMyRoomQueueActions(nextEntry, actionPointId, pointBusyEntry) : []),
-    [nextEntry, actionPointId, pointBusyEntry],
-  );
+  const nextActions = nextEntry
+    ? buildMyRoomQueueActions(
+        nextEntry,
+        resolveQueueEntryServicePointId(nextEntry),
+        busyEntryFor(nextEntry),
+      )
+    : [];
   const nextPrimary = nextEntry ? pickPrimaryMyRoomQueueAction(nextEntry, nextActions) : null;
 
-  const drawerActions = useMemo(
-    () =>
-      selectedEntry ? buildMyRoomQueueActions(selectedEntry, actionPointId, pointBusyEntry) : [],
-    [selectedEntry, actionPointId, pointBusyEntry],
-  );
+  const drawerActions = selectedEntry
+    ? buildMyRoomQueueActions(
+        selectedEntry,
+        resolveQueueEntryServicePointId(selectedEntry),
+        busyEntryFor(selectedEntry),
+      )
+    : [];
 
   const staffDisplayName =
     user?.fullName?.trim() ||
@@ -479,7 +507,9 @@ export function DiagnosticMyRoomQueuePage() {
   };
 
   const runAction = async (entry: DiagnosticQueueEntryItemDto, actionId: MyRoomQueueActionId) => {
-    if (!actionPointId) {
+    // Điểm phục vụ của chính dòng, không phải điểm đang chọn ở header.
+    const entryPointId = resolveQueueEntryServicePointId(entry);
+    if (!entryPointId) {
       setActionError(POINT_REQUIRED_REASON);
       return;
     }
@@ -488,7 +518,7 @@ export function DiagnosticMyRoomQueuePage() {
     setActionNotice(null);
 
     const payload: DiagnosticQueueTurnActionRequest = {
-      servicePointId: actionPointId,
+      servicePointId: entryPointId,
       presenceStatus: 'PRESENT',
       expectedStateVersion: entry.stateVersion,
     };
@@ -518,7 +548,7 @@ export function DiagnosticMyRoomQueuePage() {
                 : await missedTurnMutation.mutateAsync({
                     idOrCode: entry.formattedQueueEntryId,
                     payload: {
-                      servicePointId: actionPointId,
+                      servicePointId: entryPointId,
                       presenceStatus: 'LEFT',
                       reason: MISSED_TURN_REASON,
                       blockedReason: MISSED_TURN_REASON,
@@ -639,7 +669,9 @@ export function DiagnosticMyRoomQueuePage() {
               aria-label="Chọn phòng hoặc điểm phục vụ"
               value={effectivePointId}
               onChange={(event) => {
-                setSelectedPointId(event.target.value === 'ALL' ? null : event.target.value);
+                const nextPointId = event.target.value;
+                setSelectedPointId(nextPointId);
+                writeMyRoomQueuePointPreference(nextPointId);
                 setPage(1);
                 setDrawerEntryKey(null);
                 setActionError(null);
@@ -647,12 +679,20 @@ export function DiagnosticMyRoomQueuePage() {
               }}
               className="h-8 max-w-64 rounded-lg border border-border bg-canvas px-2 text-xs font-semibold text-navy focus:border-primary focus:bg-white focus:outline-none"
             >
-              <option value="ALL">Tất cả phòng của tôi</option>
-              {assignedPoints.map((point) => (
-                <option key={point.id} value={point.id}>
-                  {point.label}
-                </option>
-              ))}
+              <option value={MY_ROOM_QUEUE_ALL_POINTS}>
+                Tất cả phòng của tôi • {allPointsTabCount} chờ
+              </option>
+              {assignedPoints.map((point) => {
+                const bucket = servicePointBuckets.find(
+                  (item) => item.servicePointId != null && String(item.servicePointId) === point.id,
+                );
+                return (
+                  <option key={point.id} value={point.id}>
+                    {point.label}
+                    {bucket ? ` • ${tabCountForBucket(bucket)} chờ` : ''}
+                  </option>
+                );
+              })}
             </select>
 
             <button

@@ -8,6 +8,40 @@ export type MyRoomQueueTab = 'ready' | 'waiting' | 'history';
 
 export const MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE = 20;
 
+/** Giá trị lựa chọn "Tất cả phòng của tôi" — request không gửi `servicePointId`. */
+export const MY_ROOM_QUEUE_ALL_POINTS = 'ALL';
+
+export const MY_ROOM_QUEUE_POINT_STORAGE_KEY = 'medflow:diagnostic:my-room-queue:point';
+
+/** Đọc lựa chọn đã nhớ; localStorage lỗi/private mode không được làm vỡ màn hình. */
+export function readMyRoomQueuePointPreference(): string | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage.getItem(MY_ROOM_QUEUE_POINT_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function writeMyRoomQueuePointPreference(value: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(MY_ROOM_QUEUE_POINT_STORAGE_KEY, value);
+  } catch {
+    // Bỏ qua: quota/private mode chỉ làm mất tính nhớ lựa chọn, không chặn thao tác.
+  }
+}
+
+/**
+ * Điểm phục vụ của chính dòng hàng đợi. Mọi thao tác phải dùng giá trị này thay vì
+ * điểm đang chọn ở header (nhất là khi header đang là "Tất cả phòng").
+ */
+export function resolveQueueEntryServicePointId(entry: DiagnosticQueueEntryItemDto): string | null {
+  if (entry.servicePointId != null) return String(entry.servicePointId);
+  const formatted = entry.formattedServicePointId?.trim();
+  return formatted ? formatted : null;
+}
+
 export interface MyRoomQueueTabQueryConfig {
   label: string;
   queueStatus: string;
