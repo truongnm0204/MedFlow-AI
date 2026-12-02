@@ -59,13 +59,16 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly IPrescriptionPaymentSummaryReader _paymentReader;
 
     public PharmacyDashboardService(
         IApplicationDbContext dbContext,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IPrescriptionPaymentSummaryReader? paymentReader = null)
     {
         _db = dbContext;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _paymentReader = paymentReader ?? new PrescriptionPaymentSummaryReader(dbContext);
     }
 
     public async Task<PharmacyDashboardResponseDto> GetDashboardAsync(
@@ -308,6 +311,7 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
             .ToList();
 
         var scopedPrescriptionIds = scopedPrescriptions.Select(p => p.Id).ToHashSet();
+        var medicinePaymentSummaries = await _paymentReader.LoadAsync(scopedPrescriptions.Select(p => p.Id).ToList(), ct);
 
         var scopedVisitIds = scopedPrescriptions
             .Where(p => p.VisitId.HasValue)
@@ -330,15 +334,6 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
                 .ToListAsync(ct))
                 .ToDictionary(pt => pt.Id)
             : new Dictionary<long, Patient>();
-
-        var paymentsByVisitId = scopedVisitIds.Count > 0
-            ? (await _db.Payments
-                .AsNoTracking()
-                .Where(pm => pm.VisitId.HasValue && scopedVisitIds.Contains(pm.VisitId.Value))
-                .ToListAsync(ct))
-                .GroupBy(pm => pm.VisitId!.Value)
-                .ToDictionary(g => g.Key, g => g.ToList())
-            : new Dictionary<long, List<Payment>>();
 
         var dispenses = scopedPrescriptionIds.Count > 0
             ? await _db.MedicationDispenses
@@ -430,13 +425,17 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
             var departmentRoom = FormatDepartmentRoom(room, department, hospital.Name);
             var prescribedAt = (prescription.IssuedAt ?? prescription.CreatedAt)?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "08:00";
 
-            var hasPaidPayment = prescription.VisitId.HasValue &&
-                paymentsByVisitId.TryGetValue(prescription.VisitId.Value, out var visitPayments) &&
-                visitPayments.Any(pm => string.Equals(pm.Status, "PAID", StringComparison.OrdinalIgnoreCase));
-
-            var paymentStatus = status == "DISPENSED" || hasPaidPayment
+            // QD9: settlement follows the MEDICINE charges of THIS prescription, never any visit payment.
+            var medicinePayment = medicinePaymentSummaries.GetValueOrDefault(prescription.Id);
+            var hasPaidMedicine = string.Equals(
+                medicinePayment?.Status,
+                PrescriptionPaymentSummaryReader.StatusPaid,
+                StringComparison.Ordinal);
+            var paymentStatus = status == "DISPENSED" || hasPaidMedicine
                 ? "PAID_QR"
-                : "PENDING_PAYMENT";
+                : string.Equals(medicinePayment?.Status, PrescriptionPaymentSummaryReader.StatusUnpriced, StringComparison.Ordinal)
+                    ? "UNPRICED"
+                    : "PENDING_PAYMENT";
 
             var rawItems = itemsByPrescriptionId.TryGetValue(prescription.Id, out var pItems)
                 ? pItems
@@ -835,7 +834,7 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
             return "Đã trừ tồn FEFO";
         }
 
-        if (paymentStatus == "PENDING_PAYMENT")
+        if (paymentStatus != "PAID_QR")
         {
             return "Chặn xuất kho";
         }
@@ -865,9 +864,9 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
             return "Đã bàn giao thuốc & hướng dẫn liều dùng cho bệnh nhân";
         }
 
-        if (paymentStatus == "PENDING_PAYMENT")
+        if (paymentStatus != "PAID_QR")
         {
-            return "Chờ xác nhận thanh toán QR trước khi xuất kho";
+            return "Chờ xác nhận thanh toán thuốc trước khi xuất kho";
         }
 
         if (status == "PREPARING")

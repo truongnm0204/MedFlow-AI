@@ -761,7 +761,7 @@ public sealed class PharmacyDashboardServiceTests : IDisposable
         Assert.Equal("PAID_QR", dispensedEntry.PaymentStatus);
 
         var pendingEntry = Assert.Single(result.PrescriptionQueue, q => q.Status == "PENDING");
-        Assert.Equal("PENDING_PAYMENT", pendingEntry.PaymentStatus);
+        Assert.Equal("UNPRICED", pendingEntry.PaymentStatus);
         Assert.Equal("Chặn xuất kho", pendingEntry.FefoSummary);
 
         Assert.Equal(4, result.QuickActions.Count);

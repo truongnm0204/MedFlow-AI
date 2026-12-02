@@ -297,7 +297,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
         var doctorName = doctor is not null ? FormatDoctorDisplayName(doctor.Doctor, doctor.Staff) : "Bác sĩ điều trị";
 
         var hasIdHash = !string.IsNullOrWhiteSpace(patient.IdentificationHash) || !string.IsNullOrWhiteSpace(patient.IdentificationHashHmac);
-        var identityCard = hasIdHash ? "****** (Đã đối chiếu CCCD)" : "Chưa đối chiếu CCCD";
+        var identityCard = hasIdHash ? "****** (Đã đối chiếu CCCD)" : "Không yêu cầu";
 
         var receiver = new ReceiverVerificationInfoDto(
             FullName: patient.FullName,
@@ -306,7 +306,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
             Phone: patient.Phone ?? "Chưa cập nhật",
             ReceiverName: $"{patient.FullName} (Chính chủ người bệnh)",
             Relationship: "Bản thân",
-            IsIdentityVerified: isAlreadyDispensed
+            IsIdentityVerified: true
         );
 
         var rxCode = prescription.PrescriptionCode ?? $"RX-{prescription.Id:D6}";
@@ -358,14 +358,25 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (!request.IsIdentityVerified)
-        {
-            throw new ValidationException("Người nhận thuốc chưa được xác minh danh tính.");
-        }
-
         if (!request.ChecksConfirmed)
         {
-            throw new ValidationException("Còn mục kiểm tra bắt buộc của Dược sĩ chưa được xác nhận.");
+            throw new ValidationException("[GPP_CHECKS_REQUIRED] Còn mục kiểm tra bắt buộc của Dược sĩ (GPP) chưa được xác nhận.");
+        }
+
+        var pathCode = !string.IsNullOrWhiteSpace(idOrCode)
+            ? idOrCode.Trim()
+            : request.PrescriptionIdOrCode?.Trim();
+        var scannedCode = string.IsNullOrWhiteSpace(request.ScannedCode) ? null : request.ScannedCode.Trim();
+        if (scannedCode is not null && !string.IsNullOrWhiteSpace(pathCode) &&
+            !string.Equals(scannedCode, pathCode, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ValidationException("[SCAN_CODE_MISMATCH] Mã quét không khớp với đơn thuốc đang mở.");
+        }
+
+        var effectiveCode = scannedCode ?? pathCode;
+        if (string.IsNullOrWhiteSpace(effectiveCode))
+        {
+            throw new ValidationException("Vui lòng quét mã đơn thuốc cần bàn giao.");
         }
 
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
@@ -373,7 +384,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
         var today = HospitalClock.GetToday(_timeProvider);
         var (staff, hospital) = await ValidatePharmacyStaffAccessAsync(actorUserId, nowUtc, ct);
 
-        var preLockPrescription = await ResolvePrescriptionAsync(idOrCode, hospital.Id, ct);
+        var preLockPrescription = await ResolvePrescriptionAsync(effectiveCode, hospital.Id, ct);
         var visitId = preLockPrescription.VisitId
             ?? throw new NotFoundException("Visit", 0);
 
@@ -468,6 +479,19 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                     throw new ConflictException("Đơn thuốc đã được hoàn tất cấp phát trước đó.");
                 }
 
+                if (!string.Equals(prescription.Status, "READY", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ConflictException(
+                        "[PRESCRIPTION_NOT_PREPARED] Đơn thuốc chưa được soạn đủ và chưa ở trạng thái Sẵn sàng phát.");
+                }
+
+                if (existingDispense is null ||
+                    !string.Equals(existingDispense.Status, "READY", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ConflictException(
+                        "[PRESCRIPTION_NOT_PREPARED] Chưa có bản ghi soạn thuốc READY cho đơn này. Vui lòng soạn thuốc trước khi bàn giao.");
+                }
+
                 var clearance = await _settlementReader.CheckPharmacyVisitClearanceAsync(visit.Id, ct);
                 if (clearance.IsUnlocked)
                 {
@@ -526,6 +550,25 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                         .OrderBy(di => di.Id)
                         .ToListAsync(ct)
                     : [];
+
+                // QD2/D: hand-over is scan-only but requires a complete READY preparation for every line.
+                var preparedRowsByItem = existingDispenseItems
+                    .Where(di => di.PrescriptionItemId.HasValue)
+                    .GroupBy(di => di.PrescriptionItemId!.Value)
+                    .ToDictionary(g => g.Key, g => g.ToList());
+
+                var incompleteItems = prescriptionItems
+                    .Where(pi =>
+                        !preparedRowsByItem.TryGetValue(pi.Id, out var rows) ||
+                        rows.Sum(di => di.PlannedQuantity ?? 0m) < (pi.PrescribedQuantity ?? 0m))
+                    .Select(pi => pi.Id)
+                    .ToList();
+
+                if (incompleteItems.Count > 0)
+                {
+                    throw new ConflictException(
+                        $"[PRESCRIPTION_NOT_PREPARED] Đơn thuốc chưa được soạn đủ {incompleteItems.Count} khoản thuốc. Vui lòng soạn đủ trước khi bàn giao.");
+                }
 
                 var requestedBatchIds = (request.Items ?? [])
                     .Where(i => i.MedicineBatchId.HasValue && i.MedicineBatchId.Value > 0)
@@ -927,7 +970,10 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                         receiverName = request.ReceiverName,
                         relationship = request.Relationship,
                         itemCount = allocations.Count,
-                        dispensedAt = nowUtc
+                        dispensedAt = nowUtc,
+                        checksConfirmed = request.ChecksConfirmed,
+                        verificationMethod = "PRESCRIPTION_SCAN",
+                        scannedCode = effectiveCode,
                     }),
                     IpAddress = IPAddress.TryParse(ipAddress, out var confirmIp) ? confirmIp : null,
                     OccurredAt = nowUtc

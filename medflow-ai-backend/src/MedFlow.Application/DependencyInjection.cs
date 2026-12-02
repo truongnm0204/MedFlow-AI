@@ -105,6 +105,10 @@ public static class DependencyInjection
         services.AddScoped<IStaffAccountUpdateService, StaffAccountUpdateService>();
         services.AddScoped<IStaffAccountService, StaffAccountService>();
         services.AddScoped<IPharmacyDashboardService, PharmacyDashboardService>();
+        services.AddScoped<IPharmacyAccessGuard, PharmacyAccessGuard>();
+        services.AddScoped<IPrescriptionPaymentSummaryReader, PrescriptionPaymentSummaryReader>();
+        services.AddScoped<IPharmacyDispenseQueueService, PharmacyDispenseQueueService>();
+        services.AddScoped<IPharmacyDispenseContextService, PharmacyDispenseContextService>();
         services.AddScoped<IPrescriptionSearchService, PrescriptionSearchService>();
         services.AddScoped<IDispensingResultService, DispensingResultService>();
         services.AddScoped<IPrepareMedicinesService, PrepareMedicinesService>();

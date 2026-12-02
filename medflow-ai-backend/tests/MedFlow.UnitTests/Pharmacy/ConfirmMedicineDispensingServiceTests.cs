@@ -328,10 +328,37 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
             VisitId = 501,
             PrescribingDoctorId = 20,
             FulfillmentChoice = "HOSPITAL",
-            Status = "ISSUED",
+            Status = "READY",
             IssuedAt = FixedNowUtc.AddMinutes(-45),
             CreatedAt = FixedNowUtc.AddMinutes(-50)
         });
+
+        _db.MedicationDispenses.Add(new MedicationDispense
+        {
+            Id = 66,
+            PrescriptionId = 1001,
+            PreparedByStaffId = 10,
+            Status = "READY",
+            PreparedAt = FixedNowUtc.AddMinutes(-10)
+        });
+
+        _db.DispenseItems.AddRange(
+            new DispenseItem
+            {
+                Id = 68,
+                DispenseId = 66,
+                PrescriptionItemId = 10,
+                MedicineBatchId = 101,
+                PlannedQuantity = 20m
+            },
+            new DispenseItem
+            {
+                Id = 69,
+                DispenseId = 66,
+                PrescriptionItemId = 11,
+                MedicineBatchId = 201,
+                PlannedQuantity = 10m
+            });
 
         _db.PrescriptionItems.AddRange(
             new PrescriptionItem
@@ -581,10 +608,10 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
         Assert.Contains("báo bệnh nhân", ex.Message);
 
         _db.ChangeTracker.Clear();
-        Assert.Equal("ISSUED", (await _db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == 1001)).Status);
+        Assert.Equal("READY", (await _db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == 1001)).Status);
         Assert.Equal(100m, (await _db.MedicineBatches.AsNoTracking().FirstAsync(b => b.Id == 101)).QuantityOnHand);
         Assert.Equal(0, await _db.StockTransactions.CountAsync());
-        Assert.Equal(0, await _db.MedicationDispenses.CountAsync(md => md.PrescriptionId == 1001));
+        Assert.Equal(1, await _db.MedicationDispenses.CountAsync(md => md.PrescriptionId == 1001));
     }
 
     [Fact]
@@ -609,7 +636,7 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
         Assert.Contains("chưa có số lượng thực xuất", ex.Message);
 
         _db.ChangeTracker.Clear();
-        Assert.Equal("ISSUED", (await _db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == 1001)).Status);
+        Assert.Equal("READY", (await _db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == 1001)).Status);
         Assert.Equal(0, await _db.StockTransactions.CountAsync());
     }
 
@@ -634,7 +661,7 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
         Assert.Contains("vượt quá số lượng kê đơn", ex.Message);
 
         _db.ChangeTracker.Clear();
-        Assert.Equal("ISSUED", (await _db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == 1001)).Status);
+        Assert.Equal("READY", (await _db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == 1001)).Status);
         Assert.Equal(100m, (await _db.MedicineBatches.AsNoTracking().FirstAsync(b => b.Id == 101)).QuantityOnHand);
     }
 
@@ -657,7 +684,7 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
         Assert.Contains("báo bệnh nhân", ex.Message);
 
         _db.ChangeTracker.Clear();
-        Assert.Equal("ISSUED", (await _db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == 1001)).Status);
+        Assert.Equal("READY", (await _db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == 1001)).Status);
         Assert.Equal(0, await _db.StockTransactions.CountAsync());
     }
 
@@ -694,15 +721,32 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ConfirmDispenseAsync_UnverifiedIdentity_ThrowsValidationException()
+    public async Task ConfirmDispenseAsync_ScanOnlyWithoutIdentityFlag_Succeeds()
     {
         var request = new ConfirmDispenseRequest(
             IsIdentityVerified: false,
-            ChecksConfirmed: true
+            ChecksConfirmed: true,
+            ScannedCode: "RX-2026-0001",
+            IdempotencyKey: "scan-only-key-1"
         );
 
-        await Assert.ThrowsAsync<ValidationException>(() =>
+        var result = await _service.ConfirmDispenseAsync(10, "RX-2026-0001", request);
+
+        Assert.Equal("Đã cấp phát", result.StatusLabel);
+    }
+
+    [Fact]
+    public async Task ConfirmDispenseAsync_ScannedCodeMismatch_ThrowsValidationException()
+    {
+        var request = new ConfirmDispenseRequest(
+            ChecksConfirmed: true,
+            ScannedCode: "RX-OTHER-CODE"
+        );
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
             _service.ConfirmDispenseAsync(10, "RX-2026-0001", request));
+
+        Assert.Contains("SCAN_CODE_MISMATCH", ex.Message);
     }
 
     [Fact]
@@ -794,10 +838,11 @@ public sealed class ConfirmMedicineDispensingServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task GetDispenseContextAsync_ReceiverIdentityVerifiedAndCheck1_AreFalseUntilDispensed()
+    public async Task GetDispenseContextAsync_ReceiverIdentityIsResolvedFromPrescription_AndCheck1WaitsForDispense()
     {
         var undispensed = await _service.GetDispenseContextAsync(10, "RX-2026-0001");
-        Assert.False(undispensed.Receiver.IsIdentityVerified);
+        Assert.True(undispensed.Receiver.IsIdentityVerified);
+        Assert.Equal("****** (Đã đối chiếu CCCD)", undispensed.Receiver.IdentityCard);
         Assert.False(undispensed.Checks.Single(c => c.Id == "chk-1").Checked);
 
         var dispensed = await _service.GetDispenseContextAsync(10, "RX-2026-0003");

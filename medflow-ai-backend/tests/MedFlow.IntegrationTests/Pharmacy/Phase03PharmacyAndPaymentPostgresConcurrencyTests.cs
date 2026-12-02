@@ -44,6 +44,9 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
             var rx1 = await AddPrescriptionAsync(fx, visit1.Id, "RX1A-1", [(fx.MedicineId, 8m)]);
             var rx2 = await AddPrescriptionAsync(fx, visit2.Id, "RX1A-2", [(fx.MedicineId, 8m)]);
             var batchId = fx.BatchIds[0];
+            await MarkPreparedAsync(rx1, batchId);
+            await MarkPreparedAsync(rx2, batchId);
+            Db.ChangeTracker.Clear();
 
             using var ready = new SemaphoreSlim(0, 2);
             var releaseGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -110,7 +113,7 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
                 .Select(p => p.Status)
                 .ToListAsync();
             Assert.Contains("DISPENSED", rxStatuses);
-            Assert.Contains("ISSUED", rxStatuses);
+            Assert.Contains("READY", rxStatuses);
         }
         finally
         {
@@ -127,6 +130,8 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
             var visit = await AddPaidVisitAsync(fx, "V1B-1");
             var rx = await AddPrescriptionAsync(fx, visit.Id, "RX1B-1", [(fx.MedicineId, 6m), (fx.MedicineId, 6m)]);
             var batchId = fx.BatchIds[0];
+            await MarkPreparedAsync(rx, batchId);
+            Db.ChangeTracker.Clear();
 
             await using (var scope = Factory.Services.CreateAsyncScope())
             {
@@ -168,6 +173,8 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
             // Prescribed = 20, OnHand = 10, Requested = 12 (short) — BR-BF03-03 forbids partial dispensing regardless of ShortageReason.
             var rx = await AddPrescriptionAsync(fx, visit.Id, "RX1C-1", [(fx.MedicineId, 20m)]);
             var batchId = fx.BatchIds[0];
+            await MarkPreparedAsync(rx, batchId);
+            Db.ChangeTracker.Clear();
 
             await using (var scope = Factory.Services.CreateAsyncScope())
             {
@@ -196,7 +203,7 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
             var batch = await Db.MedicineBatches.AsNoTracking().FirstAsync(b => b.Id == batchId);
             Assert.Equal(10m, batch.QuantityOnHand);
             Assert.Equal(0, await Db.StockTransactions.CountAsync(st => st.MedicineBatchId == batchId));
-            Assert.Equal("ISSUED", (await Db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == rx.Prescription.Id)).Status);
+            Assert.Equal("READY", (await Db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == rx.Prescription.Id)).Status);
         }
         finally
         {
@@ -327,6 +334,8 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
             var visit = await AddPaidVisitAsync(fx, "V2B-1");
             var rx = await AddPrescriptionAsync(fx, visit.Id, "RX2B-1", [(fx.MedicineId, 10m)]);
             var batchId = fx.BatchIds[0];
+            await MarkPreparedAsync(rx, batchId);
+            Db.ChangeTracker.Clear();
 
             // 1. Explicit 0 without ShortageReason -> ValidationException
             await using (var scope = Factory.Services.CreateAsyncScope())
@@ -370,8 +379,8 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
             Db.ChangeTracker.Clear();
             Assert.Equal(10m, (await Db.MedicineBatches.AsNoTracking().FirstAsync(b => b.Id == batchId)).QuantityOnHand);
             Assert.Equal(0, await Db.StockTransactions.CountAsync(st => st.MedicineBatchId == batchId));
-            Assert.Equal(0, await Db.MedicationDispenses.CountAsync(md => md.PrescriptionId == rx.Prescription.Id));
-            Assert.Equal("ISSUED", (await Db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == rx.Prescription.Id)).Status);
+            Assert.Equal(1, await Db.MedicationDispenses.CountAsync(md => md.PrescriptionId == rx.Prescription.Id));
+            Assert.Equal("READY", (await Db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == rx.Prescription.Id)).Status);
 
             // 3. DRAFT and EXTERNAL_PHARMACY prescriptions rejected (409 Conflict)
             var visitOther = await AddPaidVisitAsync(fx, "V2B-2");
@@ -1194,7 +1203,66 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
         Db.PrescriptionItems.AddRange(items);
         await Db.SaveChangesAsync();
 
+        foreach (var (item, line) in items.Zip(lines))
+        {
+            var charge = VisitCharge.CreateMedicine(
+                visitId,
+                rx.Id,
+                item.Id,
+                line.MedicineId,
+                10_000m,
+                line.Qty,
+                nowLocal);
+            Db.VisitCharges.Add(charge);
+            await Db.SaveChangesAsync();
+
+            var payment = Payment.CreateForCharge(
+                visitId,
+                charge.Id,
+                charge.UnitPrice ?? line.Qty * 10_000m,
+                nowLocal,
+                PaymentStatuses.Paid);
+            payment.PaymentCode = $"MF{fx.Suffix}-{charge.Id}";
+            payment.PaymentMethod = PaymentMethods.VietQr;
+            payment.PaidAt = nowLocal;
+            Db.Payments.Add(payment);
+            await Db.SaveChangesAsync();
+        }
+
         return new SeededRx(rx, items.Select(i => i.Id).ToList());
+    }
+
+    private async Task MarkPreparedAsync(SeededRx rx, long medicineBatchId)
+    {
+        var prescription = await Db.Prescriptions.FirstAsync(p => p.Id == rx.Prescription.Id);
+        prescription.Status = "READY";
+
+        var items = await Db.PrescriptionItems.AsNoTracking()
+            .Where(i => i.PrescriptionId == prescription.Id)
+            .OrderBy(i => i.Id)
+            .ToListAsync();
+
+        var dispense = new MedicationDispense
+        {
+            PrescriptionId = prescription.Id,
+            Status = "READY",
+            PreparedAt = HospitalClock.GetNow(TimeProvider.System),
+        };
+        Db.MedicationDispenses.Add(dispense);
+        await Db.SaveChangesAsync();
+
+        foreach (var item in items)
+        {
+            Db.DispenseItems.Add(new DispenseItem
+            {
+                DispenseId = dispense.Id,
+                PrescriptionItemId = item.Id,
+                MedicineBatchId = medicineBatchId,
+                PlannedQuantity = item.PrescribedQuantity,
+            });
+        }
+
+        await Db.SaveChangesAsync();
     }
 
     private async Task CleanupIsolatedFixtureAsync(IsolatedFixture fx)
@@ -1234,17 +1302,12 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
         Db.MedicationDispenses.RemoveRange(dispenses);
         await Db.SaveChangesAsync();
 
-        var pItems = await Db.PrescriptionItems
-            .Where(pi => pi.PrescriptionId.HasValue && rxIds.Contains(pi.PrescriptionId.Value))
-            .ToListAsync();
-        Db.PrescriptionItems.RemoveRange(pItems);
-        await Db.SaveChangesAsync();
-
-        var rxs = await Db.Prescriptions
-            .Where(p => rxIds.Contains(p.Id))
-            .ToListAsync();
-        Db.Prescriptions.RemoveRange(rxs);
-        await Db.SaveChangesAsync();
+        if (rxIds.Count > 0)
+        {
+            await Db.MedicineStockReservations
+                .Where(r => rxIds.Contains(r.PrescriptionId))
+                .ExecuteDeleteAsync();
+        }
 
         var payments = await Db.Payments
             .Where(p => p.VisitId.HasValue && visitIds.Contains(p.VisitId.Value))
@@ -1264,6 +1327,18 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
             .Where(c => c.VisitId.HasValue && visitIds.Contains(c.VisitId.Value))
             .ToListAsync();
         Db.VisitCharges.RemoveRange(charges);
+        await Db.SaveChangesAsync();
+
+        var pItems = await Db.PrescriptionItems
+            .Where(pi => pi.PrescriptionId.HasValue && rxIds.Contains(pi.PrescriptionId.Value))
+            .ToListAsync();
+        Db.PrescriptionItems.RemoveRange(pItems);
+        await Db.SaveChangesAsync();
+
+        var rxs = await Db.Prescriptions
+            .Where(p => rxIds.Contains(p.Id))
+            .ToListAsync();
+        Db.Prescriptions.RemoveRange(rxs);
         await Db.SaveChangesAsync();
 
         var diagOrders = await Db.DiagnosticOrders
@@ -1336,6 +1411,7 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
         await Db.Database.ExecuteSqlRawAsync(
             """
             DELETE FROM stock_transactions WHERE medicine_batch_id IN (SELECT id FROM medicine_batches WHERE medicine_id IN (SELECT id FROM medicines WHERE hospital_id IN (SELECT id FROM hospitals WHERE hospital_code LIKE 'P03%')));
+            DELETE FROM medicine_stock_reservations WHERE medicine_batch_id IN (SELECT id FROM medicine_batches WHERE medicine_id IN (SELECT id FROM medicines WHERE hospital_id IN (SELECT id FROM hospitals WHERE hospital_code LIKE 'P03%')));
             DELETE FROM medicine_batches WHERE medicine_id IN (SELECT id FROM medicines WHERE hospital_id IN (SELECT id FROM hospitals WHERE hospital_code LIKE 'P03%'));
             DELETE FROM medicines WHERE hospital_id IN (SELECT id FROM hospitals WHERE hospital_code LIKE 'P03%');
             DELETE FROM doctors WHERE hospital_id IN (SELECT id FROM hospitals WHERE hospital_code LIKE 'P03%');

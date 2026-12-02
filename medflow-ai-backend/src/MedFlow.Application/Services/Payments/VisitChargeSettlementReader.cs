@@ -580,7 +580,13 @@ public sealed class VisitChargeSettlementReader : IVisitChargeSettlementReader
 
             if (medicineCharges.Count == 0)
             {
-                return new VisitChargeGateResult(true, StatusWaived, null, null);
+                // QD4: a prescription whose medicine lines have no price/charge is UNPRICED, never free.
+                return new VisitChargeGateResult(
+                    false,
+                    StatusUnpriced,
+                    null,
+                    null,
+                    "[MEDICINE_UNPRICED] Đơn thuốc chưa có khoản phí thuốc (thiếu giá). Không thể thu tiền hoặc phát thuốc — vui lòng bổ sung giá thuốc.");
             }
 
             var payments = await _db.Payments.AsNoTracking()

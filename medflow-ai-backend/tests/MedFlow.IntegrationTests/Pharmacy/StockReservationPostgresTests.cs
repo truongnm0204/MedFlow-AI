@@ -1,5 +1,6 @@
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Pharmacy;
+using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Pharmacy;
@@ -32,8 +33,8 @@ public sealed class StockReservationPostgresTests : AuthTestBase
         {
             var visit1 = await AddVisitAsync(fx, "V1");
             var visit2 = await AddVisitAsync(fx, "V2");
-            var rx1 = await AddPrescriptionAsync(fx, visit1.Id, "RX1", 20m);
-            var rx2 = await AddPrescriptionAsync(fx, visit2.Id, "RX2", 20m);
+            var rx1 = await AddPrescriptionAsync(fx, visit1.Id, "RX1", 20m, payMedicine: true);
+            var rx2 = await AddPrescriptionAsync(fx, visit2.Id, "RX2", 20m, payMedicine: true);
 
             using var ready = new SemaphoreSlim(0, 2);
             using var gate = new SemaphoreSlim(0, 2);
@@ -114,7 +115,7 @@ public sealed class StockReservationPostgresTests : AuthTestBase
             var visit = await AddVisitAsync(fx, "VU");
             var rx = await AddPrescriptionAsync(fx, visit.Id, "RXU", 30m);
 
-            await PrepareAsync(fx, rx);
+            await CreateReservationAsync(fx, visit.Id, rx);
 
             var nowUtc = DateTime.UtcNow;
             await MarkReservationExpiredInPastAsync(rx.Prescription.Id, nowUtc);
@@ -162,7 +163,7 @@ public sealed class StockReservationPostgresTests : AuthTestBase
             var visit = await AddVisitAsync(fx, "VP");
             var rx = await AddPrescriptionAsync(fx, visit.Id, "RXP", 30m);
 
-            await PrepareAsync(fx, rx);
+            await CreateReservationAsync(fx, visit.Id, rx);
 
             // Thanh toán hoàn tất SAU khi giữ thuốc (giao dịch đến muộn) — reservation phải được giữ.
             await AddPaidExamChargeAsync(fx, visit.Id);
@@ -186,6 +187,10 @@ public sealed class StockReservationPostgresTests : AuthTestBase
             Assert.Equal(StockReservationStatuses.Active, held.Status);
             Assert.True(held.IsPaidHold);
             Assert.Null(held.ReleasedAt);
+
+            // Prepare (once medicine money is settled) materialises the READY hand-over state.
+            await AddPaidMedicineChargeAsync(fx, visit.Id, rx);
+            await PrepareAsync(fx, rx);
 
             await using (var scope = Factory.Services.CreateAsyncScope())
             {
@@ -406,7 +411,8 @@ public sealed class StockReservationPostgresTests : AuthTestBase
         IsolatedFixture fx,
         long visitId,
         string prefix,
-        decimal quantity)
+        decimal quantity,
+        bool payMedicine = false)
     {
         var nowLocal = HospitalClock.GetNow(TimeProvider.System);
         var prescription = new Prescription
@@ -434,7 +440,67 @@ public sealed class StockReservationPostgresTests : AuthTestBase
         Db.PrescriptionItems.Add(item);
         await Db.SaveChangesAsync();
 
+        if (payMedicine)
+        {
+            await AddPaidMedicineChargeCoreAsync(fx, visitId, prescription, item, quantity);
+        }
+
         return new SeededRx(prescription, [item.Id], quantity);
+    }
+
+    private async Task AddPaidMedicineChargeAsync(IsolatedFixture fx, long visitId, SeededRx rx)
+    {
+        Db.ChangeTracker.Clear();
+        var prescription = await Db.Prescriptions.AsNoTracking().FirstAsync(p => p.Id == rx.Prescription.Id);
+        var item = await Db.PrescriptionItems.AsNoTracking().FirstAsync(i => i.Id == rx.ItemIds[0]);
+        await AddPaidMedicineChargeCoreAsync(fx, visitId, prescription, item, rx.Quantity);
+    }
+
+    private async Task AddPaidMedicineChargeCoreAsync(
+        IsolatedFixture fx,
+        long visitId,
+        Prescription prescription,
+        PrescriptionItem item,
+        decimal quantity)
+    {
+        var nowLocal = HospitalClock.GetNow(TimeProvider.System);
+        var charge = VisitCharge.CreateMedicine(
+            visitId,
+            prescription.Id,
+            item.Id,
+            fx.MedicineId,
+            10_000m,
+            quantity,
+            nowLocal);
+        Db.VisitCharges.Add(charge);
+        await Db.SaveChangesAsync();
+
+        var payment = Payment.CreateForCharge(
+            visitId,
+            charge.Id,
+            charge.UnitPrice ?? quantity * 10_000m,
+            nowLocal,
+            PaymentStatuses.Paid);
+        payment.PaymentCode = $"MFMED-{charge.Id}";
+        payment.PaymentMethod = PaymentMethods.VietQr;
+        payment.PaidAt = nowLocal;
+        Db.Payments.Add(payment);
+        await Db.SaveChangesAsync();
+    }
+
+    private async Task CreateReservationAsync(IsolatedFixture fx, long visitId, SeededRx rx)
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var service = scope.ServiceProvider.GetRequiredService<IStockReservationService>();
+        var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+        await service.ReconcileForPrepareAsync(
+            fx.HospitalId,
+            visitId,
+            rx.Prescription.Id,
+            [new StockReservationAllocation(rx.ItemIds[0], fx.MedicineId, fx.BatchId, rx.Quantity)],
+            fx.PharmacistUserId,
+            DateTime.UtcNow);
+        await db.SaveChangesAsync();
     }
 
     private async Task PrepareAsync(IsolatedFixture fx, SeededRx rx)
@@ -527,6 +593,15 @@ public sealed class StockReservationPostgresTests : AuthTestBase
 
         if (rxIds.Count > 0)
         {
+            await Db.PaymentAllocations
+                .Where(a => a.VisitId != 0 && visitIds.Contains(a.VisitId))
+                .ExecuteDeleteAsync();
+            await Db.Payments
+                .Where(p => p.VisitId.HasValue && visitIds.Contains(p.VisitId.Value))
+                .ExecuteDeleteAsync();
+            await Db.VisitCharges
+                .Where(c => c.VisitId.HasValue && visitIds.Contains(c.VisitId.Value))
+                .ExecuteDeleteAsync();
             await Db.PrescriptionItems
                 .Where(pi => pi.PrescriptionId.HasValue && rxIds.Contains(pi.PrescriptionId.Value))
                 .ExecuteDeleteAsync();
@@ -537,12 +612,6 @@ public sealed class StockReservationPostgresTests : AuthTestBase
 
         if (visitIds.Count > 0)
         {
-            await Db.Payments
-                .Where(p => p.VisitId.HasValue && visitIds.Contains(p.VisitId.Value))
-                .ExecuteDeleteAsync();
-            await Db.VisitCharges
-                .Where(c => c.VisitId.HasValue && visitIds.Contains(c.VisitId.Value))
-                .ExecuteDeleteAsync();
             await Db.Visits
                 .Where(v => visitIds.Contains(v.Id))
                 .ExecuteDeleteAsync();

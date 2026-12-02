@@ -33,13 +33,16 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly IPrescriptionPaymentSummaryReader _paymentReader;
 
     public PrescriptionSearchService(
         IApplicationDbContext dbContext,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IPrescriptionPaymentSummaryReader? paymentReader = null)
     {
         _db = dbContext;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _paymentReader = paymentReader ?? new PrescriptionPaymentSummaryReader(dbContext);
     }
 
     public async Task<PrescriptionSearchResponseDto> SearchAsync(
@@ -166,6 +169,10 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
             .Take(request.PageSize)
             .ToListAsync(ct);
 
+        var paymentSummaries = await _paymentReader.LoadAsync(
+            pagedItems.Select(x => x.Prescription.Id).ToList(),
+            ct);
+
         var doctorIds = pagedItems
             .Select(x => x.Prescription.PrescribingDoctorId ?? x.Visit.AssignedDoctorId)
             .Where(id => id.HasValue)
@@ -195,7 +202,8 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
                 x.Patient,
                 doctor,
                 ResolveEffectiveStatus(x.Prescription.Status, x.LatestDispenseStatus),
-                x.ItemCount);
+                x.ItemCount,
+                paymentSummaries.GetValueOrDefault(x.Prescription.Id));
         }).ToList();
 
         var response = new PrescriptionSearchResponseDto(
@@ -327,13 +335,16 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
                 item.Instructions))
             .ToListAsync(ct);
 
+        var detailPaymentSummaries = await _paymentReader.LoadAsync([pEntity.Id], ct);
+
         var itemDto = MapPrescriptionItem(
             pEntity,
             vEntity,
             ptEntity,
             doctor,
             effectiveStatus,
-            medicineDtos.Count);
+            medicineDtos.Count,
+            detailPaymentSummaries.GetValueOrDefault(pEntity.Id));
         var detailDto = new PrescriptionSearchDetailDto(itemDto, medicineDtos);
 
         var changeData = JsonSerializer.Serialize(new
@@ -456,7 +467,9 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
                prescription.Status!.ToUpper() == "PREPARING" ||
                prescription.Status!.ToUpper() == "READY" ||
                prescription.Status!.ToUpper() == "DISPENSED")
-        where visit.Status != null && visit.Status!.ToUpper() == "COMPLETED"
+        where visit.Status == null ||
+              (visit.Status!.ToUpper() != "CANCELLED" &&
+               visit.Status!.ToUpper() != "NO_SHOW")
         where (room != null && room.HospitalId == hospitalId ||
                assignedDoctor != null && assignedDoctor.HospitalId == hospitalId) &&
               (visit.ExaminationRoomId == null || room != null && room.HospitalId == hospitalId) &&
@@ -487,7 +500,8 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
         Patient patient,
         Doctor? doctor,
         string status,
-        int itemCount) =>
+        int itemCount,
+        PharmacyPaymentSummaryDto? payment = null) =>
         new(
             prescription.Id,
             prescription.PrescriptionCode ?? string.Empty,
@@ -499,7 +513,10 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
             FormatDoctorDisplayName(doctor),
             status,
             prescription.IssuedAt ?? prescription.CreatedAt,
-            itemCount);
+            itemCount,
+            visit.Id,
+            patient.Id,
+            payment);
 
     private static string ResolveEffectiveStatus(string? rxStatus, string? dispStatus)
     {
