@@ -6,6 +6,7 @@ using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Auth;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Visits.Journey;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -106,7 +107,11 @@ public sealed class AppointmentRescheduleServiceTests : IDisposable
             policy,
             _lock,
             new AuditLogger(_db),
-            new AppointmentDetailService(_db, policy, timeProvider),
+            new AppointmentDetailService(
+                _db,
+                policy,
+                timeProvider,
+                new VisitJourneyService(_db, timeProvider)),
             timeProvider);
     }
 

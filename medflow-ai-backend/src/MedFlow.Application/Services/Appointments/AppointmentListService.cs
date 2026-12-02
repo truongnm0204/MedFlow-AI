@@ -1,6 +1,7 @@
 using System.Globalization;
 using MedFlow.Application.DTOs.Appointments;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -14,11 +15,16 @@ public sealed class AppointmentListService : IAppointmentListService
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly IVisitJourneyService _journeyService;
 
-    public AppointmentListService(IApplicationDbContext db, TimeProvider timeProvider)
+    public AppointmentListService(
+        IApplicationDbContext db,
+        TimeProvider timeProvider,
+        IVisitJourneyService journeyService)
     {
         _db = db;
         _timeProvider = timeProvider;
+        _journeyService = journeyService;
     }
 
     public async Task<AppointmentListResponse> GetMyAppointmentsAsync(
@@ -75,6 +81,10 @@ public sealed class AppointmentListService : IAppointmentListService
             .ToListAsync(ct);
 
         var related = await AppointmentReadModel.LoadRelatedAsync(_db, appointments.Select(a => a.Id).ToList(), ct);
+        var journeys = await _journeyService.GetJourneysAsync(
+            related.VisitsByAppointmentId.Values.ToList(),
+            ct);
+
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var graceMinutes = await AppointmentReadModel.LoadLateGraceMinutesAsync(
             _db,
@@ -111,6 +121,9 @@ public sealed class AppointmentListService : IAppointmentListService
                 today,
                 graceMinutes.TryGetValue(appointment.Id, out var lateGrace) ? lateGrace : null,
                 checkinEarlyMinutes.TryGetValue(appointment.Id, out var earlyMinutes) ? earlyMinutes : null);
+
+            if (visit is not null && journeys.TryGetValue(visit.Id, out var journey))
+                dto = dto with { Journey = journey };
 
             mappedItems.Add(new MappedAppointment(
                 appointment.Id,

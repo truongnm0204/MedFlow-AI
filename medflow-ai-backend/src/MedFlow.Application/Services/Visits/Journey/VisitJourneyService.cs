@@ -1,0 +1,639 @@
+using MedFlow.Application.DTOs.Visits;
+using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Payments;
+using MedFlow.Application.Services.Services;
+using MedFlow.Domain.Constants;
+using MedFlow.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace MedFlow.Application.Services.Visits.Journey;
+
+/// <summary>
+/// Dựng journey hiển thị cho cổng bệnh nhân từ dữ liệu vận hành thật.
+/// Một lượt gọi batch cho cả danh sách lịch hẹn: số truy vấn cố định theo bảng, không phụ thuộc số lượt khám.
+/// Không sửa visit/diagnostic_orders/queue_entries/visit_charges/payments.
+/// </summary>
+public sealed class VisitJourneyService : IVisitJourneyService
+{
+    private static readonly HashSet<string> TerminalOrderStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "COMPLETED",
+        "DONE",
+        "FINALIZED",
+        "VERIFIED",
+        "CANCELLED",
+        "SKIPPED_AFTER_PAID",
+    };
+
+    private static readonly HashSet<string> InProgressOrderStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "IN_PROGRESS",
+        "PERFORMED_AWAITING_RESULT",
+        "SERVING",
+    };
+
+    private static readonly HashSet<string> ActiveQueueStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "WAITING",
+        "READY",
+        "CALLED",
+        "IN_PROGRESS",
+        "IN_CONSULTATION",
+        "SERVING",
+    };
+
+    private static readonly HashSet<string> CompletedVisitStatuses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "COMPLETED",
+        "DONE",
+    };
+
+    private readonly IApplicationDbContext _db;
+    private readonly TimeProvider _timeProvider;
+
+    public VisitJourneyService(IApplicationDbContext db, TimeProvider timeProvider)
+    {
+        _db = db;
+        _timeProvider = timeProvider;
+    }
+
+    public async Task<IReadOnlyDictionary<long, VisitJourneyDto>> GetJourneysAsync(
+        IReadOnlyCollection<Visit> visits,
+        CancellationToken ct = default)
+    {
+        if (visits.Count == 0)
+            return new Dictionary<long, VisitJourneyDto>();
+
+        var batch = await LoadBatchAsync(visits, ct);
+        var nowLocal = GetNowLocal();
+        var result = new Dictionary<long, VisitJourneyDto>(visits.Count);
+        foreach (var visit in visits)
+            result[visit.Id] = Build(visit, batch, nowLocal);
+
+        return result;
+    }
+
+    public async Task<VisitJourneyDto?> GetJourneyAsync(
+        Visit visit,
+        CancellationToken ct = default)
+    {
+        var journeys = await GetJourneysAsync([visit], ct);
+        return journeys.TryGetValue(visit.Id, out var journey) ? journey : null;
+    }
+
+    private async Task<JourneyBatch> LoadBatchAsync(
+        IReadOnlyCollection<Visit> visits,
+        CancellationToken ct)
+    {
+        var visitIds = visits.Select(v => v.Id).Distinct().ToList();
+
+        var queues = await _db.QueueEntries.AsNoTracking()
+            .Where(q => q.VisitId != null && visitIds.Contains(q.VisitId.Value))
+            .ToListAsync(ct);
+
+        var orders = await _db.DiagnosticOrders.AsNoTracking()
+            .Where(o => o.VisitId != null && visitIds.Contains(o.VisitId.Value))
+            .OrderBy(o => o.SequenceNo ?? int.MaxValue)
+            .ThenBy(o => o.OrderedAt)
+            .ThenBy(o => o.Id)
+            .ToListAsync(ct);
+
+        var charges = await _db.VisitCharges.AsNoTracking()
+            .Where(c => c.VisitId != null && visitIds.Contains(c.VisitId.Value))
+            .OrderBy(c => c.Id)
+            .ToListAsync(ct);
+
+        var payments = await _db.Payments.AsNoTracking()
+            .Where(p => p.VisitId != null && visitIds.Contains(p.VisitId.Value))
+            .OrderByDescending(p => p.Id)
+            .ToListAsync(ct);
+
+        var allocations = await _db.PaymentAllocations.AsNoTracking()
+            .Where(a => visitIds.Contains(a.VisitId))
+            .OrderByDescending(a => a.Id)
+            .ToListAsync(ct);
+
+        var prescriptions = await _db.Prescriptions.AsNoTracking()
+            .Where(p => p.VisitId != null && visitIds.Contains(p.VisitId.Value))
+            .OrderBy(p => p.Id)
+            .ToListAsync(ct);
+
+        var prescriptionIds = prescriptions.Select(p => p.Id).ToList();
+        List<MedicationDispense> dispenses = prescriptionIds.Count == 0
+            ? []
+            : await _db.MedicationDispenses.AsNoTracking()
+                .Where(d => d.PrescriptionId != null && prescriptionIds.Contains(d.PrescriptionId.Value))
+                .ToListAsync(ct);
+
+        var serviceIds = orders
+            .Where(o => o.ServiceId.HasValue)
+            .Select(o => o.ServiceId!.Value)
+            .Concat(charges.Where(c => c.ServiceId.HasValue).Select(c => c.ServiceId!.Value))
+            .Distinct()
+            .ToList();
+        var services = serviceIds.Count == 0
+            ? new Dictionary<long, Service>()
+            : await _db.Services.AsNoTracking()
+                .Where(s => serviceIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, ct);
+
+        var pointIds = orders
+            .Where(o => o.AssignedServicePointId.HasValue)
+            .Select(o => o.AssignedServicePointId!.Value)
+            .Concat(queues
+                .SelectMany(q => new long?[] { q.ServicePointId, q.CurrentServicePointId })
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value))
+            .Distinct()
+            .ToList();
+        var points = pointIds.Count == 0
+            ? new Dictionary<long, QueueServicePoint>()
+            : await _db.QueueServicePoints.AsNoTracking()
+                .Where(p => pointIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id, ct);
+
+        var roomIds = visits
+            .Where(v => v.ExaminationRoomId.HasValue)
+            .Select(v => v.ExaminationRoomId!.Value)
+            .Concat(points.Values.Where(p => p.RoomId.HasValue).Select(p => p.RoomId!.Value))
+            .Distinct()
+            .ToList();
+        var rooms = roomIds.Count == 0
+            ? new Dictionary<long, HospitalRoom>()
+            : await _db.HospitalRooms.AsNoTracking()
+                .Where(r => roomIds.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id, ct);
+
+        return new JourneyBatch(
+            QueuesByVisitId: queues
+                .Where(q => q.VisitId.HasValue)
+                .GroupBy(q => q.VisitId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList()),
+            OrdersByVisitId: orders
+                .Where(o => o.VisitId.HasValue)
+                .GroupBy(o => o.VisitId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList()),
+            ChargesByVisitId: charges
+                .Where(c => c.VisitId.HasValue)
+                .GroupBy(c => c.VisitId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList()),
+            PaymentsByVisitId: payments
+                .Where(p => p.VisitId.HasValue)
+                .GroupBy(p => p.VisitId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList()),
+            AllocationsByVisitId: allocations
+                .GroupBy(a => a.VisitId)
+                .ToDictionary(g => g.Key, g => g.ToList()),
+            PrescriptionsByVisitId: prescriptions
+                .Where(p => p.VisitId.HasValue)
+                .GroupBy(p => p.VisitId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList()),
+            DispensesByPrescriptionId: dispenses
+                .Where(d => d.PrescriptionId.HasValue)
+                .GroupBy(d => d.PrescriptionId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList()),
+            ServicesById: services,
+            PointsById: points,
+            RoomsById: rooms);
+    }
+
+    private VisitJourneyDto Build(Visit visit, JourneyBatch batch, DateTime nowLocal)
+    {
+        var queues = batch.QueuesByVisitId.GetValueOrDefault(visit.Id) ?? [];
+        var orders = (batch.OrdersByVisitId.GetValueOrDefault(visit.Id) ?? [])
+            .Where(o => VisitBillingReadModel.Normalize(o.Status) != "CANCELLED")
+            .ToList();
+        var charges = batch.ChargesByVisitId.GetValueOrDefault(visit.Id) ?? [];
+        var payments = batch.PaymentsByVisitId.GetValueOrDefault(visit.Id) ?? [];
+        var allocations = batch.AllocationsByVisitId.GetValueOrDefault(visit.Id) ?? [];
+        var prescriptions = batch.PrescriptionsByVisitId.GetValueOrDefault(visit.Id) ?? [];
+
+        var activeCharges = charges
+            .Where(c => VisitBillingReadModel.Normalize(c.Status) == VisitChargeStatuses.Active)
+            .ToList();
+        var (effectiveAllocations, _) =
+            PaymentAllocationLookup.BuildEffectiveAllocations(visit.Id, payments, allocations);
+
+        var diagnostics = BuildPendingDiagnostics(
+            orders,
+            charges,
+            activeCharges,
+            payments,
+            effectiveAllocations,
+            queues,
+            batch,
+            nowLocal);
+
+        var status = VisitBillingReadModel.Normalize(visit.Status);
+        var activePrescription = ResolveActivePrescription(prescriptions);
+        var medicineCharges = activeCharges
+            .Where(c => VisitBillingReadModel.Normalize(c.ChargeType) == VisitChargeTypes.Medicine)
+            .Where(c => activePrescription is null || c.PrescriptionId == activePrescription.Id)
+            .ToList();
+        var hasUnpaidMedicine = medicineCharges.Any(c =>
+        {
+            var settlement = VisitBillingReadModel.Resolve(
+                c,
+                effectiveAllocations,
+                activeCharges,
+                payments,
+                nowLocal);
+            return settlement.Status is VisitJourneyDiagnosticPaymentStatuses.Unpaid or
+                VisitJourneyDiagnosticPaymentStatuses.PaymentPending;
+        });
+        var pharmacyPending = IsPharmacyPending(activePrescription, batch);
+        var inConsultation = IsInConsultation(status, queues);
+
+        string currentStep;
+        if (status is "CANCELLED")
+            currentStep = VisitJourneySteps.Cancelled;
+        else if (status is "NO_SHOW")
+            currentStep = VisitJourneySteps.NoShow;
+        else if (inConsultation)
+            currentStep = VisitJourneySteps.InConsultation;
+        else if (hasUnpaidMedicine)
+            currentStep = VisitJourneySteps.PrescriptionPaymentPending;
+        else if (pharmacyPending)
+            currentStep = VisitJourneySteps.Pharmacy;
+        else if (CompletedVisitStatuses.Contains(status))
+            currentStep = VisitJourneySteps.Completed;
+        else if (diagnostics.Any(d =>
+                     d.PaymentStatus is VisitJourneyDiagnosticPaymentStatuses.Unpaid or
+                         VisitJourneyDiagnosticPaymentStatuses.PaymentPending))
+            currentStep = VisitJourneySteps.ClsPaymentPending;
+        else if (status == "RETURN_CONSULTATION" || HasActiveQueue(queues, "RETURN_CONSULTATION"))
+            currentStep = VisitJourneySteps.ReturnConsultation;
+        else if (IsAwaitingResults(status, orders, diagnostics))
+            currentStep = VisitJourneySteps.AwaitingResults;
+        else if (IsClsInProgress(status, orders, diagnostics, queues))
+            currentStep = VisitJourneySteps.ClsInProgress;
+        else
+            currentStep = VisitJourneySteps.WaitingConsultation;
+
+        var nextAction = BuildNextAction(
+            visit,
+            currentStep,
+            diagnostics,
+            queues,
+            batch,
+            activePrescription);
+
+        return new VisitJourneyDto(
+            VisitCode: string.IsNullOrWhiteSpace(visit.VisitCode) ? $"#{visit.Id}" : visit.VisitCode!.Trim(),
+            VisitStatus: string.IsNullOrWhiteSpace(status) ? "UNKNOWN" : status,
+            CurrentStep: currentStep,
+            NextAction: nextAction,
+            PendingDiagnostics: diagnostics);
+    }
+
+    private static List<VisitJourneyDiagnosticItemDto> BuildPendingDiagnostics(
+        IReadOnlyList<DiagnosticOrder> orders,
+        IReadOnlyList<VisitCharge> charges,
+        IReadOnlyList<VisitCharge> activeCharges,
+        IReadOnlyList<Payment> payments,
+        IReadOnlyList<EffectiveChargeAllocation> effectiveAllocations,
+        IReadOnlyList<QueueEntry> queues,
+        JourneyBatch batch,
+        DateTime nowLocal)
+    {
+        var result = new List<VisitJourneyDiagnosticItemDto>();
+        foreach (var order in orders)
+        {
+            var orderStatus = VisitBillingReadModel.Normalize(order.Status);
+            var selectionStatus = VisitBillingReadModel.Normalize(order.SelectionStatus);
+            if (TerminalOrderStatuses.Contains(orderStatus) ||
+                (!string.IsNullOrEmpty(selectionStatus) &&
+                 selectionStatus != DiagnosticSelectionStatuses.Accepted))
+            {
+                continue;
+            }
+
+            var charge = charges.FirstOrDefault(c => c.DiagnosticOrderId == order.Id);
+            var settlement = VisitBillingReadModel.Resolve(
+                charge,
+                effectiveAllocations,
+                activeCharges,
+                payments,
+                nowLocal);
+
+            batch.ServicesById.TryGetValue(order.ServiceId ?? 0, out var service);
+            var queue = queues.FirstOrDefault(q =>
+                q.DiagnosticOrderId == order.Id ||
+                (order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value));
+            var point = ResolveServicePoint(queue, order, batch.PointsById);
+            var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
+
+            result.Add(new VisitJourneyDiagnosticItemDto(
+                OrderId: order.Id,
+                OrderCode: order.OrderCode,
+                ServiceId: service?.Id ?? order.ServiceId ?? 0,
+                ServiceCode: service?.ServiceCode ?? string.Empty,
+                ServiceName: service?.Name ?? string.Empty,
+                RoomCode: room?.RoomCode,
+                RoomName: room?.Name ?? point?.Name,
+                RoomLocation: room?.Location,
+                OrderStatus: string.IsNullOrWhiteSpace(orderStatus) ? "ORDERED" : orderStatus,
+                PaymentStatus: settlement.Status,
+                PaymentStatusLabel: VisitBillingReadModel.PaymentStatusLabel(settlement.Status),
+                Amount: charge?.UnitPrice ?? 0m,
+                HasQr: settlement.HasQr));
+        }
+
+        return result;
+    }
+
+    private static VisitJourneyNextActionDto? BuildNextAction(
+        Visit visit,
+        string currentStep,
+        IReadOnlyList<VisitJourneyDiagnosticItemDto> diagnostics,
+        IReadOnlyList<QueueEntry> queues,
+        JourneyBatch batch,
+        Prescription? activePrescription)
+    {
+        var examinationRoom = ResolveExaminationRoom(visit, queues, batch);
+        var examinationDestination = examinationRoom?.Name ?? "Phòng khám";
+        var examinationCode = examinationRoom?.RoomCode;
+        var examinationLocation = examinationRoom?.Location;
+
+        switch (currentStep)
+        {
+            case VisitJourneySteps.WaitingConsultation:
+                return new VisitJourneyNextActionDto(
+                    $"Vui lòng chờ gọi số tại {examinationDestination}.",
+                    VisitJourneyDestinationTypes.ExaminationRoom,
+                    examinationDestination,
+                    examinationCode,
+                    examinationLocation);
+
+            case VisitJourneySteps.InConsultation:
+                return new VisitJourneyNextActionDto(
+                    $"Bác sĩ đang khám. Vui lòng chờ tại {examinationDestination}.",
+                    VisitJourneyDestinationTypes.ExaminationRoom,
+                    examinationDestination,
+                    examinationCode,
+                    examinationLocation);
+
+            case VisitJourneySteps.ClsPaymentPending:
+                {
+                    var amount = diagnostics
+                        .Where(d =>
+                            d.PaymentStatus is VisitJourneyDiagnosticPaymentStatuses.Unpaid or
+                                VisitJourneyDiagnosticPaymentStatuses.PaymentPending)
+                        .Sum(d => d.Amount);
+                    var amountLabel = amount > 0m
+                        ? $" {ExaminationServiceCatalogService.FormatVndPrice(amount)}"
+                        : string.Empty;
+                    return new VisitJourneyNextActionDto(
+                        $"Vui lòng thanh toán phí cận lâm sàng{amountLabel} tại quầy thu ngân để được lấy số thực hiện.",
+                        VisitJourneyDestinationTypes.Cashier,
+                        "Quầy thu ngân",
+                        null,
+                        null);
+                }
+
+            case VisitJourneySteps.ClsInProgress:
+                {
+                    var next = diagnostics.FirstOrDefault(d =>
+                        d.OrderStatus is "IN_PROGRESS" or "PERFORMED_AWAITING_RESULT" ||
+                        !string.IsNullOrWhiteSpace(d.RoomName));
+                    if (next is null)
+                    {
+                        return new VisitJourneyNextActionDto(
+                            "Vui lòng đến khu cận lâm sàng để thực hiện các chỉ định đã thanh toán.",
+                            VisitJourneyDestinationTypes.DiagnosticRoom,
+                            "Khu cận lâm sàng",
+                            null,
+                            null);
+                    }
+
+                    var roomLabel = string.IsNullOrWhiteSpace(next.RoomName)
+                        ? "phòng cận lâm sàng"
+                        : next.RoomName!;
+                    return new VisitJourneyNextActionDto(
+                        $"Di chuyển đến {roomLabel} để thực hiện {next.ServiceName}.",
+                        VisitJourneyDestinationTypes.DiagnosticRoom,
+                        next.RoomName ?? "Khu cận lâm sàng",
+                        next.RoomCode,
+                        next.RoomLocation);
+                }
+
+            case VisitJourneySteps.AwaitingResults:
+                return new VisitJourneyNextActionDto(
+                    $"Vui lòng chờ kết quả cận lâm sàng, sau đó quay lại {examinationDestination} để bác sĩ kết luận.",
+                    VisitJourneyDestinationTypes.ExaminationRoom,
+                    examinationDestination,
+                    examinationCode,
+                    examinationLocation);
+
+            case VisitJourneySteps.ReturnConsultation:
+                return new VisitJourneyNextActionDto(
+                    $"Quay lại {examinationDestination} để bác sĩ đọc kết quả và kết luận.",
+                    VisitJourneyDestinationTypes.ExaminationRoom,
+                    examinationDestination,
+                    examinationCode,
+                    examinationLocation);
+
+            case VisitJourneySteps.PrescriptionPaymentPending:
+                return new VisitJourneyNextActionDto(
+                    "Vui lòng thanh toán tiền thuốc tại quầy thu ngân trước khi nhận thuốc.",
+                    VisitJourneyDestinationTypes.Cashier,
+                    "Quầy thu ngân",
+                    null,
+                    null);
+
+            case VisitJourneySteps.Pharmacy:
+                {
+                    var pharmacy = ResolvePharmacyDestination(queues, activePrescription, batch);
+                    return new VisitJourneyNextActionDto(
+                        pharmacy.Name is null
+                            ? "Vui lòng đến nhà thuốc bệnh viện để nhận thuốc."
+                            : $"Vui lòng đến {pharmacy.Name} để nhận thuốc.",
+                        VisitJourneyDestinationTypes.Pharmacy,
+                        pharmacy.Name ?? "Nhà thuốc bệnh viện",
+                        pharmacy.RoomCode,
+                        pharmacy.Location);
+                }
+
+            default:
+                return null;
+        }
+    }
+
+    private static bool IsClsInProgress(
+        string visitStatus,
+        IReadOnlyList<DiagnosticOrder> orders,
+        IReadOnlyList<VisitJourneyDiagnosticItemDto> diagnostics,
+        IReadOnlyList<QueueEntry> queues)
+    {
+        if (visitStatus == "AWAITING_DIAGNOSTIC")
+            return true;
+
+        if (orders.Any(o =>
+                InProgressOrderStatuses.Contains(VisitBillingReadModel.Normalize(o.Status)) ||
+                (!TerminalOrderStatuses.Contains(VisitBillingReadModel.Normalize(o.Status)) &&
+                 IsDiagnosticQueueActive(o, queues))))
+        {
+            return true;
+        }
+
+        // Đã thanh toán/miễn phí nhưng chưa xếp hàng hoặc đang chờ tại phòng CLS vẫn là bước CLS.
+        return diagnostics.Any(d =>
+            d.PaymentStatus is VisitJourneyDiagnosticPaymentStatuses.Paid or VisitJourneyDiagnosticPaymentStatuses.Waived ||
+            d.OrderStatus is "IN_PROGRESS" or "PERFORMED_AWAITING_RESULT");
+    }
+
+    private static bool IsAwaitingResults(
+        string visitStatus,
+        IReadOnlyList<DiagnosticOrder> orders,
+        IReadOnlyList<VisitJourneyDiagnosticItemDto> diagnostics)
+    {
+        // Còn chỉ định dang dở thì chưa thể coi là chờ kết quả, kể cả visit.status đã AWAITING_RESULTS.
+        if (diagnostics.Count > 0)
+            return false;
+
+        if (visitStatus == "AWAITING_RESULTS")
+            return true;
+
+        return orders.Count > 0 &&
+               orders.Any(o => TerminalOrderStatuses.Contains(VisitBillingReadModel.Normalize(o.Status)) &&
+                               VisitBillingReadModel.Normalize(o.Status) is not ("CANCELLED" or "SKIPPED_AFTER_PAID"));
+    }
+
+    private static bool IsInConsultation(string visitStatus, IReadOnlyList<QueueEntry> queues)
+    {
+        if (visitStatus is "IN_CONSULTATION" or "IN_PROGRESS" or "SERVING")
+            return true;
+
+        return queues.Any(q =>
+            string.Equals(q.QueueType?.Trim(), "EXAMINATION", StringComparison.OrdinalIgnoreCase) &&
+            VisitBillingReadModel.Normalize(q.Status) is "IN_CONSULTATION" or "IN_PROGRESS" or "SERVING");
+    }
+
+    private static bool HasActiveQueue(IReadOnlyList<QueueEntry> queues, string queueType)
+        => queues.Any(q =>
+            string.Equals(q.QueueType?.Trim(), queueType, StringComparison.OrdinalIgnoreCase) &&
+            ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(q.Status)));
+
+    private static bool IsDiagnosticQueueActive(
+        DiagnosticOrder order,
+        IReadOnlyList<QueueEntry> queues)
+        => queues.Any(q =>
+            (q.DiagnosticOrderId == order.Id ||
+             (order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value)) &&
+            ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(q.Status)));
+
+    private static Prescription? ResolveActivePrescription(IReadOnlyList<Prescription> prescriptions)
+    {
+        if (prescriptions.Count == 0)
+            return null;
+
+        var replacedIds = prescriptions
+            .Where(p => p.ReplacesPrescriptionId.HasValue)
+            .Select(p => p.ReplacesPrescriptionId!.Value)
+            .ToHashSet();
+
+        return prescriptions
+            .Where(p =>
+                VisitBillingReadModel.Normalize(p.Status) is not ("CANCELLED" or "DRAFT") &&
+                !replacedIds.Contains(p.Id))
+            .OrderByDescending(p => p.IssuedAt ?? p.CreatedAt ?? DateTime.MinValue)
+            .ThenByDescending(p => p.Id)
+            .FirstOrDefault();
+    }
+
+    private static bool IsPharmacyPending(
+        Prescription? prescription,
+        JourneyBatch batch)
+    {
+        if (prescription is null)
+            return false;
+
+        var fulfillment = VisitBillingReadModel.Normalize(prescription.FulfillmentChoice);
+        if (fulfillment is not ("HOSPITAL" or "HOSPITAL_PHARMACY"))
+            return false;
+
+        if (VisitBillingReadModel.Normalize(prescription.Status) == "DISPENSED")
+            return false;
+
+        var dispenses = batch.DispensesByPrescriptionId.GetValueOrDefault(prescription.Id) ?? [];
+        return !dispenses.Any(d => VisitBillingReadModel.Normalize(d.Status) == "DISPENSED");
+    }
+
+    private static QueueServicePoint? ResolveServicePoint(
+        QueueEntry? queue,
+        DiagnosticOrder order,
+        IReadOnlyDictionary<long, QueueServicePoint> points)
+    {
+        var pointId = queue?.CurrentServicePointId
+            ?? queue?.ServicePointId
+            ?? order.AssignedServicePointId;
+        return pointId is long id ? points.GetValueOrDefault(id) : null;
+    }
+
+    private static HospitalRoom? ResolveExaminationRoom(
+        Visit visit,
+        IReadOnlyList<QueueEntry> queues,
+        JourneyBatch batch)
+    {
+        if (visit.ExaminationRoomId is long visitRoomId &&
+            batch.RoomsById.TryGetValue(visitRoomId, out var visitRoom))
+        {
+            return visitRoom;
+        }
+
+        var examQueue = queues
+            .Where(q => string.Equals(q.QueueType?.Trim(), "EXAMINATION", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(q => ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(q.Status)))
+            .ThenByDescending(q => q.Id)
+            .FirstOrDefault();
+        var pointId = examQueue?.CurrentServicePointId ?? examQueue?.ServicePointId;
+        if (pointId is long id &&
+            batch.PointsById.TryGetValue(id, out var point) &&
+            point.RoomId is long roomId)
+        {
+            return batch.RoomsById.GetValueOrDefault(roomId);
+        }
+
+        return null;
+    }
+
+    private static (string? Name, string? RoomCode, string? Location) ResolvePharmacyDestination(
+        IReadOnlyList<QueueEntry> queues,
+        Prescription? prescription,
+        JourneyBatch batch)
+    {
+        var pharmacyQueue = queues
+            .Where(q =>
+                string.Equals(q.QueueType?.Trim(), "PHARMACY", StringComparison.OrdinalIgnoreCase) &&
+                (prescription is null || q.PrescriptionId == null || q.PrescriptionId == prescription.Id))
+            .OrderByDescending(q => ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(q.Status)))
+            .ThenByDescending(q => q.Id)
+            .FirstOrDefault();
+
+        var pointId = pharmacyQueue?.CurrentServicePointId ?? pharmacyQueue?.ServicePointId;
+        if (pointId is long id && batch.PointsById.TryGetValue(id, out var point))
+        {
+            var room = point.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
+            return (room?.Name ?? point.Name, room?.RoomCode, room?.Location);
+        }
+
+        return (null, null, null);
+    }
+
+    private DateTime GetNowLocal()
+        => AppointmentBookingRules.GetVietnamNow(_timeProvider);
+
+    private sealed record JourneyBatch(
+        IReadOnlyDictionary<long, List<QueueEntry>> QueuesByVisitId,
+        IReadOnlyDictionary<long, List<DiagnosticOrder>> OrdersByVisitId,
+        IReadOnlyDictionary<long, List<VisitCharge>> ChargesByVisitId,
+        IReadOnlyDictionary<long, List<Payment>> PaymentsByVisitId,
+        IReadOnlyDictionary<long, List<PaymentAllocation>> AllocationsByVisitId,
+        IReadOnlyDictionary<long, List<Prescription>> PrescriptionsByVisitId,
+        IReadOnlyDictionary<long, List<MedicationDispense>> DispensesByPrescriptionId,
+        IReadOnlyDictionary<long, Service> ServicesById,
+        IReadOnlyDictionary<long, QueueServicePoint> PointsById,
+        IReadOnlyDictionary<long, HospitalRoom> RoomsById);
+}

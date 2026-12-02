@@ -93,6 +93,7 @@ public static class DependencyInjection
         services.AddScoped<IDiagnosticWorklistService, DiagnosticWorklistService>();
         services.AddScoped<IDiagnosticOrderReviewService, DiagnosticOrderReviewService>();
         services.AddScoped<IDiagnosticOrderRoutingService, DiagnosticOrderRoutingService>();
+        services.AddScoped<IDiagnosticRequestSlipService, DiagnosticRequestSlipService>();
         services.AddScoped<IDiagnosticPatientReceiveService, DiagnosticPatientReceiveService>();
         services.AddScoped<IDiagnosticQueueService, DiagnosticQueueService>();
         services.AddScoped<IDiagnosticServiceExecutionService, DiagnosticServiceExecutionService>();
@@ -109,6 +110,7 @@ public static class DependencyInjection
         services.AddScoped<IVisitRoomTransferService, VisitRoomTransferService>();
         services.AddScoped<IVisitTicketService, VisitTicketService>();
         services.AddScoped<IJourneySlipService, JourneySlipService>();
+        services.AddScoped<IVisitJourneyService, MedFlow.Application.Services.Visits.Journey.VisitJourneyService>();
         services.AddScoped<IVisitRoomAssignmentService, VisitRoomAssignmentService>();
         services.AddScoped<IVisitDoctorAssignmentService, VisitDoctorAssignmentService>();
         services.AddScoped<IExaminationQueueService, ExaminationQueueService>();

@@ -34,6 +34,10 @@ internal static class AppointmentReadTestDb
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<Prescription> Prescriptions => Set<Prescription>();
         public DbSet<ScanCode> ScanCodes => Set<ScanCode>();
+        public DbSet<DiagnosticOrder> DiagnosticOrders => Set<DiagnosticOrder>();
+        public DbSet<VisitCharge> VisitCharges => Set<VisitCharge>();
+        public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+        public DbSet<MedicationDispense> MedicationDispenses => Set<MedicationDispense>();
 
         public DbSet<DoctorServiceAuthorization> DoctorServiceAuthorizations => throw NotUsed();
         public DbSet<Role> Roles => throw NotUsed();
@@ -131,6 +135,10 @@ internal static class AppointmentReadTestDb
             modelBuilder.Entity<Payment>().HasKey(p => p.Id);
             modelBuilder.Entity<Prescription>().HasKey(p => p.Id);
             modelBuilder.Entity<ScanCode>().HasKey(s => s.Id);
+            modelBuilder.Entity<DiagnosticOrder>().HasKey(o => o.Id);
+            modelBuilder.Entity<VisitCharge>().HasKey(c => c.Id);
+            modelBuilder.Entity<PaymentAllocation>().HasKey(a => a.Id);
+            modelBuilder.Entity<MedicationDispense>().HasKey(d => d.Id);
         }
 
         private static NotSupportedException NotUsed()
@@ -243,6 +251,18 @@ internal static class AppointmentReadTestDb
             ]
         };
         db.Services.Add(service);
+
+        db.Services.Add(new Service
+        {
+            Id = 5,
+            HospitalId = 1,
+            DepartmentId = 2,
+            SpecialtyId = 1,
+            ServiceCode = "DIA-CBC",
+            Name = "Công thức máu",
+            ServiceType = "DIAGNOSTIC",
+            IsActive = true,
+        });
 
         var user1 = new User
         {
@@ -438,6 +458,7 @@ internal static class AppointmentReadTestDb
         db.Visits.Add(new Visit
         {
             Id = 501,
+            VisitCode = "VIS-202610-0101",
             AppointmentId = 101,
             ReasonForVisit = "Đau thượng vị kéo dài",
             Status = "COMPLETED",

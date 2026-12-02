@@ -1,6 +1,8 @@
 using System.Globalization;
 using MedFlow.Application.DTOs.Appointments;
+using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Options;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Scan;
@@ -25,17 +27,20 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
     private readonly TimeProvider _timeProvider;
     private readonly string _publicBaseUrl;
     private readonly IScanCodeValueGenerator _scanCodeGenerator;
+    private readonly IVisitJourneyService _journeyService;
 
     public AppointmentDetailService(
         IApplicationDbContext db,
         IAppointmentPolicyService policyService,
         TimeProvider timeProvider,
+        IVisitJourneyService journeyService,
         IOptions<ScanOptions>? scanOptions = null,
         IScanCodeValueGenerator? scanCodeGenerator = null)
     {
         _db = db;
         _policyService = policyService;
         _timeProvider = timeProvider;
+        _journeyService = journeyService;
         _publicBaseUrl = (scanOptions?.Value.PublicBaseUrl ?? ScanOptions.DefaultPublicBaseUrl)
             .Trim()
             .TrimEnd('/');
@@ -101,6 +106,7 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
         var (birthYearLabel, birthDateLabel, phone, address) = BuildPatientPhiFields(view.ScopeMember.Patient, today);
         var (scanCode, scanUrl) = await TryIssueScanCodeAsync(
             view.Appointment, item.Status, userId, nowLocal, ct);
+        var journey = view.Visit is null ? null : await _journeyService.GetJourneyAsync(view.Visit, ct);
 
         return ToDetail(
             item,
@@ -111,7 +117,8 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
             address,
             availableActions,
             scanCode,
-            scanUrl);
+            scanUrl,
+            journey);
     }
 
     public async Task<AppointmentDetailDto> UpdateReasonAsync(
@@ -281,7 +288,8 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
         string? patientAddress,
         IReadOnlyList<string> availableActions,
         string? scanCode,
-        string? scanUrl)
+        string? scanUrl,
+        VisitJourneyDto? journey)
         => new(
             Id: item.Id,
             AppointmentCode: item.AppointmentCode,
@@ -339,5 +347,6 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
             LateAfter: item.LateAfter,
             SlotEndsAt: item.SlotEndsAt,
             CheckInOpensAt: item.CheckInOpensAt,
-            PriceSource: item.PriceSource);
+            PriceSource: item.PriceSource,
+            Journey: journey);
 }

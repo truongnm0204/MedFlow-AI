@@ -5,6 +5,7 @@ using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Visits.Journey;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
@@ -92,7 +93,11 @@ public sealed class AppointmentCancelServiceTests : IDisposable
     {
         var policy = policyService ?? new StubPolicyService();
         var time = new AppointmentReadTestDb.FixedTimeProvider(AppointmentReadTestDb.DefaultUtcNow);
-        var detail = new AppointmentDetailService(_db, policy, time);
+        var detail = new AppointmentDetailService(
+            _db,
+            policy,
+            time,
+            new VisitJourneyService(_db, time));
         return new AppointmentCancelService(_db, policy, _lock, _audit, detail, time);
     }
 

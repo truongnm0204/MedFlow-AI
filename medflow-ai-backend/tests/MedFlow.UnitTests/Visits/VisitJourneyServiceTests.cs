@@ -1,0 +1,370 @@
+using MedFlow.Application.DTOs.Visits;
+using MedFlow.Application.Services.Payments;
+using MedFlow.Application.Services.Visits.Journey;
+using MedFlow.Domain.Constants;
+using MedFlow.Domain.Entities;
+using MedFlow.UnitTests.Appointments;
+
+namespace MedFlow.UnitTests.Visits;
+
+public sealed class VisitJourneyServiceTests : IDisposable
+{
+    private readonly AppointmentReadTestDb.Context _db;
+
+    public VisitJourneyServiceTests()
+    {
+        _db = AppointmentReadTestDb.CreateSeeded();
+    }
+
+    public void Dispose() => _db.Dispose();
+
+    private VisitJourneyService CreateSut()
+        => new(
+            _db,
+            new AppointmentReadTestDb.FixedTimeProvider(AppointmentReadTestDb.DefaultUtcNow));
+
+    [Fact]
+    public async Task GetJourneyAsync_AllDiagnosticsCompleted_AwaitingResultsStepComesFromOrdersAndVisitStatus()
+    {
+        // Data path: visits.status=AWAITING_RESULTS + diagnostic_orders.status=COMPLETED.
+        // Không dùng appointment.status (lịch hẹn vẫn có thể CHECKED_IN).
+        var visit = AddVisit(901, "VIS-JNY-901", "AWAITING_RESULTS");
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        order.Status = "COMPLETED";
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 180_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 180_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal("VIS-JNY-901", journey!.VisitCode);
+        Assert.Equal("AWAITING_RESULTS", journey.VisitStatus);
+        Assert.Equal(VisitJourneySteps.AwaitingResults, journey.CurrentStep);
+        Assert.Empty(journey.PendingDiagnostics);
+        Assert.Contains("quay lại", journey.NextAction!.Instruction, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_UnpaidDiagnosticOrder_ClsPaymentPendingWithRealChargeAmountAndCashierAction()
+    {
+        // Data path: diagnostic_orders.status=ORDERED + visit_charges(ACTIVE, REQUIRED) chưa có
+        // payment_allocations/payments PAID.
+        var visit = AddVisit(902, "VIS-JNY-902", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(902);
+        var order = AddOrder(visit.Id, 5, "ORDERED", point.Id);
+        AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.ClsPaymentPending, journey!.CurrentStep);
+        var item = Assert.Single(journey.PendingDiagnostics);
+        Assert.Equal("Công thức máu", item.ServiceName);
+        Assert.Equal(240_000m, item.Amount);
+        Assert.Equal(VisitJourneyDiagnosticPaymentStatuses.Unpaid, item.PaymentStatus);
+        Assert.False(item.HasQr);
+        Assert.Equal("CLS-205", item.RoomCode);
+        Assert.Equal("Tầng 2, Khu A", item.RoomLocation);
+        Assert.Equal(VisitJourneyDestinationTypes.Cashier, journey.NextAction!.DestinationType);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_PaidDiagnosticAtDiagnosticQueue_ClsInProgressWithRoomDestination()
+    {
+        // Data path: visit_charge + payments/PAID (VisitChargeId) + queue_entries(DIAGNOSTIC, WAITING)
+        // gắn service point có room.
+        var visit = AddVisit(903, "VIS-JNY-903", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(903);
+        var order = AddOrder(visit.Id, 5, "IN_PROGRESS", point.Id);
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = new DateOnly(2026, 11, 2),
+            QueueNumber = 5,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+        });
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.ClsInProgress, journey!.CurrentStep);
+        Assert.Equal(VisitJourneyDiagnosticPaymentStatuses.Paid, journey.PendingDiagnostics[0].PaymentStatus);
+        Assert.Equal(VisitJourneyDestinationTypes.DiagnosticRoom, journey.NextAction!.DestinationType);
+        Assert.Equal("CLS-205", journey.NextAction.RoomCode);
+        Assert.Equal("Tầng 2, Khu A", journey.NextAction.RoomLocation);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_UnpaidDiagnosticWhileDoctorIsConsulting_ConsultationStepWins()
+    {
+        // Data path: visits.status=IN_CONSULTATION + queue_entries(EXAMINATION, IN_CONSULTATION)
+        // + chỉ định vừa tạo chưa thanh toán. Bệnh nhân vẫn đang trong phòng khám.
+        var visit = AddVisit(904, "VIS-JNY-904", "IN_CONSULTATION");
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            QueueDate = new DateOnly(2026, 11, 2),
+            QueueNumber = 1,
+            QueueType = "EXAMINATION",
+            Status = "IN_CONSULTATION",
+        });
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.InConsultation, journey!.CurrentStep);
+        Assert.Single(journey.PendingDiagnostics);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_UnpaidMedicinePrescription_PrescriptionPaymentPending()
+    {
+        // Data path: prescriptions(ISSUED, HOSPITAL_PHARMACY) + visit_charges(MEDICINE, ACTIVE, REQUIRED)
+        // chưa có payment PAID.
+        var visit = AddVisit(905, "VIS-JNY-905", "COMPLETED");
+        var prescription = AddPrescription(visit.Id, "ISSUED");
+        AddCharge(
+            visit.Id,
+            VisitChargeTypes.Medicine,
+            50_000m,
+            diagnosticOrderId: null,
+            prescriptionId: prescription.Id,
+            prescriptionItemId: 9001,
+            medicineId: 1);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.PrescriptionPaymentPending, journey!.CurrentStep);
+        Assert.Equal(VisitJourneyDestinationTypes.Cashier, journey.NextAction!.DestinationType);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_PaidHospitalPharmacyPrescription_PharmacyStep()
+    {
+        // Data path: prescriptions(ISSUED, HOSPITAL_PHARMACY) + medicine charge PAID
+        // + medication_dispenses chưa DISPENSED.
+        var visit = AddVisit(906, "VIS-JNY-906", "COMPLETED");
+        var prescription = AddPrescription(visit.Id, "ISSUED");
+        var charge = AddCharge(
+            visit.Id,
+            VisitChargeTypes.Medicine,
+            50_000m,
+            diagnosticOrderId: null,
+            prescriptionId: prescription.Id,
+            prescriptionItemId: 9002,
+            medicineId: 1);
+        AddPaidPayment(visit.Id, charge.Id, 50_000m);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            PrescriptionId = prescription.Id,
+            QueueDate = new DateOnly(2026, 11, 2),
+            QueueNumber = 9,
+            QueueType = "PHARMACY",
+            Status = "WAITING",
+            ServicePointId = 1,
+        });
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.Pharmacy, journey!.CurrentStep);
+        Assert.Equal(VisitJourneyDestinationTypes.Pharmacy, journey.NextAction!.DestinationType);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_CompletedVisitWithoutPrescription_Completed()
+    {
+        var visit = AddVisit(907, "VIS-JNY-907", "COMPLETED");
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.Completed, journey!.CurrentStep);
+        Assert.Null(journey.NextAction);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_CheckedInWithoutFurtherData_WaitingConsultation()
+    {
+        var visit = AddVisit(908, "VIS-JNY-908", "CHECKED_IN");
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.WaitingConsultation, journey!.CurrentStep);
+        Assert.Equal(VisitJourneyDestinationTypes.ExaminationRoom, journey.NextAction!.DestinationType);
+    }
+
+
+    [Fact]
+    public async Task GetJourneyAsync_ActivePendingQr_StaysClsPaymentPendingAndMarksHasQr()
+    {
+        // Data path: visit_charges(DIAGNOSTIC) + payments(PENDING, VIETQR) còn hạn 15 phút.
+        var visit = AddVisit(909, "VIS-JNY-909", "AWAITING_DIAGNOSTIC");
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPendingQrPayment(visit.Id, charge.Id, 240_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.ClsPaymentPending, journey!.CurrentStep);
+        Assert.Equal(VisitJourneyDiagnosticPaymentStatuses.PaymentPending, journey.PendingDiagnostics[0].PaymentStatus);
+        Assert.True(journey.PendingDiagnostics[0].HasQr);
+        Assert.Equal(VisitJourneyDestinationTypes.Cashier, journey.NextAction!.DestinationType);
+    }
+
+    private Visit AddVisit(long id, string code, string status)
+    {
+        var visit = new Visit
+        {
+            Id = id,
+            VisitCode = code,
+            Status = status,
+            PatientId = 1,
+            ExaminationRoomId = 1,
+        };
+        _db.Visits.Add(visit);
+        return visit;
+    }
+
+    private DiagnosticOrder AddOrder(
+        long visitId,
+        long serviceId,
+        string status,
+        long? servicePointId = null)
+    {
+        var order = new DiagnosticOrder
+        {
+            VisitId = visitId,
+            ServiceId = serviceId,
+            OrderCode = $"DO-{Guid.NewGuid():N}"[..20],
+            Status = status,
+            SelectionStatus = DiagnosticSelectionStatuses.Accepted,
+            RequiredForConclusion = true,
+            OrderedAt = new DateTime(2026, 11, 2, 8, 0, 0),
+            AssignedServicePointId = servicePointId,
+        };
+        _db.DiagnosticOrders.Add(order);
+        return order;
+    }
+
+    private QueueServicePoint AddDiagnosticPoint(long id)
+    {
+        _db.HospitalRooms.Add(new HospitalRoom
+        {
+            Id = id,
+            HospitalId = 1,
+            DepartmentId = 2,
+            RoomCode = "CLS-205",
+            Name = "Phòng Cận lâm sàng 205",
+            RoomType = "DIAGNOSTIC",
+            Location = "Tầng 2, Khu A",
+            Status = "ACTIVE",
+        });
+        var point = new QueueServicePoint
+        {
+            Id = id,
+            HospitalId = 1,
+            RoomId = id,
+            PointType = "DIAGNOSTIC",
+            Name = "Phòng Cận lâm sàng 205",
+            IsActive = true,
+        };
+        _db.QueueServicePoints.Add(point);
+        return point;
+    }
+
+    private VisitCharge AddCharge(
+        long visitId,
+        string chargeType,
+        decimal amount,
+        long? diagnosticOrderId,
+        long? prescriptionId = null,
+        long? prescriptionItemId = null,
+        long? medicineId = null)
+    {
+        var charge = new VisitCharge
+        {
+            VisitId = visitId,
+            ServiceId = chargeType == VisitChargeTypes.Diagnostic ? 5 : null,
+            DiagnosticOrderId = diagnosticOrderId,
+            ChargeType = chargeType,
+            UnitPrice = amount,
+            PaymentRequirement = "REQUIRED",
+            Status = VisitChargeStatuses.Active,
+            CreatedAt = new DateTime(2026, 11, 2, 8, 0, 0),
+            PrescriptionId = prescriptionId,
+            PrescriptionItemId = prescriptionItemId,
+            MedicineId = medicineId,
+            Quantity = medicineId.HasValue ? 1m : null,
+            MedicineUnitPrice = medicineId.HasValue ? amount : null,
+        };
+        _db.VisitCharges.Add(charge);
+        return charge;
+    }
+
+    private void AddPaidPayment(long visitId, long chargeId, decimal amount)
+    {
+        _db.Payments.Add(new Payment
+        {
+            VisitId = visitId,
+            VisitChargeId = chargeId,
+            PaymentScope = PaymentScopes.Charge,
+            Amount = amount,
+            Status = PaymentStatuses.Paid,
+            PaymentMethod = PaymentMethods.VietQr,
+            PaidAt = new DateTime(2026, 11, 2, 8, 10, 0),
+            CreatedAt = new DateTime(2026, 11, 2, 8, 5, 0),
+        });
+    }
+
+    private void AddPendingQrPayment(long visitId, long chargeId, decimal amount)
+    {
+        _db.Payments.Add(new Payment
+        {
+            VisitId = visitId,
+            VisitChargeId = chargeId,
+            PaymentScope = PaymentScopes.Charge,
+            PaymentCode = $"MF-{Guid.NewGuid():N}"[..15],
+            Amount = amount,
+            Status = PaymentStatuses.Pending,
+            PaymentMethod = PaymentMethods.VietQr,
+            CreatedAt = new DateTime(2026, 11, 2, 7, 55, 0),
+        });
+    }
+
+    private Prescription AddPrescription(long visitId, string status)
+    {
+        var prescription = new Prescription
+        {
+            VisitId = visitId,
+            PrescriptionCode = $"RX-{Guid.NewGuid():N}"[..18],
+            FulfillmentChoice = "HOSPITAL_PHARMACY",
+            Status = status,
+            IssuedAt = new DateTime(2026, 11, 2, 8, 30, 0),
+            CreatedAt = new DateTime(2026, 11, 2, 8, 30, 0),
+        };
+        _db.Prescriptions.Add(prescription);
+        return prescription;
+    }
+}
