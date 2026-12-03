@@ -140,11 +140,12 @@ export function getMockAppointmentReviewPayload(
       patientInfo,
       scheduleLocation: {
         mode: 'service',
-        doctorId: matchedDoctor.id,
-        doctorName: matchedDoctor.name,
-        doctorRoleBadge: 'BÁC SĨ PHỤ TRÁCH CA TRỰC CHUYÊN KHOA',
-        doctorCredentialsSubtitle: `${matchedDoctor.yearsOfExperience} năm kinh nghiệm • Điều phối tự động theo ca khám`,
-        doctorAvatarUrl: matchedDoctor.avatarUrl,
+        // Mirrors BE: service-mode slots have no assigned doctor (doctor_id = NULL).
+        doctorId: null,
+        doctorName: null,
+        doctorRoleBadge: '',
+        doctorCredentialsSubtitle: '',
+        doctorAvatarUrl: null,
         specialtyName: serviceOnly.departmentName,
         serviceId: serviceOnly.serviceId,
         serviceCode: serviceOnly.serviceCode,

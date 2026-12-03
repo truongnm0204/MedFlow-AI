@@ -51,6 +51,34 @@ describe('review-booking.api (pure HTTP + contract seams S1/S4)', () => {
     expect(result.appointmentId).toBe('42');
   });
 
+  it('confirmAppointmentBooking omits doctorId for service-mode bookings', async () => {
+    localStorage.setItem(ACCESS_TOKEN_KEY, 'test-jwt-token');
+
+    const backendResponse = {
+      appointmentId: '43',
+      appointmentCode: 'APT-202611-0043',
+      queueNumber: '002',
+      status: 'BOOKED',
+    } as unknown as ConfirmBookingResponse;
+
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: backendResponse });
+
+    await confirmAppointmentBooking({
+      mode: 'service',
+      patientId: '1',
+      doctorId: '',
+      serviceId: 'EX-GI-01',
+      serviceCode: 'EX-GI-01',
+      dateIso: '2026-11-25',
+      slotOrShiftId: 'shift-morning',
+      symptomNote: 'Khám tim mạch định kỳ',
+    });
+
+    const sentBody = postSpy.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(sentBody).toMatchObject({ mode: 'service', slotOrShiftId: 'shift-morning' });
+    expect('doctorId' in sentBody).toBe(false);
+  });
+
   it('confirmAppointmentBooking rejects locally when required fields or symptomNote fail schema validation without calling HTTP', async () => {
     localStorage.setItem(ACCESS_TOKEN_KEY, 'test-jwt-token');
     const postSpy = vi.spyOn(apiClient, 'post');

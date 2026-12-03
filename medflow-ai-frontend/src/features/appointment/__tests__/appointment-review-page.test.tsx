@@ -185,6 +185,37 @@ describe('AppointmentReviewPage & AppointmentConfirmationPage (SCR-APT-06 / SCR-
     expect(await screen.findByText('Nguyễn Bảo Châu')).toBeInTheDocument();
     expect(screen.getByText('PAT-9012')).toBeInTheDocument();
     expect(screen.getByText('Hồ sơ người thân • Con gái')).toBeInTheDocument();
+    expect(screen.getByText('Bệnh viện phân công sau')).toBeInTheDocument();
+  });
+
+  it('confirms service-mode booking without sending doctorId', async () => {
+    useBookingStore.getState().setSymptomNote('Khám tim mạch định kỳ');
+
+    renderAppointmentReviewPage(
+      '/appointment/review?mode=service&serviceId=srv-th-01&serviceCode=DV-TH-01&patientId=pat-child&date=2026-10-13&shiftId=shift-morning',
+    );
+
+    const confirmBtn = await screen.findByRole('button', {
+      name: /Xác nhận Đặt khám & Cấp Số Thứ Tự/i,
+    });
+    fireEvent.click(confirmBtn);
+
+    expect(
+      await screen.findByRole('heading', { name: 'ĐẶT LỊCH KHÁM NGOẠI TRÚ THÀNH CÔNG!' }),
+    ).toBeInTheDocument();
+
+    const appointmentPost = vi
+      .mocked(apiClient.post)
+      .mock.calls.find(([url]) => url === '/appointments');
+    expect(appointmentPost?.[1]).toMatchObject({
+      mode: 'service',
+      patientId: 'pat-child',
+      serviceId: 'srv-th-01',
+      serviceCode: 'DV-TH-01',
+      slotOrShiftId: 'shift-morning',
+      symptomNote: 'Khám tim mạch định kỳ',
+    });
+    expect(appointmentPost?.[1]).not.toHaveProperty('doctorId');
   });
 
   it('validates and updates declared symptom note inline on the review screen', async () => {
@@ -240,6 +271,11 @@ describe('AppointmentReviewPage & AppointmentConfirmationPage (SCR-APT-06 / SCR-
     ).toBeInTheDocument();
     expect(screen.getByText('#APT-2026-1013-0900')).toBeInTheDocument();
     expect(screen.getByText('STT: 013')).toBeInTheDocument();
+
+    const appointmentPost = vi
+      .mocked(apiClient.post)
+      .mock.calls.find(([url]) => url === '/appointments');
+    expect(appointmentPost?.[1]).toMatchObject({ mode: 'doctor', doctorId: 'doc-01' });
 
     await waitFor(() => {
       expect(useBookingStore.getState().symptomNote).toBe('');

@@ -7,6 +7,13 @@ interface ReviewScheduleLocationCardProps {
 }
 
 export function ReviewScheduleLocationCard({ scheduleLocation }: ReviewScheduleLocationCardProps) {
+  const hasAssignedDoctor = Boolean(scheduleLocation.doctorId?.trim());
+  const doctorDisplayName =
+    hasAssignedDoctor && scheduleLocation.doctorName?.trim()
+      ? scheduleLocation.doctorName.trim()
+      : 'Bệnh viện phân công sau';
+  const doctorCredentials = scheduleLocation.doctorCredentialsSubtitle?.trim();
+
   return (
     <section
       aria-label="2. Thời gian khám và địa điểm tiếp nhận"
@@ -41,7 +48,7 @@ export function ReviewScheduleLocationCard({ scheduleLocation }: ReviewScheduleL
             {scheduleLocation.doctorAvatarUrl ? (
               <img
                 src={scheduleLocation.doctorAvatarUrl}
-                alt={scheduleLocation.doctorName}
+                alt={doctorDisplayName}
                 className="h-full w-full object-cover"
               />
             ) : (
@@ -52,14 +59,20 @@ export function ReviewScheduleLocationCard({ scheduleLocation }: ReviewScheduleL
           </div>
 
           <div className="min-w-0 flex-1 space-y-1">
-            <span className="inline-flex items-center gap-1.5 rounded bg-primary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
-              <Award className="h-3 w-3" aria-hidden="true" />
-              <span>{scheduleLocation.doctorRoleBadge}</span>
-            </span>
+            {hasAssignedDoctor && scheduleLocation.doctorRoleBadge?.trim() ? (
+              <span className="inline-flex items-center gap-1.5 rounded bg-primary px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                <Award className="h-3 w-3" aria-hidden="true" />
+                <span>{scheduleLocation.doctorRoleBadge}</span>
+              </span>
+            ) : null}
 
-            <h3 className="text-base font-bold text-ink">{scheduleLocation.doctorName}</h3>
+            <h3 className="text-base font-bold text-ink">{doctorDisplayName}</h3>
 
-            <p className="text-xs text-sub">{scheduleLocation.doctorCredentialsSubtitle}</p>
+            <p className="text-xs text-sub">
+              {hasAssignedDoctor
+                ? doctorCredentials
+                : 'Bác sĩ phụ trách sẽ được bệnh viện phân công theo ca khám thực tế.'}
+            </p>
           </div>
         </div>
       </div>
