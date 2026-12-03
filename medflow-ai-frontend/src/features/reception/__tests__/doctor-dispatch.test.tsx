@@ -98,7 +98,28 @@ const VISIT_CONTEXT_NO_DOCTOR = {
 const VISIT_CHARGES = {
   activePendingQrPaymentId: 88,
   charges: [
-    { chargeType: 'EXAMINATION', chargeStatus: 'ACTIVE', unitPrice: 250000, serviceId: 11 },
+    {
+      chargeId: 88,
+      chargeType: 'EXAMINATION',
+      chargeStatus: 'ACTIVE',
+      lineSettlementStatus: 'UNPAID',
+      unitPrice: 250000,
+      serviceId: 11,
+    },
+  ],
+};
+
+const PAID_VISIT_CHARGES = {
+  activePendingQrPaymentId: null,
+  charges: [
+    {
+      chargeId: 88,
+      chargeType: 'EXAMINATION',
+      chargeStatus: 'PAID',
+      lineSettlementStatus: 'PAID',
+      unitPrice: 250000,
+      serviceId: 11,
+    },
   ],
 };
 
@@ -113,7 +134,59 @@ const ASSIGN_RESPONSE = {
   roomName: 'Phòng 204',
   confirmedPriceAmount: 350000,
   priceSource: 'DOCTOR_SERVICE',
+  queueStatus: 'WAITING',
+  queueNumber: 12,
+  isExaminationFeePaid: true,
+  examinationFeeReason: null,
 };
+
+const ASSIGN_RESPONSE_RESERVED = {
+  ...ASSIGN_RESPONSE,
+  previousDoctorId: null,
+  previousDoctorName: null,
+  roomName: '',
+  queueStatus: 'RESERVED',
+  queueNumber: null,
+  isExaminationFeePaid: false,
+  examinationFeeReason: 'UNPAID_EXAMINATION_FEE',
+};
+
+const READY_ROOM = {
+  id: 204,
+  roomCode: 'P204',
+  name: 'Phòng 204',
+  location: 'Tầng 2 - Nhà A',
+  capacity: 10,
+  currentOccupancy: 2,
+  availableCapacity: 8,
+  isCompatible: true,
+  isAvailable: true,
+  unavailableReason: null,
+};
+
+const ROOMS_RESPONSE = {
+  visitCode: 'VIS-1',
+  requiredDepartmentName: 'Khoa Tiêu hóa',
+  rooms: [READY_ROOM],
+};
+
+const ROOM_ASSIGN_RESPONSE = { roomName: 'Phòng 204', queueNumber: 12 };
+const ROOM_ASSIGN_RESERVED_RESPONSE = { roomName: 'Phòng 204', queueNumber: null };
+
+function ticketResponse(paid: boolean) {
+  return {
+    visitId: 1,
+    visitCode: 'VIS-1',
+    doctorId: 7,
+    doctorCode: 'BS-0007',
+    doctorName: 'Nguyễn Văn Hùng',
+    serviceId: 12,
+    serviceCode: 'DV-EX-01',
+    serviceName: 'Khám chuyên khoa Tiêu hóa',
+    queueStatus: paid ? 'WAITING' : 'RESERVED',
+    queueNumber: paid ? 12 : null,
+  };
+}
 
 function doctorModeResponse(
   overrides: Partial<DoctorDispatchResponse> = {},
@@ -158,6 +231,7 @@ interface MockRoutingApiOptions {
   service?: ServiceDoctorDispatchResponse | Error;
   visitContext?: typeof VISIT_CONTEXT | typeof VISIT_CONTEXT_NO_DOCTOR;
   charges?: typeof VISIT_CHARGES | { activePendingQrPaymentId: number | null };
+  rooms?: typeof ROOMS_RESPONSE;
 }
 
 function mockRoutingApi({
@@ -165,11 +239,13 @@ function mockRoutingApi({
   service = serviceModeResponse(),
   visitContext = VISIT_CONTEXT_NO_DOCTOR,
   charges = VISIT_CHARGES,
+  rooms = ROOMS_RESPONSE,
 }: MockRoutingApiOptions = {}) {
   return vi.spyOn(apiClient, 'get').mockImplementation((url) => {
     const path = String(url);
     if (path.includes('/available-doctors'))
       return Promise.resolve({ data: visitContext } as never);
+    if (path.includes('/available-rooms')) return Promise.resolve({ data: rooms } as never);
     if (path.includes('/charges')) return Promise.resolve({ data: charges } as never);
     if (path.startsWith('/reception/dispatch/services/')) {
       return service instanceof Error
@@ -344,6 +420,9 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
       if (path.includes('/available-doctors')) {
         return Promise.resolve({ data: VISIT_CONTEXT_NO_DOCTOR } as never);
       }
+      if (path.includes('/available-rooms')) {
+        return Promise.resolve({ data: ROOMS_RESPONSE } as never);
+      }
       if (path.includes('/charges')) {
         return Promise.resolve({ data: { activePendingQrPaymentId: null } } as never);
       }
@@ -394,6 +473,147 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
     expect(secondCall?.[1]).toMatchObject({
       params: { scheduledAt: '2026-12-02T09:00:00', page: 2, pageSize: 20 },
     });
+  });
+
+  it('requires doctor and room for a service booking without doctor, then assigns both and shows the server queue', async () => {
+    mockRoutingApi({
+      visitContext: VISIT_CONTEXT_NO_DOCTOR,
+      charges: { activePendingQrPaymentId: null },
+    });
+    const put = vi.spyOn(apiClient, 'put').mockImplementation(async (url) => {
+      if (String(url).endsWith('/doctor')) return { data: ASSIGN_RESPONSE } as never;
+      if (String(url).endsWith('/examination-room')) {
+        return { data: ROOM_ASSIGN_RESPONSE } as never;
+      }
+      throw new Error(`Unexpected PUT ${url}`);
+    });
+
+    renderPage(
+      '/reception/routing?visitId=VIS-1&mode=SERVICE&serviceId=12&scheduledAt=2026-12-02T09:00',
+    );
+
+    expect(await screen.findByText(/ThS.BS Nguyễn Văn Hùng/)).toBeInTheDocument();
+    expect(screen.getByTestId('dispatch-selection')).toHaveTextContent('Chưa phân công');
+    expect(screen.getByText(/BS hiện tại:/).closest('span')).toHaveTextContent('Chưa phân công');
+
+    const confirm = screen.getByRole('button', { name: 'Xác nhận phân/đổi bác sĩ' });
+    expect(confirm).toBeDisabled();
+    expect(screen.getByTestId('dispatch-confirm-reason')).toHaveTextContent(
+      'Chưa chọn bác sĩ điều phối',
+    );
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Chọn Nguyễn Văn Hùng' }));
+    expect(screen.getByTestId('dispatch-confirm-reason')).toHaveTextContent('Chưa chọn phòng');
+    expect(confirm).toBeDisabled();
+
+    fireEvent.click(await screen.findByRole('radio', { name: 'Chọn Phòng 204' }));
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    expect(put.mock.calls[0]?.[0]).toBe('/reception/visits/VIS-1/doctor');
+    expect(put.mock.calls[0]?.[1]).toMatchObject({
+      doctorId: 7,
+      changeSource: 'HOSPITAL',
+    });
+    expect(put.mock.calls[1]?.[0]).toBe('/reception/visits/VIS-1/examination-room');
+    expect(put.mock.calls[1]?.[1]).toEqual({ examinationRoomId: 204 });
+
+    expect(await screen.findByTestId('dispatch-assign-result')).toHaveTextContent('STT 12');
+    expect(screen.queryByTestId('dispatch-exam-fee-reserved')).not.toBeInTheDocument();
+  });
+
+  it('shows the reserved-state fee block when the examination fee is unpaid and refreshes to the real STT after cash collection', async () => {
+    let paid = false;
+    vi.spyOn(apiClient, 'get').mockImplementation((url) => {
+      const path = String(url);
+      if (path.includes('/available-doctors')) {
+        return Promise.resolve({ data: VISIT_CONTEXT_NO_DOCTOR } as never);
+      }
+      if (path.includes('/available-rooms')) {
+        return Promise.resolve({ data: ROOMS_RESPONSE } as never);
+      }
+      if (path.includes('/charges')) {
+        return Promise.resolve({ data: paid ? PAID_VISIT_CHARGES : VISIT_CHARGES } as never);
+      }
+      if (path.endsWith('/ticket')) {
+        return Promise.resolve({ data: ticketResponse(paid) } as never);
+      }
+      if (path.startsWith('/reception/dispatch/services/')) {
+        return Promise.resolve({ data: serviceModeResponse() } as never);
+      }
+      return Promise.reject(new Error(`Unexpected GET ${path}`));
+    });
+    const put = vi.spyOn(apiClient, 'put').mockImplementation(async (url) => {
+      if (String(url).endsWith('/doctor')) return { data: ASSIGN_RESPONSE_RESERVED } as never;
+      if (String(url).endsWith('/examination-room')) {
+        return { data: ROOM_ASSIGN_RESERVED_RESPONSE } as never;
+      }
+      throw new Error(`Unexpected PUT ${url}`);
+    });
+    const post = vi.spyOn(apiClient, 'post').mockImplementation(async (url) => {
+      if (String(url).endsWith('/payments/cash')) {
+        paid = true;
+        return { data: {} } as never;
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+
+    renderPage(
+      '/reception/routing?visitId=VIS-1&mode=SERVICE&serviceId=12&scheduledAt=2026-12-02T09:00',
+    );
+
+    fireEvent.click(await screen.findByRole('radio', { name: 'Chọn Nguyễn Văn Hùng' }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Chọn Phòng 204' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận phân/đổi bác sĩ' }));
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    expect(await screen.findByTestId('dispatch-exam-fee-reserved')).toHaveTextContent(
+      'Chưa thanh toán phí khám — lượt đang giữ chỗ',
+    );
+    const result = screen.getByTestId('dispatch-assign-result');
+    expect(result).toHaveTextContent('STT —');
+    expect(result).not.toHaveTextContent('STT 12');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Thu tiền mặt/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận đã thu tiền' }));
+
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(screen.getByTestId('dispatch-assign-result')).toHaveTextContent('STT 12'),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId('dispatch-exam-fee-reserved')).not.toBeInTheDocument(),
+    );
+  });
+
+  it('auto-opens service dispatch for a checked-in visit without a doctor', async () => {
+    mockRoutingApi({
+      visitContext: VISIT_CONTEXT_NO_DOCTOR,
+      charges: { activePendingQrPaymentId: null },
+    });
+
+    renderPage('/reception/routing?visitId=VIS-1');
+
+    const serviceTab = await screen.findByRole('tab', { name: /Theo dịch vụ/ });
+    await waitFor(() => expect(serviceTab).toHaveAttribute('aria-selected', 'true'));
+    expect(
+      await screen.findByRole('region', { name: 'Chọn buồng khám điều phối' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/ThS.BS Nguyễn Văn Hùng/)).toBeInTheDocument();
+  });
+
+  it('does not require a room for doctor-mode visits that already have an assigned doctor', async () => {
+    mockRoutingApi({ visitContext: VISIT_CONTEXT });
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: ASSIGN_RESPONSE } as never);
+
+    renderPage('/reception/routing?visitId=VIS-1');
+
+    expect(await screen.findByText(/ThS.BS Nguyễn Văn Hùng/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'Chọn buồng khám điều phối' }),
+    ).not.toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
   });
 
   it('does not render a suggestions block when the server returns none', async () => {

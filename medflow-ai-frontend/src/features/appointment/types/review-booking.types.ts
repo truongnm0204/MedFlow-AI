@@ -31,11 +31,12 @@ export interface ReviewPatientEhrInfo {
 
 export interface ReviewScheduleLocationInfo {
   mode: ReviewBookingMode;
-  doctorId: string;
-  doctorName: string;
+  /** Null/empty for service-mode slots: the hospital assigns a doctor later. */
+  doctorId: string | null;
+  doctorName: string | null;
   doctorRoleBadge: string;
   doctorCredentialsSubtitle: string;
-  doctorAvatarUrl: string;
+  doctorAvatarUrl: string | null;
   specialtyName: string;
   serviceId: string;
   serviceCode: string;
@@ -89,7 +90,8 @@ export interface AppointmentReviewPayload {
 export interface ConfirmBookingRequest {
   mode: ReviewBookingMode;
   patientId: string;
-  doctorId: string;
+  /** Required for doctor mode; omitted for service mode (BE assigns the doctor). */
+  doctorId?: string | null;
   serviceId: string;
   serviceCode: string;
   dateIso: string;

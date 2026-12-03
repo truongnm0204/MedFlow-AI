@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, RefreshCw, Search, Stethoscope, Users } from 'lucide-react';
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { getPriceSourceLabel } from '@/features/appointment/utils/price-presentation';
@@ -14,6 +14,8 @@ import { Input } from '@/shared/ui/input';
 import { Pagination } from '@/shared/ui/pagination';
 import { Spinner } from '@/shared/ui/spinner';
 
+import { AssignRoomSelector } from './assign-room-selector';
+import { CheckInExamFeeStep } from './checkin-exam-fee-step';
 import { DispatchDoctorCard } from './dispatch-doctor-card';
 import { resolveAssignDoctorError } from '../api/reception.api';
 import {
@@ -24,6 +26,8 @@ import {
 import {
   useAssignableDoctors,
   useAssignDoctorMutation,
+  useAssignRoomMutation,
+  useAvailableRooms,
   useReceptionVisitCharges,
 } from '../hooks/use-reception-api';
 import { useExaminationTicket } from '../hooks/use-visit-ticket';
@@ -72,6 +76,14 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   const fallbackScheduledAt = formatHospitalDateTimeInput(now);
 
   const [mode, setMode] = useState<DispatchMode>(() => readInitialMode(searchParams));
+  const [modeTouched, setModeTouched] = useState(() =>
+    Boolean(
+      searchParams.get('mode') ??
+      searchParams.get('doctorId') ??
+      searchParams.get('doctorCode') ??
+      searchParams.get('doctor'),
+    ),
+  );
   const [filters, setFilters] = useState<DispatchFilters>(() =>
     readInitialFilters(searchParams, fallbackScheduledAt),
   );
@@ -81,6 +93,9 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [selectedDoctorId, setSelectedDoctorId] = useState<number | null>(null);
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [roomFlowStarted, setRoomFlowStarted] = useState(false);
+  const [examFeeSettled, setExamFeeSettled] = useState(false);
   const [changeSource, setChangeSource] = useState<DoctorChangeSource>('HOSPITAL');
   const [reason, setReason] = useState('');
   const [patientPriceConfirmed, setPatientPriceConfirmed] = useState(false);
@@ -119,6 +134,14 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
       ? String(ticket.serviceId)
       : (ticket.serviceCode ?? '')
     : '';
+
+  // A visit checked in from a service booking has no doctor: open the service dispatcher by default.
+  useEffect(() => {
+    if (modeTouched || mode !== 'DOCTOR') return;
+    if (!visitContext || visitContext.currentDoctorId) return;
+    if (ticketQuery.data && ticketDoctor) return;
+    setMode('SERVICE');
+  }, [mode, modeTouched, ticketDoctor, ticketQuery.data, visitContext]);
 
   // Seed missing context from the visit/ticket without writing state during an effect.
   const effectiveFilters = useMemo<DispatchFilters>(
@@ -171,6 +194,47 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
     (selectedDoctorId === null || selectedDoctorId === doctorData?.doctor.doctorId);
 
   const assignDoctor = useAssignDoctorMutation(visitId);
+  const assignRoom = useAssignRoomMutation(visitId);
+  const assigned = assignDoctor.data;
+  const assignedRoom = assignRoom.data;
+
+  // BE 8199d62b: an unpaid examination fee yields queueStatus RESERVED and no queue number.
+  const hasQueueContract =
+    assigned?.queueStatus != null ||
+    assigned?.isExaminationFeePaid != null ||
+    assigned?.examinationFeeReason != null;
+  const assignmentQueueReserved = Boolean(
+    assigned &&
+    (assigned.isExaminationFeePaid === false ||
+      assigned.queueStatus?.toUpperCase() === 'RESERVED' ||
+      (hasQueueContract && assigned.queueNumber == null)),
+  );
+  const liveQueueQuery = useExaminationTicket(assignmentQueueReserved && visitId ? visitId : null);
+  const liveQueueStatus = liveQueueQuery.data?.queueStatus?.toUpperCase() ?? '';
+  const liveQueueNumber = liveQueueQuery.data?.queueNumber ?? null;
+  const liveQueueReady = liveQueueStatus === 'WAITING' && liveQueueNumber != null;
+  const showReservedBlock = assignmentQueueReserved && !examFeeSettled && !liveQueueReady;
+
+  const handleFeeGateChange = useCallback(() => {}, []);
+  const handleExamFeePaid = useCallback(() => {
+    setExamFeeSettled(true);
+    if (!visitId) return;
+    void queryClient.invalidateQueries({ queryKey: ['reception'] });
+    void queryClient.invalidateQueries({ queryKey: ['reception', 'visit-ticket'] });
+    void queryClient.invalidateQueries({ queryKey: ['visit-charges', visitId] });
+  }, [queryClient, visitId]);
+
+  const hasAssignedDoctor = Boolean(currentDoctorId || ticketDoctor);
+  // Service bookings start with doctor_id NULL: the visit needs doctor + room before a queue exists.
+  const roomAssignmentRequired =
+    mode === 'SERVICE' && !assignRoom.data && (roomFlowStarted || !hasAssignedDoctor);
+
+  const roomsQuery = useAvailableRooms(roomAssignmentRequired ? visitId : '');
+  const readyRooms = useMemo(
+    () => (roomsQuery.data?.rooms ?? []).filter((room) => room.status === 'READY'),
+    [roomsQuery.data],
+  );
+  const selectedRoom = readyRooms.find((room) => room.id === selectedRoomId) ?? null;
 
   const handleApply = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -183,12 +247,19 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
     setFilters(next);
     setApplied(next);
     setSelectedDoctorId(null);
+    setSelectedRoomId(null);
+    setRoomFlowStarted(false);
+    assignRoom.reset();
     setPage(1);
   };
 
   const handleModeChange = (nextMode: DispatchMode) => {
     setMode(nextMode);
+    setModeTouched(true);
     setSelectedDoctorId(null);
+    setSelectedRoomId(null);
+    setRoomFlowStarted(false);
+    assignRoom.reset();
     setPatientPriceConfirmed(false);
     setPage(1);
   };
@@ -198,25 +269,44 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
     setPatientPriceConfirmed(false);
   };
 
-  const handleConfirm = () => {
+  const dispatchBlockReason =
+    mode === 'SERVICE' && !selectedDoctor
+      ? 'Chưa chọn bác sĩ điều phối'
+      : roomAssignmentRequired && !selectedRoom
+        ? 'Chưa chọn phòng'
+        : null;
+
+  const handleConfirm = async () => {
     if (!visitId || !selectedDoctor || isRegisteredDefault) return;
+    if (dispatchBlockReason) return;
     if (isReassign && changeSource === 'PATIENT' && !patientPriceConfirmed) return;
+
+    const needsRoom = roomAssignmentRequired;
+    const room = selectedRoom;
+    if (needsRoom && !room) return;
+
+    if (needsRoom) setRoomFlowStarted(true);
     setPriceBeforeAssignment(currentConfirmedPrice);
-    assignDoctor.mutate(
-      {
+
+    try {
+      await assignDoctor.mutateAsync({
         visitId,
         doctorId: String(selectedDoctor.doctorId),
         roomName: '',
         changeSource: isReassign ? changeSource : 'HOSPITAL',
         reason: isReassign ? reason.trim() || undefined : undefined,
-      },
-      {
-        onSuccess: () => {
-          void queryClient.invalidateQueries({ queryKey: DOCTOR_DISPATCH_QUERY_ROOT });
-          void queryClient.invalidateQueries({ queryKey: ['reception', 'visit-ticket'] });
-        },
-      },
-    );
+      });
+      if (needsRoom && room) {
+        await assignRoom.mutateAsync(room.id);
+        setRoomFlowStarted(false);
+      }
+      void queryClient.invalidateQueries({ queryKey: DOCTOR_DISPATCH_QUERY_ROOT });
+      void queryClient.invalidateQueries({ queryKey: ['reception', 'visit-ticket'] });
+      void queryClient.invalidateQueries({ queryKey: ['reception', 'visit', visitId, 'rooms'] });
+      void queryClient.invalidateQueries({ queryKey: ['reception'] });
+    } catch {
+      // Mutation state renders the BE error; keep the room step required for retry.
+    }
   };
 
   const isReadyForDoctorMode = Boolean(doctorRef && serviceRef && scheduledAt);
@@ -226,10 +316,16 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
     Boolean(visitId && selectedDoctor) &&
     !isRegisteredDefault &&
     !assignDoctor.isPending &&
+    !assignRoom.isPending &&
     selectedDoctor?.isEligible !== false &&
+    !dispatchBlockReason &&
     (!needsPatientConfirmation || patientPriceConfirmed);
 
-  const assigned = assignDoctor.data;
+  const visibleQueueNumber = liveQueueReady
+    ? liveQueueNumber
+    : showReservedBlock
+      ? null
+      : (assignedRoom?.queueNumber ?? assigned?.queueNumber ?? null);
   const priceDelta =
     assigned?.confirmedPriceAmount != null && priceBeforeAssignment != null
       ? assigned.confirmedPriceAmount - priceBeforeAssignment
@@ -360,7 +456,7 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
             <span>
               BS hiện tại:{' '}
               <strong className="text-ink">
-                {visitContext.currentDoctorName ?? 'Chưa phân bổ'}
+                {visitContext.currentDoctorName ?? 'Chưa phân công'}
               </strong>
             </span>
             {currentConfirmedPrice != null ? (
@@ -426,6 +522,70 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
           onRetry={() => void serviceQuery.refetch()}
         />
       )}
+
+      {roomAssignmentRequired ? (
+        <section
+          aria-label="Chọn buồng khám điều phối"
+          className="space-y-3 rounded-2xl border border-border bg-white p-5"
+        >
+          <div>
+            <h3 className="text-sm font-bold text-navy">Buồng khám bắt buộc</h3>
+            <p className="text-[11px] text-sub">
+              Lượt khám dịch vụ chưa có bác sĩ: chọn bác sĩ và buồng khám trước khi xác nhận để cấp
+              số thứ tự.
+            </p>
+          </div>
+
+          {roomsQuery.isPending ? (
+            <div className="flex items-center justify-center gap-2 py-6 text-xs text-sub">
+              <Spinner className="h-4 w-4" />
+              Đang tải buồng khám tương thích...
+            </div>
+          ) : null}
+
+          {roomsQuery.isError ? (
+            <div className="space-y-3">
+              <Alert tone="error">{getErrorMessage(roomsQuery.error)}</Alert>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void roomsQuery.refetch()}
+                loading={roomsQuery.isFetching}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Thử lại
+              </Button>
+            </div>
+          ) : null}
+
+          {!roomsQuery.isPending && !roomsQuery.isError ? (
+            readyRooms.length > 0 ? (
+              <AssignRoomSelector
+                serviceName={
+                  roomsQuery.data?.departmentName ??
+                  visitContext?.patient.serviceName ??
+                  'Buồng khám lâm sàng'
+                }
+                requirement="Chỉ buồng còn chỗ (Sẵn sàng) mới được chọn."
+                rooms={readyRooms}
+                selectedRoomId={selectedRoomId}
+                onSelect={(roomId) => {
+                  setSelectedRoomId(roomId);
+                  assignRoom.reset();
+                }}
+              />
+            ) : (
+              <Alert tone="info">Chưa có buồng khám trống cho dịch vụ này.</Alert>
+            )
+          ) : null}
+
+          {selectedRoom ? (
+            <p className="text-xs font-semibold text-emerald-700" aria-live="polite">
+              Đã chọn buồng: {selectedRoom.name} ({selectedRoom.location})
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {isReassign ? (
         <section
@@ -540,17 +700,25 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
         </Alert>
       ) : null}
 
+      {assignRoom.isError ? (
+        <Alert tone="error">Không gán được buồng khám: {getErrorMessage(assignRoom.error)}</Alert>
+      ) : null}
+
       {assigned ? (
         <div
           role="status"
+          data-testid="dispatch-assign-result"
           className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>
               Đã {assigned.previousDoctorId ? 'đổi' : 'phân bổ'} {assigned.assignedDoctorName}
-              {assigned.roomName ? ` — ${assigned.roomName}` : ''}
+              {assignedRoom?.roomName || assigned.roomName
+                ? ` — ${assignedRoom?.roomName ?? assigned.roomName}`
+                : ''}
+              {visibleQueueNumber != null ? ` — STT ${visibleQueueNumber}` : ' — STT —'}
             </span>
-            {visitId ? (
+            {visitId && !assignedRoom ? (
               <Button
                 size="sm"
                 onClick={() =>
@@ -594,6 +762,33 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
         </div>
       ) : null}
 
+      {showReservedBlock && visitId ? (
+        <section
+          data-testid="dispatch-exam-fee-reserved"
+          aria-label="Phí khám chưa thanh toán"
+          className="space-y-3"
+        >
+          <Alert tone="warning">
+            <span className="font-bold">Chưa thanh toán phí khám — lượt đang giữ chỗ. </span>
+            Bác sĩ và buồng đã được phân công nhưng chưa cấp số thứ tự. Hoàn tất thu phí để chuyển
+            sang hàng đợi.
+          </Alert>
+          <CheckInExamFeeStep
+            visitIdOrCode={visitId}
+            patientName={visitContext?.patient.fullName ?? 'Bệnh nhân'}
+            patientCode={visitContext?.patient.patientCode}
+            isExaminationFeePaid={false}
+            examinationFee={null}
+            onGateChange={handleFeeGateChange}
+            onPaid={handleExamFeePaid}
+          />
+        </section>
+      ) : null}
+
+      {assignmentQueueReserved && examFeeSettled && !liveQueueReady ? (
+        <Alert tone="info">Đã thanh toán phí khám — đang cập nhật số thứ tự thật từ máy chủ.</Alert>
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-white p-4">
         <div className="space-y-1 text-sm text-sub" data-testid="dispatch-selection">
           {selectedDoctor ? (
@@ -615,16 +810,29 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
               ) : null}
             </>
           ) : (
-            'Chưa chọn bác sĩ'
+            'Chưa phân công'
           )}
         </div>
         <div className="flex items-center gap-3">
+          {dispatchBlockReason ? (
+            <span
+              data-testid="dispatch-confirm-reason"
+              role="status"
+              className="text-[11px] font-semibold text-amber-700"
+            >
+              {dispatchBlockReason}
+            </span>
+          ) : null}
           {mode === 'DOCTOR' && isRegisteredDefault ? (
             <span className="text-[11px] text-sub">
               Hệ thống không tự đổi; chọn một gợi ý để đổi thủ công.
             </span>
           ) : null}
-          <Button onClick={handleConfirm} disabled={!canConfirm} loading={assignDoctor.isPending}>
+          <Button
+            onClick={() => void handleConfirm()}
+            disabled={!canConfirm}
+            loading={assignDoctor.isPending || assignRoom.isPending}
+          >
             {isReassign ? 'Xác nhận đổi bác sĩ' : 'Xác nhận phân/đổi bác sĩ'}
           </Button>
         </div>
@@ -831,7 +1039,15 @@ function ServiceModeSection({
                 key={doctor.doctorId}
                 doctor={doctor}
                 selected={selectedDoctorId === doctor.doctorId}
-                selectable={doctor.isEligible}
+                selectable={
+                  doctor.isEligible &&
+                  doctor.isActive &&
+                  !(
+                    data.service.departmentId != null &&
+                    doctor.departmentId != null &&
+                    doctor.departmentId !== data.service.departmentId
+                  )
+                }
                 onSelect={onSelect}
               />
             ))}

@@ -119,7 +119,8 @@ export function AppointmentReviewPage() {
     const candidatePayload = {
       mode,
       patientId: reviewPayload.patientInfo.patientId,
-      doctorId: reviewPayload.scheduleLocation.doctorId,
+      // Service-mode slots carry no doctor; sending an empty doctorId trips doctor validation.
+      ...(mode === 'doctor' ? { doctorId: reviewPayload.scheduleLocation.doctorId } : {}),
       serviceId: reviewPayload.scheduleLocation.serviceId,
       serviceCode: reviewPayload.scheduleLocation.serviceCode,
       dateIso: reviewPayload.scheduleLocation.dateIso,
