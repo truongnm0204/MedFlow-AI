@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError } from 'axios';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRouter } from '@/app/router/app-router';
@@ -10,12 +10,18 @@ import { ACCESS_TOKEN_KEY } from '@/shared/lib/auth-storage';
 import { apiClient } from '@/shared/lib/axios';
 
 import {
+  resetDiagnosticExecutionMockState,
+  resolveMockDiagnosticExecutionDetail,
+  resolveMockDiagnosticExecutions,
+} from '../data/diagnostic-execution-mock';
+import {
   confirmMockDiagnosticOrder,
   confirmMockDiagnosticOrdersBatch,
   resetDiagnosticOrderReviewMockState,
   resolveMockDiagnosticOrderReviewDetail,
   resolveMockDiagnosticOrdersForReview,
 } from '../data/diagnostic-order-review-mock';
+import { DiagnosticExecutionPage } from '../pages/diagnostic-execution-page';
 import { DiagnosticOrderReviewPage } from '../pages/diagnostic-order-review-page';
 import type { GetDiagnosticOrdersForReviewParams } from '../types/diagnostic.types';
 
@@ -64,6 +70,40 @@ function renderPage(initialEntry = '/diagnostic/orders') {
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <DiagnosticOrderReviewPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function renderRoute(initialEntry: string) {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <AppRouter />
+        <LocationProbe />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function renderExecutionPage(initialEntry: string) {
+  const qc = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route
+            path="/diagnostic/execution/:orderIdOrCode"
+            element={<DiagnosticExecutionPage />}
+          />
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -274,6 +314,13 @@ describe('DiagnosticOrderReviewPage (UC39)', () => {
     expect(successBanner).toHaveTextContent('DIA-202610-0044');
     expect(successBanner).toHaveTextContent('C021');
     expect(successBanner).not.toHaveTextContent(/\bv\d+\b/);
+
+    await waitFor(() => {
+      const listRefreshCount = getSpy.mock.calls.filter(
+        (call) => call[0] === '/diagnostic/orders/review',
+      ).length;
+      expect(listRefreshCount).toBeGreaterThanOrEqual(2);
+    });
   });
 
   it('ho tro xac nhan hang loat nhieu phieu chi dinh ORDERED hop le qua POST /diagnostic/orders/confirm', async () => {
@@ -646,5 +693,126 @@ describe('DiagnosticOrderReviewPage (UC39)', () => {
     expect(
       screen.queryByRole('button', { name: /Xác nhận chỉ định & Xếp hàng đợi/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it('route /diagnostic/orders/review render trang xac nhan thay vi redirect workbench', async () => {
+    renderRoute('/diagnostic/orders/review');
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Kiểm tra & Xác nhận chỉ định cận lâm sàng',
+      }),
+    ).toBeInTheDocument();
+    expect(await screen.findByTestId('review-order-row-DIA-202610-0044')).toBeInTheDocument();
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/diagnostic/orders/review');
+  });
+
+  it('route /diagnostic/orders/:orderIdOrCode/review render dung phieu chi dinh tren URL', async () => {
+    const getSpy = vi.spyOn(apiClient, 'get');
+
+    renderRoute('/diagnostic/orders/DIA-202610-0044/review');
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Kiểm tra & Xác nhận chỉ định cận lâm sàng',
+      }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('/diagnostic/orders/DIA-202610-0044/review');
+    });
+    expect(screen.getByTestId('location-probe')).toHaveTextContent(
+      '/diagnostic/orders/DIA-202610-0044/review',
+    );
+  });
+
+  it('legacy route /diagnostic/worklist/:orderIdOrCode van redirect ve workbench', async () => {
+    renderRoute('/diagnostic/worklist/DIA-202610-0044');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-probe')).toHaveTextContent(
+        '/diagnostic/workbench?order=DIA-202610-0044',
+      );
+    });
+  });
+
+  it('xac nhan chi dinh mo khoa nut bat dau thuc hien (gate Goi) o trang execution', async () => {
+    vi.restoreAllMocks();
+    resetDiagnosticExecutionMockState();
+
+    const orderCode = 'DIA-202610-0044';
+    const executionBase = resolveMockDiagnosticExecutionDetail('DIA-202611-0063');
+    let confirmed = false;
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url === '/diagnostic/orders/review') {
+        return {
+          data: resolveMockDiagnosticOrdersForReview(
+            config?.params as GetDiagnosticOrdersForReviewParams | undefined,
+          ),
+        };
+      }
+      if (url === `/diagnostic/orders/${orderCode}/review`) {
+        return { data: resolveMockDiagnosticOrderReviewDetail(orderCode) };
+      }
+      if (url === '/diagnostic/orders/execution') {
+        return { data: resolveMockDiagnosticExecutions() };
+      }
+      if (url === `/diagnostic/orders/${orderCode}/execution`) {
+        const order = confirmed
+          ? {
+              ...executionBase.order,
+              orderCode,
+              status: 'CONFIRMED' as const,
+              disabledReason: null,
+              canUpdateStatus: true,
+              canStartExecution: true,
+              canCompleteExecution: false,
+              canPauseExecution: false,
+            }
+          : {
+              ...executionBase.order,
+              orderCode,
+              status: 'ORDERED' as const,
+              disabledReason:
+                'Phiếu chỉ định chưa được xác nhận. Cần xác nhận trước khi thực hiện kỹ thuật.',
+              canUpdateStatus: false,
+              canStartExecution: false,
+              canCompleteExecution: false,
+              canPauseExecution: false,
+            };
+        return { data: { ...executionBase, order } };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    vi.spyOn(apiClient, 'post').mockImplementation(async (url, body) => {
+      if (url === `/diagnostic/orders/${orderCode}/confirm`) {
+        confirmed = true;
+        return { data: confirmMockDiagnosticOrder(orderCode, body as Record<string, unknown>) };
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+
+    // Trước khi xác nhận: phiếu ORDERED -> chặn Gọi/Bắt đầu.
+    const locked = renderExecutionPage(`/diagnostic/execution/${orderCode}`);
+    expect(await screen.findByTestId('execution-disabled-reason')).toHaveTextContent(
+      'Phiếu chỉ định chưa được xác nhận',
+    );
+    expect(screen.queryByTestId('execution-start-button')).not.toBeInTheDocument();
+    locked.unmount();
+
+    // Xác nhận phiếu ở màn hình review.
+    const review = renderPage('/diagnostic/orders/review');
+    await screen.findByTestId('review-order-row-DIA-202610-0044');
+    fireEvent.change(screen.getByLabelText('Ghi chú xác nhận chỉ định'), {
+      target: { value: 'Đã đối chiếu thông tin và xác nhận phiếu chỉ định.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận chỉ định & Xếp hàng đợi/i }));
+    expect(await screen.findByTestId('confirm-order-success-banner')).toHaveTextContent(orderCode);
+    review.unmount();
+
+    // Sau khi xác nhận: phiếu CONFIRMED -> nút Bắt đầu thực hiện được mở.
+    renderExecutionPage(`/diagnostic/execution/${orderCode}`);
+    expect(await screen.findByTestId('execution-start-button')).toBeEnabled();
   });
 });

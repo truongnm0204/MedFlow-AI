@@ -42,6 +42,7 @@ function renderPage() {
     <QueryClientProvider client={qc}>
       <MemoryRouter>
         <DiagnosticDashboardPage />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -114,6 +115,7 @@ describe('DiagnosticDashboardPage', () => {
 
     fireEvent.click(screen.getByText('Xác nhận chỉ định CLS'));
     expect(screen.getByText(/Đang chọn lối vào:/)).toBeInTheDocument();
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/diagnostic/orders/review');
   });
 
   it('loc danh sach chi dinh theo tu khoa tim kiem, nhom CLS va hien thi empty state khi khong khop', async () => {
