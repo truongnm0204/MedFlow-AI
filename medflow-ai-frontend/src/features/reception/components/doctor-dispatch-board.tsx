@@ -769,9 +769,7 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
           className="space-y-3"
         >
           <Alert tone="warning">
-            <span className="font-bold">
-              Chưa thanh toán phí khám — lượt ở trạng thái giữ chỗ.{' '}
-            </span>
+            <span className="font-bold">Chưa thanh toán phí khám — lượt đang giữ chỗ. </span>
             Bác sĩ và buồng đã được phân công nhưng chưa cấp số thứ tự. Hoàn tất thu phí để chuyển
             sang hàng đợi.
           </Alert>

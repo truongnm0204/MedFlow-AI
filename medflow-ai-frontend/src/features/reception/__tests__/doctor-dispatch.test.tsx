@@ -569,7 +569,7 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
 
     await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId('dispatch-exam-fee-reserved')).toHaveTextContent(
-      'Chưa thanh toán phí khám — lượt ở trạng thái giữ chỗ',
+      'Chưa thanh toán phí khám — lượt đang giữ chỗ',
     );
     const result = screen.getByTestId('dispatch-assign-result');
     expect(result).toHaveTextContent('STT —');
