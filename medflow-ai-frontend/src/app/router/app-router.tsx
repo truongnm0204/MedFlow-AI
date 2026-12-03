@@ -340,6 +340,13 @@ const DiagnosticWorkbenchPage = withRouteSuspense(
     })),
   ),
 );
+const DiagnosticOrderReviewPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/diagnostic/pages/diagnostic-order-review-page').then((m) => ({
+      default: m.DiagnosticOrderReviewPage,
+    })),
+  ),
+);
 const DiagnosticQueueManagePage = withRouteSuspense(
   lazy(() =>
     import('@/features/diagnostic/pages/diagnostic-queue-manage-page').then((m) => ({
@@ -1167,7 +1174,7 @@ function AppRoutes() {
       />
       <Route
         path="/diagnostic/orders/review"
-        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
+        element={withDiagnosticShell(<DiagnosticOrderReviewPage />)}
       />
       <Route
         path="/diagnostic/orders/:orderIdOrCode"
@@ -1175,7 +1182,7 @@ function AppRoutes() {
       />
       <Route
         path="/diagnostic/orders/:orderIdOrCode/review"
-        element={withDiagnosticShell(<DiagnosticWorkbenchRedirect />)}
+        element={withDiagnosticShell(<DiagnosticOrderReviewPage />)}
       />
       <Route
         path="/diagnostic/workbench/orders"

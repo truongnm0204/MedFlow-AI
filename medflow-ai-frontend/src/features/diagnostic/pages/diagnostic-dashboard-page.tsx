@@ -43,7 +43,7 @@ const RESULT_STATUS_LABEL: Record<
 };
 
 const QUICK_ACTION_TO_PATH: Record<string, string> = {
-  'confirm-order': '/diagnostic/orders',
+  'confirm-order': '/diagnostic/orders/review',
   'receive-patient': '/diagnostic/queue',
   'update-execution': '/diagnostic/execution',
   'enter-result': '/diagnostic/results',
@@ -240,7 +240,7 @@ export function DiagnosticDashboardPage() {
                   )}
                   <button
                     type="button"
-                    onClick={() => navigate('/diagnostic/orders')}
+                    onClick={() => navigate('/diagnostic/orders/review')}
                     className="w-full rounded-xl border border-primary bg-primary px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-dark"
                   >
                     Mở bàn xác nhận chỉ định
