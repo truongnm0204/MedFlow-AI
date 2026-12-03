@@ -2,6 +2,8 @@
 
 Format: `NNNN-short-slug.md` (NNNN = so thu tu tang dan).
 
+- `0078-diagnostic-assignment-options-facility-scope.md` — Provide facility-scoped diagnostic staff and service-point options for assignment management while retaining two-layer authorization and same-facility writes.
+
 Moi file ghi 1 quyet dinh kien truc/co y nghia lau dai. Khong phai changelog — chi quyet dinh + ly do + trade-off.
 
 ## Template

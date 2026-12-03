@@ -127,7 +127,9 @@ public sealed class HospitalAdminDashboardService : IHospitalAdminDashboardServi
             .OrderBy(c => c, StringComparer.Ordinal)
             .ToList();
 
-        if (!actorRoleCodes.Any(c => string.Equals(c, RoleNames.HospitalAdmin, StringComparison.OrdinalIgnoreCase)))
+        if (!actorRoleCodes.Any(c =>
+                string.Equals(c, RoleNames.HospitalAdmin, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(c, RoleNames.SystemAdmin, StringComparison.OrdinalIgnoreCase)))
         {
             throw new ForbiddenException("Người dùng không có quyền truy cập bảng điều khiển Quản trị bệnh viện.");
         }

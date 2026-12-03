@@ -19,6 +19,14 @@ public sealed class AdminDiagnosticStaffAssignmentsController : ControllerBase
         _service = service;
     }
 
+    /// <summary>GET /api/v1/admin/diagnostic-staff-assignments/options — danh sách nhân viên CLS và điểm CLS tại cơ sở được gán.</summary>
+    [HttpGet("options")]
+    [ProducesResponseType<DiagnosticStaffAssignmentOptionsDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<DiagnosticStaffAssignmentOptionsDto>> GetOptions(CancellationToken ct)
+        => Ok(await _service.GetOptionsAsync(GetUserId(), ct));
+
     /// <summary>GET /api/v1/admin/diagnostic-staff-assignments — Danh sách phân công CLS (không phân trang).</summary>
     [HttpGet]
     [ProducesResponseType<DiagnosticStaffAssignmentListResponseDto>(StatusCodes.Status200OK)]
