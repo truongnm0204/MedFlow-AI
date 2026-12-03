@@ -74,6 +74,11 @@ describe('PaymentReceiptModal (#875)', () => {
     renderModal();
 
     expect(await screen.findByText('BN-2026-0001')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Biên nhận thanh toán' })).toBeInTheDocument();
+    expect(screen.queryByText(/#875/)).not.toBeInTheDocument();
+    expect(screen.getByText('MẪU BIÊN NHẬN THU TIỀN NGOẠI TRÚ')).toBeInTheDocument();
+    expect(screen.getByText('Người nộp tiền')).toBeInTheDocument();
+    expect(screen.getByText('Thu ngân lập phiếu')).toBeInTheDocument();
     expect(screen.getByText('Bệnh viện Đa khoa MedFlow')).toBeInTheDocument();
     expect(screen.getByText('Khám Nội tổng quát')).toBeInTheDocument();
     expect(screen.getByText('Xét nghiệm đường huyết')).toBeInTheDocument();

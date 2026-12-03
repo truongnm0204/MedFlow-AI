@@ -3,31 +3,35 @@ import { JOURNEY_STEPS } from '../data/home-catalog';
 /** Quy trình 4 bước khám không giấy tờ (anchor #about). */
 export function JourneySection() {
   return (
-    <section id="about" className="py-16 bg-canvas border-t border-slate-200 scroll-mt-24">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200">
+    <section id="about" className="scroll-mt-24 border-t border-border bg-canvas py-16">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto mb-12 max-w-2xl space-y-2 text-center">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-0.5 text-xs font-semibold text-emerald-800">
             QUY TRÌNH TINH GỌN
           </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-navy tracking-tight">
+          <h2 className="text-2xl font-extrabold tracking-tight text-navy sm:text-3xl">
             4 Bước Khám Ngoại Trú Không Giấy Tờ
           </h2>
-          <p className="text-xs sm:text-sm text-slate-500">
+          <p className="text-xs text-sub sm:text-sm">
             Tối ưu hóa toàn bộ trải nghiệm từ đặt lịch đến nhận kết quả chỉ trên điện thoại.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div className="relative grid grid-cols-1 gap-6 md:grid-cols-4">
+          <div
+            aria-hidden="true"
+            className="absolute top-10 right-16 left-16 hidden h-0.5 bg-gradient-to-r from-sky-200 via-primary/40 to-emerald-300 md:block"
+          />
           {JOURNEY_STEPS.map((item) => (
             <div
               key={item.step}
-              className="bg-white rounded-2xl border border-slate-200 p-6 relative shadow-sm"
+              className="relative rounded-2xl border border-border bg-white p-6 shadow-xs transition-all hover:-translate-y-0.5 hover:border-sky-300 hover:shadow-md"
             >
-              <div className="w-8 h-8 rounded-lg bg-sky-50 text-sky-700 font-black text-sm flex items-center justify-center font-mono mb-3">
+              <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-primary font-mono text-sm font-black text-white shadow-sm shadow-sky-600/25">
                 {item.step}
               </div>
-              <h4 className="text-sm font-bold text-slate-900 mb-1">{item.title}</h4>
-              <p className="text-xs text-slate-500 leading-relaxed">{item.desc}</p>
+              <h3 className="mb-1.5 text-sm font-bold text-navy">{item.title}</h3>
+              <p className="text-xs leading-relaxed text-sub">{item.desc}</p>
             </div>
           ))}
         </div>
