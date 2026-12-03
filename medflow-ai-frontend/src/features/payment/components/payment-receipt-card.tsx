@@ -12,8 +12,13 @@ export function PaymentReceiptCard({ receipt }: PaymentReceiptCardProps) {
     <article
       id="payment-receipt-print-area"
       aria-label="Biên nhận thanh toán"
-      className="rounded-2xl border border-border bg-white p-5 shadow-sm print:border-0 print:shadow-none"
+      className="rounded-2xl border border-border bg-white p-5 shadow-sm print:border-0 print:p-0 print:shadow-none"
     >
+      <div className="mb-4 hidden border-b border-slate-300 pb-2 text-center print:block">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-sub">
+          MẪU BIÊN NHẬN THU TIỀN NGOẠI TRÚ
+        </p>
+      </div>
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
         <div className="flex items-start gap-3">
           <div
@@ -138,6 +143,17 @@ export function PaymentReceiptCard({ receipt }: PaymentReceiptCardProps) {
         <div className="rounded-xl border border-border p-3">
           <p className="text-[10px] font-bold uppercase tracking-wider text-sub">Tiền tệ</p>
           <p className="mt-0.5 font-mono font-semibold text-ink">{receipt.currency}</p>
+        </div>
+      </div>
+
+      <div className="mt-4 hidden justify-between gap-8 px-4 pt-4 text-center text-xs text-ink print:flex">
+        <div className="w-44">
+          <p className="font-semibold">Người nộp tiền</p>
+          <p className="mt-0.5 text-[11px] text-sub">(Ký, ghi rõ họ tên)</p>
+        </div>
+        <div className="w-44">
+          <p className="font-semibold">Thu ngân lập phiếu</p>
+          <p className="mt-0.5 text-[11px] text-sub">(Ký, ghi rõ họ tên)</p>
         </div>
       </div>
 

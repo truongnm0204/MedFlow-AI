@@ -29,6 +29,14 @@ export function DependentMemberCard({
   onEditMember,
   onRemoveMember,
 }: DependentMemberCardProps) {
+  const relationshipStatus = member.permissions?.relationshipStatus ?? 'ACTIVE';
+  const isPendingVerification =
+    relationshipStatus === 'PENDING' || relationshipStatus === 'NEEDS_REVIEW';
+  const isRevoked = relationshipStatus === 'REVOKED';
+  const isRelationshipActive = relationshipStatus === 'ACTIVE' || relationshipStatus === 'VERIFIED';
+  const canBook = (member.permissions?.canBookAppointments ?? true) && isRelationshipActive;
+  const canManage = (member.permissions?.canManage ?? true) && isRelationshipActive;
+
   const getBadgeStyle = () => {
     switch (member.relationshipBadgeColor) {
       case 'blue':
@@ -89,10 +97,22 @@ export function DependentMemberCard({
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700">
-            <span className="h-1.5 w-1.5 rounded-full bg-sky-600" />
-            Đã liên kết
-          </span>
+          {isPendingVerification ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              Chờ xác minh
+            </span>
+          ) : isRevoked ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+              Đã thu hồi
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200/80 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-sky-600" />
+              Đã liên kết
+            </span>
+          )}
         </div>
 
         {/* Details list */}
@@ -186,7 +206,7 @@ export function DependentMemberCard({
         )}
 
         {/* Notice alert banner if exists */}
-        {member.notice && (
+        {member.notice ? (
           <div
             className={`mt-4 flex items-start gap-2 rounded-xl p-2.5 text-xs ${
               member.notice.type === 'warning'
@@ -201,30 +221,45 @@ export function DependentMemberCard({
             )}
             <p className="leading-relaxed">{member.notice.message}</p>
           </div>
-        )}
+        ) : isPendingVerification ? (
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 p-2.5 text-xs text-amber-800">
+            <AlertCircle
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600"
+              aria-hidden="true"
+            />
+            <p className="leading-relaxed">
+              Hồ sơ đang chờ xác minh tại quầy tiếp nhận. Chỉ được đặt khám và chỉnh sửa sau khi
+              nhân viên y tế xác minh.
+            </p>
+          </div>
+        ) : null}
       </div>
 
       {/* Buttons */}
       <div className="mt-5 flex items-center gap-2 pt-3">
-        <button
-          type="button"
-          onClick={() => onBookAppointment?.(member)}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-sky-700 active:scale-[0.99]"
-        >
-          <Calendar className="h-3.5 w-3.5" />
-          Đặt khám ngay
-        </button>
+        {canBook && (
+          <button
+            type="button"
+            onClick={() => onBookAppointment?.(member)}
+            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-600 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-sky-700 active:scale-[0.99]"
+          >
+            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+            Đặt khám ngay
+          </button>
+        )}
 
-        <button
-          type="button"
-          onClick={() => onEditMember?.(member)}
-          className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 active:scale-[0.99]"
-        >
-          <Pencil className="h-3.5 w-3.5 text-slate-500" />
-          Sửa thông tin
-        </button>
+        {canManage && (
+          <button
+            type="button"
+            onClick={() => onEditMember?.(member)}
+            className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-50 active:scale-[0.99]"
+          >
+            <Pencil className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+            Sửa thông tin
+          </button>
+        )}
 
-        {member.permissions?.canManage !== false && onRemoveMember && (
+        {canManage && onRemoveMember && (
           <button
             type="button"
             onClick={() => onRemoveMember(member)}
@@ -232,17 +267,20 @@ export function DependentMemberCard({
             aria-label={`Gỡ liên kết ${member.fullName}`}
             title="Gỡ liên kết hồ sơ"
           >
-            <Trash2 className="h-4 w-4" />
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
 
         <Link
           to={`/family/${member.id}`}
-          className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50 hover:text-sky-600"
+          className={`flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-sky-600 ${
+            !canBook && !canManage ? 'h-9 flex-1 px-3 text-xs font-semibold' : 'h-9 w-9'
+          }`}
           aria-label={`Xem chi tiết ${member.fullName}`}
           title="Xem chi tiết hồ sơ"
         >
-          <Eye className="h-4 w-4" />
+          <Eye className="h-4 w-4" aria-hidden="true" />
+          {!canBook && !canManage && <span>Xem chi tiết</span>}
         </Link>
       </div>
     </div>

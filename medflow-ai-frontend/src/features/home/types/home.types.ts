@@ -20,6 +20,35 @@ export interface Doctor {
   fee: string;
   rating: string;
   avatar: string;
+  avatarUrl?: string;
+}
+
+export interface HeroBannerSlide {
+  id: string;
+  title: string;
+  subtitle: string;
+  imageUrl: string;
+  imageAlt: string;
+  primaryCtaLabel: string;
+  primaryCtaTo: string;
+  secondaryCtaLabel: string;
+  secondaryCtaTo: string;
+}
+
+export interface HospitalStat {
+  value: string;
+  label: string;
+  detail: string;
+}
+
+export interface HospitalNewsItem {
+  id: string;
+  category: string;
+  date: string;
+  title: string;
+  summary: string;
+  imageUrl?: string;
+  href: string;
 }
 
 export interface JourneyStep {

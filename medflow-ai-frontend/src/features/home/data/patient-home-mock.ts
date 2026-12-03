@@ -1,35 +1,33 @@
 import type { PatientHomeSummary, PatientQuickAction, QuickSlotItem } from '../types/home.types';
 
-/** Danh sách lối vào chức năng được phép hiển thị cho vai trò PATIENT ở M1. */
+/** Danh sách dịch vụ chính trên Cổng Bệnh nhân (tham chiếu datkhamvatracuukq.benhviennoitiet.vn). */
 export const PATIENT_QUICK_ACTIONS: PatientQuickAction[] = [
   {
     id: 'book-appointment',
     label: 'Đặt lịch khám mới',
-    description: 'Chọn chuyên khoa, bác sĩ và khung giờ khám ngoại trú tự nguyện',
+    description: 'Đặt lịch khám online trước khi tới viện',
     href: '/booking',
-    badgeText: 'Còn slot hôm nay',
     accent: 'sky',
   },
   {
-    id: 'search-doctor',
-    label: 'Tìm bác sĩ & dịch vụ',
-    description: 'Tra cứu đội ngũ Tiến sĩ, BS.CKII và bảng giá niêm yết công khai',
-    href: '/doctors',
-    accent: 'emerald',
-  },
-  {
-    id: 'personal-profile',
-    label: 'Hồ sơ cá nhân',
-    description: 'Xem và cập nhật thông tin liên hệ, định danh y tế và sinh hiệu',
-    href: '/profile',
+    id: 'emr-records',
+    label: 'Hồ sơ sức khỏe',
+    description: 'Xem và lưu trữ kết quả khám trực tuyến',
+    href: '/emr',
     accent: 'indigo',
   },
   {
-    id: 'family-profiles',
-    label: 'Hồ sơ người thân',
-    description: 'Quản lý danh sách thành viên gia đình để đặt lịch khám hộ',
-    href: '/family',
-    badgeText: 'Tối đa 5 hồ sơ',
+    id: 'payments',
+    label: 'Hóa đơn điện tử',
+    description: 'Danh sách viện phí, hóa đơn đi khám tại bệnh viện',
+    href: '/payments',
+    accent: 'emerald',
+  },
+  {
+    id: 'my-appointments',
+    label: 'Lịch hẹn & Mã QR',
+    description: 'Xem phiếu hẹn điện tử, mã QR check-in tại quầy',
+    href: '/appointments',
     accent: 'amber',
   },
 ];

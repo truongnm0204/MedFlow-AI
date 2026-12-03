@@ -115,8 +115,23 @@ describe('HomePage & PatientHomeHub (M1-009)', () => {
     for (const link of screen.getAllByRole('link', { name: /Đặt lịch khám mới/ })) {
       expect(link).toHaveAttribute('href', '/booking');
     }
+    expect(screen.getByText('Đặt lịch và xem kết quả khám online')).toBeInTheDocument();
+    expect(screen.queryByText('Đặt Lịch Khám Chuyên Khoa Nhanh Chóng, Không Chờ Đợi')).toBeNull();
     expect(screen.getAllByText('Hồ sơ cá nhân').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Hồ sơ người thân').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: /Lịch hẹn & Mã QR/i })).toHaveAttribute(
+      'href',
+      '/appointments',
+    );
+    expect(screen.getByRole('link', { name: /Hóa đơn điện tử/i })).toHaveAttribute(
+      'href',
+      '/payments',
+    );
+    expect(screen.getByRole('link', { name: /Hồ sơ sức khỏe/i })).toHaveAttribute('href', '/emr');
+    expect(screen.getByRole('link', { name: /Mở phiếu hẹn & Mã QR check-in/i })).toHaveAttribute(
+      'href',
+      '/appointments',
+    );
   });
 
   it('xử lý trạng thái Empty và Error khi tải dữ liệu tổng quan Patient Home', async () => {
@@ -199,5 +214,29 @@ describe('HomePage & PatientHomeHub (M1-009)', () => {
   it('route /patient yêu cầu đăng nhập (redirect về /login khi chưa xác thực)', () => {
     renderWithProviders('/patient');
     expect(screen.getByText('Cổng Đăng Nhập Duy Nhất')).toBeInTheDocument();
+  });
+
+  it('banner lớn trang chủ chuyển slide và hiển thị đầy đủ dịch vụ trực tuyến, số liệu & tin tức', () => {
+    renderHomePage();
+
+    expect(screen.getByRole('link', { name: /Đặt lịch khám trực tuyến/i })).toHaveAttribute(
+      'href',
+      '/booking',
+    );
+    expect(screen.getByLabelText('Năng lực và quy mô MedFlowAI')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tin tức và thông báo bệnh viện')).toBeInTheDocument();
+    expect(screen.queryByText(/Cổng Tiếp Nhận Ngoại Trú/i)).toBeNull();
+    expect(screen.queryByText(/Đang mở tiếp nhận/i)).toBeNull();
+    expect(screen.queryByText(/ĐỘI NGŨ CHUYÊN GIA ĐẦU NGÀNH • TRỰC KHÁM TẬN TÂM/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Banner tiếp theo' }));
+    expect(
+      screen.getByText('Chẩn Đoán Chính Xác Cùng Đội Ngũ Bác Sĩ Chuyên Khoa II'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Banner trước' }));
+    expect(
+      screen.getByText('Đặt Lịch Khám Chuyên Khoa Nhanh Chóng, Không Chờ Đợi'),
+    ).toBeInTheDocument();
   });
 });

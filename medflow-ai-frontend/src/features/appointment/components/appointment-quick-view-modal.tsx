@@ -11,6 +11,14 @@ interface AppointmentQuickViewModalProps {
   onClose: () => void;
 }
 
+const APPOINTMENT_SLIP_PRINT_STYLE = `@media print {
+  @page { size: auto; margin: 10mm; }
+  body * { visibility: hidden !important; }
+  [role="dialog"], [role="dialog"] * { overflow: visible !important; max-height: none !important; }
+  #appointment-slip-print-area, #appointment-slip-print-area * { visibility: visible !important; }
+  #appointment-slip-print-area { position: fixed !important; inset: 0 auto auto 0 !important; width: 100% !important; background: #ffffff !important; padding: 0 !important; }
+}`;
+
 export function AppointmentQuickViewModal({
   appointment,
   onClose,
@@ -19,7 +27,11 @@ export function AppointmentQuickViewModal({
 
   return (
     <Modal open={Boolean(appointment)} onClose={onClose} maxWidth="max-w-xl">
-      <div className="p-6">
+      <div
+        id="appointment-slip-print-area"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-6 print:overflow-visible"
+      >
+        <style>{APPOINTMENT_SLIP_PRINT_STYLE}</style>
         {/* Header (SCR-APT-07B Slip Preview) */}
         <div className="flex items-start justify-between border-b border-border pb-4 pr-8">
           <div>
@@ -138,7 +150,7 @@ export function AppointmentQuickViewModal({
             <span>Xuất trình tại Quầy Tiếp đón Tầng 1 trước giờ khám 15 phút</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 print:hidden">
             <button
               type="button"
               onClick={() => window.print()}

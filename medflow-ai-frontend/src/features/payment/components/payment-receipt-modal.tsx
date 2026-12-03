@@ -18,9 +18,11 @@ interface PaymentReceiptModalProps {
 }
 
 const PRINT_STYLE = `@media print {
+  @page { size: auto; margin: 12mm; }
   body * { visibility: hidden !important; }
+  [role="dialog"], [role="dialog"] * { overflow: visible !important; max-height: none !important; }
   #payment-receipt-print-area, #payment-receipt-print-area * { visibility: visible !important; }
-  #payment-receipt-print-area { position: absolute; left: 0; top: 0; width: 100%; }
+  #payment-receipt-print-area { position: fixed !important; inset: 0 auto auto 0 !important; width: 100% !important; background: #ffffff !important; }
 }`;
 
 export function PaymentReceiptModal({
@@ -52,11 +54,11 @@ export function PaymentReceiptModal({
 
   return (
     <Modal open={open} onClose={onClose} maxWidth="max-w-3xl">
-      <div className="max-h-[90vh] overflow-y-auto p-6" aria-label="Xem và in biên nhận thanh toán">
+      <div className="p-6 print:p-0" aria-label="Xem và in biên nhận thanh toán">
         <style>{PRINT_STYLE}</style>
-        <div className="flex items-start justify-between gap-4 border-b border-border pb-4 pr-8">
+        <div className="flex items-start justify-between gap-4 border-b border-border pb-4 pr-8 print:hidden">
           <div>
-            <h2 className="text-lg font-bold text-navy">Biên nhận thanh toán (#875)</h2>
+            <h2 className="text-lg font-bold text-navy">Biên nhận thanh toán</h2>
             <p className="mt-0.5 text-xs text-sub">
               Xem và in biên nhận từ sổ thanh toán bất biến. Thao tác in được ghi nhận nhật ký kiểm
               toán.
@@ -104,7 +106,7 @@ export function PaymentReceiptModal({
           </div>
         ) : null}
 
-        <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4 print:hidden">
           <Button type="button" variant="secondary" onClick={onClose}>
             Đóng
           </Button>

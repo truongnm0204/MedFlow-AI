@@ -68,7 +68,7 @@ export function AiTriageBanner() {
   };
 
   return (
-    <section className="border-b border-border bg-white py-10">
+    <section id="ai-triage" className="scroll-mt-24 border-b border-border bg-white py-10">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-4xl rounded-2xl border border-sky-200 bg-gradient-to-r from-sky-50 via-white to-cyan-50 p-6 shadow-sm">
           <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">

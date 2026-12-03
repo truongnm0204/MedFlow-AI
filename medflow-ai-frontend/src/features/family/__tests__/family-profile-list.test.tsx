@@ -61,4 +61,53 @@ describe('FamilyProfileListPage (real API)', () => {
       'Không thể tải danh sách hồ sơ người thân',
     );
   });
+
+  it('ẩn nút Đặt khám ngay, Sửa thông tin và hiện ghi chú Chờ xác minh khi hồ sơ đang PENDING (#951)', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: [
+        {
+          ...initialMockFamilyMembers[1],
+          id: 'FAM-009',
+          fullName: 'TRẦN CHỜ XÁC MINH',
+          patientCode: null,
+          birthDate: null,
+          age: null,
+          gender: null,
+          notice: undefined,
+          permissions: {
+            canManage: false,
+            canBookAppointments: false,
+            canViewMedicalRecords: false,
+            relationshipStatus: 'PENDING',
+          },
+        },
+        {
+          ...initialMockFamilyMembers[1],
+          id: 'FAM-010',
+          fullName: 'PHẠM ĐÃ XÁC MINH',
+          permissions: {
+            canManage: true,
+            canBookAppointments: true,
+            canViewMedicalRecords: true,
+            relationshipStatus: 'VERIFIED',
+          },
+        },
+      ],
+    } as AxiosResponse);
+
+    renderPage();
+
+    expect(await screen.findByText('TRẦN CHỜ XÁC MINH')).toBeInTheDocument();
+    expect(screen.getAllByText('Chờ xác minh').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/Hồ sơ đang chờ xác minh tại quầy tiếp nhận/i)).toBeInTheDocument();
+
+    // Chỉ còn 1 nút Đặt khám ngay và 1 nút Sửa thông tin (từ FAM-010 VERIFIED), không có từ FAM-009 PENDING
+    expect(screen.getAllByRole('button', { name: /Đặt khám ngay/i })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /Sửa thông tin/i })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Gỡ liên kết TRẦN CHỜ XÁC MINH/i })).toBeNull();
+    expect(screen.getByRole('link', { name: /Xem chi tiết TRẦN CHỜ XÁC MINH/i })).toHaveAttribute(
+      'href',
+      '/family/FAM-009',
+    );
+  });
 });
