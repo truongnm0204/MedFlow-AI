@@ -43,4 +43,6 @@ public sealed record AssignDoctorToVisitResponseDto(
     DateTime? CheckedInAt,
     DateTime AssignedAtUtc,
     decimal? ConfirmedPriceAmount = null,
-    string? PriceSource = null);
+    string? PriceSource = null,
+    bool IsExaminationFeePaid = true,
+    string? ExaminationFeeReason = null);

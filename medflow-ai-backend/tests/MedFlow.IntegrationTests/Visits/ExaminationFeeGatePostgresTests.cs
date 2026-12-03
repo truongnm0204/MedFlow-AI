@@ -328,6 +328,62 @@ public sealed class ExaminationFeeGatePostgresTests : AuthTestBase
     private static DateTime VietnamNow() =>
         DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
 
+    [Fact]
+    public async Task AssignDoctor_UnpaidExamFee_KeepsReservedThenPaymentIssuesNumber()
+    {
+        if (!await CanConnectAsync())
+        {
+            return;
+        }
+
+        var seed = await SeedAppointmentAsync(withReservedQueue: true);
+        try
+        {
+            var checkIn = await CheckInAsync(seed.AppointmentCode);
+
+            using var scope = Factory.Services.CreateScope();
+            var assignService = scope.ServiceProvider.GetRequiredService<IVisitDoctorAssignmentService>();
+            var assigned = await assignService.AssignDoctorAsync(
+                5,
+                checkIn.VisitId.ToString(),
+                new AssignDoctorToVisitRequest(DoctorId: 1));
+
+            Assert.Equal("CHECKED_IN", assigned.VisitStatus);
+            Assert.False(assigned.IsExaminationFeePaid);
+            Assert.Equal(ExaminationQueueService.UnpaidExaminationFeeReason, assigned.ExaminationFeeReason);
+            Assert.Equal("RESERVED", assigned.QueueStatus);
+            Assert.Null(assigned.QueueNumber);
+
+            Db.ChangeTracker.Clear();
+            var reserved = await Db.QueueEntries.AsNoTracking()
+                .SingleAsync(q => q.VisitId == checkIn.VisitId && q.QueueType == "EXAMINATION");
+            Assert.Equal("RESERVED", reserved.Status);
+            Assert.Null(reserved.QueueNumber);
+
+            var chargeId = await GetExaminationChargeIdAsync(checkIn.VisitId);
+            var cashService = scope.ServiceProvider.GetRequiredService<ICollectCashPaymentService>();
+            var cash = await cashService.CollectAsync(
+                5,
+                checkIn.VisitId.ToString(),
+                new CollectCashPaymentRequestDto(
+                    VisitChargeId: chargeId,
+                    IdempotencyKey: $"assign-fee-cash-{Guid.NewGuid():N}"));
+            Assert.Equal(PaymentStatuses.Paid, cash.Status);
+
+            Db.ChangeTracker.Clear();
+            var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == checkIn.VisitId);
+            Assert.Equal("WAITING", visit.Status);
+            var waiting = await Db.QueueEntries.AsNoTracking()
+                .SingleAsync(q => q.VisitId == checkIn.VisitId && q.QueueType == "EXAMINATION");
+            Assert.Equal("WAITING", waiting.Status);
+            Assert.NotNull(waiting.QueueNumber);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
     private async Task<Seed> SeedAppointmentAsync(
         bool withReservedQueue,
         decimal? quotedPriceAmount = null)
