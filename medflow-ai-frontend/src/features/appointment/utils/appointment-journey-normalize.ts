@@ -38,6 +38,11 @@ function booleanOrNull(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
 }
 
+/** ID/số đếm hàng đợi: chỉ nhận số nguyên không âm; sai kiểu/âm/lẻ -> null. */
+function nonNegativeIntegerOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+}
+
 function normalizePendingDiagnostic(value: unknown): AppointmentJourneyPendingDiagnosticDto | null {
   if (!value || typeof value !== 'object') return null;
   const record = value as Record<string, unknown>;
@@ -58,6 +63,11 @@ function normalizePendingDiagnostic(value: unknown): AppointmentJourneyPendingDi
     requiresFasting: booleanOrNull(record.requiresFasting),
     totalAmount: numberOrNull(record.totalAmount),
     slipUrl: stringOrNull(record.slipUrl),
+    queueEntryId: nonNegativeIntegerOrNull(record.queueEntryId),
+    ticketNo: stringOrNull(record.ticketNo),
+    queueStatus: stringOrNull(record.queueStatus),
+    waitingAhead: nonNegativeIntegerOrNull(record.waitingAhead),
+    servicePointId: nonNegativeIntegerOrNull(record.servicePointId),
   };
 }
 

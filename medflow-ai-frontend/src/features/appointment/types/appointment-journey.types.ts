@@ -46,6 +46,16 @@ export interface AppointmentJourneyPendingDiagnosticDto {
   totalAmount?: number | null;
   /** ADDITIVE: đường dẫn phiếu chỉ định do BE cấp. */
   slipUrl?: string | null;
+  /** ADDITIVE: lượt hàng đợi CLS đã xếp cho chỉ định; null = chưa xếp hàng. */
+  queueEntryId?: number | null;
+  /** STT thật từ hàng đợi; null = chưa có số, không suy từ orderId/sequenceNo. */
+  ticketNo?: string | null;
+  /** Trạng thái hàng đợi CLS (WAITING/READY/CALLED/…); mã lạ thì UI ẩn. */
+  queueStatus?: string | null;
+  /** Số người còn đứng trước; null/0 = không hiển thị dòng chờ. */
+  waitingAhead?: number | null;
+  /** Điểm dịch vụ CLS đang phục vụ chỉ định; null = chưa gán. */
+  servicePointId?: number | null;
 }
 
 /** Chỉ định CLS đã thực hiện nhưng kết quả chưa chốt — dùng để chặn quay lại bác sĩ. */
