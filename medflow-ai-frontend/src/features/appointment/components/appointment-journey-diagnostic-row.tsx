@@ -1,6 +1,7 @@
 import { FileText, MapPin, QrCode, Wallet } from 'lucide-react';
 
 import { Badge } from '@/shared/ui/badge';
+import { queueStatusLabelOrNull } from '@/shared/lib/status-label';
 
 import {
   formatVnd,
@@ -43,6 +44,14 @@ export function DiagnosticRow({ diagnostic, visitCode }: DiagnosticRowProps) {
   // Chỉ nhận đường dẫn nội bộ ('/' nhưng không phải '//host'); giá trị lạ thì bỏ.
   const slipHref =
     rawSlipUrl && rawSlipUrl.startsWith('/') && !rawSlipUrl.startsWith('//') ? rawSlipUrl : null;
+  const ticketNo = diagnostic.ticketNo?.trim() || null;
+  const queueLabel = queueStatusLabelOrNull(diagnostic.queueStatus);
+  const waitingAhead =
+    typeof diagnostic.waitingAhead === 'number' &&
+    Number.isInteger(diagnostic.waitingAhead) &&
+    diagnostic.waitingAhead > 0
+      ? diagnostic.waitingAhead
+      : null;
 
   return (
     <li className="flex flex-col gap-1.5 rounded-lg border border-sky-100 bg-white px-3 py-2 text-[11px] sm:flex-row sm:items-center sm:justify-between">
@@ -51,6 +60,18 @@ export function DiagnosticRow({ diagnostic, visitCode }: DiagnosticRowProps) {
         {orderCode || diagnostic.serviceCode ? (
           <p className="font-mono text-[10px] text-sub">{orderCode ?? diagnostic.serviceCode}</p>
         ) : null}
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span
+            data-testid="journey-diagnostic-ticket"
+            className="font-mono text-[11px] font-bold text-navy"
+          >
+            STT {ticketNo ?? '—'}
+          </span>
+          {queueLabel ? <Badge tone="sky">{queueLabel}</Badge> : null}
+          {waitingAhead !== null ? (
+            <span className="text-sub">Còn {waitingAhead} người trước</span>
+          ) : null}
+        </p>
         {diagnostic.requiresFasting === true ? (
           <p className="mt-0.5">
             <Badge tone="amber">Cần nhịn ăn</Badge>

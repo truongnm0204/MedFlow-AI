@@ -154,6 +154,16 @@ export function queueStatusLabel(value: string | null | undefined): string {
   return labelFrom(QUEUE_STATUS_LABELS, value);
 }
 
+/**
+ * Như `queueStatusLabel` nhưng mã không nằm trong map trả null để nơi gọi ẩn mã lạ
+ * thay vì hiện câu "Không xác định".
+ */
+export function queueStatusLabelOrNull(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const normalized = value.trim().toUpperCase().replace(/[- ]/g, '_');
+  return QUEUE_STATUS_LABELS[normalized] ?? null;
+}
+
 export function orderStatusLabel(value: string | null | undefined): string {
   return labelFrom(ORDER_STATUS_LABELS, value);
 }

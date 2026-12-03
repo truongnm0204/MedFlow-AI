@@ -28,6 +28,11 @@ describe('normalizeAppointmentJourney — additive fields', () => {
           requiresFasting: true,
           totalAmount: 150000,
           slipUrl: '/patient/slips/DIA-801',
+          queueEntryId: 77,
+          ticketNo: ' A012 ',
+          queueStatus: ' WAITING ',
+          waitingAhead: 3,
+          servicePointId: 12,
         },
       ],
       pendingResults: [
@@ -55,6 +60,11 @@ describe('normalizeAppointmentJourney — additive fields', () => {
       requiresFasting: true,
       totalAmount: 150000,
       slipUrl: '/patient/slips/DIA-801',
+      queueEntryId: 77,
+      ticketNo: 'A012',
+      queueStatus: 'WAITING',
+      waitingAhead: 3,
+      servicePointId: 12,
     });
     expect(result.pendingResults?.[0]).toMatchObject({
       roomName: 'Phòng X-quang',
@@ -96,6 +106,11 @@ describe('normalizeAppointmentJourney — additive fields', () => {
           requiresFasting: 'yes',
           totalAmount: '150000',
           slipUrl: 42,
+          queueEntryId: -1,
+          ticketNo: 123,
+          queueStatus: 7,
+          waitingAhead: -3,
+          servicePointId: 1.5,
         },
         'rác',
       ],
@@ -121,6 +136,11 @@ describe('normalizeAppointmentJourney — additive fields', () => {
       requiresFasting: null,
       totalAmount: null,
       slipUrl: null,
+      queueEntryId: null,
+      ticketNo: null,
+      queueStatus: null,
+      waitingAhead: null,
+      servicePointId: null,
     });
     expect(result.pendingResults).toHaveLength(1);
     expect(result.pendingResults?.[0]).toMatchObject({
@@ -130,6 +150,36 @@ describe('normalizeAppointmentJourney — additive fields', () => {
     });
     expect(result.followUp).toBeNull();
     expect(result.medicalRecordId).toBeNull();
+  });
+
+  it('queue CLS: giữ số 0, bỏ field lạ và không suy STT từ orderId', () => {
+    const result = normalizeAppointmentJourney({
+      ...BASE_JOURNEY,
+      pendingDiagnostics: [
+        {
+          orderId: 999999,
+          orderCode: 'DIA-810',
+          serviceName: 'Điện tim',
+          queueEntryId: 0,
+          ticketNo: '   ',
+          queueStatus: null,
+          waitingAhead: 0,
+          servicePointId: 0,
+          unknownField: 'bỏ qua',
+        },
+      ],
+    } as unknown as AppointmentJourneyDto);
+
+    const diagnostic = result.pendingDiagnostics?.[0];
+    expect(diagnostic).toMatchObject({
+      orderId: 999999,
+      queueEntryId: 0,
+      ticketNo: null,
+      queueStatus: null,
+      waitingAhead: 0,
+      servicePointId: 0,
+    });
+    expect(diagnostic).not.toHaveProperty('unknownField');
   });
 
   it('payment: đọc đúng tổng BE, stage lạ -> null và bỏ khoản phí rác', () => {
