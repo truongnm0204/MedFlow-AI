@@ -406,10 +406,16 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
             visit.AssignedDoctorId = assignedDoctor.Id;
         }
 
+        // Owner rule (215): chưa PAID/WAIVED phí khám thì không cấp STT/không vào hàng callable.
+        var examFeeSettlement = await ExaminationFeeSettlementRules.LoadAsync(_db, visit.Id, nowLocal, ct);
+        var examFeeBlocksQueue = examFeeSettlement.HasActiveCharge && !examFeeSettlement.IsSettled;
+
         visit.ExaminationRoomId = room.Id;
-        visit.Status = string.Equals(normalizedVisitStatus, "CALLED", StringComparison.OrdinalIgnoreCase) && !roomChanged
-            ? "CALLED"
-            : "WAITING";
+        visit.Status = examFeeBlocksQueue
+            ? "CHECKED_IN"
+            : string.Equals(normalizedVisitStatus, "CALLED", StringComparison.OrdinalIgnoreCase) && !roomChanged
+                ? "CALLED"
+                : "WAITING";
         visit.CheckedInAt ??= nowLocal;
         if (!visit.CheckedInByStaffId.HasValue && actor.ActorStaffId.HasValue)
         {
@@ -419,17 +425,24 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
         var existingEntry = await FindExistingExaminationQueueEntryAsync(visit, ct);
         var previousSpId = existingEntry?.CurrentServicePointId ?? existingEntry?.ServicePointId;
 
-        var queueEntry = await UpsertExaminationQueueEntryAsync(
-            visit,
-            existingEntry,
-            appointment,
-            servicePoint,
-            normalizedPriority,
-            roomChanged,
-            today,
-            nowLocal,
-            graceMinutes,
-            ct);
+        var queueEntry = examFeeBlocksQueue
+            ? await UpsertReservedExaminationQueueEntryAsync(
+                visit,
+                existingEntry,
+                servicePoint,
+                normalizedPriority,
+                nowLocal)
+            : await UpsertExaminationQueueEntryAsync(
+                visit,
+                existingEntry,
+                appointment,
+                servicePoint,
+                normalizedPriority,
+                roomChanged,
+                today,
+                nowLocal,
+                graceMinutes,
+                ct);
 
         var effectiveHospitalForAudit = visitHospitalId ?? room.HospitalId ?? actor.ActorHospitalId;
         var changeData = JsonSerializer.Serialize(new
@@ -1115,6 +1128,53 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
 
         return existingEntries.FirstOrDefault(q => q.VisitId == visit.Id)
             ?? existingEntries.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Entry EXAMINATION giữ chỗ khi phí khám chưa PAID/WAIVED: RESERVED, không số; auto-enroller
+    /// cấp số khi thanh toán đủ (item 215).
+    /// </summary>
+    private Task<QueueEntry> UpsertReservedExaminationQueueEntryAsync(
+        Visit visit,
+        QueueEntry? existingEntry,
+        QueueServicePoint? servicePoint,
+        string? normalizedPriority,
+        DateTime nowLocal)
+    {
+        if (existingEntry is not null)
+        {
+            existingEntry.VisitId = visit.Id;
+            existingEntry.QueueType = "EXAMINATION";
+            existingEntry.ServicePointId ??= servicePoint?.Id;
+            existingEntry.CurrentServicePointId = servicePoint?.Id ?? existingEntry.ServicePointId;
+            existingEntry.QueueDate ??= DateOnly.FromDateTime(nowLocal);
+            existingEntry.Status = "RESERVED";
+            existingEntry.QueueNumber = null;
+            existingEntry.CalledAt = null;
+            existingEntry.StartedAt = null;
+            existingEntry.ReadyAt = null;
+            existingEntry.ManualPriority = normalizedPriority ?? existingEntry.ManualPriority ?? "NORMAL";
+            existingEntry.StateVersion = (existingEntry.StateVersion is > 0 ? existingEntry.StateVersion.Value : 1) + 1;
+            return Task.FromResult(existingEntry);
+        }
+
+        var entry = new QueueEntry
+        {
+            VisitId = visit.Id,
+            AppointmentId = visit.AppointmentId,
+            ServicePointId = servicePoint?.Id,
+            CurrentServicePointId = servicePoint?.Id,
+            QueueDate = DateOnly.FromDateTime(nowLocal),
+            QueueNumber = null,
+            QueueType = "EXAMINATION",
+            Status = "RESERVED",
+            PresenceStatus = "PRESENT",
+            ArrivedAt = visit.CheckedInAt ?? nowLocal,
+            ManualPriority = normalizedPriority ?? "NORMAL",
+            StateVersion = 1,
+        };
+        _db.QueueEntries.Add(entry);
+        return Task.FromResult(entry);
     }
 
     private async Task<QueueEntry> UpsertExaminationQueueEntryAsync(

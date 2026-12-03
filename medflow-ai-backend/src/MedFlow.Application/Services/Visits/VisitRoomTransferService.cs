@@ -6,6 +6,7 @@ using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -440,7 +441,15 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
             visit.OverdueReturnResultSnapshot = null;
         }
 
-        if (string.IsNullOrWhiteSpace(visit.Status) ||
+        // Owner rule (215): chưa PAID/WAIVED phí khám thì không cấp STT/không vào hàng callable.
+        var examFeeSettlement = await ExaminationFeeSettlementRules.LoadAsync(_db, visit.Id, nowLocal, ct);
+        var examFeeBlocksQueue = examFeeSettlement.HasActiveCharge && !examFeeSettlement.IsSettled;
+
+        if (examFeeBlocksQueue)
+        {
+            visit.Status = "CHECKED_IN";
+        }
+        else if (string.IsNullOrWhiteSpace(visit.Status) ||
             string.Equals(normalizedVisitStatus, "CALLED", StringComparison.OrdinalIgnoreCase))
         {
             visit.Status = "WAITING";
@@ -450,7 +459,15 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
         {
             var normalizedQueueStatus = AppointmentBookingRules.NormalizeStatusKey(context.ActiveQueueEntry.Status);
             context.ActiveQueueEntry.CurrentServicePointId = targetSpId;
-            if (string.Equals(normalizedQueueStatus, "CALLED", StringComparison.OrdinalIgnoreCase))
+            if (examFeeBlocksQueue)
+            {
+                context.ActiveQueueEntry.Status = "RESERVED";
+                context.ActiveQueueEntry.QueueNumber = null;
+                context.ActiveQueueEntry.CalledAt = null;
+                context.ActiveQueueEntry.StartedAt = null;
+                context.ActiveQueueEntry.ReadyAt = null;
+            }
+            else if (string.Equals(normalizedQueueStatus, "CALLED", StringComparison.OrdinalIgnoreCase))
             {
                 context.ActiveQueueEntry.Status = "WAITING";
                 context.ActiveQueueEntry.CalledAt = null;

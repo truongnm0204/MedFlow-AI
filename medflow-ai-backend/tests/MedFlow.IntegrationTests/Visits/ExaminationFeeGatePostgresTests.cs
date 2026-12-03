@@ -384,6 +384,77 @@ public sealed class ExaminationFeeGatePostgresTests : AuthTestBase
         }
     }
 
+    [Fact]
+    public async Task RoomAssign_AfterDoctorAssign_UnpaidExamFee_StaysReservedUntilPayment()
+    {
+        if (!await CanConnectAsync())
+        {
+            return;
+        }
+
+        var seed = await SeedAppointmentAsync(withReservedQueue: true);
+        var room = await Db.HospitalRooms.SingleAsync(r => r.Id == 1);
+        var originalCapacity = room.Capacity;
+        room.Capacity = Math.Max(originalCapacity ?? 0, 100);
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+        try
+        {
+            var checkIn = await CheckInAsync(seed.AppointmentCode);
+
+            using var scope = Factory.Services.CreateScope();
+            var assignService = scope.ServiceProvider.GetRequiredService<IVisitDoctorAssignmentService>();
+            var doctorAssigned = await assignService.AssignDoctorAsync(
+                5,
+                checkIn.VisitId.ToString(),
+                new AssignDoctorToVisitRequest(DoctorId: 1));
+            Assert.False(doctorAssigned.IsExaminationFeePaid);
+            Assert.Equal("RESERVED", doctorAssigned.QueueStatus);
+
+            var roomService = scope.ServiceProvider.GetRequiredService<IVisitRoomAssignmentService>();
+            var roomAssigned = await roomService.AssignExaminationRoomAsync(
+                5,
+                checkIn.VisitId,
+                new AssignExaminationRoomRequest(ExaminationRoomId: 1));
+
+            Assert.Equal("CHECKED_IN", roomAssigned.VisitStatus);
+            Assert.Equal("RESERVED", roomAssigned.QueueStatus);
+            Assert.Null(roomAssigned.QueueNumber);
+
+            Db.ChangeTracker.Clear();
+            var reserved = await Db.QueueEntries.AsNoTracking()
+                .SingleAsync(q => q.VisitId == checkIn.VisitId && q.QueueType == "EXAMINATION");
+            Assert.Equal("RESERVED", reserved.Status);
+            Assert.Null(reserved.QueueNumber);
+
+            var chargeId = await GetExaminationChargeIdAsync(checkIn.VisitId);
+            var cashService = scope.ServiceProvider.GetRequiredService<ICollectCashPaymentService>();
+            var cash = await cashService.CollectAsync(
+                5,
+                checkIn.VisitId.ToString(),
+                new CollectCashPaymentRequestDto(
+                    VisitChargeId: chargeId,
+                    IdempotencyKey: $"roomassign-fee-cash-{Guid.NewGuid():N}"));
+            Assert.Equal(PaymentStatuses.Paid, cash.Status);
+
+            Db.ChangeTracker.Clear();
+            var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == checkIn.VisitId);
+            Assert.Equal("WAITING", visit.Status);
+            var waiting = await Db.QueueEntries.AsNoTracking()
+                .SingleAsync(q => q.VisitId == checkIn.VisitId && q.QueueType == "EXAMINATION");
+            Assert.Equal("WAITING", waiting.Status);
+            Assert.NotNull(waiting.QueueNumber);
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+            Db.ChangeTracker.Clear();
+            var restoreRoom = await Db.HospitalRooms.SingleAsync(r => r.Id == 1);
+            restoreRoom.Capacity = originalCapacity;
+            await Db.SaveChangesAsync();
+        }
+    }
+
     private async Task<Seed> SeedAppointmentAsync(
         bool withReservedQueue,
         decimal? quotedPriceAmount = null)
