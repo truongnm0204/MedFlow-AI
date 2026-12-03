@@ -554,6 +554,10 @@ interface AssignDoctorResponseDto {
   roomName?: unknown;
   confirmedPriceAmount?: unknown;
   priceSource?: unknown;
+  queueStatus?: unknown;
+  queueNumber?: unknown;
+  isExaminationFeePaid?: unknown;
+  examinationFeeReason?: unknown;
 }
 
 function pickOptionalNumber(raw: unknown): number | null {
@@ -593,6 +597,11 @@ export async function assignDoctorToVisit(
     roomName: pickOptionalText(data.roomName) ?? payload.roomName,
     confirmedPriceAmount: pickOptionalNumber(data.confirmedPriceAmount),
     priceSource,
+    queueStatus: pickOptionalText(data.queueStatus),
+    queueNumber: pickOptionalNumber(data.queueNumber),
+    isExaminationFeePaid:
+      typeof data.isExaminationFeePaid === 'boolean' ? data.isExaminationFeePaid : null,
+    examinationFeeReason: pickOptionalText(data.examinationFeeReason),
   };
 }
 

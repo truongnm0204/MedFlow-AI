@@ -37,6 +37,11 @@ export interface AssignDoctorResult {
   roomName: string;
   confirmedPriceAmount: number | null;
   priceSource: ServicePriceSource | null;
+  /** Additive BE 8199d62b: RESERVED khi chưa thu phí khám, WAITING khi đã thu. */
+  queueStatus: string | null;
+  queueNumber: number | null;
+  isExaminationFeePaid: boolean | null;
+  examinationFeeReason: string | null;
 }
 
 export interface VisitPatientSummary {

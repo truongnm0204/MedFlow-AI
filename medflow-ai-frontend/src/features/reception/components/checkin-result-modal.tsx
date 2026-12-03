@@ -140,7 +140,9 @@ export function CheckInResultContent({
             <ShieldCheck className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
             Bác sĩ khám:
           </span>
-          <span className="font-bold text-slate-800">{result.doctorName}</span>
+          <span className="font-bold text-slate-800">
+            {result.doctorName?.trim() || 'Chưa phân công'}
+          </span>
         </div>
 
         <div className="flex justify-between items-center py-1.5">

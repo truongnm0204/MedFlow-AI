@@ -30,7 +30,13 @@ export async function confirmAppointmentBooking(
     throw new Error(parsed.error.issues[0]?.message ?? 'Thông tin xác nhận đặt lịch không hợp lệ.');
   }
 
-  const { data } = await apiClient.post<ConfirmBookingResponse>('/appointments', parsed.data);
+  // Never send doctorId for service mode: BE assigns the doctor from the shift.
+  const request: ConfirmBookingRequest = { ...parsed.data };
+  if (request.mode === 'service') {
+    delete request.doctorId;
+  }
+
+  const { data } = await apiClient.post<ConfirmBookingResponse>('/appointments', request);
   if (!data || !data.appointmentId) {
     throw new Error('Máy chủ không trả về mã lịch hẹn hợp lệ sau khi xác nhận.');
   }

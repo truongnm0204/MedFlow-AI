@@ -37,6 +37,70 @@ describe('review-booking.schema', () => {
     expect(result.success).toBe(false);
   });
 
+  it('accepts service-mode payload without a doctor and normalizes empty doctorId to undefined', () => {
+    const withoutDoctor = confirmBookingSchema.safeParse({
+      mode: 'service',
+      patientId: 'pat-child',
+      serviceId: 'srv-th-01',
+      serviceCode: 'DV-TH-01',
+      dateIso: '2026-10-14',
+      slotOrShiftId: 'shift-morning',
+      symptomNote: 'Khám tim mạch định kỳ.',
+    });
+    expect(withoutDoctor.success).toBe(true);
+    if (withoutDoctor.success) {
+      expect(withoutDoctor.data.doctorId).toBeUndefined();
+    }
+
+    const emptyDoctor = confirmBookingSchema.safeParse({
+      mode: 'service',
+      patientId: 'pat-child',
+      doctorId: '',
+      serviceId: 'srv-th-01',
+      serviceCode: 'DV-TH-01',
+      dateIso: '2026-10-14',
+      slotOrShiftId: 'shift-morning',
+      symptomNote: 'Khám tim mạch định kỳ.',
+    });
+    expect(emptyDoctor.success).toBe(true);
+    if (emptyDoctor.success) {
+      expect(emptyDoctor.data.doctorId).toBeUndefined();
+    }
+  });
+
+  it('requires a doctor in doctor mode with the original error message', () => {
+    const missingDoctor = confirmBookingSchema.safeParse({
+      mode: 'doctor',
+      patientId: 'pat-self',
+      serviceId: 'srv-th-01',
+      serviceCode: 'DV-TH-01',
+      dateIso: '2026-10-13',
+      slotOrShiftId: 'slot-0900',
+      symptomNote: 'Đau tức vùng thượng vị.',
+    });
+    expect(missingDoctor.success).toBe(false);
+    if (!missingDoctor.success) {
+      expect(missingDoctor.error.issues[0]?.message).toBe(
+        'Thông tin bác sĩ phụ trách không hợp lệ.',
+      );
+    }
+
+    const blankDoctor = confirmBookingSchema.safeParse({
+      mode: 'doctor',
+      patientId: 'pat-self',
+      doctorId: '   ',
+      serviceId: 'srv-th-01',
+      serviceCode: 'DV-TH-01',
+      dateIso: '2026-10-13',
+      slotOrShiftId: 'slot-0900',
+      symptomNote: 'Đau tức vùng thượng vị.',
+    });
+    expect(blankDoctor.success).toBe(false);
+    if (!blankDoctor.success) {
+      expect(blankDoctor.error.issues[0]?.message).toBe('Thông tin bác sĩ phụ trách không hợp lệ.');
+    }
+  });
+
   it('rejects missing required fields and invalid date format', () => {
     const missingPatient = confirmBookingSchema.safeParse({
       mode: 'doctor',
