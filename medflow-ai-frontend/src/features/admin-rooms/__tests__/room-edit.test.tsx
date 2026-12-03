@@ -55,7 +55,28 @@ describe('RoomEditPage (SCR-ADM-ROOM-02 real API)', () => {
           },
         };
       }
-      return { data: { data: [] } };
+      return {
+        data: {
+          data: [
+            {
+              id: 12,
+              code: 'DEPT-ENDO',
+              name: 'Khoa Nội tiết',
+              facility: 'MedFlow Cơ sở 1',
+              isActive: true,
+              status: 'ACTIVE',
+            },
+            {
+              id: 15,
+              code: 'DIA',
+              name: 'Khoa Cận lâm sàng',
+              facility: 'MedFlow Cơ sở 1',
+              isActive: true,
+              status: 'ACTIVE',
+            },
+          ],
+        },
+      };
     });
     vi.mocked(apiClient.put).mockResolvedValue({
       data: {
@@ -107,10 +128,17 @@ describe('RoomEditPage (SCR-ADM-ROOM-02 real API)', () => {
     await waitFor(() => {
       expect(apiClient.put).toHaveBeenCalledWith(
         '/admin/rooms/2',
-        expect.objectContaining({ name: 'Phòng khám Nội tiết 2 Cập nhật' }),
+        expect.objectContaining({
+          name: 'Phòng khám Nội tiết 2 Cập nhật',
+          departmentId: 12,
+          department: 'Khoa Nội tiết',
+        }),
       );
       expect(mockNavigate).toHaveBeenCalledWith('/admin/rooms');
     });
+    expect(
+      screen.queryByRole('option', { name: 'Khoa Chẩn đoán hình ảnh' }),
+    ).not.toBeInTheDocument();
     first.unmount();
 
     renderAt('nope');

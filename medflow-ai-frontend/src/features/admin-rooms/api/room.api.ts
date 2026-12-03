@@ -198,6 +198,9 @@ export async function updateAdminRoomApi(
   },
 ): Promise<RoomItem> {
   const numericId = String(id).replace(/\D/g, '') || String(id);
+  const trimmedDepartment = payload.department.trim();
+  const safeDepartment =
+    trimmedDepartment && trimmedDepartment !== 'Chưa phân khoa' ? trimmedDepartment : undefined;
   try {
     const { data } = await apiClient.put<ExaminationRoomApiItemDto>(
       `/admin/rooms/${encodeURIComponent(numericId)}`,
@@ -206,7 +209,7 @@ export async function updateAdminRoomApi(
         code: payload.roomCode,
         name: payload.name,
         departmentId: payload.departmentId ?? null,
-        department: payload.department,
+        ...(safeDepartment ? { department: safeDepartment } : {}),
         roomType: payload.type,
         type: payload.type,
         location: payload.location,
@@ -219,5 +222,35 @@ export async function updateAdminRoomApi(
     return mapRoomItem(data);
   } catch (error) {
     throw extractRoomApiError(error, 'Không thể cập nhật thông tin buồng khám.');
+  }
+}
+
+export async function deactivateAdminRoomApi(
+  id: string | number,
+  payload?: { reason?: string; note?: string; confirmUnderstood?: boolean },
+): Promise<void> {
+  const numericId = String(id).replace(/\D/g, '') || String(id);
+  try {
+    await apiClient.post(`/admin/rooms/${encodeURIComponent(numericId)}/deactivate`, {
+      reason: payload?.reason ?? null,
+      note: payload?.note ?? null,
+      confirmUnderstood: payload?.confirmUnderstood ?? false,
+    });
+  } catch (error) {
+    throw extractRoomApiError(error, 'Không thể ngừng hoạt động buồng khám.');
+  }
+}
+
+export async function reactivateAdminRoomApi(
+  id: string | number,
+  payload?: { reason?: string },
+): Promise<void> {
+  const numericId = String(id).replace(/\D/g, '') || String(id);
+  try {
+    await apiClient.post(`/admin/rooms/${encodeURIComponent(numericId)}/reactivate`, {
+      reason: payload?.reason ?? null,
+    });
+  } catch (error) {
+    throw extractRoomApiError(error, 'Không thể kích hoạt lại buồng khám.');
   }
 }

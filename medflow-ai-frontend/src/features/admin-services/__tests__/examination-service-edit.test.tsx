@@ -24,23 +24,47 @@ describe('ServiceEditModal (SCR-ADM-ESV-03 real API)', () => {
       draft: null,
     });
 
-    vi.mocked(apiClient.get).mockResolvedValue({
-      data: {
-        data: [
-          {
-            id: 101,
-            serviceCode: 'EX-1-01',
-            name: 'Khám Nội Tổng quát & Tư vấn Sức khỏe',
-            description: 'Khám tổng quát',
-            category: 'Khám Lâm sàng',
-            departmentName: 'Khoa Khám bệnh',
-            price: 300000,
-            allowsOnlineBooking: true,
-            isActive: true,
-            status: 'ACTIVE',
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (String(url).includes('/admin/departments')) {
+        return {
+          data: {
+            data: [
+              { id: 1, code: 'OPD', name: 'Khoa Khám bệnh', isActive: true, status: 'ACTIVE' },
+              { id: 2, code: 'GI', name: 'Khoa Tiêu hóa', isActive: true, status: 'ACTIVE' },
+            ],
           },
-        ],
-      },
+        };
+      }
+      return {
+        data: {
+          data: [
+            {
+              id: 101,
+              serviceCode: 'EX-1-01',
+              name: 'Khám Nội Tổng quát & Tư vấn Sức khỏe',
+              description: 'Khám tổng quát',
+              category: 'Khám Lâm sàng',
+              departmentName: 'Khoa Khám bệnh',
+              price: 300000,
+              allowsOnlineBooking: true,
+              isActive: true,
+              status: 'ACTIVE',
+            },
+            {
+              id: 102,
+              serviceCode: 'EX-GI-01',
+              name: 'Khám Tiêu hóa lần đầu',
+              description: 'Khám tiêu hóa',
+              category: 'Khám Lâm sàng',
+              departmentName: 'Khoa Tiêu hóa',
+              price: 250000,
+              allowsOnlineBooking: true,
+              isActive: true,
+              status: 'ACTIVE',
+            },
+          ],
+        },
+      };
     });
     vi.mocked(apiClient.put).mockImplementation(async (_url, body) => ({
       data: {
@@ -109,9 +133,35 @@ describe('ServiceEditModal (SCR-ADM-ESV-03 real API)', () => {
         '/admin/examination-services/101',
         expect.objectContaining({
           name: 'Khám Nội Tổng quát & Tư vấn Chuyên sâu VIP',
+          departmentId: 1,
         }),
       );
       expect(screen.getByText('Danh mục Dịch vụ Page Mock')).toBeInTheDocument();
+    });
+  });
+
+  it('allows saving a DB-seeded service with alphanumeric code EX-GI-01', async () => {
+    renderModal('EX-GI-01');
+    expect(await screen.findByDisplayValue('Khám Tiêu hóa lần đầu')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: 'Khoa Nội Tiêu hóa - Gan Mật (Dept. Gastro)' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Tên Dịch vụ khám ngoại trú/i), {
+      target: { value: 'Khám Tiêu hóa lần đầu (Cập nhật)' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu dịch vụ khám/i }));
+
+    await waitFor(() => {
+      expect(apiClient.put).toHaveBeenCalledWith(
+        '/admin/examination-services/102',
+        expect.objectContaining({
+          serviceCode: 'EX-GI-01',
+          name: 'Khám Tiêu hóa lần đầu (Cập nhật)',
+          departmentId: 2,
+          department: 'Khoa Tiêu hóa',
+        }),
+      );
     });
   });
 });

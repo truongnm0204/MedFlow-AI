@@ -8,6 +8,7 @@ import { DOCTOR_CREATE_DRAFT_STORAGE_KEY, DoctorCreatePage } from '../pages/doct
 
 vi.mock('@/shared/lib/axios', () => ({
   apiClient: {
+    get: vi.fn(),
     post: vi.fn(),
   },
 }));
@@ -16,12 +17,79 @@ describe('DoctorCreatePage (SCR-ADM-DOC-02 real API, no prefilled SAMPLE)', () =
   beforeEach(() => {
     vi.clearAllMocks();
     window.sessionStorage.clear();
+    vi.mocked(apiClient.get).mockImplementation(async (url) => {
+      if (String(url).includes('/admin/departments')) {
+        return {
+          data: {
+            data: [
+              { id: 2, code: 'GI', name: 'Khoa Nội Tiêu hóa', isActive: true, status: 'ACTIVE' },
+              { id: 3, code: 'CARD', name: 'Khoa Tim mạch', isActive: true, status: 'ACTIVE' },
+            ],
+          },
+        };
+      }
+      if (String(url).includes('/admin/rooms')) {
+        return {
+          data: {
+            data: [
+              {
+                id: 101,
+                roomCode: 'RM-001',
+                name: 'Khám Tiêu hóa 101',
+                departmentName: 'Khoa Nội Tiêu hóa',
+                status: 'ACTIVE',
+                isActive: true,
+              },
+              {
+                id: 102,
+                roomCode: 'RM-002',
+                name: 'Khám Tim mạch 201',
+                departmentName: 'Khoa Tim mạch',
+                status: 'ACTIVE',
+                isActive: true,
+              },
+            ],
+          },
+        };
+      }
+      if (String(url).includes('/admin/doctors/specialties')) {
+        return {
+          data: [
+            { id: 1, code: 'GI', name: 'Nội Tiêu hóa' },
+            { id: 2, code: 'CARD', name: 'Tim mạch' },
+          ],
+        };
+      }
+      if (String(url).includes('/admin/staff')) {
+        return {
+          data: {
+            data: [
+              {
+                staffId: 14,
+                code: 'STF-014',
+                fullName: 'BS. Đỗ Minh Quân',
+                email: 'quan.dm@medflow.test',
+                roleCode: 'DOCTOR',
+                department: 'Khoa Tim mạch',
+                status: 'ACTIVE',
+              },
+            ],
+          },
+        };
+      }
+      return { data: { data: [] } };
+    });
     vi.mocked(apiClient.post).mockResolvedValue({
       data: {
         id: 245,
         doctorCode: 'DOC-0245',
         staffCode: 'STF-0142',
         fullName: 'BS. Nguyễn Văn An',
+        defaultRoomId: 101,
+        defaultRoomCode: 'RM-001',
+        defaultRoomName: 'Khám Tiêu hóa 101',
+        room: 'RM-001 (Khám Tiêu hóa 101)',
+        phone: '02438258899',
         isActive: true,
       },
     });
@@ -67,7 +135,7 @@ describe('DoctorCreatePage (SCR-ADM-DOC-02 real API, no prefilled SAMPLE)', () =
         specialty: 'Nội Tiêu hóa',
         department: 'Khoa Nội Tiêu hóa',
         license: '018492/BYT-CCHN',
-        room: 'PK-101 (Phòng Tiêu hóa 1)',
+        room: 'RM-001 (Khám Tiêu hóa 101)',
         phone: '02438258899',
         experience: 5,
         scope: 'Khám Nội',
@@ -83,6 +151,9 @@ describe('DoctorCreatePage (SCR-ADM-DOC-02 real API, no prefilled SAMPLE)', () =
       'DOC-0500',
     );
     expect((screen.getByLabelText('Năm mốc 1') as HTMLInputElement).value).toBe('2020');
+    await screen.findByRole('option', { name: 'RM-001 (Khám Tiêu hóa 101)' });
+    expect(screen.queryByRole('option', { name: /PK-101/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Khoa CĐHA & Thăm dò' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Tạo Hồ sơ Bác sĩ/ }));
 
@@ -93,6 +164,9 @@ describe('DoctorCreatePage (SCR-ADM-DOC-02 real API, no prefilled SAMPLE)', () =
           doctorCode: 'DOC-0500',
           staffCode: 'STF-1500',
           department: 'Khoa Nội Tiêu hóa',
+          defaultRoomId: 101,
+          room: 'RM-001 (Khám Tiêu hóa 101)',
+          phone: '02438258899',
         }),
       );
       expect(screen.getByText('Danh sách Bác sĩ')).toBeInTheDocument();
@@ -102,6 +176,8 @@ describe('DoctorCreatePage (SCR-ADM-DOC-02 real API, no prefilled SAMPLE)', () =
 
   it('surfaces backend error message when POST /admin/doctors rejects and validates bad inputs', async () => {
     renderPage();
+    await screen.findByRole('option', { name: 'RM-001 (Khám Tiêu hóa 101)' });
+    await screen.findByRole('option', { name: 'Nội Tiêu hóa' });
 
     // Validation on empty/invalid form
     fireEvent.change(screen.getByLabelText(/Mã Bác sĩ HIS Định danh/), {
@@ -110,7 +186,7 @@ describe('DoctorCreatePage (SCR-ADM-DOC-02 real API, no prefilled SAMPLE)', () =
     fireEvent.click(screen.getByRole('button', { name: /Tạo Hồ sơ Bác sĩ/ }));
 
     await waitFor(() => {
-      expect(screen.getByText('Mã bác sĩ có dạng DOC-0000')).toBeInTheDocument();
+      expect(screen.getByText('Mã bác sĩ phải có dạng DOC-001 hoặc DOC-0000')).toBeInTheDocument();
       expect(screen.getByText('Vui lòng chọn khoa công tác')).toBeInTheDocument();
     });
     expect(apiClient.post).not.toHaveBeenCalled();
@@ -136,7 +212,7 @@ describe('DoctorCreatePage (SCR-ADM-DOC-02 real API, no prefilled SAMPLE)', () =
       target: { value: 'Khoa Nội Tiêu hóa' },
     });
     fireEvent.change(screen.getByLabelText(/Buồng khám mặc định/), {
-      target: { value: 'PK-101 (Phòng Tiêu hóa 1)' },
+      target: { value: 'RM-001 (Khám Tiêu hóa 101)' },
     });
     fireEvent.change(screen.getByLabelText(/Học hàm \/ Học vị/), {
       target: { value: 'Bác sĩ Chuyên khoa I' },
@@ -162,15 +238,15 @@ describe('DoctorCreatePage (SCR-ADM-DOC-02 real API, no prefilled SAMPLE)', () =
     const { container, unmount } = renderPage();
 
     // Auto-save after 30s when dirty
-    fireEvent.change(screen.getByLabelText(/Chuyên khoa Chuyên sâu/), {
-      target: { value: 'Tiêu hóa Test' },
+    fireEvent.change(screen.getByLabelText(/Họ và tên Bác sĩ/), {
+      target: { value: 'BS. Nháp Tự Động' },
     });
     act(() => {
       vi.advanceTimersByTime(30_000);
     });
     expect(
-      JSON.parse(window.sessionStorage.getItem(DOCTOR_CREATE_DRAFT_STORAGE_KEY) || '{}').specialty,
-    ).toBe('Tiêu hóa Test');
+      JSON.parse(window.sessionStorage.getItem(DOCTOR_CREATE_DRAFT_STORAGE_KEY) || '{}').name,
+    ).toBe('BS. Nháp Tự Động');
 
     // Add and remove milestone
     fireEvent.click(screen.getByRole('button', { name: '⊕ Thêm mốc đào tạo' }));

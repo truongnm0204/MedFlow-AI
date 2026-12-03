@@ -4,6 +4,10 @@ namespace MedFlow.Application.Interfaces.Services;
 
 public interface IDiagnosticStaffAssignmentService
 {
+    Task<DiagnosticStaffAssignmentOptionsDto> GetOptionsAsync(
+        long actorUserId,
+        CancellationToken ct = default);
+
     Task<DiagnosticMeAssignmentDto> GetMyAssignmentAsync(
         long actorUserId,
         CancellationToken ct = default);

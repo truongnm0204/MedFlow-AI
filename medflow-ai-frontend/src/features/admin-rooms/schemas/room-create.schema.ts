@@ -2,16 +2,6 @@ import { z } from 'zod';
 
 import type { CreateRoomInput } from '../types/room-create.types';
 
-export const ROOM_DEPARTMENTS = [
-  'Khoa Nội Tiêu hóa',
-  'Khoa Nội tiết',
-  'Khoa Tim mạch',
-  'Khoa Nhi',
-  'Khoa Tai Mũi Họng',
-  'Khoa Da liễu',
-  'Khoa Chẩn đoán hình ảnh',
-] as const;
-
 export const ROOM_CAPACITY_OPTIONS = [1, 2, 3, 4] as const;
 
 export const roomCreateSchema = z.object({

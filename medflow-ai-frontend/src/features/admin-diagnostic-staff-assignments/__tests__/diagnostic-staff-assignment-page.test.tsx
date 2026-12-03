@@ -34,30 +34,17 @@ interface AssignmentRow {
   isActive: boolean;
 }
 
-const STAFF_DTO = {
-  staffId: 101,
-  code: 'STF-101',
-  fullName: 'Lê Kỹ Thuật',
-  email: 'ktv101@medflow.test',
-  roleCode: 'DIAGNOSTIC_STAFF',
-  role: 'Kỹ thuật viên',
-  department: 'Khoa Xét nghiệm',
-  status: 'ACTIVE',
-};
-
-const SERVICE_DTO = {
-  id: 1,
-  serviceCode: 'DIA-CBC',
-  name: 'Công thức máu',
-  servicePoints: [
+const OPTIONS_DTO = {
+  staff: [
     {
-      servicePointId: 11,
-      name: 'Bàn lấy máu 1',
-      roomId: 1,
-      roomCode: 'XN-101',
-      roomName: 'Phòng XN 101',
-      isActive: true,
+      staffId: 101,
+      staffCode: 'STF-101',
+      fullName: 'Lê Kỹ Thuật',
+      departmentName: 'Khoa Xét nghiệm',
     },
+  ],
+  servicePoints: [
+    { servicePointId: 11, name: 'Bàn lấy máu 1', roomCode: 'XN-101', roomName: 'Phòng XN 101' },
   ],
 };
 
@@ -92,30 +79,7 @@ function createApiHarness(initial: AssignmentRow[] = [makeAssignment()]) {
     if (url === '/admin/diagnostic-staff-assignments') {
       return { data: { items: assignments, total: assignments.length } };
     }
-    if (url === '/admin/diagnostic-services') {
-      return {
-        data: {
-          hospitalId: 1,
-          hospitalCode: 'HOS-001',
-          hospitalName: 'Bệnh viện MedFlow',
-          data: [SERVICE_DTO],
-          total: 1,
-          page: 1,
-          pageSize: 100,
-          totalPages: 1,
-          metrics: {},
-        },
-      };
-    }
-    if (url === '/admin/staff') {
-      return {
-        data: {
-          data: [STAFF_DTO],
-          metrics: { total: 1, active: 1, locked: 0, disabled: 0 },
-          totalPages: 1,
-        },
-      };
-    }
+    if (url === '/admin/diagnostic-staff-assignments/options') return { data: OPTIONS_DTO };
     throw new Error(`Unmocked GET ${String(url)}`);
   });
 
@@ -346,30 +310,7 @@ describe('DiagnosticStaffAssignmentPage (merged admin contract)', () => {
     );
     getMock.mockImplementation(async (url) => {
       if (url === '/admin/diagnostic-staff-assignments') throw notFound;
-      if (url === '/admin/diagnostic-services') {
-        return {
-          data: {
-            hospitalId: 1,
-            hospitalCode: 'HOS-001',
-            hospitalName: 'Bệnh viện MedFlow',
-            data: [SERVICE_DTO],
-            total: 1,
-            page: 1,
-            pageSize: 100,
-            totalPages: 1,
-            metrics: {},
-          },
-        };
-      }
-      if (url === '/admin/staff') {
-        return {
-          data: {
-            data: [STAFF_DTO],
-            metrics: { total: 1, active: 1, locked: 0, disabled: 0 },
-            totalPages: 1,
-          },
-        };
-      }
+      if (url === '/admin/diagnostic-staff-assignments/options') return { data: OPTIONS_DTO };
       throw new Error(`Unmocked GET ${String(url)}`);
     });
 

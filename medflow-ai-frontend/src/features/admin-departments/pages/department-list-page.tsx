@@ -1,5 +1,6 @@
 import { CheckCircle2, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
 import { Alert } from '@/shared/ui/alert';
@@ -44,6 +45,7 @@ function exportDepartmentsToCsv(departments: DepartmentItem[]) {
 }
 
 export function DepartmentListPage() {
+  const navigate = useNavigate();
   const departmentsQuery = useAdminDepartments();
   const deactivateMutation = useDeactivateDepartmentMutation();
   const reactivateMutation = useReactivateDepartmentMutation();
@@ -142,6 +144,7 @@ export function DepartmentListPage() {
             setPage(1);
           }}
           onExport={() => exportDepartmentsToCsv(filtered)}
+          onCreate={() => navigate('/admin/departments/new')}
         />
 
         {departmentsQuery.isPending && (
@@ -184,6 +187,9 @@ export function DepartmentListPage() {
             page={currentPage}
             pageSize={PAGE_SIZE}
             onPageChange={setPage}
+            onViewDetail={(dept) =>
+              navigate(`/admin/departments/${encodeURIComponent(dept.code || dept.id)}/edit`)
+            }
             onRequestDeactivate={(dept) => setDeactivatingDepartment(dept)}
             onToggleStatus={handleToggleStatus}
           />

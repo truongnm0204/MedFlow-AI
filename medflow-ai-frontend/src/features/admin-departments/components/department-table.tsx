@@ -8,6 +8,7 @@ interface DepartmentTableProps {
   page: number;
   pageSize: number;
   onPageChange: (page: number) => void;
+  onViewDetail?: (department: DepartmentItem) => void;
   onRequestDeactivate?: (department: DepartmentItem) => void;
   onToggleStatus?: (departmentId: string) => void;
 }
@@ -18,6 +19,7 @@ export function DepartmentTable({
   page,
   pageSize,
   onPageChange,
+  onViewDetail,
   onRequestDeactivate,
   onToggleStatus,
 }: DepartmentTableProps) {
@@ -96,6 +98,7 @@ export function DepartmentTable({
                       type="button"
                       aria-label={`Xem chi tiết ${dep.name}`}
                       title={`Xem chi tiết ${dep.name}`}
+                      onClick={() => onViewDetail?.(dep)}
                       className="rounded-md p-1.5 text-sub hover:bg-canvas hover:text-navy transition-colors"
                     >
                       <Eye className="h-4 w-4" aria-hidden="true" />

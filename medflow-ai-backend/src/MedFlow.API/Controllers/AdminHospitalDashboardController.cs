@@ -11,7 +11,7 @@ namespace MedFlow.API.Controllers;
 [Route("api/v1/admin/hospital-dashboard")]
 [Route("api/v1/hospital-admin/dashboard")]
 [Route("api/v1/admin/dashboard/hospital")]
-[Authorize(Roles = RoleNames.HospitalAdmin)]
+[Authorize(Roles = $"{RoleNames.HospitalAdmin},{RoleNames.SystemAdmin}")]
 public sealed class AdminHospitalDashboardController : ControllerBase
 {
     private readonly IHospitalAdminDashboardService _dashboardService;

@@ -20,6 +20,10 @@ public sealed record DoctorAdminListItemDto(
     string? ProfessionalBio,
     string? QualificationsSummary,
     bool HasPendingAppointments = false,
-    int PendingAppointmentsCount = 0
+    int PendingAppointmentsCount = 0,
+    long? DefaultRoomId = null,
+    string? DefaultRoomCode = null,
+    string? DefaultRoomName = null,
+    string? Room = null
 );
 

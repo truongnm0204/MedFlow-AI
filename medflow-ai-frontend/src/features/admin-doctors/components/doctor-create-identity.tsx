@@ -3,16 +3,31 @@ import type { FieldErrors, UseFormRegister } from 'react-hook-form';
 
 import { formControlClass as doctorControlClass } from '@/shared/components/form/form-primitives';
 
-import { DEPARTMENTS } from '../data/doctor-demo-data';
+import type {
+  AdminDoctorDepartmentOption,
+  AdminDoctorRoomOption,
+  AdminDoctorStaffOption,
+} from '../api/doctor-admin.api';
 import type { DoctorFormValues } from '../schemas/doctor.schema';
 import { DoctorCard, DoctorField } from './doctor-form-primitives';
 
-interface Props {
+interface IdentityProps {
   register: UseFormRegister<DoctorFormValues>;
   errors: FieldErrors<DoctorFormValues>;
   portrait: string | null;
   onPortraitChange: (file: File | null) => void;
   portraitError: string;
+  availableStaff?: AdminDoctorStaffOption[];
+  onPickStaff?: (staffCode: string) => void;
+}
+
+interface AssignmentProps {
+  register: UseFormRegister<DoctorFormValues>;
+  errors: FieldErrors<DoctorFormValues>;
+  departments: AdminDoctorDepartmentOption[];
+  rooms: AdminDoctorRoomOption[];
+  isLoadingDepartments?: boolean;
+  isLoadingRooms?: boolean;
 }
 
 export function DoctorCreateIdentity({
@@ -21,7 +36,9 @@ export function DoctorCreateIdentity({
   portrait,
   onPortraitChange,
   portraitError,
-}: Props) {
+  availableStaff = [],
+  onPickStaff,
+}: IdentityProps) {
   return (
     <DoctorCard title="1. ĐỊNH DANH" note="Bắt buộc theo chuẩn ISO/HL7">
       <div className="space-y-5">
@@ -30,7 +47,7 @@ export function DoctorCreateIdentity({
             <DoctorField
               label="Mã Bác sĩ HIS Định danh"
               required
-              hint="Nhập mã bác sĩ theo dạng DOC-0000."
+              hint="Nhập mã bác sĩ theo dạng DOC-001 hoặc DOC-0000."
               error={errors.id?.message}
             >
               <input placeholder="DOC-0245" className={doctorControlClass} {...register('id')} />
@@ -38,14 +55,43 @@ export function DoctorCreateIdentity({
             <DoctorField
               label="Mã Nhân sự liên kết (Staff Code)"
               required
-              hint="Mã tài khoản nhân sự y tế đã khởi tạo."
+              hint="Mã tài khoản nhân sự y tế đã khởi tạo (VD: STF-004). Họ tên & email sẽ đồng bộ theo nhân sự."
               error={errors.staffId?.message}
             >
               <input
                 placeholder="STF-0142"
+                list="doctor-available-staff-list"
                 className={doctorControlClass}
-                {...register('staffId')}
+                {...register('staffId', {
+                  onChange: (event) => onPickStaff?.(event.target.value),
+                })}
               />
+              <datalist id="doctor-available-staff-list">
+                {availableStaff.map((staff) => (
+                  <option key={staff.staffId} value={staff.code}>
+                    {staff.fullName} ({staff.department || staff.roleCode})
+                  </option>
+                ))}
+              </datalist>
+              {availableStaff.length > 0 ? (
+                <select
+                  aria-label="Chọn nhanh nhân sự từ DB"
+                  defaultValue=""
+                  onChange={(event) => {
+                    if (event.target.value) {
+                      onPickStaff?.(event.target.value);
+                    }
+                  }}
+                  className={`${doctorControlClass} mt-2 text-xs text-sub`}
+                >
+                  <option value="">-- Chọn nhanh nhân sự có sẵn trong DB --</option>
+                  {availableStaff.map((staff) => (
+                    <option key={staff.staffId} value={staff.code}>
+                      {staff.code} - {staff.fullName} ({staff.email})
+                    </option>
+                  ))}
+                </select>
+              ) : null}
             </DoctorField>
             <DoctorField label="Họ và tên Bác sĩ" required error={errors.name?.message}>
               <input
@@ -84,7 +130,14 @@ export function DoctorCreateIdentity({
   );
 }
 
-export function DoctorCreateAssignment({ register, errors }: Pick<Props, 'register' | 'errors'>) {
+export function DoctorCreateAssignment({
+  register,
+  errors,
+  departments,
+  rooms,
+  isLoadingDepartments = false,
+  isLoadingRooms = false,
+}: AssignmentProps) {
   return (
     <DoctorCard title="2. PHÂN CÔNG CÔNG TÁC & TIẾP NHẬN BUỒNG KHÁM" note="Khu vực Khám Ngoại trú">
       <div className="grid gap-5 sm:grid-cols-2">
@@ -95,9 +148,13 @@ export function DoctorCreateAssignment({ register, errors }: Pick<Props, 'regist
           error={errors.department?.message}
         >
           <select className={doctorControlClass} {...register('department')}>
-            <option value="">Chọn khoa</option>
-            {DEPARTMENTS.map((item) => (
-              <option key={item}>{item}</option>
+            <option value="">
+              {isLoadingDepartments ? 'Đang tải khoa phòng...' : 'Chọn khoa'}
+            </option>
+            {departments.map((item) => (
+              <option key={item.id} value={item.name}>
+                {item.name}
+              </option>
             ))}
           </select>
         </DoctorField>
@@ -108,14 +165,18 @@ export function DoctorCreateAssignment({ register, errors }: Pick<Props, 'regist
           error={errors.room?.message}
         >
           <select className={doctorControlClass} {...register('room')}>
-            <option value="">Chọn buồng khám</option>
-            <option>PK-102 (Phòng Tiêu hóa 2) - Tầng 2, Tòa A</option>
-            <option>PK-101 (Phòng Tiêu hóa 1)</option>
-            <option>PK-108 (Phòng Tim mạch)</option>
+            <option value="">
+              {isLoadingRooms ? 'Đang tải buồng khám...' : 'Chọn buồng khám'}
+            </option>
+            {rooms.map((room) => (
+              <option key={room.id} value={room.label}>
+                {room.label}
+              </option>
+            ))}
           </select>
         </DoctorField>
-        <DoctorField label="Điện thoại bàn / Nội bộ Buồng khám">
-          <input className={doctorControlClass} {...register('phone')} />
+        <DoctorField label="Điện thoại bàn / Nội bộ Buồng khám" error={errors.phone?.message}>
+          <input placeholder="02438258899" className={doctorControlClass} {...register('phone')} />
         </DoctorField>
         <DoctorField label="Email tiếp nhận ca khám (Auto SSO)" error={errors.email?.message}>
           <input type="email" className={doctorControlClass} {...register('email')} />

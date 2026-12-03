@@ -116,8 +116,9 @@ public sealed class DoctorAdminService : IDoctorAdminService
             .Take(pageSize)
             .ToListAsync(ct);
 
-        // 6. Tính số lượng lịch hẹn chờ khám cho các bác sĩ trong trang hiện tại
+        // 6. Tính số lượng lịch hẹn chờ khám và tải buồng khám mặc định cho các bác sĩ trong trang hiện tại
         Dictionary<long, int> pendingCounts = new();
+        Dictionary<long, HospitalRoom> defaultRoomLookup = new();
         if (doctors.Count > 0)
         {
             try
@@ -136,13 +137,20 @@ public sealed class DoctorAdminService : IDoctorAdminService
             {
                 // In-memory test context without Appointments DbSet configured
             }
+
+            defaultRoomLookup = await LoadDefaultRoomLookupAsync(
+                doctors.Where(d => d.DefaultRoomId.HasValue).Select(d => d.DefaultRoomId!.Value),
+                ct);
         }
 
         // 7. Ánh xạ sang DTO trả về
         var items = doctors.Select(d =>
         {
             var count = pendingCounts.GetValueOrDefault(d.Id, 0);
-            return MapToDto(d, count > 0, count);
+            var defaultRoom = d.DefaultRoomId.HasValue
+                ? defaultRoomLookup.GetValueOrDefault(d.DefaultRoomId.Value)
+                : null;
+            return MapToDto(d, count > 0, count, defaultRoom);
         }).ToList();
 
         return new DoctorAdminListResponseDto(
@@ -152,6 +160,21 @@ public sealed class DoctorAdminService : IDoctorAdminService
             PageSize: pageSize,
             TotalPages: totalPages
         );
+    }
+
+    public async Task<IReadOnlyList<DoctorSpecialtyOptionDto>> GetSpecialtyOptionsAsync(
+        long actorUserId,
+        CancellationToken ct = default)
+    {
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        await EnsureAdminAccessAsync(actorUserId, nowUtc, ct);
+
+        return await _db.Specialties
+            .AsNoTracking()
+            .Where(s => s.IsActive != false)
+            .OrderBy(s => s.Name)
+            .Select(s => new DoctorSpecialtyOptionDto(s.Id, s.SpecialtyCode, s.Name))
+            .ToListAsync(ct);
     }
 
     public Task<DoctorAdminListItemDto> UpdateDoctorAsync(
@@ -201,7 +224,10 @@ public sealed class DoctorAdminService : IDoctorAdminService
             request.ProfileImageUrl is null &&
             request.ProfessionalBio is null &&
             request.Biography is null &&
-            request.QualificationsSummary is null)
+            request.QualificationsSummary is null &&
+            request.DefaultRoomId is null &&
+            request.Room is null &&
+            request.Phone is null)
         {
             throw new ValidationException("Vui lòng cung cấp ít nhất một thông tin cần cập nhật cho bác sĩ.");
         }
@@ -315,10 +341,21 @@ public sealed class DoctorAdminService : IDoctorAdminService
             throw new ValidationException("Tóm tắt bằng cấp chuyên môn không được vượt quá 500 ký tự.");
         }
 
-        if (request.ProfileImageUrl is not null &&
-            request.ProfileImageUrl.Trim().Length > 500)
+        if (request.ProfileImageUrl is not null)
         {
-            throw new ValidationException("Đường dẫn ảnh đại diện không được vượt quá 500 ký tự.");
+            var trimmedImage = request.ProfileImageUrl.Trim();
+            var maxImageLen = trimmedImage.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)
+                ? 2_800_000
+                : 500;
+            if (trimmedImage.Length > maxImageLen)
+            {
+                throw new ValidationException("Đường dẫn ảnh đại diện vượt quá giới hạn cho phép.");
+            }
+        }
+
+        if (request.Phone is not null && request.Phone.Trim().Length > 30)
+        {
+            throw new ValidationException("Số điện thoại công vụ không được vượt quá 30 ký tự.");
         }
 
         string? trimmedReason = null;
@@ -418,6 +455,17 @@ public sealed class DoctorAdminService : IDoctorAdminService
             }
         }
 
+        var updateDefaultRoom = request.DefaultRoomId.HasValue || request.Room is not null;
+        HospitalRoom? resolvedDefaultRoom = null;
+        if (updateDefaultRoom)
+        {
+            resolvedDefaultRoom = await ResolveDefaultRoomForDoctorAsync(
+                doctorHospitalId,
+                request.DefaultRoomId,
+                request.Room,
+                ct);
+        }
+
         if (normalizedFullName is not null && doctor.Staff is null)
         {
             throw new ConflictException("Hồ sơ bác sĩ chưa được liên kết với nhân sự để cập nhật họ tên.");
@@ -483,6 +531,8 @@ public sealed class DoctorAdminService : IDoctorAdminService
                 profileImageUrl = doctor.ProfileImageUrl,
                 professionalBio = doctor.ProfessionalBio,
                 qualificationsSummary = doctor.QualificationsSummary,
+                defaultRoomId = doctor.DefaultRoomId,
+                workPhone = doctor.WorkPhone,
             };
 
             if (resolvedSpecialty is not null)
@@ -543,6 +593,18 @@ public sealed class DoctorAdminService : IDoctorAdminService
                     : request.QualificationsSummary.Trim();
             }
 
+            if (updateDefaultRoom)
+            {
+                doctor.DefaultRoomId = resolvedDefaultRoom?.Id;
+            }
+
+            if (request.Phone is not null)
+            {
+                doctor.WorkPhone = string.IsNullOrWhiteSpace(request.Phone)
+                    ? null
+                    : request.Phone.Trim();
+            }
+
             var updatedSnapshot = new
             {
                 specialtyId = doctor.SpecialtyId,
@@ -557,6 +619,8 @@ public sealed class DoctorAdminService : IDoctorAdminService
                 profileImageUrl = doctor.ProfileImageUrl,
                 professionalBio = doctor.ProfessionalBio,
                 qualificationsSummary = doctor.QualificationsSummary,
+                defaultRoomId = doctor.DefaultRoomId,
+                workPhone = doctor.WorkPhone,
             };
 
             var changeData = JsonSerializer.Serialize(new
@@ -594,7 +658,14 @@ public sealed class DoctorAdminService : IDoctorAdminService
             throw new ConflictException("Hồ sơ bác sĩ đang được thao tác đồng thời. Vui lòng tải lại và thử lại.");
         }
 
-        return MapToDto(doctor);
+        var currentDefaultRoom = updateDefaultRoom
+            ? resolvedDefaultRoom
+            : (doctor.DefaultRoomId.HasValue
+                ? (await LoadDefaultRoomLookupAsync([doctor.DefaultRoomId.Value], ct))
+                    .GetValueOrDefault(doctor.DefaultRoomId.Value)
+                : null);
+
+        return MapToDto(doctor, defaultRoom: currentDefaultRoom);
     }
 
     private static (long? Id, string? Code) ParseDoctorIdentifier(string idOrCode)
@@ -751,7 +822,92 @@ public sealed class DoctorAdminService : IDoctorAdminService
         return (isSystemAdmin, actorStaff?.HospitalId);
     }
 
-    private static DoctorAdminListItemDto MapToDto(Doctor d, bool hasPending = false, int pendingCount = 0) =>
+    private async Task<Dictionary<long, HospitalRoom>> LoadDefaultRoomLookupAsync(
+        IEnumerable<long> roomIds,
+        CancellationToken ct)
+    {
+        var ids = roomIds.Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return new Dictionary<long, HospitalRoom>();
+        }
+
+        try
+        {
+            return await _db.HospitalRooms
+                .AsNoTracking()
+                .Where(r => ids.Contains(r.Id))
+                .ToDictionaryAsync(r => r.Id, ct);
+        }
+        catch (NotSupportedException)
+        {
+            return new Dictionary<long, HospitalRoom>();
+        }
+    }
+
+    private async Task<HospitalRoom?> ResolveDefaultRoomForDoctorAsync(
+        long hospitalId,
+        long? defaultRoomId,
+        string? roomToken,
+        CancellationToken ct)
+    {
+        if (defaultRoomId.HasValue)
+        {
+            if (defaultRoomId.Value <= 0)
+            {
+                throw new ValidationException("ID buồng khám mặc định phải lớn hơn 0.");
+            }
+
+            var roomById = await _db.HospitalRooms
+                .AsNoTracking()
+                .FirstOrDefaultAsync(r => r.Id == defaultRoomId.Value, ct)
+                ?? throw new NotFoundException("HospitalRoom", defaultRoomId.Value);
+
+            if (roomById.HospitalId.HasValue && roomById.HospitalId.Value != hospitalId)
+            {
+                throw new ValidationException("Buồng khám mặc định không thuộc cùng cơ sở y tế với bác sĩ.");
+            }
+
+            if (!string.Equals(roomById.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ValidationException($"Buồng khám '{roomById.RoomCode}' hiện không ở trạng thái hoạt động.");
+            }
+
+            return roomById;
+        }
+
+        if (string.IsNullOrWhiteSpace(roomToken) ||
+            string.Equals(roomToken.Trim(), "Chưa phân buồng", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var trimmed = roomToken.Trim();
+        var parenIndex = trimmed.IndexOf(" (", StringComparison.Ordinal);
+        var codeCandidate = (parenIndex > 0 ? trimmed[..parenIndex] : trimmed).Trim().ToUpperInvariant();
+        var fullUpper = trimmed.ToUpperInvariant();
+
+        var roomByToken = await _db.HospitalRooms
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                r => (!r.HospitalId.HasValue || r.HospitalId.Value == hospitalId) &&
+                     (r.RoomCode.ToUpper() == codeCandidate || r.Name.ToUpper() == fullUpper),
+                ct)
+            ?? throw new NotFoundException("HospitalRoom", trimmed);
+
+        if (!string.Equals(roomByToken.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ValidationException($"Buồng khám '{roomByToken.RoomCode}' hiện không ở trạng thái hoạt động.");
+        }
+
+        return roomByToken;
+    }
+
+    private static DoctorAdminListItemDto MapToDto(
+        Doctor d,
+        bool hasPending = false,
+        int pendingCount = 0,
+        HospitalRoom? defaultRoom = null) =>
         new(
             Id: d.Id,
             DoctorCode: d.DoctorCode,
@@ -759,7 +915,7 @@ public sealed class DoctorAdminService : IDoctorAdminService
             StaffCode: d.Staff?.StaffCode,
             FullName: d.Staff?.FullName ?? string.Empty,
             Email: d.Staff?.User?.Email,
-            Phone: null,
+            Phone: d.WorkPhone,
             Degree: d.ProfessionalTitle,
             SpecialtyId: d.SpecialtyId,
             SpecialtyName: d.Specialty?.Name,
@@ -772,7 +928,11 @@ public sealed class DoctorAdminService : IDoctorAdminService
             ProfessionalBio: d.ProfessionalBio,
             QualificationsSummary: d.QualificationsSummary,
             HasPendingAppointments: hasPending,
-            PendingAppointmentsCount: pendingCount
+            PendingAppointmentsCount: pendingCount,
+            DefaultRoomId: d.DefaultRoomId,
+            DefaultRoomCode: defaultRoom?.RoomCode,
+            DefaultRoomName: defaultRoom?.Name,
+            Room: defaultRoom is null ? null : $"{defaultRoom.RoomCode} ({defaultRoom.Name})"
         );
 
     public async Task<DeactivateDoctorResponseDto> DeactivateDoctorAsync(
@@ -1357,6 +1517,12 @@ public sealed class DoctorAdminService : IDoctorAdminService
         var rawImage = !string.IsNullOrWhiteSpace(request.ProfileImageUrl) ? request.ProfileImageUrl : request.Portrait;
         string? profileImageUrl = string.IsNullOrWhiteSpace(rawImage) ? null : rawImage.Trim();
 
+        string? workPhone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        if (workPhone is not null && workPhone.Length > 30)
+        {
+            throw new ArgumentException("Số điện thoại công vụ không được vượt quá 30 ký tự.", nameof(request.Phone));
+        }
+
         bool isActive;
         if (request.IsActive.HasValue)
         {
@@ -1568,6 +1734,16 @@ public sealed class DoctorAdminService : IDoctorAdminService
             throw new ArgumentException($"Chuyên khoa '{specialty.Name}' đang tạm ngưng hoạt động.", nameof(request.SpecialtyId));
         }
 
+        HospitalRoom? defaultRoom = null;
+        if (request.DefaultRoomId.HasValue || !string.IsNullOrWhiteSpace(request.Room))
+        {
+            defaultRoom = await ResolveDefaultRoomForDoctorAsync(
+                hospitalId,
+                request.DefaultRoomId,
+                request.Room,
+                ct);
+        }
+
         // 9. Persist Doctor and return DoctorAdminListItemDto
         var doctor = new Doctor
         {
@@ -1581,7 +1757,9 @@ public sealed class DoctorAdminService : IDoctorAdminService
             YearsOfExperience = yearsOfExperience,
             LicenseNumber = licenseNumber,
             ProfessionalBio = professionalBio,
-            QualificationsSummary = qualificationsSummary
+            QualificationsSummary = qualificationsSummary,
+            DefaultRoomId = defaultRoom?.Id,
+            WorkPhone = workPhone
         };
 
         _db.Doctors.Add(doctor);
@@ -1594,7 +1772,7 @@ public sealed class DoctorAdminService : IDoctorAdminService
             StaffCode: staff.StaffCode,
             FullName: staff.FullName,
             Email: staff.User?.Email,
-            Phone: string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+            Phone: doctor.WorkPhone,
             Degree: doctor.ProfessionalTitle,
             SpecialtyId: specialty?.Id,
             SpecialtyName: specialty?.Name,
@@ -1605,7 +1783,13 @@ public sealed class DoctorAdminService : IDoctorAdminService
             IsActive: doctor.IsActive,
             ProfileImageUrl: doctor.ProfileImageUrl,
             ProfessionalBio: doctor.ProfessionalBio,
-            QualificationsSummary: doctor.QualificationsSummary
+            QualificationsSummary: doctor.QualificationsSummary,
+            HasPendingAppointments: false,
+            PendingAppointmentsCount: 0,
+            DefaultRoomId: doctor.DefaultRoomId,
+            DefaultRoomCode: defaultRoom?.RoomCode,
+            DefaultRoomName: defaultRoom?.Name,
+            Room: defaultRoom is null ? null : $"{defaultRoom.RoomCode} ({defaultRoom.Name})"
         );
     }
 }

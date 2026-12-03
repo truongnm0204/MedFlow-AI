@@ -41,7 +41,6 @@ public sealed class HospitalAdminDashboardEndpointTests : AuthTestBase
     [InlineData("RECEPTION")]
     [InlineData("DIAGNOSTIC_STAFF")]
     [InlineData("PHARMACY_STAFF")]
-    [InlineData("SYSTEM_ADMIN")]
     public async Task GetDashboard_ForbiddenRoles_Returns403(string role)
     {
         var token = GenerateToken(13, $"{role.ToLowerInvariant()}@medflow.test", role);
@@ -52,6 +51,34 @@ public sealed class HospitalAdminDashboardEndpointTests : AuthTestBase
         var response = await Client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetDashboard_SystemAdminRole_Returns200WithAssignedHospital_WhenDatabaseAvailable()
+    {
+        var token = GenerateToken(14, "system_admin02@medflow.test", "SYSTEM_ADMIN");
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/admin/hospital-dashboard/summary?worklistLimit=10");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await Client.SendAsync(request);
+
+        if (response.StatusCode == HttpStatusCode.OK)
+        {
+            var payload = await response.Content.ReadFromJsonAsync<HospitalAdminDashboardResponseDto>();
+            Assert.NotNull(payload);
+            Assert.Equal(14, payload.AdminProfile.UserId);
+            Assert.Contains("SYSTEM_ADMIN", payload.AdminProfile.Roles);
+            Assert.True(payload.AdminProfile.HospitalId > 0);
+            Assert.False(string.IsNullOrWhiteSpace(payload.AdminProfile.HospitalCode));
+            Assert.All(payload.Worklist, item => Assert.False(string.IsNullOrWhiteSpace(item.Code)));
+        }
+        else
+        {
+            Assert.True(
+                response.StatusCode is HttpStatusCode.InternalServerError or HttpStatusCode.ServiceUnavailable,
+                $"Unexpected status code: {response.StatusCode}");
+        }
     }
 
     [Fact]

@@ -7,7 +7,7 @@ import {
   formControlClass,
 } from '@/shared/components/form/form-primitives';
 
-import { DEPARTMENTS } from '../data/examination-services-data';
+import type { AdminServiceDepartmentOption } from '../api/examination-service.api';
 import type { ExaminationServiceFormValues } from '../schemas/examination-service.schema';
 
 interface ServiceCreateFormProps {
@@ -18,6 +18,8 @@ interface ServiceCreateFormProps {
   onlineBooking: boolean;
   onOnlineBookingChange: (val: boolean) => void;
   descriptionLength: number;
+  departments: AdminServiceDepartmentOption[];
+  isLoadingDepartments?: boolean;
 }
 
 export function ServiceCreateForm({
@@ -28,6 +30,8 @@ export function ServiceCreateForm({
   onlineBooking,
   onOnlineBookingChange,
   descriptionLength,
+  departments,
+  isLoadingDepartments = false,
 }: ServiceCreateFormProps) {
   return (
     <div className="space-y-6">
@@ -42,7 +46,7 @@ export function ServiceCreateForm({
           <FormField
             label="Mã Dịch vụ"
             required
-            topNote="Đề xuất tự động theo chuẩn HIS (EX-x-xx)"
+            topNote="Chuẩn HIS (VD: EX-GI-03 hoặc EX-2-09)"
             error={errors.code?.message}
             hint={
               <span className="flex items-center gap-1.5 font-medium text-primary">
@@ -128,10 +132,12 @@ export function ServiceCreateForm({
               {...register('department')}
               className={`${formControlClass} cursor-pointer`}
             >
-              <option value="">-- Chọn khoa phòng quản lý --</option>
-              {DEPARTMENTS.map((dept) => (
-                <option key={dept} value={dept}>
-                  {dept}
+              <option value="">
+                {isLoadingDepartments ? 'Đang tải khoa phòng...' : '-- Chọn khoa phòng quản lý --'}
+              </option>
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.name}>
+                  {dept.name}
                 </option>
               ))}
             </select>
