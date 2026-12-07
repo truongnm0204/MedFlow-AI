@@ -136,14 +136,10 @@ export function normalizeResultEntryItemApproval(
   };
 }
 
-/** Dịch vụ bật luật 2 người (hoặc progress chứng minh required > 1 / đã có lượt duyệt). */
-export function requiresTwoPersonApproval(item: {
-  requiresTwoPersonApproval?: boolean | null;
-  approvalProgress?: DiagnosticResultApprovalProgressDto | null;
-}): boolean {
-  if (item.requiresTwoPersonApproval === true) return true;
-  const progress = item.approvalProgress;
-  return Boolean(progress && (progress.required > 1 || progress.done > 0));
+/** Kết quả tồn từ luật cũ (chờ kiểm tra/chờ người thứ 2) — một người chốt được. */
+export function isLegacyPendingApprovalStatus(status?: string | null): boolean {
+  const normalized = (status ?? '').trim().toUpperCase();
+  return normalized === 'PENDING_VERIFY' || normalized === 'PENDING_SECOND';
 }
 
 export interface ApprovalActor {
@@ -212,19 +208,11 @@ export function approvalStatusBadge(
   if (isFinalized || normalized === 'FINALIZED') {
     return { label: 'Đã chốt', tone: 'emerald' };
   }
-  if (normalized === 'PENDING_SECOND' || normalized === 'PENDING_VERIFY') {
-    return { label: 'Chờ người thứ 2', tone: 'amber' };
-  }
   return { label: 'Chờ duyệt', tone: 'amber' };
 }
 
 const APPROVAL_ERROR_MESSAGES: Readonly<Record<string, string>> = {
-  SELF_APPROVAL: 'Bạn không thể tự duyệt kết quả mình nhập',
   ALREADY_APPROVED: 'Kết quả đã được duyệt ở bước này',
-  SAME_APPROVER: 'Một người không được duyệt cả hai bước kiểm tra và chốt.',
-  TWO_PERSON_APPROVAL_REQUIRED:
-    'Dịch vụ này bắt buộc duyệt 2 người; hãy duyệt kiểm tra rồi chốt kết quả.',
-  NOT_ENABLED: 'Dịch vụ này không bật duyệt 2 người',
   NOT_PENDING: 'Kết quả chưa sẵn sàng để duyệt hoặc đã được chốt trước đó.',
 };
 
@@ -265,12 +253,7 @@ export function resolveDiagnosticApprovalErrorMessage(error: unknown): string | 
   return null;
 }
 
-export function resolveApprovalRoleForAction(
-  required: number,
-  hasVerify: boolean,
-  hasFinalize: boolean,
-): DiagnosticResultApprovalRole {
-  if (required <= 1) return 'FINALIZE';
-  if (hasVerify && !hasFinalize) return 'FINALIZE';
-  return 'VERIFY';
+/** Một chữ ký duy nhất: mọi lượt duyệt đều là chốt. */
+export function resolveApprovalRoleForAction(): DiagnosticResultApprovalRole {
+  return 'FINALIZE';
 }

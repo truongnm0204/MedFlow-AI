@@ -551,24 +551,13 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
                 Assert.Equal(HttpStatusCode.OK, pendingVerifyResp.StatusCode);
             }
 
-            using (var selfVerifyResp = await SendJsonAsync(
-                HttpMethod.Post,
-                $"/api/v1/diagnostic/orders/{bloodOrderCode}/result/verify",
-                new VerifyDiagnosticResultRequest(
-                    Conclusion: "Công thức máu bình thường.",
-                    VerificationNote: "Tự thẩm định trái phép"),
-                labStaff1Token))
-            {
-                Assert.Equal(HttpStatusCode.Conflict, selfVerifyResp.StatusCode);
-            }
-
             using (var independentVerifyResp = await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/diagnostic/orders/{bloodOrderCode}/result/verify",
                 new VerifyDiagnosticResultRequest(
                     Conclusion: "Công thức máu bình thường, không thiếu máu.",
-                    VerificationNote: "Đã thẩm định độc lập người thứ hai."),
-                labStaff2Token))
+                    VerificationNote: "Người nhập tự duyệt theo luật một chữ ký."),
+                labStaff1Token))
             {
                 Assert.Equal(HttpStatusCode.OK, independentVerifyResp.StatusCode);
                 var verifiedDto = (await independentVerifyResp.Content.ReadFromJsonAsync<EnterDiagnosticResultResponseDto>(WebJson))!;
@@ -578,7 +567,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
 
             Db.ChangeTracker.Clear();
             Assert.True(await Db.AuditLogs.AsNoTracking().AnyAsync(a =>
-                a.HospitalId == fx.HospitalId && a.Action == "DIAGNOSTIC_RESULT_VERIFIED"));
+                a.HospitalId == fx.HospitalId && a.Action == "DIAGNOSTIC_RESULT_FINALIZED"));
             Assert.Equal("AWAITING_RESULTS", (await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == visit.Id)).Status);
 
             using (var finalizeUsResp = await SendJsonAsync(

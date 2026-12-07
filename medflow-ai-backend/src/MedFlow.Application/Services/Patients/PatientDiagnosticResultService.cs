@@ -616,7 +616,7 @@ public sealed class PatientDiagnosticResultService : IPatientDiagnosticResultSer
         if (IsCancelled(bundle))
             return null;
 
-        var requiresVerification = bundle.Service?.RequiresResultVerification == true;
+        var requiresVerification = false;
         var latest = ChooseLatestVersion(bundle.Versions);
         var publishedVersion = requiresVerification
             ? ChooseVerifiedVersion(bundle.Result, bundle.Versions)

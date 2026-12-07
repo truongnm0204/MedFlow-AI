@@ -569,9 +569,9 @@ public sealed class DiagnosticDashboardServiceTests : IDisposable
         Assert.Contains(result.Queue, q => q.PatientName == "Lê Minh Cường" && q.Status == "COMPLETED" && q.Category == "IMAGING");
         Assert.Contains(result.Queue, q => q.PatientName == "Phạm Thu Dung" && q.Status == "ORDERED");
 
-        // Pending results include IN_PROGRESS (PENDING_VERIFY), CONFIRMED (DRAFT), COMPLETED (FINALIZED)
+        // Pending results include IN_PROGRESS (DRAFT, single-approver), CONFIRMED (DRAFT), COMPLETED (FINALIZED)
         Assert.Equal(3, result.PendingResults.Count);
-        Assert.Contains(result.PendingResults, r => r.PatientName == "Nguyễn Văn An" && r.Status == "PENDING_VERIFY");
+        Assert.Contains(result.PendingResults, r => r.PatientName == "Nguyễn Văn An" && r.Status == "DRAFT");
         Assert.Contains(result.PendingResults, r => r.PatientName == "Trần Thị Bích" && r.Status == "DRAFT");
         Assert.Contains(result.PendingResults, r => r.PatientName == "Lê Minh Cường" && r.Status == "FINALIZED");
 

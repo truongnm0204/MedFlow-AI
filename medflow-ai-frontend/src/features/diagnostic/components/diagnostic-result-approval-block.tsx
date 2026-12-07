@@ -1,7 +1,6 @@
 import { ShieldCheck, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 
-import { useAuthStore } from '@/features/auth/store/auth.store';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -10,9 +9,7 @@ import { useDiagnosticResultApprovals } from '../hooks/use-diagnostic-result-ent
 import {
   approvalRoleLabel,
   approvalStatusBadge,
-  requiresTwoPersonApproval,
-  resolveApprovalActorFlags,
-  resolveApprovalRoleForAction,
+  isLegacyPendingApprovalStatus,
 } from '../lib/diagnostic-result-approval';
 import type { DiagnosticResultEntryItemDto } from '../types/diagnostic-result-entry.types';
 import { DiagnosticResultApprovalModal } from './diagnostic-result-approval-modal';
@@ -36,60 +33,29 @@ function formatApprovalTime(iso?: string | null): string {
 }
 
 /**
- * Khối duyệt 2 người (P2-E). Chỉ render khi dịch vụ bật luật 2 người
- * hoặc tiến độ duyệt có dữ liệu; dịch vụ 1 người giữ UI cũ.
+ * Khối chốt kết quả (một chữ ký). Chỉ render cho kết quả tồn ở trạng thái
+ * chờ kiểm tra/chờ người thứ 2; người nhập cũng được tự chốt.
  */
 export function DiagnosticResultApprovalBlock({
   order,
   hasResultWritePermission,
 }: DiagnosticResultApprovalBlockProps) {
-  const authUser = useAuthStore((state) => state.user);
   const [modalOpen, setModalOpen] = useState(false);
-  const shouldShow = requiresTwoPersonApproval(order);
+  const shouldShow = !order.isResultFinalized && isLegacyPendingApprovalStatus(order.resultStatus);
   const approvalsQuery = useDiagnosticResultApprovals(order.orderCode, shouldShow);
 
   if (!shouldShow) return null;
 
   const status = approvalsQuery.data;
-  const progress = status?.approvalProgress ?? order.approvalProgress ?? null;
-  const required = Math.max(status?.requiredApprovals ?? progress?.required ?? 0, 0);
-  const done = status?.doneApprovals ?? progress?.done ?? 0;
   const approvalItems = status?.approvals ?? [];
   const isFinalized = status?.isFinalized ?? order.isResultFinalized;
   const badge = approvalStatusBadge(status?.status ?? order.resultStatus, isFinalized);
-  const flags = resolveApprovalActorFlags(order, approvalItems, {
-    userId: authUser?.id,
-    staffCode: authUser?.staffCode,
-  });
-  const role = resolveApprovalRoleForAction(required, flags.hasVerify, flags.hasFinalize);
-  const canApprove = status?.approvalProgress.canApprove ?? progress?.canApprove ?? false;
-  const canFinalize = status?.canFinalize ?? (required > 1 && flags.hasVerify);
-  const actionAllowed = role === 'FINALIZE' ? canFinalize : canApprove;
-  const actionEnabled =
-    hasResultWritePermission &&
-    !isFinalized &&
-    actionAllowed &&
-    !flags.actorApproved &&
-    !flags.enteredByActor;
-  const primaryLabel = role === 'FINALIZE' ? 'Chốt kết quả' : 'Duyệt (kiểm tra)';
-
-  let disabledReason: string | null = null;
-  if (!hasResultWritePermission) {
-    disabledReason = 'Tài khoản chưa được cấp quyền duyệt kết quả cận lâm sàng.';
-  } else if (isFinalized) {
-    disabledReason = 'Kết quả đã được chốt.';
-  } else if (flags.actorApproved) {
-    disabledReason = 'Bạn đã duyệt kết quả này.';
-  } else if (flags.enteredByActor) {
-    disabledReason = 'Bạn không thể tự duyệt kết quả mình nhập';
-  } else if (role === 'FINALIZE' && !canFinalize) {
-    disabledReason =
-      required > 1 && !flags.hasVerify
-        ? 'Cần người thứ nhất duyệt (kiểm tra) trước khi chốt kết quả.'
-        : 'Chưa đủ điều kiện chốt kết quả.';
-  } else if (!actionAllowed) {
-    disabledReason = 'Bạn không có quyền duyệt kết quả này';
-  }
+  const actionEnabled = hasResultWritePermission && !isFinalized;
+  const disabledReason = !hasResultWritePermission
+    ? 'Tài khoản chưa được cấp quyền duyệt kết quả cận lâm sàng.'
+    : isFinalized
+      ? 'Kết quả đã được chốt.'
+      : null;
 
   return (
     <section
@@ -106,10 +72,6 @@ export function DiagnosticResultApprovalBlock({
           <Badge tone={badge.tone}>{badge.label}</Badge>
         </span>
       </div>
-
-      <p className="text-[11px] font-semibold text-ink" data-testid="result-approval-progress">
-        Đã duyệt {done}/{required}
-      </p>
 
       {approvalsQuery.isError ? (
         <Alert tone="error">
@@ -174,7 +136,7 @@ export function DiagnosticResultApprovalBlock({
             data-testid="result-approval-primary-button"
           >
             <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{primaryLabel}</span>
+            <span>Chốt kết quả</span>
           </Button>
           {disabledReason ? (
             <span className="text-[10px] text-sub" data-testid="result-approval-disabled-reason">
@@ -187,7 +149,7 @@ export function DiagnosticResultApprovalBlock({
       <DiagnosticResultApprovalModal
         open={modalOpen}
         orderCode={order.orderCode}
-        role={role}
+        role="FINALIZE"
         onClose={() => setModalOpen(false)}
       />
     </section>

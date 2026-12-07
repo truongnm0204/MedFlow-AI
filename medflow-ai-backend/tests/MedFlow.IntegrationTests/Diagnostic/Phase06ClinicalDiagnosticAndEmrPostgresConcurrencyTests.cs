@@ -566,18 +566,7 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
                 Assert.Equal("DRAFT", draftRes.ResultStatus);
                 Assert.False(draftRes.IsFinalized);
 
-                // 4D. Direct FINALIZED on RequiresResultVerification=true throws 409; PENDING_VERIFY succeeds; self-verify by Staff 1 throws 409
-                await Assert.ThrowsAsync<ConflictException>(() =>
-                    resultSvc.EnterDiagnosticResultAsync(
-                        fx.DiagStaff1UserId,
-                        orderCode,
-                        new EnterDiagnosticResultRequest(
-                            ResultText: "WBC 9.1 G/L; HGB 138 g/L; PLT 245 G/L.",
-                            Conclusion: "Công thức máu bình thường.",
-                            Status: "FINALIZED",
-                            IsFinalized: true,
-                            CorrectionReason: "Thử khóa trực tiếp không qua thẩm định.")));
-
+                // 4D. Single-approver rule: explicit PENDING_VERIFY is still accepted (no direct-finalize or self-verify block)
                 var pendingVerify = await resultSvc.EnterDiagnosticResultAsync(
                     fx.DiagStaff1UserId,
                     orderCode,
@@ -589,14 +578,6 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
                         IsFinalized: false,
                         CorrectionReason: "Chuyển chờ bác sĩ xét nghiệm thẩm định độc lập."));
                 Assert.Equal("PENDING_VERIFY", pendingVerify.ResultStatus);
-
-                await Assert.ThrowsAsync<ConflictException>(() =>
-                    resultSvc.VerifyDiagnosticResultAsync(
-                        fx.DiagStaff1UserId,
-                        orderCode,
-                        new VerifyDiagnosticResultRequest(
-                            Conclusion: "Công thức máu bình thường.",
-                            VerificationNote: "Tự duyệt kết quả của chính mình")));
             }
 
             // 4E. Before verification, report-file HTTP endpoint blocks owning PATIENT (403) and other patient (403),
@@ -633,7 +614,7 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
 
                 Assert.Equal("VERIFIED", verifiedRes.ResultStatus);
                 Assert.True(verifiedRes.IsFinalized);
-                Assert.Equal(fx.DiagStaff1Id, verifiedRes.LatestVersion.EnteredByStaffId);
+                Assert.Equal(fx.DiagStaff2Id, verifiedRes.LatestVersion.EnteredByStaffId);
                 Assert.Equal(fx.DiagStaff2Id, verifiedRes.LatestVersion.VerifiedByStaffId);
             }
 

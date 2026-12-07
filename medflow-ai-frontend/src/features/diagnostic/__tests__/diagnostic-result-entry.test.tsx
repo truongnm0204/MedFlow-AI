@@ -197,7 +197,7 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
     expect(postSpy).not.toHaveBeenCalled();
   });
 
-  it('cho phep luu nhap khi conclusion trong, chan external URL tren reportFileUrl va chan tu tham dinh (BUG-P6-04 / BUG-P6-06)', async () => {
+  it('cho phep luu nhap khi conclusion trong, chan external URL tren reportFileUrl (BUG-P6-04 / BUG-P6-06)', async () => {
     renderPage();
 
     fireEvent.click(await screen.findByTestId('result-entry-order-row-DIA-202610-0048'));
@@ -225,21 +225,6 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
     const successBanner = await screen.findByTestId('result-entry-success');
     expect(successBanner).toHaveTextContent('DIA-202610-0048');
     expect(successBanner).toHaveTextContent('Bản nháp');
-
-    // 3. On requiresResultVerification=true order (DIA-202610-0044), saving PENDING_VERIFY by current staff blocks self-verification
-    fireEvent.click(await screen.findByTestId('result-entry-order-row-DIA-202610-0044'));
-    await screen.findByTestId('result-entry-form');
-    fireEvent.change(screen.getByLabelText('Nội dung kết quả cận lâm sàng'), {
-      target: { value: 'Glucose đói 14.1 mmol/L, HbA1c 9.2%.' },
-    });
-    const pendingVerifyRadio = screen
-      .getAllByRole('radio')
-      .find((el) => (el as HTMLInputElement).value === 'PENDING_VERIFY');
-    expect(pendingVerifyRadio).toBeDefined();
-    fireEvent.click(pendingVerifyRadio!);
-    fireEvent.click(screen.getByRole('button', { name: /Lưu kết quả/i }));
-
-    expect(await screen.findByTestId('self-verification-blocked-notice')).toBeInTheDocument();
   });
 
   it('luu ket qua hop le tao phien ban moi va hien thi banner thanh cong + cap nhat bang', async () => {

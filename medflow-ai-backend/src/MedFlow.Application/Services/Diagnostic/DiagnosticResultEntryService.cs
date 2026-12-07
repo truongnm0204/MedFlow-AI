@@ -579,17 +579,10 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 "Dịch vụ cận lâm sàng chưa được bắt đầu hoặc hoàn tất thực hiện kỹ thuật. Vui lòng chuyển trạng thái thực hiện sang Đang thực hiện hoặc Hoàn tất trước khi nhập kết quả.");
         }
 
-        var requiresResultVerification = service.RequiresResultVerification ?? true;
+        // Quy tắc mới: một chữ ký, người nhập tự chốt; không còn thẩm định/duyệt 2 người.
+        const bool requiresResultVerification = false;
         var (targetResultStatus, isFinalized, isVerified) = ResolveTargetResultStatus(validated, requiresResultVerification);
 
-        EnforceTwoPersonVerificationGate(
-            requiresResultVerification,
-            isFinalized,
-            targetResultStatus,
-            existingResultSnapshot,
-            latestExistingVersion,
-            staffAccess.Staff.Id);
-        EnforceTwoPersonApprovalFinalizeGate(service.RequiresTwoPersonApproval, isFinalized, orderCode);
 
         var previousOrderStatus = ResolveEffectiveOrderStatus(
             trackedOrder,
@@ -692,18 +685,9 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                     "Phiếu chỉ định cận lâm sàng đã bị hủy, không thể nhập kết quả.");
             }
 
-            EnforceTwoPersonVerificationGate(
-                requiresResultVerification,
-                isFinalized,
-                targetResultStatus,
-                postLockExistingResult,
-                postLockLatestVersion,
-                staffAccess.Staff.Id);
-            EnforceTwoPersonApprovalFinalizeGate(postLockResultService.RequiresTwoPersonApproval, isFinalized, orderCode);
-
             var approvalsReset = await ResetResultApprovalsOnEditAsync(
                 postLockExistingResult,
-                postLockResultService.RequiresTwoPersonApproval,
+                false,
                 orderCode,
                 actorUserId,
                 hospitalId,
@@ -1042,12 +1026,6 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             staffAccess.Staff,
             verifyService?.DepartmentId);
 
-        if (verifyService?.RequiresTwoPersonApproval == true)
-        {
-            throw new ConflictException(
-                "[TWO_PERSON_APPROVAL_REQUIRED] Dịch vụ cận lâm sàng bắt buộc duyệt 2 người; vui lòng dùng thao tác duyệt VERIFY/FINALIZE thay vì thẩm định một bước.");
-        }
-
         lookupBundle.ResultsByOrderId.TryGetValue(targetOrder.Id, out var preResult);
         var preVersions = preResult is not null && lookupBundle.VersionsByResultId.TryGetValue(preResult.Id, out var loadedPreVers)
             ? loadedPreVers
@@ -1087,12 +1065,6 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         var effectiveReportUrl = effectiveRequest.ReportFileUrl is not null
             ? DiagnosticOrderLifecycleHelper.ValidateInternalReportFileUrl(effectiveRequest.ReportFileUrl)
             : DiagnosticOrderLifecycleHelper.ValidateInternalReportFileUrl(preLatestVersion.ReportFileUrl);
-
-        if (preLatestVersion.EnteredByStaffId.HasValue && preLatestVersion.EnteredByStaffId.Value == staffAccess.Staff.Id)
-        {
-            throw new ConflictException(
-                "Vi phạm quy tắc thẩm định độc lập 2 người (Two-Person Verification): người nhập kết quả không được tự thẩm định kết quả của chính mình.");
-        }
 
         var verifiedResponse = await EnterDiagnosticResultAsync(
             actorUserId,
@@ -1135,16 +1107,11 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         }
 
         var effectiveRequest = request ?? new ApproveDiagnosticResultRequest();
-        var role = NormalizeApprovalRole(effectiveRequest.Role);
+        // Một chữ ký duy nhất: mọi lượt duyệt đều chốt (FINALIZE); Role client gửi (nếu có) bị bỏ qua.
+        const string role = "FINALIZE";
         var note = NormalizeApprovalNote(effectiveRequest.Note);
 
         var target = await LoadApprovalTargetAsync(actorUserId, idOrCode, requireResultWritePermission: true, ct);
-        if (!target.Service.RequiresTwoPersonApproval)
-        {
-            throw new ConflictException(
-                "[NOT_ENABLED] Dịch vụ cận lâm sàng này không bật luật duyệt 2 người; hãy dùng thẩm định/xác nhận thông thường.");
-        }
-
         var nowUtc = target.NowUtc;
         var nowLocal = target.NowLocal;
         var referenceDate = target.ReferenceDate;
@@ -1232,28 +1199,10 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                     $"[NOT_PENDING] Phiếu chỉ định cận lâm sàng '{orderCode}' đã được duyệt đủ và khóa cuối trước đó.");
             }
 
-            if (latestVersion.EnteredByStaffId.HasValue && latestVersion.EnteredByStaffId.Value == staffAccess.Staff.Id)
-            {
-                throw new ConflictException(
-                    "[SELF_APPROVAL] Người nhập kết quả không được tự duyệt kết quả của chính mình.");
-            }
-
             if (approvals.Any(a => string.Equals(a.Role, role, StringComparison.Ordinal)))
             {
                 throw new ConflictException(
                     $"[ALREADY_APPROVED] Kết quả đã được duyệt ở bước {role} trước đó.");
-            }
-
-            if (approvals.Any(a => a.ApproverUserId == actorUserId))
-            {
-                throw new ConflictException(
-                    "[SAME_APPROVER] Một người không được thực hiện cả hai lượt duyệt VERIFY và FINALIZE.");
-            }
-
-            if (role == "FINALIZE" && !approvals.Any(a => string.Equals(a.Role, "VERIFY", StringComparison.Ordinal)))
-            {
-                throw new ConflictException(
-                    "[NOT_PENDING] Chưa có lượt duyệt VERIFY; không thể duyệt FINALIZE trước khi người thứ nhất duyệt.");
             }
 
             var approval = new DiagnosticResultApproval
@@ -1268,13 +1217,6 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             _db.DiagnosticResultApprovals.Add(approval);
             approvals.Add(approval);
 
-            if (role == "VERIFY")
-            {
-                trackedResult.Status = "PENDING_SECOND";
-                trackedResult.FinalizedAt = null;
-                trackedResult.FinalizedByStaffId = null;
-            }
-            else
             {
                 trackedResult.Status = "FINALIZED";
                 trackedResult.FinalizedAt = nowLocal;
@@ -1535,16 +1477,11 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         DiagnosticResultVersion? latestVersion,
         CancellationToken ct)
     {
-        var required = service.RequiresTwoPersonApproval ? 2 : 1;
+        // Một chữ ký: người nhập cũng được tự chốt; chỉ cần kết quả chưa khóa.
+        const int required = 1;
         var isFinalized = IsDiagnosticResultRowFinalized(result, latestVersion);
-        var actorStaffId = staffAccess.Staff.Id;
-        var actorUserId = staffAccess.Staff.UserId ?? 0;
-        var actorApproved = actorUserId > 0 && approvals.Any(a => a.ApproverUserId == actorUserId);
-        var enteredByActor = latestVersion?.EnteredByStaffId.HasValue == true && latestVersion.EnteredByStaffId.Value == actorStaffId;
-        var hasVerify = approvals.Any(a => string.Equals(a.Role, "VERIFY", StringComparison.Ordinal));
-        var hasFinalize = approvals.Any(a => string.Equals(a.Role, "FINALIZE", StringComparison.Ordinal));
-        var canApprove = service.RequiresTwoPersonApproval && !isFinalized && !enteredByActor && !actorApproved;
-        var canFinalize = service.RequiresTwoPersonApproval && !isFinalized && hasVerify && !hasFinalize;
+        var canApprove = !isFinalized;
+        var canFinalize = !isFinalized;
 
         var approverUserIds = approvals.Select(a => a.ApproverUserId).Distinct().ToList();
         Dictionary<long, Staff> staffByUserId;
@@ -1584,7 +1521,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             OrderId: order.Id,
             OrderCode: orderCode,
             Status: AppointmentBookingRules.NormalizeStatusKey(result.Status),
-            RequiresTwoPersonApproval: service.RequiresTwoPersonApproval,
+            RequiresTwoPersonApproval: false,
             IsFinalized: isFinalized,
             CanFinalize: canFinalize,
             RequiredApprovals: required,
@@ -1693,17 +1630,6 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         }
     }
 
-    private static string NormalizeApprovalRole(string? rawRole)
-    {
-        var role = rawRole?.Trim().ToUpperInvariant();
-        if (role is not ("VERIFY" or "FINALIZE"))
-        {
-            throw new ValidationException("[INVALID_ROLE] Role duyệt kết quả phải là VERIFY hoặc FINALIZE.");
-        }
-
-        return role;
-    }
-
     private static string? NormalizeApprovalNote(string? rawNote)
     {
         if (string.IsNullOrWhiteSpace(rawNote))
@@ -1718,18 +1644,6 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         }
 
         return note;
-    }
-
-    private static void EnforceTwoPersonApprovalFinalizeGate(
-        bool requiresTwoPersonApproval,
-        bool isFinalized,
-        string orderCode)
-    {
-        if (requiresTwoPersonApproval && isFinalized)
-        {
-            throw new ConflictException(
-                $"[TWO_PERSON_APPROVAL_REQUIRED] Dịch vụ cận lâm sàng của phiếu '{orderCode}' bật luật duyệt 2 người; không thể khóa kết quả trực tiếp. Vui lòng duyệt VERIFY rồi FINALIZE.");
-        }
     }
 
     private sealed record ApprovalTargetContext(
@@ -1911,43 +1825,6 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             ResultId: result.Id,
             OrderId: order.Id,
             OrderCode: orderCode);
-    }
-
-    private static void EnforceTwoPersonVerificationGate(
-        bool requiresResultVerification,
-        bool isFinalized,
-        string targetResultStatus,
-        DiagnosticResult? existingResult,
-        DiagnosticResultVersion? latestExistingVersion,
-        long actorStaffId)
-    {
-        if (!isFinalized || !requiresResultVerification)
-        {
-            return;
-        }
-
-        if (!string.Equals(targetResultStatus, "VERIFIED", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ConflictException(
-                "Dịch vụ cận lâm sàng này bắt buộc thẩm định độc lập 2 bước. Không thể khóa kết quả trực tiếp; vui lòng lưu ở trạng thái Chờ thẩm định để người thứ hai xác nhận duyệt.");
-        }
-
-        var existingStatus = existingResult is not null
-            ? AppointmentBookingRules.NormalizeStatusKey(existingResult.Status)
-            : string.Empty;
-
-        if (existingResult is null || latestExistingVersion is null || existingStatus != "PENDING_VERIFY")
-        {
-            throw new ConflictException(
-                "Dịch vụ cận lâm sàng này bắt buộc thẩm định độc lập 2 bước. Vui lòng lưu kết quả ở trạng thái Chờ thẩm định trước khi người thứ hai xác nhận duyệt.");
-        }
-
-        if (latestExistingVersion.EnteredByStaffId.HasValue &&
-            latestExistingVersion.EnteredByStaffId.Value == actorStaffId)
-        {
-            throw new ConflictException(
-                "Vi phạm quy tắc thẩm định độc lập 2 người (Two-Person Verification): người nhập kết quả không được tự thẩm định kết quả của chính mình.");
-        }
     }
 
     private static ParsedOrderIdentifier ParseResultEndpointIdentifier(string? rawIdOrCode)
@@ -2140,7 +2017,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             trackedQueueEntry,
             existingResultSnapshot,
             latestExistingVersion,
-            service?.RequiresResultVerification ?? true);
+            false);
         var eligibility = EvaluateResultEntryEligibility(
             trackedOrder,
             orderCode,
@@ -2260,7 +2137,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
 
             var isAmendFinalizedByApprovalReset = await ResetResultApprovalsOnEditAsync(
                 trackedResult,
-                service?.RequiresTwoPersonApproval == true,
+                false,
                 orderCode,
                 actorUserId,
                 staffAccess.Hospital.Id,
@@ -2502,7 +2379,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             ? ResolveDiagnosticCategory(service, lookupBundle.SpecialtiesById)
             : "LABORATORY";
 
-        var requiresResultVerification = service?.RequiresResultVerification ?? true;
+        var requiresResultVerification = false;
         var orderCode = FormatOrderCode(order, referenceDate);
         var rawOrderStatus = NormalizeOrderStatus(order.Status);
         var priority = NormalizePriority(order.Priority);
@@ -2591,21 +2468,13 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             staffAccess.HasResultWritePermission,
             staffAccess.Staff.Id);
 
-        var requiresTwoPersonApproval = service?.RequiresTwoPersonApproval == true;
         lookupBundle.ApprovalsByResultId.TryGetValue(diagnosticResult?.Id ?? 0, out var resultApprovals);
-        var approvalDone = resultApprovals?.Count ?? 0;
-        var actorUserId = staffAccess.Staff.UserId ?? 0;
-        var actorHasApproved = actorUserId > 0 &&
-                               (resultApprovals?.Any(a => a.ApproverUserId == actorUserId) ?? false);
-        var enteredByActor = latestVersion?.EnteredByStaffId.HasValue == true &&
-                             latestVersion.EnteredByStaffId.Value == staffAccess.Staff.Id;
         var approvalProgress = new DiagnosticResultApprovalProgressDto(
-            Required: requiresTwoPersonApproval ? 2 : 1,
-            Done: approvalDone,
-            CanApprove: requiresTwoPersonApproval &&
+            Required: 1,
+            Done: resultState.IsResultFinalized ? Math.Max(1, resultApprovals?.Count ?? 0) : 0,
+            CanApprove: diagnosticResult is not null &&
                         !resultState.IsResultFinalized &&
-                        !enteredByActor &&
-                        !actorHasApproved);
+                        staffAccess.HasResultWritePermission);
 
         return new DiagnosticResultEntryItemDto(
             OrderId: order.Id,
@@ -2690,7 +2559,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             CanAmendResult: eligibility.CanAmendResult,
             AmendDisabledReason: eligibility.AmendDisabledReason,
             ApprovalProgress: approvalProgress,
-            RequiresTwoPersonApproval: requiresTwoPersonApproval);
+            RequiresTwoPersonApproval: false);
     }
 
     private static DiagnosticResultVersionItemDto MapVersionItemDto(
@@ -2841,7 +2710,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         }
 
         var canEnter = disabledReason is null;
-        var requiresVerification = service?.RequiresResultVerification ?? true;
+        var requiresVerification = false;
         var canFinalize = canEnter &&
             (!requiresVerification ||
              (string.Equals(resultState.ResultStatus, "PENDING_VERIFY", StringComparison.OrdinalIgnoreCase) &&
