@@ -10,6 +10,26 @@
       "Bash(npm run test:*)",
       "Bash(npm run build:*)",
       "Bash(gkg:*)"
+    ],
+    "deny": [
+      "Read(**/node_modules/**)",
+      "Read(**/bin/**)",
+      "Read(**/obj/**)",
+      "Read(**/dist/**)",
+      "Read(**/coverage/**)",
+      "Read(**/TestResults/**)",
+      "Edit(**/node_modules/**)",
+      "Edit(**/bin/**)",
+      "Edit(**/obj/**)",
+      "Edit(**/dist/**)",
+      "Edit(**/coverage/**)",
+      "Edit(**/TestResults/**)",
+      "Read(**/package-lock.json)",
+      "Edit(**/package-lock.json)",
+      "Edit(**/*.tsbuildinfo)",
+      "Edit(**/*.Designer.cs)",
+      "Edit(/database/migrations/0[0-5][0-9]_*.sql)",
+      "Edit(/database/migrations/06[0-2]_*.sql)"
     ]
   }
 }

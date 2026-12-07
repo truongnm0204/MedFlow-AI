@@ -2,7 +2,9 @@
 
 Project-level operating rules for coding agents working in this repo.
 Stack: `.NET 10` backend (`medflow-ai-backend/`) + `React 19 + Vite + TS` frontend (`medflow-ai-frontend/`) + PostgreSQL.
-Docs root: `docs/` (local-only, gitignored — khong co tren GitHub). Read `docs/context-rules.md` FIRST to know what to read for the current task. Neu `docs/` khong ton tai, chi can `AGENTS.md` + `.claude/rules/` la du de lam viec.
+Docs root: `docs/`. Chi cac file duoc whitelist trong `.gitignore` la co tren GitHub: `context-rules.md`, `CODING_RULES.md`, `AGENT_WORKFLOW.md`, `system-architecture.md`, `backend-code-standards.md`, `frontend-code-standards.md`, `decisions/`. Moi file khac trong `docs/` la local-only (gitignored). Read `docs/context-rules.md` FIRST to know what to read for the current task. Neu file docs khong ton tai, chi can `AGENTS.md` + `.claude/rules/` la du de lam viec.
+
+Per-folder rules: `medflow-ai-backend/AGENTS.md` (backend) va `medflow-ai-frontend/AGENTS.md` (frontend) duoc nap them khi lam viec trong thu muc do. `CLAUDE.md` o moi thu muc chi la `@AGENTS.md` — sua noi dung trong `AGENTS.md`, khong sua `CLAUDE.md`.
 
 ## 1. Intake — classify every task before coding
 
@@ -57,20 +59,18 @@ Neu GKG server tat (MCP tools fail) → fallback Explore agent `find_referencing
 
 - **Impact before edit**: before modifying a public method/class with multiple callers (e.g. `IAuthService`, `IApplicationDbContext`, domain behaviors), trace references first (GKG query if indexed, else Explore agent `find_referencing_symbols`). HIGH/CRITICAL blast radius → warn user before proceeding.
 - **Two-layer authz**: `[Authorize]` is layer 1 only. Every endpoint touching owned data needs a service-level ownership check (`.claude/rules/authorization-two-layers.md`).
-- **Never edit committed SQL migrations** — new file `database/migrations/NNN_desc.sql` (`.claude/rules/ef-migration-and-schema.md`).
-- **`MedFlow.Application` uses EF Core only through `IApplicationDbContext`** — DbSet + async LINQ OK; never `MedFlowDbContext`, `new DbContext`, or connection/options config (those live in Infrastructure).
+- **Never edit committed SQL migrations** — new file `database/migrations/NNN_desc.sql` (`.claude/rules/ef-migration-and-schema.md`). `.claude/settings.json` denies edits to merged migrations (`001`–`062`); when a new migration is merged, extend the deny range there.
+- **`MedFlow.Application` uses EF Core only through `IApplicationDbContext`** — details in `medflow-ai-backend/AGENTS.md`.
 - **No secrets in repo** — conn strings, JWT secret, SMTP creds via user-secrets/env only.
 - **MCP artifacts**: all tool-generated files go to `.mcp-artifacts/<tool>/` (gitignored). Promote to `docs/assets/` or `plans/<plan>/assets/` only when durable (`.claude/rules/mcp-artifact-hygiene.md`).
-- **Frontend UI/UX & Design System (`ui-ux-pro-max`)**: every frontend task MUST follow `.claude/rules/frontend-ui-consistency.md` and `skill://ui-ux-pro-max`:
-  - **Semantic tokens**: use theme tokens in `src/index.css` (`bg-canvas`, `text-ink`, `text-sub`, `border-border`, `bg-primary`, `text-primary`, `text-navy`) instead of ad-hoc hex values (`bg-[#F8FAFC]`, `text-[#0A2540]`).
-  - **Icon discipline**: use `lucide-react` vector icons consistently (never emojis or scattered `/assets/*.svg` files for UI controls); add `aria-hidden="true"` on decorative icons beside text and `aria-label` on icon-only buttons.
-  - **Shell templates**: Patient screens use `AppHeader` + `PatientFooter` (`max-w-7xl`); Clinical Workbench screens (`reception`, `doctor`, `diagnostic`, `pharmacy`) use the collapsible `260px/68px` Sidebar + `h-16` Header + 4 Stat Cards + Queue/Worklist Table + Quick Actions pattern with `@/shared/ui/{card,badge,button,modal,input}`.
-  - **No duplicate feature folders**: reuse canonical feature directories; never create parallel feature folders for the same domain.
+- **Frontend UI/UX & Design System (`ui-ux-pro-max`)**: every frontend task MUST follow `.claude/rules/frontend-ui-consistency.md` and `skill://ui-ux-pro-max` — details in `medflow-ai-frontend/AGENTS.md`.
 
 ## 6. Quality gates
 
-Backend: `dotnet build` clean, `dotnet test` pass before push.
-Frontend: `npm run format:check`, `npm run lint` before commit, `npm run test` before push, `tsc -b` clean.
+Run commands from the folder shown. Full per-folder commands: `medflow-ai-backend/AGENTS.md`, `medflow-ai-frontend/AGENTS.md`.
+
+- Backend: `dotnet build` clean, `dotnet test` pass before push.
+- Frontend: `npm run format:check`, `npm run lint` before commit, `npm run test` before push, `tsc -b` clean.
 
 ## 7. Done definition
 
