@@ -945,6 +945,52 @@ public sealed class CreateWalkInVisitServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task PatientWithNoShowToday_CanCreateWalkIn()
+    {
+        // TC15 (ADR 0079): a patient whose morning appointment was swept to NO_SHOW is
+        // handled as a new walk-in — NO_SHOW is not an active blocker for either the
+        // same-day visit scan or the same-day appointment scan.
+        var slot = new ExaminationSlot
+        {
+            Id = 51,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 10, 27, 8, 0, 0),
+            EndsAt = new DateTime(2026, 10, 27, 8, 30, 0),
+            Capacity = 5,
+            Status = "OPEN",
+        };
+        _db.ExaminationSlots.Add(slot);
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 51,
+            AppointmentCode = "APT-202610-0051",
+            PatientId = 1,
+            SlotId = 51,
+            Status = "NO_SHOW",
+            ReasonForVisit = "Đặt lịch sáng nhưng vắng mặt",
+        });
+        await _db.SaveChangesAsync();
+
+        var request = new CreateWalkInVisitRequest(
+            PatientId: "1",
+            DepartmentId: "2",
+            ServiceId: "1",
+            IsIdentityVerified: true,
+            ReasonForVisit: "Bệnh nhân quay lại sau khi vắng mặt lịch hẹn sáng.");
+
+        var result = await _service.CreateWalkInVisitAsync(actorUserId: 5, request: request);
+
+        Assert.True(result.VisitId > 0);
+        Assert.Equal("CHECKED_IN", result.VisitStatus);
+
+        var savedVisit = await _db.Visits.FirstOrDefaultAsync(v => v.Id == result.VisitId);
+        Assert.NotNull(savedVisit);
+        Assert.Null(savedVisit!.AppointmentId);
+    }
+
+    [Fact]
     public async Task CreateWalkInVisitAsync_PatientHasActiveScheduledAppointmentToday_ThrowsConflictException()
     {
         var slot = new ExaminationSlot

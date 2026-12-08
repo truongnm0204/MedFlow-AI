@@ -64,8 +64,9 @@ public sealed class DoctorCapacityGuardTests : IDisposable
     }
 
     [Fact]
-    public async Task Cancelled_NotCounted_NoShowStillCounted()
+    public async Task Cancelled_AndNoShow_NotCounted_CompletedStillCounts()
     {
+        // ADR 0079: CANCELLED and NO_SHOW release capacity; every other status still counts.
         AddSetting(dailyLimit: 1, shiftLimit: null);
         AddAppointment(1, new DateTime(2026, 12, 3, 9, 0, 0), "CANCELLED");
 
@@ -76,10 +77,46 @@ public sealed class DoctorCapacityGuardTests : IDisposable
         AddAppointment(2, new DateTime(2026, 12, 3, 10, 30, 0), "NO_SHOW");
 
         var afterNoShow = await _guard.EvaluateAsync(DoctorId, new DateTime(2026, 12, 3, 11, 0, 0));
-        Assert.Equal(1, afterNoShow.DailyUsed);
+        Assert.Equal(0, afterNoShow.DailyUsed);
+        await _guard.EnsureWithinAsync(DoctorId, new DateTime(2026, 12, 3, 11, 0, 0));
+
+        AddAppointment(3, new DateTime(2026, 12, 3, 11, 15, 0), "COMPLETED");
+
+        var afterCompleted = await _guard.EvaluateAsync(DoctorId, new DateTime(2026, 12, 3, 11, 30, 0));
+        Assert.Equal(1, afterCompleted.DailyUsed);
 
         var ex = await Assert.ThrowsAsync<ConflictException>(() =>
-            _guard.EnsureWithinAsync(DoctorId, new DateTime(2026, 12, 3, 11, 30, 0)));
+            _guard.EnsureWithinAsync(DoctorId, new DateTime(2026, 12, 3, 11, 45, 0)));
+        Assert.Contains(DoctorCapacityGuard.DailyCapacityReachedCode, ex.Message);
+    }
+
+    [Fact]
+    public async Task NoShowWalkInVisit_NotCounted_BookedAppointmentHoldsCapacity()
+    {
+        // ADR 0079: NO_SHOW walk-in releases capacity; an unchecked-in BOOKED appointment
+        // keeps holding its seat until cancelled or swept to NO_SHOW.
+        AddSetting(dailyLimit: 1, shiftLimit: null);
+        _db.Visits.Add(new Visit
+        {
+            Id = 41,
+            AppointmentId = null,
+            AssignedDoctorId = DoctorId,
+            Status = "NO_SHOW",
+            CheckedInAt = new DateTime(2026, 12, 3, 8, 30, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var usage = await _guard.EvaluateAsync(DoctorId, new DateTime(2026, 12, 3, 9, 0, 0));
+        Assert.Equal(0, usage.DailyUsed);
+        await _guard.EnsureWithinAsync(DoctorId, new DateTime(2026, 12, 3, 9, 0, 0));
+
+        AddAppointment(2, new DateTime(2026, 12, 3, 9, 30, 0), "BOOKED");
+
+        var afterBooking = await _guard.EvaluateAsync(DoctorId, new DateTime(2026, 12, 3, 9, 45, 0));
+        Assert.Equal(1, afterBooking.DailyUsed);
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _guard.EnsureWithinAsync(DoctorId, new DateTime(2026, 12, 3, 10, 0, 0)));
         Assert.Contains(DoctorCapacityGuard.DailyCapacityReachedCode, ex.Message);
     }
 

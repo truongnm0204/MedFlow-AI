@@ -38,7 +38,13 @@ public static class AppointmentBookingRules
         "Khung giờ khám đã bắt đầu hoặc đã qua. Vui lòng chọn khung giờ khác.";
 
     public static readonly string[] InactiveStatuses = { "CANCELLED", "COMPLETED", "NO_SHOW" };
+
     public static readonly TimeSpan AfternoonShiftStart = HospitalShiftRules.AfternoonCutoffSpan;
+
+    // ADR 0079 capacity-occupancy rule: CANCELLED and NO_SHOW never consume doctor or slot
+    // capacity; every other status (BOOKED, CHECKED_IN, COMPLETED, ...) still counts.
+    // EF Core cannot translate a static predicate method, so every occupancy query inlines
+    // the same expression: status == null || (status.ToUpper() != CancelledStatus && != NoShowStatus).
 
     public static string NormalizeStatusKey(string? status)
     {
@@ -57,7 +63,7 @@ public static class AppointmentBookingRules
         if (string.IsNullOrEmpty(key))
             return false;
 
-        return key is not ("COMPLETED" or "CANCELLED");
+        return key is not ("COMPLETED" or "CANCELLED" or "NO_SHOW");
     }
 
     public static bool IsCompletedVisitStatus(string? visitStatus)
@@ -128,7 +134,7 @@ public static class AppointmentBookingRules
             .AsNoTracking()
             .CountAsync(a =>
                 a.SlotId == slot.Id &&
-                (a.Status == null || a.Status.ToUpper() != CancelledStatus), ct);
+                (a.Status == null || (a.Status.ToUpper() != CancelledStatus && a.Status.ToUpper() != NoShowStatus)), ct);
 
         if (occupying >= (slot.Capacity ?? 0))
             throw new ConflictException("Khung giờ khám vừa hết chỗ. Vui lòng chọn khung giờ khác.");

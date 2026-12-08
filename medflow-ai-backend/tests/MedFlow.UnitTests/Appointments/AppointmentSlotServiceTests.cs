@@ -452,6 +452,120 @@ public sealed class AppointmentSlotServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAvailableSlotsAsync_NoShowDoesNotConsumeSlotCapacity_ButExpiredSlotNotReopened()
+    {
+        // TC14 (ADR 0079): a NO_SHOW appointment frees its slot seat, but a slot whose
+        // StartsAt already passed is never bookable again regardless of freed capacity.
+        _db.ExaminationSlots.AddRange(
+            new ExaminationSlot
+            {
+                Id = 111,
+                DoctorId = 1,
+                ServiceId = 1,
+                RoomId = 1,
+                StartsAt = new DateTime(2026, 11, 3, 9, 0, 0),
+                EndsAt = new DateTime(2026, 11, 3, 9, 30, 0),
+                Capacity = 2,
+                Status = "OPEN",
+            },
+            new ExaminationSlot
+            {
+                Id = 112,
+                DoctorId = 1,
+                ServiceId = 1,
+                RoomId = 1,
+                StartsAt = new DateTime(2026, 11, 3, 9, 30, 0),
+                EndsAt = new DateTime(2026, 11, 3, 10, 0, 0),
+                Capacity = 2,
+                Status = "OPEN",
+            },
+            new ExaminationSlot
+            {
+                // Already started relative to the pinned clock (2026-11-02 08:00 + lead 2h
+                // makes 08:00 same-day in the past by window rules); kept OPEN in storage.
+                Id = 113,
+                DoctorId = 1,
+                ServiceId = 1,
+                RoomId = 1,
+                StartsAt = new DateTime(2026, 11, 2, 8, 30, 0),
+                EndsAt = new DateTime(2026, 11, 2, 9, 0, 0),
+                Capacity = 2,
+                Status = "OPEN",
+            });
+
+        _db.Appointments.AddRange(
+            new Appointment { Id = 11, SlotId = 111, PatientId = 1, Status = "NO_SHOW" },
+            new Appointment { Id = 12, SlotId = 111, PatientId = 3, Status = "BOOKED" },
+            new Appointment { Id = 13, SlotId = 112, PatientId = 1, Status = "BOOKED" },
+            new Appointment { Id = 14, SlotId = 112, PatientId = 3, Status = "BOOKED" },
+            new Appointment { Id = 15, SlotId = 113, PatientId = 1, Status = "NO_SHOW" },
+            new Appointment { Id = 16, SlotId = 113, PatientId = 3, Status = "NO_SHOW" });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var result = await sut.GetAvailableSlotsAsync(1, new GetAvailableSlotsRequest
+        {
+            DoctorId = "DOC-001",
+            ServiceId = "EX-GI-01",
+            DateIso = "2026-11-03",
+        });
+
+        // NO_SHOW no longer consumes a seat: slot 111 has 1 BOOKED of capacity 2.
+        var slot111 = Assert.Single(result.MorningSlots, s => s.Id == "111");
+        Assert.Equal(1, slot111.RemainingSlots);
+
+        // BOOKED still holds: slot 112 remains full.
+        var slot112 = Assert.Single(result.MorningSlots, s => s.Id == "112");
+        Assert.Equal(0, slot112.RemainingSlots);
+        Assert.Equal("FULL", slot112.Status);
+
+        // Expired slot 113 (2026-11-02, already past) never reopens even though both
+        // appointments are NO_SHOW: it is excluded before capacity is ever evaluated.
+        var todayResult = await sut.GetAvailableSlotsAsync(1, new GetAvailableSlotsRequest
+        {
+            DoctorId = "DOC-001",
+            ServiceId = "EX-GI-01",
+            DateIso = "2026-11-02",
+        });
+        Assert.DoesNotContain(todayResult.MorningSlots, s => s.Id == "113");
+    }
+
+    [Fact]
+    public async Task ServiceBooking_UnassignedDoctor_HoldsSlotCapacity()
+    {
+        // TC12 (ADR 0079): service-booking slots without an assigned doctor keep enforcing
+        // slot-level capacity; doctor capacity is only checked later at assignment.
+        // Direct exercise of the shared booking guard because the patient-facing strip
+        // query always filters by an explicit doctor.
+        var slot = new ExaminationSlot
+        {
+            Id = 121,
+            DoctorId = null,
+            ServiceId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 11, 3, 9, 0, 0),
+            EndsAt = new DateTime(2026, 11, 3, 9, 30, 0),
+            Capacity = 2,
+            Status = "OPEN",
+        };
+        _db.ExaminationSlots.Add(slot);
+        _db.Appointments.AddRange(
+            new Appointment { Id = 21, SlotId = 121, PatientId = 1, Status = "BOOKED" },
+            new Appointment { Id = 22, SlotId = 121, PatientId = 3, Status = "NO_SHOW" });
+        await _db.SaveChangesAsync();
+
+        // One BOOKED of capacity 2 -> still within capacity.
+        await AppointmentBookingRules.EnsureSlotHasCapacityAsync(_db, slot, CancellationToken.None);
+
+        _db.Appointments.Add(new Appointment { Id = 23, SlotId = 121, PatientId = 3, Status = "BOOKED" });
+        await _db.SaveChangesAsync();
+
+        // Two BOOKED (NO_SHOW excluded) of capacity 2 -> full.
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            AppointmentBookingRules.EnsureSlotHasCapacityAsync(_db, slot, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task GetAvailableSlotsAsync_LeadHoursFilter_ExcludesSlotWithinLeadTime()
     {
         // Now = 02/11 08:00, lead = 2h => min start = 02/11 10:00

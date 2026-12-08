@@ -124,6 +124,14 @@ internal static class KpiMetrics
     public static bool IsCancelledAppointment(Appointment appointment)
         => NormalizeStatus(appointment.Status) == "CANCELLED";
 
+    /// <summary>
+    /// Capacity-occupancy rule for intake/utilization metrics (ADR 0079): CANCELLED and
+    /// NO_SHOW do not occupy slot capacity. This is independent of the no-show KPI, which
+    /// keeps counting NO_SHOW events via <see cref="IsNoShowAppointment"/>.
+    /// </summary>
+    public static bool AppointmentConsumesCapacity(Appointment appointment)
+        => NormalizeStatus(appointment.Status) is not ("CANCELLED" or "NO_SHOW");
+
     public static bool IsNoShowAppointment(Appointment appointment)
         => NormalizeStatus(appointment.Status) == "NO_SHOW";
 

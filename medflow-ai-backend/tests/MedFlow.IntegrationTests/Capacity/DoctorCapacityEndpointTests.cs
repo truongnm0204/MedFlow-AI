@@ -344,6 +344,362 @@ public sealed class DoctorCapacityEndpointTests : IClassFixture<DoctorCapacityFi
         }
     }
 
+    [Fact]
+    public async Task WalkIn_WhenDailyLimitFullAndNoNoShow_Rejects409()
+    {
+        // TC01: with the daily seat genuinely occupied (COMPLETED still counts, ADR 0079)
+        // and no NO_SHOW release, walk-in intake is rejected with the 409 capacity code.
+        await ResolveSeedRefsAsync();
+        var (doctorId, staffId) = await CreateDoctorAsync("TC01");
+        var completedPatientId = await CreatePatientAsync("DONE");
+        var walkInPatientId = await CreatePatientAsync("WALK");
+        var completedVisitId = await CreateVisitAsync(completedPatientId, doctorId, "COMPLETED", new DateTime(2026, 12, 3, 8, 15, 0));
+        var settingId = await AddSettingAsync(doctorId, dailyLimit: 1, shiftLimit: null);
+
+        try
+        {
+            var service = new CreateWalkInVisitService(
+                Db,
+                new FixedBusinessClock(DoctorCapacityFixture.PinnedLocal),
+                capacityGuard: Guard);
+
+            var ex = await Assert.ThrowsAsync<ConflictException>(() => service.CreateWalkInVisitAsync(
+                _receptionUserId,
+                new CreateWalkInVisitRequest(
+                    PatientId: walkInPatientId.ToString(),
+                    DepartmentId: _departmentId.ToString(),
+                    ServiceId: _serviceId.ToString(),
+                    DoctorId: doctorId.ToString(),
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Khám vãng lai khi công suất đầy.")));
+
+            Assert.Contains(DoctorCapacityGuard.DailyCapacityReachedCode, ex.Message);
+            Assert.False(await Db.Visits.AsNoTracking().AnyAsync(v => v.PatientId == walkInPatientId));
+        }
+        finally
+        {
+            await CleanupAsync(
+                doctorIds: [doctorId],
+                staffIds: [staffId],
+                patientIds: [completedPatientId, walkInPatientId],
+                visitIds: [completedVisitId],
+                settingIds: [settingId]);
+        }
+    }
+
+    [Fact]
+    public async Task UncheckedIn_BookedAppointment_HoldsCapacity_UntilNoShowOrCancel()
+    {
+        // TC02: a BOOKED (never checked-in) appointment keeps consuming its doctor's seat;
+        // sweeping it to NO_SHOW releases the seat immediately (ADR 0079).
+        await ResolveSeedRefsAsync();
+        var (doctorId, staffId) = await CreateDoctorAsync("TC02");
+        var bookedPatientId = await CreatePatientAsync("HELD");
+        var slotId = await CreateSlotAsync(doctorId, new DateTime(2026, 12, 3, 7, 31, 0));
+        var appointmentId = await CreateAppointmentAsync(bookedPatientId, slotId, "BOOKED");
+        var settingId = await AddSettingAsync(doctorId, dailyLimit: 1, shiftLimit: null);
+
+        try
+        {
+            var held = await Guard.EvaluateAsync(doctorId, DoctorCapacityFixture.PinnedLocal);
+            Assert.Equal(1, held.DailyUsed);
+
+            await Assert.ThrowsAsync<ConflictException>(() =>
+                Guard.EnsureWithinAsync(doctorId, DoctorCapacityFixture.PinnedLocal));
+
+            Db.ChangeTracker.Clear();
+            await Db.Appointments.Where(a => a.Id == appointmentId).ExecuteUpdateAsync(u =>
+                u.SetProperty(a => a.Status, "NO_SHOW"));
+            Db.ChangeTracker.Clear();
+
+            var released = await Guard.EvaluateAsync(doctorId, DoctorCapacityFixture.PinnedLocal);
+            Assert.Equal(0, released.DailyUsed);
+            await Guard.EnsureWithinAsync(doctorId, DoctorCapacityFixture.PinnedLocal);
+        }
+        finally
+        {
+            await CleanupAsync(
+                doctorIds: [doctorId],
+                staffIds: [staffId],
+                patientIds: [bookedPatientId],
+                slotIds: [slotId],
+                appointmentIds: [appointmentId],
+                settingIds: [settingId]);
+        }
+    }
+
+    [Fact]
+    public async Task NoShow_ReleasesCapacity_NewBookingOrWalkInSucceeds()
+    {
+        // TC07: once the occupant appointment turns NO_SHOW, a new walk-in into the
+        // released seat succeeds end-to-end through the shared guard (ADR 0079).
+        await ResolveSeedRefsAsync();
+        var (doctorId, staffId) = await CreateDoctorAsync("TC07");
+        var noShowPatientId = await CreatePatientAsync("NOSHOW");
+        var walkInPatientId = await CreatePatientAsync("FILL");
+        var slotId = await CreateSlotAsync(doctorId, new DateTime(2026, 12, 3, 7, 32, 0));
+        var appointmentId = await CreateAppointmentAsync(noShowPatientId, slotId, "BOOKED");
+        var settingId = await AddSettingAsync(doctorId, dailyLimit: 1, shiftLimit: null);
+        long? createdVisitId = null;
+
+        try
+        {
+            var service = new CreateWalkInVisitService(
+                Db,
+                new FixedBusinessClock(DoctorCapacityFixture.PinnedLocal),
+                capacityGuard: Guard);
+
+            await Assert.ThrowsAsync<ConflictException>(() => service.CreateWalkInVisitAsync(
+                _receptionUserId,
+                new CreateWalkInVisitRequest(
+                    PatientId: walkInPatientId.ToString(),
+                    DepartmentId: _departmentId.ToString(),
+                    ServiceId: _serviceId.ToString(),
+                    DoctorId: doctorId.ToString(),
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Khám vãng lai trước khi trả chỗ.")));
+
+            Db.ChangeTracker.Clear();
+            await Db.Appointments.Where(a => a.Id == appointmentId).ExecuteUpdateAsync(u =>
+                u.SetProperty(a => a.Status, "NO_SHOW"));
+            Db.ChangeTracker.Clear();
+
+            var created = await service.CreateWalkInVisitAsync(
+                _receptionUserId,
+                new CreateWalkInVisitRequest(
+                    PatientId: walkInPatientId.ToString(),
+                    DepartmentId: _departmentId.ToString(),
+                    ServiceId: _serviceId.ToString(),
+                    DoctorId: doctorId.ToString(),
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Khám vãng lai sau khi NO_SHOW trả chỗ."));
+
+            Assert.True(created.VisitId > 0);
+            createdVisitId = created.VisitId;
+        }
+        finally
+        {
+            await CleanupAsync(
+                doctorIds: [doctorId],
+                staffIds: [staffId],
+                patientIds: [noShowPatientId, walkInPatientId],
+                slotIds: [slotId],
+                appointmentIds: [appointmentId],
+                visitIds: createdVisitId.HasValue ? [createdVisitId.Value] : null,
+                settingIds: [settingId]);
+        }
+    }
+
+    [Fact]
+    public async Task WalkIn_ConcurrentTwoRequests_OneReleasedSlot_ExactlyOneSucceeds()
+    {
+        // TC08: two concurrent walk-ins race for the single seat a NO_SHOW just freed;
+        // row locks plus the shared guard must serialize them — exactly one succeeds.
+        await ResolveSeedRefsAsync();
+        var (doctorId, staffId) = await CreateDoctorAsync("TC08");
+        var noShowPatientId = await CreatePatientAsync("NSRC");
+        var firstPatientId = await CreatePatientAsync("RACE1");
+        var secondPatientId = await CreatePatientAsync("RACE2");
+        var slotId = await CreateSlotAsync(doctorId, new DateTime(2026, 12, 3, 7, 33, 0));
+        var appointmentId = await CreateAppointmentAsync(noShowPatientId, slotId, "NO_SHOW");
+        var settingId = await AddSettingAsync(doctorId, dailyLimit: 1, shiftLimit: null);
+        var createdVisitIds = new List<long>();
+
+        try
+        {
+            using var scopeA = _fixture.Factory.Services.CreateScope();
+            using var scopeB = _fixture.Factory.Services.CreateScope();
+            var dbA = scopeA.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+            var dbB = scopeB.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+
+            CreateWalkInVisitService BuildService(MedFlowDbContext db) => new(
+                db,
+                new FixedBusinessClock(DoctorCapacityFixture.PinnedLocal),
+                capacityGuard: new DoctorCapacityGuard(db, new FixedBusinessClock(DoctorCapacityFixture.PinnedLocal)));
+
+            CreateWalkInVisitRequest BuildRequest(long patientId) => new(
+                PatientId: patientId.ToString(),
+                DepartmentId: _departmentId.ToString(),
+                ServiceId: _serviceId.ToString(),
+                DoctorId: doctorId.ToString(),
+                IsIdentityVerified: true,
+                ReasonForVisit: "Khám vãng lai đua công suất vừa trả.");
+
+            var results = await Task.WhenAll(
+                AttemptWalkInAsync(BuildService(dbA), BuildRequest(firstPatientId)),
+                AttemptWalkInAsync(BuildService(dbB), BuildRequest(secondPatientId)));
+
+            Assert.Equal(1, results.Count(r => r.Error is null));
+            Assert.Equal(1, results.Count(r => r.Error is ConflictException));
+
+            foreach (var created in results.Where(r => r.VisitId.HasValue))
+            {
+                createdVisitIds.Add(created.VisitId!.Value);
+            }
+        }
+        finally
+        {
+            await CleanupAsync(
+                doctorIds: [doctorId],
+                staffIds: [staffId],
+                patientIds: [noShowPatientId, firstPatientId, secondPatientId],
+                slotIds: [slotId],
+                appointmentIds: [appointmentId],
+                visitIds: createdVisitIds.Count > 0 ? createdVisitIds : null,
+                settingIds: [settingId]);
+        }
+    }
+
+    private async Task<(long? VisitId, Exception? Error)> AttemptWalkInAsync(
+        CreateWalkInVisitService service,
+        CreateWalkInVisitRequest request)
+    {
+        try
+        {
+            var created = await service.CreateWalkInVisitAsync(_receptionUserId, request);
+            return (created.VisitId, null);
+        }
+        catch (Exception ex)
+        {
+            return (null, ex);
+        }
+    }
+
+    [Fact]
+    public async Task CompletedAppointment_StillCountsTowardDailyCapacity()
+    {
+        // TC10: only CANCELLED and NO_SHOW release capacity — a COMPLETED appointment
+        // remains one consumed unit of the doctor's day (ADR 0079).
+        await ResolveSeedRefsAsync();
+        var (doctorId, staffId) = await CreateDoctorAsync("TC10");
+        var completedPatientId = await CreatePatientAsync("CMPL");
+        var slotId = await CreateSlotAsync(doctorId, new DateTime(2026, 12, 3, 7, 34, 0));
+        var appointmentId = await CreateAppointmentAsync(completedPatientId, slotId, "COMPLETED");
+        var settingId = await AddSettingAsync(doctorId, dailyLimit: 1, shiftLimit: null);
+
+        try
+        {
+            var usage = await Guard.EvaluateAsync(doctorId, DoctorCapacityFixture.PinnedLocal);
+            Assert.Equal(1, usage.DailyUsed);
+
+            var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+                Guard.EnsureWithinAsync(doctorId, DoctorCapacityFixture.PinnedLocal));
+            Assert.Contains(DoctorCapacityGuard.DailyCapacityReachedCode, ex.Message);
+        }
+        finally
+        {
+            await CleanupAsync(
+                doctorIds: [doctorId],
+                staffIds: [staffId],
+                patientIds: [completedPatientId],
+                slotIds: [slotId],
+                appointmentIds: [appointmentId],
+                settingIds: [settingId]);
+        }
+    }
+
+    [Fact]
+    public async Task DoctorAssign_AtFullCapacity_Rejected409()
+    {
+        // TC13: assigning a doctor to an unassigned visit at full capacity is rejected by
+        // the guard inside VisitDoctorAssignmentService — even when the only other seat
+        // consumer is a NO_SHOW it must NOT count, so here the seat is held by CHECKED_IN.
+        await ResolveSeedRefsAsync();
+        var (doctorId, staffId) = await CreateDoctorAsync("TC13");
+        var holderPatientId = await CreatePatientAsync("HOLD");
+        var releasedPatientId = await CreatePatientAsync("RELS");
+        var candidatePatientId = await CreatePatientAsync("CAND");
+        var holderSlotId = await CreateSlotAsync(doctorId, new DateTime(2026, 12, 3, 7, 35, 0));
+        var releasedSlotId = await CreateSlotAsync(doctorId, new DateTime(2026, 12, 3, 7, 36, 0));
+        var holderAppointmentId = await CreateAppointmentAsync(holderPatientId, holderSlotId, "BOOKED");
+        var releasedAppointmentId = await CreateAppointmentAsync(releasedPatientId, releasedSlotId, "NO_SHOW");
+        var candidateVisitId = await CreateVisitAsync(candidatePatientId, null, "CHECKED_IN", new DateTime(2026, 12, 3, 8, 45, 0));
+        var settingId = await AddSettingAsync(doctorId, dailyLimit: 1, shiftLimit: null);
+
+        try
+        {
+            // NO_SHOW no longer counts: exactly one seat used (holder), one seat limit -> full.
+            var usage = await Guard.EvaluateAsync(doctorId, DoctorCapacityFixture.PinnedLocal);
+            Assert.Equal(1, usage.DailyUsed);
+
+            var service = new VisitDoctorAssignmentService(
+                Db,
+                new FixedBusinessClock(DoctorCapacityFixture.PinnedLocal),
+                capacityGuard: Guard);
+
+            var ex = await Assert.ThrowsAsync<ConflictException>(() => service.AssignDoctorAsync(
+                _receptionUserId,
+                candidateVisitId.ToString(),
+                new AssignDoctorToVisitRequest(DoctorId: doctorId, Reason: "Phân công khi đầy công suất")));
+
+            Assert.Contains(DoctorCapacityGuard.DailyCapacityReachedCode, ex.Message);
+
+            Db.ChangeTracker.Clear();
+            var candidate = await Db.Visits.AsNoTracking().FirstAsync(v => v.Id == candidateVisitId);
+            Assert.Null(candidate.AssignedDoctorId);
+        }
+        finally
+        {
+            await CleanupAsync(
+                doctorIds: [doctorId],
+                staffIds: [staffId],
+                patientIds: [holderPatientId, releasedPatientId, candidatePatientId],
+                slotIds: [holderSlotId, releasedSlotId],
+                appointmentIds: [holderAppointmentId, releasedAppointmentId],
+                visitIds: [candidateVisitId],
+                settingIds: [settingId]);
+        }
+    }
+
+    [Fact]
+    public async Task PatientWithNoShowToday_CanCreateWalkIn()
+    {
+        // TC15 (integration): reception can open a fresh walk-in for a patient whose
+        // same-day appointment is NO_SHOW; the old appointment is never resurrected.
+        await ResolveSeedRefsAsync();
+        var (doctorId, staffId) = await CreateDoctorAsync("TC15");
+        var patientId = await CreatePatientAsync("COMEBACK");
+        var slotId = await CreateSlotAsync(doctorId, new DateTime(2026, 12, 3, 7, 37, 0));
+        var appointmentId = await CreateAppointmentAsync(patientId, slotId, "NO_SHOW");
+        long? createdVisitId = null;
+
+        try
+        {
+            var service = new CreateWalkInVisitService(
+                Db,
+                new FixedBusinessClock(DoctorCapacityFixture.PinnedLocal),
+                capacityGuard: Guard);
+
+            var created = await service.CreateWalkInVisitAsync(
+                _receptionUserId,
+                new CreateWalkInVisitRequest(
+                    PatientId: patientId.ToString(),
+                    DepartmentId: _departmentId.ToString(),
+                    ServiceId: _serviceId.ToString(),
+                    IsIdentityVerified: true,
+                    ReasonForVisit: "Bệnh nhân quay lại sau khi vắng mặt lịch hẹn."));
+
+            Assert.True(created.VisitId > 0);
+            createdVisitId = created.VisitId;
+
+            Db.ChangeTracker.Clear();
+            var appointment = await Db.Appointments.AsNoTracking().FirstAsync(a => a.Id == appointmentId);
+            Assert.Equal("NO_SHOW", appointment.Status);
+            var visit = await Db.Visits.AsNoTracking().FirstAsync(v => v.Id == created.VisitId);
+            Assert.Null(visit.AppointmentId);
+        }
+        finally
+        {
+            await CleanupAsync(
+                doctorIds: [doctorId],
+                staffIds: [staffId],
+                patientIds: [patientId],
+                slotIds: [slotId],
+                appointmentIds: [appointmentId],
+                visitIds: createdVisitId.HasValue ? [createdVisitId.Value] : null);
+        }
+    }
+
     private async Task<(long DoctorId, long StaffId)> CreateDoctorAsync(string tag)
     {
         var suffix = Guid.NewGuid().ToString("N")[..8];
@@ -402,6 +758,15 @@ public sealed class DoctorCapacityEndpointTests : IClassFixture<DoctorCapacityFi
 
     private async Task<long> CreateSlotAsync(long doctorId, DateTime startsAt)
     {
+        // uq_examination_slots_active_room_start is room-scoped, so concurrent suites or
+        // leftover rows from a failed run can already occupy the seed room at this minute.
+        // Probe and shift forward until the (room, start) pair is free.
+        while (await Db.ExaminationSlots.AsNoTracking().AnyAsync(s =>
+                   s.RoomId == _roomId && s.StartsAt == startsAt))
+        {
+            startsAt = startsAt.AddMinutes(1);
+        }
+
         var slot = new ExaminationSlot
         {
             ServiceId = _serviceId,
@@ -553,15 +918,16 @@ public sealed class DoctorCapacityEndpointTests : IClassFixture<DoctorCapacityFi
 
         if (visitIdList.Count > 0)
         {
-            await Db.QueueEntries.Where(q => q.VisitId != null && visitIdList.Contains(q.VisitId.Value))
-                .ExecuteDeleteAsync();
-            await Db.Visits.Where(v => visitIdList.Contains(v.Id)).ExecuteDeleteAsync();
+            await DeleteVisitsDeepAsync(visitIdList);
         }
 
         if (patientIdList.Count > 0)
         {
-            await Db.Visits.Where(v => v.PatientId != null && patientIdList.Contains(v.PatientId.Value))
-                .ExecuteDeleteAsync();
+            var patientVisitIds = await Db.Visits
+                .Where(v => v.PatientId != null && patientIdList.Contains(v.PatientId.Value))
+                .Select(v => v.Id)
+                .ToListAsync();
+            await DeleteVisitsDeepAsync(patientVisitIds);
             await Db.Patients.Where(p => patientIdList.Contains(p.Id)).ExecuteDeleteAsync();
         }
 
@@ -579,5 +945,42 @@ public sealed class DoctorCapacityEndpointTests : IClassFixture<DoctorCapacityFi
         {
             await Db.Staff.Where(s => staffIdList.Contains(s.Id)).ExecuteDeleteAsync();
         }
+    }
+
+    private async Task DeleteVisitsDeepAsync(IReadOnlyCollection<long> visitIds)
+    {
+        if (visitIds.Count == 0)
+        {
+            return;
+        }
+
+        // FK-safe teardown of a walk-in/visit graph created inside capacity tests:
+        // payment intents and recovery requests reference queue entries (RESTRICT),
+        // payments reference visit charges, and charges reference visits.
+        var queueIds = await Db.QueueEntries
+            .Where(q => q.VisitId != null && visitIds.Contains(q.VisitId.Value))
+            .Select(q => q.Id)
+            .ToListAsync();
+        if (queueIds.Count > 0)
+        {
+            await Db.PaymentEnrollmentIntents
+                .Where(i => i.QueueEntryId.HasValue && queueIds.Contains(i.QueueEntryId.Value))
+                .ExecuteDeleteAsync();
+            await Db.ClinicalSessionRecoveryRequests
+                .Where(r => queueIds.Contains(r.QueueEntryId))
+                .ExecuteDeleteAsync();
+        }
+
+        await Db.QueueEntries.Where(q => q.VisitId != null && visitIds.Contains(q.VisitId.Value))
+            .ExecuteDeleteAsync();
+        await Db.Payments.Where(pm => pm.VisitId != null && visitIds.Contains(pm.VisitId.Value))
+            .ExecuteDeleteAsync();
+        await Db.VisitCharges.Where(c => c.VisitId != null && visitIds.Contains(c.VisitId.Value))
+            .ExecuteDeleteAsync();
+        await Db.AuditLogs.Where(a =>
+            a.EntityType == "VISIT" &&
+            visitIds.Select(id => id.ToString()).Contains(a.EntityId!))
+            .ExecuteDeleteAsync();
+        await Db.Visits.Where(v => visitIds.Contains(v.Id)).ExecuteDeleteAsync();
     }
 }

@@ -242,7 +242,7 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
                     .Where(a =>
                         a.SlotId != null &&
                         activeCandidateIds.Contains((long)a.SlotId) &&
-                        (a.Status == null || a.Status.ToUpper() != AppointmentBookingRules.CancelledStatus))
+                        (a.Status == null || (a.Status.ToUpper() != AppointmentBookingRules.CancelledStatus && a.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)))
                     .GroupBy(a => a.SlotId!.Value)
                     .Select(g => new { SlotId = g.Key, Count = g.Count() })
                     .ToDictionaryAsync(x => x.SlotId, x => x.Count, ct);
@@ -931,7 +931,7 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
                 .Where(a =>
                     a.SlotId != null &&
                     windowSlotIds.Contains((long)a.SlotId) &&
-                    (a.Status == null || a.Status.ToUpper() != AppointmentBookingRules.CancelledStatus))
+                    (a.Status == null || (a.Status.ToUpper() != AppointmentBookingRules.CancelledStatus && a.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)))
                 .GroupBy(a => a.SlotId!.Value)
                 .Select(g => new { SlotId = g.Key, Count = g.Count() })
                 .ToDictionaryAsync(x => x.SlotId, x => x.Count, ct);
@@ -1054,7 +1054,7 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
             .Where(a =>
                 a.SlotId != null &&
                 candidateIds.Contains((long)a.SlotId) &&
-                (a.Status == null || a.Status.ToUpper() != AppointmentBookingRules.CancelledStatus))
+                (a.Status == null || (a.Status.ToUpper() != AppointmentBookingRules.CancelledStatus && a.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)))
             .GroupBy(a => a.SlotId!.Value)
             .Select(g => new { SlotId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.SlotId, x => x.Count, ct);
