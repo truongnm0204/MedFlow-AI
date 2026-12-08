@@ -550,6 +550,112 @@ public sealed class DoctorCapacityEndpointTests : IClassFixture<DoctorCapacityFi
         }
     }
 
+    [Fact]
+    public async Task ReceptionReassign_ConcurrentTwoRequests_SameTargetDoctor_ExactlyOneSucceeds()
+    {
+        // ADR 0079 race: the target doctor's last seat is free (filler is NO_SHOW), and two
+        // independent reception reassignments both aim at that doctor. Without a target-doctor
+        // row lock the capacity check-then-insert is a TOCTOU window — both writers could read
+        // usage below the limit and both insert, overbooking the doctor past the freed seat.
+        // With the ADR-0059 doctor-level lock in place exactly one reassign succeeds and the
+        // loser surfaces a 409 ConflictException.
+        await ResolveSeedRefsAsync();
+        var targetDoctorId = _targetDoctorId;
+        var sourcePatientId1 = await CreatePatientAsync("SRC1");
+        var sourcePatientId2 = await CreatePatientAsync("SRC2");
+        var fillerPatientId = await CreatePatientAsync("FILLER");
+
+        // Each source patient sits in their own source slot under a different source doctor.
+        var sourceSlotId1 = await CreateSlotAsync(_sourceDoctorId, new DateTime(2026, 12, 3, 15, 30, 0));
+        var sourceSlotId2 = await CreateSlotAsync(_sourceDoctorId, new DateTime(2026, 12, 3, 15, 45, 0));
+        // Target slot under the target doctor — capacity is irrelevant here because the gate
+        // that matters is the doctor-level daily limit (1). Keep slot capacity roomy.
+        var targetSlotId = await CreateSlotAsync(targetDoctorId, new DateTime(2026, 12, 3, 16, 0, 0));
+        // Filler appointment on the same doctor but already NO_SHOW — seat released.
+        var fillerSlotId = await CreateSlotAsync(targetDoctorId, new DateTime(2026, 12, 3, 16, 30, 0));
+
+        var sourceAppointmentId1 = await CreateAppointmentAsync(sourcePatientId1, sourceSlotId1, "BOOKED");
+        var sourceAppointmentId2 = await CreateAppointmentAsync(sourcePatientId2, sourceSlotId2, "BOOKED");
+        var fillerAppointmentId = await CreateAppointmentAsync(fillerPatientId, fillerSlotId, "NO_SHOW");
+        var settingId = await AddSettingAsync(targetDoctorId, dailyLimit: 1, shiftLimit: null);
+
+        var slotIdsToCleanup = new[] { sourceSlotId1, sourceSlotId2, targetSlotId, fillerSlotId };
+        var appointmentIdsToCleanup = new List<long> { sourceAppointmentId1, sourceAppointmentId2, fillerAppointmentId };
+
+        try
+        {
+            using var scopeA = _fixture.Factory.Services.CreateScope();
+            using var scopeB = _fixture.Factory.Services.CreateScope();
+            var dbA = scopeA.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+            var dbB = scopeB.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+
+            ReceptionAppointmentReassignService BuildService(MedFlowDbContext db) => new(
+                db,
+                new FixedBusinessClock(DoctorCapacityFixture.PinnedLocal),
+                capacityGuard: new DoctorCapacityGuard(db, new FixedBusinessClock(DoctorCapacityFixture.PinnedLocal)));
+
+            var results = await Task.WhenAll(
+                AttemptReassignAsync(
+                    BuildService(dbA),
+                    sourceAppointmentId1,
+                    targetSlotId,
+                    "Bác sĩ nghỉ đột xuất — đổi sang bác sĩ khác."),
+                AttemptReassignAsync(
+                    BuildService(dbB),
+                    sourceAppointmentId2,
+                    targetSlotId,
+                    "Bác sĩ nghỉ đột xuất — đổi sang bác sĩ khác."));
+
+            // Exactly one writer wins the doctor row; the other must surface 409 conflict.
+            Assert.Equal(1, results.Count(r => r.Error is null));
+            Assert.Equal(1, results.Count(r => r.Error is ConflictException));
+
+            // Track replacement appointments created by the winner so cleanup removes them too.
+            foreach (var replacementId in results.Where(r => r.ReplacementAppointmentId.HasValue)
+                         .Select(r => r.ReplacementAppointmentId!.Value))
+            {
+                appointmentIdsToCleanup.Add(replacementId);
+            }
+
+            // Verify exactly one appointment on the target slot references the target doctor.
+            Db.ChangeTracker.Clear();
+            var targetOccupants = await Db.Appointments.AsNoTracking()
+                .Where(a => a.SlotId == targetSlotId &&
+                            (a.Status == null ||
+                             (a.Status != "CANCELLED" && a.Status != "NO_SHOW")))
+                .CountAsync();
+            Assert.Equal(1, targetOccupants);
+        }
+        finally
+        {
+            await CleanupAsync(
+                patientIds: [sourcePatientId1, sourcePatientId2, fillerPatientId],
+                slotIds: slotIdsToCleanup,
+                appointmentIds: appointmentIdsToCleanup,
+                settingIds: [settingId]);
+        }
+    }
+
+    private async Task<(long? ReplacementAppointmentId, Exception? Error)> AttemptReassignAsync(
+        ReceptionAppointmentReassignService service,
+        long sourceAppointmentId,
+        long targetSlotId,
+        string reason)
+    {
+        try
+        {
+            var response = await service.ReassignSlotAsync(
+                _receptionUserId,
+                sourceAppointmentId.ToString(),
+                new ReceptionReassignSlotRequest(targetSlotId, reason));
+            return (response.NewAppointmentId, null);
+        }
+        catch (Exception ex)
+        {
+            return (null, ex);
+        }
+    }
+
     private async Task<(long? VisitId, Exception? Error)> AttemptWalkInAsync(
         CreateWalkInVisitService service,
         CreateWalkInVisitRequest request)
