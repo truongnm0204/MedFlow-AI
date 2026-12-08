@@ -601,6 +601,44 @@ public sealed class HospitalAdminDashboardServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetDashboardAsync_NoShowOccupants_ExcludedFromBookedCountAndNeedsReview()
+    {
+        // ADR 0079: once both bookings on slot 9 flip to NO_SHOW the slot seat is released —
+        // the dashboard must not count NO_SHOW as occupying capacity and must not flag the slot.
+        var slot9Appointments = _dbContext.Appointments.Where(a => a.SlotId == 9).ToList();
+        foreach (var appt in slot9Appointments)
+        {
+            appt.Status = "NO_SHOW";
+        }
+        await _dbContext.SaveChangesAsync();
+
+        var result = await _service.GetDashboardAsync(11, new GetHospitalAdminDashboardRequest());
+
+        // Slot 9 no longer needs review due to capacity; only slot 10 (CLOSED) remains.
+        Assert.Equal(1, result.Stats.ReviewSlotsCount);
+        // Slot 9 alert about capacity overload disappears.
+        Assert.DoesNotContain(result.PolicyAlerts, a => a.Code == "SLT-009" && a.Severity == "WARNING");
+    }
+
+    [Fact]
+    public async Task GetDashboardAsync_MixedBookedAndNoShow_OnlyActiveCountsTowardCapacity()
+    {
+        // ADR 0079: capacity-review uses active count only. Slot 9 capacity is 2 — adding a
+        // NO_SHOW on top of the 2 existing active bookings does NOT push it over capacity
+        // because NO_SHOW is excluded entirely; conversely flipping just ONE active booking to
+        // NO_SHOW brings the active count below capacity and the review flag clears.
+        var slot9FirstActive = _dbContext.Appointments.First(a => a.SlotId == 9 && a.Status != "CANCELLED");
+        slot9FirstActive.Status = "NO_SHOW";
+        await _dbContext.SaveChangesAsync();
+
+        var result = await _service.GetDashboardAsync(11, new GetHospitalAdminDashboardRequest());
+
+        // Active count on slot 9 is now 1 < capacity 2 — slot 9 no longer flagged for capacity.
+        // Only slot 10 (CLOSED) remains in ReviewSlotsCount.
+        Assert.Equal(1, result.Stats.ReviewSlotsCount);
+    }
+
+    [Fact]
     public async Task GetDashboardAsync_SystemAdminWithAssignedHospital_ReturnsOnlyAssignedHospitalData()
     {
         var result = await _service.GetDashboardAsync(13, new GetHospitalAdminDashboardRequest());

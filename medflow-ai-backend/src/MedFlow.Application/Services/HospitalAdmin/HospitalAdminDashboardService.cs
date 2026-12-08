@@ -4,6 +4,7 @@ using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.HospitalAdmin;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -274,7 +275,9 @@ public sealed class HospitalAdminDashboardService : IHospitalAdminDashboardServi
                 .ToListAsync(ct);
 
         var appointmentCountMap = appointments
-            .Where(a => a.SlotId.HasValue && !string.Equals(a.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase))
+            .Where(a => a.SlotId.HasValue &&
+                        !string.Equals(a.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(a.Status, AppointmentBookingRules.NoShowStatus, StringComparison.OrdinalIgnoreCase))
             .GroupBy(a => a.SlotId!.Value)
             .ToDictionary(g => g.Key, g => g.Count());
 
