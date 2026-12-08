@@ -491,7 +491,6 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
-        var policyService = scope.ServiceProvider.GetRequiredService<IAppointmentPolicyService>();
 
         var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
         var nowLocal = HospitalClock.GetNow(_timeProvider);
@@ -527,23 +526,16 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
             return (0, 0);
         }
 
-        var policyByHospital = new Dictionary<long, int>();
+        // Owner decision 02/12 (supersedes the no_show_grace_minutes part of ADR-0055):
+        // NO_SHOW finalizes exactly at slot.EndsAt — no grace window is applied to the timing.
+        // The appointment-level no_show_grace_minutes key is therefore dead config in this sweep
+        // and is intentionally NOT loaded nor written into the audit payload; keeping the load
+        // implied a grace the sweep never uses.
         var eligibleCandidates = new List<NoShowCandidateSnapshot>(batchSize);
 
         foreach (var candidate in rawCandidates)
         {
             var slot = candidate.Slot!;
-            var hospitalId = slot.Service?.HospitalId
-                ?? slot.Room?.HospitalId
-                ?? slot.Doctor?.HospitalId
-                ?? 0L;
-
-            if (!policyByHospital.TryGetValue(hospitalId, out var graceMinutes))
-            {
-                var policy = await policyService.GetEffectiveAsync(hospitalId, ct);
-                graceMinutes = Math.Max(0, policy.NoShowGraceMinutes);
-                policyByHospital[hospitalId] = graceMinutes;
-            }
 
             if (slot.EndsAt!.Value <= nowLocal)
             {
@@ -658,13 +650,6 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                     ?? 0L;
                 roomId = slot.RoomId;
 
-                if (!policyByHospital.TryGetValue(hospitalId, out var graceMinutes))
-                {
-                    var itemPolicySvc = itemScope.ServiceProvider.GetRequiredService<IAppointmentPolicyService>();
-                    graceMinutes = Math.Max(0, (await itemPolicySvc.GetEffectiveAsync(hospitalId, ct)).NoShowGraceMinutes);
-                    policyByHospital[hospitalId] = graceMinutes;
-                }
-
                 if (slot.EndsAt.Value > nowLocal)
                 {
                     await tx.RollbackAsync(ct);
@@ -755,7 +740,6 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                         slotId = slot.Id,
                         slotStartsAt = slot.StartsAt,
                         slotEndsAt = slot.EndsAt,
-                        graceMinutes,
                         previousStatus,
                         newStatus = AppointmentBookingRules.NoShowStatus,
                         cancelledQueueEntryIds = cancelledQueues.Select(q => q.Id).ToArray(),
