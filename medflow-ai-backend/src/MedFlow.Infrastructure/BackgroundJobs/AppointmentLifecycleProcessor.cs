@@ -364,11 +364,7 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                     (v.Status == null || v.Status.ToUpper() != AppointmentBookingRules.CancelledStatus)) &&
                 !db.QueueEntries.Any(q =>
                     q.AppointmentId == a.Id &&
-                    (q.VisitId != null || (q.Status != null && ServingQueueStatuses.Contains(q.Status.ToUpper())))) &&
-                !db.Notifications.Any(n =>
-                    n.AppointmentId == a.Id &&
-                    n.NotificationType == Notification.TypeAppointmentLate &&
-                    (n.Status == null || n.Status != Notification.StatusCancelled)))
+                    (q.VisitId != null || (q.Status != null && ServingQueueStatuses.Contains(q.Status.ToUpper())))))
             .OrderBy(a => a.Slot!.StartsAt)
             .ThenBy(a => a.Id)
             .Take(batchSize * 2)
@@ -417,6 +413,20 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
             return;
         }
 
+        var candidateKeys = eligible
+            .SelectMany(x => new[]
+            {
+                AppointmentNotificationComposer.BuildLateIdempotencyKey(x.Appointment.Id, x.Appointment.Slot!.Id, Notification.ChannelInApp),
+                AppointmentNotificationComposer.BuildLateIdempotencyKey(x.Appointment.Id, x.Appointment.Slot!.Id, Notification.ChannelEmail),
+            })
+            .ToList();
+        var existingKeys = (await db.Notifications
+            .AsNoTracking()
+            .Where(n => n.IdempotencyKey != null && candidateKeys.Contains(n.IdempotencyKey))
+            .Select(n => n.IdempotencyKey!)
+            .ToListAsync(ct))
+            .ToHashSet(StringComparer.Ordinal);
+
         var isRelational = db is MedFlowDbContext efDb && efDb.Database.IsRelational();
 
         foreach (var (appt, startsAt, endsAt) in eligible)
@@ -436,7 +446,7 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                 ? appt.AppointmentCode!
                 : $"APT-{appt.Id}";
 
-            var notification = AppointmentNotificationComposer.CreateLateNotification(
+            var notifications = AppointmentNotificationComposer.CreateLateNotifications(
                 patientId: appt.PatientId.Value,
                 appointmentId: appt.Id,
                 slotId: slot.Id,
@@ -447,7 +457,31 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                 authorizedEmail: recipientEmail,
                 nowLocal: nowLocal);
 
-            await InsertNotificationIdempotentAsync(db, isRelational, notification, ct);
+            foreach (var notification in notifications)
+            {
+                // Key-level pre-check keeps the non-relational fallback (in-memory tests) aligned
+                // with Postgres ON CONFLICT semantics; ON CONFLICT remains the final guard.
+                if (existingKeys.Contains(notification.IdempotencyKey!))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await InsertNotificationIdempotentAsync(db, isRelational, notification, ct);
+                }
+                catch (Exception ex)
+                {
+                    // Per-channel isolation: a failed insert (e.g. transient DB error on the
+                    // EMAIL row) must not block the remaining channel nor abort lifecycle
+                    // processing for this appointment or the rest of the batch.
+                    _logger.LogWarning(
+                        ex,
+                        "Failed to insert APPOINTMENT_LATE {Channel} notification for appointment {AppointmentId}; continuing with remaining channels.",
+                        notification.Channel,
+                        appt.Id);
+                }
+            }
         }
     }
 

@@ -39,8 +39,8 @@ public static class AppointmentNotificationComposer
     public static string BuildReminderIdempotencyKey(long appointmentId, long slotId, DateTime startsAt)
         => $"appt-reminder:{appointmentId.ToString(CultureInfo.InvariantCulture)}:{slotId.ToString(CultureInfo.InvariantCulture)}:{startsAt.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture)}";
 
-    public static string BuildLateIdempotencyKey(long appointmentId, long slotId)
-        => $"appt-late:{appointmentId.ToString(CultureInfo.InvariantCulture)}:{slotId.ToString(CultureInfo.InvariantCulture)}";
+    public static string BuildLateIdempotencyKey(long appointmentId, long slotId, string channel)
+        => $"appt-late:{appointmentId.ToString(CultureInfo.InvariantCulture)}:{slotId.ToString(CultureInfo.InvariantCulture)}:{channel.Trim().ToUpperInvariant()}";
 
     public static string BuildNoShowIdempotencyKey(long appointmentId, long slotId)
         => $"appt-noshow:{appointmentId.ToString(CultureInfo.InvariantCulture)}:{slotId.ToString(CultureInfo.InvariantCulture)}";
@@ -254,7 +254,7 @@ public static class AppointmentNotificationComposer
             nowLocal: nowLocal);
     }
 
-    public static Notification CreateLateNotification(
+    public static IReadOnlyList<Notification> CreateLateNotifications(
         long patientId,
         long appointmentId,
         long slotId,
@@ -271,15 +271,33 @@ public static class AppointmentNotificationComposer
         var subject = $"Lịch hẹn lúc {timeLabel} đã quá giờ hẹn #{appointmentCode}";
         var body = $"Bạn có lịch hẹn {serviceName} lúc {timeLabel} ngày {dateLabel} (Mã lịch: {appointmentCode}). Vui lòng check-in tại quầy trước {deadlineLabel} nếu không lịch sẽ bị ghi nhận vắng mặt.";
 
-        return BuildEntity(
-            patientId: patientId,
-            appointmentId: appointmentId,
-            notificationType: Notification.TypeAppointmentLate,
-            idempotencyKey: BuildLateIdempotencyKey(appointmentId, slotId),
-            subject: subject,
-            body: body,
-            authorizedEmail: authorizedEmail,
-            nowLocal: nowLocal);
+        var notifications = new List<Notification>
+        {
+            BuildLateChannelEntity(
+                patientId: patientId,
+                appointmentId: appointmentId,
+                slotId: slotId,
+                channel: Notification.ChannelInApp,
+                recipientEmail: null,
+                subject: subject,
+                body: body,
+                nowLocal: nowLocal),
+        };
+
+        if (IsSyntacticallyValidEmail(authorizedEmail))
+        {
+            notifications.Add(BuildLateChannelEntity(
+                patientId: patientId,
+                appointmentId: appointmentId,
+                slotId: slotId,
+                channel: Notification.ChannelEmail,
+                recipientEmail: authorizedEmail!.Trim(),
+                subject: subject,
+                body: body,
+                nowLocal: nowLocal));
+        }
+
+        return notifications;
     }
 
     public static Notification CreateNoShowNotification(
@@ -444,6 +462,41 @@ public static class AppointmentNotificationComposer
               <p style="margin: 0; font-size: 12px; color: #64748b;">Đây là email tự động từ Hệ thống Quản lý Khám ngoại trú MedFlow AI. Vui lòng không trả lời trực tiếp thư này.</p>
             </div>
             """;
+    }
+
+    private static Notification BuildLateChannelEntity(
+        long patientId,
+        long appointmentId,
+        long slotId,
+        string channel,
+        string? recipientEmail,
+        string subject,
+        string body,
+        DateTime nowLocal)
+    {
+        var isEmail = string.Equals(channel, Notification.ChannelEmail, StringComparison.Ordinal);
+
+        return new Notification
+        {
+            PatientId = patientId,
+            AppointmentId = appointmentId,
+            VisitId = null,
+            Channel = channel,
+            Recipient = isEmail ? recipientEmail : null,
+            Subject = subject.Length > 255 ? subject[..255] : subject,
+            Body = body,
+            Status = isEmail ? Notification.StatusPending : Notification.StatusDelivered,
+            RetryCount = 0,
+            IdempotencyKey = BuildLateIdempotencyKey(appointmentId, slotId, channel),
+            NotificationType = Notification.TypeAppointmentLate,
+            ProcessingToken = null,
+            LeaseUntil = null,
+            ScheduledAt = nowLocal,
+            SentAt = null,
+            ReadAt = null,
+            LastError = null,
+            CreatedAt = nowLocal,
+        };
     }
 
     private static Notification BuildEntity(

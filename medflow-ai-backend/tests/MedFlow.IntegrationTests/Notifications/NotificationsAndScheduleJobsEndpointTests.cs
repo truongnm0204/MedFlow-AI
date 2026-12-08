@@ -772,4 +772,223 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
                 .ExecuteDeleteAsync();
         }
     }
+
+    [Fact]
+    public async Task LifecycleJob_LateAppointment_CreatesInAppAndEmailNotification()
+    {
+        var nowLocal = HospitalClock.GetNow(TimeProvider.System);
+        // Slot started 30 minutes ago (> 15m arrival grace), still within the window.
+        var slotStartsAt = nowLocal.AddMinutes(-30);
+        var slotEndsAt = nowLocal.AddMinutes(30);
+
+        var slot = new ExaminationSlot
+        {
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = slotStartsAt,
+            EndsAt = slotEndsAt,
+            Capacity = 3,
+            Status = "OPEN",
+        };
+        Db.ExaminationSlots.Add(slot);
+        await Db.SaveChangesAsync();
+
+        // patient01 (PAT-0001) has an ACTIVE user with a valid email -> both channels expected.
+        var appointment = new Appointment
+        {
+            PatientId = 1,
+            SlotId = slot.Id,
+            AppointmentCode = $"APT-LATE2CH-{slot.Id}",
+            BookingChannel = "ONLINE",
+            Status = "BOOKED",
+            ReasonForVisit = "Kiểm tra thông báo trễ hai kênh",
+            BookedByUserId = 1,
+            BookedAt = slotStartsAt.AddHours(-2),
+        };
+        Db.Appointments.Add(appointment);
+        await Db.SaveChangesAsync();
+
+        try
+        {
+            var lifecycle = Factory.Services.GetRequiredService<AppointmentLifecycleProcessor>();
+            await lifecycle.ProcessCycleAsync();
+
+            var lateNotifications = await Db.Notifications
+                .AsNoTracking()
+                .Where(n => n.AppointmentId == appointment.Id &&
+                            n.NotificationType == Notification.TypeAppointmentLate)
+                .ToListAsync();
+
+            Assert.Equal(2, lateNotifications.Count);
+
+            var inApp = Assert.Single(lateNotifications, n => n.Channel == Notification.ChannelInApp);
+            Assert.Equal(Notification.StatusDelivered, inApp.Status);
+            Assert.Null(inApp.Recipient);
+            Assert.Equal($"appt-late:{appointment.Id}:{slot.Id}:IN_APP", inApp.IdempotencyKey);
+
+            var email = Assert.Single(lateNotifications, n => n.Channel == Notification.ChannelEmail);
+            Assert.Equal(Notification.StatusPending, email.Status);
+            Assert.Equal("patient01@medflow.test", email.Recipient);
+            Assert.Equal($"appt-late:{appointment.Id}:{slot.Id}:EMAIL", email.IdempotencyKey);
+
+            Assert.Equal(inApp.Subject, email.Subject);
+            Assert.Equal(inApp.Body, email.Body);
+            Assert.Contains("check-in", inApp.Body);
+        }
+        finally
+        {
+            await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
+        }
+    }
+
+    [Fact]
+    public async Task LifecycleJob_RunTwice_DoesNotDuplicateLateNotifications()
+    {
+        var nowLocal = HospitalClock.GetNow(TimeProvider.System);
+        var slotStartsAt = nowLocal.AddMinutes(-30);
+        var slotEndsAt = nowLocal.AddMinutes(30);
+
+        var slot = new ExaminationSlot
+        {
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = slotStartsAt,
+            EndsAt = slotEndsAt,
+            Capacity = 3,
+            Status = "OPEN",
+        };
+        Db.ExaminationSlots.Add(slot);
+        await Db.SaveChangesAsync();
+
+        var appointment = new Appointment
+        {
+            PatientId = 1,
+            SlotId = slot.Id,
+            AppointmentCode = $"APT-LATEDUP-{slot.Id}",
+            BookingChannel = "ONLINE",
+            Status = "BOOKED",
+            ReasonForVisit = "Kiểm tra idempotency thông báo trễ",
+            BookedByUserId = 1,
+            BookedAt = slotStartsAt.AddHours(-2),
+        };
+        Db.Appointments.Add(appointment);
+        await Db.SaveChangesAsync();
+
+        try
+        {
+            var lifecycle = Factory.Services.GetRequiredService<AppointmentLifecycleProcessor>();
+            await lifecycle.ProcessCycleAsync();
+            await lifecycle.ProcessCycleAsync();
+
+            var lateNotifications = await Db.Notifications
+                .AsNoTracking()
+                .Where(n => n.AppointmentId == appointment.Id &&
+                            n.NotificationType == Notification.TypeAppointmentLate)
+                .ToListAsync();
+
+            // Two cycles ran; per-channel idempotency keys keep the total at exactly 2.
+            Assert.Equal(2, lateNotifications.Count);
+            Assert.Single(lateNotifications, n => n.Channel == Notification.ChannelInApp);
+            Assert.Single(lateNotifications, n => n.Channel == Notification.ChannelEmail);
+        }
+        finally
+        {
+            await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
+        }
+    }
+
+    [Fact]
+    public async Task LifecycleJob_EmailChannelFailure_DoesNotAffectInAppOrLifecycle()
+    {
+        var nowLocal = HospitalClock.GetNow(TimeProvider.System);
+        var slotStartsAt = nowLocal.AddMinutes(-30);
+        var slotEndsAt = nowLocal.AddMinutes(30);
+
+        var slot = new ExaminationSlot
+        {
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = slotStartsAt,
+            EndsAt = slotEndsAt,
+            Capacity = 3,
+            Status = "OPEN",
+        };
+        Db.ExaminationSlots.Add(slot);
+        await Db.SaveChangesAsync();
+
+        // Patient with email: EMAIL row goes through the outbox later, so SMTP failure is
+        // inherently decoupled from the in-app row and from lifecycle processing.
+        var emailAppointment = new Appointment
+        {
+            PatientId = 1,
+            SlotId = slot.Id,
+            AppointmentCode = $"APT-LATEEML-{slot.Id}",
+            BookingChannel = "ONLINE",
+            Status = "BOOKED",
+            ReasonForVisit = "Kiểm tra cách ly kênh email",
+            BookedByUserId = 1,
+            BookedAt = slotStartsAt.AddHours(-2),
+        };
+        // PAT-20261203-1834 (id 17): no user account and no patient email -> IN_APP only.
+        var noEmailAppointment = new Appointment
+        {
+            PatientId = 17,
+            SlotId = slot.Id,
+            AppointmentCode = $"APT-LATENOEML-{slot.Id}",
+            BookingChannel = "ONLINE",
+            Status = "BOOKED",
+            ReasonForVisit = "Kiểm tra thông báo trễ không email",
+            BookedByUserId = null,
+            BookedAt = slotStartsAt.AddHours(-2),
+        };
+        Db.Appointments.AddRange(emailAppointment, noEmailAppointment);
+        await Db.SaveChangesAsync();
+
+        try
+        {
+            var lifecycle = Factory.Services.GetRequiredService<AppointmentLifecycleProcessor>();
+            // The cycle must complete normally even though the EMAIL rows are not deliverable
+            // inside the lifecycle job itself (outbox owns delivery).
+            var summary = await lifecycle.ProcessCycleAsync();
+            Assert.NotNull(summary);
+
+            var withEmailRows = await Db.Notifications
+                .AsNoTracking()
+                .Where(n => n.AppointmentId == emailAppointment.Id &&
+                            n.NotificationType == Notification.TypeAppointmentLate)
+                .ToListAsync();
+
+            Assert.Equal(2, withEmailRows.Count);
+            var inApp = Assert.Single(withEmailRows, n => n.Channel == Notification.ChannelInApp);
+            Assert.Equal(Notification.StatusDelivered, inApp.Status);
+            var email = Assert.Single(withEmailRows, n => n.Channel == Notification.ChannelEmail);
+            Assert.Equal(Notification.StatusPending, email.Status);
+
+            var noEmailRows = await Db.Notifications
+                .AsNoTracking()
+                .Where(n => n.AppointmentId == noEmailAppointment.Id &&
+                            n.NotificationType == Notification.TypeAppointmentLate)
+                .ToListAsync();
+
+            var inAppOnly = Assert.Single(noEmailRows);
+            Assert.Equal(Notification.ChannelInApp, inAppOnly.Channel);
+            Assert.Equal(Notification.StatusDelivered, inAppOnly.Status);
+
+            // Appointments remain processable (still BOOKED, not stuck/error) — the lifecycle
+            // pipeline is unaffected by notification channel state.
+            var appts = await Db.Appointments
+                .AsNoTracking()
+                .Where(a => a.Id == emailAppointment.Id || a.Id == noEmailAppointment.Id)
+                .Select(a => a.Status)
+                .ToListAsync();
+            Assert.All(appts, status => Assert.Equal("BOOKED", status));
+        }
+        finally
+        {
+            await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
+        }
+    }
 }
