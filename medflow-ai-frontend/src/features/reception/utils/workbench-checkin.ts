@@ -30,6 +30,8 @@ export function toScheduledCheckIn(
     lateAfter: row.lateAfter,
     slotEndsAt: row.slotEndsAt,
     checkInOpensAt: row.checkInOpensAt,
+    checkInClosesAt: row.checkInClosesAt,
+    checkInWindowClosed: row.checkInWindowClosed,
   };
 }
 
@@ -63,5 +65,7 @@ export function toSearchCheckIn(
     lateAfter: appointment.lateAfter,
     slotEndsAt: appointment.slotEndsAt,
     checkInOpensAt: appointment.checkInOpensAt,
+    checkInClosesAt: appointment.checkInClosesAt,
+    checkInWindowClosed: appointment.checkInWindowClosed,
   };
 }

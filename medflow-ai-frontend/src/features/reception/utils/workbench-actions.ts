@@ -106,9 +106,12 @@ export function resolveAppointmentPrimaryAction(row: WorkbenchAppointment): Reso
     };
   }
   if (row.timing?.state === 'expired') {
+    const closesAt = formatScheduledClock(row.checkInClosesAt ?? row.slotEndsAt);
     return {
       label: 'Check-in',
-      disabledReason: 'Đã quá hạn khung giờ hẹn — chuyển sang khám vãng lai.',
+      disabledReason: closesAt
+        ? `Đã hết giờ check-in (đóng lúc ${closesAt}) — đổi ca khác hoặc tạo lượt vãng lai.`
+        : 'Đã quá hạn khung giờ hẹn — chuyển sang khám vãng lai.',
       intent: { kind: 'checkin' },
     };
   }

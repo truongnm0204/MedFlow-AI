@@ -40,6 +40,10 @@ export interface ScheduledCheckInAppointment {
   slotEndsAt?: string | null;
   /** Mốc mở check-in do BE trả (CheckInOpensAt), ISO 8601; thiếu → không khoá. */
   checkInOpensAt?: string | null;
+  /** Mốc đóng check-in do BE trả (CheckInClosesAt), ISO 8601; thiếu → không hiển thị/khóa theo mốc đóng. */
+  checkInClosesAt?: string | null;
+  /** BE báo cửa sổ check-in đã đóng (nowLocal >= EndsAt); thiếu → coi như chưa đóng. */
+  checkInWindowClosed?: boolean | null;
 }
 
 /**
@@ -76,6 +80,10 @@ export interface ReceptionAppointmentDetail {
   slotEndsAt?: string | null;
   /** Mốc mở check-in (BE thêm ở scanresolve-late-slots), ISO 8601; null/thiếu → không khoá. */
   checkInOpensAt?: string | null;
+  /** Mốc đóng check-in (BE thêm ở check-in window closed), ISO 8601; null/thiếu → không hiển thị. */
+  checkInClosesAt?: string | null;
+  /** BE báo cửa sổ check-in đã đóng; null/thiếu → coi như chưa đóng. */
+  checkInWindowClosed?: boolean | null;
 }
 
 export interface CheckInFormData {

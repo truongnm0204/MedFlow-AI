@@ -102,6 +102,8 @@ export function PatientSearchPage() {
       lateAfter: appointment.lateAfter,
       slotEndsAt: appointment.slotEndsAt,
       checkInOpensAt: appointment.checkInOpensAt,
+      checkInClosesAt: appointment.checkInClosesAt,
+      checkInWindowClosed: appointment.checkInWindowClosed,
     };
   };
 

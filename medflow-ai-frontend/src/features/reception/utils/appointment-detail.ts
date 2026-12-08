@@ -61,5 +61,11 @@ export function buildScheduledCheckInFromDetail(
     slotEndsAt: detail.slotEndsAt === undefined ? fallback.slotEndsAt : detail.slotEndsAt,
     checkInOpensAt:
       detail.checkInOpensAt === undefined ? fallback.checkInOpensAt : detail.checkInOpensAt,
+    checkInClosesAt:
+      detail.checkInClosesAt === undefined ? fallback.checkInClosesAt : detail.checkInClosesAt,
+    checkInWindowClosed:
+      detail.checkInWindowClosed === undefined
+        ? fallback.checkInWindowClosed
+        : detail.checkInWindowClosed,
   };
 }
