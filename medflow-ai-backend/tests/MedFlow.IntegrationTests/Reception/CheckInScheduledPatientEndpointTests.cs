@@ -728,10 +728,10 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
         {
             var nowLocal = AppointmentBookingRules.GetVietnamNow(TimeProvider.System);
             var today = DateOnly.FromDateTime(nowLocal);
-            // Off-hours start with randomized seconds keeps the shared-DB unique index
-            // (room, starts_at) clear of seeded and concurrent same-day slots.
-            var slotStart = today.ToDateTime(new TimeOnly(3, 0))
-                .AddSeconds(Random.Shared.Next(1, 3599));
+            // Near-future start keeps the check-in inside the admissible window (the rule now
+            // rejects check-in once slot EndsAt has passed); randomized seconds keep the
+            // shared-DB unique index (room, starts_at) clear of seeded and concurrent slots.
+            var slotStart = nowLocal.AddMinutes(5).AddSeconds(Random.Shared.Next(0, 55));
 
             using (var setupScope = Factory.Services.CreateScope())
             {

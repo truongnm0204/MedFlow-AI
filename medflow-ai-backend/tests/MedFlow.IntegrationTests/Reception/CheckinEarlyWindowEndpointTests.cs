@@ -265,6 +265,160 @@ public sealed class CheckinEarlyWindowEndpointTests : IClassFixture<CheckinEarly
         }
     }
 
+    [Fact]
+    public async Task CheckIn_AfterEndsAt_JobNotYetRun_StillRejectedWithWindowClosed()
+    {
+        // TC04: appointment status is still BOOKED (the NO_SHOW sweep has not run — the pinned
+        // clock 08:00 is well past the 06:30-07:00 slot end), yet check-in must already be
+        // rejected at the rule level with 409 CHECKIN_WINDOW_CLOSED.
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        var appointments = new List<long>();
+        var patients = new List<long>();
+        var slots = new List<long>();
+        try
+        {
+            // Pinned now = 08:00. Slot 06:30-07:00 ended an hour ago.
+            var overdue = await CreateAppointmentAsync(
+                slotStartsAt: CheckinEarlyWindowFixture.PinnedLocal.Date.AddHours(6).AddMinutes(30),
+                slotDurationMinutes: 30);
+            appointments.Add(overdue.AppointmentId);
+            patients.Add(overdue.PatientId);
+            slots.Add(overdue.SlotId);
+
+            using var request = AuthedPost(
+                $"{Route}/{overdue.AppointmentCode}/check-in",
+                new
+                {
+                    isIdentityVerified = true,
+                    reasonForVisit = "Đến sau giờ kết thúc ca",
+                    priority = "NORMAL",
+                });
+
+            var response = await _client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+            Assert.NotNull(problem);
+            Assert.Equal("CHECKIN_WINDOW_CLOSED", problem.Extensions["code"]?.ToString());
+            Assert.Contains("07:00", problem.Detail, StringComparison.Ordinal);
+
+            // Appointment status untouched — the sweep never ran in this suite.
+            var appt = await Db.Appointments.AsNoTracking().SingleAsync(a => a.Id == overdue.AppointmentId);
+            Assert.Equal("BOOKED", appt.Status);
+            Assert.Equal(0, await Db.Visits.CountAsync(v => v.AppointmentId == overdue.AppointmentId));
+
+            // Detail response exposes the additive window fields for FE.
+            using var detailRequest = AuthedGet($"{Route}/{overdue.AppointmentCode}");
+            var detailResponse = await _client.SendAsync(detailRequest);
+            Assert.Equal(HttpStatusCode.OK, detailResponse.StatusCode);
+            var detail = await detailResponse.Content.ReadFromJsonAsync<ReceptionAppointmentDetailDto>();
+            Assert.NotNull(detail);
+            Assert.Equal(
+                CheckinEarlyWindowFixture.PinnedLocal.Date.AddHours(7),
+                detail.CheckInClosesAt);
+            Assert.True(detail.CheckInWindowClosed);
+        }
+        finally
+        {
+            await CleanupAsync(appointments, patients, slots, []);
+        }
+    }
+
+    [Fact]
+    public async Task CheckIn_OneMinuteBeforeEndsAt_StillAllowed()
+    {
+        // Boundary: pinned now 08:00, slot 07:00-08:01 → one minute before close → admitted.
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        var appointments = new List<long>();
+        var patients = new List<long>();
+        var slots = new List<long>();
+        try
+        {
+            var fixture = await CreateAppointmentAsync(
+                slotStartsAt: CheckinEarlyWindowFixture.PinnedLocal.Date.AddHours(7),
+                slotDurationMinutes: 61);
+            appointments.Add(fixture.AppointmentId);
+            patients.Add(fixture.PatientId);
+            slots.Add(fixture.SlotId);
+
+            using var request = AuthedPost(
+                $"{Route}/{fixture.AppointmentCode}/check-in",
+                new
+                {
+                    isIdentityVerified = true,
+                    reasonForVisit = "Đến một phút trước khi đóng cửa sổ",
+                    priority = "NORMAL",
+                });
+
+            var response = await _client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var dto = await response.Content.ReadFromJsonAsync<CheckInScheduledPatientResponseDto>();
+            Assert.NotNull(dto);
+            Assert.Equal("CHECKED_IN", dto.AppointmentStatus);
+
+            // Detail response reports the window as still open.
+            using var detailRequest = AuthedGet($"{Route}/{fixture.AppointmentCode}");
+            var detailResponse = await _client.SendAsync(detailRequest);
+            var detail = await detailResponse.Content.ReadFromJsonAsync<ReceptionAppointmentDetailDto>();
+            Assert.NotNull(detail);
+            Assert.False(detail.CheckInWindowClosed);
+        }
+        finally
+        {
+            await CleanupAsync(appointments, patients, slots, []);
+        }
+    }
+
+    [Fact]
+    public async Task CheckIn_AtExactEndsAt_RejectedWithWindowClosed()
+    {
+        // Inclusive boundary: pinned now 08:00, slot 07:00-08:00 ends exactly now → rejected.
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        var appointments = new List<long>();
+        var patients = new List<long>();
+        var slots = new List<long>();
+        try
+        {
+            var fixture = await CreateAppointmentAsync(
+                slotStartsAt: CheckinEarlyWindowFixture.PinnedLocal.Date.AddHours(7),
+                slotDurationMinutes: 60);
+            appointments.Add(fixture.AppointmentId);
+            patients.Add(fixture.PatientId);
+            slots.Add(fixture.SlotId);
+
+            using var request = AuthedPost(
+                $"{Route}/{fixture.AppointmentCode}/check-in",
+                new
+                {
+                    isIdentityVerified = true,
+                    reasonForVisit = "Đến đúng giờ đóng cửa sổ",
+                    priority = "NORMAL",
+                });
+
+            var response = await _client.SendAsync(request);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+            Assert.NotNull(problem);
+            Assert.Equal("CHECKIN_WINDOW_CLOSED", problem.Extensions["code"]?.ToString());
+            Assert.Contains("08:00", problem.Detail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await CleanupAsync(appointments, patients, slots, []);
+        }
+    }
+
     private async Task<bool> DatabaseAvailableAsync()
     {
         try
@@ -280,7 +434,7 @@ public sealed class CheckinEarlyWindowEndpointTests : IClassFixture<CheckinEarly
         }
     }
 
-    private async Task<Fixture> CreateAppointmentAsync(DateTime slotStartsAt)
+    private async Task<Fixture> CreateAppointmentAsync(DateTime slotStartsAt, int slotDurationMinutes = 30)
     {
         var appointmentCode = $"APT-CHKW-{Guid.NewGuid().ToString("N")[..10].ToUpperInvariant()}";
         var patientCode = $"PAT-CHKW-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
@@ -303,7 +457,7 @@ public sealed class CheckinEarlyWindowEndpointTests : IClassFixture<CheckinEarly
             DoctorId = 1,
             RoomId = 1,
             StartsAt = slotStartsAt,
-            EndsAt = slotStartsAt.AddMinutes(30),
+            EndsAt = slotStartsAt.AddMinutes(slotDurationMinutes),
             Capacity = 5,
             Status = "OPEN",
         };

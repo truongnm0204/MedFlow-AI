@@ -6,7 +6,7 @@ public sealed class ScheduleJobsOptions
 
     public bool Enabled { get; set; } = true;
     public int OutboxIntervalSeconds { get; set; } = 30;
-    public int LifecycleIntervalMinutes { get; set; } = 10;
+    public int LifecycleIntervalMinutes { get; set; } = 2;
     public int RollingSlotCheckHours { get; set; } = 6;
     public int BatchSize { get; set; } = 50;
     public int MaxEmailConcurrency { get; set; } = 5;

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
@@ -143,6 +144,8 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
         // Hạn đến muộn dùng đúng grace của queue policy (không hard-code), cùng nguồn với check-in.
         DateTime? lateAfter = null;
         DateTime? checkInOpensAt = null;
+        DateTime? checkInClosesAt = null;
+        bool? checkInWindowClosed = null;
         if (slot?.StartsAt is { } slotStartsAt && appointmentHospitalId.HasValue)
         {
             var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
@@ -159,6 +162,13 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
                 nowUtc,
                 ct);
             checkInOpensAt = CheckinScheduleRule.ResolveOpensAt(slotStartsAt, checkinEarlyMinutes);
+
+            if (slot?.EndsAt is { } slotEndsAt)
+            {
+                var nowLocal = HospitalClock.GetNow(_timeProvider);
+                checkInClosesAt = HospitalClock.EnsureHospitalLocal(slotEndsAt);
+                checkInWindowClosed = nowLocal >= checkInClosesAt.Value;
+            }
         }
 
         var result = new ReceptionAppointmentDetailDto(
@@ -182,7 +192,9 @@ public sealed class ReceptionAppointmentDetailService : IReceptionAppointmentDet
             DateOfBirth: patient.DateOfBirth,
             LateAfter: lateAfter,
             SlotEndsAt: slot?.EndsAt,
-            CheckInOpensAt: checkInOpensAt);
+            CheckInOpensAt: checkInOpensAt,
+            CheckInClosesAt: checkInClosesAt,
+            CheckInWindowClosed: checkInWindowClosed);
 
         _db.AuditLogs.Add(new AuditLog
         {

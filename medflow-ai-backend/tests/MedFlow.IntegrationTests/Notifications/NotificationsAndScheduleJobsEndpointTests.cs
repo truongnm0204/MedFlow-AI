@@ -618,6 +618,140 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
     }
 
     [Fact]
+    public async Task NoShowJob_BeforeEndsAt_DoesNotMarkNoShow()
+    {
+        // TC05: slot still open (EndsAt in the future) — the sweep must leave the appointment alone.
+        var nowLocal = HospitalClock.GetNow(TimeProvider.System);
+        var slotStartsAt = nowLocal.AddMinutes(-15);
+        var slotEndsAt = nowLocal.AddMinutes(15);
+
+        var slot = new ExaminationSlot
+        {
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = slotStartsAt,
+            EndsAt = slotEndsAt,
+            Capacity = 3,
+            Status = "OPEN",
+        };
+        Db.ExaminationSlots.Add(slot);
+        await Db.SaveChangesAsync();
+
+        var appointment = new Appointment
+        {
+            PatientId = 2,
+            SlotId = slot.Id,
+            AppointmentCode = $"APT-NOSHOW-PRE-{slot.Id}",
+            BookingChannel = "ONLINE",
+            Status = "BOOKED",
+            ReasonForVisit = "Kiểm tra job không NO_SHOW khi chưa hết slot",
+            BookedByUserId = 2,
+            BookedAt = slotStartsAt.AddHours(-2),
+        };
+        Db.Appointments.Add(appointment);
+        await Db.SaveChangesAsync();
+
+        try
+        {
+            var lifecycle = Factory.Services.GetRequiredService<AppointmentLifecycleProcessor>();
+            var summary = await lifecycle.ProcessCycleAsync();
+
+            var finalAppt = await Db.Appointments.AsNoTracking().SingleAsync(a => a.Id == appointment.Id);
+            Assert.Equal("BOOKED", finalAppt.Status);
+            Assert.False(await Db.AuditLogs.AsNoTracking().AnyAsync(l =>
+                l.Action == AppointmentLifecycleProcessor.AutoNoShowAuditAction &&
+                l.EntityId == appointment.Id.ToString(CultureInfo.InvariantCulture)));
+        }
+        finally
+        {
+            await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
+        }
+    }
+
+    [Fact]
+    public async Task NoShowJob_AfterEndsAt_MarksNoShowAndCancelsReservedQueue()
+    {
+        // TC06: slot ended — the sweep marks NO_SHOW and cancels the RESERVED queue entry,
+        // preserving its queue number.
+        var nowLocal = HospitalClock.GetNow(TimeProvider.System);
+        var today = DateOnly.FromDateTime(nowLocal);
+        var slotEndsAt = nowLocal.AddMinutes(-5);
+        var slotStartsAt = slotEndsAt.AddMinutes(-30);
+        if (DateOnly.FromDateTime(slotStartsAt) < today)
+        {
+            slotStartsAt = today.ToDateTime(new TimeOnly(0, 0), DateTimeKind.Unspecified);
+            slotEndsAt = slotStartsAt.AddMinutes(1);
+        }
+
+        var slot = new ExaminationSlot
+        {
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = slotStartsAt,
+            EndsAt = slotEndsAt,
+            Capacity = 3,
+            Status = "OPEN",
+        };
+        Db.ExaminationSlots.Add(slot);
+        await Db.SaveChangesAsync();
+
+        var appointment = new Appointment
+        {
+            PatientId = 2,
+            SlotId = slot.Id,
+            AppointmentCode = $"APT-NOSHOW-POST-{slot.Id}",
+            BookingChannel = "ONLINE",
+            Status = "BOOKED",
+            ReasonForVisit = "Kiểm tra job NO_SHOW sau khi hết slot",
+            BookedByUserId = 2,
+            BookedAt = slotStartsAt.AddHours(-2),
+        };
+        Db.Appointments.Add(appointment);
+        await Db.SaveChangesAsync();
+
+        var reservedQueue = new QueueEntry
+        {
+            AppointmentId = appointment.Id,
+            ServicePointId = 1,
+            QueueDate = today,
+            QueueNumber = 42,
+            QueueType = "EXAMINATION",
+            Status = "RESERVED",
+            PresenceStatus = "NOT_ARRIVED",
+            StateVersion = 1,
+        };
+        Db.QueueEntries.Add(reservedQueue);
+        await Db.SaveChangesAsync();
+
+        var maxNotificationIdBefore = await Db.Notifications.AsNoTracking().MaxAsync(n => (long?)n.Id) ?? 0L;
+        var maxAuditLogIdBefore = await Db.AuditLogs.AsNoTracking().MaxAsync(l => (long?)l.Id) ?? 0L;
+
+        try
+        {
+            var lifecycle = Factory.Services.GetRequiredService<AppointmentLifecycleProcessor>();
+            var summary = await lifecycle.ProcessCycleAsync();
+
+            var finalAppt = await Db.Appointments.AsNoTracking().SingleAsync(a => a.Id == appointment.Id);
+            var finalQueue = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == reservedQueue.Id);
+
+            Assert.Equal("NO_SHOW", finalAppt.Status);
+            Assert.Equal("CANCELLED", finalQueue.Status);
+            Assert.Equal(42, finalQueue.QueueNumber);
+            Assert.True(await Db.AuditLogs.AsNoTracking().AnyAsync(l =>
+                l.Action == AppointmentLifecycleProcessor.AutoNoShowAuditAction &&
+                l.EntityId == appointment.Id.ToString(CultureInfo.InvariantCulture)));
+        }
+        finally
+        {
+            await Db.Notifications.Where(n => n.Id > maxNotificationIdBefore).ExecuteDeleteAsync();
+            await Db.AuditLogs.Where(l => l.Id > maxAuditLogIdBefore).ExecuteDeleteAsync();
+            await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
+        }
+    }
+
+    [Fact]
     public async Task RollingSlotGenerator_MultiWorkerPostgresConcurrency_NoDuplicates_AndPreservesClosedSlot()
     {
         var today = HospitalClock.GetToday(TimeProvider.System);

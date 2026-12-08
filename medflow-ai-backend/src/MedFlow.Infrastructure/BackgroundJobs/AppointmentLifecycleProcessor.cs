@@ -510,7 +510,7 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                 (a.Status == "BOOKED" || a.Status == "CONFIRMED") &&
                 a.Slot != null &&
                 a.Slot.EndsAt != null &&
-                a.Slot.EndsAt < nowLocal &&
+                a.Slot.EndsAt <= nowLocal &&
                 !db.Visits.Any(v =>
                     v.AppointmentId == a.Id &&
                     (v.Status == null || v.Status.ToUpper() != AppointmentBookingRules.CancelledStatus)) &&
@@ -545,7 +545,7 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                 policyByHospital[hospitalId] = graceMinutes;
             }
 
-            if (slot.EndsAt!.Value < nowLocal)
+            if (slot.EndsAt!.Value <= nowLocal)
             {
                 eligibleCandidates.Add(new NoShowCandidateSnapshot(
                     AppointmentId: candidate.Id,
@@ -665,7 +665,7 @@ public sealed class AppointmentLifecycleProcessor : BackgroundService
                     policyByHospital[hospitalId] = graceMinutes;
                 }
 
-                if (slot.EndsAt.Value >= nowLocal)
+                if (slot.EndsAt.Value > nowLocal)
                 {
                     await tx.RollbackAsync(ct);
                     continue;

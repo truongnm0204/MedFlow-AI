@@ -372,6 +372,206 @@ public sealed class Phase07CrossModuleConcurrencyAndSignalRIntegrityTests
     }
 
     // =========================================================================
+    // TEST 1b (TC09): Check-in exactly at the slot-end boundary vs the NO_SHOW sweep.
+    // The clock is pinned a few seconds BEFORE EndsAt and the check-in request fires
+    // concurrently with the sweep; time does not advance (virtual clock), so the race is
+    // purely about which transaction wins the appointment row lock. Exactly one valid
+    // terminal transition is allowed: either the check-in completes (CHECKED_IN + exactly
+    // one visit + one active examination charge, sweep must not overwrite), or the sweep
+    // wins / the rule rejects with ConflictException (NO_SHOW or still BOOKED with zero
+    // visits and zero charges). No double-transition, no orphan data, no deadlock.
+    // =========================================================================
+
+    [Fact]
+    public async Task CheckIn_ConcurrentWithNoShowJob_AtEndsAtBoundary_ExactlyOneValidTransition()
+    {
+        _clock.SetVietnamLocalTime(new DateTime(2026, 11, 26, 8, 29, 0, DateTimeKind.Unspecified));
+        var fx = await CreateIsolatedFixtureAsync();
+        try
+        {
+            var processor = new AppointmentLifecycleProcessor(
+                _app.Services.GetRequiredService<IServiceScopeFactory>(),
+                new StaticOptionsMonitor<ScheduleJobsOptions>(new ScheduleJobsOptions { BatchSize = 50 }),
+                _clock,
+                NullLogger<AppointmentLifecycleProcessor>.Instance);
+
+            const int iterations = 4;
+            for (var iter = 0; iter < iterations; iter++)
+            {
+                // Slot 08:00+iter/08:30+iter; the clock is re-pinned below to one minute before
+                // this slot's EndsAt, so check-in is admissible while the pipeline is active.
+                var (patUserId, patId) = await CreatePatientAsync(fx, $"bd-{iter}");
+                var boundarySlot = await CreateSlotAsync(
+                    fx,
+                    fx.Room1Id,
+                    fx.Doctor1Id,
+                    new DateTime(2026, 11, 26, 8, 0, 0).AddMinutes(iter),
+                    new DateTime(2026, 11, 26, 8, 30, 0).AddMinutes(iter));
+                var appt = await SeedBookedAppointmentAsync(fx, patId, patUserId, boundarySlot.Id);
+
+                // Re-pin the clock one minute before this slot's EndsAt so every iteration is
+                // strictly pre-boundary: check-in is admissible, the sweep must not fire.
+                _clock.SetVietnamLocalTime(
+                    boundarySlot.EndsAt!.Value.AddMinutes(-1));
+
+                using var ready = new SemaphoreSlim(0, 2);
+                var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                var checkInTask = Task.Run(async () =>
+                {
+                    await using var scope = _app.Services.CreateAsyncScope();
+                    var svc = scope.ServiceProvider.GetRequiredService<ICheckInScheduledPatientService>();
+                    ready.Release();
+                    await go.Task;
+                    try
+                    {
+                        await svc.CheckInScheduledPatientAsync(
+                            fx.ReceptionUserId,
+                            appt.Id.ToString(CultureInfo.InvariantCulture),
+                            new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+                        return (Exception?)null;
+                    }
+                    catch (Exception ex)
+                    {
+                        return ex;
+                    }
+                });
+
+                var noShowTask = Task.Run(async () =>
+                {
+                    ready.Release();
+                    await go.Task;
+                    try
+                    {
+                        await processor.ProcessCycleAsync(CancellationToken.None);
+                        return (Exception?)null;
+                    }
+                    catch (Exception ex)
+                    {
+                        return ex;
+                    }
+                });
+
+                await ready.WaitAsync(TimeSpan.FromSeconds(10));
+                await ready.WaitAsync(TimeSpan.FromSeconds(10));
+                go.SetResult();
+
+                var outcomes = await Task.WhenAll(checkInTask, noShowTask);
+                AssertZeroDeadlockOrUnhandledServerFailure(outcomes);
+                Assert.Null(await noShowTask);
+
+                // Clock pinned one minute before EndsAt: the sweep must never mark NO_SHOW and
+                // the check-in must succeed — any other outcome is a rule/sweep contradiction.
+                await using var verifyScope = _app.Services.CreateAsyncScope();
+                var verifyDb = verifyScope.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+                var finalAppt = await verifyDb.Appointments.AsNoTracking()
+                    .SingleAsync(a => a.Id == appt.Id);
+                var visitCount = await verifyDb.Visits.AsNoTracking()
+                    .CountAsync(v => v.AppointmentId == appt.Id);
+                var noShowAuditCount = await verifyDb.AuditLogs.AsNoTracking()
+                    .CountAsync(l => l.Action == AppointmentLifecycleProcessor.AutoNoShowAuditAction &&
+                                     l.EntityId == appt.Id.ToString(CultureInfo.InvariantCulture));
+
+                Assert.Null(await checkInTask);
+                Assert.Equal("CHECKED_IN", finalAppt.Status);
+                Assert.Equal(1, visitCount);
+                Assert.Equal(0, noShowAuditCount);
+
+                await AssertConsistentAppointmentVisitAndChargesAsync(appt.Id, patId);
+            }
+
+            // Post-boundary race: clock pinned one minute AFTER EndsAt — the rule must reject
+            // check-in with ConflictException regardless of lock ordering, and the sweep owns
+            // the NO_SHOW transition. Exactly one terminal state, zero visits, zero charges.
+            for (var iter = 0; iter < iterations; iter++)
+            {
+                var (patUserId, patId) = await CreatePatientAsync(fx, $"af-{iter}");
+                var endedSlot = await CreateSlotAsync(
+                    fx,
+                    fx.Room1Id,
+                    fx.Doctor1Id,
+                    new DateTime(2026, 11, 26, 10, 0, 0).AddMinutes(iter),
+                    new DateTime(2026, 11, 26, 10, 30, 0).AddMinutes(iter));
+                var appt = await SeedBookedAppointmentAsync(fx, patId, patUserId, endedSlot.Id);
+
+                _clock.SetVietnamLocalTime(endedSlot.EndsAt!.Value.AddMinutes(1));
+
+                using var ready = new SemaphoreSlim(0, 2);
+                var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                var checkInTask = Task.Run(async () =>
+                {
+                    await using var scope = _app.Services.CreateAsyncScope();
+                    var svc = scope.ServiceProvider.GetRequiredService<ICheckInScheduledPatientService>();
+                    ready.Release();
+                    await go.Task;
+                    try
+                    {
+                        await svc.CheckInScheduledPatientAsync(
+                            fx.ReceptionUserId,
+                            appt.Id.ToString(CultureInfo.InvariantCulture),
+                            new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+                        return (Exception?)null;
+                    }
+                    catch (Exception ex)
+                    {
+                        return ex;
+                    }
+                });
+
+                var noShowTask = Task.Run(async () =>
+                {
+                    ready.Release();
+                    await go.Task;
+                    try
+                    {
+                        await processor.ProcessCycleAsync(CancellationToken.None);
+                        return (Exception?)null;
+                    }
+                    catch (Exception ex)
+                    {
+                        return ex;
+                    }
+                });
+
+                await ready.WaitAsync(TimeSpan.FromSeconds(10));
+                await ready.WaitAsync(TimeSpan.FromSeconds(10));
+                go.SetResult();
+
+                var outcomes = await Task.WhenAll(checkInTask, noShowTask);
+                AssertZeroDeadlockOrUnhandledServerFailure(outcomes);
+                Assert.Null(await noShowTask);
+
+                var checkInError = await checkInTask;
+                Assert.NotNull(checkInError);
+                Assert.IsType<ConflictException>(checkInError);
+
+                await using var verifyScope = _app.Services.CreateAsyncScope();
+                var verifyDb = verifyScope.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+                var finalAppt = await verifyDb.Appointments.AsNoTracking()
+                    .SingleAsync(a => a.Id == appt.Id);
+                var visitCount = await verifyDb.Visits.AsNoTracking()
+                    .CountAsync(v => v.AppointmentId == appt.Id);
+                var noShowAuditCount = await verifyDb.AuditLogs.AsNoTracking()
+                    .CountAsync(l => l.Action == AppointmentLifecycleProcessor.AutoNoShowAuditAction &&
+                                     l.EntityId == appt.Id.ToString(CultureInfo.InvariantCulture));
+
+                // The sweep may run before or after the rejected check-in, but the terminal
+                // state must be exactly NO_SHOW with exactly one audit and zero visits.
+                Assert.Equal("NO_SHOW", finalAppt.Status);
+                Assert.Equal(0, visitCount);
+                Assert.Equal(1, noShowAuditCount);
+
+                await AssertConsistentAppointmentVisitAndChargesAsync(appt.Id, patId);
+            }
+        }
+        finally
+        {
+            await CleanupIsolatedFixtureAsync(fx);
+        }
+    }
+
+    // =========================================================================
     // TEST 2: Cross-Module Room/Doctor Transfer vs Doctor 1 Consultation Write & Order
     // Verifies pre-transfer write stays valid if Doctor 1 won first, and post-transfer
     // write deterministically throws 403 ForbiddenException with 0 orphan orders/charges!
