@@ -1754,4 +1754,75 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
                     Priority: "ELDERLY",
                     PriorityVerificationConfirmed: null)));
     }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_AfterSlotEndsAt_ThrowsCheckinWindowClosed()
+    {
+        // Pinned clock = 08:50. Slot 08:00-08:30 already ended → CHECKIN_WINDOW_CLOSED.
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 30,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 10, 27, 8, 0, 0),
+            EndsAt = new DateTime(2026, 10, 27, 8, 30, 0),
+            Capacity = 5,
+            Status = "OPEN",
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 130,
+            AppointmentCode = "APT-202610-0130",
+            PatientId = 2,
+            SlotId = 30,
+            ReasonForVisit = "Đến sau giờ kết thúc slot",
+            Status = "BOOKED",
+        });
+        await _db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.CheckInScheduledPatientAsync(
+                actorUserId: 5,
+                appointmentIdOrCode: "APT-202610-0130",
+                request: new CheckInScheduledPatientRequest(IsIdentityVerified: true)));
+
+        Assert.StartsWith("[CHECKIN_WINDOW_CLOSED]", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("08:30", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(0, await _db.Visits.CountAsync(v => v.AppointmentId == 130));
+    }
+
+    [Fact]
+    public async Task CheckInScheduledPatientAsync_BeforeSlotEndsAt_StillAllowed()
+    {
+        // Pinned clock = 08:50. Slot 08:30-09:30 still open → admitted (inside early window too).
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 31,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 10, 27, 8, 30, 0),
+            EndsAt = new DateTime(2026, 10, 27, 9, 30, 0),
+            Capacity = 5,
+            Status = "OPEN",
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 131,
+            AppointmentCode = "APT-202610-0131",
+            PatientId = 2,
+            SlotId = 31,
+            ReasonForVisit = "Đến trước giờ kết thúc slot",
+            Status = "BOOKED",
+        });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.CheckInScheduledPatientAsync(
+            actorUserId: 5,
+            appointmentIdOrCode: "APT-202610-0131",
+            request: new CheckInScheduledPatientRequest(IsIdentityVerified: true));
+
+        Assert.Equal("CHECKED_IN", result.AppointmentStatus);
+    }
 }
