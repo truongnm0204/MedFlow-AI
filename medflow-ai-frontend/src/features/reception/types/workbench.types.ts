@@ -34,6 +34,8 @@ export interface WorkbenchAppointment {
   lateAfter: string | null;
   slotEndsAt: string | null;
   checkInOpensAt: string | null;
+  checkInClosesAt: string | null;
+  checkInWindowClosed: boolean | null;
   timing: ArrivalTiming | null;
   isLate: boolean;
   lateMinutes: number | null;

@@ -6,7 +6,7 @@ import { getNow } from './server-clock';
  * sau các lịch hẹn đúng giờ. FE chỉ hiển thị — thuật toán xếp hàng do BE quyết định.
  */
 
-function extractClock(value?: string | null): string | null {
+export function extractClock(value?: string | null): string | null {
   if (!value?.trim()) return null;
   const trimmed = value.trim();
   const direct = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(trimmed);
@@ -47,6 +47,12 @@ export function isCheckInWindowLocked(
 export function formatCheckInOpenLabel(checkInOpensAt?: string | null): string | null {
   const clock = extractClock(checkInOpensAt);
   return clock ? `Check-in mở từ ${clock}` : null;
+}
+
+/** Nhãn 'Check-in đóng lúc HH:MM'; null khi BE chưa trả field hoặc không parse được. */
+export function formatCheckInCloseLabel(checkInClosesAt?: string | null): string | null {
+  const clock = extractClock(checkInClosesAt);
+  return clock ? `Check-in đóng lúc ${clock}` : null;
 }
 
 /** Câu giải thích đầy đủ cho cảnh báo đến muộn (scan / lịch hẹn / modal check-in). */

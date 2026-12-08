@@ -58,6 +58,8 @@ export function buildWorkbenchAppointments(
       lateAfter: todayAppointment?.lateAfter ?? null,
       slotEndsAt: todayAppointment?.slotEndsAt ?? null,
       checkInOpensAt: todayAppointment?.checkInOpensAt ?? null,
+      checkInClosesAt: todayAppointment?.checkInClosesAt ?? null,
+      checkInWindowClosed: todayAppointment?.checkInWindowClosed ?? null,
       timing,
       isLate: isAppointmentLate({
         isLate: todayAppointment?.isLate,

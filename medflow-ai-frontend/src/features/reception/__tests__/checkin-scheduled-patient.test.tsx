@@ -324,6 +324,95 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
     });
   });
 
+  describe('CheckInModal — cửa sổ check-in đã đóng', () => {
+    function makeWindowClosedError(): AxiosError {
+      const config = { headers: {} } as InternalAxiosRequestConfig;
+      const response: AxiosResponse = {
+        data: {
+          detail: 'Đã hết thời gian check-in cho lịch hẹn này. Cửa sổ check-in đóng lúc 10:00.',
+          code: 'CHECKIN_WINDOW_CLOSED',
+        },
+        status: 409,
+        statusText: '409',
+        headers: {},
+        config,
+      };
+      return new AxiosError('window closed', 'ERR_BAD_REQUEST', config, {}, response);
+    }
+
+    function fillValidForm() {
+      fireEvent.change(screen.getByLabelText(/Lý do đến khám hôm nay/i), {
+        target: { value: 'Tái khám định kỳ' },
+      });
+      fireEvent.click(
+        screen.getByRole('checkbox', {
+          name: /Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/i,
+        }),
+      );
+    }
+
+    it('409 CHECKIN_WINDOW_CLOSED: thông điệp có giờ đóng + cụm đổi ca/huỷ hiện', async () => {
+      render(
+        <CheckInModal
+          isOpen={true}
+          onClose={vi.fn()}
+          appointment={{ ...mockAppointment, checkInClosesAt: '2026-10-30T10:00:00' }}
+          onSubmit={vi.fn(async () => {
+            throw makeWindowClosedError();
+          })}
+        />,
+      );
+
+      fillValidForm();
+      fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
+
+      expect(
+        await screen.findByText(
+          'Đã hết thời gian check-in cho lịch hẹn này. Cửa sổ check-in đã đóng lúc 10:00.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Đổi bác sĩ \/ ca khác/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Huỷ lịch hẹn/i })).toBeInTheDocument();
+    });
+
+    it('checkInWindowClosed=true: khoá nút check-in, hiện cảnh báo + cụm đổi ca/huỷ', () => {
+      render(
+        <CheckInModal
+          isOpen={true}
+          onClose={vi.fn()}
+          appointment={{
+            ...mockAppointment,
+            checkInWindowClosed: true,
+            checkInClosesAt: '2026-10-30T10:00:00',
+          }}
+          onSubmit={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i })).toBeDisabled();
+      expect(screen.getByTestId('checkin-window-closed-reason')).toBeInTheDocument();
+      expect(screen.getByText(/Đã hết thời gian check-in \(đóng lúc 10:00\)/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Đổi bác sĩ \/ ca khác/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Huỷ lịch hẹn/i })).toBeInTheDocument();
+    });
+
+    it('có checkInClosesAt mà chưa đóng: hiện mốc đóng, không khoá nút', () => {
+      render(
+        <CheckInModal
+          isOpen={true}
+          onClose={vi.fn()}
+          appointment={{ ...mockAppointment, checkInClosesAt: '2026-10-30T10:00:00' }}
+          onSubmit={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText('Check-in đóng lúc 10:00')).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }),
+      ).not.toBeDisabled();
+    });
+  });
+
   describe('ReceptionDashboardPage Integration', () => {
     afterEach(() => {
       vi.restoreAllMocks();

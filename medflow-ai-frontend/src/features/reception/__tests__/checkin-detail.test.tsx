@@ -8,6 +8,8 @@ import type { CheckInSuccessResult, ScheduledCheckInAppointment } from '../types
 
 vi.mock('@/shared/lib/server-clock', () => ({
   getNow: () => new Date(2026, 11, 2, 9, 20, 0),
+  getServerClockVersion: () => 0,
+  subscribeServerClock: () => () => {},
 }));
 
 const LATE_APPOINTMENT: ScheduledCheckInAppointment = {

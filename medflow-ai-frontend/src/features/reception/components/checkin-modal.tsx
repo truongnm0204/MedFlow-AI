@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CalendarClock, CheckCircle2, Sparkles, UserCheck, X, XCircle } from 'lucide-react';
 
-import { formatCheckInOpenLabel, isCheckInWindowLocked } from '@/shared/lib/late-recovery';
+import {
+  formatCheckInCloseLabel,
+  formatCheckInOpenLabel,
+  isCheckInWindowLocked,
+} from '@/shared/lib/late-recovery';
+import { resolveArrivalTiming } from '@/shared/lib/appointment-timing';
+import { useServerToday } from '@/shared/hooks/use-server-today';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
@@ -102,9 +108,25 @@ export function CheckInModal({
     setExamFeeGate({ ready: false, reason: 'Đang kiểm tra phí khám...' });
   }, [appointment]);
 
+  const { now } = useServerToday();
   if (!isOpen || !effectiveAppointment) return null;
   const activeAppointment = effectiveAppointment;
-  const needsSlotAction = conflictMessage !== null || activeAppointment.rescheduleRequired === true;
+  const arrivalTiming = resolveArrivalTiming(
+    {
+      lateAfter: activeAppointment.lateAfter,
+      slotEndsAt: activeAppointment.slotEndsAt,
+      checkInOpensAt: activeAppointment.checkInOpensAt,
+      scheduledAt: activeAppointment.scheduledAt,
+      appointmentDate: activeAppointment.appointmentDate,
+      timeRange: activeAppointment.timeRange,
+    },
+    now.getTime(),
+  );
+  // Cửa sổ đóng: BE báo checkInWindowClosed, hoặc timing client suy ra đã qua slotEndsAt.
+  const windowClosed =
+    activeAppointment.checkInWindowClosed === true || arrivalTiming?.state === 'expired';
+  const needsSlotAction =
+    conflictMessage !== null || activeAppointment.rescheduleRequired === true || windowClosed;
   const lateArrival = resolveLateArrival({
     lateAfter: activeAppointment.lateAfter,
     slotEndsAt: activeAppointment.slotEndsAt,
@@ -115,6 +137,10 @@ export function CheckInModal({
   const requiresLateConfirmation = lateArrival?.isLate === true;
   const checkInOpensLabel = formatCheckInOpenLabel(activeAppointment.checkInOpensAt);
   const checkInLocked = isCheckInWindowLocked(activeAppointment.checkInOpensAt);
+  const checkInClosesLabel = formatCheckInCloseLabel(
+    activeAppointment.checkInClosesAt ?? activeAppointment.slotEndsAt,
+  );
+  const closesClock = checkInClosesLabel?.replace('Check-in đóng lúc ', '') ?? null;
 
   const handleFieldChange = (partial: Partial<CheckInFormData>) => {
     setFormData((prev) => ({ ...prev, ...partial }));
@@ -298,12 +324,21 @@ export function CheckInModal({
             /* Form screen */
             <>
               {errors.form ? <Alert tone="error">{errors.form}</Alert> : null}
+              {windowClosed && !conflictMessage ? (
+                <Alert tone="warning">
+                  {closesClock
+                    ? `Đã hết thời gian check-in (đóng lúc ${closesClock}) — vui lòng đổi ca/bác sĩ khác hoặc hủy lịch hẹn.`
+                    : 'Đã hết thời gian check-in — vui lòng đổi ca/bác sĩ khác hoặc hủy lịch hẹn.'}
+                </Alert>
+              ) : null}
               {needsSlotAction ? (
                 <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3">
                   <p className="mr-auto text-xs font-semibold text-amber-800">
                     {conflictMessage
                       ? 'Lịch hẹn cần đổi bác sĩ/ca hoặc huỷ trước khi tiếp tục.'
-                      : 'Bác sĩ/ca hiện tại không khả dụng. Vui lòng đổi bác sĩ/ca khác hoặc huỷ lịch hẹn.'}
+                      : windowClosed
+                        ? 'Cửa sổ check-in đã đóng. Vui lòng đổi bác sĩ/ca khác còn giờ hoặc huỷ lịch hẹn.'
+                        : 'Bác sĩ/ca hiện tại không khả dụng. Vui lòng đổi bác sĩ/ca khác hoặc huỷ lịch hẹn.'}
                   </p>
                   <Button
                     type="button"
@@ -328,6 +363,9 @@ export function CheckInModal({
               {reassignNotice ? <Alert tone="success">{reassignNotice}</Alert> : null}
               {checkInOpensLabel ? (
                 <p className="text-xs font-semibold text-sub">{checkInOpensLabel}</p>
+              ) : null}
+              {checkInClosesLabel && !windowClosed ? (
+                <p className="text-xs font-semibold text-sub">{checkInClosesLabel}</p>
               ) : null}
               {requiresLateConfirmation && lateArrival ? (
                 <LateArrivalWarning
@@ -361,17 +399,30 @@ export function CheckInModal({
               <Button variant="secondary" size="sm" onClick={handleClose}>
                 Hủy bỏ
               </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                loading={isSubmitting}
-                disabled={checkInLocked}
-                onClick={handleSubmit}
-                className="gap-2"
-              >
-                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                Xác nhận Check-in & Cấp STT
-              </Button>
+              <div className="flex flex-col items-end gap-1">
+                <Button
+                  variant="primary"
+                  size="sm"
+                  loading={isSubmitting}
+                  disabled={checkInLocked || windowClosed}
+                  onClick={handleSubmit}
+                  className="gap-2"
+                >
+                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                  Xác nhận Check-in & Cấp STT
+                </Button>
+                {windowClosed ? (
+                  <p
+                    data-testid="checkin-window-closed-reason"
+                    role="status"
+                    className="text-[11px] font-semibold text-amber-700"
+                  >
+                    {closesClock
+                      ? `Đã hết giờ check-in (đóng lúc ${closesClock}) — đổi ca khác hoặc hủy lịch hẹn.`
+                      : 'Đã hết giờ check-in — đổi ca khác hoặc hủy lịch hẹn.'}
+                  </p>
+                ) : null}
+              </div>
             </div>
           </div>
         )}

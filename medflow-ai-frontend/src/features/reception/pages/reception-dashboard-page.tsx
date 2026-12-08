@@ -147,6 +147,8 @@ interface DashboardAppointment extends ReceptionUpcomingAppointment {
   lateAfter: string | null;
   slotEndsAt: string | null;
   checkInOpensAt: string | null;
+  checkInClosesAt: string | null;
+  checkInWindowClosed: boolean | null;
   isLate: boolean;
   lateMinutes: number | null;
 }
@@ -227,6 +229,8 @@ export function ReceptionDashboardPage() {
         lateAfter: todayAppointment?.lateAfter ?? null,
         slotEndsAt: todayAppointment?.slotEndsAt ?? null,
         checkInOpensAt: todayAppointment?.checkInOpensAt ?? null,
+        checkInClosesAt: todayAppointment?.checkInClosesAt ?? null,
+        checkInWindowClosed: todayAppointment?.checkInWindowClosed ?? null,
         isLate: todayAppointment?.isLate ?? false,
         lateMinutes: todayAppointment?.lateMinutes ?? null,
       };
@@ -263,6 +267,8 @@ export function ReceptionDashboardPage() {
     lateAfter: appointment.lateAfter,
     slotEndsAt: appointment.slotEndsAt,
     checkInOpensAt: appointment.checkInOpensAt,
+    checkInClosesAt: appointment.checkInClosesAt,
+    checkInWindowClosed: appointment.checkInWindowClosed,
   });
 
   /** Mở check-in với chi tiết lịch hẹn (Reason/DOB/ScheduledAt/TimeRange); lỗi mạng thì dùng dữ liệu danh sách. */

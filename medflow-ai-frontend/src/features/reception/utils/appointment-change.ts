@@ -1,7 +1,7 @@
 import { AxiosError } from 'axios';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
-import { resolveCheckInClock } from '@/shared/lib/late-recovery';
+import { extractClock, resolveCheckInClock } from '@/shared/lib/late-recovery';
 
 import { formatAlternativeSlotTime, getApiErrorCode } from '../api/reassign-slot.api';
 import type { ScheduledCheckInAppointment } from '../types/checkin.types';
@@ -14,8 +14,8 @@ import { CANCEL_REASON_MAX_LENGTH, CUSTOM_REASON_PRESET } from '../types/reassig
 
 /**
  * 409 khi check-in chỉ được coi là "cần đổi ca / huỷ" với các lý do vận hành
- * (bác sĩ nghỉ, ca đóng, buồng/khoa tạm ngưng, cần dời lịch). Các 409 khác
- * (đã check-in, đã huỷ, vắng mặt, đang có lượt khác) không mở nút đổi ca.
+ * (bác sĩ nghỉ, ca đóng, buồng/khoa tạm ngưng, cần dời lịch, cửa sổ check-in đã đóng).
+ * Các 409 khác (đã check-in, đã huỷ, vắng mặt, đang có lượt khác) không mở nút đổi ca.
  */
 const REASSIGNABLE_CONFLICT_PATTERNS = [
   /bác sĩ.*?(tạm ngưng|nghỉ|không khả dụng|không hoạt động)/i,
@@ -27,7 +27,7 @@ const REASSIGNABLE_CONFLICT_PATTERNS = [
 ];
 
 const REASSIGNABLE_CONFLICT_CODES =
-  /DOCTOR_INACTIVE|SLOT_UNAVAILABLE|SHIFT_CLOSED|RESCHEDULE_REQUIRED|APPOINTMENT_REQUIRES_RESCHEDULE/i;
+  /DOCTOR_INACTIVE|SLOT_UNAVAILABLE|SHIFT_CLOSED|RESCHEDULE_REQUIRED|APPOINTMENT_REQUIRES_RESCHEDULE|CHECKIN_WINDOW_CLOSED/i;
 
 export function isAppointmentNoShowError(error: unknown): boolean {
   if (!(error instanceof AxiosError) || error.response?.status !== 409) return false;
@@ -40,14 +40,28 @@ export function isCheckInTooEarlyError(error: unknown): boolean {
   return getApiErrorCode(error)?.toUpperCase() === 'CHECKIN_TOO_EARLY';
 }
 
+/** 409 CHECKIN_WINDOW_CLOSED (ProblemDetails.code) — cửa sổ check-in đã đóng đúng giờ hết slot. */
+export function isCheckInWindowClosedError(error: unknown): boolean {
+  if (!(error instanceof AxiosError) || error.response?.status !== 409) return false;
+  return getApiErrorCode(error)?.toUpperCase() === 'CHECKIN_WINDOW_CLOSED';
+}
+
 /**
- * Thông điệp check-in: 409 CHECKIN_TOO_EARLY đổi thành câu có giờ mở check-in
- * (đọc `code`, không parse detail). Các lỗi khác giữ nguyên `getErrorMessage`.
+ * Thông điệp check-in: đọc `code` trong ProblemDetails (không parse detail BE).
+ * CHECKIN_TOO_EARLY → câu có giờ mở; CHECKIN_WINDOW_CLOSED → câu có giờ đóng.
+ * Các lỗi khác giữ nguyên `getErrorMessage`.
  */
 export function resolveCheckInErrorMessage(
   error: unknown,
   appointment: ScheduledCheckInAppointment,
 ): string {
+  if (isCheckInWindowClosedError(error)) {
+    // HH:mm từ mốc đóng BE trả; fallback slotEndsAt; thiếu cả hai → bỏ câu giờ.
+    const closesClock = extractClock(appointment.checkInClosesAt ?? appointment.slotEndsAt);
+    return closesClock
+      ? `Đã hết thời gian check-in cho lịch hẹn này. Cửa sổ check-in đã đóng lúc ${closesClock}.`
+      : 'Đã hết thời gian check-in cho lịch hẹn này.';
+  }
   if (isCheckInTooEarlyError(error)) {
     return `Chưa tới giờ check-in. Vui lòng quay lại từ ${resolveCheckInClock(
       appointment.checkInOpensAt,
@@ -55,7 +69,6 @@ export function resolveCheckInErrorMessage(
   }
   return getErrorMessage(error);
 }
-
 /**
  * `code` trong ProblemDetails là nguồn chính (JSON camelCase). Chỉ fallback regex
  * detail rất nhẹ khi BE không trả `code` (một số proxy/legacy 409).
@@ -152,6 +165,8 @@ export function applyReassignResultToCheckIn(
     lateAfter: undefined,
     slotEndsAt: undefined,
     checkInOpensAt: undefined,
+    checkInClosesAt: undefined,
+    checkInWindowClosed: undefined,
     status: 'BOOKED',
     rescheduleRequired: false,
   };
