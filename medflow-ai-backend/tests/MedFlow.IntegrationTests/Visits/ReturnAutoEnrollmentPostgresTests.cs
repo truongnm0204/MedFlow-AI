@@ -290,7 +290,7 @@ public sealed class ReturnAutoEnrollmentPostgresTests : AuthTestBase
     }
 
     [Fact]
-    public async Task TwoPersonApproval_OnlyFinalizeStepTriggersAutoReturn()
+    public async Task SingleApproval_EntererFinalizeTriggersAutoReturn()
     {
         var fx = await CreateFixtureAsync(twoPersonService: true);
         var seeded = await SeedVisitAsync(fx, orderCount: 1);
@@ -305,19 +305,11 @@ public sealed class ReturnAutoEnrollmentPostgresTests : AuthTestBase
                 Conclusion: "Chưa kết luận cuối",
                 Status: "DRAFT"));
 
+        // Một chữ ký: người nhập tự chốt là đủ để kích hoạt auto-return.
         await svc.ApproveDiagnosticResultAsync(
-            fx.DiagStaffUserId2,
+            fx.DiagStaffUserId,
             seeded.OrderCodes[0],
-            new ApproveDiagnosticResultRequest("VERIFY", "Người thứ nhất duyệt"));
-
-        Db.ChangeTracker.Clear();
-        Assert.False(await Db.QueueEntries.AsNoTracking()
-            .AnyAsync(q => q.VisitId == seeded.VisitId && q.QueueType == "RETURN_CONSULTATION"));
-
-        await svc.ApproveDiagnosticResultAsync(
-            fx.DiagStaffUserId3,
-            seeded.OrderCodes[0],
-            new ApproveDiagnosticResultRequest("FINALIZE", "Người thứ hai duyệt"));
+            new ApproveDiagnosticResultRequest("FINALIZE", "Người nhập tự chốt"));
 
         Db.ChangeTracker.Clear();
         var entry = await Db.QueueEntries.AsNoTracking()

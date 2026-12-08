@@ -1053,7 +1053,7 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
                 latestVersion = versions[0];
             }
 
-            var requiresVerification = service?.RequiresResultVerification ?? true;
+            var requiresVerification = false;
             var resultState = ResolveDiagnosticOrderResultState(
                 order,
                 queueEntry,

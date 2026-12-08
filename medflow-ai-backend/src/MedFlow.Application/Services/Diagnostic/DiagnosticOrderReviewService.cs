@@ -1330,7 +1330,7 @@ public sealed class DiagnosticOrderReviewService : IDiagnosticOrderReviewService
             SpecialtyCode: spec?.SpecialtyCode,
             SpecialtyName: spec?.Name ?? "Cận lâm sàng",
             UnitPrice: unitPrice,
-            RequiresResultVerification: service?.RequiresResultVerification ?? true,
+            RequiresResultVerification: false,
             Priority: priority,
             Status: effectiveStatus,
             RequiredForConclusion: order.RequiredForConclusion ?? true,

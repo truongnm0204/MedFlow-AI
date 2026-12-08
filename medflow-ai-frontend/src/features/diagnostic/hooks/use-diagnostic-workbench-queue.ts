@@ -13,6 +13,7 @@ import { useMyDiagnosticAssignment } from './use-my-diagnostic-assignment';
 import { useMyRoomQueueBoard } from './use-my-room-queue-board';
 import { useDiagnosticOrdersForResultEntry } from './use-diagnostic-result-entry';
 import { diagnosticAssignments, isDiagnosticAssigned } from '../lib/diagnostic-assignment';
+import { isLegacyPendingApprovalStatus } from '../lib/diagnostic-result-approval';
 import {
   MY_ROOM_QUEUE_ALL_POINTS,
   MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE,
@@ -72,8 +73,17 @@ export function useDiagnosticWorkbenchQueue() {
 
   const canWriteResult = hasPermission('DIAGNOSTIC_RESULT_WRITE');
   const verifyQuery = useDiagnosticOrdersForResultEntry(
-    { resultStatus: 'PENDING_VERIFY', pendingFinalizationOnly: true, limit: 20 },
+    { pendingFinalizationOnly: true, limit: 50 },
     canWriteResult && activeTab === 'verify',
+  );
+
+  // Chờ tôi duyệt = kết quả chưa khóa ở PENDING_VERIFY hoặc PENDING_SECOND (tồn từ luật cũ).
+  const verifyItems = useMemo(
+    () =>
+      (verifyQuery.data?.items ?? []).filter((item) =>
+        isLegacyPendingApprovalStatus(item.resultStatus),
+      ),
+    [verifyQuery.data?.items],
   );
 
   const buckets = useMemo(
@@ -118,7 +128,7 @@ export function useDiagnosticWorkbenchQueue() {
           {
             id: 'verify' as const,
             label: 'Chờ tôi duyệt',
-            count: verifyQuery.data?.summary.pendingVerificationCount,
+            count: verifyQuery.data ? verifyItems.length : undefined,
           },
         ]
       : []),
@@ -139,7 +149,7 @@ export function useDiagnosticWorkbenchQueue() {
     entries,
     allEntries,
     verifyQuery,
-    verifyItems: verifyQuery.data?.items ?? [],
+    verifyItems,
     canWriteResult,
     tabs,
     pointCount: (pointId: string) =>

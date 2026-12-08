@@ -613,7 +613,7 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
                 var resultStatus = status switch
                 {
                     "COMPLETED" => "FINALIZED",
-                    "IN_PROGRESS" => service.RequiresResultVerification != false ? "PENDING_VERIFY" : "DRAFT",
+                    "IN_PROGRESS" => "DRAFT",
                     _ => "DRAFT",
                 };
 

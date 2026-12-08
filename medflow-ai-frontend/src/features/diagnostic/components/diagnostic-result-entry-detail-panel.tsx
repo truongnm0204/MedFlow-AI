@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { useAuthStore } from '@/features/auth/store/auth.store';
 import { resultStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
@@ -26,7 +25,6 @@ import {
   enterDiagnosticResultSchema,
   updateDiagnosticResultSchema,
 } from '../schemas/diagnostic-result-entry.schema';
-import { requiresTwoPersonApproval } from '../lib/diagnostic-result-approval';
 import { DiagnosticResultApprovalBlock } from './diagnostic-result-approval-block';
 import type {
   DiagnosticOrderClinicalSummaryDto,
@@ -214,36 +212,16 @@ function DiagnosticResultEntryForm({
   onEnterResult,
   onDirtyChange,
 }: DiagnosticResultEntryFormProps) {
-  const authUser = useAuthStore((s) => s.user);
-  const normalizedResultStatus = (order.resultStatus ?? 'NONE').toUpperCase();
-  const isTwoPersonApproval = requiresTwoPersonApproval(order);
-  const isAwaitingPendingVerifyFirst =
-    order.requiresResultVerification && normalizedResultStatus !== 'PENDING_VERIFY';
-  const isSelfVerificationBlocked = Boolean(
-    order.requiresResultVerification &&
-    normalizedResultStatus === 'PENDING_VERIFY' &&
-    ((authUser?.staffCode &&
-      order.enteredByStaffCode &&
-      authUser.staffCode.trim().toUpperCase() === order.enteredByStaffCode.trim().toUpperCase()) ||
-      (authUser?.id != null &&
-        order.enteredByStaffId != null &&
-        authUser.id === order.enteredByStaffId)),
-  );
-  const effectiveCanFinalize =
-    canFinalizeResult && !isAwaitingPendingVerifyFirst && !isSelfVerificationBlocked;
+  // Một chữ ký: người nhập tự duyệt & trả kết quả của mình.
+  const effectiveCanFinalize = canFinalizeResult;
   const entryDisabledReason = !isSubmitting && !canSubmitResult ? disabledReason?.trim() : null;
   const finalizeDisabledReason =
     !isSubmitting && !effectiveCanFinalize
-      ? isAwaitingPendingVerifyFirst
-        ? 'Cần lưu kết quả ở trạng thái PENDING_VERIFY trước khi duyệt & trả kết quả.'
-        : isSelfVerificationBlocked
-          ? 'Người nhập kết quả không được tự duyệt kết quả của chính mình.'
-          : (entryDisabledReason ?? 'Chưa đủ điều kiện duyệt & trả kết quả.')
+      ? (entryDisabledReason ?? 'Chưa đủ điều kiện duyệt & trả kết quả.')
       : null;
-  const entryFormDisabledReasons = [
-    entryDisabledReason,
-    isTwoPersonApproval ? null : finalizeDisabledReason,
-  ].filter((reason): reason is string => Boolean(reason));
+  const entryFormDisabledReasons = [entryDisabledReason, finalizeDisabledReason].filter(
+    (reason): reason is string => Boolean(reason),
+  );
   const entryFormDisabledReason = [...new Set(entryFormDisabledReasons)].join(' ') || null;
 
   const hasExistingDraft = Boolean(
@@ -536,39 +514,6 @@ function DiagnosticResultEntryForm({
         />
       </div>
 
-      {isAwaitingPendingVerifyFirst && (
-        <div
-          className="rounded-lg border border-sky-200 bg-sky-50/80 px-3 py-2 text-[11px] text-navy"
-          data-testid="two-person-pending-verify-hint"
-        >
-          {isTwoPersonApproval ? (
-            <>
-              <strong>Dịch vụ bắt buộc duyệt 2 người:</strong> lưu kết quả ở trạng thái{' '}
-              <span className="font-mono font-semibold">PENDING_VERIFY</span>, sau đó dùng nút{' '}
-              <strong>Duyệt (kiểm tra)</strong> và <strong>Chốt kết quả</strong> ở khối &quot;Duyệt
-              kết quả&quot;.
-            </>
-          ) : (
-            <>
-              <strong>Yêu cầu thẩm định 2 người độc lập:</strong> Dịch vụ này bắt buộc lưu kết quả ở
-              trạng thái <span className="font-mono font-semibold">PENDING_VERIFY</span> trước khi
-              nhân viên thứ hai xác nhận duyệt (
-              <span className="font-mono font-semibold">VERIFIED</span>).
-            </>
-          )}
-        </div>
-      )}
-
-      {isSelfVerificationBlocked && (
-        <Alert tone="warning">
-          <span data-testid="self-verification-blocked-notice">
-            Quy tắc thẩm định độc lập 2 người: người đã nhập bản kết quả (
-            {order.enteredByStaffName ?? order.enteredByStaffCode}) không được tự duyệt kết quả của
-            chính mình. Vui lòng chuyển cho nhân viên/bác sĩ thẩm định độc lập.
-          </span>
-        </Alert>
-      )}
-
       {entryFormDisabledReason && (
         <p
           id="result-entry-disabled-reason"
@@ -579,7 +524,7 @@ function DiagnosticResultEntryForm({
         </p>
       )}
 
-      <div className={`grid grid-cols-1 gap-2 pt-1 ${isTwoPersonApproval ? '' : 'sm:grid-cols-2'}`}>
+      <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
         <Button
           type="button"
           variant="secondary"
@@ -592,31 +537,20 @@ function DiagnosticResultEntryForm({
           <FileSignature className="h-4 w-4" aria-hidden="true" />
           <span>Lưu kết quả</span>
         </Button>
-        {!isTwoPersonApproval && (
-          <Button
-            id="result-finalize-button"
-            data-testid="result-finalize-button"
-            type="button"
-            loading={isSubmitting}
-            disabled={!canSubmitResult || !effectiveCanFinalize || isSubmitting}
-            onClick={() => void handleSubmit(true)}
-            title={!effectiveCanFinalize ? (finalizeDisabledReason ?? undefined) : undefined}
-            aria-describedby={!effectiveCanFinalize ? 'result-entry-disabled-reason' : undefined}
-          >
-            <SendHorizonal className="h-4 w-4" aria-hidden="true" />
-            <span>Duyệt &amp; trả kết quả</span>
-          </Button>
-        )}
-      </div>
-
-      {isTwoPersonApproval && (
-        <p
-          className="rounded-lg border border-sky-200 bg-sky-50/80 px-3 py-2 text-[11px] font-medium text-navy"
-          data-testid="two-person-approval-hint"
+        <Button
+          id="result-finalize-button"
+          data-testid="result-finalize-button"
+          type="button"
+          loading={isSubmitting}
+          disabled={!canSubmitResult || !effectiveCanFinalize || isSubmitting}
+          onClick={() => void handleSubmit(true)}
+          title={!effectiveCanFinalize ? (finalizeDisabledReason ?? undefined) : undefined}
+          aria-describedby={!effectiveCanFinalize ? 'result-entry-disabled-reason' : undefined}
         >
-          Dịch vụ bắt buộc duyệt 2 người — dùng nút Duyệt/Chốt ở khối &quot;Duyệt kết quả&quot;.
-        </p>
-      )}
+          <SendHorizonal className="h-4 w-4" aria-hidden="true" />
+          <span>Duyệt &amp; trả kết quả</span>
+        </Button>
+      </div>
 
       <p className="text-[10px] leading-relaxed text-sub">
         Phiên bản trạng thái hiện tại: <span className="font-mono">v{order.stateVersion}</span> •
@@ -1144,7 +1078,7 @@ export function DiagnosticResultEntryDetailPanel({
           </Alert>
         )}
 
-        {/* 4. Two-person approval (P2-E) — only rendered for 2-person services */}
+        {/* 4. Duyệt/Chốt kết quả tồn (PENDING_VERIFY/PENDING_SECOND) — một chữ ký */}
         <DiagnosticResultApprovalBlock
           order={order}
           hasResultWritePermission={hasResultWritePermission}

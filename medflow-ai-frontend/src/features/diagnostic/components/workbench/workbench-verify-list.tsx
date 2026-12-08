@@ -1,17 +1,12 @@
 import { ShieldCheck, UserCheck } from 'lucide-react';
 import { useState } from 'react';
 
-import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
-import {
-  approvalStatusBadge,
-  requiresTwoPersonApproval,
-  resolveApprovalRoleForAction,
-} from '../../lib/diagnostic-result-approval';
+import { approvalStatusBadge } from '../../lib/diagnostic-result-approval';
 import type {
   DiagnosticResultApprovalRole,
   DiagnosticResultEntryItemDto,
@@ -40,7 +35,6 @@ export function WorkbenchVerifyList({
   onSelect,
   onRetry,
 }: WorkbenchVerifyListProps) {
-  const authUser = useAuthStore((state) => state.user);
   const [approveTarget, setApproveTarget] = useState<QuickApproveTarget | null>(null);
 
   if (isLoading) {
@@ -84,25 +78,10 @@ export function WorkbenchVerifyList({
         {items.map((item) => {
           const isSelected =
             item.orderCode.toUpperCase() === (selectedOrderCode ?? '').toUpperCase();
-          const progress = item.approvalProgress;
-          const showApproval = requiresTwoPersonApproval(item);
           const badge = approvalStatusBadge(item.resultStatus, item.isResultFinalized);
-          const required = progress?.required ?? 0;
-          const done = progress?.done ?? 0;
-          const hasVerify = done >= 1;
-          const role = resolveApprovalRoleForAction(required, hasVerify, false);
-          const actorCode = authUser?.staffCode?.trim().toUpperCase() ?? '';
-          const enteredByActor = Boolean(
-            actorCode && item.enteredByStaffCode?.trim().toUpperCase() === actorCode,
-          );
-          const canApprove = progress?.canApprove === true && !enteredByActor;
-          const disabledReason = enteredByActor
-            ? 'Bạn không thể tự duyệt kết quả mình nhập.'
-            : !canApprove
-              ? 'Bạn không có quyền duyệt kết quả này.'
-              : null;
-          const showQuickApprove =
-            showApproval && Boolean(progress) && !item.isResultFinalized && done < required;
+          const canApprove = item.approvalProgress?.canApprove !== false;
+          const disabledReason = canApprove ? null : 'Bạn không có quyền duyệt kết quả này.';
+          const showQuickApprove = !item.isResultFinalized;
 
           return (
             <li key={item.orderCode} className="space-y-1">
@@ -131,11 +110,6 @@ export function WorkbenchVerifyList({
                   Người nhập: {item.enteredByStaffName || '—'}
                   {item.ticketNo ? ` • STT ${item.ticketNo}` : ''}
                 </p>
-                {showApproval && progress ? (
-                  <p className="mt-1 text-[10px] font-semibold text-ink">
-                    Đã duyệt {done}/{required}
-                  </p>
-                ) : null}
               </button>
 
               {showQuickApprove ? (
@@ -145,11 +119,13 @@ export function WorkbenchVerifyList({
                     size="sm"
                     variant="secondary"
                     disabled={!canApprove}
-                    onClick={() => setApproveTarget({ orderCode: item.orderCode, role })}
+                    onClick={() =>
+                      setApproveTarget({ orderCode: item.orderCode, role: 'FINALIZE' })
+                    }
                     data-testid={`workbench-verify-approve-${item.orderCode}`}
                   >
                     <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{role === 'FINALIZE' ? 'Chốt kết quả' : 'Duyệt (kiểm tra)'}</span>
+                    <span>Chốt kết quả</span>
                   </Button>
                   {disabledReason ? (
                     <span

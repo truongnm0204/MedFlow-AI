@@ -18,7 +18,7 @@ public sealed class DiagnosticTwoPersonApprovalSerialCollection
 }
 
 /// <summary>
-/// P2 mục E — luật duyệt 2 người theo dịch vụ (migration 059). Chạy SERIAL trên PostgreSQL test;
+/// Luật duyệt một chữ ký: người nhập tự chốt, bỏ luật 2 người (cờ migration 059 bị bỏ qua). Chạy SERIAL trên PostgreSQL test;
 /// mỗi test dựng bệnh viện/khoa/dịch vụ riêng nên không phụ thuộc dữ liệu seed.
 /// </summary>
 [Collection("DiagnosticTwoPersonApprovalSerial")]
@@ -30,7 +30,7 @@ public sealed class DiagnosticTwoPersonApprovalPostgresTests : AuthTestBase
     }
 
     [Fact]
-    public async Task OnePersonService_ExistingVerifyFlowStillFinalizes_AndRecordsVerifyApproval()
+    public async Task SingleApprover_EntererVerifiesOwnPendingVerifyResult_AndFinalizes()
     {
         var fx = await CreateFixtureAsync();
         var order = await SeedOrderAsync(fx, fx.OnePersonServiceId, fx.OnePersonServicePointId);
@@ -45,41 +45,33 @@ public sealed class DiagnosticTwoPersonApprovalPostgresTests : AuthTestBase
                 Conclusion: "Không phát hiện bất thường",
                 Status: "PENDING_VERIFY"));
         Assert.False(entered.IsFinalized);
-        Assert.Equal("PENDING_VERIFY", entered.ResultStatus);
 
+        // Người nhập tự thẩm định: không còn bị chặn bởi luật 2 người.
         var verified = await svc.VerifyDiagnosticResultAsync(
-            fx.VerifierUserId,
+            fx.EntererUserId,
             order.OrderCode,
             new VerifyDiagnosticResultRequest(
                 ResultText: "Công thức máu trong giới hạn bình thường",
                 Conclusion: "Không phát hiện bất thường",
-                VerificationNote: "Đã thẩm định độc lập"));
+                VerificationNote: "Người nhập tự duyệt"));
 
         Assert.True(verified.IsFinalized);
-        Assert.Equal("VERIFIED", verified.ResultStatus);
 
         Db.ChangeTracker.Clear();
         var row = await Db.DiagnosticResults.AsNoTracking()
             .SingleAsync(r => r.DiagnosticOrderId == order.OrderId);
-        Assert.Equal("VERIFIED", row.Status);
         Assert.NotNull(row.FinalizedAt);
-
-        var approvals = await Db.DiagnosticResultApprovals.AsNoTracking()
+        var approval = Assert.Single(await Db.DiagnosticResultApprovals.AsNoTracking()
             .Where(a => a.DiagnosticResultId == row.Id)
-            .ToListAsync();
-        var verifyApproval = Assert.Single(approvals);
-        Assert.Equal("VERIFY", verifyApproval.Role);
-        Assert.Equal(fx.VerifierUserId, verifyApproval.ApproverUserId);
-
-        var approvalsStatus = await svc.GetDiagnosticResultApprovalsAsync(fx.EntererUserId, order.OrderCode);
-        Assert.Equal(1, approvalsStatus.RequiredApprovals);
-        Assert.True(approvalsStatus.IsFinalized);
+            .ToListAsync());
+        Assert.Equal(fx.EntererUserId, approval.ApproverUserId);
     }
 
     [Fact]
-    public async Task TwoPersonService_FirstApprovalStaysPending_SecondApprovalFinalizesAndUnlocksReturnGate()
+    public async Task SingleApprover_EntererFinalizesDirectly_EvenWhenLegacyFlagsAreSet()
     {
         var fx = await CreateFixtureAsync();
+        // Dịch vụ còn cờ cũ requires_two_person_approval/requires_result_verification = true: cờ bị bỏ qua.
         var order = await SeedOrderAsync(fx, fx.TwoPersonServiceId, fx.TwoPersonServicePointId);
         await using var scope = Factory.Services.CreateAsyncScope();
         var svc = scope.ServiceProvider.GetRequiredService<IDiagnosticResultEntryService>();
@@ -90,69 +82,23 @@ public sealed class DiagnosticTwoPersonApprovalPostgresTests : AuthTestBase
             new EnterDiagnosticResultRequest(
                 ResultText: "Siêu âm bụng không thấy bất thường",
                 Conclusion: "Bình thường",
-                Status: "DRAFT"));
-        Assert.False(entered.IsFinalized);
-
-        var first = await svc.ApproveDiagnosticResultAsync(
-            fx.VerifierUserId,
-            order.OrderCode,
-            new ApproveDiagnosticResultRequest("VERIFY", "Người thứ nhất duyệt"));
-        Assert.Equal("PENDING_SECOND", first.Status);
-        Assert.False(first.IsFinalized);
-        Assert.Equal(1, first.DoneApprovals);
-        Assert.Equal(2, first.RequiredApprovals);
-        Assert.True(first.CanFinalize);
+                Status: "FINALIZED",
+                IsFinalized: true));
+        Assert.True(entered.IsFinalized);
 
         Db.ChangeTracker.Clear();
-        var afterFirst = await Db.DiagnosticResults.AsNoTracking()
+        var row = await Db.DiagnosticResults.AsNoTracking()
             .SingleAsync(r => r.DiagnosticOrderId == order.OrderId);
-        Assert.Null(afterFirst.FinalizedAt);
-        Assert.Equal("PENDING_SECOND", afterFirst.Status);
-
-        var visitAfterFirst = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == order.VisitId);
-        Assert.Null(visitAfterFirst.ReadyForReturnAt);
-        var orderAfterFirst = await Db.DiagnosticOrders.AsNoTracking().SingleAsync(o => o.Id == order.OrderId);
-        Assert.NotEqual("COMPLETED", orderAfterFirst.Status);
-
-        var second = await svc.ApproveDiagnosticResultAsync(
-            fx.FinalizerUserId,
-            order.OrderCode,
-            new ApproveDiagnosticResultRequest("FINALIZE", "Người thứ hai duyệt"));
-        Assert.Equal("FINALIZED", second.Status);
-        Assert.True(second.IsFinalized);
-        Assert.Equal(2, second.DoneApprovals);
-        Assert.False(second.CanFinalize);
-
-        Db.ChangeTracker.Clear();
-        var afterSecond = await Db.DiagnosticResults.AsNoTracking()
-            .SingleAsync(r => r.DiagnosticOrderId == order.OrderId);
-        Assert.Equal("FINALIZED", afterSecond.Status);
-        Assert.NotNull(afterSecond.FinalizedAt);
-        Assert.Equal(fx.FinalizerStaffId, afterSecond.FinalizedByStaffId);
-
-        var readyAfterSecond = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == order.VisitId);
-        Assert.NotNull(readyAfterSecond.ReadyForReturnAt);
-
+        Assert.NotNull(row.FinalizedAt);
+        Assert.NotEqual("PENDING_SECOND", row.Status);
         var completedOrder = await Db.DiagnosticOrders.AsNoTracking().SingleAsync(o => o.Id == order.OrderId);
         Assert.Equal("COMPLETED", completedOrder.Status);
-
-        var approvals = await Db.DiagnosticResultApprovals.AsNoTracking()
-            .Where(a => a.DiagnosticResultId == afterSecond.Id)
-            .OrderBy(a => a.Id)
-            .ToListAsync();
-        Assert.Equal(2, approvals.Count);
-        Assert.Equal(["VERIFY", "FINALIZE"], approvals.Select(a => a.Role).ToArray());
-        Assert.NotEqual(approvals[0].ApproverUserId, approvals[1].ApproverUserId);
-
-        var audits = await Db.AuditLogs.AsNoTracking()
-            .CountAsync(log => log.Action == DiagnosticResultEntryService.DiagnosticResultApprovedAction &&
-                               log.EntityType == DiagnosticResultEntryService.DiagnosticResultEntityType &&
-                               log.EntityId == afterSecond.Id.ToString());
-        Assert.Equal(2, audits);
+        var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == order.VisitId);
+        Assert.NotNull(visit.ReadyForReturnAt);
     }
 
     [Fact]
-    public async Task TwoPersonService_SameApproverCannotTakeBothRoles()
+    public async Task SingleApprover_EntererApprovesLegacyPendingVerify_FinalizesWithOneSignature()
     {
         var fx = await CreateFixtureAsync();
         var order = await SeedOrderAsync(fx, fx.TwoPersonServiceId, fx.TwoPersonServicePointId);
@@ -160,136 +106,72 @@ public sealed class DiagnosticTwoPersonApprovalPostgresTests : AuthTestBase
         var svc = scope.ServiceProvider.GetRequiredService<IDiagnosticResultEntryService>();
 
         await EnterDraftAsync(svc, fx.EntererUserId, order.OrderCode);
-        await svc.ApproveDiagnosticResultAsync(
-            fx.VerifierUserId,
-            order.OrderCode,
-            new ApproveDiagnosticResultRequest("VERIFY", null));
+        await SetResultStatusAsync(order.OrderId, "PENDING_VERIFY");
 
-        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+        var approved = await svc.ApproveDiagnosticResultAsync(
+            fx.EntererUserId,
+            order.OrderCode,
+            new ApproveDiagnosticResultRequest("VERIFY", "Người nhập tự duyệt"));
+
+        Assert.Equal("FINALIZED", approved.Status);
+        Assert.True(approved.IsFinalized);
+        Assert.Equal(1, approved.RequiredApprovals);
+
+        Db.ChangeTracker.Clear();
+        var row = await Db.DiagnosticResults.AsNoTracking()
+            .SingleAsync(r => r.DiagnosticOrderId == order.OrderId);
+        Assert.Equal("FINALIZED", row.Status);
+        Assert.NotNull(row.FinalizedAt);
+        var approvals = await Db.DiagnosticResultApprovals.AsNoTracking()
+            .Where(a => a.DiagnosticResultId == row.Id)
+            .ToListAsync();
+        var only = Assert.Single(approvals);
+        Assert.Equal("FINALIZE", only.Role);
+        Assert.Equal(fx.EntererUserId, only.ApproverUserId);
+        var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == order.VisitId);
+        Assert.NotNull(visit.ReadyForReturnAt);
+    }
+
+    [Fact]
+    public async Task SingleApprover_LegacyPendingSecond_CanBeFinalizedByEntererOrAnyone()
+    {
+        var fx = await CreateFixtureAsync();
+        var order = await SeedOrderAsync(fx, fx.TwoPersonServiceId, fx.TwoPersonServicePointId);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var svc = scope.ServiceProvider.GetRequiredService<IDiagnosticResultEntryService>();
+
+        await EnterDraftAsync(svc, fx.EntererUserId, order.OrderCode);
+        await SetResultStatusAsync(order.OrderId, "PENDING_SECOND");
+        Db.ChangeTracker.Clear();
+        var pending = await Db.DiagnosticResults.AsNoTracking()
+            .SingleAsync(r => r.DiagnosticOrderId == order.OrderId);
+        Db.DiagnosticResultApprovals.Add(new DiagnosticResultApproval
+        {
+            DiagnosticResultId = pending.Id,
+            DiagnosticOrderId = order.OrderId,
+            ApproverUserId = fx.VerifierUserId,
+            Role = "VERIFY",
+            ApprovedAt = HospitalClock.GetNow(TimeProvider.System),
+        });
+        await Db.SaveChangesAsync();
+
+        var finalized = await svc.ApproveDiagnosticResultAsync(
+            fx.EntererUserId,
+            order.OrderCode,
+            new ApproveDiagnosticResultRequest("FINALIZE", null));
+        Assert.True(finalized.IsFinalized);
+        Assert.Equal("FINALIZED", finalized.Status);
+
+        var again = await Assert.ThrowsAsync<ConflictException>(() =>
             svc.ApproveDiagnosticResultAsync(
                 fx.VerifierUserId,
                 order.OrderCode,
                 new ApproveDiagnosticResultRequest("FINALIZE", null)));
-        Assert.Contains("SAME_APPROVER", ex.Message);
+        Assert.Contains("NOT_PENDING", again.Message);
     }
 
     [Fact]
-    public async Task TwoPersonService_DuplicateRoleIsRejected()
-    {
-        var fx = await CreateFixtureAsync();
-        var order = await SeedOrderAsync(fx, fx.TwoPersonServiceId, fx.TwoPersonServicePointId);
-        await using var scope = Factory.Services.CreateAsyncScope();
-        var svc = scope.ServiceProvider.GetRequiredService<IDiagnosticResultEntryService>();
-
-        await EnterDraftAsync(svc, fx.EntererUserId, order.OrderCode);
-        await svc.ApproveDiagnosticResultAsync(
-            fx.VerifierUserId,
-            order.OrderCode,
-            new ApproveDiagnosticResultRequest("VERIFY", null));
-
-        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
-            svc.ApproveDiagnosticResultAsync(
-                fx.FinalizerUserId,
-                order.OrderCode,
-                new ApproveDiagnosticResultRequest("VERIFY", null)));
-        Assert.Contains("ALREADY_APPROVED", ex.Message);
-    }
-
-    [Fact]
-    public async Task TwoPersonService_EditingAfterApprovalResetsApprovalsAndStatus()
-    {
-        var fx = await CreateFixtureAsync();
-        var order = await SeedOrderAsync(fx, fx.TwoPersonServiceId, fx.TwoPersonServicePointId);
-        await using var scope = Factory.Services.CreateAsyncScope();
-        var svc = scope.ServiceProvider.GetRequiredService<IDiagnosticResultEntryService>();
-
-        await EnterDraftAsync(svc, fx.EntererUserId, order.OrderCode);
-        await svc.ApproveDiagnosticResultAsync(
-            fx.VerifierUserId,
-            order.OrderCode,
-            new ApproveDiagnosticResultRequest("VERIFY", "Duyệt lần đầu"));
-
-        Db.ChangeTracker.Clear();
-        var beforeEdit = await Db.DiagnosticResults.AsNoTracking()
-            .SingleAsync(r => r.DiagnosticOrderId == order.OrderId);
-        Assert.Equal(1, await Db.DiagnosticResultApprovals.CountAsync(a => a.DiagnosticResultId == beforeEdit.Id));
-
-        var edited = await svc.EnterDiagnosticResultAsync(
-            fx.EntererUserId,
-            order.OrderCode,
-            new EnterDiagnosticResultRequest(
-                ResultText: "Siêu âm bụng có nang đơn thuần 12mm",
-                Conclusion: "Theo dõi nang đơn thuần",
-                Status: "DRAFT"));
-        Assert.False(edited.IsFinalized);
-        Assert.Equal("DRAFT", edited.ResultStatus);
-
-        Db.ChangeTracker.Clear();
-        var afterEdit = await Db.DiagnosticResults.AsNoTracking()
-            .SingleAsync(r => r.DiagnosticOrderId == order.OrderId);
-        Assert.Equal("DRAFT", afterEdit.Status);
-        Assert.Null(afterEdit.FinalizedAt);
-        Assert.Equal(0, await Db.DiagnosticResultApprovals.CountAsync(a => a.DiagnosticResultId == afterEdit.Id));
-
-        var resetAudit = await Db.AuditLogs.AsNoTracking()
-            .CountAsync(log => log.Action == DiagnosticResultEntryService.DiagnosticResultApprovalsResetAction &&
-                               log.EntityId == afterEdit.Id.ToString());
-        Assert.Equal(1, resetAudit);
-
-        // Sau khi reset, phải duyệt lại từ VERIFY mới FINALIZE được.
-        var reverify = await svc.ApproveDiagnosticResultAsync(
-            fx.VerifierUserId,
-            order.OrderCode,
-            new ApproveDiagnosticResultRequest("VERIFY", "Duyệt lại"));
-        Assert.Equal("PENDING_SECOND", reverify.Status);
-    }
-
-    [Fact]
-    public async Task TwoPersonService_AmendAfterFinalizeResetsApprovalsAndClearsReturnReady()
-    {
-        var fx = await CreateFixtureAsync();
-        var order = await SeedOrderAsync(fx, fx.TwoPersonServiceId, fx.TwoPersonServicePointId);
-        await using var scope = Factory.Services.CreateAsyncScope();
-        var svc = scope.ServiceProvider.GetRequiredService<IDiagnosticResultEntryService>();
-
-        await EnterDraftAsync(svc, fx.EntererUserId, order.OrderCode);
-        await svc.ApproveDiagnosticResultAsync(
-            fx.VerifierUserId,
-            order.OrderCode,
-            new ApproveDiagnosticResultRequest("VERIFY", null));
-        var finalized = await svc.ApproveDiagnosticResultAsync(
-            fx.FinalizerUserId,
-            order.OrderCode,
-            new ApproveDiagnosticResultRequest("FINALIZE", null));
-        Assert.True(finalized.IsFinalized);
-
-        Db.ChangeTracker.Clear();
-        var readyVisit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == order.VisitId);
-        Assert.NotNull(readyVisit.ReadyForReturnAt);
-
-        var amended = await svc.UpdateDiagnosticResultAsync(
-            fx.EntererUserId,
-            order.OrderCode,
-            new UpdateDiagnosticResultRequest(
-                ResultText: "Kết quả chỉnh sửa sau khi đã chốt",
-                Conclusion: "Cần duyệt lại",
-                CorrectionReason: "Bổ sung thông tin sau kiểm tra"));
-        Assert.False(amended.IsFinalized);
-        Assert.Equal("DRAFT", amended.ResultStatus);
-
-        Db.ChangeTracker.Clear();
-        var result = await Db.DiagnosticResults.AsNoTracking()
-            .SingleAsync(r => r.DiagnosticOrderId == order.OrderId);
-        Assert.Equal("DRAFT", result.Status);
-        Assert.Null(result.FinalizedAt);
-        Assert.Equal(0, await Db.DiagnosticResultApprovals.CountAsync(a => a.DiagnosticResultId == result.Id));
-
-        var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == order.VisitId);
-        Assert.Null(visit.ReadyForReturnAt);
-    }
-
-    [Fact]
-    public async Task TwoPersonService_ApproverOutsideDepartmentIsForbidden()
+    public async Task SingleApprover_ApproverOutsideDepartmentIsStillForbidden()
     {
         var fx = await CreateFixtureAsync();
         var order = await SeedOrderAsync(fx, fx.TwoPersonServiceId, fx.TwoPersonServicePointId);
@@ -302,28 +184,19 @@ public sealed class DiagnosticTwoPersonApprovalPostgresTests : AuthTestBase
             svc.ApproveDiagnosticResultAsync(
                 fx.OutsiderUserId,
                 order.OrderCode,
-                new ApproveDiagnosticResultRequest("VERIFY", null)));
+                new ApproveDiagnosticResultRequest("FINALIZE", null)));
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             svc.GetDiagnosticResultApprovalsAsync(fx.OutsiderUserId, order.OrderCode));
     }
 
-    [Fact]
-    public async Task EntererCannotSelfApprove()
+    private async Task SetResultStatusAsync(long orderId, string status)
     {
-        var fx = await CreateFixtureAsync();
-        var order = await SeedOrderAsync(fx, fx.TwoPersonServiceId, fx.TwoPersonServicePointId);
-        await using var scope = Factory.Services.CreateAsyncScope();
-        var svc = scope.ServiceProvider.GetRequiredService<IDiagnosticResultEntryService>();
-
-        await EnterDraftAsync(svc, fx.EntererUserId, order.OrderCode);
-
-        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
-            svc.ApproveDiagnosticResultAsync(
-                fx.EntererUserId,
-                order.OrderCode,
-                new ApproveDiagnosticResultRequest("VERIFY", null)));
-        Assert.Contains("SELF_APPROVAL", ex.Message);
+        Db.ChangeTracker.Clear();
+        var row = await Db.DiagnosticResults.SingleAsync(r => r.DiagnosticOrderId == orderId);
+        row.Status = status;
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
     }
 
     private static async Task EnterDraftAsync(

@@ -1700,17 +1700,11 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                 RoleNames.Patient));
             Assert.Equal(HttpStatusCode.Forbidden, unpubDownload.StatusCode);
 
-            // CD-T23 Step 3: Self-verification by DiagStaff1 is blocked with 409 ConflictException
+            // CD-T23 Step 3: single-approver rule — no self-verification block
             await using (var scope = _app.Services.CreateAsyncScope())
             {
                 var resultSvc = scope.ServiceProvider.GetRequiredService<IDiagnosticResultEntryService>();
-                await Assert.ThrowsAsync<ConflictException>(() =>
-                    resultSvc.VerifyDiagnosticResultAsync(
-                        fx.DiagStaff1UserId,
-                        verOrderCode,
-                        new VerifyDiagnosticResultRequest(VerificationNote: "Tự duyệt sai quy định")));
-
-                // Independent DiagStaff2 verifies -> succeeds & finalizes!
+                // DiagStaff2 verifies -> succeeds & finalizes (any authorized staff may sign)
                 var verified = await resultSvc.VerifyDiagnosticResultAsync(
                     fx.DiagStaff2UserId,
                     verOrderCode,

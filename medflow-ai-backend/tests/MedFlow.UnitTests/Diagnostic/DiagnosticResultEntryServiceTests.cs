@@ -1081,22 +1081,7 @@ public sealed class DiagnosticResultEntryServiceTests : IDisposable
         var workspaceBefore = await _consultationService.GetDiagnosticResultsAsync(3, "VIS-202610-0100");
         Assert.False(workspaceBefore.DiagnosticSummary.AllMandatoryResultsReady);
 
-        // Self-verification by original enterer (actorUserId: 7 / StaffId: 5) on RequiresResultVerification=true Order 5 must fail 409 (BUG-P6-04)
-        await Assert.ThrowsAsync<ConflictException>(() =>
-            _service.EnterDiagnosticResultAsync(
-                actorUserId: 7,
-                orderIdOrCode: "DIA-202610-0005",
-                request: new EnterDiagnosticResultRequest(
-                    ResultText: "Nhu mô phổi hai bên sáng đều, không thấy tổn thương đông đặc.",
-                    Conclusion: "X-quang ngực thẳng trong giới hạn bình thường.",
-                    ReportFileUrl: "/storage/diagnostic-reports/xray-0005-final.pdf",
-                    Status: "VERIFIED",
-                    IsFinalized: true,
-                    IsVerified: true,
-                    ExpectedStateVersion: 3),
-                ipAddress: "127.0.0.1"));
-
-        // Independent second verifier (actorUserId: 95 / StaffId: 95) verifies Order 5 -> creates v2 VERIFIED & transitions Visit 100 to RETURN_CONSULTATION
+        // Single-approver rule: any authorized staff finalizes Order 5 -> creates v2 VERIFIED & transitions Visit 100 to RETURN_CONSULTATION
         var finalizeResponse = await _service.EnterDiagnosticResultAsync(
             actorUserId: 95,
             orderIdOrCode: "DIA-202610-0005",
@@ -1111,7 +1096,7 @@ public sealed class DiagnosticResultEntryServiceTests : IDisposable
                 ExpectedStateVersion: 3),
             ipAddress: "127.0.0.1");
 
-        Assert.Equal(DiagnosticResultEntryService.DiagnosticResultVerifiedAction, finalizeResponse.ActionOutcome);
+        Assert.Equal(DiagnosticResultEntryService.DiagnosticResultFinalizedAction, finalizeResponse.ActionOutcome);
         Assert.True(finalizeResponse.IsFinalized);
         Assert.Equal("VERIFIED", finalizeResponse.ResultStatus);
         Assert.Equal(2, finalizeResponse.VersionNo);
@@ -1125,7 +1110,7 @@ public sealed class DiagnosticResultEntryServiceTests : IDisposable
         Assert.Equal(2, finalizeResponse.Versions.Count);
         Assert.Equal(2, finalizeResponse.LatestVersion.VersionNo);
         Assert.True(finalizeResponse.LatestVersion.IsFinalized);
-        Assert.Equal(5, finalizeResponse.LatestVersion.EnteredByStaffId);
+        Assert.Equal(95, finalizeResponse.LatestVersion.EnteredByStaffId);
         Assert.Equal(95, finalizeResponse.LatestVersion.VerifiedByStaffId);
         Assert.Equal(95, finalizeResponse.Order.FinalizedByStaffId);
         Assert.False(finalizeResponse.Order.CanEnterResult);
@@ -1144,7 +1129,7 @@ public sealed class DiagnosticResultEntryServiceTests : IDisposable
             .AsNoTracking()
             .FirstOrDefaultAsync(a =>
                 a.EntityType == DiagnosticResultEntryService.DiagnosticResultEntityType &&
-                a.Action == DiagnosticResultEntryService.DiagnosticResultVerifiedAction);
+                a.Action == DiagnosticResultEntryService.DiagnosticResultFinalizedAction);
         Assert.NotNull(auditLog);
         Assert.Equal(95, auditLog.ActorUserId);
 
@@ -1213,7 +1198,7 @@ public sealed class DiagnosticResultEntryServiceTests : IDisposable
     {
         // Order 6 (ServiceId = 10, RequiresResultVerification = true) has Status = COMPLETED and QueueEntry.Status = COMPLETED from UC42,
         // but no DiagnosticResult row yet (PERFORMED_AWAITING_RESULT).
-        // Under BUG-P6-04: omitting Status/IsFinalized defaults to DRAFT; direct FINALIZED is blocked; 2-person PENDING_VERIFY -> VERIFIED succeeds.
+        // Under BUG-P6-04: omitting Status/IsFinalized defaults to DRAFT; explicit PENDING_VERIFY -> VERIFIED still succeeds (single approver rule).
         var draftDefault = await _service.EnterDiagnosticResultAsync(
             actorUserId: 7,
             orderIdOrCode: null,
@@ -1225,17 +1210,6 @@ public sealed class DiagnosticResultEntryServiceTests : IDisposable
         Assert.Equal(DiagnosticResultEntryService.DiagnosticResultEnteredAction, draftDefault.ActionOutcome);
         Assert.False(draftDefault.IsFinalized);
         Assert.Equal("DRAFT", draftDefault.ResultStatus);
-
-        await Assert.ThrowsAsync<ConflictException>(() =>
-            _service.EnterDiagnosticResultAsync(
-                actorUserId: 7,
-                orderIdOrCode: null,
-                request: new EnterDiagnosticResultRequest(
-                    OrderId: 6,
-                    ResultText: "WBC: 7.4 G/L; RBC: 4.8 T/L; HGB: 145 g/L; PLT: 230 G/L.",
-                    Conclusion: "Các chỉ số huyết học trong giới hạn bình thường.",
-                    Status: "FINALIZED",
-                    IsFinalized: true)));
 
         var pendingVerify = await _service.EnterDiagnosticResultAsync(
             actorUserId: 7,
@@ -1256,7 +1230,7 @@ public sealed class DiagnosticResultEntryServiceTests : IDisposable
                 Conclusion: "Các chỉ số huyết học trong giới hạn bình thường.",
                 VerificationNote: "Đã kiểm tra và xác nhận kết quả huyết học."));
 
-        Assert.Equal(DiagnosticResultEntryService.DiagnosticResultVerifiedAction, response.ActionOutcome);
+        Assert.Equal(DiagnosticResultEntryService.DiagnosticResultFinalizedAction, response.ActionOutcome);
         Assert.True(response.IsFinalized);
         Assert.Equal("VERIFIED", response.ResultStatus);
         Assert.Equal(3, response.VersionNo);

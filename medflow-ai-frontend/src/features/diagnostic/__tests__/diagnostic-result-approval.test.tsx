@@ -32,8 +32,8 @@ function buildOrder(
     ticketNo: 'C031',
     isResultFinalized: false,
     resultStatus: 'PENDING_VERIFY',
-    requiresTwoPersonApproval: true,
-    approvalProgress: { required: 2, done: 0, canApprove: true },
+    requiresTwoPersonApproval: false,
+    approvalProgress: { required: 1, done: 0, canApprove: true },
     ...overrides,
   } as unknown as DiagnosticResultEntryItemDto;
 }
@@ -60,13 +60,13 @@ function buildStatus(
     orderId: 51,
     orderCode: ORDER_CODE,
     status: 'PENDING_VERIFY',
-    requiresTwoPersonApproval: true,
+    requiresTwoPersonApproval: false,
     isFinalized: false,
-    canFinalize: false,
-    requiredApprovals: 2,
+    canFinalize: true,
+    requiredApprovals: 1,
     doneApprovals: 0,
     approvals: [],
-    approvalProgress: { required: 2, done: 0, canApprove: true },
+    approvalProgress: { required: 1, done: 0, canApprove: true },
     ...overrides,
   };
 }
@@ -105,25 +105,26 @@ describe('DiagnosticResultApprovalBlock (P2-E)', () => {
     });
   });
 
-  it('hien thi tien do, danh sach nguoi duyet va trang thai PENDING_SECOND', async () => {
+  it('hien thi nut Chot cho ket qua PENDING_SECOND ton, khong con "Chờ người thứ 2"', async () => {
     const status = buildStatus({
       status: 'PENDING_SECOND',
       doneApprovals: 1,
       approvals: [verifyApproval()],
-      approvalProgress: { required: 2, done: 1, canApprove: true },
-      canFinalize: true,
     });
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: status });
 
     renderWithQueryClient(
-      <DiagnosticResultApprovalBlock order={buildOrder()} hasResultWritePermission />,
+      <DiagnosticResultApprovalBlock
+        order={buildOrder({ resultStatus: 'PENDING_SECOND' })}
+        hasResultWritePermission
+      />,
     );
 
-    expect(await screen.findByText('Đã duyệt 1/2')).toBeInTheDocument();
-    expect(screen.getByTestId('result-approval-status')).toHaveTextContent('Chờ người thứ 2');
     expect(await screen.findByText('CN. Trần Minh Khoa')).toBeInTheDocument();
-    expect(screen.getByText('Kiểm tra')).toBeInTheDocument();
-    expect(screen.getByText('Đã đối chiếu hình ảnh.')).toBeInTheDocument();
+    expect(screen.getByTestId('result-approval-status')).toHaveTextContent('Chờ duyệt');
+    expect(screen.queryByText(/Chờ người thứ 2/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đã duyệt \d\/\d/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('result-approval-primary-button')).toBeEnabled();
   });
 
   it('hien thi "Đã chốt" khi ket qua da FINALIZED', async () => {
@@ -135,7 +136,7 @@ describe('DiagnosticResultApprovalBlock (P2-E)', () => {
         verifyApproval(),
         verifyApproval({ approvalId: 2, role: 'FINALIZE', approverStaffName: 'BS. Phạm An' }),
       ],
-      approvalProgress: { required: 2, done: 2, canApprove: false },
+      approvalProgress: { required: 1, done: 1, canApprove: false },
     });
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: status });
 
@@ -148,61 +149,22 @@ describe('DiagnosticResultApprovalBlock (P2-E)', () => {
     expect(screen.queryByTestId('result-approval-primary-button')).not.toBeInTheDocument();
   });
 
-  it('goi approve voi role VERIFY khi canApprove=true va invalidate sau thanh cong', async () => {
-    const status = buildStatus();
-    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: status });
-    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
-      data: buildStatus({ status: 'PENDING_SECOND', doneApprovals: 1 }),
-    });
-    const queryClient = renderWithQueryClient(
-      <DiagnosticResultApprovalBlock order={buildOrder()} hasResultWritePermission />,
-    );
-    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
-
-    fireEvent.click(await screen.findByTestId('result-approval-primary-button'));
-    fireEvent.change(screen.getByLabelText('Ghi chú duyệt kết quả'), {
-      target: { value: 'Đã kiểm tra đối chiếu.' },
-    });
-    fireEvent.click(screen.getByTestId('result-approval-submit'));
-
-    await waitFor(() => {
-      expect(postSpy).toHaveBeenCalledWith(`/diagnostic/results/${ORDER_CODE}/approve`, {
-        role: 'VERIFY',
-        note: 'Đã kiểm tra đối chiếu.',
-      });
-    });
-    await waitFor(() => {
-      expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: ['diagnostic', 'results'],
-      });
-      expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: ['diagnostic', 'worklist'],
-      });
-      expect(invalidateSpy).toHaveBeenCalledWith({
-        queryKey: ['diagnostic', 'results', 'entry', 'approvals', ORDER_CODE],
-      });
-    });
-  });
-
-  it('doi sang role FINALIZE khi da co VERIFY cua nguoi khac', async () => {
-    const status = buildStatus({
-      status: 'PENDING_SECOND',
-      doneApprovals: 1,
-      canFinalize: true,
-      approvals: [verifyApproval()],
-      approvalProgress: { required: 2, done: 1, canApprove: true },
-    });
-    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: status });
+  it('nguoi nhap tu chot: goi approve voi role FINALIZE va invalidate sau thanh cong', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildStatus() });
     const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
       data: buildStatus({ status: 'FINALIZED', isFinalized: true }),
     });
-
-    renderWithQueryClient(
-      <DiagnosticResultApprovalBlock order={buildOrder()} hasResultWritePermission />,
+    const queryClient = renderWithQueryClient(
+      <DiagnosticResultApprovalBlock
+        order={buildOrder({ enteredByStaffCode: 'DIAG-009' })}
+        hasResultWritePermission
+      />,
     );
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
     const button = await screen.findByTestId('result-approval-primary-button');
-    await waitFor(() => expect(button).toHaveTextContent('Chốt kết quả'));
+    expect(button).toHaveTextContent('Chốt kết quả');
+    await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     fireEvent.click(screen.getByTestId('result-approval-submit'));
 
@@ -212,65 +174,44 @@ describe('DiagnosticResultApprovalBlock (P2-E)', () => {
         note: null,
       });
     });
+    await waitFor(() => {
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['diagnostic', 'results'] });
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['diagnostic', 'worklist'] });
+    });
   });
 
-  it('disable nut va neu ly do khi canApprove=false', async () => {
-    vi.spyOn(apiClient, 'get').mockResolvedValue({
-      data: buildStatus({
-        approvalProgress: { required: 2, done: 0, canApprove: false },
-      }),
-    });
+  it('disable nut khi chua co quyen ghi ket qua', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildStatus() });
 
     renderWithQueryClient(
-      <DiagnosticResultApprovalBlock order={buildOrder()} hasResultWritePermission />,
-    );
-
-    const button = await screen.findByTestId('result-approval-primary-button');
-    await waitFor(() => expect(button).toBeDisabled());
-    expect(screen.getByTestId('result-approval-disabled-reason')).toHaveTextContent(
-      'Bạn không có quyền duyệt kết quả này',
-    );
-  });
-
-  it('disable nut va bao tu duyet khi nguoi dung la nguoi nhap ket qua', async () => {
-    vi.spyOn(apiClient, 'get').mockResolvedValue({
-      data: buildStatus({
-        approvalProgress: { required: 2, done: 0, canApprove: false },
-      }),
-    });
-
-    renderWithQueryClient(
-      <DiagnosticResultApprovalBlock
-        order={buildOrder({ enteredByStaffCode: 'DIAG-009' })}
-        hasResultWritePermission
-      />,
+      <DiagnosticResultApprovalBlock order={buildOrder()} hasResultWritePermission={false} />,
     );
 
     const button = await screen.findByTestId('result-approval-primary-button');
     expect(button).toBeDisabled();
     expect(screen.getByTestId('result-approval-disabled-reason')).toHaveTextContent(
-      'Bạn không thể tự duyệt kết quả mình nhập',
+      'chưa được cấp quyền',
     );
   });
 
-  it.each([
-    ['SELF_APPROVAL', 'Bạn không thể tự duyệt kết quả mình nhập'],
-    ['ALREADY_APPROVED', 'Kết quả đã được duyệt ở bước này'],
-  ])('map loi %s sang thong bao tieng Viet', async (code, message) => {
-    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildStatus() });
-    vi.spyOn(apiClient, 'post').mockRejectedValue(
-      axiosError(409, { code, detail: `[${code}] backend detail` }),
-    );
+  it.each([['ALREADY_APPROVED', 'Kết quả đã được duyệt ở bước này']])(
+    'map loi %s sang thong bao tieng Viet',
+    async (code, message) => {
+      vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildStatus() });
+      vi.spyOn(apiClient, 'post').mockRejectedValue(
+        axiosError(409, { code, detail: `[${code}] backend detail` }),
+      );
 
-    renderWithQueryClient(
-      <DiagnosticResultApprovalBlock order={buildOrder()} hasResultWritePermission />,
-    );
+      renderWithQueryClient(
+        <DiagnosticResultApprovalBlock order={buildOrder()} hasResultWritePermission />,
+      );
 
-    fireEvent.click(await screen.findByTestId('result-approval-primary-button'));
-    fireEvent.click(screen.getByTestId('result-approval-submit'));
+      fireEvent.click(await screen.findByTestId('result-approval-primary-button'));
+      fireEvent.click(screen.getByTestId('result-approval-submit'));
 
-    expect(await screen.findByTestId('result-approval-error')).toHaveTextContent(message);
-  });
+      expect(await screen.findByTestId('result-approval-error')).toHaveTextContent(message);
+    },
+  );
 
   it('map loi 403 sang thong bao khong co quyen', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildStatus() });
@@ -288,15 +229,12 @@ describe('DiagnosticResultApprovalBlock (P2-E)', () => {
     );
   });
 
-  it('khong hien khoi duyet voi dich vu 1 nguoi', () => {
+  it('khong hien khoi duyet khi ket qua khong o trang thai cho duyet', () => {
     const getSpy = vi.spyOn(apiClient, 'get');
 
     renderWithQueryClient(
       <DiagnosticResultApprovalBlock
-        order={buildOrder({
-          requiresTwoPersonApproval: false,
-          approvalProgress: { required: 1, done: 0, canApprove: false },
-        })}
+        order={buildOrder({ resultStatus: 'DRAFT' })}
         hasResultWritePermission
       />,
     );
@@ -305,47 +243,15 @@ describe('DiagnosticResultApprovalBlock (P2-E)', () => {
     expect(getSpy).not.toHaveBeenCalled();
   });
 
-  it('an nut chot ket qua legacy va hien huong dan khi dich vu bat buoc duyet 2 nguoi', async () => {
+  it('panel chi tiet hien nut Duyet & tra ket qua, khong con huong dan 2 nguoi', () => {
     const baseOrder = DIAGNOSTIC_RESULT_ENTRY_ITEMS_MOCK.find(
       (item) => item.orderCode === 'DIA-202610-0046',
     );
     expect(baseOrder).toBeDefined();
-    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildStatus() });
 
     renderWithQueryClient(
       <DiagnosticResultEntryDetailPanel
-        order={{
-          ...baseOrder!,
-          requiresTwoPersonApproval: true,
-          approvalProgress: { required: 2, done: 0, canApprove: true },
-        }}
-        clinicalContext={null}
-        versions={baseOrder!.versions}
-        statusHistory={[]}
-        hasResultWritePermission
-        isSubmitting={false}
-        onEnterResult={vi.fn()}
-        onUpdateResult={vi.fn()}
-      />,
-    );
-
-    expect(await screen.findByTestId('result-approval-block')).toBeInTheDocument();
-    expect(screen.queryByTestId('result-finalize-button')).not.toBeInTheDocument();
-    expect(screen.getByTestId('two-person-approval-hint')).toHaveTextContent(
-      'Dịch vụ bắt buộc duyệt 2 người — dùng nút Duyệt/Chốt',
-    );
-  });
-
-  it('giu nguyen nut chot ket qua legacy voi dich vu 1 nguoi', () => {
-    const baseOrder = DIAGNOSTIC_RESULT_ENTRY_ITEMS_MOCK.find(
-      (item) => item.orderCode === 'DIA-202610-0046',
-    );
-    expect(baseOrder).toBeDefined();
-    const getSpy = vi.spyOn(apiClient, 'get');
-
-    renderWithQueryClient(
-      <DiagnosticResultEntryDetailPanel
-        order={{ ...baseOrder!, requiresTwoPersonApproval: false }}
+        order={baseOrder!}
         clinicalContext={null}
         versions={baseOrder!.versions}
         statusHistory={[]}
@@ -358,8 +264,7 @@ describe('DiagnosticResultApprovalBlock (P2-E)', () => {
 
     expect(screen.getByTestId('result-finalize-button')).toBeInTheDocument();
     expect(screen.queryByTestId('two-person-approval-hint')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('result-approval-block')).not.toBeInTheDocument();
-    expect(getSpy).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('self-verification-blocked-notice')).not.toBeInTheDocument();
   });
 });
 
@@ -382,12 +287,12 @@ describe('WorkbenchVerifyList (P2-E)', () => {
     });
   });
 
-  it('hien thi tien do duyet va cho phep duyet nhanh qua modal', async () => {
+  it('nguoi nhap duyet nhanh (Chot) qua modal, khong hien tien do 1/2', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: buildStatus() });
     const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
       data: buildStatus({ status: 'PENDING_SECOND', doneApprovals: 1 }),
     });
-    const order = buildOrder();
+    const order = buildOrder({ enteredByStaffCode: 'DIAG-009' });
 
     renderWithQueryClient(
       <WorkbenchVerifyList
@@ -400,7 +305,7 @@ describe('WorkbenchVerifyList (P2-E)', () => {
       />,
     );
 
-    expect(screen.getByText('Đã duyệt 0/2')).toBeInTheDocument();
+    expect(screen.queryByText(/Đã duyệt \d\/\d/)).not.toBeInTheDocument();
     const approveButton = screen.getByTestId(`workbench-verify-approve-${ORDER_CODE}`);
     expect(approveButton).toBeEnabled();
     fireEvent.click(approveButton);
@@ -408,7 +313,7 @@ describe('WorkbenchVerifyList (P2-E)', () => {
 
     await waitFor(() => {
       expect(postSpy).toHaveBeenCalledWith(`/diagnostic/results/${ORDER_CODE}/approve`, {
-        role: 'VERIFY',
+        role: 'FINALIZE',
         note: null,
       });
     });
