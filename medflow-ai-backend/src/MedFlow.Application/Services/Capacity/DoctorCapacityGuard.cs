@@ -1,5 +1,6 @@
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Services.Appointments;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -52,8 +53,6 @@ public sealed class DoctorCapacityGuard : IDoctorCapacityGuard
 {
     public const string DailyCapacityReachedCode = "DOCTOR_DAILY_CAPACITY_REACHED";
     public const string ShiftCapacityReachedCode = "DOCTOR_SHIFT_CAPACITY_REACHED";
-
-    private const string CancelledStatus = "CANCELLED";
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
@@ -172,7 +171,7 @@ public sealed class DoctorCapacityGuard : IDoctorCapacityGuard
                 a.Slot.StartsAt != null &&
                 a.Slot.StartsAt >= dayStart &&
                 a.Slot.StartsAt < dayEnd &&
-                (a.Status == null || a.Status.ToUpper() != CancelledStatus) &&
+                (a.Status == null || (a.Status.ToUpper() != AppointmentBookingRules.CancelledStatus && a.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)) &&
                 ((a.Slot.DoctorId != null && doctorIds.Contains(a.Slot.DoctorId.Value)) ||
                  _db.Visits.Any(v =>
                      v.AppointmentId == a.Id &&
@@ -249,7 +248,7 @@ public sealed class DoctorCapacityGuard : IDoctorCapacityGuard
                 v.CheckedInAt != null &&
                 v.CheckedInAt >= dayStart &&
                 v.CheckedInAt < dayEnd &&
-                (v.Status == null || v.Status.ToUpper() != CancelledStatus))
+                (v.Status == null || (v.Status.ToUpper() != AppointmentBookingRules.CancelledStatus && v.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)))
             .Select(v => new
             {
                 DoctorId = v.AssignedDoctorId!.Value,

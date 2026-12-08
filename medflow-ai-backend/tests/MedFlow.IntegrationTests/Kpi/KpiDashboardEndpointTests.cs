@@ -91,7 +91,7 @@ public sealed class KpiDashboardEndpointTests : IClassFixture<TestWebAppFactory>
             TokenFor(_receptionUserId, "RECEPTION"));
         Assert.Equal(1, reception.Stats.AppointmentsAwaitingCheckIn);
         Assert.Equal(5, reception.Stats.IntakeCapacity.SlotCapacity);
-        Assert.Equal(4, reception.Stats.IntakeCapacity.BookedAppointments);
+        Assert.Equal(3, reception.Stats.IntakeCapacity.BookedAppointments);
         Assert.Equal(4, reception.Stats.IntakeCapacity.IntakeVisits);
         Assert.Equal(80.0, reception.Stats.IntakeCapacity.UtilizationPercent);
         Assert.Equal(1, reception.Stats.EarlyBackfillCount);
@@ -121,8 +121,8 @@ public sealed class KpiDashboardEndpointTests : IClassFixture<TestWebAppFactory>
         Assert.Equal(2, admin.Stats.DoctorCapacity.ActiveDoctors);
         Assert.Equal(2, admin.Stats.DoctorCapacity.DoctorsWithSlots);
         Assert.Equal(5, admin.Stats.DoctorCapacity.SlotCapacity);
-        Assert.Equal(4, admin.Stats.DoctorCapacity.BookedAppointments);
-        Assert.Equal(80.0, admin.Stats.DoctorCapacity.SlotUtilizationPercent);
+        Assert.Equal(3, admin.Stats.DoctorCapacity.BookedAppointments);
+        Assert.Equal(60.0, admin.Stats.DoctorCapacity.SlotUtilizationPercent);
         Assert.Equal(2, admin.Stats.DoctorCapacity.CompletedVisits);
         Assert.Equal(1.0, admin.Stats.DoctorCapacity.CompletedVisitsPerDoctor);
     }
@@ -155,7 +155,7 @@ public sealed class KpiDashboardEndpointTests : IClassFixture<TestWebAppFactory>
             TokenFor(_receptionUserId, "RECEPTION"));
         Assert.Equal(2, reception.Stats.AppointmentsAwaitingCheckIn);
         Assert.Equal(9, reception.Stats.IntakeCapacity.SlotCapacity);
-        Assert.Equal(5, reception.Stats.IntakeCapacity.BookedAppointments);
+        Assert.Equal(4, reception.Stats.IntakeCapacity.BookedAppointments);
         Assert.Equal(5, reception.Stats.IntakeCapacity.IntakeVisits);
         Assert.Equal(55.6, reception.Stats.IntakeCapacity.UtilizationPercent);
         Assert.Equal(1, reception.Stats.ArrivalBreakdown.Early);
@@ -169,8 +169,8 @@ public sealed class KpiDashboardEndpointTests : IClassFixture<TestWebAppFactory>
             $"/api/v1/admin/kpi-dashboard?period=WEEK&date={Day:yyyy-MM-dd}",
             TokenFor(_adminUserId, "HOSPITAL_ADMIN"));
         Assert.Equal(9, admin.Stats.DoctorCapacity.SlotCapacity);
-        Assert.Equal(5, admin.Stats.DoctorCapacity.BookedAppointments);
-        Assert.Equal(55.6, admin.Stats.DoctorCapacity.SlotUtilizationPercent);
+        Assert.Equal(4, admin.Stats.DoctorCapacity.BookedAppointments);
+        Assert.Equal(44.4, admin.Stats.DoctorCapacity.SlotUtilizationPercent);
         Assert.Equal(3, admin.Stats.DoctorCapacity.CompletedVisits);
         Assert.Equal(1.5, admin.Stats.DoctorCapacity.CompletedVisitsPerDoctor);
     }

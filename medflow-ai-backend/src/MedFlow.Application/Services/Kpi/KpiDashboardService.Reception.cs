@@ -59,7 +59,7 @@ public sealed partial class KpiDashboardService
         var bookedAppointments = data.Appointments.Count(appointment =>
             appointment.SlotId.HasValue &&
             capacitySlotIds.Contains(appointment.SlotId.Value) &&
-            !KpiMetrics.IsCancelledAppointment(appointment));
+            KpiMetrics.AppointmentConsumesCapacity(appointment));
 
         var checkInVisits = data.Visits
             .Where(visit =>

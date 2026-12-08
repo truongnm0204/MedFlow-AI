@@ -200,7 +200,7 @@ public sealed class KpiDashboardServiceTests : IDisposable
         var stats = result.Stats;
         Assert.Equal(1, stats.AppointmentsAwaitingCheckIn);
         Assert.Equal(5, stats.IntakeCapacity.SlotCapacity);
-        Assert.Equal(4, stats.IntakeCapacity.BookedAppointments);
+        Assert.Equal(3, stats.IntakeCapacity.BookedAppointments);
         Assert.Equal(4, stats.IntakeCapacity.IntakeVisits);
         Assert.Equal(80.0, stats.IntakeCapacity.UtilizationPercent);
         Assert.Equal(1, stats.EarlyBackfillCount);
@@ -234,7 +234,7 @@ public sealed class KpiDashboardServiceTests : IDisposable
         var stats = result.Stats;
         Assert.Equal(2, stats.AppointmentsAwaitingCheckIn);
         Assert.Equal(9, stats.IntakeCapacity.SlotCapacity);
-        Assert.Equal(5, stats.IntakeCapacity.BookedAppointments);
+        Assert.Equal(4, stats.IntakeCapacity.BookedAppointments);
         Assert.Equal(5, stats.IntakeCapacity.IntakeVisits);
         Assert.Equal(55.6, stats.IntakeCapacity.UtilizationPercent);
         Assert.Equal(1, stats.EarlyBackfillCount);
@@ -261,8 +261,8 @@ public sealed class KpiDashboardServiceTests : IDisposable
         Assert.Equal(2, stats.DoctorCapacity.ActiveDoctors);
         Assert.Equal(2, stats.DoctorCapacity.DoctorsWithSlots);
         Assert.Equal(5, stats.DoctorCapacity.SlotCapacity);
-        Assert.Equal(4, stats.DoctorCapacity.BookedAppointments);
-        Assert.Equal(80.0, stats.DoctorCapacity.SlotUtilizationPercent);
+        Assert.Equal(3, stats.DoctorCapacity.BookedAppointments);
+        Assert.Equal(60.0, stats.DoctorCapacity.SlotUtilizationPercent);
         Assert.Equal(2, stats.DoctorCapacity.CompletedVisits);
         Assert.Equal(1.0, stats.DoctorCapacity.CompletedVisitsPerDoctor);
     }
@@ -276,8 +276,8 @@ public sealed class KpiDashboardServiceTests : IDisposable
 
         var stats = result.Stats;
         Assert.Equal(9, stats.DoctorCapacity.SlotCapacity);
-        Assert.Equal(5, stats.DoctorCapacity.BookedAppointments);
-        Assert.Equal(55.6, stats.DoctorCapacity.SlotUtilizationPercent);
+        Assert.Equal(4, stats.DoctorCapacity.BookedAppointments);
+        Assert.Equal(44.4, stats.DoctorCapacity.SlotUtilizationPercent);
         Assert.Equal(3, stats.DoctorCapacity.CompletedVisits);
         Assert.Equal(1.5, stats.DoctorCapacity.CompletedVisitsPerDoctor);
     }

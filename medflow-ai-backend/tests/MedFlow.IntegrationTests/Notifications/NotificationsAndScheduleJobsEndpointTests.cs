@@ -9,6 +9,7 @@ using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Options;
 using MedFlow.Domain.Entities;
+using MedFlow.Domain.Exceptions;
 using MedFlow.Infrastructure.BackgroundJobs;
 using MedFlow.Infrastructure.Persistence;
 using MedFlow.IntegrationTests.Appointments;
@@ -747,6 +748,88 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
         {
             await Db.Notifications.Where(n => n.Id > maxNotificationIdBefore).ExecuteDeleteAsync();
             await Db.AuditLogs.Where(l => l.Id > maxAuditLogIdBefore).ExecuteDeleteAsync();
+            await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
+        }
+    }
+
+    [Fact]
+    public async Task NoShowSweep_ReleasesDoctorCapacity_NewBookingSucceeds()
+    {
+        // TC07 end-to-end (ADR 0079): the real sweep finalizes NO_SHOW; immediately after,
+        // the doctor-capacity guard no longer counts the appointment, so a new patient can
+        // take the released seat even with daily limit 1.
+        var nowLocal = HospitalClock.GetNow(TimeProvider.System);
+        var slotEndsAt = nowLocal.AddMinutes(-5);
+        var slotStartsAt = slotEndsAt.AddMinutes(-30);
+
+        var slot = new ExaminationSlot
+        {
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = slotStartsAt,
+            EndsAt = slotEndsAt,
+            Capacity = 3,
+            Status = "OPEN",
+        };
+        Db.ExaminationSlots.Add(slot);
+        await Db.SaveChangesAsync();
+
+        var appointment = new Appointment
+        {
+            PatientId = 2,
+            SlotId = slot.Id,
+            AppointmentCode = $"APT-NOSHOW-CAP-{slot.Id}",
+            BookingChannel = "ONLINE",
+            Status = "BOOKED",
+            ReasonForVisit = "Kiểm tra NO_SHOW trả công suất bác sĩ",
+            BookedByUserId = 2,
+            BookedAt = slotStartsAt.AddHours(-2),
+        };
+        Db.Appointments.Add(appointment);
+
+        var capacitySetting = new DoctorCapacitySetting
+        {
+            HospitalId = 1,
+            DoctorId = 1,
+            DailyLimit = 1,
+            ShiftLimit = null,
+            Version = 1,
+            EffectiveFrom = nowLocal.AddDays(-1),
+            EffectiveTo = null,
+        };
+        Db.DoctorCapacitySettings.Add(capacitySetting);
+        await Db.SaveChangesAsync();
+
+        var maxNotificationIdBefore = await Db.Notifications.AsNoTracking().MaxAsync(n => (long?)n.Id) ?? 0L;
+        var maxAuditLogIdBefore = await Db.AuditLogs.AsNoTracking().MaxAsync(l => (long?)l.Id) ?? 0L;
+
+        try
+        {
+            var lifecycle = Factory.Services.GetRequiredService<AppointmentLifecycleProcessor>();
+            var guard = Factory.Services.GetRequiredService<MedFlow.Application.Services.Capacity.IDoctorCapacityGuard>();
+
+            // Seat is held while BOOKED.
+            var heldUsage = await guard.EvaluateAsync(1, nowLocal);
+            Assert.Equal(1, heldUsage.DailyUsed);
+            await Assert.ThrowsAsync<ConflictException>(() => guard.EnsureWithinAsync(1, nowLocal));
+
+            await lifecycle.ProcessCycleAsync();
+
+            var finalAppt = await Db.Appointments.AsNoTracking().SingleAsync(a => a.Id == appointment.Id);
+            Assert.Equal("NO_SHOW", finalAppt.Status);
+
+            // The NO_SHOW transition releases capacity immediately: a new booking or walk-in
+            // into the freed seat passes the guard.
+            var releasedUsage = await guard.EvaluateAsync(1, nowLocal);
+            Assert.Equal(0, releasedUsage.DailyUsed);
+            await guard.EnsureWithinAsync(1, nowLocal);
+        }
+        finally
+        {
+            await Db.Notifications.Where(n => n.Id > maxNotificationIdBefore).ExecuteDeleteAsync();
+            await Db.AuditLogs.Where(l => l.Id > maxAuditLogIdBefore).ExecuteDeleteAsync();
+            await Db.DoctorCapacitySettings.Where(s => s.Id == capacitySetting.Id).ExecuteDeleteAsync();
             await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
         }
     }
