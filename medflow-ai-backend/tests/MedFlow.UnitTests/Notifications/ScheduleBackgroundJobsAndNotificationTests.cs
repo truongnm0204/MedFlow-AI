@@ -176,7 +176,13 @@ public sealed class ScheduleBackgroundJobsAndNotificationTests
                 b.HasKey(a => a.Id);
                 b.Ignore(a => a.IpAddress);
             });
-            modelBuilder.Entity<Notification>().HasKey(n => n.Id);
+            modelBuilder.Entity<Notification>(b =>
+            {
+                b.HasKey(n => n.Id);
+                // Mirror uq_notifications_idempotency_key (migration 020) so the in-memory
+                // harness enforces the same idempotency contract as Postgres ON CONFLICT.
+                b.HasIndex(n => n.IdempotencyKey).IsUnique();
+            });
         }
     }
 
@@ -606,7 +612,12 @@ public sealed class ScheduleBackgroundJobsAndNotificationTests
                 new Appointment { Id = 604, AppointmentCode = "APT-LATE-604", PatientId = 2, SlotId = 200, Status = "CANCELLED", BookedByUserId = 2 },
                 new Appointment { Id = 605, AppointmentCode = "APT-LATE-605", PatientId = 1, SlotId = 201, Status = "BOOKED", BookedByUserId = 1 });
 
-            db.Visits.Add(new Visit { Id = 700, AppointmentId = 601, PatientId = 1, Status = "WAITING" });
+            db.Visits.AddRange(
+                new Visit { Id = 700, AppointmentId = 601, PatientId = 1, Status = "WAITING" },
+                // CHECKED_IN (602) implies an existing active visit; without it the lifecycle
+                // candidate filter — which keys off visits/queue entries, not the appointment
+                // status — would treat the appointment as still waiting for arrival.
+                new Visit { Id = 701, AppointmentId = 602, PatientId = 2, Status = "IN_PROGRESS" });
 
             await db.SaveChangesAsync();
         }
@@ -627,13 +638,28 @@ public sealed class ScheduleBackgroundJobsAndNotificationTests
             .Where(n => n.NotificationType == Notification.TypeAppointmentLate)
             .ToList();
 
-        var late = Assert.Single(lateNotifications);
-        Assert.Equal(600L, late.AppointmentId);
-        Assert.Equal(Notification.TypeAppointmentLate, late.NotificationType);
-        Assert.Contains("10:20", late.Body);
-        Assert.Contains("check-in", late.Body);
+        // APPOINTMENT_LATE is dual-channel: one IN_APP (DELIVERED) + one EMAIL (PENDING)
+        // per late appointment, idempotent across both cycles above.
+        Assert.Equal(2, lateNotifications.Count);
+        Assert.All(lateNotifications, n =>
+        {
+            Assert.Equal(600L, n.AppointmentId);
+            Assert.Equal(Notification.TypeAppointmentLate, n.NotificationType);
+            Assert.Contains("10:20", n.Body);
+            Assert.Contains("check-in", n.Body);
+        });
 
-        // Both cycles above ran; the single-row assertion already proves idempotency.
+        var inApp = Assert.Single(lateNotifications, n => n.Channel == Notification.ChannelInApp);
+        Assert.Equal(Notification.StatusDelivered, inApp.Status);
+        Assert.Null(inApp.Recipient);
+
+        var email = Assert.Single(lateNotifications, n => n.Channel == Notification.ChannelEmail);
+        Assert.Equal(Notification.StatusPending, email.Status);
+        Assert.Equal("patient01@medflow.test", email.Recipient);
+
+        Assert.Equal(2, lateNotifications.Select(n => n.IdempotencyKey).Distinct().Count());
+
+        // Both cycles above ran; the per-channel distinct-key assertion already proves idempotency.
         Assert.DoesNotContain(lateNotifications, n => n.AppointmentId is 601 or 602 or 603 or 604 or 605);
 
         // Ended appointment becomes NO_SHOW in the same cycle, never LATE.

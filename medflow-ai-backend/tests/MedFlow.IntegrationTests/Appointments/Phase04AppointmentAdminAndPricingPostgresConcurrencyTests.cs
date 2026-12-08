@@ -1427,10 +1427,23 @@ public sealed class Phase04AppointmentAdminAndPricingPostgresConcurrencyTests
                             n.NotificationType == Notification.TypeAppointmentLate)
                 .ToListAsync();
 
-            var late = Assert.Single(lateNotifications);
-            Assert.Equal(lateAppt.Id, late.AppointmentId);
-            Assert.Contains("09:30", late.Body);
-            Assert.Contains("check-in", late.Body);
+            // Dual-channel contract: exactly one IN_APP (DELIVERED) + one EMAIL (PENDING)
+            // for the late appointment, idempotent across the two lifecycle cycles above.
+            Assert.Equal(2, lateNotifications.Count);
+            Assert.All(lateNotifications, n =>
+            {
+                Assert.Equal(lateAppt.Id, n.AppointmentId);
+                Assert.Contains("09:30", n.Body);
+                Assert.Contains("check-in", n.Body);
+            });
+
+            var inApp = Assert.Single(lateNotifications, n => n.Channel == Notification.ChannelInApp);
+            Assert.Equal(Notification.StatusDelivered, inApp.Status);
+            Assert.Null(inApp.Recipient);
+
+            var email = Assert.Single(lateNotifications, n => n.Channel == Notification.ChannelEmail);
+            Assert.Equal(Notification.StatusPending, email.Status);
+            Assert.False(string.IsNullOrWhiteSpace(email.Recipient));
         }
         finally
         {
