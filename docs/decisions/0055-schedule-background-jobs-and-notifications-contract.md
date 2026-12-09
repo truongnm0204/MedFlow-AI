@@ -1,7 +1,7 @@
 # 0055 — Schedule Background Jobs, Partial Indexes & Patient Notifications Contract (`UC17` / `#824`, `#62`)
 
 - Ngày: 2026-11-25
-- Trạng thái: accepted
+- Trạng thái: accepted — **Partially superseded (NO_SHOW timing rule) by owner decision 2026-12-02 / ADR 0079 sweep-gap follow-up**
 - Lane: high-risk
 - Liên quan: `0001`, `0003`, `0004`, `0006`, `0016`, `0024`, `0028`, `0050`
 - Issues: `#824`, `#62`
@@ -10,7 +10,7 @@
 
 Hệ thống MedFlow AI cần khép kín vòng đời tự động của lịch hẹn khám ngoại trú và kênh thông báo cho bệnh nhân (`UC17 — Receive Notifications and Reminders`):
 1. Phát sinh thông báo tức thì (in-app và hàng đợi email) khi Đặt lịch (`UC12`), Đổi lịch (`UC13`) và Hủy lịch (`UC14`).
-2. Quét định kỳ nhắc lịch trước giờ khám theo cấu hình bệnh viện (`reminder_hours`), tự động ghi nhận vắng mặt (`NO_SHOW`) khi quá `slot.ends_at + no_show_grace_minutes` đồng bộ với hàng đợi đặt trước (`queue_entries`), và bù cuốn chiếu các khung giờ khám tương lai (`examination_slots`).
+2. Quét định kỳ nhắc lịch trước giờ khám theo cấu hình bệnh viện (`reminder_hours`), tự động ghi nhận vắng mặt (`NO_SHOW`) khi quá `slot.ends_at` (xem ghi chú superseded bên dưới — quy tắc gốc `slot.ends_at + no_show_grace_minutes` đã bị thay bởi quyết định owner 2026-12-02), đồng bộ với hàng đợi đặt trước (`queue_entries`), và bù cuốn chiếu các khung giờ khám tương lai (`examination_slots`).
 3. Đảm bảo an toàn toàn vẹn dữ liệu khi chạy nhiều container song song trên cùng cơ sở dữ liệu PostgreSQL mà không cần bổ sung hạ tầng ngoài (Hangfire/Quartz/Redis).
 
 ## Quyết định
@@ -47,7 +47,7 @@ Hệ thống MedFlow AI cần khép kín vòng đời tự động của lịch 
 
 - **Nhắc lịch hẹn (`UC17`)**: Đọc `reminder_hours` (`hours_before`, mặc định `24` giờ) từ `hospital_policies` (`NOTIFICATION`), sinh thông báo cho các lịch `BOOKED`/`CONFIRMED` chưa có `Visit` trong khoảng `(nowLocal, nowLocal + reminderHours]` với khóa chống trùng gắn theo phiên bản khung giờ `appt-reminder:{appointmentId}:{slotId}:{startsAt:yyyyMMddHHmm}`.
 - **Tự động chốt `NO_SHOW` đồng bộ hàng đợi**:
-  - Đọc `NoShowGraceMinutes` (mặc định `15` phút) từ `IAppointmentPolicyService`.
+  - **(Superseded 2026-12-02)** Đọc `NoShowGraceMinutes` (mặc định `15` phút) từ `IAppointmentPolicyService` — quy tắc owner 2026-12-02 quyết định `NO_SHOW` chốt đúng `slot.ends_at` KHÔNG cộng thêm grace, nên key `no_show_grace_minutes` là dead config trong sweep và không còn được nạp/ghi vào audit JSON. Phần còn lại của mục 3 vẫn giữ nguyên hiệu lực.
   - Khóa dòng `appointments` bằng `FOR UPDATE SKIP LOCKED`, xác minh lại chưa phát sinh `Visit` khác `CANCELLED` và chưa có `QueueEntry` đang phục vụ (`WAITING`/`READY`/`CALLED`/`IN_PROGRESS`/`COMPLETED`).
   - Trong cùng một giao dịch: chuyển `Appointment.Status = 'NO_SHOW'`; chuyển các `QueueEntry` đặt trước (`RESERVED`) liên kết sang `Status = 'CANCELLED'` (giữ nguyên `PresenceStatus = 'NOT_ARRIVED'`, tăng `StateVersion`, **giữ nguyên không tái sử dụng `QueueNumber`**); ghi `AuditLog` (`APPOINTMENT_AUTO_NO_SHOW` và `QUEUE_ENTRY_CANCELLED`); phát sinh thông báo `appt-noshow:{appointmentId}:{slotId}`.
 - **Loại trừ tranh chấp với Lễ tân Check-in (`UC24`)**: `CheckInScheduledPatientService` khóa `SELECT 1 FROM appointments WHERE id = @id FOR UPDATE` ngay khi mở giao dịch và kiểm tra lại trạng thái trước khi chuyển `CHECKED_IN` + tạo `Visit`.

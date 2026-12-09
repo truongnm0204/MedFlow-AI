@@ -106,7 +106,9 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             .ToListAsync(ct);
 
         var allActiveAppointments = await _db.Appointments.AsNoTracking()
-            .Where(a => a.SlotId != null && (a.Status == null || a.Status.ToUpper() != "CANCELLED"))
+            .Where(a => a.SlotId != null &&
+                        (a.Status == null ||
+                         (a.Status.ToUpper() != "CANCELLED" && a.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)))
             .Select(a => a.SlotId!.Value)
             .ToListAsync(ct);
 
@@ -277,7 +279,10 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         // 5. Query active appointment counts for the page slice
         var pageSlotIds = pageEntities.Select(s => s.Id).ToList();
         var pageAppointments = await _db.Appointments.AsNoTracking()
-            .Where(a => a.SlotId != null && pageSlotIds.Contains(a.SlotId.Value) && (a.Status == null || a.Status.ToUpper() != "CANCELLED"))
+            .Where(a => a.SlotId != null &&
+                        pageSlotIds.Contains(a.SlotId.Value) &&
+                        (a.Status == null ||
+                         (a.Status.ToUpper() != "CANCELLED" && a.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)))
             .GroupBy(a => a.SlotId!.Value)
             .Select(g => new { SlotId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.SlotId, x => x.Count, ct);
@@ -668,7 +673,9 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
 
         // Check active bookings count (Do not invalidate existing bookings)
         var activeBookings = await _db.Appointments.AsNoTracking()
-            .CountAsync(a => a.SlotId == id && (a.Status == null || a.Status.ToUpper() != "CANCELLED"), ct);
+            .CountAsync(a => a.SlotId == id &&
+                             (a.Status == null ||
+                              (a.Status.ToUpper() != "CANCELLED" && a.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)), ct);
 
         // 1. Resolve & validate time window
         var todayLocal = HospitalClock.GetNow(_timeProvider).Date;

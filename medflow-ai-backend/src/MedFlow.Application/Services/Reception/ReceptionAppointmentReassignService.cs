@@ -266,6 +266,13 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
         await using var tx = await AppointmentBookingService.BeginTransactionSafeAsync(_db, ct);
         try
         {
+            // ADR-0059 canonical order: doctors (05) before examination_slots (07).
+            // Lock the target doctor row FIRST so the doctor-level capacity check
+            // (EnsureWithinAsync below) serializes with other writers of the same doctor
+            // (walk-in, online booking, doctor-dispatch). Without this lock two concurrent
+            // reassigns targeting the same doctor can both read usage below the limit and both
+            // insert, overbooking the doctor past freshly-freed NO_SHOW capacity.
+            await _db.TryLockDoctorsForUpdateAsync([target.DoctorId!.Value], ct);
             var slotIdsToLock = new[] { sourceSlot.Id, target.Id }.Distinct().OrderBy(id => id).ToList();
             await _db.TryLockSlotsForUpdateAsync(slotIdsToLock, ct);
             await _db.TryLockAppointmentForUpdateAsync(appointment.Id, ct);
@@ -302,6 +309,15 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                     StringComparison.OrdinalIgnoreCase))
             {
                 throw new ConflictException($"[REASSIGN_SLOT_CLOSED] Khung giờ SLT-{lockedTarget.Id:D3} vừa đóng. Vui lòng chọn khung giờ khác.");
+            }
+
+            if (lockedTarget.DoctorId != target.DoctorId)
+            {
+                // The doctor row we hold the FOR UPDATE lock on (pre-lock read) no longer matches
+                // the slot's doctor — bail out so the caller retries against fresh state. Matches
+                // the post-lock doctor-consistency guard used in online booking.
+                throw new ConflictException(
+                    "[REASSIGN_TARGET_CHANGED] Khung giờ đích vừa được cập nhật bởi thao tác khác. Vui lòng tải lại và thử lại.");
             }
 
             var capacity = lockedTarget.Capacity ?? 0;

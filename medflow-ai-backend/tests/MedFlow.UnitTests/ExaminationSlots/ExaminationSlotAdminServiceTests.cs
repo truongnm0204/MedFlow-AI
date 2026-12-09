@@ -966,6 +966,50 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetExaminationSlotList_NoShowOccupants_NotCountedAsBooked()
+    {
+        // ADR 0079: NO_SHOW releases the slot seat — the admin list must not count it as booked.
+        var noShowAppt = new Appointment { Id = 100, AppointmentCode = "APT-NOSHOW-1", PatientId = 1, SlotId = 4, Status = "NO_SHOW" };
+        _db.Appointments.Add(noShowAppt);
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetExaminationSlotListAsync(13, new GetExaminationSlotListRequest());
+        var slot4Dto = result.Data.First(s => s.Id == 4);
+        Assert.Equal(0, slot4Dto.CapacityBooked);
+    }
+
+    [Fact]
+    public async Task GetExaminationSlotList_MetricsBookedCount_ExcludesNoShowOnlySlots()
+    {
+        // ADR 0079: a slot whose only occupants are NO_SHOW no longer contributes to the booked count.
+        var noShowAppt = new Appointment { Id = 101, AppointmentCode = "APT-NOSHOW-2", PatientId = 1, SlotId = 4, Status = "NO_SHOW" };
+        _db.Appointments.Add(noShowAppt);
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetExaminationSlotListAsync(13, new GetExaminationSlotListRequest());
+        // Slots 1 (2 active) and 2 (2 active) still booked; slot 4 with only NO_SHOW is not booked.
+        Assert.Equal(2, result.Metrics.BookedCount);
+    }
+
+    [Fact]
+    public async Task UpdateExaminationSlot_ReduceCapacityBelowActiveBookings_AllowsReductionWhenOnlyNoShowOccupants()
+    {
+        // ADR 0079: NO_SHOW occupants no longer block capacity reduction — the slot appears emptier.
+        // Seed slot 4 (capacity 6) with 1 active BOOKED + 2 NO_SHOW.
+        _db.Appointments.AddRange(
+            new Appointment { Id = 102, AppointmentCode = "APT-ACTIVE-1", PatientId = 1, SlotId = 4, Status = "BOOKED" },
+            new Appointment { Id = 103, AppointmentCode = "APT-NS-1", PatientId = 1, SlotId = 4, Status = "NO_SHOW" },
+            new Appointment { Id = 104, AppointmentCode = "APT-NS-2", PatientId = 2, SlotId = 4, Status = "NO_SHOW" });
+        await _db.SaveChangesAsync();
+
+        // Reducing capacity to 2 must succeed because active bookings = 1 (NO_SHOW excluded).
+        var request = new UpdateExaminationSlotRequest(Capacity: 2);
+        var updated = await _service.UpdateExaminationSlotAsync(13, 4, request);
+        Assert.Equal(2, updated.CapacityMax);
+        Assert.Equal(1, updated.CapacityBooked);
+    }
+
+    [Fact]
     public async Task UpdateExaminationSlot_InvalidStatus_ThrowsArgumentException()
     {
         var request = new UpdateExaminationSlotRequest(Status: "UNKNOWN");
