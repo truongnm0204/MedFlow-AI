@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Pharmacy;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Pharmacy;
@@ -145,13 +146,16 @@ public sealed class AdminMedicinePricesEndpointTests : AuthTestBase
 
         try
         {
+            // Hiệu lực hôm nay (tính từ đồng hồ thật): effective ngay nhưng sau mốc baseline now-10d,
+            // nên không vi phạm ràng buộc chống chồng lấn khoảng giá — tránh ngày viết cứng lùi vào quá khứ.
+            var validFromToday = HospitalClock.GetToday(TimeProvider.System).ToString("yyyy-MM-dd");
             using var putReq = new HttpRequestMessage(
                 HttpMethod.Put,
                 $"/api/v1/admin/medicines/{tempCode}/prices");
             putReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             putReq.Content = JsonContent.Create(new UpdateMedicinePriceAdminRequest(
                 PriceAmount: 320m,
-                ValidFrom: "2026-11-25",
+                ValidFrom: validFromToday,
                 DecisionNumber: "QĐ-818/BV-TC",
                 AppliedBy: "Hội đồng Giá",
                 Note: "Kiểm thử tích hợp cập nhật giá thuốc"));

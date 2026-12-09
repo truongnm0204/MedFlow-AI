@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Diagnostic;
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Services;
@@ -128,11 +129,13 @@ public sealed class DiagnosticRequestSlipEndpointTests : AuthTestBase
     [Fact]
     public async Task GetSlip_HospitalAdminFromOtherHospital_Forbidden()
     {
-        var seed = await SeedSlipVisitAsync(withPendingQr: false);
-        var otherHospitalAdmin = await SeedOtherHospitalAdminAsync();
+        // Cô lập hoàn toàn: tự tạo 2 bệnh viện + doctor/service/room/service-point riêng theo suffix,
+        // không phụ thuộc seed chung (DB medflow_test không có sẵn hospital id 2, và dữ liệu seed
+        // cùng bệnh viện hay bị test khác ghi đè khi chạy full suite).
+        var seed = await SeedCrossHospitalSlipFixtureAsync();
         try
         {
-            var token = GenerateToken(otherHospitalAdmin.UserId, otherHospitalAdmin.Email, RoleNames.HospitalAdmin);
+            var token = GenerateToken(seed.OtherAdminUserId, seed.OtherAdminEmail, RoleNames.HospitalAdmin);
             var response = await GetAsync(
                 $"/api/v1/visits/{seed.VisitCode}/diagnostic-request-slip",
                 token);
@@ -140,13 +143,245 @@ public sealed class DiagnosticRequestSlipEndpointTests : AuthTestBase
         }
         finally
         {
-            await CleanupAsync(seed);
-            Db.ChangeTracker.Clear();
-            await Db.UserRoles.Where(r => r.UserId == otherHospitalAdmin.UserId && r.RoleId == otherHospitalAdmin.RoleId).ExecuteDeleteAsync();
-            await Db.Staff.Where(s => s.Id == otherHospitalAdmin.StaffId).ExecuteDeleteAsync();
-            await Db.Users.Where(u => u.Id == otherHospitalAdmin.UserId).ExecuteDeleteAsync();
+            await CleanupCrossHospitalSlipFixtureAsync(seed);
         }
     }
+
+    private async Task<CrossHospitalSlipFixture> SeedCrossHospitalSlipFixtureAsync()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var nowLocal = HospitalClock.GetNow(TimeProvider.System);
+
+        var hospitalA = new Hospital
+        {
+            HospitalCode = $"XHA{suffix}",
+            Name = $"Bệnh viện slip A {suffix}",
+            IsActive = true,
+        };
+        var hospitalB = new Hospital
+        {
+            HospitalCode = $"XHB{suffix}",
+            Name = $"Bệnh viện slip B {suffix}",
+            IsActive = true,
+        };
+        Db.Hospitals.AddRange(hospitalA, hospitalB);
+        await Db.SaveChangesAsync();
+
+        var department = new Department
+        {
+            HospitalId = hospitalA.Id,
+            DepartmentCode = $"XD{suffix}",
+            Name = $"Khoa CLS slip {suffix}",
+            IsActive = true,
+        };
+        Db.Departments.Add(department);
+        await Db.SaveChangesAsync();
+
+        var service = new Service
+        {
+            HospitalId = hospitalA.Id,
+            DepartmentId = department.Id,
+            ServiceCode = $"XS{suffix}",
+            Name = $"Xét nghiệm slip {suffix}",
+            ServiceType = "DIAGNOSTIC",
+            IsActive = true,
+        };
+        Db.Services.Add(service);
+        await Db.SaveChangesAsync();
+
+        var room = new HospitalRoom
+        {
+            HospitalId = hospitalA.Id,
+            DepartmentId = department.Id,
+            RoomCode = $"XR{suffix}",
+            Name = $"Phòng CLS slip {suffix}",
+            RoomType = "DIAGNOSTIC",
+            Capacity = 2,
+            Status = "ACTIVE",
+        };
+        Db.HospitalRooms.Add(room);
+        await Db.SaveChangesAsync();
+
+        var point = new QueueServicePoint
+        {
+            HospitalId = hospitalA.Id,
+            RoomId = room.Id,
+            ServiceId = service.Id,
+            PointType = "DIAGNOSTIC",
+            Name = $"Điểm CLS slip {suffix}",
+            IsActive = true,
+        };
+        Db.QueueServicePoints.Add(point);
+        await Db.SaveChangesAsync();
+
+        var doctorUser = new User
+        {
+            Email = $"xslip-doc-{suffix}@medflow.test",
+            AccountStatus = AccountStatus.ACTIVE,
+        };
+        Db.Users.Add(doctorUser);
+        await Db.SaveChangesAsync();
+
+        var doctorStaff = new Staff
+        {
+            UserId = doctorUser.Id,
+            HospitalId = hospitalA.Id,
+            DepartmentId = department.Id,
+            StaffCode = $"XDS{suffix}",
+            FullName = $"BS slip {suffix}",
+            Status = "ACTIVE",
+        };
+        Db.Staff.Add(doctorStaff);
+        await Db.SaveChangesAsync();
+
+        var doctor = new Doctor
+        {
+            StaffId = doctorStaff.Id,
+            HospitalId = hospitalA.Id,
+            DoctorCode = $"XDR{suffix}",
+            IsActive = true,
+        };
+        Db.Doctors.Add(doctor);
+        await Db.SaveChangesAsync();
+
+        var patient = new Patient
+        {
+            PatientCode = $"XPS{suffix}",
+            FullName = $"Bệnh nhân slip {suffix}",
+            DateOfBirth = new DateOnly(1988, 7, 9),
+            Gender = "MALE",
+            Status = "ACTIVE",
+        };
+        Db.Patients.Add(patient);
+        await Db.SaveChangesAsync();
+
+        var visit = new Visit
+        {
+            VisitCode = $"VIS-XSLIP-{suffix}",
+            PatientId = patient.Id,
+            AssignedDoctorId = doctor.Id,
+            ExaminationRoomId = room.Id,
+            Status = "AWAITING_DIAGNOSTIC",
+            CheckedInAt = nowLocal.AddHours(-2),
+            AdministrativeStatus = "PENDING",
+        };
+        Db.Visits.Add(visit);
+        await Db.SaveChangesAsync();
+
+        var order = new DiagnosticOrder
+        {
+            VisitId = visit.Id,
+            ServiceId = service.Id,
+            OrderCode = $"XDO-{suffix}",
+            OrderingDoctorId = doctor.Id,
+            Status = "ORDERED",
+            SelectionStatus = DiagnosticSelectionStatuses.Accepted,
+            RequiredForConclusion = true,
+            OrderedAt = nowLocal.AddHours(-1),
+            AssignedServicePointId = point.Id,
+            SequenceNo = 1,
+        };
+        Db.DiagnosticOrders.Add(order);
+        await Db.SaveChangesAsync();
+
+        var charge = new VisitCharge
+        {
+            VisitId = visit.Id,
+            ServiceId = service.Id,
+            DiagnosticOrderId = order.Id,
+            ChargeType = VisitChargeTypes.Diagnostic,
+            UnitPrice = 180_000m,
+            PaymentRequirement = "REQUIRED",
+            Status = VisitChargeStatuses.Active,
+            CreatedAt = nowLocal.AddHours(-1),
+        };
+        Db.VisitCharges.Add(charge);
+        await Db.SaveChangesAsync();
+
+        var otherAdminUser = new User
+        {
+            Email = $"xslip-adm-{suffix}@medflow.test",
+            AccountStatus = AccountStatus.ACTIVE,
+        };
+        Db.Users.Add(otherAdminUser);
+        await Db.SaveChangesAsync();
+
+        var otherAdminStaff = new Staff
+        {
+            UserId = otherAdminUser.Id,
+            HospitalId = hospitalB.Id,
+            StaffCode = $"XOA{suffix}",
+            FullName = $"QLBV cơ sở khác {suffix}",
+            Status = "ACTIVE",
+        };
+        Db.Staff.Add(otherAdminStaff);
+        await Db.SaveChangesAsync();
+
+        var hospitalAdminRoleId = await Db.Roles.AsNoTracking()
+            .Where(r => r.Code == RoleNames.HospitalAdmin)
+            .Select(r => r.Id)
+            .FirstAsync();
+        Db.UserRoles.Add(new UserRole { UserId = otherAdminUser.Id, RoleId = hospitalAdminRoleId });
+        await Db.SaveChangesAsync();
+
+        return new CrossHospitalSlipFixture(
+            HospitalAId: hospitalA.Id,
+            HospitalBId: hospitalB.Id,
+            DepartmentId: department.Id,
+            ServiceId: service.Id,
+            RoomId: room.Id,
+            ServicePointId: point.Id,
+            DoctorUserId: doctorUser.Id,
+            DoctorStaffId: doctorStaff.Id,
+            DoctorId: doctor.Id,
+            PatientId: patient.Id,
+            VisitId: visit.Id,
+            VisitCode: visit.VisitCode!,
+            OrderId: order.Id,
+            ChargeId: charge.Id,
+            OtherAdminUserId: otherAdminUser.Id,
+            OtherAdminStaffId: otherAdminStaff.Id,
+            OtherAdminEmail: otherAdminUser.Email,
+            HospitalAdminRoleId: hospitalAdminRoleId);
+    }
+
+    private async Task CleanupCrossHospitalSlipFixtureAsync(CrossHospitalSlipFixture seed)
+    {
+        Db.ChangeTracker.Clear();
+        await Db.VisitCharges.Where(c => c.Id == seed.ChargeId).ExecuteDeleteAsync();
+        await Db.DiagnosticOrders.Where(o => o.Id == seed.OrderId).ExecuteDeleteAsync();
+        await Db.Visits.Where(v => v.Id == seed.VisitId).ExecuteDeleteAsync();
+        await Db.UserRoles.Where(r => r.UserId == seed.OtherAdminUserId && r.RoleId == seed.HospitalAdminRoleId).ExecuteDeleteAsync();
+        await Db.Doctors.Where(d => d.Id == seed.DoctorId).ExecuteDeleteAsync();
+        await Db.Staff.Where(s => s.Id == seed.OtherAdminStaffId || s.Id == seed.DoctorStaffId).ExecuteDeleteAsync();
+        await Db.Users.Where(u => u.Id == seed.OtherAdminUserId || u.Id == seed.DoctorUserId).ExecuteDeleteAsync();
+        await Db.Patients.Where(p => p.Id == seed.PatientId).ExecuteDeleteAsync();
+        await Db.QueueServicePoints.Where(p => p.Id == seed.ServicePointId).ExecuteDeleteAsync();
+        await Db.HospitalRooms.Where(r => r.Id == seed.RoomId).ExecuteDeleteAsync();
+        await Db.Services.Where(s => s.Id == seed.ServiceId).ExecuteDeleteAsync();
+        await Db.Departments.Where(d => d.Id == seed.DepartmentId).ExecuteDeleteAsync();
+        await Db.Hospitals.Where(h => h.Id == seed.HospitalAId || h.Id == seed.HospitalBId).ExecuteDeleteAsync();
+    }
+
+    private sealed record CrossHospitalSlipFixture(
+        long HospitalAId,
+        long HospitalBId,
+        long DepartmentId,
+        long ServiceId,
+        long RoomId,
+        long ServicePointId,
+        long DoctorUserId,
+        long DoctorStaffId,
+        long DoctorId,
+        long PatientId,
+        long VisitId,
+        string VisitCode,
+        long OrderId,
+        long ChargeId,
+        long OtherAdminUserId,
+        long OtherAdminStaffId,
+        string OtherAdminEmail,
+        long HospitalAdminRoleId);
 
     private async Task<SeededSlipVisit> SeedSlipVisitAsync(bool withPendingQr)
     {
@@ -267,39 +502,6 @@ public sealed class DiagnosticRequestSlipEndpointTests : AuthTestBase
             PolicyId: policyId);
     }
 
-    private async Task<SeedOtherAdmin> SeedOtherHospitalAdminAsync()
-    {
-        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-        var user = new User
-        {
-            Email = $"other-admin-{suffix}@example.com",
-            AccountStatus = AccountStatus.ACTIVE,
-        };
-        Db.Users.Add(user);
-        await Db.SaveChangesAsync();
-
-        var staff = new Staff
-        {
-            UserId = user.Id,
-            HospitalId = 2,
-            StaffCode = $"OTH-{suffix}",
-            FullName = $"QLBV cơ sở khác {suffix}",
-            Status = "ACTIVE",
-        };
-        Db.Staff.Add(staff);
-        await Db.SaveChangesAsync();
-
-        var roleId = await Db.Roles.AsNoTracking()
-            .Where(r => r.Code == RoleNames.HospitalAdmin)
-            .Select(r => r.Id)
-            .FirstAsync();
-        var userRole = new UserRole { UserId = user.Id, RoleId = roleId };
-        Db.UserRoles.Add(userRole);
-        await Db.SaveChangesAsync();
-
-        return new SeedOtherAdmin(user.Id, staff.Id, user.Email, roleId);
-    }
-
     private async Task<HttpResponseMessage> GetAsync(string url, string token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -339,5 +541,4 @@ public sealed class DiagnosticRequestSlipEndpointTests : AuthTestBase
         string? PaymentCode,
         long? PolicyId);
 
-    private sealed record SeedOtherAdmin(long UserId, long StaffId, string Email, long RoleId);
 }
