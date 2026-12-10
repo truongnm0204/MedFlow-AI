@@ -950,4 +950,103 @@ public sealed class AppointmentSlotServiceTests : IDisposable
             .GetAvailableSlotsAsync(1, new GetAvailableSlotsRequest { DoctorId = "DOC-001" });
         Assert.False(hmacRes.Profiles[0].IsIdentityVerified);
     }
+    [Fact]
+    public async Task GetAvailableSlotsAsync_StoredFullSlotWithRealCapacity_BkBn6Repro_IsStillListed()
+    {
+        // BK-BN6 repro (demo 14/12): slot capacity 3 filled with 3 BOOKED, admin widened
+        // capacity to 4, but the stored status stayed FULL. The slot has one real seat left
+        // and must appear in available-slots again.
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 201,
+            DoctorId = 1,
+            ServiceId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 11, 3, 8, 0, 0),
+            EndsAt = new DateTime(2026, 11, 3, 8, 30, 0),
+            Capacity = 4,
+            Status = "FULL",
+        });
+        _db.Appointments.AddRange(
+            new Appointment { Id = 21, SlotId = 201, PatientId = 3, Status = "BOOKED" },
+            new Appointment { Id = 22, SlotId = 201, PatientId = 4, Status = "BOOKED" },
+            new Appointment { Id = 23, SlotId = 201, PatientId = 1, Status = "BOOKED" });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var result = await sut.GetAvailableSlotsAsync(1, new GetAvailableSlotsRequest
+        {
+            DoctorId = "DOC-001",
+            ServiceId = "EX-GI-01",
+            DateIso = "2026-11-03",
+        });
+
+        var slot201 = Assert.Single(result.MorningSlots, s => s.Id == "201");
+        Assert.Equal(1, slot201.RemainingSlots);
+        Assert.Equal("LAST_SLOT", slot201.Status);
+    }
+
+    [Fact]
+    public async Task GetAvailableSlotsAsync_StoredFullSlotFreedByNoShow_T0833Repro_IsStillListed()
+    {
+        // T0833 repro (demo 14/12): slot was full (3/3 BOOKED, stored FULL); one appointment
+        // swept to NO_SHOW must release its seat per ADR 0079 and the slot must be listable.
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 202,
+            DoctorId = 1,
+            ServiceId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 11, 3, 8, 0, 0),
+            EndsAt = new DateTime(2026, 11, 3, 8, 30, 0),
+            Capacity = 3,
+            Status = "FULL",
+        });
+        _db.Appointments.AddRange(
+            new Appointment { Id = 24, SlotId = 202, PatientId = 3, Status = "BOOKED" },
+            new Appointment { Id = 25, SlotId = 202, PatientId = 4, Status = "BOOKED" },
+            new Appointment { Id = 26, SlotId = 202, PatientId = 1, Status = "NO_SHOW" });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var result = await sut.GetAvailableSlotsAsync(1, new GetAvailableSlotsRequest
+        {
+            DoctorId = "DOC-001",
+            ServiceId = "EX-GI-01",
+            DateIso = "2026-11-03",
+        });
+
+        var slot202 = Assert.Single(result.MorningSlots, s => s.Id == "202");
+        Assert.Equal(1, slot202.RemainingSlots);
+    }
+
+    [Fact]
+    public async Task GetAvailableSlotsAsync_AdminClosedSlot_NeverListedEvenWithFreeCapacity()
+    {
+        // Control: CLOSED is the admin-controlled state and must always hide the slot,
+        // even when seats are free.
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 203,
+            DoctorId = 1,
+            ServiceId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 11, 3, 8, 0, 0),
+            EndsAt = new DateTime(2026, 11, 3, 8, 30, 0),
+            Capacity = 4,
+            Status = "CLOSED",
+        });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var result = await sut.GetAvailableSlotsAsync(1, new GetAvailableSlotsRequest
+        {
+            DoctorId = "DOC-001",
+            ServiceId = "EX-GI-01",
+            DateIso = "2026-11-03",
+        });
+
+        Assert.DoesNotContain(result.MorningSlots, s => s.Id == "203");
+        Assert.DoesNotContain(result.AfternoonSlots, s => s.Id == "203");
+    }
 }

@@ -450,7 +450,8 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
 
         var openSlots = (doctor.ExaminationSlots ?? [])
             .Where(s =>
-                string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) &&
+                (string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(s.Status, "FULL", StringComparison.OrdinalIgnoreCase)) &&
                 s.StartsAt.HasValue &&
                 s.EndsAt.HasValue)
             .ToList();
@@ -574,7 +575,9 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
         var roleTitle = $"{core.QualificationsSummary} - {core.DepartmentName}";
 
         var hasOpenSlotOrOnlineService =
-            (doctor.ExaminationSlots?.Any(s => string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase)) ?? false) ||
+            (doctor.ExaminationSlots?.Any(s =>
+                string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s.Status, "FULL", StringComparison.OrdinalIgnoreCase)) ?? false) ||
             (doctor.ServiceAuthorizations?.Any(a =>
                 a.IsActive == true &&
                 a.Service != null &&
@@ -657,7 +660,8 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
             .Where(s =>
                 s.Room is not null &&
                 string.Equals(s.Room.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(s => string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .OrderBy(s => string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
+                              string.Equals(s.Status, "FULL", StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .ThenByDescending(s => s.StartsAt)
             .ThenBy(s => s.Id)
             .Select(s => s.Room!)
@@ -867,7 +871,8 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
     {
         var upcomingOpenSlots = (doctor.ExaminationSlots ?? [])
             .Where(s =>
-                string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) &&
+                (string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(s.Status, "FULL", StringComparison.OrdinalIgnoreCase)) &&
                 s.StartsAt.HasValue &&
                 s.EndsAt.HasValue &&
                 s.StartsAt.Value >= todayStart)

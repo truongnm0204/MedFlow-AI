@@ -117,7 +117,9 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             .ToDictionary(g => g.Key, g => g.Count());
 
         var totalAll = allSlotsForMetrics.Count;
-        var openCount = allSlotsForMetrics.Count(s => string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase));
+        var openCount = allSlotsForMetrics.Count(s =>
+            string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(s.Status, "FULL", StringComparison.OrdinalIgnoreCase));
         var bookedCount = allSlotsForMetrics.Count(s => appointmentCountMap.ContainsKey(s.Id) && appointmentCountMap[s.Id] > 0);
         var upcomingCount = allSlotsForMetrics.Count(s => s.StartsAt.HasValue && s.StartsAt.Value >= today && s.StartsAt.Value < in7Days);
         var reviewCount = allSlotsForMetrics.Count(s =>
@@ -256,7 +258,9 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             }
             else if (st == "OPEN")
             {
-                filteredQuery = filteredQuery.Where(s => s.Status.ToUpper() == "OPEN");
+                // ADR 0081: OPEN nghĩa là "admin đang mở" — bao gồm cả stored FULL legacy
+                // (FULL là derived, không còn là trạng thái lưu trữ riêng).
+                filteredQuery = filteredQuery.Where(s => s.Status.ToUpper() == "OPEN" || s.Status.ToUpper() == "FULL");
             }
             else if (st == "FULL")
             {
@@ -548,7 +552,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             StartsAt = start,
             EndsAt = end,
             Capacity = capacity,
-            Status = status
+            Status = NormalizeStoredSlotStatus(status)
         };
 
         _db.ExaminationSlots.Add(slot);
@@ -587,7 +591,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             DateDisplay: start.ToString("dd/MM"),
             StartTime: start.ToString("HH:mm"),
             EndTime: end.ToString("HH:mm"),
-            Status: status,
+            Status: NormalizeStoredSlotStatus(status),
             Facility: facility,
             NeedsReview: false
         );
@@ -942,7 +946,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         slot.StartsAt = targetStart;
         slot.EndsAt = targetEnd;
         slot.Capacity = targetCapacity;
-        slot.Status = targetStatus;
+        slot.Status = NormalizeStoredSlotStatus(targetStatus);
 
         await _db.SaveChangesAsync(ct);
 
@@ -966,7 +970,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         {
             displayStatus = "CLOSED";
         }
-        else if (targetStatus == "FULL" || (targetCapacity > 0 && activeBookings >= targetCapacity))
+        else if (targetCapacity > 0 && activeBookings >= targetCapacity)
         {
             displayStatus = "FULL";
         }
@@ -2028,10 +2032,11 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         var activeAppointments = await LoadActiveDependentAppointmentsAsync(slot.Id, ct);
         var activeBookingsCount = activeAppointments.Count;
         var maxCap = slot.Capacity ?? 0;
-        var reopenedStatus = maxCap > 0 && activeBookingsCount >= maxCap ? "FULL" : "OPEN";
+        // ADR 0081: stored status is admin-controlled OPEN/CLOSED only; FULL is derived from
+        // occupancy at read time, so reopening always persists OPEN even when the slot is full.
+        var reopenedStatus = "OPEN";
 
         slot.Status = reopenedStatus;
-
         var slotHospitalId = ResolveSlotHospitalId(slot) ?? actorHospitalId;
         var reopenReason = normalizedNote ?? "Mở lại khung giờ khám cho phép tiếp nhận đặt lịch";
         TryAddSlotAuditLog(
@@ -2117,17 +2122,17 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         {
             displayStatus = "CLOSED";
         }
-        else if (rawStatus == "FULL" || (maxCap > 0 && booked >= maxCap))
+        else if (maxCap > 0 && booked >= maxCap)
         {
+            // ADR 0081: FULL là derived thuần theo occupancy — stored FULL legacy không còn
+            // ý nghĩa riêng; slot stored FULL nhưng còn chỗ thật phải hiển thị OPEN.
             displayStatus = "FULL";
-        }
-        else if (rawStatus == "OPEN")
-        {
-            displayStatus = "OPEN";
         }
         else
         {
-            displayStatus = string.IsNullOrWhiteSpace(rawStatus) ? "OPEN" : rawStatus;
+            // ADR 0081: mọi stored status khác CLOSED (OPEN, FULL legacy, rỗng) đều hiển thị OPEN
+            // khi occupancy chưa đầy — admin chỉ điều khiển mở/đóng, FULL thuần derived.
+            displayStatus = "OPEN";
         }
 
         var needsReview = (maxCap > 0 && booked > maxCap) ||
@@ -2258,6 +2263,17 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         }
 
         throw new ValidationException("Mã định danh lịch hẹn không hợp lệ.");
+    }
+
+    /// <summary>
+    /// ADR 0081: cột status lưu trữ chỉ gồm OPEN/CLOSED do admin điều khiển. FULL là trạng thái
+    /// derived theo occupancy (activeBookings đạt capacity) và không bao giờ được ghi xuống DB —
+    /// input FULL (từ request cũ hoặc dữ liệu legacy) chuẩn hoá thành OPEN khi persist.
+    /// </summary>
+    internal static string NormalizeStoredSlotStatus(string? status)
+    {
+        var key = string.IsNullOrWhiteSpace(status) ? "OPEN" : status.Trim().ToUpperInvariant();
+        return key == "CLOSED" ? "CLOSED" : "OPEN";
     }
 
     internal static bool IsSlotOperationallyActive(ExaminationSlot slot)

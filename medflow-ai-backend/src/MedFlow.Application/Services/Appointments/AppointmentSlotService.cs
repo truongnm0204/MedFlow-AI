@@ -284,7 +284,7 @@ public sealed class AppointmentSlotService : IAppointmentSlotService
         var query = AppointmentBookingService.IncludeResourceGraph(_db.ExaminationSlots.AsNoTracking())
             .Where(s =>
                 s.ServiceId == serviceId &&
-                s.Status.ToUpper() == "OPEN" &&
+                (s.Status.ToUpper() == "OPEN" || s.Status.ToUpper() == "FULL") &&
                 s.StartsAt != null &&
                 s.EndsAt != null &&
                 s.StartsAt >= stripStart &&

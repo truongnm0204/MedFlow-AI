@@ -1746,4 +1746,68 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.CloseExaminationSlotAsync(11, "4", req));
     }
+    [Fact]
+    public async Task UpdateExaminationSlot_WidenCapacityOnStoredFullSlot_BkBn6Repro_PersistsOpenAndReportsOpen()
+    {
+        // BK-BN6 repro (demo 14/12): slot capacity 3 filled with 3 BOOKED and stored FULL.
+        // Admin widens capacity to 4 without touching status: the persisted status must not
+        // stay FULL — FULL is a derived display state, never a stored one — and the response
+        // must show OPEN because one real seat is now free.
+        var slot = new ExaminationSlot
+        {
+            Id = 70,
+            DoctorId = 1,
+            ServiceId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 10, 28, 8, 0, 0),
+            EndsAt = new DateTime(2026, 10, 28, 8, 30, 0),
+            Capacity = 3,
+            Status = "FULL",
+        };
+        _db.ExaminationSlots.Add(slot);
+        _db.Appointments.AddRange(
+            new Appointment { Id = 170, AppointmentCode = "APT-BK6-1", PatientId = 1, SlotId = 70, Status = "BOOKED" },
+            new Appointment { Id = 171, AppointmentCode = "APT-BK6-2", PatientId = 2, SlotId = 70, Status = "BOOKED" },
+            new Appointment { Id = 172, AppointmentCode = "APT-BK6-3", PatientId = 1, SlotId = 70, Status = "BOOKED" });
+        await _db.SaveChangesAsync();
+
+        var updated = await _service.UpdateExaminationSlotAsync(13, 70, new UpdateExaminationSlotRequest(Capacity: 4));
+
+        Assert.Equal(4, updated.CapacityMax);
+        Assert.Equal(3, updated.CapacityBooked);
+        Assert.Equal("OPEN", updated.Status);
+
+        var persisted = await _db.ExaminationSlots.FindAsync(70L);
+        Assert.NotEqual("FULL", persisted!.Status?.Trim().ToUpperInvariant());
+    }
+
+    [Fact]
+    public async Task UpdateExaminationSlot_StoredFullSlotStillTrulyFull_KeepsFullDisplay()
+    {
+        // Control: stored-FULL slot at true capacity keeps FULL as a derived display state,
+        // but the stored value must be normalized away from FULL.
+        var slot = new ExaminationSlot
+        {
+            Id = 71,
+            DoctorId = 1,
+            ServiceId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 10, 28, 9, 0, 0),
+            EndsAt = new DateTime(2026, 10, 28, 9, 30, 0),
+            Capacity = 2,
+            Status = "FULL",
+        };
+        _db.ExaminationSlots.Add(slot);
+        _db.Appointments.AddRange(
+            new Appointment { Id = 173, AppointmentCode = "APT-BK6C-1", PatientId = 1, SlotId = 71, Status = "BOOKED" },
+            new Appointment { Id = 174, AppointmentCode = "APT-BK6C-2", PatientId = 2, SlotId = 71, Status = "BOOKED" });
+        await _db.SaveChangesAsync();
+
+        var updated = await _service.UpdateExaminationSlotAsync(13, 71, new UpdateExaminationSlotRequest(Capacity: 2));
+
+        Assert.Equal("FULL", updated.Status);
+
+        var persisted = await _db.ExaminationSlots.FindAsync(71L);
+        Assert.NotEqual("FULL", persisted!.Status?.Trim().ToUpperInvariant());
+    }
 }

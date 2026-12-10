@@ -416,7 +416,7 @@ public sealed class DoctorScheduleService : IDoctorScheduleService
     private static DoctorScheduleShiftDto MapShift(ExaminationSlot slot, int bookedCount)
     {
         var startsAt = slot.StartsAt;
-        var status = NormalizeStatus(slot.Status);
+        var status = ResolveDerivedSlotStatus(slot.Status, slot.Capacity, bookedCount);
 
         return new DoctorScheduleShiftDto(
             ShiftId: slot.Id,
@@ -463,6 +463,23 @@ public sealed class DoctorScheduleService : IDoctorScheduleService
 
     private static string NormalizeStatus(string? status)
         => string.IsNullOrWhiteSpace(status) ? "UNKNOWN" : status.Trim().ToUpperInvariant();
+
+    /// <summary>
+    /// ADR 0081: FULL là derived theo occupancy — stored FULL legacy không còn ý nghĩa riêng;
+    /// slot không phải CLOSED hiển thị FULL chỉ khi booked đạt capacity, ngược lại OPEN.
+    /// </summary>
+    private static string ResolveDerivedSlotStatus(string? rawStatus, int? capacity, int bookedCount)
+    {
+        var key = NormalizeStatus(rawStatus);
+        if (key == "CLOSED")
+            return "CLOSED";
+
+        if (key is not ("OPEN" or "FULL"))
+            return key;
+
+        var cap = Math.Max(0, capacity ?? 0);
+        return cap > 0 && bookedCount >= cap ? "FULL" : "OPEN";
+    }
 
     private static string ResolveStatusLabel(string status) => status switch
     {

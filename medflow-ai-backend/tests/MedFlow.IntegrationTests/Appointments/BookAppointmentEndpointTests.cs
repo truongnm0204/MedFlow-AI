@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using MedFlow.Application.DTOs.Appointments;
+using MedFlow.Application.DTOs.ExaminationSlots;
 using MedFlow.Domain.Entities;
 using MedFlow.IntegrationTests.Auth;
 using Microsoft.AspNetCore.Mvc;
@@ -603,6 +604,210 @@ public sealed class BookAppointmentEndpointTests : AuthTestBase
         finally
         {
             await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slotA.Id, slotB.Id);
+        }
+    }
+    [Fact]
+    public async Task Create_StoredFullSlotAfterCapacityWidened_BkBn6Repro_Returns201()
+    {
+        // BK-BN6 end-to-end repro (demo 14/12): slot fills 3/3 (stored FULL), admin widens
+        // capacity to 4 via PUT — slot must appear in available-slots and accept bookings.
+        var vnNow = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
+        var tomorrow = DateOnly.FromDateTime(vnNow).AddDays(1);
+        var tomorrowIso = tomorrow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        var slot = new ExaminationSlot
+        {
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = tomorrow.ToDateTime(new TimeOnly(6, 0), DateTimeKind.Unspecified),
+            EndsAt = tomorrow.ToDateTime(new TimeOnly(6, 30), DateTimeKind.Unspecified),
+            Capacity = 3,
+            Status = "FULL",
+        };
+        Db.ExaminationSlots.Add(slot);
+        await Db.SaveChangesAsync();
+
+        var occupants = new[]
+        {
+            new Appointment
+            {
+                PatientId = 2,
+                SlotId = slot.Id,
+                Status = "BOOKED",
+                BookingChannel = "ONLINE",
+                BookedByUserId = 1,
+                BookedAt = vnNow.AddDays(-1),
+                // CreatedAt omitted — not an entity member
+            },
+            new Appointment
+            {
+                PatientId = 2,
+                SlotId = slot.Id,
+                Status = "BOOKED",
+                BookingChannel = "ONLINE",
+                BookedByUserId = 1,
+                BookedAt = vnNow.AddDays(-1),
+                // CreatedAt omitted — not an entity member
+            },
+            new Appointment
+            {
+                PatientId = 2,
+                SlotId = slot.Id,
+                Status = "BOOKED",
+                BookingChannel = "ONLINE",
+                BookedByUserId = 1,
+                BookedAt = vnNow.AddDays(-1),
+                // CreatedAt omitted — not an entity member
+            },
+        };
+        Db.Appointments.AddRange(occupants);
+        await Db.SaveChangesAsync();
+
+        try
+        {
+            // Admin widens capacity 3 -> 4 through the real endpoint.
+            var adminTokens = await LoginAsync("hospital_admin01@medflow.test", "Demo@12345");
+            using var updateRequest = new HttpRequestMessage(HttpMethod.Put, $"/api/v1/admin/examination-slots/{slot.Id}")
+            {
+                Content = JsonContent.Create(new UpdateExaminationSlotRequest(Capacity: 4)),
+            };
+            updateRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminTokens.AccessToken);
+
+            var updateResponse = await Client.SendAsync(updateRequest);
+            Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+
+            // Stored status must be normalized away from FULL.
+            var storedStatus = await Db.ExaminationSlots
+                .AsNoTracking()
+                .Where(s => s.Id == slot.Id)
+                .Select(s => s.Status)
+                .SingleAsync();
+            Assert.NotEqual("FULL", storedStatus?.Trim().ToUpperInvariant());
+
+            // available-slots must list the slot with 1 remaining seat.
+            var patientTokens = await LoginAsync("patient01@medflow.test", "Demo@12345");
+            using var slotsRequest = new HttpRequestMessage(
+                HttpMethod.Get,
+                $"/api/v1/appointments/available-slots?doctorId=DOC-001&serviceId=EX-GI-01&date={tomorrowIso}");
+            slotsRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", patientTokens.AccessToken);
+
+            var slotsResponse = await Client.SendAsync(slotsRequest);
+            Assert.Equal(HttpStatusCode.OK, slotsResponse.StatusCode);
+
+            var slotsDto = await slotsResponse.Content.ReadFromJsonAsync<AvailableSlotsResponse>();
+            Assert.NotNull(slotsDto);
+            var slotIdText = slot.Id.ToString(CultureInfo.InvariantCulture);
+            var listed = slotsDto.MorningSlots.FirstOrDefault(s => s.Id == slotIdText);
+            Assert.NotNull(listed);
+            Assert.Equal(1, listed.RemainingSlots);
+
+            // POST must succeed — no more 409 "không còn mở".
+            using var bookRequest = new HttpRequestMessage(HttpMethod.Post, BookEndpoint)
+            {
+                Content = JsonContent.Create(new CreateAppointmentRequest
+                {
+                    Mode = "doctor",
+                    PatientId = "1",
+                    DoctorId = "DOC-001",
+                    ServiceId = "EX-GI-01",
+                    DateIso = tomorrowIso,
+                    SlotOrShiftId = slotIdText,
+                    SymptomNote = "Đặt sau khi admin nới sức chứa",
+                }),
+            };
+            bookRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", patientTokens.AccessToken);
+
+            var bookResponse = await Client.SendAsync(bookRequest);
+            Assert.Equal(HttpStatusCode.Created, bookResponse.StatusCode);
+        }
+        finally
+        {
+            await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
+        }
+    }
+
+    [Fact]
+    public async Task Create_StoredFullSlotFreedByNoShow_T0833Repro_Returns201()
+    {
+        // T0833 end-to-end repro (demo 14/12): slot full 3/3 (stored FULL); one appointment
+        // swept to NO_SHOW must release its seat (ADR 0079) — a new booking must succeed.
+        var vnNow = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
+        var tomorrow = DateOnly.FromDateTime(vnNow).AddDays(1);
+        var tomorrowIso = tomorrow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        var slot = new ExaminationSlot
+        {
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = tomorrow.ToDateTime(new TimeOnly(6, 0), DateTimeKind.Unspecified),
+            EndsAt = tomorrow.ToDateTime(new TimeOnly(6, 30), DateTimeKind.Unspecified),
+            Capacity = 3,
+            Status = "FULL",
+        };
+        Db.ExaminationSlots.Add(slot);
+        await Db.SaveChangesAsync();
+
+        Db.Appointments.AddRange(
+            new Appointment
+            {
+                PatientId = 2,
+                SlotId = slot.Id,
+                Status = "BOOKED",
+                BookingChannel = "ONLINE",
+                BookedByUserId = 1,
+                BookedAt = vnNow.AddDays(-1),
+                // CreatedAt omitted — not an entity member
+            },
+            new Appointment
+            {
+                PatientId = 2,
+                SlotId = slot.Id,
+                Status = "BOOKED",
+                BookingChannel = "ONLINE",
+                BookedByUserId = 1,
+                BookedAt = vnNow.AddDays(-1),
+                // CreatedAt omitted — not an entity member
+            },
+            new Appointment
+            {
+                PatientId = 2,
+                SlotId = slot.Id,
+                Status = "NO_SHOW",
+                BookingChannel = "ONLINE",
+                BookedByUserId = 1,
+                BookedAt = vnNow.AddDays(-1),
+                // CreatedAt omitted — not an entity member
+            });
+        await Db.SaveChangesAsync();
+
+        try
+        {
+            var patientTokens = await LoginAsync("patient01@medflow.test", "Demo@12345");
+            var slotIdText = slot.Id.ToString(CultureInfo.InvariantCulture);
+
+            using var bookRequest = new HttpRequestMessage(HttpMethod.Post, BookEndpoint)
+            {
+                Content = JsonContent.Create(new CreateAppointmentRequest
+                {
+                    Mode = "doctor",
+                    PatientId = "1",
+                    DoctorId = "DOC-001",
+                    ServiceId = "EX-GI-01",
+                    DateIso = tomorrowIso,
+                    SlotOrShiftId = slotIdText,
+                    SymptomNote = "Đặt lại sau khi có người vắng mặt",
+                }),
+            };
+            bookRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", patientTokens.AccessToken);
+
+            var bookResponse = await Client.SendAsync(bookRequest);
+            Assert.Equal(HttpStatusCode.Created, bookResponse.StatusCode);
+        }
+        finally
+        {
+            await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
         }
     }
 }
