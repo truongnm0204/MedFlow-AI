@@ -343,7 +343,7 @@ export function AssignExaminationRoomModal({
                     </span>
                     <span className="inline-flex items-center gap-1 font-mono font-semibold text-ink">
                       <Users aria-hidden="true" className="h-3.5 w-3.5 text-sub" />
-                      {room.currentOccupancy}/{room.capacity ?? '∞'} ca
+                      Đang khám {room.currentOccupancy}/{room.capacity ?? '∞'}
                     </span>
                   </div>
 
