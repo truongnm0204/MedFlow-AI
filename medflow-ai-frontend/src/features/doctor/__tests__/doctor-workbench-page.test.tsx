@@ -129,6 +129,45 @@ describe('DoctorWorkbenchPage (U1)', () => {
     );
   });
 
+  it('shows Bắt đầu khám for a CALLED return consultation that already has revisions', async () => {
+    // Regression CLS-RETURN-OPEN: lượt RETURN_CONSULTATION được gọi (CALLED) đã có
+    // currentRevisionNo >= 1 từ lần khám trước — nút mở phiên vẫn phải hiện ở bước dẫn (4/5).
+    const returnCalled = structuredClone(CONSULTATION_WORKSPACE_CALLED_MOCK);
+    returnCalled.visit = {
+      ...returnCalled.visit,
+      status: 'RETURN_CONSULTATION',
+      statusLabel: 'Khám kết luận',
+    };
+    returnCalled.queue = { ...returnCalled.queue, queueType: 'RETURN_CONSULTATION' };
+    returnCalled.clinicalContext = {
+      ...returnCalled.clinicalContext,
+      currentRevisionNo: 2,
+      medicalRecordStatus: 'DRAFT',
+    };
+    mockWorkbenchApi((url) => {
+      if (url === '/doctor/consultation/VIS-2026-0213') return returnCalled;
+      if (url === '/doctor/visits/VIS-2026-0213/timeline') {
+        return {
+          ...TIMELINE_MOCK,
+          stages: [
+            { code: 'EXAM_1', label: 'Khám lần 1', state: 'DONE' },
+            { code: 'CLS', label: 'Cận lâm sàng', state: 'DONE' },
+            { code: 'RETURN_CONSULTATION', label: 'Khám kết luận', state: 'CURRENT' },
+          ],
+        };
+      }
+      return undefined;
+    });
+    renderWorkbench();
+
+    await screen.findByRole('heading', { name: 'Nguyễn Văn An' });
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn ca A013 của Trần Thị Bích' }));
+
+    expect(await screen.findByRole('heading', { name: 'Trần Thị Bích' })).toBeInTheDocument();
+    const primary = await screen.findByRole('button', { name: 'Bắt đầu khám' });
+    expect(primary).toBeEnabled();
+  });
+
   it('changes the case panel without changing the route', async () => {
     mockWorkbenchApi();
     renderWorkbench();
