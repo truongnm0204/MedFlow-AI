@@ -546,11 +546,13 @@ public sealed class VisitRoomTransferServiceTests : IDisposable
         Assert.False(maintenance.IsAvailable);
         Assert.Contains("bảo trì", maintenance.UnavailableReason, StringComparison.OrdinalIgnoreCase);
 
-        var fullRoom = Assert.Single(result.CompatibleRooms, r => r.RoomCode == "RM-007");
-        Assert.False(fullRoom.IsAvailable);
-        Assert.Equal(1, fullRoom.ActiveVisitCount);
-        Assert.Equal(0, fullRoom.AvailableCapacity);
-        Assert.Contains("sức chứa tối đa", fullRoom.UnavailableReason, StringComparison.OrdinalIgnoreCase);
+        // ADR 0080: the WAITING visit in RM-007 no longer occupies room capacity —
+        // the room stays assignable and occupancy counts only CALLED/IN_PROGRESS/IN_CONSULTATION.
+        var waitingOnlyRoom = Assert.Single(result.CompatibleRooms, r => r.RoomCode == "RM-007");
+        Assert.True(waitingOnlyRoom.IsAvailable);
+        Assert.Equal(0, waitingOnlyRoom.ActiveVisitCount);
+        Assert.Equal(1, waitingOnlyRoom.AvailableCapacity);
+        Assert.Null(waitingOnlyRoom.UnavailableReason);
     }
 
     [Fact]
@@ -747,14 +749,6 @@ public sealed class VisitRoomTransferServiceTests : IDisposable
                 new TransferVisitRoomRequest(TargetRoomId: 6, Reason: "Phòng đang bảo trì"),
                 null));
 
-        // Target room at full capacity (RM-007)
-        await Assert.ThrowsAsync<ConflictException>(() =>
-            _service.TransferToCompatibleRoomAsync(
-                5,
-                "100",
-                new TransferVisitRoomRequest(TargetRoomId: 7, Reason: "Phòng đã đầy"),
-                null));
-
         // Queue entry already started consultation
         var queue = await _db.QueueEntries.FirstAsync(q => q.Id == 500);
         queue.StartedAt = new DateTime(2026, 11, 1, 9, 1, 0);
@@ -766,6 +760,21 @@ public sealed class VisitRoomTransferServiceTests : IDisposable
                 "100",
                 new TransferVisitRoomRequest(TargetRoomId: 2, Reason: "Hàng đợi đã bắt đầu khám"),
                 null));
+
+    }
+
+    [Fact]
+    public async Task TransferToCompatibleRoomAsync_TargetRoomOccupiedByWaitingVisitOnly_StillTransferable()
+    {
+        // ADR 0080: target room holding only a WAITING visit is no longer "full" —
+        // waiting patients do not occupy room capacity, so transfer into RM-007 succeeds.
+        var transferResponse = await _service.TransferToCompatibleRoomAsync(
+            5,
+            "100",
+            new TransferVisitRoomRequest(TargetRoomId: 7, Reason: "Phòng chỉ có người chờ, không còn bị chặn"),
+            null);
+
+        Assert.Equal(7L, transferResponse.CurrentRoomId);
     }
 
     [Fact]

@@ -401,15 +401,6 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
                 throw new ConflictException(
                     $"Buồng khám '{latestRoom.RoomCode}' hiện không khả dụng (trạng thái: {latestRoom.Status}).");
             }
-
-            var lockedOccupancy = await CountActiveRoomOccupancyAsync(latestRoom.Id, ct);
-            if (latestRoom.Capacity.HasValue &&
-                latestRoom.Capacity.Value > 0 &&
-                lockedOccupancy >= latestRoom.Capacity.Value)
-            {
-                throw new ConflictException(
-                    $"Buồng khám '{latestRoom.RoomCode}' đã đầy ({lockedOccupancy}/{latestRoom.Capacity.Value} ca đang hoạt động). Vui lòng chọn buồng khám khác.");
-            }
         }
 
         var lockedSameDayVisits = await _db.Visits
@@ -1552,37 +1543,8 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
                 $"Buồng khám '{room.RoomCode}' không thuộc khoa '{department.Name}'.");
         }
 
-        var activeOccupancy = await CountActiveRoomOccupancyAsync(room.Id, ct);
-
-        if (room.Capacity.HasValue &&
-            room.Capacity.Value > 0 &&
-            activeOccupancy >= room.Capacity.Value)
-        {
-            throw new ConflictException(
-                $"Buồng khám '{room.RoomCode}' đã đầy ({activeOccupancy}/{room.Capacity.Value} ca đang hoạt động). Vui lòng chọn buồng khám khác.");
-        }
-
         return room;
     }
-
-    private Task<int> CountActiveRoomOccupancyAsync(long roomId, CancellationToken ct)
-        => _db.Visits
-            .AsNoTracking()
-            .CountAsync(
-                v => v.ExaminationRoomId == roomId &&
-                     v.CompletedAt == null &&
-                     v.Status != null &&
-                     (v.Status.ToUpper() == "CHECKED_IN" ||
-                      v.Status.ToUpper() == "CONFIRMED" ||
-                      v.Status.ToUpper() == "ROUTED" ||
-                      v.Status.ToUpper() == "WAITING" ||
-                      v.Status.ToUpper() == "CALLED" ||
-                      v.Status.ToUpper() == "IN_PROGRESS" ||
-                      v.Status.ToUpper() == "IN_CONSULTATION" ||
-                      v.Status.ToUpper() == "AWAITING_DIAGNOSTIC" ||
-                      v.Status.ToUpper() == "AWAITING_RESULTS" ||
-                      v.Status.ToUpper() == "RETURN_CONSULTATION"),
-                ct);
 
     private async Task<QueueServicePoint?> ResolveQueueServicePointAsync(
         long? roomId,

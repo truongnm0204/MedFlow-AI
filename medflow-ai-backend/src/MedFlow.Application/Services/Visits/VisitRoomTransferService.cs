@@ -403,14 +403,6 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
             throw new ConflictException("Phòng khám đích hiện không hoạt động hoặc đang bảo trì.");
         }
 
-        var activeVisitCountByRoomId = await GetActiveVisitCountByRoomAsync(visit.Id, ct);
-        var targetCapacity = targetRoom.Capacity is > 0 ? targetRoom.Capacity.Value : 1;
-        var targetActiveVisits = activeVisitCountByRoomId.GetValueOrDefault(targetRoom.Id, 0);
-        if (targetActiveVisits >= targetCapacity)
-        {
-            throw new ConflictException("Phòng khám đích đã đạt sức chứa tối đa cho các lượt khám đang hoạt động.");
-        }
-
         var effectiveDoctor = await ResolveTargetRoomDoctorAsync(
             request.TargetDoctorId,
             targetRoom,
@@ -1121,10 +1113,13 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
             .ToDictionary(g => g.Key, g => g.Count());
     }
 
+    // ADR 0080: room occupancy only counts patients physically inside the consultation
+    // (CALLED / IN_PROGRESS / IN_CONSULTATION). Waiting / checked-in / diagnostic-pending
+    // visits no longer occupy room capacity; call-time gatekeepers enforce the real limit.
     private static bool IsOccupyingRoomStatus(string? status)
     {
         var normalized = AppointmentBookingRules.NormalizeStatusKey(status);
-        return normalized is not ("COMPLETED" or "CANCELLED" or "NO_SHOW" or "DONE");
+        return normalized is "CALLED" or "IN_PROGRESS" or "IN_CONSULTATION";
     }
 
     private static CompatibleExaminationRoomItemDto MapCompatibleRoomItem(
@@ -1143,7 +1138,8 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
         var isCompatible = string.Equals(room.RoomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase) &&
                            (!requiredDepartmentId.HasValue || room.DepartmentId == requiredDepartmentId.Value);
 
-        var isAvailable = isCompatible && !isCurrentRoom && isRoomActive && isDeptActive && activeCount < capacity;
+        // ADR 0080: intake/transfer is never blocked by occupancy — capacity is display-only.
+        var isAvailable = isCompatible && !isCurrentRoom && isRoomActive && isDeptActive;
 
         string? unavailableReason = null;
         if (isCurrentRoom)
@@ -1158,11 +1154,6 @@ public sealed class VisitRoomTransferService : IVisitRoomTransferService
         {
             unavailableReason = "Khoa phòng đang ngừng hoạt động.";
         }
-        else if (activeCount >= capacity)
-        {
-            unavailableReason = "Phòng khám đã đạt sức chứa tối đa.";
-        }
-
         var singleDoctor = roomDoctors.Count == 1 ? roomDoctors[0] : null;
 
         return new CompatibleExaminationRoomItemDto(

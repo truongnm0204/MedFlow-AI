@@ -648,6 +648,141 @@ public sealed class CreateWalkInVisitEndpointTests : AuthTestBase
         }
     }
 
+    [Fact]
+    public async Task CreateWalkInVisit_RoomOccupiedByStaleAwaitingResultsVisit_StillAccepted_WhenDatabaseAvailable()
+    {
+        // ADR 0080: room capacity only counts CALLED/IN_PROGRESS(/IN_CONSULTATION) patients.
+        // A fully-routed walk-in (doctor + room) into a capacity-1 room whose slot is taken by a
+        // multi-day-stale AWAITING_RESULTS episode must NOT be blocked — regression test for the
+        // intake-jam owner complaint. Uses an isolated room to avoid shared-seed pollution.
+        if (!await DatabaseAvailableAsync())
+        {
+            return;
+        }
+
+        long? staleVisitId = null;
+        long? stalePatientId = null;
+        long? createdPatientId = null;
+        long? createdVisitId = null;
+        long? testRoomId = null;
+        var patientCode = $"BN-RC{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+        var roomCode = $"RC{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+
+        try
+        {
+            using (var setupScope = Factory.Services.CreateScope())
+            {
+                var db = setupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+                // Own isolated examination room in the GI department (seed DepartmentId = 2), capacity 1.
+                var room = new HospitalRoom
+                {
+                    HospitalId = 1,
+                    DepartmentId = 2,
+                    RoomCode = roomCode,
+                    Name = "Phòng test sức chứa ADR0080",
+                    RoomType = "EXAMINATION",
+                    Location = "Tầng test",
+                    Capacity = 1,
+                    Status = "ACTIVE",
+                };
+                db.HospitalRooms.Add(room);
+                await db.SaveChangesAsync();
+                testRoomId = room.Id;
+
+                var stalePatient = new Patient
+                {
+                    PatientCode = patientCode + "-OLD",
+                    FullName = "Bệnh Nhân Chờ Kết Quả Cũ",
+                    DateOfBirth = new DateOnly(1970, 1, 1),
+                    Gender = "FEMALE",
+                    Phone = "0909111222",
+                    Status = "ACTIVE",
+                };
+                db.Patients.Add(stalePatient);
+                await db.SaveChangesAsync();
+                stalePatientId = stalePatient.Id;
+
+                // Multi-day-stale AWAITING_RESULTS episode occupying the room (1/1 under the old rule).
+                var staleVisit = new Visit
+                {
+                    VisitCode = $"VIS-RC-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
+                    PatientId = stalePatient.Id,
+                    ExaminationRoomId = room.Id,
+                    Status = "AWAITING_RESULTS",
+                    CheckedInAt = DateTime.SpecifyKind(DateTime.UtcNow.AddDays(-3), DateTimeKind.Unspecified),
+                };
+                db.Visits.Add(staleVisit);
+
+                var newPatient = new Patient
+                {
+                    PatientCode = patientCode,
+                    FullName = "Bệnh Nhân Vãng Lai Mới",
+                    DateOfBirth = new DateOnly(1990, 5, 20),
+                    Gender = "MALE",
+                    Phone = "0909333444",
+                    Status = "ACTIVE",
+                };
+                db.Patients.Add(newPatient);
+                await db.SaveChangesAsync();
+                staleVisitId = staleVisit.Id;
+                createdPatientId = newPatient.Id;
+            }
+
+            // Fully routed: seed GI doctor DOC-001 + the isolated room — the visit actually lands in the room.
+            var payload = new CreateWalkInVisitRequest(
+                PatientCode: patientCode,
+                DepartmentId: "2",
+                ServiceId: "1",
+                DoctorCode: "DOC-001",
+                RoomCode: roomCode,
+                ClinicalPriority: "STANDARD",
+                ReasonForVisit: "Đau bụng âm ỉ, phòng có ca chờ kết quả cũ nhiều ngày.",
+                PaymentMethod: "CASHIER",
+                IsIdentityVerified: true);
+
+            using var createReq = AuthedPost("/api/v1/reception/visits/walk-in", payload);
+            var createRes = await Client.SendAsync(createReq);
+
+            Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+            var created = await createRes.Content.ReadFromJsonAsync<CreateWalkInVisitResponseDto>();
+            Assert.NotNull(created);
+            createdVisitId = created.VisitId;
+            Assert.Equal(testRoomId.Value, created.RoomId);
+        }
+        finally
+        {
+            await CleanupWalkInVisitAsync(createdVisitId, createdPatientId);
+
+            using var cleanupScope = Factory.Services.CreateScope();
+            var db = cleanupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+            // FK-safe ordering: visits first (also any orphaned copies from previous failed runs),
+            // then patients, then the room. Patients are matched by the unique per-run code prefix.
+            var visitIdsToRemove = await db.Visits
+                .Where(v =>
+                    (staleVisitId.HasValue && v.Id == staleVisitId.Value) ||
+                    (testRoomId.HasValue && v.ExaminationRoomId == testRoomId.Value) ||
+                    (stalePatientId.HasValue && v.PatientId == stalePatientId.Value))
+                .Select(v => v.Id)
+                .ToListAsync();
+            foreach (var visitId in visitIdsToRemove)
+            {
+                await db.Visits.Where(v => v.Id == visitId).ExecuteDeleteAsync();
+            }
+
+            if (stalePatientId.HasValue)
+            {
+                await db.Patients.Where(p => p.Id == stalePatientId.Value).ExecuteDeleteAsync();
+            }
+
+            if (testRoomId.HasValue)
+            {
+                await db.HospitalRooms.Where(r => r.Id == testRoomId.Value).ExecuteDeleteAsync();
+            }
+        }
+    }
+
     private async Task<bool> DatabaseAvailableAsync()
     {
         using var scope = Factory.Services.CreateScope();
