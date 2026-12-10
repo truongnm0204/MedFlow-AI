@@ -1,5 +1,5 @@
 import type { ArrivalTiming } from '@/shared/lib/appointment-timing';
-
+import type { ConfirmVisitPresenceTarget } from '../components/confirm-visit-presence-modal';
 import type { ReceptionCashCollectionTarget } from '../components/reception-cash-collection-modal';
 import type { AssignRoomVisitTarget } from './assign-examination-room.types';
 import type { CheckInSuccessResult, ScheduledCheckInAppointment } from './checkin.types';
@@ -76,6 +76,7 @@ export type WorkbenchDialog =
   | { kind: 'cash'; target: ReceptionCashCollectionTarget }
   | { kind: 'transfer'; target: TransferVisitRoomTarget }
   | { kind: 'cancel-queue'; target: CancelQueueEntryTarget }
+  | { kind: 'confirm-presence'; target: ConfirmVisitPresenceTarget; entryId: string }
   | { kind: 'backfill'; target: EarlyArrivalBackfillTarget }
   | { kind: 'priority'; entry: ExaminationQueueEntryDto }
   | { kind: 'turn'; target: LateArrivalMissedTurnTarget }
@@ -83,6 +84,7 @@ export type WorkbenchDialog =
   | { kind: 'assign-room'; target: AssignRoomVisitTarget }
   | { kind: 'print'; visitCode: string }
   | { kind: 'checkout'; visitCode: string; patientName: string }
+  | { kind: 'checkout-manual' }
   | { kind: 'edit-patient'; patientCode: string }
   | { kind: 'reassign'; appointment: AppointmentActionContext }
   | { kind: 'cancel-appointment'; appointment: AppointmentActionContext }
@@ -101,8 +103,11 @@ export interface WorkbenchSecondaryAction {
 export interface QueueFilterState {
   departmentId: string;
   servicePointId: string;
+  /** 'ACTIVE' (mặc định): chỉ lượt đang xử lý; trạng thái cụ thể (vd COMPLETED) để tra cứu lượt đã xong — cần cho check-out hành chính. */
+  status: string;
   page: number;
 }
+
 
 export type WorkbenchSelection =
   | { kind: 'appointment'; row: WorkbenchAppointment }

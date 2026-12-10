@@ -7,6 +7,7 @@ import type {
   ServicePointQueueDto,
 } from '../types/examination-queue.types';
 import type { SecondaryActionContext, WorkbenchSecondaryAction } from '../types/workbench.types';
+import { isReturnQueuePresencePending } from './examination-queue-presence';
 
 export function entryActions(
   entry: ExaminationQueueEntryDto,
@@ -16,7 +17,25 @@ export function entryActions(
   const actions: WorkbenchSecondaryAction[] = [];
   const needServicePoint = servicePoint ? null : 'Chưa có dữ liệu để thực hiện';
 
+  if (isReturnQueuePresencePending(entry)) {
+    actions.push({
+      label: 'Xác nhận có mặt',
+      onSelect: () =>
+        context.openDialog({
+          kind: 'confirm-presence',
+          entryId: entry.id,
+          target: {
+            visitCode: entry.visitCode,
+            patientName: entry.patientName,
+            ticketNo: entry.ticketNo,
+            roomCode: entry.roomCode,
+          },
+        }),
+    });
+  }
+
   if (context.canManageQueue) {
+
     actions.push({
       label: 'Ưu tiên lâm sàng',
       onSelect: () => context.openDialog({ kind: 'priority', entry }),

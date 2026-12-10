@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronDown, RotateCcw, Search, Stethoscope, UserPlus } from 'lucide-react';
+import { CalendarClock, ChevronDown, DoorOpen, RotateCcw, Search, Stethoscope, UserPlus } from 'lucide-react';
 
 import { ScanPanel } from '@/features/scan/components/scan-panel';
 import { Button } from '@/shared/ui/button';
@@ -71,6 +71,11 @@ export function WorkbenchHeader({
                 label: 'Điều phối khám kết luận',
                 icon: Stethoscope,
                 run: () => onOpenDialog({ kind: 'coordination' }),
+              },
+              {
+                label: 'Check-out hành chính',
+                icon: DoorOpen,
+                run: () => onOpenDialog({ kind: 'checkout-manual' }),
               },
               {
                 label: 'Phục hồi phiên khám',
