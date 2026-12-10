@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Calendar, Download, Edit2, Trash2 } from 'lucide-react';
 
 import type { FamilyMember } from '../types/family.types';
+import { canRemoveFamilyMember, isPendingFamilyLink } from '../utils/family-permissions';
 
 interface FamilyMemberDetailActionsProps {
   member: FamilyMember;
@@ -19,6 +20,8 @@ export function FamilyMemberDetailActions({
   onRemoveMember,
 }: FamilyMemberDetailActionsProps) {
   const canManage = member.permissions?.canManage ?? true;
+  const isPendingVerification = isPendingFamilyLink(member);
+  const canRemove = canRemoveFamilyMember(member);
   const canBook =
     (member.permissions?.canBookAppointments ?? true) &&
     (member.permissions?.relationshipStatus ?? 'ACTIVE') === 'ACTIVE';
@@ -48,14 +51,14 @@ export function FamilyMemberDetailActions({
           </button>
         )}
 
-        {canManage && !member.isPrimaryAccount && (
+        {canRemove && (
           <button
             type="button"
             onClick={onRemoveMember}
             className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-5 py-2.5 text-xs font-bold text-rose-600 shadow-2xs transition-colors hover:border-rose-300 hover:bg-rose-50"
           >
-            <Trash2 className="h-3.5 w-3.5" />
-            Gỡ liên kết hồ sơ
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+            {isPendingVerification ? 'Hủy yêu cầu liên kết' : 'Gỡ liên kết hồ sơ'}
           </button>
         )}
 

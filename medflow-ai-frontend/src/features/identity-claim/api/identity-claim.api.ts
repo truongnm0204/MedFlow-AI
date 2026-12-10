@@ -4,7 +4,10 @@ import type {
   CreateIdentityClaimPayload,
   IdentityClaim,
   IdentityHospital,
+  RejectFamilyLinkResponse,
   StaffIdentityClaim,
+  StaffPendingFamilyLink,
+  VerifyFamilyLinkResponse,
 } from '../types/identity-claim.types';
 
 interface HospitalDto {
@@ -64,6 +67,32 @@ export async function rejectIdentityClaimApi(
 ): Promise<IdentityClaim> {
   const { data } = await apiClient.post<IdentityClaim>(
     `/reception/patient-identity-claims/${claimId}/reject`,
+    { reason },
+  );
+  return data;
+}
+
+export async function fetchPendingFamilyLinksApi(): Promise<StaffPendingFamilyLink[]> {
+  const { data } = await apiClient.get<StaffPendingFamilyLink[]>(
+    '/reception/patient-identity-claims/family-links',
+  );
+  return data;
+}
+
+export async function verifyFamilyLinkApi(linkId: string): Promise<VerifyFamilyLinkResponse> {
+  const { data } = await apiClient.post<VerifyFamilyLinkResponse>(
+    `/reception/patient-identity-claims/family-links/${linkId}/verify`,
+    {},
+  );
+  return data;
+}
+
+export async function rejectFamilyLinkApi(
+  linkId: string,
+  reason: string,
+): Promise<RejectFamilyLinkResponse> {
+  const { data } = await apiClient.post<RejectFamilyLinkResponse>(
+    `/reception/patient-identity-claims/family-links/${linkId}/reject`,
     { reason },
   );
   return data;

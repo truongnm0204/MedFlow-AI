@@ -64,7 +64,7 @@ describe('RoomCreatePage (SCR-ADM-ROOM-02 real API)', () => {
         roomCode: 'RM-202',
         name: 'Phòng khám Nội tiết 2',
         departmentName: 'Khoa Nội tiết',
-        roomType: 'OUTPATIENT',
+        roomType: 'EXAMINATION',
         location: 'Nhà A - Tầng 2',
         capacity: 1,
         status: 'ACTIVE',
@@ -125,6 +125,7 @@ describe('RoomCreatePage (SCR-ADM-ROOM-02 real API)', () => {
           roomCode: 'RM-202',
           name: 'Phòng khám Nội tiết 2',
           departmentId: 12,
+          roomType: 'EXAMINATION',
           location: 'Nhà A - Tầng 2',
         }),
       );
@@ -145,15 +146,26 @@ describe('roomCreateSchema', () => {
   const valid = {
     code: 'RM-202',
     name: 'Phòng A',
-    type: 'OUTPATIENT',
+    type: 'EXAMINATION',
     department: 'Khoa Nhi',
     location: 'Nhà A',
     capacity: 2,
     status: 'ACTIVE',
   };
-  it('accepts valid input and rejects bad code/capacity', () => {
+  it('accepts EXAMINATION, DIAGNOSTIC, PHARMACY and flexible room codes; rejects OUTPATIENT, PROCEDURAL, bad code/capacity', () => {
     expect(roomCreateSchema.safeParse(valid).success).toBe(true);
-    expect(roomCreateSchema.safeParse({ ...valid, code: 'X1' }).success).toBe(false);
+    expect(roomCreateSchema.safeParse({ ...valid, code: 'CTCH-001' }).success).toBe(true);
+    expect(roomCreateSchema.safeParse({ ...valid, code: 'CLS_01' }).success).toBe(true);
+    expect(roomCreateSchema.safeParse({ ...valid, code: 'ctch-01' }).success).toBe(true);
+    expect(roomCreateSchema.safeParse({ ...valid, type: 'DIAGNOSTIC' }).success).toBe(true);
+    expect(roomCreateSchema.safeParse({ ...valid, type: 'PHARMACY' }).success).toBe(true);
+    expect(roomCreateSchema.safeParse({ ...valid, type: 'OUTPATIENT' }).success).toBe(false);
+    expect(roomCreateSchema.safeParse({ ...valid, type: 'PROCEDURAL' }).success).toBe(false);
+    expect(roomCreateSchema.safeParse({ ...valid, code: '' }).success).toBe(false);
+    expect(roomCreateSchema.safeParse({ ...valid, code: 'X' }).success).toBe(false);
+    expect(roomCreateSchema.safeParse({ ...valid, code: 'CTCH 001' }).success).toBe(false);
+    expect(roomCreateSchema.safeParse({ ...valid, code: '-RM' }).success).toBe(false);
+    expect(roomCreateSchema.safeParse({ ...valid, code: 'A'.repeat(41) }).success).toBe(false);
     expect(roomCreateSchema.safeParse({ ...valid, capacity: 5 }).success).toBe(false);
   });
 });

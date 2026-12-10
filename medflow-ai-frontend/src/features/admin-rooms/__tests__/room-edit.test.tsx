@@ -45,9 +45,20 @@ describe('RoomEditPage (SCR-ADM-ROOM-02 real API)', () => {
                 roomCode: 'RM-202',
                 name: 'Phòng khám Nội tiết 2',
                 departmentName: 'Khoa Nội tiết',
-                roomType: 'OUTPATIENT',
+                roomType: 'EXAMINATION',
                 location: 'Nhà A - Tầng 2 - Khu khám ngoại trú',
                 capacity: 2,
+                status: 'ACTIVE',
+                isActive: true,
+              },
+              {
+                id: 5,
+                roomCode: 'RM-005',
+                name: 'Phòng Cận lâm sàng 205',
+                departmentName: 'Khoa Cận lâm sàng',
+                roomType: 'DIAGNOSTIC',
+                location: 'Tầng 2 - Khu CLS',
+                capacity: 1,
                 status: 'ACTIVE',
                 isActive: true,
               },
@@ -84,7 +95,7 @@ describe('RoomEditPage (SCR-ADM-ROOM-02 real API)', () => {
         roomCode: 'RM-202',
         name: 'Phòng khám Nội tiết 2',
         departmentName: 'Khoa Nội tiết',
-        roomType: 'OUTPATIENT',
+        roomType: 'EXAMINATION',
         location: 'Nhà A - Tầng 2 - Khu khám ngoại trú',
         capacity: 2,
         status: 'ACTIVE',
@@ -101,12 +112,20 @@ describe('RoomEditPage (SCR-ADM-ROOM-02 real API)', () => {
 
     fireEvent.change(screen.getByLabelText('Tên phòng *'), { target: { value: 'Phòng mới' } });
     fireEvent.click(screen.getByRole('radio', { name: '4 người' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Loại phòng PROCEDURAL' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Loại phòng DIAGNOSTIC' }));
     const preview = screen.getByTestId('room-live-preview');
     expect(preview).toHaveTextContent('Phòng mới');
     expect(preview).toHaveTextContent('4 người');
-    expect(preview).toHaveTextContent('PROCEDURAL');
+    expect(preview).toHaveTextContent('DIAGNOSTIC');
     first.unmount();
+
+    const second = renderAt('5');
+    expect(await screen.findByText('Cấu hình Phòng Cận lâm sàng 205')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Loại phòng DIAGNOSTIC' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    second.unmount();
 
     renderAt('RM-202');
     expect(await screen.findByDisplayValue('RM-202')).toBeInTheDocument();

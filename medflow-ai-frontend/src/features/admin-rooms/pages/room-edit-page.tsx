@@ -10,12 +10,8 @@ import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsav
 
 import { useAdminRooms, useUpdateRoomMutation } from '../hooks/use-rooms';
 import { roomUpdateSchema, type RoomUpdateFormValues } from '../schemas/room-update.schema';
-import type { RoomRecord, RoomStatus, RoomType } from '../types/room-update.types';
-
-const ROOM_TYPES: { value: RoomType; label: string }[] = [
-  { value: 'OUTPATIENT', label: 'OUTPATIENT' },
-  { value: 'PROCEDURAL', label: 'PROCEDURAL' },
-];
+import { ROOM_TYPE_LABELS, ROOM_TYPE_VALUES } from '../types/room-create.types';
+import type { RoomRecord, RoomStatus } from '../types/room-update.types';
 
 const STATUS_LABELS: Record<RoomStatus, string> = {
   ACTIVE: 'Đang hoạt động',
@@ -178,22 +174,22 @@ function RoomEditForm({ room }: { room: RoomRecord }) {
                 </div>
                 <fieldset>
                   <legend className="mb-1 text-xs font-semibold text-ink">Loại phòng *</legend>
-                  <div className="flex gap-2" role="radiogroup" aria-label="Loại phòng">
-                    {ROOM_TYPES.map((t) => (
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Loại phòng">
+                    {ROOM_TYPE_VALUES.map((roomType) => (
                       <button
-                        key={t.value}
+                        key={roomType}
                         type="button"
                         role="radio"
-                        aria-checked={values.type === t.value}
-                        aria-label={`Loại phòng ${t.label}`}
-                        onClick={() => setValue('type', t.value, { shouldDirty: true })}
+                        aria-checked={values.type === roomType}
+                        aria-label={`Loại phòng ${roomType}`}
+                        onClick={() => setValue('type', roomType, { shouldDirty: true })}
                         className={`rounded-lg border px-4 py-2 text-xs font-semibold ${
-                          values.type === t.value
+                          values.type === roomType
                             ? 'border-primary bg-primary text-white'
                             : 'border-border bg-white text-sub'
                         }`}
                       >
-                        {t.label}
+                        {roomType} ({ROOM_TYPE_LABELS[roomType]})
                       </button>
                     ))}
                   </div>
@@ -300,7 +296,9 @@ function RoomEditForm({ room }: { room: RoomRecord }) {
               <dl className="space-y-1 text-sm text-ink">
                 <div>
                   <dt className="inline text-sub">Loại: </dt>
-                  <dd className="inline">{values.type}</dd>
+                  <dd className="inline">
+                    {values.type ? `${values.type} (${ROOM_TYPE_LABELS[values.type]})` : '—'}
+                  </dd>
                 </div>
                 <div>
                   <dt className="inline text-sub">Khoa: </dt>

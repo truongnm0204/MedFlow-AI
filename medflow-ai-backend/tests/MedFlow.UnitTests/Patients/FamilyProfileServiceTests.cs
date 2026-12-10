@@ -2487,4 +2487,408 @@ public sealed class FamilyProfileServiceTests : IDisposable
         await Assert.ThrowsAsync<NotFoundException>(() =>
             _sut.RemoveFamilyMemberAsync(user.Id, member.Id.ToString()));
     }
+
+    [Fact]
+    public async Task GetFamilyMembers_ActiveLegacyLinkWithMemberIdentity_ShowsVerifiedCccdWithoutGrantingPhi()
+    {
+        var user = new User { Id = 827, Email = "legacy_cccd@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 930, UserId = user.Id, User = user, FullName = "Nguyễn Văn An", Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 931,
+            PatientCode = "PAT-0003",
+            FullName = "Lê Minh Chi",
+            DateOfBirth = new DateOnly(1982, 4, 4),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+            IdentificationHash = "a41f73e3f4696f0500890025e83f3a37d18a42d7e819a06c3d9745c7f24d42cf",
+        };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            MemberPatient = member,
+            Relationship = "CHILD",
+            VerificationStatus = "VERIFIED",
+            VerificationMethod = "LEGACY",
+            LegacyAccessUntil = DateTime.UtcNow.AddDays(15),
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        var list = await _sut.GetFamilyMembersAsync(user.Id, includeSelf: false);
+        var item = Assert.Single(list);
+        Assert.True(item.IsIdentityVerified);
+        Assert.Equal("****** (Đã xác thực CCCD)", item.IdentificationNo);
+        Assert.True(item.Permissions!.CanBookAppointments);
+        Assert.False(item.Permissions.CanViewMedicalRecords);
+
+        var detail = await _sut.GetFamilyMemberDetailAsync(user.Id, member.Id.ToString());
+        Assert.True(detail.IsIdentityVerified);
+        Assert.Equal("****** (Đã xác thực CCCD)", detail.IdentificationNo);
+        Assert.False(detail.Permissions!.CanViewMedicalRecords);
+    }
+
+    [Fact]
+    public async Task GetFamilyMemberDetail_StaffLinkWithoutMemberIdentity_ShowsUnverifiedCccd()
+    {
+        var user = new User { Id = 828, Email = "staff_no_cccd@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 932, UserId = user.Id, User = user, FullName = "Chủ Hộ", Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 933,
+            PatientCode = "PAT-0933",
+            FullName = "Trẻ Chưa Có CCCD",
+            DateOfBirth = new DateOnly(2021, 5, 5),
+            Gender = "MALE",
+            Status = "ACTIVE",
+        };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            MemberPatient = member,
+            Relationship = "CHILD",
+            VerificationStatus = "VERIFIED",
+            VerificationMethod = "STAFF",
+            VerifiedAt = DateTime.UtcNow,
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        var detail = await _sut.GetFamilyMemberDetailAsync(user.Id, member.Id.ToString());
+        Assert.False(detail.IsIdentityVerified);
+        Assert.Equal("Chưa cập nhật CCCD", detail.IdentificationNo);
+        Assert.True(detail.Permissions!.CanViewMedicalRecords);
+    }
+
+    [Fact]
+    public async Task GetFamilyMemberDetail_NeedsReviewOrExpiredLegacyWithMemberIdentity_RemainsRedacted()
+    {
+        var user = new User { Id = 829, Email = "redacted_cccd@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 934, UserId = user.Id, User = user, Status = "ACTIVE" };
+        var needsReviewMember = new Patient
+        {
+            Id = 935,
+            PatientCode = "PAT-0935",
+            FullName = "Cần Đối Soát",
+            Status = "ACTIVE",
+            IdentificationHash = "needs-review-hash",
+        };
+        var expiredLegacyMember = new Patient
+        {
+            Id = 936,
+            PatientCode = "PAT-0936",
+            FullName = "Legacy Hết Hạn",
+            Status = "ACTIVE",
+            IdentificationHash = "expired-legacy-hash",
+        };
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, needsReviewMember, expiredLegacyMember);
+        _db.PatientFamilyLinks.AddRange(
+            new PatientFamilyLink
+            {
+                OwnerPatientId = owner.Id,
+                MemberPatientId = needsReviewMember.Id,
+                MemberPatient = needsReviewMember,
+                Relationship = "SPOUSE",
+                VerificationStatus = "NEEDS_REVIEW",
+            },
+            new PatientFamilyLink
+            {
+                OwnerPatientId = owner.Id,
+                MemberPatientId = expiredLegacyMember.Id,
+                MemberPatient = expiredLegacyMember,
+                Relationship = "PARENT",
+                VerificationStatus = "VERIFIED",
+                VerificationMethod = "LEGACY",
+                LegacyAccessUntil = DateTime.UtcNow.AddDays(-1),
+            });
+        await _db.SaveChangesAsync();
+
+        var needsReviewDetail = await _sut.GetFamilyMemberDetailAsync(user.Id, needsReviewMember.Id.ToString());
+        Assert.False(needsReviewDetail.IsIdentityVerified);
+        Assert.Equal("Chưa cập nhật CCCD", needsReviewDetail.IdentificationNo);
+
+        var expiredLegacyDetail = await _sut.GetFamilyMemberDetailAsync(user.Id, expiredLegacyMember.Id.ToString());
+        Assert.False(expiredLegacyDetail.IsIdentityVerified);
+        Assert.Equal("Chưa cập nhật CCCD", expiredLegacyDetail.IdentificationNo);
+    }
+
+    [Fact]
+    public async Task GetFamilyMemberDetail_OwnerCreatedPendingLink_ReturnsEnteredContactAndEmergencyInfoWhileKeepingPhiLocked()
+    {
+        var user = new User { Id = 937, Email = "owner_contact@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 938, UserId = user.Id, User = user, FullName = "Nguyễn Văn An", Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 939,
+            PatientCode = "PAT-2026-939",
+            FullName = "Ngọc Đức",
+            DateOfBirth = new DateOnly(2003, 10, 14),
+            Gender = "MALE",
+            Phone = "0988777666",
+            Email = "ngocduc@test.com",
+            Address = "12 Lý Thường Kiệt, Hà Nội",
+            EmergencyContactName = "Nguyễn Văn Bình",
+            EmergencyContactRelationship = "Chú ruột",
+            EmergencyContactPhone = "0911222333",
+            IdentificationHash = "pending-owner-hash",
+            Status = "ACTIVE",
+        };
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            MemberPatient = member,
+            Relationship = "CHILD",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = true,
+        });
+        await _db.SaveChangesAsync();
+
+        var detail = await _sut.GetFamilyMemberDetailAsync(user.Id, member.Id.ToString());
+
+        Assert.Equal("Ngọc Đức", detail.FullName);
+        Assert.Equal("0988777666", detail.Phone);
+        Assert.Equal("ngocduc@test.com", detail.Email);
+        Assert.Equal("12 Lý Thường Kiệt, Hà Nội", detail.Address);
+        Assert.Equal("Nguyễn Văn Bình", detail.EmergencyContactName);
+        Assert.Equal("Chú ruột", detail.EmergencyContactRelation);
+        Assert.Equal("0911222333", detail.EmergencyPhone);
+        Assert.False(detail.IsIdentityVerified);
+        Assert.Equal("Chưa cập nhật CCCD", detail.IdentificationNo);
+        Assert.False(detail.Permissions!.CanManage);
+        Assert.False(detail.Permissions.CanBookAppointments);
+        Assert.False(detail.Permissions.CanViewMedicalRecords);
+    }
+
+    [Fact]
+    public async Task GetFamilyMemberDetail_ExistingPatientPendingLink_StillRedactsContactAndEmergencyInfo()
+    {
+        var user = new User { Id = 940, Email = "existing_redact@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 941, UserId = user.Id, User = user, FullName = "Chủ Tài Khoản", Status = "ACTIVE" };
+        var existingMember = new Patient
+        {
+            Id = 942,
+            PatientCode = "PAT-2026-942",
+            FullName = "Người Dùng Sẵn Có",
+            DateOfBirth = new DateOnly(1990, 5, 10),
+            Gender = "FEMALE",
+            Phone = "0977666555",
+            Email = "secret@hospital.test",
+            Address = "Địa chỉ bảo mật",
+            EmergencyContactName = "Người Bảo Mật",
+            EmergencyContactRelationship = "Vợ",
+            EmergencyContactPhone = "0900111222",
+            Status = "ACTIVE",
+        };
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, existingMember);
+        _db.PatientFamilyLinks.Add(new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = existingMember.Id,
+            MemberPatient = existingMember,
+            Relationship = "SPOUSE",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = false,
+        });
+        await _db.SaveChangesAsync();
+
+        var detail = await _sut.GetFamilyMemberDetailAsync(user.Id, existingMember.Id.ToString());
+
+        Assert.Equal("Hồ sơ chờ xác minh", detail.FullName);
+        Assert.Null(detail.Phone);
+        Assert.Null(detail.Email);
+        Assert.Null(detail.Address);
+        Assert.Null(detail.EmergencyContactName);
+        Assert.Null(detail.EmergencyContactRelation);
+        Assert.Null(detail.EmergencyPhone);
+    }
+
+    [Fact]
+    public async Task GetFamilyMemberDetail_AdultChild_DoesNotAttachPediatricSubStatusGuardianOrNote()
+    {
+        var user = new User { Id = 950, Email = "adult_child@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 951, UserId = user.Id, User = user, FullName = "Nguyễn Văn An", Status = "ACTIVE" };
+        var adultChild = new Patient
+        {
+            Id = 952,
+            PatientCode = "PAT-2026-952",
+            FullName = "Duc Ngoc",
+            DateOfBirth = new DateOnly(2003, 10, 14),
+            Gender = "MALE",
+            Phone = "0354521655",
+            Status = "ACTIVE",
+        };
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, adultChild);
+        _db.PatientFamilyLinks.Add(new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = adultChild.Id,
+            MemberPatient = adultChild,
+            Relationship = "CHILD",
+            VerificationStatus = "VERIFIED",
+            VerificationMethod = "STAFF",
+            VerifiedAt = DateTime.UtcNow,
+        });
+        await _db.SaveChangesAsync();
+
+        var detail = await _sut.GetFamilyMemberDetailAsync(user.Id, adultChild.Id.ToString());
+
+        Assert.Equal("Con trai", detail.Relationship);
+        Assert.Equal("Hồ sơ liên kết gia đình", detail.SubStatus);
+        Assert.Null(detail.Guardian);
+        Assert.Null(detail.ClinicalNotes);
+    }
+
+    [Fact]
+    public async Task GetFamilyMemberDetail_PendingOwnerCreatedAdultChild_DoesNotAttachGuardian()
+    {
+        var user = new User { Id = 960, Email = "pending_adult_child@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 961, UserId = user.Id, User = user, FullName = "Nguyễn Văn An", Status = "ACTIVE" };
+        var adultChild = new Patient
+        {
+            Id = 962,
+            PatientCode = "PAT-2026-962",
+            FullName = "Nguyễn Đức Ngọc",
+            DateOfBirth = new DateOnly(2003, 10, 14),
+            Gender = "MALE",
+            Status = "ACTIVE",
+        };
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, adultChild);
+        _db.PatientFamilyLinks.Add(new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = adultChild.Id,
+            MemberPatient = adultChild,
+            Relationship = "CHILD",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = true,
+        });
+        await _db.SaveChangesAsync();
+
+        var detail = await _sut.GetFamilyMemberDetailAsync(user.Id, adultChild.Id.ToString());
+
+        Assert.Equal("Chờ xác minh", detail.SubStatus);
+        Assert.Null(detail.Guardian);
+        Assert.Null(detail.ClinicalNotes);
+    }
+
+    [Fact]
+    public async Task GetFamilyMemberDetail_TeenagerAndPediatricChild_ApplyAgeSpecificRules()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var user = new User { Id = 970, Email = "age_tiers@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 971, UserId = user.Id, User = user, FullName = "Nguyễn Văn An", Status = "ACTIVE" };
+        var pediatricChild = new Patient
+        {
+            Id = 972,
+            PatientCode = "PAT-2026-972",
+            FullName = "Bé Nhi",
+            DateOfBirth = today.AddYears(-10),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        };
+        var teenChild = new Patient
+        {
+            Id = 973,
+            PatientCode = "PAT-2026-973",
+            FullName = "Bạn Thiếu Niên",
+            DateOfBirth = today.AddYears(-17),
+            Gender = "MALE",
+            Status = "ACTIVE",
+        };
+        var youngerParent = new Patient
+        {
+            Id = 974,
+            PatientCode = "PAT-2026-974",
+            FullName = "Mẹ Trung Niên",
+            DateOfBirth = today.AddYears(-52),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        };
+        var elderlyParent = new Patient
+        {
+            Id = 975,
+            PatientCode = "PAT-2026-975",
+            FullName = "Bố Cao Tuổi",
+            DateOfBirth = today.AddYears(-65),
+            Gender = "MALE",
+            Status = "ACTIVE",
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, pediatricChild, teenChild, youngerParent, elderlyParent);
+        _db.PatientFamilyLinks.AddRange(
+            new PatientFamilyLink
+            {
+                OwnerPatientId = owner.Id,
+                MemberPatientId = pediatricChild.Id,
+                MemberPatient = pediatricChild,
+                Relationship = "CHILD",
+                VerificationStatus = "VERIFIED",
+                VerificationMethod = "STAFF",
+                VerifiedAt = DateTime.UtcNow,
+            },
+            new PatientFamilyLink
+            {
+                OwnerPatientId = owner.Id,
+                MemberPatientId = teenChild.Id,
+                MemberPatient = teenChild,
+                Relationship = "CHILD",
+                VerificationStatus = "VERIFIED",
+                VerificationMethod = "STAFF",
+                VerifiedAt = DateTime.UtcNow,
+            },
+            new PatientFamilyLink
+            {
+                OwnerPatientId = owner.Id,
+                MemberPatientId = youngerParent.Id,
+                MemberPatient = youngerParent,
+                Relationship = "PARENT",
+                VerificationStatus = "VERIFIED",
+                VerificationMethod = "STAFF",
+                VerifiedAt = DateTime.UtcNow,
+            },
+            new PatientFamilyLink
+            {
+                OwnerPatientId = owner.Id,
+                MemberPatientId = elderlyParent.Id,
+                MemberPatient = elderlyParent,
+                Relationship = "PARENT",
+                VerificationStatus = "VERIFIED",
+                VerificationMethod = "STAFF",
+                VerifiedAt = DateTime.UtcNow,
+            });
+        await _db.SaveChangesAsync();
+
+        var pediatricDetail = await _sut.GetFamilyMemberDetailAsync(user.Id, pediatricChild.Id.ToString());
+        Assert.Equal("Hồ sơ nhi khoa ngoại trú", pediatricDetail.SubStatus);
+        Assert.Equal("Nguyễn Văn An", pediatricDetail.Guardian);
+        Assert.Equal("Khám Nhi tự nguyện: Cần có phụ huynh đi cùng khi thăm khám", pediatricDetail.ClinicalNotes);
+
+        var teenDetail = await _sut.GetFamilyMemberDetailAsync(user.Id, teenChild.Id.ToString());
+        Assert.Equal("Hồ sơ liên kết gia đình", teenDetail.SubStatus);
+        Assert.Equal("Nguyễn Văn An", teenDetail.Guardian);
+        Assert.Null(teenDetail.ClinicalNotes);
+
+        var youngerParentDetail = await _sut.GetFamilyMemberDetailAsync(user.Id, youngerParent.Id.ToString());
+        Assert.Equal("Hồ sơ liên kết gia đình", youngerParentDetail.SubStatus);
+        Assert.Equal("Ủy quyền nhận kết quả xét nghiệm và quản lý lịch khám định kỳ", youngerParentDetail.ClinicalNotes);
+
+        var elderlyParentDetail = await _sut.GetFamilyMemberDetailAsync(user.Id, elderlyParent.Id.ToString());
+        Assert.Equal("Hồ sơ người cao tuổi", elderlyParentDetail.SubStatus);
+    }
 }

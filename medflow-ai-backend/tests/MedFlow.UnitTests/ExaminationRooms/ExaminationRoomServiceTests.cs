@@ -743,7 +743,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
             Name: "  Phòng Khám Tiêu Hóa 1 Cập Nhật  ",
             DepartmentId: 2,
             HospitalId: 1,
-            RoomType: "  procedural  ",
+            RoomType: "  diagnostic  ",
             Location: "  Tầng 2 Khu B Mới  ",
             Capacity: 4,
             Status: "  maintenance  "
@@ -760,7 +760,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
         Assert.Equal(2, result.DepartmentId);
         Assert.Equal("DEP-002", result.DepartmentCode);
         Assert.Equal("Khoa Tim mạch", result.DepartmentName);
-        Assert.Equal("PROCEDURAL", result.RoomType);
+        Assert.Equal("DIAGNOSTIC", result.RoomType);
         Assert.Equal("Tầng 2 Khu B Mới", result.Location);
         Assert.Equal(4, result.Capacity);
         Assert.Equal("MAINTENANCE", result.Status);
@@ -772,7 +772,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
         Assert.Equal("RM-101-MOD", saved.RoomCode);
         Assert.Equal("Phòng Khám Tiêu Hóa 1 Cập Nhật", saved.Name);
         Assert.Equal(2, saved.DepartmentId);
-        Assert.Equal("PROCEDURAL", saved.RoomType);
+        Assert.Equal("DIAGNOSTIC", saved.RoomType);
         Assert.Equal("Tầng 2 Khu B Mới", saved.Location);
         Assert.Equal(4, saved.Capacity);
         Assert.Equal("MAINTENANCE", saved.Status);
@@ -1384,5 +1384,58 @@ public sealed class ExaminationRoomServiceTests : IDisposable
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.CheckExaminationRoomDependenciesAsync(101, "1"));
+    }
+
+    [Theory]
+    [InlineData("OUTPATIENT")]
+    [InlineData("PROCEDURAL")]
+    [InlineData("INVALID_ROOM_TYPE")]
+    public async Task CreateExaminationRoomAsync_InvalidRoomType_ThrowsArgumentException(string roomType)
+    {
+        var request = new CreateExaminationRoomRequest(
+            RoomCode: "RM-INVALID-01",
+            Name: "Phòng Không Hợp Lệ",
+            DepartmentId: 1,
+            HospitalId: 1,
+            RoomType: roomType);
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationRoomAsync(101, request));
+
+        Assert.Contains("Loại phòng không hợp lệ", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("OUTPATIENT")]
+    [InlineData("PROCEDURAL")]
+    [InlineData("INVALID_ROOM_TYPE")]
+    public async Task UpdateExaminationRoomAsync_InvalidRoomType_ThrowsArgumentException(string roomType)
+    {
+        var request = new UpdateExaminationRoomRequest(
+            Name: "Phòng Khám Cập Nhật",
+            RoomType: roomType);
+
+        var ex = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.UpdateExaminationRoomAsync(101, 1, request));
+
+        Assert.Contains("Loại phòng không hợp lệ", ex.Message);
+    }
+
+    [Fact]
+    public async Task CreateExaminationRoomAsync_PharmacyRoomType_CreatesSuccessfully()
+    {
+        var request = new CreateExaminationRoomRequest(
+            RoomCode: "RM-PHA-09",
+            Name: "Quầy Phát Thuốc Ngoại Trú",
+            DepartmentId: 1,
+            HospitalId: 1,
+            RoomType: "pharmacy",
+            Location: "Tầng 1 Sảnh Chính",
+            Capacity: 2,
+            Status: "ACTIVE");
+
+        var result = await _service.CreateExaminationRoomAsync(101, request);
+
+        Assert.Equal("PHARMACY", result.RoomType);
     }
 }

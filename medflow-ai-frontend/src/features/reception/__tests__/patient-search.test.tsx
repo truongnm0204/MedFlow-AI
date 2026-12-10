@@ -91,7 +91,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function renderSearchPage(items: unknown[] = defaultItems) {
+function renderSearchPage(items: unknown[] = defaultItems, initialEntry = '/reception/patients') {
   vi.spyOn(apiClient, 'get').mockResolvedValue({
     data: {
       items,
@@ -105,7 +105,7 @@ function renderSearchPage(items: unknown[] = defaultItems) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <PatientSearchPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -231,6 +231,49 @@ describe('Patient Search Components (Issue #63)', () => {
       expect(
         await screen.findByText(/Không tìm thấy bệnh nhân nào khớp với từ khóa/i),
       ).toBeInTheDocument();
+    });
+
+    it('reads view=appointments&tab=HAS_APPOINTMENT from URL for Lịch hẹn hôm nay (#964)', async () => {
+      renderSearchPage(defaultItems, '/reception/patients?view=appointments&tab=HAS_APPOINTMENT');
+
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Lịch hẹn hôm nay' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /Có hẹn hôm nay/i })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      await waitFor(() => {
+        expect(apiClient.get).toHaveBeenCalledWith(
+          '/reception/patients/search',
+          expect.objectContaining({
+            params: expect.objectContaining({ tab: 'HAS_APPOINTMENT' }),
+          }),
+        );
+      });
+    });
+
+    it('reads view=check-in and pre-fills query from URL search params (#964)', async () => {
+      renderSearchPage(
+        defaultItems,
+        '/reception/patients?view=check-in&tab=HAS_APPOINTMENT&query=BN-2024-0018',
+      );
+
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Check-in & Tiếp nhận' }),
+      ).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/Tra cứu theo Mã BN/i)).toHaveValue('BN-2024-0018');
+      await waitFor(() => {
+        expect(apiClient.get).toHaveBeenCalledWith(
+          '/reception/patients/search',
+          expect.objectContaining({
+            params: expect.objectContaining({
+              query: 'BN-2024-0018',
+              tab: 'HAS_APPOINTMENT',
+            }),
+          }),
+        );
+      });
     });
   });
 });

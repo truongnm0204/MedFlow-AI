@@ -73,7 +73,10 @@ function normalizeRoomStatus(dto: ExaminationRoomApiItemDto): RoomStatus {
 }
 
 function normalizeRoomType(raw?: string | null): RoomType {
-  return (raw ?? '').toUpperCase() === 'PROCEDURAL' ? 'PROCEDURAL' : 'OUTPATIENT';
+  const upper = (raw ?? '').trim().toUpperCase();
+  if (upper === 'DIAGNOSTIC') return 'DIAGNOSTIC';
+  if (upper === 'PHARMACY') return 'PHARMACY';
+  return 'EXAMINATION';
 }
 
 function normalizeRoomCapacity(raw?: number | null): RoomCapacity {

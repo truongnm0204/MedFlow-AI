@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,7 @@ import { ReceptionSidebar } from '@/features/reception/components/reception-side
 import { apiClient } from '@/shared/lib/axios';
 
 import { ReceptionIdentityClaimPage } from '../pages/reception-identity-claim-page';
-import type { StaffIdentityClaim } from '../types/identity-claim.types';
+import type { StaffIdentityClaim, StaffPendingFamilyLink } from '../types/identity-claim.types';
 
 vi.mock('@/features/reception/components/reception-sidebar', async (importOriginal) => {
   const actual =
@@ -47,6 +47,27 @@ function renderPage() {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+const pendingFamilyLink: StaffPendingFamilyLink = {
+  linkId: '1:3',
+  ownerPatientId: 1,
+  ownerPatientCode: 'PAT-0001',
+  ownerFullName: 'Nguyễn Văn An',
+  memberPatientId: 3,
+  memberPatientCode: 'PAT-0003',
+  memberFullName: 'Ngọc Đức',
+  memberDateOfBirth: '2003-10-14',
+  memberGender: 'MALE',
+  relationship: 'CHILD',
+  verificationStatus: 'PENDING',
+  memberCreatedByOwner: false,
+  existingPatientMatched: true,
+  fullNameMatched: true,
+  birthDateMatched: false,
+  demographicsMatched: false,
+  requestedFullName: 'Ngọc Đức',
+  requestedAt: '2026-12-09T10:00:00Z',
+};
 
 describe('ReceptionIdentityClaimPage', () => {
   it('approves a pending claim', async () => {
@@ -126,5 +147,88 @@ describe('ReceptionIdentityClaimPage', () => {
       '/admin/identity-claims',
     );
     expect(await screen.findByRole('button', { name: /Từ chối/i })).toBeInTheDocument();
+  });
+
+  it('switches to Liên kết người thân tab and approves a pending family link', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, 'get').mockImplementation((url: string) => {
+      if (url === '/reception/patient-identity-claims/family-links') {
+        return Promise.resolve({ data: [pendingFamilyLink] } as never);
+      }
+      return Promise.resolve({ data: [claim] } as never);
+    });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: {
+        ownerPatientId: 1,
+        memberPatientId: 3,
+        verificationStatus: 'VERIFIED',
+        verificationMethod: 'STAFF',
+        verifiedByStaffId: 10,
+        verifiedAt: '2026-12-09T14:15:00',
+      },
+    } as never);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ReceptionIdentityClaimPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const familyTab = screen.getByRole('tab', { name: /Liên kết người thân/i });
+    await waitFor(() => expect(familyTab).toHaveTextContent('1'));
+    await user.click(familyTab);
+    expect(await screen.findByText('Ngọc Đức')).toBeInTheDocument();
+    expect(screen.getByText('PAT-0003')).toBeInTheDocument();
+    expect(screen.getByText('Khớp họ tên')).toBeInTheDocument();
+    expect(screen.getByText('Chưa khớp ngày sinh')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Phê duyệt/i }));
+
+    expect(post).toHaveBeenCalledWith(
+      '/reception/patient-identity-claims/family-links/1:3/verify',
+      {},
+    );
+  });
+
+  it('rejects a pending family link with reason from Liên kết người thân tab', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, 'get').mockImplementation((url: string) => {
+      if (url === '/reception/patient-identity-claims/family-links') {
+        return Promise.resolve({ data: [pendingFamilyLink] } as never);
+      }
+      return Promise.resolve({ data: [claim] } as never);
+    });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: {
+        ownerPatientId: 1,
+        memberPatientId: 3,
+        verificationStatus: 'REJECTED',
+        rejectedByStaffId: 10,
+        rejectedAt: '2026-12-09T14:20:00',
+        reason: 'Chưa xuất trình giấy khai sinh',
+      },
+    } as never);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ReceptionIdentityClaimPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole('tab', { name: /Liên kết người thân/i }));
+    await user.click(await screen.findByRole('button', { name: /Từ chối/i }));
+    await user.type(screen.getByLabelText('Lý do từ chối'), 'Chưa xuất trình giấy khai sinh');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Từ chối' }));
+
+    expect(post).toHaveBeenCalledWith(
+      '/reception/patient-identity-claims/family-links/1:3/reject',
+      { reason: 'Chưa xuất trình giấy khai sinh' },
+    );
   });
 });

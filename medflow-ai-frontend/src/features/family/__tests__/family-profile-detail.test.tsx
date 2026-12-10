@@ -71,4 +71,36 @@ describe('FamilyProfileDetailPage (real API)', () => {
 
     expect(await screen.findByText('Không tìm thấy hồ sơ người thân')).toBeInTheDocument();
   });
+
+  it('không hiển thị dữ liệu giả 0912 345 678 / Nguyễn Văn An khi liên hệ khẩn cấp trống (#965)', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: {
+        ...initialMockFamilyMembers[1],
+        id: 'FAM-099',
+        fullName: 'Ngọc Đức',
+        subStatus: 'Chờ xác minh',
+        phone: '0988777666',
+        email: 'ngocduc@medflow.test',
+        address: '12 Lý Thường Kiệt, Hà Nội',
+        guardian: null,
+        emergencyContactName: null,
+        emergencyContactRelation: null,
+        emergencyPhone: null,
+        permissions: {
+          canManage: false,
+          canBookAppointments: false,
+          canViewMedicalRecords: false,
+          relationshipStatus: 'PENDING',
+        },
+      },
+    } as AxiosResponse);
+
+    renderDetailAtRoute('/family/FAM-099');
+
+    expect((await screen.findAllByText('0988777666')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('ngocduc@medflow.test')).toBeInTheDocument();
+    expect(screen.getByText('12 Lý Thường Kiệt, Hà Nội')).toBeInTheDocument();
+    expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+    expect(screen.queryByText('0912 345 678')).not.toBeInTheDocument();
+  });
 });

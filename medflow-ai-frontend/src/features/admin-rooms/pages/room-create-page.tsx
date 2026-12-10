@@ -17,12 +17,7 @@ import {
   roomCreateSchema,
   type RoomCreateFormValues,
 } from '../schemas/room-create.schema';
-import type { RoomStatus, RoomType } from '../types/room-create.types';
-
-const ROOM_TYPE_LABELS: Record<RoomType, string> = {
-  OUTPATIENT: 'Khám ngoại trú',
-  PROCEDURAL: 'Kỹ thuật',
-};
+import { ROOM_TYPE_LABELS, ROOM_TYPE_VALUES, type RoomStatus } from '../types/room-create.types';
 
 const ROOM_STATUS_LABELS: Record<RoomStatus, string> = {
   ACTIVE: 'Đang hoạt động',
@@ -102,8 +97,9 @@ export function RoomCreatePage() {
     }
 
     try {
+      const normalizedCode = data.code.trim().toUpperCase();
       await createRoomMutation.mutateAsync({
-        code: data.code,
+        code: normalizedCode,
         name: data.name,
         type: data.type,
         department: matchedDepartment.name,
@@ -209,7 +205,7 @@ export function RoomCreatePage() {
                     </label>
                     <input
                       id="room-code"
-                      placeholder="RM-202"
+                      placeholder="VD: RM-202 hoặc CTCH-001"
                       className={`${inputClass} font-mono`}
                       {...register('code')}
                     />
@@ -232,7 +228,7 @@ export function RoomCreatePage() {
                 <fieldset className="mt-4">
                   <legend className={labelClass}>Loại phòng *</legend>
                   <div className="mt-2 flex flex-wrap gap-4">
-                    {(Object.keys(ROOM_TYPE_LABELS) as RoomType[]).map((type) => (
+                    {ROOM_TYPE_VALUES.map((type) => (
                       <label key={type} className="flex items-center gap-2 text-sm text-ink">
                         <input type="radio" value={type} {...register('type')} />
                         <span>

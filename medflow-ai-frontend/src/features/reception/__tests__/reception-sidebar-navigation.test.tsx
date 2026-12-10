@@ -8,17 +8,17 @@ import { ReceptionSidebar } from '../components/reception-sidebar';
 
 function LocationProbe() {
   const location = useLocation();
-  return <div data-testid="location-probe">{location.pathname}</div>;
+  return <div data-testid="location-probe">{`${location.pathname}${location.search}`}</div>;
 }
 
 const NAV_ROUTES: Array<[label: string, href: string]> = [
   ['Tổng quan quầy tiếp đón', '/reception'],
-  ['Check-in & Tiếp nhận', '/reception/patients'],
+  ['Check-in & Tiếp nhận', '/reception/patients?view=check-in&tab=HAS_APPOINTMENT'],
   ['Hàng đợi khám', '/reception/queue'],
   ['KPI tiếp đón', '/reception/kpi'],
-  ['Hồ sơ bệnh nhân', '/reception/patients'],
+  ['Hồ sơ bệnh nhân', '/reception/patients?view=patients&tab=ALL'],
   ['Xác minh hồ sơ', '/reception/identity-claims'],
-  ['Lịch hẹn hôm nay', '/reception/patients'],
+  ['Lịch hẹn hôm nay', '/reception/patients?view=appointments&tab=HAS_APPOINTMENT'],
 ];
 
 function renderSidebar(initialEntry = '/reception') {
@@ -81,6 +81,18 @@ describe('ReceptionSidebar navigation', () => {
     expect(screen.getByRole('button', { name: 'Lịch hẹn hôm nay' })).toHaveAttribute(
       'aria-current',
       'page',
+    );
+  });
+
+  it('highlights the active nav item from ?view= query param on direct load or refresh', () => {
+    renderSidebar('/reception/patients?view=appointments&tab=HAS_APPOINTMENT');
+
+    expect(screen.getByRole('button', { name: 'Lịch hẹn hôm nay' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByRole('button', { name: 'Check-in & Tiếp nhận' })).not.toHaveAttribute(
+      'aria-current',
     );
   });
 });

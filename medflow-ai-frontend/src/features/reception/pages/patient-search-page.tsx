@@ -1,6 +1,6 @@
 import { ArrowLeft, RefreshCw, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -26,20 +26,77 @@ import type {
 } from '../types/checkin.types';
 import { buildScheduledCheckInFromDetail } from '../utils/appointment-detail';
 
+const VALID_TABS: readonly SearchFilterTab[] = [
+  'ALL',
+  'HAS_APPOINTMENT',
+  'CHECKED_IN',
+  'NO_APPOINTMENT',
+];
+
+type PatientSearchView = 'check-in' | 'patients' | 'appointments';
+
+function resolvePatientSearchView(rawView: string | null): PatientSearchView | null {
+  if (rawView === 'check-in' || rawView === 'patients' || rawView === 'appointments') {
+    return rawView;
+  }
+  return null;
+}
+
+function resolveInitialTab(rawTab: string | null, view: PatientSearchView | null): SearchFilterTab {
+  if (rawTab && (VALID_TABS as readonly string[]).includes(rawTab)) {
+    return rawTab as SearchFilterTab;
+  }
+  if (view === 'check-in' || view === 'appointments') {
+    return 'HAS_APPOINTMENT';
+  }
+  return 'ALL';
+}
+
 export function PatientSearchPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const user = useAuthStore((s) => s.user);
   const logout = useLogout();
 
-  const [query, setQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<SearchFilterTab>('ALL');
+  const view = resolvePatientSearchView(searchParams.get('view'));
+  const activeTab = resolveInitialTab(searchParams.get('tab'), view);
+  const urlQuery = searchParams.get('query') ?? '';
+
+  const [query, setQuery] = useState(urlQuery);
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
+  const [prevView, setPrevView] = useState<PatientSearchView | null>(view);
   const [page, setPage] = useState(1);
+  if (urlQuery !== prevUrlQuery) {
+    setPrevUrlQuery(urlQuery);
+    setQuery(urlQuery);
+    setPage(1);
+  }
+  if (view !== prevView) {
+    setPrevView(view);
+    setPage(1);
+  }
   const [pageSize, setPageSize] = useState(20);
   const [checkInAppointment, setCheckInAppointment] = useState<ScheduledCheckInAppointment | null>(
     null,
   );
   const [checkInDetailError, setCheckInDetailError] = useState<string | null>(null);
   const { todayLabel } = useServerToday();
+
+  const headerTitle =
+    view === 'check-in'
+      ? 'Check-in & Tiếp nhận'
+      : view === 'appointments'
+        ? 'Lịch hẹn hôm nay'
+        : view === 'patients'
+          ? 'Hồ sơ bệnh nhân'
+          : 'Tra cứu Bệnh nhân & Lịch hẹn';
+
+  const headerSubtitle =
+    view === 'check-in'
+      ? `Tiếp nhận bệnh nhân đặt lịch hẹn hoặc khám vãng lai ngày ${todayLabel}`
+      : view === 'appointments'
+        ? `Danh sách bệnh nhân có lịch hẹn khám ngày ${todayLabel}`
+        : `Hôm nay, ${todayLabel}`;
 
   const searchQuery = useReceptionPatientSearch(query, activeTab, page, pageSize);
   const checkIn = useCheckInMutation();
@@ -64,7 +121,9 @@ export function PatientSearchPage() {
   };
 
   const handleTabChange = (nextTab: SearchFilterTab) => {
-    setActiveTab(nextTab);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', nextTab);
+    setSearchParams(nextParams, { replace: true });
     setPage(1);
   };
 
@@ -162,10 +221,8 @@ export function PatientSearchPage() {
               <ArrowLeft className="w-5 h-5" aria-hidden="true" />
             </button>
             <div>
-              <div className="text-sm font-bold text-slate-900">
-                Tra cứu Bệnh nhân &amp; Lịch hẹn
-              </div>
-              <div className="text-[11px] text-slate-500">Hôm nay, {todayLabel}</div>
+              <h1 className="text-sm font-bold text-slate-900">{headerTitle}</h1>
+              <div className="text-[11px] text-slate-500">{headerSubtitle}</div>
             </div>
           </div>
 

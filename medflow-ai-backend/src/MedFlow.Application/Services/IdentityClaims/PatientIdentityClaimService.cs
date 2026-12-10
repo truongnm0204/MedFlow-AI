@@ -438,7 +438,10 @@ public sealed class PatientIdentityClaimService : IPatientIdentityClaimService
         CancellationToken ct = default)
     {
         var authority = await RequireStaffAuthorityAsync(actorUserId, ct);
-        var (ownerPatientId, memberPatientId) = ParseFamilyLinkIdentifier(linkId, request);
+        var (ownerPatientId, memberPatientId) = ParseFamilyLinkIdentifier(
+            linkId,
+            request?.OwnerPatientId,
+            request?.MemberPatientId);
 
         if (!authority.IsSystemAdmin &&
             request?.HospitalId is long requestedHospitalId &&
@@ -455,39 +458,12 @@ public sealed class PatientIdentityClaimService : IPatientIdentityClaimService
         }
 
         var nowLocal = HospitalClock.GetNow(_time);
-        var link = await _db.PatientFamilyLinks
-            .Include(l => l.OwnerPatient)
-            .Include(l => l.MemberPatient)
-            .FirstOrDefaultAsync(
-                l => l.OwnerPatientId == ownerPatientId && l.MemberPatientId == memberPatientId,
-                ct)
-            ?? throw new NotFoundException(FamilyLinkNotFoundMessage);
-
-        if (link.RevokedAt.HasValue ||
-            (link.ValidUntil.HasValue && link.ValidUntil.Value <= nowLocal) ||
-            link.OwnerPatient is null ||
-            link.MemberPatient is null ||
-            !string.Equals(link.OwnerPatient.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(link.MemberPatient.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new NotFoundException(FamilyLinkNotFoundMessage);
-        }
-
-        if (!authority.IsSystemAdmin)
-        {
-            var staffHospitalId = authority.HospitalId
-                ?? throw new ForbiddenException(ForbiddenMessage);
-            var affiliatedHospitals = await CollectAffiliatedHospitalsAsync(ownerPatientId, memberPatientId, ct);
-            if (affiliatedHospitals.Count > 0 && !affiliatedHospitals.Contains(staffHospitalId))
-            {
-                throw new ForbiddenException(ForbiddenMessage);
-            }
-        }
-
-        if (!string.Equals(link.VerificationStatus, Pending, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ConflictException(FamilyLinkNotPendingMessage);
-        }
+        var link = await LoadPendingFamilyLinkForStaffActionAsync(
+            authority,
+            ownerPatientId,
+            memberPatientId,
+            nowLocal,
+            ct);
 
         link.VerificationStatus = "VERIFIED";
         link.VerificationMethod = "STAFF";
@@ -523,9 +499,240 @@ public sealed class PatientIdentityClaimService : IPatientIdentityClaimService
             nowLocal);
     }
 
+    public async Task<IReadOnlyList<StaffPendingFamilyLinkDto>> GetPendingFamilyLinksAsync(
+        long actorUserId,
+        string? status = null,
+        CancellationToken ct = default)
+    {
+        var authority = await RequireStaffAuthorityAsync(actorUserId, ct);
+
+        if (!string.IsNullOrWhiteSpace(status) &&
+            !string.Equals(status.Trim(), Pending, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ValidationException("Trạng thái yêu cầu liên kết người thân không hợp lệ.");
+        }
+
+        if (!authority.IsSystemAdmin && authority.HospitalId is null)
+            throw new ForbiddenException(ForbiddenMessage);
+
+        var nowLocal = HospitalClock.GetNow(_time);
+        var pendingLinks = await _db.PatientFamilyLinks
+            .AsNoTracking()
+            .Include(l => l.OwnerPatient)
+            .Include(l => l.MemberPatient)
+            .Where(l =>
+                l.RevokedAt == null &&
+                (l.ValidUntil == null || l.ValidUntil > nowLocal) &&
+                l.VerificationStatus != null &&
+                l.VerificationStatus.ToUpper() == Pending &&
+                l.OwnerPatient != null &&
+                l.MemberPatient != null &&
+                l.OwnerPatient.Status != null &&
+                l.OwnerPatient.Status.ToUpper() == "ACTIVE" &&
+                l.MemberPatient.Status != null &&
+                l.MemberPatient.Status.ToUpper() == "ACTIVE")
+            .OrderBy(l => l.OwnerPatientId)
+            .ThenBy(l => l.MemberPatientId)
+            .ToListAsync(ct);
+
+        if (pendingLinks.Count == 0)
+            return [];
+
+        if (!authority.IsSystemAdmin)
+        {
+            var patientIds = pendingLinks
+                .SelectMany(l => new[] { l.OwnerPatientId, l.MemberPatientId })
+                .Distinct()
+                .ToArray();
+
+            var hospitalsByPatient = await CollectAffiliatedHospitalsByPatientIdAsync(patientIds, ct);
+            var staffHospitalId = authority.HospitalId!.Value;
+
+            pendingLinks = pendingLinks
+                .Where(l =>
+                {
+                    var affiliated = new HashSet<long>();
+                    if (hospitalsByPatient.TryGetValue(l.OwnerPatientId, out var ownerHospitals))
+                        affiliated.UnionWith(ownerHospitals);
+                    if (hospitalsByPatient.TryGetValue(l.MemberPatientId, out var memberHospitals))
+                        affiliated.UnionWith(memberHospitals);
+
+                    return affiliated.Count == 0 || affiliated.Contains(staffHospitalId);
+                })
+                .ToList();
+        }
+
+        if (pendingLinks.Count == 0)
+            return [];
+
+        var linkEntityIds = pendingLinks
+            .Select(l => $"{l.OwnerPatientId}:{l.MemberPatientId}")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        var reviewMetaByLinkId = await LoadLatestPendingReviewMetadataAsync(linkEntityIds, ct);
+
+        return pendingLinks
+            .Select(l =>
+            {
+                var linkId = $"{l.OwnerPatientId}:{l.MemberPatientId}";
+                reviewMetaByLinkId.TryGetValue(linkId, out var meta);
+                var owner = l.OwnerPatient!;
+                var member = l.MemberPatient!;
+
+                return new StaffPendingFamilyLinkDto(
+                    LinkId: linkId,
+                    OwnerPatientId: l.OwnerPatientId,
+                    OwnerPatientCode: owner.PatientCode,
+                    OwnerFullName: owner.FullName,
+                    MemberPatientId: l.MemberPatientId,
+                    MemberPatientCode: member.PatientCode,
+                    MemberFullName: member.FullName,
+                    MemberDateOfBirth: member.DateOfBirth,
+                    MemberGender: member.Gender,
+                    Relationship: l.Relationship ?? "OTHER",
+                    VerificationStatus: l.VerificationStatus ?? Pending,
+                    MemberCreatedByOwner: l.MemberCreatedByOwner,
+                    ExistingPatientMatched: meta?.ExistingPatientMatched,
+                    FullNameMatched: meta?.FullNameMatched,
+                    BirthDateMatched: meta?.BirthDateMatched,
+                    DemographicsMatched: meta?.DemographicsMatched,
+                    RequestedFullName: meta?.RequestedFullName,
+                    RequestedAt: meta?.RequestedAt);
+            })
+            .OrderByDescending(x => x.RequestedAt ?? DateTime.MinValue)
+            .ThenBy(x => x.OwnerPatientId)
+            .ThenBy(x => x.MemberPatientId)
+            .ToList();
+    }
+
+    public async Task<RejectFamilyLinkResponse> RejectFamilyLinkAsync(
+        long actorUserId,
+        string linkId,
+        RejectFamilyLinkRequest request,
+        CancellationToken ct = default)
+    {
+        var authority = await RequireStaffAuthorityAsync(actorUserId, ct);
+        var note = request?.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(note) || note.Length < 5)
+            throw new ValidationException(NoteRequiredMessage);
+
+        var (ownerPatientId, memberPatientId) = ParseFamilyLinkIdentifier(
+            linkId,
+            request?.OwnerPatientId,
+            request?.MemberPatientId);
+
+        long? ownerUserId = null;
+        DateTime nowLocal;
+        var truncatedNote = note.Length > 500 ? note[..500] : note;
+
+        await using (var tx = await _db.BeginTransactionAsync(ct))
+        {
+            await _db.TryLockPatientsForUpdateAsync([ownerPatientId, memberPatientId], ct);
+            if (_db is DbContext efContext)
+            {
+                efContext.ChangeTracker.Clear();
+            }
+
+            nowLocal = HospitalClock.GetNow(_time);
+            var link = await LoadPendingFamilyLinkForStaffActionAsync(
+                authority,
+                ownerPatientId,
+                memberPatientId,
+                nowLocal,
+                ct);
+
+            ownerUserId = link.OwnerPatient?.UserId;
+            link.VerificationStatus = Rejected;
+            link.RevokedAt = nowLocal;
+
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = authority.HospitalId,
+                Action = "PATIENT_FAMILY_LINK_REJECTED",
+                EntityType = "PATIENT_FAMILY_LINK",
+                EntityId = $"{ownerPatientId}:{memberPatientId}",
+                ChangeData = JsonSerializer.Serialize(new
+                {
+                    ownerPatientId,
+                    memberPatientId,
+                    rejectedByStaffId = authority.StaffId,
+                    reason = truncatedNote,
+                }),
+                OccurredAt = _time.GetUtcNow().UtcDateTime,
+            });
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
+        if (ownerUserId is long targetOwnerUserId)
+        {
+            await RealtimeRevokeSafeExtensions.TryRevokeFamilyMemberAccessSafeAsync(
+                _accessRevoker,
+                targetOwnerUserId,
+                memberPatientId,
+                ct);
+        }
+
+        return new RejectFamilyLinkResponse(
+            ownerPatientId,
+            memberPatientId,
+            Rejected,
+            authority.StaffId,
+            nowLocal,
+            truncatedNote);
+    }
+
+    private async Task<PatientFamilyLink> LoadPendingFamilyLinkForStaffActionAsync(
+        StaffAuthority authority,
+        long ownerPatientId,
+        long memberPatientId,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        var link = await _db.PatientFamilyLinks
+            .Include(l => l.OwnerPatient)
+            .Include(l => l.MemberPatient)
+            .FirstOrDefaultAsync(
+                l => l.OwnerPatientId == ownerPatientId && l.MemberPatientId == memberPatientId,
+                ct)
+            ?? throw new NotFoundException(FamilyLinkNotFoundMessage);
+
+        if (link.RevokedAt.HasValue ||
+            (link.ValidUntil.HasValue && link.ValidUntil.Value <= nowLocal) ||
+            link.OwnerPatient is null ||
+            link.MemberPatient is null ||
+            !string.Equals(link.OwnerPatient.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(link.MemberPatient.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NotFoundException(FamilyLinkNotFoundMessage);
+        }
+
+        if (!authority.IsSystemAdmin)
+        {
+            var staffHospitalId = authority.HospitalId
+                ?? throw new ForbiddenException(ForbiddenMessage);
+            var affiliatedHospitals = await CollectAffiliatedHospitalsAsync(ownerPatientId, memberPatientId, ct);
+            if (affiliatedHospitals.Count > 0 && !affiliatedHospitals.Contains(staffHospitalId))
+            {
+                throw new ForbiddenException(ForbiddenMessage);
+            }
+        }
+
+        if (!string.Equals(link.VerificationStatus, Pending, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConflictException(FamilyLinkNotPendingMessage);
+        }
+
+        return link;
+    }
+
     private static (long OwnerPatientId, long MemberPatientId) ParseFamilyLinkIdentifier(
         string? linkId,
-        VerifyFamilyLinkRequest? request)
+        long? bodyOwnerPatientId,
+        long? bodyMemberPatientId)
     {
         if (!string.IsNullOrWhiteSpace(linkId))
         {
@@ -543,16 +750,16 @@ public sealed class PatientIdentityClaimService : IPatientIdentityClaimService
 
             if (long.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var singleMemberId) &&
                 singleMemberId > 0 &&
-                request?.OwnerPatientId is long bodyOwnerId &&
-                bodyOwnerId > 0 &&
-                bodyOwnerId != singleMemberId)
+                bodyOwnerPatientId is long parsedBodyOwner &&
+                parsedBodyOwner > 0 &&
+                parsedBodyOwner != singleMemberId)
             {
-                return (bodyOwnerId, singleMemberId);
+                return (parsedBodyOwner, singleMemberId);
             }
         }
 
-        if (request?.OwnerPatientId is long reqOwner &&
-            request.MemberPatientId is long reqMember &&
+        if (bodyOwnerPatientId is long reqOwner &&
+            bodyMemberPatientId is long reqMember &&
             reqOwner > 0 &&
             reqMember > 0 &&
             reqOwner != reqMember)
@@ -568,8 +775,32 @@ public sealed class PatientIdentityClaimService : IPatientIdentityClaimService
         long memberPatientId,
         CancellationToken ct)
     {
-        var patientIds = new[] { ownerPatientId, memberPatientId };
+        var byPatient = await CollectAffiliatedHospitalsByPatientIdAsync([ownerPatientId, memberPatientId], ct);
         var hospitals = new HashSet<long>();
+        if (byPatient.TryGetValue(ownerPatientId, out var ownerHospitals))
+            hospitals.UnionWith(ownerHospitals);
+        if (byPatient.TryGetValue(memberPatientId, out var memberHospitals))
+            hospitals.UnionWith(memberHospitals);
+        return hospitals;
+    }
+
+    private async Task<Dictionary<long, HashSet<long>>> CollectAffiliatedHospitalsByPatientIdAsync(
+        long[] patientIds,
+        CancellationToken ct)
+    {
+        var result = new Dictionary<long, HashSet<long>>();
+        if (patientIds.Length == 0)
+            return result;
+
+        static void AddHospital(Dictionary<long, HashSet<long>> map, long patientId, long hospitalId)
+        {
+            if (!map.TryGetValue(patientId, out var set))
+            {
+                set = new HashSet<long>();
+                map[patientId] = set;
+            }
+            set.Add(hospitalId);
+        }
 
         var visits = await _db.Visits.AsNoTracking()
             .Where(v => v.PatientId != null && patientIds.Contains(v.PatientId.Value))
@@ -577,29 +808,122 @@ public sealed class PatientIdentityClaimService : IPatientIdentityClaimService
         if (visits.Count > 0)
         {
             var visitHospitalMap = await VisitHospitalResolver.CollectManyAsync(_db, visits, ct);
-            foreach (var set in visitHospitalMap.Values)
+            foreach (var visit in visits)
             {
-                foreach (var hId in set)
-                    hospitals.Add(hId);
+                if (visit.PatientId is long pid &&
+                    visitHospitalMap.TryGetValue(visit.Id, out var hIds))
+                {
+                    foreach (var hId in hIds)
+                        AddHospital(result, pid, hId);
+                }
             }
         }
 
-        var appointmentHospitalIds = await _db.Appointments.AsNoTracking()
+        var appointmentHospitals = await _db.Appointments.AsNoTracking()
             .Where(a => a.PatientId != null && patientIds.Contains(a.PatientId.Value) && a.Slot != null)
-            .Select(a => a.Slot!.Service != null && a.Slot.Service.HospitalId != null
-                ? a.Slot.Service.HospitalId
-                : (a.Slot.Room != null && a.Slot.Room.HospitalId != null
-                    ? a.Slot.Room.HospitalId
-                    : (a.Slot.Doctor != null ? a.Slot.Doctor.HospitalId : null)))
-            .Where(hId => hId != null)
-            .Select(hId => hId!.Value)
-            .Distinct()
+            .Select(a => new
+            {
+                PatientId = a.PatientId!.Value,
+                HospitalId = a.Slot!.Service != null && a.Slot.Service.HospitalId != null
+                    ? a.Slot.Service.HospitalId
+                    : (a.Slot.Room != null && a.Slot.Room.HospitalId != null
+                        ? a.Slot.Room.HospitalId
+                        : (a.Slot.Doctor != null ? a.Slot.Doctor.HospitalId : null)),
+            })
+            .Where(x => x.HospitalId != null)
             .ToListAsync(ct);
-        foreach (var hId in appointmentHospitalIds)
-            hospitals.Add(hId);
 
-        return hospitals;
+        foreach (var row in appointmentHospitals)
+        {
+            AddHospital(result, row.PatientId, row.HospitalId!.Value);
+        }
+
+        return result;
     }
+
+    private async Task<Dictionary<string, PendingReviewAuditMetadata>> LoadLatestPendingReviewMetadataAsync(
+        string[] linkEntityIds,
+        CancellationToken ct)
+    {
+        var map = new Dictionary<string, PendingReviewAuditMetadata>(StringComparer.Ordinal);
+        if (linkEntityIds.Length == 0)
+            return map;
+
+        try
+        {
+            var logs = await _db.AuditLogs.AsNoTracking()
+                .Where(a =>
+                    a.EntityType == "PATIENT_FAMILY_LINK" &&
+                    a.Action == FamilyProfileService.PendingReviewAuditAction &&
+                    a.EntityId != null &&
+                    linkEntityIds.Contains(a.EntityId))
+                .OrderByDescending(a => a.OccurredAt)
+                .ThenByDescending(a => a.Id)
+                .ToListAsync(ct);
+
+            foreach (var log in logs)
+            {
+                if (string.IsNullOrWhiteSpace(log.EntityId) || map.ContainsKey(log.EntityId))
+                    continue;
+
+                bool? existingPatientMatched = null;
+                bool? fullNameMatched = null;
+                bool? birthDateMatched = null;
+                bool? demographicsMatched = null;
+                string? requestedFullName = null;
+
+                if (!string.IsNullOrWhiteSpace(log.ChangeData))
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(log.ChangeData);
+                        var root = doc.RootElement;
+                        existingPatientMatched = TryReadOptionalBool(root, "existingPatientMatched");
+                        fullNameMatched = TryReadOptionalBool(root, "fullNameMatched");
+                        birthDateMatched = TryReadOptionalBool(root, "birthDateMatched");
+                        demographicsMatched = TryReadOptionalBool(root, "demographicsMatched");
+                        if (root.TryGetProperty("requestedFullName", out var reqNameProp) &&
+                            reqNameProp.ValueKind == JsonValueKind.String)
+                        {
+                            requestedFullName = reqNameProp.GetString();
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // Ignore malformed historical audit JSON without failing the review queue.
+                    }
+                }
+
+                map[log.EntityId] = new PendingReviewAuditMetadata(
+                    existingPatientMatched,
+                    fullNameMatched,
+                    birthDateMatched,
+                    demographicsMatched,
+                    requestedFullName,
+                    log.OccurredAt);
+            }
+        }
+        catch (NotSupportedException)
+        {
+            // Lightweight unit-test DbContext without AuditLogs DbSet.
+        }
+
+        return map;
+    }
+
+    private static bool? TryReadOptionalBool(JsonElement root, string propertyName)
+        => root.TryGetProperty(propertyName, out var prop) &&
+           prop.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? prop.GetBoolean()
+            : null;
+
+    private sealed record PendingReviewAuditMetadata(
+        bool? ExistingPatientMatched,
+        bool? FullNameMatched,
+        bool? BirthDateMatched,
+        bool? DemographicsMatched,
+        string? RequestedFullName,
+        DateTime RequestedAt);
 
     private async Task<Patient> EnsurePatientRoleAsync(long actorUserId, CancellationToken ct)
     {

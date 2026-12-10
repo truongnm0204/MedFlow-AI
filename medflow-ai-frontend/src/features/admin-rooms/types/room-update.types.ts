@@ -1,4 +1,6 @@
-export type RoomType = 'OUTPATIENT' | 'PROCEDURAL';
+import type { RoomType } from './room-create.types';
+
+export type { RoomType };
 export type RoomStatus = 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE';
 export type RoomCapacity = 1 | 2 | 3 | 4;
 

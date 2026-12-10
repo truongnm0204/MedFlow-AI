@@ -37,3 +37,36 @@ public sealed record VerifyFamilyLinkResponse(
     string VerificationMethod,
     long? VerifiedByStaffId,
     DateTime VerifiedAt);
+
+public sealed record StaffPendingFamilyLinkDto(
+    string LinkId,
+    long OwnerPatientId,
+    string OwnerPatientCode,
+    string OwnerFullName,
+    long MemberPatientId,
+    string MemberPatientCode,
+    string MemberFullName,
+    DateOnly? MemberDateOfBirth,
+    string? MemberGender,
+    string Relationship,
+    string VerificationStatus,
+    bool MemberCreatedByOwner,
+    bool? ExistingPatientMatched,
+    bool? FullNameMatched,
+    bool? BirthDateMatched,
+    bool? DemographicsMatched,
+    string? RequestedFullName,
+    DateTime? RequestedAt);
+
+public sealed record RejectFamilyLinkRequest(
+    string Reason,
+    long? OwnerPatientId = null,
+    long? MemberPatientId = null);
+
+public sealed record RejectFamilyLinkResponse(
+    long OwnerPatientId,
+    long MemberPatientId,
+    string VerificationStatus,
+    long? RejectedByStaffId,
+    DateTime RejectedAt,
+    string Reason);

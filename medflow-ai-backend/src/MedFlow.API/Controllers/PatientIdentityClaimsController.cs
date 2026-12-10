@@ -53,6 +53,17 @@ public sealed class PatientIdentityClaimsController : ControllerBase
         CancellationToken ct)
         => Ok(await _service.RejectAsync(GetUserId(), id, request, ct));
 
+    /// <summary>GET /api/v1/reception/patient-identity-claims/family-links — Hàng đợi liên kết người thân chờ xác minh.</summary>
+    [HttpGet("family-links")]
+    [ProducesResponseType<IReadOnlyList<StaffPendingFamilyLinkDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<StaffPendingFamilyLinkDto>>> GetPendingFamilyLinks(
+        [FromQuery] string? status = null,
+        CancellationToken ct = default)
+        => Ok(await _service.GetPendingFamilyLinksAsync(GetUserId(), status, ct));
+
     /// <summary>POST /api/v1/reception/patient-identity-claims/family-links/{linkId}/verify</summary>
     [HttpPost("family-links/{linkId}/verify")]
     [ProducesResponseType<VerifyFamilyLinkResponse>(StatusCodes.Status200OK)]
@@ -66,6 +77,20 @@ public sealed class PatientIdentityClaimsController : ControllerBase
         [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] VerifyFamilyLinkRequest? request = null,
         CancellationToken ct = default)
         => Ok(await _service.VerifyFamilyLinkAsync(GetUserId(), linkId, request, ct));
+
+    /// <summary>POST /api/v1/reception/patient-identity-claims/family-links/{linkId}/reject</summary>
+    [HttpPost("family-links/{linkId}/reject")]
+    [ProducesResponseType<RejectFamilyLinkResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<RejectFamilyLinkResponse>> RejectFamilyLink(
+        [FromRoute] string linkId,
+        [FromBody] RejectFamilyLinkRequest request,
+        CancellationToken ct = default)
+        => Ok(await _service.RejectFamilyLinkAsync(GetUserId(), linkId, request, ct));
 
     private long GetUserId()
     {

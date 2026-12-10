@@ -113,4 +113,87 @@ describe('Remove Family Profile (real API)', () => {
 
     expect(screen.getByText('Gỡ liên kết Hồ sơ Người thân')).toBeInTheDocument();
   });
+
+  it('cho phép hủy yêu cầu liên kết hồ sơ PENDING từ trang danh sách (#961)', async () => {
+    const pendingMember = {
+      ...initialMockFamilyMembers[1],
+      id: 'FAM-009',
+      fullName: 'HỒ SƠ CHỜ XÁC MINH',
+      patientCode: null,
+      subStatus: 'Chỉ đọc',
+      hasActiveAppointment: false,
+      permissions: {
+        canManage: false,
+        canBookAppointments: false,
+        canViewMedicalRecords: false,
+        relationshipStatus: 'PENDING' as const,
+      },
+    };
+    const deleteSpy = vi
+      .spyOn(apiClient, 'delete')
+      .mockResolvedValue({ data: {} } as AxiosResponse);
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/patients/me/family-members') {
+        return { data: [initialMockFamilyMembers[0], pendingMember] } as AxiosResponse;
+      }
+      throw new Error('Not found');
+    });
+
+    renderListPage();
+    const cancelCardBtn = await screen.findByRole('button', {
+      name: /Hủy yêu cầu liên kết HỒ SƠ CHỜ XÁC MINH/i,
+    });
+    fireEvent.click(cancelCardBtn);
+    expect(screen.getByText('Hủy yêu cầu liên kết Hồ sơ')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận hủy yêu cầu/i }));
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith('/patients/me/family-members/FAM-009', {
+        data: { reason: 'Thông tin hồ sơ tạo nhầm' },
+      });
+    });
+  });
+
+  it('cho phép hủy yêu cầu liên kết hồ sơ PENDING từ trang chi tiết (#961)', async () => {
+    const pendingMember = {
+      ...initialMockFamilyMembers[1],
+      id: 'FAM-009',
+      fullName: 'HỒ SƠ CHỜ XÁC MINH',
+      patientCode: null,
+      subStatus: 'Chỉ đọc',
+      hasActiveAppointment: false,
+      permissions: {
+        canManage: false,
+        canBookAppointments: false,
+        canViewMedicalRecords: false,
+        relationshipStatus: 'PENDING' as const,
+      },
+    };
+    const deleteSpy = vi
+      .spyOn(apiClient, 'delete')
+      .mockResolvedValue({ data: {} } as AxiosResponse);
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url.endsWith('/FAM-009')) {
+        return { data: pendingMember } as AxiosResponse;
+      }
+      throw new Error('Not found');
+    });
+
+    renderDetailPage('FAM-009');
+    const detailCancelBtn = await screen.findByRole('button', { name: /Hủy yêu cầu liên kết/i });
+    expect(screen.queryByRole('button', { name: /Chỉnh sửa thông tin liên hệ/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Đặt khám ngay/i })).toBeNull();
+
+    fireEvent.click(detailCancelBtn);
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận hủy yêu cầu/i }));
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith('/patients/me/family-members/FAM-009', {
+        data: { reason: 'Thông tin hồ sơ tạo nhầm' },
+      });
+      expect(screen.getByText('Danh sách người thân page')).toBeInTheDocument();
+    });
+  });
 });

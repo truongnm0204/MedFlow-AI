@@ -7,7 +7,12 @@ export const departmentCreateSchema = z.object({
     .string()
     .trim()
     .min(1, 'Vui lòng nhập mã khoa phòng')
-    .regex(/^DEP-\d{3,}$/, 'Mã khoa phòng theo chuẩn DEP-xxx (VD: DEP-015)'),
+    .min(2, 'Mã khoa phòng phải có ít nhất 2 ký tự')
+    .max(40, 'Mã khoa phòng tối đa 40 ký tự')
+    .regex(
+      /^[A-Za-z0-9][A-Za-z0-9_-]*$/,
+      'Mã khoa phòng chỉ gồm chữ cái, số, dấu "-" hoặc "_" (VD: DEP-015, CTCH_001)',
+    ),
   name: z
     .string()
     .trim()

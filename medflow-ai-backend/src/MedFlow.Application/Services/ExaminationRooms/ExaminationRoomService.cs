@@ -37,6 +37,31 @@ public sealed class ExaminationRoomService : IExaminationRoomService
         "IN_PROGRESS",
     ];
 
+    private static readonly string[] AllowedRoomTypes =
+    [
+        "EXAMINATION",
+        "DIAGNOSTIC",
+        "PHARMACY",
+    ];
+
+    private static string NormalizeAndValidateRoomType(string rawRoomType, string paramName)
+    {
+        var normalizedRoomType = rawRoomType.Trim().ToUpperInvariant();
+        if (normalizedRoomType.Length > 20)
+        {
+            throw new ArgumentException("Loại phòng không được vượt quá 20 ký tự.", paramName);
+        }
+
+        if (!AllowedRoomTypes.Contains(normalizedRoomType, StringComparer.Ordinal))
+        {
+            throw new ArgumentException(
+                "Loại phòng không hợp lệ. Chỉ chấp nhận EXAMINATION, DIAGNOSTIC hoặc PHARMACY.",
+                paramName);
+        }
+
+        return normalizedRoomType;
+    }
+
     private readonly IApplicationDbContext _dbContext;
     private readonly TimeProvider _timeProvider;
 
@@ -327,12 +352,7 @@ public sealed class ExaminationRoomService : IExaminationRoomService
 
         var normalizedRoomType = string.IsNullOrWhiteSpace(request.RoomType)
             ? "EXAMINATION"
-            : request.RoomType.Trim().ToUpperInvariant();
-
-        if (normalizedRoomType.Length > 20)
-        {
-            throw new ArgumentException("Loại phòng không được vượt quá 20 ký tự.", nameof(request.RoomType));
-        }
+            : NormalizeAndValidateRoomType(request.RoomType, nameof(request.RoomType));
 
         var normalizedStatus = string.IsNullOrWhiteSpace(request.Status)
             ? "ACTIVE"
@@ -506,11 +526,7 @@ public sealed class ExaminationRoomService : IExaminationRoomService
                 throw new ArgumentException("Loại phòng không được để trống.", nameof(request.RoomType));
             }
 
-            normalizedRoomType = rawRoomType.Trim().ToUpperInvariant();
-            if (normalizedRoomType.Length > 20)
-            {
-                throw new ArgumentException("Loại phòng không được vượt quá 20 ký tự.", nameof(request.RoomType));
-            }
+            normalizedRoomType = NormalizeAndValidateRoomType(rawRoomType, nameof(request.RoomType));
         }
 
         string? normalizedStatus = null;

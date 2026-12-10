@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
+import { ROOM_TYPE_VALUES } from '../types/room-create.types';
+
 export const roomUpdateSchema = z.object({
   name: z.string().trim().min(1, 'Vui lòng nhập tên phòng').max(100, 'Tên phòng tối đa 100 ký tự'),
-  type: z.enum(['OUTPATIENT', 'PROCEDURAL']),
+  type: z.enum(ROOM_TYPE_VALUES),
   department: z.string().trim().min(1, 'Vui lòng chọn khoa phụ trách'),
   location: z
     .string()

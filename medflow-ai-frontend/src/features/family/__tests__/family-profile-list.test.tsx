@@ -101,10 +101,12 @@ describe('FamilyProfileListPage (real API)', () => {
     expect(screen.getAllByText('Chờ xác minh').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/Hồ sơ đang chờ xác minh tại quầy tiếp nhận/i)).toBeInTheDocument();
 
-    // Chỉ còn 1 nút Đặt khám ngay và 1 nút Sửa thông tin (từ FAM-010 VERIFIED), không có từ FAM-009 PENDING
+    // Chỉ còn 1 nút Đặt khám ngay và 1 nút Sửa thông tin (từ FAM-010 VERIFIED), nhưng vẫn có nút Hủy yêu cầu liên kết cho FAM-009 PENDING (#961)
     expect(screen.getAllByRole('button', { name: /Đặt khám ngay/i })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: /Sửa thông tin/i })).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: /Gỡ liên kết TRẦN CHỜ XÁC MINH/i })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /Hủy yêu cầu liên kết TRẦN CHỜ XÁC MINH/i }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Xem chi tiết TRẦN CHỜ XÁC MINH/i })).toHaveAttribute(
       'href',
       '/family/FAM-009',

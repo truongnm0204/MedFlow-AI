@@ -74,7 +74,9 @@ describe('Create Family Profile (real API)', () => {
     renderPage();
 
     fireEvent.click(await screen.findByRole('button', { name: /Thêm người thân mới/i }));
-    fireEvent.change(screen.getByPlaceholderText('VD: NGUYỄN VĂN B'), {
+    const fullNameInput = screen.getByPlaceholderText('VD: Nguyễn Văn B');
+    expect(fullNameInput).not.toHaveClass('uppercase');
+    fireEvent.change(fullNameInput, {
       target: { value: 'Nguyễn Văn Em' },
     });
     fireEvent.change(screen.getByPlaceholderText('15/08/2018'), {

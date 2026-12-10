@@ -24,14 +24,25 @@ function renderPage() {
 }
 
 describe('departmentCreateSchema', () => {
-  it('accepts valid input', () => {
-    const result = departmentCreateSchema.safeParse({
-      code: 'DEP-015',
-      name: 'Khoa Nội Tổng hợp',
-      facilityId: '1',
-      status: 'ACTIVE',
-    });
-    expect(result.success).toBe(true);
+  const base = {
+    name: 'Khoa Nội Tổng hợp',
+    facilityId: '1',
+    status: 'ACTIVE' as const,
+  };
+
+  it('accepts DEP-xxx and flexible alphanumeric codes with - or _', () => {
+    expect(departmentCreateSchema.safeParse({ ...base, code: 'DEP-015' }).success).toBe(true);
+    expect(departmentCreateSchema.safeParse({ ...base, code: 'CTCH_001' }).success).toBe(true);
+    expect(departmentCreateSchema.safeParse({ ...base, code: 'DEP-CDHA' }).success).toBe(true);
+    expect(departmentCreateSchema.safeParse({ ...base, code: 'ctch_01' }).success).toBe(true);
+  });
+
+  it('rejects empty, invalid characters, or over 40 chars', () => {
+    expect(departmentCreateSchema.safeParse({ ...base, code: '' }).success).toBe(false);
+    expect(departmentCreateSchema.safeParse({ ...base, code: 'A' }).success).toBe(false);
+    expect(departmentCreateSchema.safeParse({ ...base, code: 'CTCH 001' }).success).toBe(false);
+    expect(departmentCreateSchema.safeParse({ ...base, code: '-DEP' }).success).toBe(false);
+    expect(departmentCreateSchema.safeParse({ ...base, code: 'A'.repeat(41) }).success).toBe(false);
   });
 });
 

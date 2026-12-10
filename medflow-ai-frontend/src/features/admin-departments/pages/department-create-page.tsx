@@ -77,7 +77,7 @@ export function DepartmentCreatePage() {
     try {
       const parsedHospitalId = /^\d+$/.test(values.facilityId) ? Number(values.facilityId) : null;
       await createMutation.mutateAsync({
-        code: values.code.trim(),
+        code: values.code.trim().toUpperCase(),
         name: values.name.trim(),
         hospitalId: parsedHospitalId,
         isActive: values.status === 'ACTIVE',
@@ -160,7 +160,7 @@ export function DepartmentCreatePage() {
                   <input
                     id="dep-code"
                     type="text"
-                    placeholder="DEP-015"
+                    placeholder="VD: DEP-015 hoặc CTCH_001"
                     aria-invalid={errors.code ? true : undefined}
                     className={`${inputClass} font-mono`}
                     {...register('code')}

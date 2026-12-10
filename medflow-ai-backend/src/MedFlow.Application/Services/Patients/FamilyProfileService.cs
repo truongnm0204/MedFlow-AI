@@ -22,6 +22,9 @@ public sealed class FamilyProfileService : IFamilyProfileService
     private const string UnverifiedIdentityText = "Chưa cập nhật CCCD";
     private const string PendingRedactedFullName = "Hồ sơ chờ xác minh";
     private const string PendingVerificationLabel = "Chờ xác minh";
+    private const int PediatricMaxAge = 16;
+    private const int MinorAgeLimit = 18;
+    private const int ElderlyMinAge = 60;
 
     private readonly IApplicationDbContext _db;
     private readonly IOptions<IdentityHashOptions>? _hashOptions;
@@ -211,7 +214,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
         var dob = ParseBirthDate(request.BirthDate, request.DateOfBirth);
         var age = CalculateAge(dob) ?? 0;
 
-        if (age >= 18 &&
+        if (age >= MinorAgeLimit &&
             (trimmedRel.Equals("GUARDIAN", StringComparison.OrdinalIgnoreCase) ||
              trimmedRel.Contains("GIÁM HỘ", StringComparison.OrdinalIgnoreCase)))
         {
@@ -984,18 +987,26 @@ public sealed class FamilyProfileService : IFamilyProfileService
         var isPendingOrUnverified = status is "PENDING" or "NEEDS_REVIEW";
         var relationship = MapRelationship(link.Relationship, isPendingOrUnverified ? null : member.Gender);
         var badgeColor = GetBadgeColor(relationship);
+        var memberAge = CalculateAge(member.DateOfBirth);
 
         var canBook = PatientAccessScope.CanBookForMember(link, member, nowLocal);
         var effectivePhi = canViewPhi && PatientAccessScope.CanViewPhiForMember(link, member, nowLocal);
-        var isVerified = effectivePhi;
+        // Trạng thái CCCD thuộc về hồ sơ bệnh nhân (tách khỏi quyền xem PHI của liên kết gia đình),
+        // nhưng vẫn chỉ hiển thị khi liên kết đã kích hoạt hợp lệ (không lộ với PENDING/NEEDS_REVIEW).
+        var isVerified = !isPendingOrUnverified
+            && canBook
+            && IdentificationNumber.HasVerifiedIdentity(member, _hashOptions);
         var canManage = canBook;
-        var subStatus = canManage ? GetSubStatus(relationship) : "Chỉ đọc";
+        var subStatus = canManage ? GetSubStatus(relationship, memberAge) : "Chỉ đọc";
 
         if (status == "PENDING" && link.MemberCreatedByOwner)
         {
             // Case (a): hồ sơ member do chính chủ tạo → hiển thị lại thông tin chủ đã nhập.
             // Identification vẫn che, mọi quyền vẫn khoá cho tới khi staff xác minh.
             var ownerCreatedRelationship = MapRelationship(link.Relationship, member.Gender);
+            var isMinorOwnerCreatedChild =
+                ownerCreatedRelationship.StartsWith("Con", StringComparison.OrdinalIgnoreCase) &&
+                memberAge is < MinorAgeLimit;
             return new FamilyMemberResponse(
                 Id: $"FAM-{member.Id:D3}",
                 MemberPatientId: member.Id,
@@ -1007,20 +1018,20 @@ public sealed class FamilyProfileService : IFamilyProfileService
                 IsPrimaryAccount: false,
                 AvatarUrl: null,
                 BirthDate: FormatDate(member.DateOfBirth),
-                Age: CalculateAge(member.DateOfBirth),
+                Age: memberAge,
                 Gender: MapGender(member.Gender),
                 Nationality: "Việt Nam",
                 IdentificationNo: UnverifiedIdentityText,
                 IdentityIssueDate: null,
                 IdentityIssuePlace: null,
                 IsIdentityVerified: false,
-                Phone: null,
-                Email: null,
-                Address: null,
-                Guardian: ownerCreatedRelationship.StartsWith("Con", StringComparison.OrdinalIgnoreCase) ? self.FullName : null,
-                EmergencyContactName: null,
-                EmergencyContactRelation: null,
-                EmergencyPhone: null,
+                Phone: member.Phone,
+                Email: member.Email,
+                Address: member.Address,
+                Guardian: isMinorOwnerCreatedChild ? self.FullName : null,
+                EmergencyContactName: member.EmergencyContactName,
+                EmergencyContactRelation: member.EmergencyContactRelationship,
+                EmergencyPhone: member.EmergencyContactPhone,
                 LatestVisit: null,
                 FollowUpSchedule: null,
                 ServicePackage: null,
@@ -1086,12 +1097,14 @@ public sealed class FamilyProfileService : IFamilyProfileService
             );
         }
 
-        var isChild = relationship.StartsWith("Con", StringComparison.OrdinalIgnoreCase);
-        var isParent = relationship.Contains("Bố") || relationship.Contains("Mẹ");
+        var isChild = !isPendingOrUnverified && relationship.StartsWith("Con", StringComparison.OrdinalIgnoreCase);
+        var isPediatricChild = isChild && memberAge is < PediatricMaxAge;
+        var isMinorChild = isChild && memberAge is < MinorAgeLimit;
+        var isParent = !isPendingOrUnverified && (relationship.Contains("Bố") || relationship.Contains("Mẹ"));
 
-        var clinicalNotes = isChild
+        var clinicalNotes = isPediatricChild
             ? "Khám Nhi tự nguyện: Cần có phụ huynh đi cùng khi thăm khám"
-            : isParent
+            : isParent && effectivePhi
                 ? "Ủy quyền nhận kết quả xét nghiệm và quản lý lịch khám định kỳ"
                 : null;
 
@@ -1106,7 +1119,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             IsPrimaryAccount: false,
             AvatarUrl: null,
             BirthDate: isPendingOrUnverified ? null : FormatDate(member.DateOfBirth),
-            Age: isPendingOrUnverified ? null : CalculateAge(member.DateOfBirth),
+            Age: isPendingOrUnverified ? null : memberAge,
             Gender: isPendingOrUnverified ? null : MapGender(member.Gender),
             Nationality: "Việt Nam",
             IdentificationNo: isVerified ? MaskedVerifiedText : UnverifiedIdentityText,
@@ -1116,7 +1129,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             Phone: isPendingOrUnverified ? null : member.Phone,
             Email: isPendingOrUnverified ? null : member.Email,
             Address: isPendingOrUnverified ? null : (member.Address ?? self.Address),
-            Guardian: isChild ? self.FullName : null,
+            Guardian: isMinorChild ? self.FullName : null,
             EmergencyContactName: isPendingOrUnverified ? null : member.EmergencyContactName,
             EmergencyContactRelation: isPendingOrUnverified ? null : member.EmergencyContactRelationship,
             EmergencyPhone: isPendingOrUnverified ? null : member.EmergencyContactPhone,
@@ -1261,13 +1274,17 @@ public sealed class FamilyProfileService : IFamilyProfileService
         };
     }
 
-    private static string GetSubStatus(string relationship)
+    private static string GetSubStatus(string relationship, int? age)
     {
         return relationship switch
         {
-            "Con trai" or "Con gái" => "Hồ sơ nhi khoa ngoại trú",
+            "Con trai" or "Con gái" => age is < PediatricMaxAge
+                ? "Hồ sơ nhi khoa ngoại trú"
+                : "Hồ sơ liên kết gia đình",
             "Vợ" or "Chồng" => "Hồ sơ liên kết gia đình",
-            "Mẹ ruột" or "Bố ruột" => "Hồ sơ người cao tuổi",
+            "Mẹ ruột" or "Bố ruột" => age is >= ElderlyMinAge
+                ? "Hồ sơ người cao tuổi"
+                : "Hồ sơ liên kết gia đình",
             _ => "Hồ sơ thành viên liên kết"
         };
     }

@@ -41,7 +41,7 @@ const NAV_ITEMS: ReceptionNavItem[] = [
   {
     id: 'check-in',
     label: 'Check-in & Tiếp nhận',
-    href: '/reception/patients',
+    href: '/reception/patients?view=check-in&tab=HAS_APPOINTMENT',
     icon: ClipboardCheck,
   },
   {
@@ -65,7 +65,7 @@ const NAV_ITEMS: ReceptionNavItem[] = [
   {
     id: 'patients',
     label: 'Hồ sơ bệnh nhân',
-    href: '/reception/patients',
+    href: '/reception/patients?view=patients&tab=ALL',
     icon: Users,
   },
   {
@@ -77,7 +77,7 @@ const NAV_ITEMS: ReceptionNavItem[] = [
   {
     id: 'appointments',
     label: 'Lịch hẹn hôm nay',
-    href: '/reception/patients',
+    href: '/reception/patients?view=appointments&tab=HAS_APPOINTMENT',
     icon: Calendar,
   },
 ];
@@ -95,9 +95,15 @@ export function ReceptionSidebar({ activeItem }: ReceptionSidebarProps) {
   const visibleNavItems = NAV_ITEMS.filter(
     (item) => item.id !== 'identity-claims' || canVerifyIdentity,
   );
+  const viewParam = new URLSearchParams(location.search).get('view');
+  const preferredNavId =
+    (location.state as { navId?: string } | null)?.navId ??
+    (viewParam === 'check-in' || viewParam === 'patients' || viewParam === 'appointments'
+      ? viewParam
+      : undefined);
   const activeNavId = resolveActiveSidebarNavId(visibleNavItems, location.pathname, {
     override: activeItem,
-    preferredId: (location.state as { navId?: string } | null)?.navId,
+    preferredId: preferredNavId,
   });
   const staffDisplayName = user?.fullName?.trim() || 'Nhân viên tiếp đón';
   const subLabel = user?.staffCode?.trim()
@@ -213,7 +219,6 @@ export function ReceptionSidebar({ activeItem }: ReceptionSidebarProps) {
               <span>Quầy tiếp đón ngoại trú</span>
             </div>
             <div className="flex items-center justify-between font-mono text-sub">
-            
               <span className="font-semibold text-emerald-700">1900 6868</span>
             </div>
           </div>

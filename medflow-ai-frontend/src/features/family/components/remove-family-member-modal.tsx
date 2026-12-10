@@ -5,6 +5,7 @@ import { Modal } from '@/shared/ui/modal';
 
 import { useRemoveFamilyMember } from '../hooks/use-remove-family-member';
 import type { FamilyMember } from '../types/family.types';
+import { isPendingFamilyLink } from '../utils/family-permissions';
 
 interface RemoveFamilyMemberModalProps {
   open: boolean;
@@ -20,12 +21,15 @@ export function RemoveFamilyMemberModal({
   onSuccess,
 }: RemoveFamilyMemberModalProps) {
   const removeMutation = useRemoveFamilyMember();
+  const isPendingVerification = isPendingFamilyLink(member);
 
-  const [reason, setReason] = useState('Người thân đã tự lập tài khoản riêng');
+  const [reason, setReason] = useState(
+    isPendingVerification ? 'Thông tin hồ sơ tạo nhầm' : 'Người thân đã tự lập tài khoản riêng',
+  );
   const [confirmUnderstood, setConfirmUnderstood] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const isBlockedByAppointment = Boolean(member.hasActiveAppointment);
+  const isBlockedByAppointment = !isPendingVerification && Boolean(member.hasActiveAppointment);
 
   const handleConfirmRemove = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,10 +60,14 @@ export function RemoveFamilyMemberModal({
           </div>
           <div>
             <h3 className="text-base font-bold text-slate-900 sm:text-lg">
-              Gỡ liên kết Hồ sơ Người thân
+              {isPendingVerification
+                ? 'Hủy yêu cầu liên kết Hồ sơ'
+                : 'Gỡ liên kết Hồ sơ Người thân'}
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Hủy ủy quyền quản lý hồ sơ khám chữa bệnh ngoại trú
+              {isPendingVerification
+                ? 'Thu hồi yêu cầu xác minh hồ sơ người thân đang chờ xử lý'
+                : 'Hủy ủy quyền quản lý hồ sơ khám chữa bệnh ngoại trú'}
             </p>
           </div>
         </div>
@@ -134,9 +142,19 @@ export function RemoveFamilyMemberModal({
             <div className="flex items-start gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-3.5 text-xs text-amber-900 leading-relaxed">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
               <p>
-                <strong>Lưu ý bảo mật EHR:</strong> Toàn bộ lịch sử bệnh án và kết quả xét nghiệm đã
-                khám trước đây vẫn được lưu trữ vĩnh viễn trên hệ thống bệnh viện theo quy định Bộ Y
-                Tế. Thao tác này chỉ gỡ quyền đặt lịch và theo dõi thay.
+                {isPendingVerification ? (
+                  <>
+                    <strong>Lưu ý hủy yêu cầu:</strong> Yêu cầu liên kết này đang chờ xác minh và
+                    chưa kích hoạt quyền truy cập y tế. Xác nhận hủy sẽ gỡ bỏ yêu cầu khỏi danh sách
+                    hồ sơ gia đình của bạn.
+                  </>
+                ) : (
+                  <>
+                    <strong>Lưu ý bảo mật EHR:</strong> Toàn bộ lịch sử bệnh án và kết quả xét
+                    nghiệm đã khám trước đây vẫn được lưu trữ vĩnh viễn trên hệ thống bệnh viện theo
+                    quy định Bộ Y Tế. Thao tác này chỉ gỡ quyền đặt lịch và theo dõi thay.
+                  </>
+                )}
               </p>
             </div>
 
@@ -171,9 +189,19 @@ export function RemoveFamilyMemberModal({
                 className="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500"
               />
               <span className="text-xs text-slate-700 leading-relaxed">
-                Tôi xác nhận muốn gỡ liên kết hồ sơ của{' '}
-                <strong className="text-slate-900">{member.fullName}</strong> và hiểu rằng tôi sẽ
-                không thể đặt lịch hoặc xem kết quả khám bệnh của người thân này nữa.
+                {isPendingVerification ? (
+                  <>
+                    Tôi xác nhận muốn hủy yêu cầu liên kết hồ sơ của{' '}
+                    <strong className="text-slate-900">{member.fullName}</strong> khỏi danh sách hồ
+                    sơ gia đình.
+                  </>
+                ) : (
+                  <>
+                    Tôi xác nhận muốn gỡ liên kết hồ sơ của{' '}
+                    <strong className="text-slate-900">{member.fullName}</strong> và hiểu rằng tôi
+                    sẽ không thể đặt lịch hoặc xem kết quả khám bệnh của người thân này nữa.
+                  </>
+                )}
               </span>
             </label>
 
@@ -192,8 +220,14 @@ export function RemoveFamilyMemberModal({
                 disabled={!confirmUnderstood || isSubmitting}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-rose-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Trash2 className="h-4 w-4" />
-                {isSubmitting ? 'Đang gỡ...' : 'Xác nhận gỡ liên kết'}
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {isPendingVerification
+                  ? isSubmitting
+                    ? 'Đang hủy...'
+                    : 'Xác nhận hủy yêu cầu'
+                  : isSubmitting
+                    ? 'Đang gỡ...'
+                    : 'Xác nhận gỡ liên kết'}
               </button>
             </div>
           </form>

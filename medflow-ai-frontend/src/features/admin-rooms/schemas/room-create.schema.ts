@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { CreateRoomInput } from '../types/room-create.types';
+import { ROOM_TYPE_VALUES, type CreateRoomInput } from '../types/room-create.types';
 
 export const ROOM_CAPACITY_OPTIONS = [1, 2, 3, 4] as const;
 
@@ -9,9 +9,14 @@ export const roomCreateSchema = z.object({
     .string()
     .trim()
     .min(1, 'Vui lòng nhập mã phòng')
-    .regex(/^RM-\d{3,4}$/, 'Mã phòng phải có dạng RM-xxx (3–4 chữ số)'),
+    .min(2, 'Mã phòng phải có ít nhất 2 ký tự')
+    .max(40, 'Mã phòng tối đa 40 ký tự')
+    .regex(
+      /^[A-Za-z0-9][A-Za-z0-9_-]*$/,
+      'Mã phòng chỉ gồm chữ cái, số, dấu "-" hoặc "_" (VD: RM-202, CTCH-001)',
+    ),
   name: z.string().trim().min(1, 'Vui lòng nhập tên phòng').max(120, 'Tên phòng tối đa 120 ký tự'),
-  type: z.enum(['OUTPATIENT', 'PROCEDURAL']),
+  type: z.enum(ROOM_TYPE_VALUES),
   department: z.string().min(1, 'Vui lòng chọn khoa phụ trách'),
   location: z.string().trim().min(1, 'Vui lòng nhập vị trí phòng'),
   capacity: z
@@ -27,7 +32,7 @@ export type RoomCreateFormValues = z.infer<typeof roomCreateSchema>;
 export const DEFAULT_ROOM_FORM_VALUES: CreateRoomInput = {
   code: '',
   name: '',
-  type: 'OUTPATIENT',
+  type: 'EXAMINATION',
   department: '',
   location: '',
   capacity: 1,
