@@ -86,7 +86,7 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
             .Where(s =>
                 s.ServiceId == serviceId &&
                 s.Status != null &&
-                s.Status.ToUpper() == "OPEN" &&
+                (s.Status.ToUpper() == "OPEN" || s.Status.ToUpper() == "FULL") &&
                 s.DoctorId != null &&
                 (sourceDoctorId == null || s.DoctorId != sourceDoctorId) &&
                 s.StartsAt != null &&
@@ -227,8 +227,7 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
             throw new ValidationException("[REASSIGN_DIFFERENT_DAY] Chỉ được đổi sang khung giờ trong cùng ngày hẹn.");
         }
 
-        var targetStatus = AppointmentBookingRules.NormalizeStatusKey(target.Status);
-        if (!string.Equals(targetStatus, "OPEN", StringComparison.OrdinalIgnoreCase))
+        if (AppointmentBookingRules.IsAdminClosed(target.Status))
         {
             throw new ConflictException($"[REASSIGN_SLOT_CLOSED] Khung giờ SLT-{target.Id:D3} đã đóng, không thể đổi lịch hẹn sang.");
         }
@@ -303,10 +302,7 @@ public sealed class ReceptionAppointmentReassignService : IReceptionAppointmentR
                 .FirstOrDefaultAsync(s => s.Id == target.Id, ct)
                 ?? throw new NotFoundException($"[REASSIGN_TARGET_NOT_FOUND] Không tìm thấy khung giờ đích SLT-{target.Id:D3}.");
 
-            if (!string.Equals(
-                    AppointmentBookingRules.NormalizeStatusKey(lockedTarget.Status),
-                    "OPEN",
-                    StringComparison.OrdinalIgnoreCase))
+            if (AppointmentBookingRules.IsAdminClosed(lockedTarget.Status))
             {
                 throw new ConflictException($"[REASSIGN_SLOT_CLOSED] Khung giờ SLT-{lockedTarget.Id:D3} vừa đóng. Vui lòng chọn khung giờ khác.");
             }

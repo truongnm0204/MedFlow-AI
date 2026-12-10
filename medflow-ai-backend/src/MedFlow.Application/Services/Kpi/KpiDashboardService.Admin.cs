@@ -67,7 +67,7 @@ public sealed partial class KpiDashboardService
             .Where(slot =>
                 slot.DoctorId.HasValue &&
                 activeDoctorIds.Contains(slot.DoctorId.Value) &&
-                KpiMetrics.NormalizeStatus(slot.Status) == "OPEN" &&
+                (KpiMetrics.NormalizeStatus(slot.Status) is "OPEN" or "FULL") &&
                 (slot.Capacity ?? 0) > 0)
             .ToList();
 

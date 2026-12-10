@@ -796,6 +796,7 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
             }
 
             // Re-confirm diagnosis & complete visit with dedicated EMR instructions
+            var followUpDate = DateOnly.FromDateTime(HospitalClock.GetNow(TimeProvider.System)).AddDays(14);
             await using (var scope = Factory.Services.CreateAsyncScope())
             {
                 var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
@@ -820,7 +821,7 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
                         ConfirmNoPrescription: true,
                         DischargeInstructions: "Ăn chín uống sôi, chia nhỏ bữa ăn.",
                         FollowUpInstructions: "Tái khám sau 14 ngày.",
-                        FollowUpDate: new DateOnly(2026, 12, 10),
+                        FollowUpDate: followUpDate,
                         WarningSigns: "Sốt cao liên tục hoặc đau bụng tăng dần."));
                 Assert.Equal("COMPLETED", completed.Visit.Status);
             }
@@ -846,7 +847,7 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
             Assert.Equal("Tiếp tục phác đồ ngoại trú 7 ngày.", latestRev.TreatmentPlan);
             Assert.Equal("Ăn chín uống sôi, chia nhỏ bữa ăn.", latestRev.DischargeInstructions);
             Assert.Equal("Tái khám sau 14 ngày.", latestRev.FollowUpInstructions);
-            Assert.Equal(new DateOnly(2026, 12, 10), latestRev.FollowUpDate);
+            Assert.Equal(followUpDate, latestRev.FollowUpDate);
             Assert.Equal("Sốt cao liên tục hoặc đau bụng tăng dần.", latestRev.WarningSigns);
 
             // Verify PatientMedicalRecordService surfaces dedicated EMR columns to the owning patient
@@ -860,7 +861,8 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
                 Assert.Equal("Tiếp tục phác đồ ngoại trú 7 ngày.", detail.TreatmentPlan);
                 Assert.Equal("Ăn chín uống sôi, chia nhỏ bữa ăn.", detail.DischargeInstructions);
                 Assert.Equal("Tái khám sau 14 ngày.", detail.FollowUpInstructions);
-                Assert.Equal("2026-12-10", detail.FollowUpDate);
+                var expectedFollowUpIso = followUpDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                Assert.Equal(expectedFollowUpIso, detail.FollowUpDate);
                 Assert.Equal("Sốt cao liên tục hoặc đau bụng tăng dần.", detail.WarningSigns);
             }
         }

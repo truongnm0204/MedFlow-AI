@@ -586,24 +586,29 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
 
             Db.ChangeTracker.Clear();
             var visitReturn = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == visit.Id);
-            // Stage E2 (QE-10): finalizing the last order stamps ReadyForReturnAt and holds AWAITING_RESULTS;
-            // it does NOT auto-mint a RETURN_CONSULTATION ticket. Reception coordinates the single READY ticket.
-            Assert.Equal("AWAITING_RESULTS", visitReturn.Status);
+            // ADR 0075 (supersedes Stage E2 QE-10): finalizing the last mandatory order auto-mints
+            // exactly one RETURN_CONSULTATION ticket (source AUTO_RETURN, WAITING/NOT_ARRIVED) and
+            // moves the visit to RETURN_CONSULTATION; reception then confirms presence to activate it.
+            Assert.Equal("RETURN_CONSULTATION", visitReturn.Status);
             Assert.NotNull(visitReturn.ReadyForReturnAt);
-            Assert.Empty(await Db.QueueEntries.AsNoTracking()
+            var autoReturnEntry = Assert.Single(await Db.QueueEntries.AsNoTracking()
                 .Where(q =>
                     q.VisitId == visit.Id &&
                     q.QueueType == "RETURN_CONSULTATION" &&
                     q.Status != "CANCELLED" &&
                     q.Status != "COMPLETED")
                 .ToListAsync());
+            Assert.Equal("AUTO_RETURN", autoReturnEntry.Source);
+            Assert.Equal("WAITING", autoReturnEntry.Status);
+            Assert.Equal("NOT_ARRIVED", autoReturnEntry.PresenceStatus);
 
             using (var enrollReturnResp = await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/reception/visits/{visitCode}/return-enrollment",
                 new CreateReturnEnrollmentRequestDto(
                     Purpose: QueueCoordinationPurposes.ResultConclusion,
-                    IdempotencyKey: $"e2e01-return-{visitCode}"),
+                    IdempotencyKey: $"e2e01-return-{visitCode}",
+                    ConfirmPresent: true),
                 receptionToken))
             {
                 Assert.True(enrollReturnResp.StatusCode == HttpStatusCode.OK, await enrollReturnResp.Content.ReadAsStringAsync());
