@@ -140,6 +140,23 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
     {
         const long memberPatientId = 11;
         const long ownerPatientId = 1;
+
+        // Test-isolation: the member patient row is not part of the minimal CI seed,
+        // so create it when missing instead of assuming a seeded fixture row.
+        var createdMemberPatient = false;
+        if (!await Db.Patients.AnyAsync(p => p.Id == memberPatientId))
+        {
+            Db.Patients.Add(new Patient
+            {
+                Id = memberPatientId,
+                PatientCode = "PAT-RF-MEMBER-11",
+                FullName = "Người thân kiểm tra quyền tải tệp",
+                Status = "ACTIVE",
+            });
+            await Db.SaveChangesAsync();
+            createdMemberPatient = true;
+        }
+
         var hadLink = await Db.PatientFamilyLinks.AnyAsync(link =>
             link.OwnerPatientId == ownerPatientId && link.MemberPatientId == memberPatientId);
         if (!hadLink)
@@ -178,6 +195,11 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
                 await Db.PatientFamilyLinks
                     .Where(link => link.OwnerPatientId == ownerPatientId && link.MemberPatientId == memberPatientId)
                     .ExecuteDeleteAsync();
+            }
+
+            if (createdMemberPatient)
+            {
+                await Db.Patients.Where(p => p.Id == memberPatientId).ExecuteDeleteAsync();
             }
         }
     }

@@ -235,7 +235,11 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
         {
             var nowLocal = AppointmentBookingRules.GetVietnamNow(TimeProvider.System);
             var today = DateOnly.FromDateTime(nowLocal);
-            var slotStart = today.ToDateTime(new TimeOnly(nowLocal.Hour, 0)).AddMinutes(10);
+            // Time-dependent fixture repair: the slot must sit inside the check-in window
+            // ([start - earlyMinutes, end + grace]) whenever the test runs. The previous
+            // fixed-hour computation closed the window at minute :40 of the current hour,
+            // so the test failed deterministically in the last third of every hour.
+            var slotStart = nowLocal.AddMinutes(5);
             var slotEnd = slotStart.AddMinutes(30);
 
             using (var setupScope = Factory.Services.CreateScope())
@@ -373,7 +377,8 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                 payload);
             var firstRes = await Client.SendAsync(firstReq);
 
-            Assert.Equal(HttpStatusCode.OK, firstRes.StatusCode);
+            Assert.True(firstRes.StatusCode == HttpStatusCode.OK,
+                $"check-in => {(int)firstRes.StatusCode}: {await firstRes.Content.ReadAsStringAsync()}");
             var dto = await firstRes.Content.ReadFromJsonAsync<CheckInScheduledPatientResponseDto>();
             Assert.NotNull(dto);
             createdVisitId = dto.VisitId;
