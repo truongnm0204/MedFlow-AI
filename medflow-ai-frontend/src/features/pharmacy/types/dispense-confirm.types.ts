@@ -65,6 +65,8 @@ export interface ConfirmDispenseItemPayload {
 
 export interface ConfirmDispensePayload {
   prescriptionIdOrCode?: string;
+  /** Mã đơn thuốc đã quét/đối chiếu ở bước xác minh — BE bắt buộc (SCAN_CODE_REQUIRED khi thiếu). */
+  scannedCode?: string;
   receiverName?: string;
   relationship?: string;
   receiverIdentityCard?: string;

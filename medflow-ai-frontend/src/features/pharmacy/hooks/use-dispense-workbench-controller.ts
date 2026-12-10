@@ -210,10 +210,15 @@ export function useDispenseWorkbenchController() {
 
   const handleConfirmDispense = async () => {
     if (!items.length || step4Reason || confirmMutation.isPending) return;
+    // BE bắt buộc scannedCode (409 SCAN_CODE_REQUIRED): gửi đúng mã đã quét/đối chiếu ở bước 3,
+    // không tự điền — thiếu quét thì chặn ngay phía client.
+    const scanned = step.scanValue.trim();
+    if (!step.scanConfirmed || !scanned) return;
     try {
       const result = await confirmMutation.mutateAsync({
         isIdentityVerified: true,
         checksConfirmed: true,
+        scannedCode: scanned,
         items: items.map((item) => ({
           prescriptionItemId: item.prescriptionItemId ?? Number(item.id),
           medicineBatchId: item.selectedBatchId ?? null,
