@@ -26,6 +26,7 @@ import { toSearchCheckIn } from '../../utils/workbench-checkin';
 
 interface WorkbenchSearchModalProps {
   open: boolean;
+  initialTab?: SearchFilterTab;
   onClose: () => void;
   onChanged: () => void;
   onNotice: (message: string) => void;
@@ -37,6 +38,7 @@ interface WorkbenchSearchModalProps {
 
 export function WorkbenchSearchModal({
   open,
+  initialTab = 'ALL',
   onClose,
   onChanged,
   onNotice,
@@ -46,7 +48,7 @@ export function WorkbenchSearchModal({
 }: WorkbenchSearchModalProps) {
   const { todayLabel } = useServerToday();
   const [query, setQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<SearchFilterTab>('ALL');
+  const [activeTab, setActiveTab] = useState<SearchFilterTab>(initialTab);
   const [page, setPage] = useState(1);
   const [checkInAppointment, setCheckInAppointment] = useState<ScheduledCheckInAppointment | null>(
     null,
@@ -92,7 +94,11 @@ export function WorkbenchSearchModal({
         <div className="space-y-4 p-6">
           <div className="flex flex-wrap items-start justify-between gap-3 pr-6">
             <div>
-              <h2 className="text-base font-bold text-ink">Tra cứu bệnh nhân &amp; lịch hẹn</h2>
+              <h2 className="text-base font-bold text-ink">
+                {activeTab === 'HAS_APPOINTMENT'
+                  ? 'Lịch hẹn hôm nay'
+                  : 'Tra cứu bệnh nhân & lịch hẹn'}
+              </h2>
               <p className="text-xs text-sub">
                 Tìm theo tên, mã bệnh nhân, CCCD hoặc số điện thoại.
               </p>

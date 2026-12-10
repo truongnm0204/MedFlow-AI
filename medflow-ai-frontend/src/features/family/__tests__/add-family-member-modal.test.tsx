@@ -60,7 +60,7 @@ describe('AddFamilyMemberModal — DEMO-12 viewport overflow & reset (#950)', ()
       </QueryClientProvider>,
     );
 
-    const nameInput = screen.getByPlaceholderText('VD: NGUYỄN VĂN B') as HTMLInputElement;
+    const nameInput = screen.getByPlaceholderText('VD: Nguyễn Văn B') as HTMLInputElement;
     const cccdInput = screen.getByPlaceholderText('VD: 001218... (nếu có)') as HTMLInputElement;
     fireEvent.change(nameInput, { target: { value: 'Nguyễn Văn Tạm' } });
     fireEvent.change(cccdInput, { target: { value: '001201889999' } });
@@ -72,7 +72,7 @@ describe('AddFamilyMemberModal — DEMO-12 viewport overflow & reset (#950)', ()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Mở lại modal' }));
-    expect((screen.getByPlaceholderText('VD: NGUYỄN VĂN B') as HTMLInputElement).value).toBe('');
+    expect((screen.getByPlaceholderText('VD: Nguyễn Văn B') as HTMLInputElement).value).toBe('');
     expect((screen.getByPlaceholderText('VD: 001218... (nếu có)') as HTMLInputElement).value).toBe(
       '',
     );
@@ -93,7 +93,7 @@ describe('AddFamilyMemberModal — DEMO-12 viewport overflow & reset (#950)', ()
       </QueryClientProvider>,
     );
 
-    fireEvent.change(screen.getByPlaceholderText('VD: NGUYỄN VĂN B'), {
+    fireEvent.change(screen.getByPlaceholderText('VD: Nguyễn Văn B'), {
       target: { value: 'Trần Văn Mới' },
     });
     fireEvent.change(screen.getByPlaceholderText('15/08/2018'), {
@@ -113,7 +113,7 @@ describe('AddFamilyMemberModal — DEMO-12 viewport overflow & reset (#950)', ()
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Mở lại modal' }));
-    expect((screen.getByPlaceholderText('VD: NGUYỄN VĂN B') as HTMLInputElement).value).toBe('');
+    expect((screen.getByPlaceholderText('VD: Nguyễn Văn B') as HTMLInputElement).value).toBe('');
     expect((screen.getByPlaceholderText('15/08/2018') as HTMLInputElement).value).toBe('');
     expect((screen.getByPlaceholderText('VD: 001218... (nếu có)') as HTMLInputElement).value).toBe(
       '',

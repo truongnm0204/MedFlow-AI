@@ -127,4 +127,64 @@ describe('ReceptionIdentityClaimPage', () => {
     );
     expect(await screen.findByRole('button', { name: /Từ chối/i })).toBeInTheDocument();
   });
+
+  it('lists, verifies, and rejects pending family links in the Liên kết người thân tab (#962)', async () => {
+    const user = userEvent.setup();
+    const pendingLink = {
+      linkId: '1:12',
+      ownerPatientId: 1,
+      ownerPatientCode: 'PAT-0001',
+      ownerFullName: 'Nguyễn Văn An',
+      memberPatientId: 12,
+      memberPatientCode: 'PAT-0012',
+      memberFullName: 'Bé Bình',
+      memberBirthDate: '15/08/2019',
+      memberGender: 'FEMALE',
+      relationship: 'CHILD',
+      memberCreatedByOwner: true,
+      hasVerifiedIdentity: true,
+      existingPatientMatched: false,
+      fullNameMatched: true,
+      birthDateMatched: true,
+      demographicsMatched: true,
+      requestedFullName: 'Bé Bình',
+      submittedAt: '2026-12-10T09:00:00Z',
+    };
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/reception/patient-identity-claims/family-links') {
+        return { data: [pendingLink] } as never;
+      }
+      return { data: [] } as never;
+    });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} } as never);
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <ReceptionIdentityClaimPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole('tab', { name: 'Liên kết người thân' }));
+
+    expect(await screen.findByText('Bé Bình')).toBeInTheDocument();
+    expect(screen.getByText('Đã có CCCD mã hóa')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Xác minh liên kết/i }));
+    expect(post).toHaveBeenCalledWith(
+      '/reception/patient-identity-claims/family-links/1%3A12/verify',
+    );
+
+    await user.click(screen.getByRole('button', { name: /Từ chối/i }));
+    await user.type(screen.getByLabelText('Lý do từ chối'), 'Chưa xuất trình giấy khai sinh');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Từ chối' }));
+
+    expect(post).toHaveBeenCalledWith(
+      '/reception/patient-identity-claims/family-links/1%3A12/reject',
+      { reason: 'Chưa xuất trình giấy khai sinh' },
+    );
+  });
 });

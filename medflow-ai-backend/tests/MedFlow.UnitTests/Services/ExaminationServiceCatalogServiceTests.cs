@@ -537,4 +537,59 @@ public sealed class ExaminationServiceCatalogServiceTests : IDisposable
         Assert.Equal("Khu Khám Ngoại trú (Phòng 305)", blankLocDto.Location);
         Assert.DoesNotContain("Khu Demo", blankLocDto.Location, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task SearchAsync_ReturnsDynamicActiveDepartmentsWithActiveExaminationServices()
+    {
+        var activeDept = new Department
+        {
+            Id = 60,
+            HospitalId = 1,
+            DepartmentCode = "CTCH",
+            Name = "Khoa Chẩn đoán hình ảnh 36",
+            IsActive = true,
+        };
+        var inactiveDept = new Department
+        {
+            Id = 61,
+            HospitalId = 1,
+            DepartmentCode = "INACT",
+            Name = "Khoa Ngừng Hoạt Động",
+            IsActive = false,
+        };
+        _db.Departments.AddRange(activeDept, inactiveDept);
+
+        _db.Services.AddRange(
+            new Service
+            {
+                Id = 60,
+                HospitalId = 1,
+                DepartmentId = 60,
+                ServiceCode = "EX-CTCH-01",
+                Name = "Chẩn đoán hình ảnh 36",
+                ServiceType = "EXAMINATION",
+                AllowsOnlineBooking = true,
+                IsActive = true,
+            },
+            new Service
+            {
+                Id = 61,
+                HospitalId = 1,
+                DepartmentId = 61,
+                ServiceCode = "EX-INACT-01",
+                Name = "Dịch vụ khoa ngừng",
+                ServiceType = "EXAMINATION",
+                AllowsOnlineBooking = true,
+                IsActive = true,
+            });
+        await _db.SaveChangesAsync();
+
+        var result = await _sut.SearchAsync(new SearchExaminationServicesRequest { Department = "CTCH" });
+
+        Assert.NotNull(result.Departments);
+        Assert.Contains(result.Departments, d => d.Id == "ctch" && d.Code == "CTCH" && d.Name == "Khoa Chẩn đoán hình ảnh 36");
+        Assert.DoesNotContain(result.Departments, d => d.Code == "INACT");
+        Assert.Single(result.Data);
+        Assert.Equal("EX-CTCH-01", result.Data[0].ServiceCode);
+    }
 }

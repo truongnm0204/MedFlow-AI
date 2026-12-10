@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, CheckCircle2, FileWarning, ShieldCheck, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileWarning, ShieldCheck, Users, XCircle } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -18,15 +18,28 @@ import { ReceptionSidebar } from '@/features/reception/components/reception-side
 import {
   useApproveIdentityClaimMutation,
   useIdentityClaimQueueQuery,
+  usePendingFamilyLinksQuery,
+  useRejectFamilyLinkMutation,
   useRejectIdentityClaimMutation,
+  useVerifyFamilyLinkMutation,
 } from '../hooks/use-identity-claims';
-import type { StaffIdentityClaim } from '../types/identity-claim.types';
+import type { PendingFamilyLinkReview, StaffIdentityClaim } from '../types/identity-claim.types';
 
-type QueueTab = 'PENDING' | 'NEEDS_RECONCILIATION';
+type QueueTab = 'PENDING' | 'NEEDS_RECONCILIATION' | 'FAMILY_LINKS';
 
 const TAB_LABELS: Record<QueueTab, string> = {
   PENDING: 'Chờ xác minh',
   NEEDS_RECONCILIATION: 'Cần đối soát',
+  FAMILY_LINKS: 'Liên kết người thân',
+};
+
+const RELATIONSHIP_LABELS: Record<string, string> = {
+  CHILD: 'Con',
+  SON: 'Con trai',
+  DAUGHTER: 'Con gái',
+  SPOUSE: 'Vợ / Chồng',
+  PARENT: 'Bố / Mẹ',
+  OTHER: 'Người thân khác',
 };
 
 function formatDateTime(value: string): string {
@@ -49,11 +62,18 @@ export function ReceptionIdentityClaimPage() {
   const backRoute = getRoleLandingRoute(user?.roles);
   const [tab, setTab] = useState<QueueTab>('PENDING');
   const [rejecting, setRejecting] = useState<StaffIdentityClaim | null>(null);
+  const [rejectingFamilyLink, setRejectingFamilyLink] = useState<PendingFamilyLinkReview | null>(
+    null,
+  );
   const [reason, setReason] = useState('');
 
-  const queueQuery = useIdentityClaimQueueQuery(tab);
+  const claimStatusParam = tab === 'FAMILY_LINKS' ? undefined : tab;
+  const queueQuery = useIdentityClaimQueueQuery(claimStatusParam);
+  const familyLinksQuery = usePendingFamilyLinksQuery(tab === 'FAMILY_LINKS');
   const approve = useApproveIdentityClaimMutation();
   const reject = useRejectIdentityClaimMutation();
+  const verifyFamilyLink = useVerifyFamilyLinkMutation();
+  const rejectFamilyLink = useRejectFamilyLinkMutation();
 
   const handleApprove = async (claim: StaffIdentityClaim) => {
     try {
@@ -69,14 +89,39 @@ export function ReceptionIdentityClaimPage() {
   };
 
   const handleReject = async () => {
-    if (!rejecting || reason.trim().length < 5) return;
+    if (reason.trim().length < 5) return;
+    if (rejecting) {
+      try {
+        await reject.mutateAsync({ claimId: rejecting.claimId, reason: reason.trim() });
+        toast.success('Đã từ chối yêu cầu.');
+        setRejecting(null);
+        setReason('');
+      } catch {
+        // lỗi hiển thị qua reject.error
+      }
+      return;
+    }
+    if (rejectingFamilyLink) {
+      try {
+        await rejectFamilyLink.mutateAsync({
+          linkId: rejectingFamilyLink.linkId,
+          reason: reason.trim(),
+        });
+        toast.success('Đã từ chối liên kết người thân.');
+        setRejectingFamilyLink(null);
+        setReason('');
+      } catch {
+        // lỗi hiển thị qua rejectFamilyLink.error
+      }
+    }
+  };
+
+  const handleVerifyFamilyLink = async (link: PendingFamilyLinkReview) => {
     try {
-      await reject.mutateAsync({ claimId: rejecting.claimId, reason: reason.trim() });
-      toast.success('Đã từ chối yêu cầu.');
-      setRejecting(null);
-      setReason('');
+      await verifyFamilyLink.mutateAsync(link.linkId);
+      toast.success('Đã xác minh liên kết người thân.');
     } catch {
-      // lỗi hiển thị qua reject.error
+      // lỗi hiển thị qua verifyFamilyLink.error
     }
   };
 
@@ -104,57 +149,100 @@ export function ReceptionIdentityClaimPage() {
 
         {approve.isError ? <Alert tone="error">{getErrorMessage(approve.error)}</Alert> : null}
         {reject.isError ? <Alert tone="error">{getErrorMessage(reject.error)}</Alert> : null}
-        {queueQuery.isError ? (
-          <Alert tone="error">{getErrorMessage(queueQuery.error)}</Alert>
+        {verifyFamilyLink.isError ? (
+          <Alert tone="error">{getErrorMessage(verifyFamilyLink.error)}</Alert>
         ) : null}
-
-        {queueQuery.isPending ? (
-          <Card className="p-8 text-center text-sm text-sub">Đang tải hàng đợi…</Card>
-        ) : (queueQuery.data ?? []).length === 0 ? (
-          <Card className="flex flex-col items-center gap-2 p-10 text-center">
-            <CheckCircle2 className="h-7 w-7 text-emerald-600" aria-hidden="true" />
-            <p className="text-sm font-semibold text-ink">Không có yêu cầu nào</p>
-            <p className="text-xs text-sub">Hàng đợi {TAB_LABELS[tab].toLowerCase()} đang trống.</p>
-          </Card>
-        ) : (
-          <div className="space-y-3">
-            {queueQuery.data!.map((claim) => (
-              <Card key={claim.claimId} className="p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="font-mono text-sm font-bold text-ink">
-                      Hồ sơ: {claim.requestedPatientCode}
-                    </p>
-                    <p className="mt-1 text-xs text-sub">
-                      Yêu cầu #{claim.claimId} • gửi {formatDateTime(claim.createdAt)}
-                    </p>
-                    <p className="mt-0.5 text-xs text-sub">
-                      Hết hạn {formatDateTime(claim.expiresAt)} • cơ sở #{claim.hospitalId}
-                    </p>
+        {rejectFamilyLink.isError ? (
+          <Alert tone="error">{getErrorMessage(rejectFamilyLink.error)}</Alert>
+        ) : null}
+        {tab === 'FAMILY_LINKS' ? (
+          familyLinksQuery.isError ? (
+            <Alert tone="error">{getErrorMessage(familyLinksQuery.error)}</Alert>
+          ) : familyLinksQuery.isPending ? (
+            <Card className="p-8 text-center text-sm text-sub">
+              Đang tải hàng đợi liên kết người thân…
+            </Card>
+          ) : (familyLinksQuery.data ?? []).length === 0 ? (
+            <Card className="flex flex-col items-center gap-2 p-10 text-center">
+              <CheckCircle2 className="h-7 w-7 text-emerald-600" aria-hidden="true" />
+              <p className="text-sm font-semibold text-ink">
+                Không có liên kết người thân chờ xác minh
+              </p>
+              <p className="text-xs text-sub">Hàng đợi liên kết người thân đang trống.</p>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {familyLinksQuery.data!.map((link) => (
+                <Card key={link.linkId} className="p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+                        <p className="text-sm font-bold text-ink">
+                          {link.memberFullName}{' '}
+                          <span className="font-mono text-xs text-sub">
+                            ({link.memberPatientCode})
+                          </span>
+                        </p>
+                        <Badge tone="sky">
+                          {RELATIONSHIP_LABELS[link.relationship.toUpperCase()] ??
+                            link.relationship}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-xs text-sub">
+                        Chủ hộ: <strong className="text-ink">{link.ownerFullName}</strong> (
+                        <span className="font-mono">{link.ownerPatientCode}</span>)
+                        {link.memberBirthDate ? ` • Ngày sinh: ${link.memberBirthDate}` : ''}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <Badge tone={link.hasVerifiedIdentity ? 'emerald' : 'slate'}>
+                          {link.hasVerifiedIdentity ? 'Đã có CCCD mã hóa' : 'Chưa có CCCD'}
+                        </Badge>
+                        <Badge tone={link.memberCreatedByOwner ? 'sky' : 'amber'}>
+                          {link.memberCreatedByOwner
+                            ? 'Chủ hộ tạo mới'
+                            : link.existingPatientMatched
+                              ? 'Đối chiếu hồ sơ có sẵn'
+                              : 'Chờ đối chiếu'}
+                        </Badge>
+                        {link.existingPatientMatched ? (
+                          <>
+                            <Badge tone={link.fullNameMatched ? 'emerald' : 'rose'}>
+                              {link.fullNameMatched ? 'Khớp họ tên' : 'Lệch họ tên'}
+                            </Badge>
+                            <Badge tone={link.birthDateMatched ? 'emerald' : 'rose'}>
+                              {link.birthDateMatched ? 'Khớp ngày sinh' : 'Lệch ngày sinh'}
+                            </Badge>
+                          </>
+                        ) : null}
+                      </div>
+                      {link.submittedAt ? (
+                        <p className="mt-1.5 text-xs text-sub">
+                          Gửi lúc {formatDateTime(link.submittedAt)}
+                        </p>
+                      ) : null}
+                    </div>
+                    <Badge tone="amber">Chờ xác minh</Badge>
                   </div>
-                  <Badge tone={claim.status === 'PENDING' ? 'amber' : 'sky'}>
-                    {TAB_LABELS[claim.status as QueueTab] ?? 'Không xác định'}
-                  </Badge>
-                </div>
 
-                {claim.status === 'PENDING' ? (
                   <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
                     <Button
                       type="button"
                       variant="primary"
                       size="md"
-                      loading={approve.isPending}
-                      onClick={() => void handleApprove(claim)}
+                      loading={verifyFamilyLink.isPending}
+                      onClick={() => void handleVerifyFamilyLink(link)}
                     >
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                      Phê duyệt
+                      Xác minh liên kết
                     </Button>
                     <Button
                       type="button"
                       variant="secondary"
                       size="md"
                       onClick={() => {
-                        setRejecting(claim);
+                        setRejecting(null);
+                        setRejectingFamilyLink(link);
                         setReason('');
                       }}
                     >
@@ -162,34 +250,112 @@ export function ReceptionIdentityClaimPage() {
                       Từ chối
                     </Button>
                   </div>
-                ) : (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-                    <p className="flex items-center gap-1.5 text-xs text-amber-700">
-                      <FileWarning className="h-4 w-4" aria-hidden="true" />
-                      Hồ sơ cần bộ phận quản lý hồ sơ đối soát trước khi liên kết.
-                    </p>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="md"
-                      onClick={() => {
-                        setRejecting(claim);
-                        setReason('');
-                      }}
-                    >
-                      <XCircle className="h-4 w-4" aria-hidden="true" />
-                      Từ chối
-                    </Button>
+                </Card>
+              ))}
+            </div>
+          )
+        ) : queueQuery.isError ? (
+          <Alert tone="error">{getErrorMessage(queueQuery.error)}</Alert>
+        ) : null}
+
+        {tab !== 'FAMILY_LINKS' &&
+          (queueQuery.isPending ? (
+            <Card className="p-8 text-center text-sm text-sub">Đang tải hàng đợi…</Card>
+          ) : (queueQuery.data ?? []).length === 0 ? (
+            <Card className="flex flex-col items-center gap-2 p-10 text-center">
+              <CheckCircle2 className="h-7 w-7 text-emerald-600" aria-hidden="true" />
+              <p className="text-sm font-semibold text-ink">Không có yêu cầu nào</p>
+              <p className="text-xs text-sub">
+                Hàng đợi {TAB_LABELS[tab].toLowerCase()} đang trống.
+              </p>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {queueQuery.data!.map((claim) => (
+                <Card key={claim.claimId} className="p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="font-mono text-sm font-bold text-ink">
+                        Hồ sơ: {claim.requestedPatientCode}
+                      </p>
+                      <p className="mt-1 text-xs text-sub">
+                        Yêu cầu #{claim.claimId} • gửi {formatDateTime(claim.createdAt)}
+                      </p>
+                      <p className="mt-0.5 text-xs text-sub">
+                        Hết hạn {formatDateTime(claim.expiresAt)} • cơ sở #{claim.hospitalId}
+                      </p>
+                    </div>
+                    <Badge tone={claim.status === 'PENDING' ? 'amber' : 'sky'}>
+                      {TAB_LABELS[claim.status as QueueTab] ?? 'Không xác định'}
+                    </Badge>
                   </div>
-                )}
-              </Card>
-            ))}
-          </div>
-        )}
+
+                  {claim.status === 'PENDING' ? (
+                    <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-4">
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="md"
+                        loading={approve.isPending}
+                        onClick={() => void handleApprove(claim)}
+                      >
+                        <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                        Phê duyệt
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="md"
+                        onClick={() => {
+                          setRejectingFamilyLink(null);
+                          setRejecting(claim);
+                          setReason('');
+                        }}
+                      >
+                        <XCircle className="h-4 w-4" aria-hidden="true" />
+                        Từ chối
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                      <p className="flex items-center gap-1.5 text-xs text-amber-700">
+                        <FileWarning className="h-4 w-4" aria-hidden="true" />
+                        Hồ sơ cần bộ phận quản lý hồ sơ đối soát trước khi liên kết.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="md"
+                        onClick={() => {
+                          setRejectingFamilyLink(null);
+                          setRejecting(claim);
+                          setReason('');
+                        }}
+                      >
+                        <XCircle className="h-4 w-4" aria-hidden="true" />
+                        Từ chối
+                      </Button>
+                    </div>
+                  )}
+                </Card>
+              ))}
+            </div>
+          ))}
       </main>
 
-      <Modal open={rejecting !== null} onClose={() => setRejecting(null)} maxWidth="max-w-md">
-        <h2 className="text-sm font-bold text-ink">Từ chối yêu cầu #{rejecting?.claimId}</h2>
+      <Modal
+        open={rejecting !== null || rejectingFamilyLink !== null}
+        onClose={() => {
+          setRejecting(null);
+          setRejectingFamilyLink(null);
+        }}
+        maxWidth="max-w-md"
+      >
+        <h2 className="text-sm font-bold text-ink">
+          {rejectingFamilyLink
+            ? `Từ chối liên kết người thân ${rejectingFamilyLink.memberFullName}`
+            : `Từ chối yêu cầu #${rejecting?.claimId}`}
+        </h2>
         <p className="mt-1 text-xs text-sub">
           Lý do sẽ được gửi tới bệnh nhân. Không nhập thông tin CCCD hay dữ liệu bệnh án.
         </p>
@@ -205,14 +371,22 @@ export function ReceptionIdentityClaimPage() {
           />
         </label>
         <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" variant="secondary" size="md" onClick={() => setRejecting(null)}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            onClick={() => {
+              setRejecting(null);
+              setRejectingFamilyLink(null);
+            }}
+          >
             Hủy
           </Button>
           <Button
             type="button"
             variant="danger"
             size="md"
-            loading={reject.isPending}
+            loading={reject.isPending || rejectFamilyLink.isPending}
             disabled={reason.trim().length < 5}
             onClick={() => void handleReject()}
           >

@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRouter } from '@/app/router/app-router';
+import * as departmentApi from '@/features/admin-departments/api/department.api';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 
 import * as systemAdminApi from '../api/system-admin.api';
@@ -35,6 +36,20 @@ describe('SystemAdminDashboardPage (M1-021)', () => {
     vi.spyOn(systemAdminApi, 'fetchSystemAdminDashboard').mockResolvedValue(
       SYSTEM_ADMIN_DASHBOARD_MOCK,
     );
+    vi.spyOn(departmentApi, 'fetchHospitalsForAdminApi').mockResolvedValue([
+      {
+        id: 1,
+        code: 'MF-HN-01',
+        name: 'Bệnh viện MedFlow — Cơ sở Hà Nội',
+        isActive: true,
+      },
+      {
+        id: 2,
+        code: 'MF-HCM-01',
+        name: 'Bệnh viện MedFlow — Cơ sở TP.HCM',
+        isActive: true,
+      },
+    ]);
     useAuthStore.setState({
       user: null,
       accessToken: null,

@@ -1,6 +1,9 @@
 import { ChevronDown, RotateCcw } from 'lucide-react';
 
+import type { ServiceDepartmentOption } from '../types/service-search.types';
+
 interface ServiceFilterBarProps {
+  departments: ServiceDepartmentOption[];
   selectedDepartment: string;
   selectedPriceDuration: string;
   onSelectDepartment: (dept: string) => void;
@@ -8,19 +11,6 @@ interface ServiceFilterBarProps {
   onResetFilters: () => void;
   hasActiveFilters: boolean;
 }
-
-const DEPARTMENTS = [
-  { id: 'all', label: 'Tất cả khoa phòng' },
-  { id: 'dept-th', label: 'Khoa Tiêu Hóa - Gan Mật' },
-  { id: 'dept-tm', label: 'Khoa Tim Mạch' },
-  { id: 'dept-noi', label: 'Khoa Nội Tổng Quát' },
-  { id: 'dept-tmh', label: 'Khoa Tai Mũi Họng' },
-  { id: 'dept-nhi', label: 'Khoa Nhi Ngoại Trú' },
-  { id: 'dept-cxk', label: 'Khoa Cơ Xương Khớp' },
-  { id: 'dept-tk', label: 'Khoa Nội Thần Kinh' },
-  { id: 'dept-nt', label: 'Khoa Nội Tiết' },
-  { id: 'dept-ts', label: 'Trung tâm Khám Sức Khỏe' },
-];
 
 const PRICE_DURATION_OPTIONS = [
   { id: 'all', label: 'Mức giá / Thời lượng khám' },
@@ -32,6 +22,7 @@ const PRICE_DURATION_OPTIONS = [
 ];
 
 export function ServiceFilterBar({
+  departments,
   selectedDepartment,
   selectedPriceDuration,
   onSelectDepartment,
@@ -49,9 +40,10 @@ export function ServiceFilterBar({
             onChange={(e) => onSelectDepartment(e.target.value)}
             className="cursor-pointer appearance-none rounded-lg border border-border bg-white py-2 pr-8 pl-3.5 text-xs font-medium text-ink shadow-sm transition-all hover:border-slate-300 focus:border-transparent focus:ring-2 focus:ring-primary focus:outline-none"
           >
-            {DEPARTMENTS.map((dept) => (
+            <option value="all">Tất cả khoa phòng</option>
+            {departments.map((dept) => (
               <option key={dept.id} value={dept.id}>
-                {dept.label}
+                {dept.name}
               </option>
             ))}
           </select>

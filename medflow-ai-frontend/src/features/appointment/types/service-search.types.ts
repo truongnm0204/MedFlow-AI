@@ -43,10 +43,17 @@ export interface ServiceSearchParams {
   pageSize?: number;
 }
 
+export interface ServiceDepartmentOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
 export interface ServiceSearchResponse {
   data: ExaminationService[];
   total: number;
   page: number;
   pageSize: number;
   totalPages: number;
+  departments?: ServiceDepartmentOption[];
 }

@@ -4,12 +4,17 @@ import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import { useAuthStore } from '@/features/auth/store/auth.store';
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
 import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsaved-changes';
 
-import { useAdminDepartments, useUpdateDepartmentMutation } from '../hooks/use-departments';
+import type { HospitalFacilityOption } from '../api/department.api';
 import {
-  DEPARTMENT_FACILITIES,
+  useAdminDepartments,
+  useAdminHospitalOptions,
+  useUpdateDepartmentMutation,
+} from '../hooks/use-departments';
+import {
   departmentUpdateSchema,
   type DepartmentUpdateFormValues,
 } from '../schemas/department-update.schema';
@@ -34,18 +39,55 @@ function statusLabel(status: DepartmentStatus) {
 
 function DepartmentEditForm({
   department,
-  facilities,
+  hospitals,
+  canSwitchHospital,
 }: {
   department: DepartmentItem;
-  facilities: string[];
+  hospitals: HospitalFacilityOption[];
+  canSwitchHospital: boolean;
 }) {
   const navigate = useNavigate();
   const updateMutation = useUpdateDepartmentMutation();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const facilityChoices = Array.from(
-    new Set([department.facility, ...facilities, ...DEPARTMENT_FACILITIES].filter(Boolean)),
-  );
+  const hospitalChoices: HospitalFacilityOption[] = (() => {
+    const activeOrCurrent = hospitals.filter(
+      (h) =>
+        h.isActive !== false || (department.hospitalId != null && h.id === department.hospitalId),
+    );
+    if (
+      department.hospitalId != null &&
+      !activeOrCurrent.some((h) => h.id === department.hospitalId)
+    ) {
+      return [
+        {
+          id: department.hospitalId,
+          code: `HOS-${department.hospitalId}`,
+          name: department.facility || `Cơ sở #${department.hospitalId}`,
+          isActive: true,
+        },
+        ...activeOrCurrent,
+      ];
+    }
+    if (activeOrCurrent.length === 0 && department.facility) {
+      return [
+        {
+          id: department.hospitalId ?? 1,
+          code: 'HOS-1',
+          name: department.facility,
+          isActive: true,
+        },
+      ];
+    }
+    return activeOrCurrent;
+  })();
+
+  const defaultHospitalId =
+    department.hospitalId != null
+      ? String(department.hospitalId)
+      : hospitalChoices[0]
+        ? String(hospitalChoices[0].id)
+        : '';
 
   const {
     register,
@@ -58,8 +100,7 @@ function DepartmentEditForm({
     resolver: zodResolver(departmentUpdateSchema),
     defaultValues: {
       name: department.name,
-      facility: (department.facility ||
-        DEPARTMENT_FACILITIES[0]) as DepartmentUpdateFormValues['facility'],
+      hospitalId: defaultHospitalId,
       status: department.status,
     },
   });
@@ -67,15 +108,22 @@ function DepartmentEditForm({
   const { isBlocked, confirmNavigation, cancelNavigation, allowNavigation, guardAction } =
     useUnsavedChanges(isDirty);
 
+  const selectedFacilityName =
+    hospitalChoices.find((h) => String(h.id) === watched.hospitalId)?.name ?? department.facility;
+
   const onSubmit = async (values: DepartmentUpdateFormValues) => {
     setSubmitError(null);
     const rawSnapshot = structuredClone(getValues());
+    const parsedHospitalId = /^\d+$/.test(values.hospitalId) ? Number(values.hospitalId) : null;
     try {
       await updateMutation.mutateAsync({
         id: department.id,
         payload: {
           code: department.code,
           name: values.name.trim(),
+          hospitalId: canSwitchHospital
+            ? (parsedHospitalId ?? department.hospitalId ?? undefined)
+            : (department.hospitalId ?? parsedHospitalId ?? undefined),
           isActive: values.status === 'ACTIVE',
         },
       });
@@ -135,16 +183,27 @@ function DepartmentEditForm({
               <label htmlFor="dep-facility" className={labelClass}>
                 Cơ sở *
               </label>
-              <select id="dep-facility" className={inputClass} {...register('facility')}>
-                {facilityChoices.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
+              <select
+                id="dep-facility"
+                disabled={!canSwitchHospital}
+                className={`${inputClass} ${!canSwitchHospital ? 'cursor-not-allowed bg-canvas text-sub' : ''}`}
+                {...register('hospitalId')}
+              >
+                {hospitalChoices.map((h) => (
+                  <option key={h.id} value={String(h.id)}>
+                    {h.name}
                   </option>
                 ))}
               </select>
-              {errors.facility && (
+              {!canSwitchHospital && (
+                <p className="mt-1 text-xs text-sub">
+                  Chỉ Quản trị hệ thống (SYSTEM_ADMIN) mới có quyền chuyển khoa phòng sang cơ sở
+                  khác.
+                </p>
+              )}
+              {errors.hospitalId && (
                 <p role="alert" className="mt-1 text-xs text-red-600">
-                  {errors.facility.message}
+                  {errors.hospitalId.message}
                 </p>
               )}
             </div>
@@ -190,7 +249,7 @@ function DepartmentEditForm({
             <div>
               <dt className="text-sub">Cơ sở</dt>
               <dd data-testid="preview-facility" className="text-ink">
-                {watched.facility}
+                {selectedFacilityName}
               </dd>
             </div>
             <div>
@@ -229,10 +288,13 @@ function DepartmentEditForm({
 
 export function DepartmentEditPage() {
   const { id } = useParams<{ id: string }>();
+  const user = useAuthStore((s) => s.user);
+  const canSwitchHospital = Boolean(user?.roles.includes('SYSTEM_ADMIN'));
   const departmentsQuery = useAdminDepartments();
+  const hospitalsQuery = useAdminHospitalOptions();
   const departments = departmentsQuery.data ?? [];
+  const hospitals = hospitalsQuery.data ?? [];
   const department = departments.find((d) => d.id === id || d.code === id);
-  const facilities = Array.from(new Set(departments.map((d) => d.facility)));
 
   return (
     <AdminPortalShell activeTab="Khoa phòng" breadcrumbs={BREADCRUMBS}>
@@ -246,7 +308,12 @@ export function DepartmentEditPage() {
             Đang tải thông tin khoa phòng...
           </p>
         ) : department ? (
-          <DepartmentEditForm key={department.id} department={department} facilities={facilities} />
+          <DepartmentEditForm
+            key={department.id}
+            department={department}
+            hospitals={hospitals}
+            canSwitchHospital={canSwitchHospital}
+          />
         ) : (
           <div role="alert" className="rounded-xl border border-border bg-white p-6 text-sm">
             Không tìm thấy khoa phòng {id}.{' '}

@@ -71,4 +71,32 @@ describe('FamilyProfileDetailPage (real API)', () => {
 
     expect(await screen.findByText('Không tìm thấy hồ sơ người thân')).toBeInTheDocument();
   });
+
+  it('không fallback dữ liệu giả Nguyễn Văn An khi hồ sơ PENDING thiếu liên hệ khẩn cấp (#965)', async () => {
+    const pendingWithoutEmergency = {
+      ...initialMockFamilyMembers[1],
+      id: 'FAM-012',
+      fullName: 'HỒ SƠ PENDING',
+      guardian: undefined,
+      emergencyContactName: undefined,
+      emergencyContactRelation: undefined,
+      emergencyPhone: undefined,
+      permissions: {
+        canManage: false,
+        canBookAppointments: false,
+        canViewMedicalRecords: false,
+        relationshipStatus: 'PENDING' as const,
+      },
+    };
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: pendingWithoutEmergency,
+    } as AxiosResponse);
+
+    renderDetailAtRoute('/family/FAM-012');
+
+    expect((await screen.findAllByText('HỒ SƠ PENDING')).length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('Nguyễn Văn An')).not.toBeInTheDocument();
+    expect(screen.queryByText('Chủ tài khoản chính')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Chưa cập nhật').length).toBeGreaterThanOrEqual(2);
+  });
 });

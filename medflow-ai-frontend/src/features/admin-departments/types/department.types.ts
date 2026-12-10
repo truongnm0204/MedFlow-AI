@@ -4,6 +4,7 @@ export interface DepartmentItem {
   id: string;
   code: string;
   name: string;
+  hospitalId?: number | null;
   facility: string;
   status: DepartmentStatus;
   activeRoomsCount?: number;

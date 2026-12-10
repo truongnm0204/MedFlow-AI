@@ -64,6 +64,11 @@ describe('ExaminationServiceCatalogPage (SCR-APT-03)', () => {
             page,
             pageSize,
             totalPages: Math.max(1, Math.ceil(filtered.length / pageSize)),
+            departments: [
+              { id: 'dept-th', code: 'GI', name: 'Khoa Tiêu Hóa - Gan Mật' },
+              { id: 'dept-tm', code: 'CARD', name: 'Khoa Tim Mạch' },
+              { id: 'ctch', code: 'CTCH', name: 'Khoa Chẩn đoán hình ảnh 36' },
+            ],
           },
         };
       }
@@ -181,5 +186,47 @@ describe('ExaminationServiceCatalogPage (SCR-APT-03)', () => {
     expect(screen.getByText('MỤC ĐÍCH KHÁM & ĐỐI TƯỢNG CHỈ ĐỊNH')).toBeInTheDocument();
     expect(screen.getAllByText('Khám Chuyên khoa Tiêu Hóa').length).toBeGreaterThan(0);
     expect(screen.getByText('Khu Khám Ngoại trú - Tầng 2, Nhà A')).toBeInTheDocument();
+  });
+
+  it('renders dynamic department options returned by API', async () => {
+    renderExaminationServiceCatalogPage();
+
+    expect(await screen.findByText('Khám Chuyên khoa Tiêu Hóa')).toBeInTheDocument();
+
+    const deptSelect = screen.getByLabelText('Lọc theo khoa phòng');
+    expect(deptSelect).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Khoa Chẩn đoán hình ảnh 36' })).toHaveValue('ctch');
+  });
+
+  it('shows error alert with retry button when catalog API fails and recovers on retry', async () => {
+    let shouldFail = true;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/examination-services') {
+        if (shouldFail) {
+          throw new Error('Network unavailable');
+        }
+        return {
+          data: {
+            data: [MOCK_EXAMINATION_SERVICES[0]],
+            total: 1,
+            page: 1,
+            pageSize: 6,
+            totalPages: 1,
+            departments: [{ id: 'dept-th', code: 'GI', name: 'Khoa Tiêu Hóa - Gan Mật' }],
+          },
+        };
+      }
+      return { data: null };
+    });
+
+    renderExaminationServiceCatalogPage();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Không thể tải danh mục dịch vụ khám');
+
+    shouldFail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByText('Khám Chuyên khoa Tiêu Hóa')).toBeInTheDocument();
   });
 });

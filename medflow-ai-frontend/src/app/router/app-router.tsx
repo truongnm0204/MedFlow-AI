@@ -621,6 +621,27 @@ const SystemAdminDashboardPage = withRouteSuspense(
     })),
   ),
 );
+const HospitalListPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/admin-hospitals/pages/hospital-list-page').then((m) => ({
+      default: m.HospitalListPage,
+    })),
+  ),
+);
+const HospitalCreatePage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/admin-hospitals/pages/hospital-create-page').then((m) => ({
+      default: m.HospitalCreatePage,
+    })),
+  ),
+);
+const HospitalEditPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/admin-hospitals/pages/hospital-edit-page').then((m) => ({
+      default: m.HospitalEditPage,
+    })),
+  ),
+);
 const DispenseWorkbenchPage = withRouteSuspense(
   lazy(() =>
     import('@/features/pharmacy/pages/dispense-workbench-page').then((m) => ({
@@ -898,6 +919,16 @@ function AppRoutes() {
           <RequireAuth>
             <RequireReception>
               <Navigate to="/reception?tab=checkin&search=1" replace />
+            </RequireReception>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/reception/appointments"
+        element={
+          <RequireAuth>
+            <RequireReception>
+              <Navigate to="/reception?tab=checkin&search=1&searchTab=HAS_APPOINTMENT" replace />
             </RequireReception>
           </RequireAuth>
         }
@@ -1760,6 +1791,36 @@ function AppRoutes() {
           <RequireAuth>
             <RequireSystemAdmin>
               <SystemAdminDashboardPage />
+            </RequireSystemAdmin>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/system-admin/hospitals"
+        element={
+          <RequireAuth>
+            <RequireSystemAdmin>
+              <HospitalListPage />
+            </RequireSystemAdmin>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/system-admin/hospitals/new"
+        element={
+          <RequireAuth>
+            <RequireSystemAdmin>
+              <HospitalCreatePage />
+            </RequireSystemAdmin>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/system-admin/hospitals/:id/edit"
+        element={
+          <RequireAuth>
+            <RequireSystemAdmin>
+              <HospitalEditPage />
             </RequireSystemAdmin>
           </RequireAuth>
         }

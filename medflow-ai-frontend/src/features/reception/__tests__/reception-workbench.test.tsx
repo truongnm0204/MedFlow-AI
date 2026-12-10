@@ -313,6 +313,7 @@ describe('ReceptionWorkbenchPage', () => {
     ['/reception/queue', '/reception?tab=queue'],
     ['/reception/dashboard', '/reception?tab=checkin'],
     ['/reception/patients', '/reception?tab=checkin&search=1'],
+    ['/reception/appointments', '/reception?tab=checkin&search=1&searchTab=HAS_APPOINTMENT'],
   ])('redirects legacy route %s to %s', async (from, to) => {
     mockApi();
     renderRouter(from);

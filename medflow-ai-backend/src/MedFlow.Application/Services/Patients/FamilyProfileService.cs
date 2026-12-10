@@ -194,6 +194,8 @@ public sealed class FamilyProfileService : IFamilyProfileService
         if (!Regex.IsMatch(request.FullName.Trim(), @"^[\p{L}\s.'-]+$"))
             throw new ValidationException("Họ và tên người thân chỉ được chứa chữ cái và khoảng trắng.");
 
+        var normalizedFullName = Regex.Replace(request.FullName.Trim(), @"\s+", " ");
+
         if (string.IsNullOrWhiteSpace(request.Relationship))
             throw new ValidationException("Vui lòng chọn mối quan hệ.");
 
@@ -312,8 +314,8 @@ public sealed class FamilyProfileService : IFamilyProfileService
                     throw new ValidationException("Không thể thêm chính bản thân vào danh sách hồ sơ người thân.");
 
                 var fullNameMatched = string.Equals(
-                    existingPatient.FullName.Trim(),
-                    request.FullName.Trim(),
+                    Regex.Replace(existingPatient.FullName.Trim(), @"\s+", " "),
+                    normalizedFullName,
                     StringComparison.OrdinalIgnoreCase);
                 var birthDateMatched = existingPatient.DateOfBirth == dob;
                 var demographicsMatched = fullNameMatched && birthDateMatched;
@@ -350,12 +352,12 @@ public sealed class FamilyProfileService : IFamilyProfileService
                         fullNameMatched,
                         birthDateMatched,
                         demographicsMatched,
-                        request.FullName.Trim());
+                        normalizedFullName);
                     await _db.SaveChangesAsync(ct);
 
                     return BuildRedactedPendingCreateResponse(
                         existingPatient.Id,
-                        request.FullName.Trim(),
+                        normalizedFullName,
                         canonicalRel,
                         canonicalGender,
                         dob);
@@ -385,12 +387,12 @@ public sealed class FamilyProfileService : IFamilyProfileService
                     fullNameMatched,
                     birthDateMatched,
                     demographicsMatched,
-                    request.FullName.Trim());
+                    normalizedFullName);
                 await _db.SaveChangesAsync(ct);
 
                 return BuildRedactedPendingCreateResponse(
                     existingPatient.Id,
-                    request.FullName.Trim(),
+                    normalizedFullName,
                     canonicalRel,
                     canonicalGender,
                     dob);
@@ -402,7 +404,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
         var newPatient = new Patient
         {
             PatientCode = newPatientCode,
-            FullName = request.FullName.Trim(),
+            FullName = normalizedFullName,
             DateOfBirth = dob,
             Gender = canonicalGender,
             Phone = cleanedPhone,
@@ -446,7 +448,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
                 fullNameMatched: true,
                 birthDateMatched: true,
                 demographicsMatched: true,
-                request.FullName.Trim());
+                normalizedFullName);
             await _db.SaveChangesAsync(ct);
 
             // Create response must stay byte-for-byte equivalent to the existing-patient path:
@@ -455,7 +457,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             // only on subsequent GET list/detail.
             return BuildRedactedPendingCreateResponse(
                 newPatient.Id,
-                request.FullName.Trim(),
+                normalizedFullName,
                 canonicalRel,
                 canonicalGender,
                 dob);
@@ -520,7 +522,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             var trimmed = identifier.Trim();
             link = await linksQuery.FirstOrDefaultAsync(l =>
                 l.MemberPatient != null &&
-                (l.VerificationStatus == null || l.VerificationStatus.ToUpper() != "PENDING") &&
+                (l.VerificationStatus == null || l.VerificationStatus.ToUpper() != "PENDING" || l.MemberCreatedByOwner) &&
                 (l.MemberPatient.PatientCode == parsedCode || l.MemberPatient.PatientCode == trimmed), ct);
         }
 
@@ -791,7 +793,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             var trimmed = identifier.Trim();
             link = await linksQuery.FirstOrDefaultAsync(l =>
                 l.MemberPatient != null &&
-                (l.VerificationStatus == null || l.VerificationStatus.ToUpper() != "PENDING") &&
+                (l.VerificationStatus == null || l.VerificationStatus.ToUpper() != "PENDING" || l.MemberCreatedByOwner) &&
                 (l.MemberPatient.PatientCode == parsedCode || l.MemberPatient.PatientCode == trimmed), ct);
         }
 
@@ -985,17 +987,21 @@ public sealed class FamilyProfileService : IFamilyProfileService
         var relationship = MapRelationship(link.Relationship, isPendingOrUnverified ? null : member.Gender);
         var badgeColor = GetBadgeColor(relationship);
 
+        var age = CalculateAge(member.DateOfBirth);
         var canBook = PatientAccessScope.CanBookForMember(link, member, nowLocal);
         var effectivePhi = canViewPhi && PatientAccessScope.CanViewPhiForMember(link, member, nowLocal);
-        var isVerified = effectivePhi;
+        var isVerified = !isPendingOrUnverified && canBook && IdentificationNumber.HasVerifiedIdentity(member, _hashOptions);
         var canManage = canBook;
-        var subStatus = canManage ? GetSubStatus(relationship) : "Chỉ đọc";
+        var subStatus = canManage ? GetSubStatus(relationship, age) : "Chỉ đọc";
 
         if (status == "PENDING" && link.MemberCreatedByOwner)
         {
             // Case (a): hồ sơ member do chính chủ tạo → hiển thị lại thông tin chủ đã nhập.
             // Identification vẫn che, mọi quyền vẫn khoá cho tới khi staff xác minh.
             var ownerCreatedRelationship = MapRelationship(link.Relationship, member.Gender);
+            var isOwnerCreatedMinorChild =
+                ownerCreatedRelationship.StartsWith("Con", StringComparison.OrdinalIgnoreCase) &&
+                age is < 18;
             return new FamilyMemberResponse(
                 Id: $"FAM-{member.Id:D3}",
                 MemberPatientId: member.Id,
@@ -1007,20 +1013,20 @@ public sealed class FamilyProfileService : IFamilyProfileService
                 IsPrimaryAccount: false,
                 AvatarUrl: null,
                 BirthDate: FormatDate(member.DateOfBirth),
-                Age: CalculateAge(member.DateOfBirth),
+                Age: age,
                 Gender: MapGender(member.Gender),
                 Nationality: "Việt Nam",
                 IdentificationNo: UnverifiedIdentityText,
                 IdentityIssueDate: null,
                 IdentityIssuePlace: null,
                 IsIdentityVerified: false,
-                Phone: null,
-                Email: null,
-                Address: null,
-                Guardian: ownerCreatedRelationship.StartsWith("Con", StringComparison.OrdinalIgnoreCase) ? self.FullName : null,
-                EmergencyContactName: null,
-                EmergencyContactRelation: null,
-                EmergencyPhone: null,
+                Phone: member.Phone,
+                Email: member.Email,
+                Address: member.Address,
+                Guardian: isOwnerCreatedMinorChild ? self.FullName : null,
+                EmergencyContactName: member.EmergencyContactName,
+                EmergencyContactRelation: member.EmergencyContactRelationship,
+                EmergencyPhone: member.EmergencyContactPhone,
                 LatestVisit: null,
                 FollowUpSchedule: null,
                 ServicePackage: null,
@@ -1087,9 +1093,10 @@ public sealed class FamilyProfileService : IFamilyProfileService
         }
 
         var isChild = relationship.StartsWith("Con", StringComparison.OrdinalIgnoreCase);
+        var isMinorChild = isChild && age is < 18;
         var isParent = relationship.Contains("Bố") || relationship.Contains("Mẹ");
 
-        var clinicalNotes = isChild
+        var clinicalNotes = isMinorChild
             ? "Khám Nhi tự nguyện: Cần có phụ huynh đi cùng khi thăm khám"
             : isParent
                 ? "Ủy quyền nhận kết quả xét nghiệm và quản lý lịch khám định kỳ"
@@ -1106,7 +1113,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             IsPrimaryAccount: false,
             AvatarUrl: null,
             BirthDate: isPendingOrUnverified ? null : FormatDate(member.DateOfBirth),
-            Age: isPendingOrUnverified ? null : CalculateAge(member.DateOfBirth),
+            Age: isPendingOrUnverified ? null : age,
             Gender: isPendingOrUnverified ? null : MapGender(member.Gender),
             Nationality: "Việt Nam",
             IdentificationNo: isVerified ? MaskedVerifiedText : UnverifiedIdentityText,
@@ -1116,7 +1123,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             Phone: isPendingOrUnverified ? null : member.Phone,
             Email: isPendingOrUnverified ? null : member.Email,
             Address: isPendingOrUnverified ? null : (member.Address ?? self.Address),
-            Guardian: isChild ? self.FullName : null,
+            Guardian: isMinorChild ? self.FullName : null,
             EmergencyContactName: isPendingOrUnverified ? null : member.EmergencyContactName,
             EmergencyContactRelation: isPendingOrUnverified ? null : member.EmergencyContactRelationship,
             EmergencyPhone: isPendingOrUnverified ? null : member.EmergencyContactPhone,
@@ -1261,11 +1268,13 @@ public sealed class FamilyProfileService : IFamilyProfileService
         };
     }
 
-    private static string GetSubStatus(string relationship)
+    private static string GetSubStatus(string relationship, int? age = null)
     {
         return relationship switch
         {
-            "Con trai" or "Con gái" => "Hồ sơ nhi khoa ngoại trú",
+            "Con trai" or "Con gái" => age is >= 18
+                ? "Hồ sơ thành viên gia đình"
+                : "Hồ sơ nhi khoa ngoại trú",
             "Vợ" or "Chồng" => "Hồ sơ liên kết gia đình",
             "Mẹ ruột" or "Bố ruột" => "Hồ sơ người cao tuổi",
             _ => "Hồ sơ thành viên liên kết"

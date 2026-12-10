@@ -135,6 +135,51 @@ public sealed class IdentityClaimEndpointTests : AuthTestBase
         }
     }
 
+    [Fact]
+    public async Task FamilyLinks_GetPendingAndReject_WorksWithValidReasonAndRejectsShortReason()
+    {
+        var ctx = await ArrangeAsync(withFamilyLink: true);
+        try
+        {
+            using var getReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/reception/patient-identity-claims/family-links");
+            getReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ctx.AdminToken);
+            var getRes = await Client.SendAsync(getReq);
+            Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
+            var list = await getRes.Content.ReadFromJsonAsync<List<PendingFamilyLinkReviewDto>>();
+            Assert.NotNull(list);
+            var linkId = $"{ctx.CurrentPatientId}:{ctx.MemberPatientId}";
+            Assert.Contains(list!, x => x.LinkId == linkId);
+
+            using var badRejectReq = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"/api/v1/reception/patient-identity-claims/family-links/{linkId}/reject");
+            badRejectReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ctx.AdminToken);
+            badRejectReq.Content = JsonContent.Create(new RejectFamilyLinkRequest("abc"));
+            var badRejectRes = await Client.SendAsync(badRejectReq);
+            Assert.Equal(HttpStatusCode.BadRequest, badRejectRes.StatusCode);
+
+            using var rejectReq = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"/api/v1/reception/patient-identity-claims/family-links/{linkId}/reject");
+            rejectReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ctx.AdminToken);
+            rejectReq.Content = JsonContent.Create(new RejectFamilyLinkRequest("Giấy tờ nhân thân chưa hợp lệ"));
+            var rejectRes = await Client.SendAsync(rejectReq);
+            Assert.Equal(HttpStatusCode.OK, rejectRes.StatusCode);
+            var rejected = await rejectRes.Content.ReadFromJsonAsync<RejectFamilyLinkResponse>();
+            Assert.Equal("REJECTED", rejected!.VerificationStatus);
+
+            Db.ChangeTracker.Clear();
+            var stored = await Db.PatientFamilyLinks.AsNoTracking()
+                .FirstAsync(l => l.OwnerPatientId == ctx.CurrentPatientId && l.MemberPatientId == ctx.MemberPatientId);
+            Assert.Equal("REJECTED", stored.VerificationStatus);
+            Assert.NotNull(stored.RevokedAt);
+        }
+        finally
+        {
+            await ctx.CleanupAsync(Db);
+        }
+    }
+
     private async Task<string> SendOtpAsync(string token, string email)
     {
         using var request = new HttpRequestMessage(

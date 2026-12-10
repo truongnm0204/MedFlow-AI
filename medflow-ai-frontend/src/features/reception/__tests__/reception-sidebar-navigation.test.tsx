@@ -13,12 +13,12 @@ function LocationProbe() {
 
 const NAV_ROUTES: Array<[label: string, href: string]> = [
   ['Tổng quan quầy tiếp đón', '/reception'],
-  ['Check-in & Tiếp nhận', '/reception/patients'],
+  ['Check-in & Tiếp nhận', '/reception/dashboard'],
   ['Hàng đợi khám', '/reception/queue'],
   ['KPI tiếp đón', '/reception/kpi'],
   ['Hồ sơ bệnh nhân', '/reception/patients'],
   ['Xác minh hồ sơ', '/reception/identity-claims'],
-  ['Lịch hẹn hôm nay', '/reception/patients'],
+  ['Lịch hẹn hôm nay', '/reception/appointments'],
 ];
 
 function renderSidebar(initialEntry = '/reception') {
@@ -65,10 +65,14 @@ describe('ReceptionSidebar navigation', () => {
     );
   });
 
-  it('keeps check-in, patient records and appointments distinct when they share a URL', () => {
+  it('keeps check-in, patient records and appointments on distinct routes', () => {
     renderSidebar();
 
+    fireEvent.click(screen.getByRole('button', { name: 'Check-in & Tiếp nhận' }));
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/reception/dashboard');
+
     fireEvent.click(screen.getByRole('button', { name: 'Hồ sơ bệnh nhân' }));
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/reception/patients');
     expect(screen.getByRole('button', { name: 'Hồ sơ bệnh nhân' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -78,6 +82,7 @@ describe('ReceptionSidebar navigation', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Lịch hẹn hôm nay' }));
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/reception/appointments');
     expect(screen.getByRole('button', { name: 'Lịch hẹn hôm nay' })).toHaveAttribute(
       'aria-current',
       'page',

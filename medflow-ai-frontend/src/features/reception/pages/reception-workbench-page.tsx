@@ -33,9 +33,8 @@ export function ReceptionWorkbenchPage() {
   const [errorText, setErrorText] = useState<string | null>(null);
   const workbench = useReceptionWorkbench(filters);
 
-  const { activeTab, changeTab, openSearch, closeSearch, searchOpen } = useWorkbenchTabs(() =>
-    setSelected(null),
-  );
+  const { activeTab, hasExplicitTab, changeTab, openSearch, closeSearch, searchOpen, searchTab } =
+    useWorkbenchTabs(() => setSelected(null));
   const canManageQueue = hasPermission(user?.roles, 'QUEUE_MANAGE');
   const canCollectCash = hasPermission(user?.roles, 'PAYMENT_COLLECT');
   const canAssignVisit = hasPermission(user?.roles, 'VISIT_ASSIGN');
@@ -90,7 +89,15 @@ export function ReceptionWorkbenchPage() {
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
       <ReceptionSidebar
         activeItem={
-          activeTab === 'queue' ? 'queue' : activeTab === 'checkin' ? 'check-in' : 'dashboard'
+          searchOpen
+            ? searchTab === 'HAS_APPOINTMENT'
+              ? 'appointments'
+              : 'patients'
+            : activeTab === 'queue'
+              ? 'queue'
+              : hasExplicitTab && activeTab === 'checkin'
+                ? 'check-in'
+                : 'dashboard'
         }
       />
       <div className="flex min-w-0 flex-1 flex-col">
@@ -98,7 +105,7 @@ export function ReceptionWorkbenchPage() {
           userName={user?.fullName?.trim() || 'Nhân viên tiếp đón'}
           todayLabel={todayLabel}
           shiftLabel={shift.label}
-          onSearch={openSearch}
+          onSearch={() => openSearch()}
           onWalkIn={(patientCode) =>
             navigate(
               patientCode
@@ -183,6 +190,7 @@ export function ReceptionWorkbenchPage() {
         onOpenCheckInResult={openCheckInResult}
         onGoToRouting={goToRouting}
         searchOpen={searchOpen}
+        searchTab={searchTab}
         onCloseSearch={closeSearch}
         onWalkIn={(patientCode) =>
           navigate(

@@ -259,13 +259,17 @@ export function DependentMemberCard({
           </button>
         )}
 
-        {canManage && onRemoveMember && (
+        {(canManage || isPendingVerification) && onRemoveMember && (
           <button
             type="button"
             onClick={() => onRemoveMember(member)}
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-[0.99]"
-            aria-label={`Gỡ liên kết ${member.fullName}`}
-            title="Gỡ liên kết hồ sơ"
+            aria-label={
+              isPendingVerification
+                ? `Hủy yêu cầu liên kết ${member.fullName}`
+                : `Gỡ liên kết ${member.fullName}`
+            }
+            title={isPendingVerification ? 'Hủy yêu cầu liên kết' : 'Gỡ liên kết hồ sơ'}
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
           </button>

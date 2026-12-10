@@ -37,6 +37,9 @@ public sealed class ExaminationServicesEndpointTests : IClassFixture<TestWebAppF
         Assert.Contains("EX-CARD-01", codes);
         Assert.Contains("EX-GI-02", codes);
         Assert.Contains("EX-CARD-02", codes);
+        Assert.NotNull(body.Departments);
+        Assert.NotEmpty(body.Departments);
+        Assert.Contains(body.Departments, d => d.Id == "dept-th");
     }
 
     [Fact]

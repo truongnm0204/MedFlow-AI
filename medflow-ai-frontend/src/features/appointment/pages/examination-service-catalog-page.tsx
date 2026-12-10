@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ChevronRight, Home } from 'lucide-react';
+import { AlertCircle, ChevronRight, Home, RotateCcw } from 'lucide-react';
 
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
+import { getErrorMessage } from '@/shared/lib/get-error-message';
 
 import { ServiceCategoryTabs } from '../components/service-category-tabs';
 import { ServiceDetailModal } from '../components/service-detail-modal';
@@ -11,7 +12,6 @@ import { ServiceFilterBar } from '../components/service-filter-bar';
 import { ServiceGrid } from '../components/service-grid';
 import { ServicePagination } from '../components/service-pagination';
 import { ServiceSearchBar } from '../components/service-search-bar';
-import { MOCK_EXAMINATION_SERVICES } from '../data/service-search-mock';
 import {
   useExaminationServiceDetailQuery,
   useExaminationServicesQuery,
@@ -20,6 +20,7 @@ import { useBookingStore } from '../store/booking.store';
 import type {
   ExaminationService,
   ServiceCategory,
+  ServiceDepartmentOption,
   ServiceSearchParams,
 } from '../types/service-search.types';
 
@@ -40,12 +41,29 @@ export function ExaminationServiceCatalogPage() {
     pageSize: 6,
   });
 
-  const { data, isLoading } = useExaminationServicesQuery(filters);
+  const { data, isLoading, isError, error, refetch } = useExaminationServicesQuery(filters);
 
   const services = useMemo(() => data?.data ?? [], [data?.data]);
   const total = data?.total ?? 0;
   const page = data?.page ?? 1;
   const totalPages = data?.totalPages ?? 1;
+
+  const departmentOptions = useMemo(() => {
+    if (data?.departments) {
+      return data.departments;
+    }
+    const map = new Map<string, ServiceDepartmentOption>();
+    for (const srv of services) {
+      if (srv.departmentId && srv.departmentId !== 'all' && !map.has(srv.departmentId)) {
+        map.set(srv.departmentId, {
+          id: srv.departmentId,
+          code: srv.departmentId,
+          name: srv.departmentName,
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [data?.departments, services]);
 
   // Derive active service from state or URL parameter and always resolve full detail from API
   const targetServiceId = serviceId ?? searchParams.get('serviceId');
@@ -67,13 +85,8 @@ export function ExaminationServiceCatalogPage() {
     if (selectedService) return selectedService;
 
     if (targetServiceId) {
-      const fromCurrentPage = services.find(
-        (s) =>
-          s.id === targetServiceId || s.serviceCode.toLowerCase() === targetServiceId.toLowerCase(),
-      );
-      if (fromCurrentPage) return fromCurrentPage;
       return (
-        MOCK_EXAMINATION_SERVICES.find(
+        services.find(
           (s) =>
             s.id === targetServiceId ||
             s.serviceCode.toLowerCase() === targetServiceId.toLowerCase(),
@@ -177,6 +190,7 @@ export function ExaminationServiceCatalogPage() {
             />
 
             <ServiceFilterBar
+              departments={departmentOptions}
               selectedDepartment={filters.department ?? 'all'}
               selectedPriceDuration={filters.priceDurationRange ?? 'all'}
               onSelectDepartment={handleSelectDepartment}
@@ -188,17 +202,45 @@ export function ExaminationServiceCatalogPage() {
 
           {/* Service Cards Grid */}
           <section aria-label="Danh sách dịch vụ khám">
-            <ServiceGrid
-              isLoading={isLoading}
-              services={services}
-              onViewDetail={handleViewDetail}
-              onSelectService={handleSelectService}
-              onResetFilters={handleResetFilters}
-            />
+            {isError ? (
+              <div
+                role="alert"
+                className="flex flex-col items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/70 px-6 py-12 text-center"
+              >
+                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-600">
+                  <AlertCircle className="h-6 w-6" aria-hidden="true" />
+                </div>
+                <h2 className="text-base font-bold text-ink">
+                  Không thể tải danh mục dịch vụ khám
+                </h2>
+                <p className="mt-1 max-w-md text-xs text-sub">
+                  {getErrorMessage(
+                    error,
+                    'Kết nối dữ liệu dịch vụ khám gặp sự cố. Vui lòng thử lại sau.',
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void refetch()}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Thử lại</span>
+                </button>
+              </div>
+            ) : (
+              <ServiceGrid
+                isLoading={isLoading}
+                services={services}
+                onViewDetail={handleViewDetail}
+                onSelectService={handleSelectService}
+                onResetFilters={handleResetFilters}
+              />
+            )}
           </section>
 
           {/* Pagination */}
-          {!isLoading && services.length > 0 && (
+          {!isLoading && !isError && services.length > 0 && (
             <div className="mt-8">
               <ServicePagination
                 currentCount={services.length}

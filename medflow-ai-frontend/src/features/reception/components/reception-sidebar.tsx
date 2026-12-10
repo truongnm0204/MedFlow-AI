@@ -41,7 +41,7 @@ const NAV_ITEMS: ReceptionNavItem[] = [
   {
     id: 'check-in',
     label: 'Check-in & Tiếp nhận',
-    href: '/reception/patients',
+    href: '/reception/dashboard',
     icon: ClipboardCheck,
   },
   {
@@ -77,7 +77,7 @@ const NAV_ITEMS: ReceptionNavItem[] = [
   {
     id: 'appointments',
     label: 'Lịch hẹn hôm nay',
-    href: '/reception/patients',
+    href: '/reception/appointments',
     icon: Calendar,
   },
 ];

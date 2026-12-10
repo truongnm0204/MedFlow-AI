@@ -11,7 +11,7 @@ export const roomCreateSchema = z.object({
     .min(1, 'Vui lòng nhập mã phòng')
     .regex(/^RM-\d{3,4}$/, 'Mã phòng phải có dạng RM-xxx (3–4 chữ số)'),
   name: z.string().trim().min(1, 'Vui lòng nhập tên phòng').max(120, 'Tên phòng tối đa 120 ký tự'),
-  type: z.enum(['OUTPATIENT', 'PROCEDURAL']),
+  type: z.enum(['EXAMINATION', 'DIAGNOSTIC', 'PHARMACY']),
   department: z.string().min(1, 'Vui lòng chọn khoa phụ trách'),
   location: z.string().trim().min(1, 'Vui lòng nhập vị trí phòng'),
   capacity: z
@@ -27,7 +27,7 @@ export type RoomCreateFormValues = z.infer<typeof roomCreateSchema>;
 export const DEFAULT_ROOM_FORM_VALUES: CreateRoomInput = {
   code: '',
   name: '',
-  type: 'OUTPATIENT',
+  type: 'EXAMINATION',
   department: '',
   location: '',
   capacity: 1,

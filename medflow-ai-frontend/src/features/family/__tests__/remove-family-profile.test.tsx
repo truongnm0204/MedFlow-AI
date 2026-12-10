@@ -113,4 +113,35 @@ describe('Remove Family Profile (real API)', () => {
 
     expect(screen.getByText('Gỡ liên kết Hồ sơ Người thân')).toBeInTheDocument();
   });
+
+  it('cho phép hủy yêu cầu liên kết hồ sơ đang ở trạng thái PENDING (#961)', async () => {
+    const pendingMember = {
+      ...initialMockFamilyMembers[1],
+      id: 'FAM-009',
+      fullName: 'HỒ SƠ CHỜ XÁC MINH',
+      hasActiveAppointment: false,
+      permissions: {
+        canManage: false,
+        canBookAppointments: false,
+        canViewMedicalRecords: false,
+        relationshipStatus: 'PENDING' as const,
+      },
+    };
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: pendingMember } as AxiosResponse);
+    const deleteSpy = vi.spyOn(apiClient, 'delete').mockResolvedValueOnce({} as AxiosResponse);
+
+    renderDetailPage('FAM-009');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Hủy yêu cầu liên kết/i }));
+    expect(screen.getByText('Hủy yêu cầu liên kết hồ sơ')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận hủy yêu cầu/i }));
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith('/patients/me/family-members/FAM-009', {
+        data: { reason: 'Hủy yêu cầu liên kết đang chờ xác minh' },
+      });
+    });
+  });
 });

@@ -21,7 +21,15 @@ export function RemoveFamilyMemberModal({
 }: RemoveFamilyMemberModalProps) {
   const removeMutation = useRemoveFamilyMember();
 
-  const [reason, setReason] = useState('Người thân đã tự lập tài khoản riêng');
+  const relationshipStatus = member.permissions?.relationshipStatus ?? 'ACTIVE';
+  const isPendingVerification =
+    relationshipStatus === 'PENDING' || relationshipStatus === 'NEEDS_REVIEW';
+
+  const [reason, setReason] = useState(
+    isPendingVerification
+      ? 'Hủy yêu cầu liên kết đang chờ xác minh'
+      : 'Người thân đã tự lập tài khoản riêng',
+  );
   const [confirmUnderstood, setConfirmUnderstood] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -56,7 +64,9 @@ export function RemoveFamilyMemberModal({
           </div>
           <div>
             <h3 className="text-base font-bold text-slate-900 sm:text-lg">
-              Gỡ liên kết Hồ sơ Người thân
+              {isPendingVerification
+                ? 'Hủy yêu cầu liên kết hồ sơ'
+                : 'Gỡ liên kết Hồ sơ Người thân'}
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
               Hủy ủy quyền quản lý hồ sơ khám chữa bệnh ngoại trú
@@ -151,6 +161,9 @@ export function RemoveFamilyMemberModal({
                 onChange={(e) => setReason(e.target.value)}
                 className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-medium text-slate-900 shadow-2xs focus:border-sky-500 focus:outline-hidden"
               >
+                <option value="Hủy yêu cầu liên kết đang chờ xác minh">
+                  Hủy yêu cầu liên kết đang chờ xác minh
+                </option>
                 <option value="Người thân đã tự lập tài khoản riêng">
                   Người thân đã tự lập tài khoản riêng
                 </option>
@@ -192,8 +205,12 @@ export function RemoveFamilyMemberModal({
                 disabled={!confirmUnderstood || isSubmitting}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-rose-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Trash2 className="h-4 w-4" />
-                {isSubmitting ? 'Đang gỡ...' : 'Xác nhận gỡ liên kết'}
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {isSubmitting
+                  ? 'Đang xử lý...'
+                  : isPendingVerification
+                    ? 'Xác nhận hủy yêu cầu'
+                    : 'Xác nhận gỡ liên kết'}
               </button>
             </div>
           </form>

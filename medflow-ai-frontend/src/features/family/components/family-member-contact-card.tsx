@@ -159,14 +159,15 @@ export function FamilyMemberContactCard({ member, onEditContact }: FamilyMemberC
           <div>
             <span className="block text-xs font-medium text-slate-500">Họ và tên</span>
             <span className="mt-1 block text-sm font-semibold text-slate-900">
-              {member.emergencyContactName ?? member.guardian ?? 'Nguyễn Văn An'}
+              {member.emergencyContactName ?? member.guardian ?? 'Chưa cập nhật'}
             </span>
           </div>
 
           <div>
             <span className="block text-xs font-medium text-slate-500">Mối quan hệ</span>
             <span className="mt-1 inline-flex rounded-md border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
-              {member.emergencyContactRelation ?? 'Chủ tài khoản chính'}
+              {member.emergencyContactRelation ??
+                (member.guardian ? 'Người giám hộ / Chủ tài khoản' : 'Chưa cập nhật')}
             </span>
           </div>
 
