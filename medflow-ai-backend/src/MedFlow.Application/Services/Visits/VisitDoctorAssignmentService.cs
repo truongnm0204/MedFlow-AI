@@ -677,15 +677,6 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
                     $"Buồng khám '{requestedRoom.RoomCode}' không tương thích với khoa phòng của bác sĩ '{targetDoctor.DoctorCode}'.");
             }
 
-            var activeOccupancyExcludingCurrent = await CountActiveRoomOccupancyAsync(requestedRoom.Id, visit.Id, ct);
-            if (requestedRoom.Capacity.HasValue &&
-                requestedRoom.Capacity.Value > 0 &&
-                activeOccupancyExcludingCurrent >= requestedRoom.Capacity.Value)
-            {
-                throw new ConflictException(
-                    $"Buồng khám '{requestedRoom.RoomCode}' đã đầy ({activeOccupancyExcludingCurrent}/{requestedRoom.Capacity.Value} ca đang hoạt động). Vui lòng chọn buồng khám khác.");
-            }
-
             effectiveRoom = requestedRoom;
         }
         else if (effectiveRoom is not null)
@@ -720,13 +711,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
                         (!candidateDoctorRoom.HospitalId.HasValue || candidateDoctorRoom.HospitalId.Value == effectiveHospitalId) &&
                         (!effectiveRoom.DepartmentId.HasValue || candidateDoctorRoom.DepartmentId == effectiveRoom.DepartmentId.Value))
                     {
-                        var candidateOcc = await CountActiveRoomOccupancyAsync(candidateDoctorRoom.Id, visit.Id, ct);
-                        if (!candidateDoctorRoom.Capacity.HasValue ||
-                            candidateDoctorRoom.Capacity.Value <= 0 ||
-                            candidateOcc < candidateDoctorRoom.Capacity.Value)
-                        {
-                            effectiveRoom = candidateDoctorRoom;
-                        }
+                        effectiveRoom = candidateDoctorRoom;
                     }
                 }
             }
@@ -813,7 +798,6 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             await _db.TryLockRoomsForUpdateAsync(roomIdsToLock, ct);
         }
 
-
         await _db.TryLockVisitForUpdateAsync(visit.Id, ct);
 
         if (spIdsToLock.Length > 0)
@@ -864,14 +848,6 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
                     $"Buồng khám '{latestRoom.RoomCode}' hiện không khả dụng (trạng thái: {latestRoom.Status}).");
             }
 
-            var lockedRoomOcc = await CountActiveRoomOccupancyAsync(latestRoom.Id, visit.Id, ct);
-            if (latestRoom.Capacity.HasValue &&
-                latestRoom.Capacity.Value > 0 &&
-                lockedRoomOcc >= latestRoom.Capacity.Value)
-            {
-                throw new ConflictException(
-                    $"Buồng khám '{latestRoom.RoomCode}' đã đầy ({lockedRoomOcc}/{latestRoom.Capacity.Value} ca đang hoạt động). Vui lòng chọn buồng khám khác.");
-            }
         }
 
         var previousDoctorId = visit.AssignedDoctorId;
@@ -2379,29 +2355,6 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
 
         return null;
     }
-
-    private Task<int> CountActiveRoomOccupancyAsync(
-        long roomId,
-        long currentVisitId,
-        CancellationToken ct)
-        => _db.Visits
-            .AsNoTracking()
-            .CountAsync(
-                v => v.Id != currentVisitId &&
-                     v.ExaminationRoomId == roomId &&
-                     v.CompletedAt == null &&
-                     v.Status != null &&
-                     (v.Status.ToUpper() == "CHECKED_IN" ||
-                      v.Status.ToUpper() == "CONFIRMED" ||
-                      v.Status.ToUpper() == "ROUTED" ||
-                      v.Status.ToUpper() == "WAITING" ||
-                      v.Status.ToUpper() == "CALLED" ||
-                      v.Status.ToUpper() == "IN_PROGRESS" ||
-                      v.Status.ToUpper() == "IN_CONSULTATION" ||
-                      v.Status.ToUpper() == "AWAITING_DIAGNOSTIC" ||
-                      v.Status.ToUpper() == "AWAITING_RESULTS" ||
-                      v.Status.ToUpper() == "RETURN_CONSULTATION"),
-                ct);
 
     private async Task<QueueServicePoint?> ResolveQueueServicePointAsync(
         long? roomId,

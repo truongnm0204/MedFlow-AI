@@ -1201,13 +1201,6 @@ public sealed class QueueStatusService : IQueueStatusService
                         throw new ConflictException("Phòng khám đích điều phối lại hiện không hoạt động.");
                     }
 
-                    var targetCap = latestReassignRoom.Capacity is > 0 ? latestReassignRoom.Capacity.Value : 1;
-                    var targetOcc = await CountActiveRoomVisitsExcludingAsync(latestReassignRoom.Id, visit.Id, ct);
-                    if (targetOcc >= targetCap)
-                    {
-                        throw new ConflictException("Phòng khám đích điều phối lại đã đạt sức chứa tối đa.");
-                    }
-
                     visit.ExaminationRoomId = latestReassignRoom.Id;
                     visit.AssignedDoctorId = preReassignDoctor?.Id;
                     visit.Status = resolvedQueueType == ClinicalQueueRules.QueueTypeReturnConsultation
@@ -2211,23 +2204,6 @@ public sealed class QueueStatusService : IQueueStatusService
             return null;
         }
     }
-
-    private async Task<int> CountActiveRoomVisitsExcludingAsync(
-        long roomId,
-        long currentVisitId,
-        CancellationToken ct)
-        => await _db.Visits
-            .AsNoTracking()
-            .CountAsync(v =>
-                v.Id != currentVisitId &&
-                v.ExaminationRoomId == roomId &&
-                v.CompletedAt == null &&
-                v.Status != null &&
-                v.Status.ToUpper() != "COMPLETED" &&
-                v.Status.ToUpper() != "CANCELLED" &&
-                v.Status.ToUpper() != "NO_SHOW" &&
-                v.Status.ToUpper() != "DONE",
-                ct);
 
     private async Task<int> AllocateNextQueueNumberForServicePointAsync(
         long? servicePointId,

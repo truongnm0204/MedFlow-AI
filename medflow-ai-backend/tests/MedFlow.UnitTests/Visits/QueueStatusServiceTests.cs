@@ -1434,6 +1434,47 @@ public sealed class QueueStatusServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateQueueEntryStatusAsync_RoomAtFullCallCapacity_ThrowsConflict_GatekeeperPreserved()
+    {
+        // ADR 0080: call-time gatekeeper MUST stay intact — room 101 capacity forced to 1 and
+        // already occupied by CALLED entry 11, so calling entry 10 must be rejected
+        // even though intake/assignment is never blocked anymore.
+        var room = await _db.HospitalRooms.SingleAsync(r => r.Id == 101);
+        room.Capacity = 1;
+        await _db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.UpdateQueueEntryStatusAsync(
+                5,
+                "10",
+                new UpdateQueueStatusRequest(TargetStatus: "CALLED")));
+
+        Assert.Contains("sức chứa", ex.Message);
+        Assert.Equal("WAITING", (await _db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 10)).Status);
+    }
+
+    [Fact]
+    public async Task UpdateQueueEntryStatusAsync_WaitingOccupantsInRoomDoNotCountTowardCallCapacity()
+    {
+        // ADR 0080 complement: a room full of WAITING-only entries must NOT block the call —
+        // only CALLED/IN_PROGRESS/IN_CONSULTATION/SERVING count at the gatekeeper.
+        var room = await _db.HospitalRooms.SingleAsync(r => r.Id == 101);
+        room.Capacity = 1;
+
+        // Downgrade the in-room occupant entry 11 from CALLED to WAITING: nothing actively consulting.
+        var occupant = await _db.QueueEntries.SingleAsync(q => q.Id == 11);
+        occupant.Status = "WAITING";
+        await _db.SaveChangesAsync();
+
+        var result = await _service.UpdateQueueEntryStatusAsync(
+            5,
+            "10",
+            new UpdateQueueStatusRequest(TargetStatus: "CALLED"));
+
+        Assert.Equal("CALLED", result.CurrentStatus);
+    }
+
+    [Fact]
     public async Task CallQueueEntryManuallyAsync_UnpaidExaminationFee_ThrowsQueueExamFeeUnpaid()
     {
         using var db = CreateManualCallContext(waivedCharge: false);

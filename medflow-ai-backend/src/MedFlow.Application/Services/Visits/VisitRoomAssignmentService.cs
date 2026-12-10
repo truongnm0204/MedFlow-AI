@@ -239,15 +239,6 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
                 $"Buồng khám '{room.RoomCode}' không tương thích với khoa phòng của bác sĩ phụ trách '{assignedDoctor.DoctorCode}'.");
         }
 
-        var activeOccupancyExcludingCurrent = await CountActiveRoomOccupancyAsync(room.Id, visit.Id, ct);
-        if (room.Capacity.HasValue &&
-            room.Capacity.Value > 0 &&
-            activeOccupancyExcludingCurrent >= room.Capacity.Value)
-        {
-            throw new ConflictException(
-                $"Buồng khám '{room.RoomCode}' đã đầy ({activeOccupancyExcludingCurrent}/{room.Capacity.Value} ca đang hoạt động). Vui lòng chọn buồng khám khác.");
-        }
-
         var previousRoomId = visit.ExaminationRoomId;
         var previousStatus = visit.Status;
         string? previousRoomCode = null;
@@ -376,15 +367,6 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
         {
             throw new ConflictException(
                 $"Buồng khám '{latestRoom.RoomCode}' hiện không khả dụng (trạng thái: {latestRoom.Status}).");
-        }
-
-        activeOccupancyExcludingCurrent = await CountActiveRoomOccupancyAsync(room.Id, visit.Id, ct);
-        if (latestRoom.Capacity.HasValue &&
-            latestRoom.Capacity.Value > 0 &&
-            activeOccupancyExcludingCurrent >= latestRoom.Capacity.Value)
-        {
-            throw new ConflictException(
-                $"Buồng khám '{latestRoom.RoomCode}' đã đầy ({activeOccupancyExcludingCurrent}/{latestRoom.Capacity.Value} ca đang hoạt động). Vui lòng chọn buồng khám khác.");
         }
 
         previousRoomId = visit.ExaminationRoomId;
@@ -531,6 +513,10 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
             servicePointName = await TryGetServicePointNameAsync(effectiveServicePointId.Value, ct);
         }
 
+        // ADR 0080: informational only — counts visits physically in consultation now
+        // that this visit occupies the room; capacity no longer blocks assignment.
+        var currentRoomOccupancy = await CountActiveRoomOccupancyAsync(room.Id, visit.Id, ct) + 1;
+
         return new AssignExaminationRoomResponseDto(
             VisitId: visit.Id,
             VisitCode: visitCode,
@@ -562,7 +548,7 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
             ServicePointId: effectiveServicePointId,
             ServicePointName: servicePointName,
             RoomCapacity: room.Capacity,
-            CurrentRoomOccupancy: activeOccupancyExcludingCurrent + 1,
+            CurrentRoomOccupancy: currentRoomOccupancy,
             CheckedInByStaffId: visit.CheckedInByStaffId,
             CheckedInAt: visit.CheckedInAt,
             AssignedAtUtc: nowUtc);
@@ -656,11 +642,7 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
                     roomIds.Contains(v.ExaminationRoomId.Value) &&
                     v.CompletedAt == null &&
                     v.Status != null &&
-                    (v.Status.ToUpper() == "CHECKED_IN" ||
-                     v.Status.ToUpper() == "CONFIRMED" ||
-                     v.Status.ToUpper() == "ROUTED" ||
-                     v.Status.ToUpper() == "WAITING" ||
-                     v.Status.ToUpper() == "CALLED" ||
+                    (v.Status.ToUpper() == "CALLED" ||
                      v.Status.ToUpper() == "IN_PROGRESS" ||
                      v.Status.ToUpper() == "IN_CONSULTATION"))
                 .GroupBy(v => v.ExaminationRoomId!.Value)
@@ -699,11 +681,6 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
             {
                 unavailableReason = $"Khoa phòng '{room.Department.Name}' đang tạm ngưng hoạt động.";
             }
-            else if (capacity.HasValue && capacity.Value > 0 && currentOccupancy >= capacity.Value)
-            {
-                unavailableReason = $"Buồng khám đã đầy ({currentOccupancy}/{capacity.Value} ca).";
-            }
-
             var isAvailable = isCompatible && unavailableReason is null;
 
             items.Add(new AssignableExaminationRoomItemDto(
@@ -1046,6 +1023,9 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
         return null;
     }
 
+    // ADR 0080: room occupancy only counts patients physically inside the consultation
+    // (CALLED / IN_PROGRESS / IN_CONSULTATION). Waiting / checked-in / diagnostic-pending
+    // visits no longer occupy room capacity; call-time gatekeepers enforce the real limit.
     private Task<int> CountActiveRoomOccupancyAsync(
         long roomId,
         long currentVisitId,
@@ -1057,16 +1037,9 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
                      v.ExaminationRoomId == roomId &&
                      v.CompletedAt == null &&
                      v.Status != null &&
-                     (v.Status.ToUpper() == "CHECKED_IN" ||
-                      v.Status.ToUpper() == "CONFIRMED" ||
-                      v.Status.ToUpper() == "ROUTED" ||
-                      v.Status.ToUpper() == "WAITING" ||
-                      v.Status.ToUpper() == "CALLED" ||
+                     (v.Status.ToUpper() == "CALLED" ||
                       v.Status.ToUpper() == "IN_PROGRESS" ||
-                      v.Status.ToUpper() == "IN_CONSULTATION" ||
-                      v.Status.ToUpper() == "AWAITING_DIAGNOSTIC" ||
-                      v.Status.ToUpper() == "AWAITING_RESULTS" ||
-                      v.Status.ToUpper() == "RETURN_CONSULTATION"),
+                      v.Status.ToUpper() == "IN_CONSULTATION"),
                 ct);
 
     private async Task<QueueServicePoint?> ResolveQueueServicePointAsync(

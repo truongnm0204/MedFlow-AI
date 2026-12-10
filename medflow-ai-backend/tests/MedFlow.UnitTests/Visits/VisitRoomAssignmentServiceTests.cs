@@ -450,7 +450,7 @@ public sealed class VisitRoomAssignmentServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task AssignExaminationRoomAsync_RoomAtFullCapacity_ThrowsConflictException_WhileSameVisitReassignmentIsIdempotent()
+    public async Task AssignExaminationRoomAsync_RoomOccupiedByWaitingVisits_StillAssignable_WhileSameVisitReassignmentIsIdempotent()
     {
         // RM-002 has Capacity = 1. Assign Visit 100 to RM-002 first:
         var firstAssign = await _service.AssignExaminationRoomAsync(
@@ -474,12 +474,13 @@ public sealed class VisitRoomAssignmentServiceTests : IDisposable
         Assert.Equal("PREGNANT", idempotentReassign.Priority);
         Assert.Equal(1, idempotentReassign.CurrentRoomOccupancy);
 
-        // Assigning a second distinct visit (101) to RM-002 fails because capacity (1) is full:
-        await Assert.ThrowsAsync<ConflictException>(() =>
-            _service.AssignExaminationRoomAsync(
-                actorUserId: 5,
-                visitIdOrCode: "VIS-202610-0101",
-                request: new AssignExaminationRoomRequest(RoomCode: "RM-002")));
+        // ADR 0080: assigning a second distinct visit (101) to RM-002 is no longer blocked —
+        // room capacity only limits patients being called into consultation, never intake/assignment.
+        var secondAssign = await _service.AssignExaminationRoomAsync(
+            actorUserId: 5,
+            visitIdOrCode: "VIS-202610-0101",
+            request: new AssignExaminationRoomRequest(RoomCode: "RM-002"));
+        Assert.Equal(2L, secondAssign.ExaminationRoomId);
     }
 
     [Fact]

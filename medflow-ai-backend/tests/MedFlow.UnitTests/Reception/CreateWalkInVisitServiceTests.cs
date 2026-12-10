@@ -597,6 +597,89 @@ public sealed class CreateWalkInVisitServiceTests : IDisposable
         Assert.Equal(1L, savedAudit.HospitalId);
     }
 
+    [Theory]
+    [InlineData("AWAITING_RESULTS")]
+    [InlineData("WAITING")]
+    [InlineData("CHECKED_IN")]
+    [InlineData("AWAITING_DIAGNOSTIC")]
+    [InlineData("RETURN_CONSULTATION")]
+    public async Task CreateWalkInVisitAsync_RoomFilledWithWaitingOrDiagnosticPendingVisits_StillAccepted(string occupantStatus)
+    {
+        // ADR 0080: room capacity only counts patients being called/in consultation.
+        // A room (capacity 1) fully occupied by WAITING / CHECKED_IN / AWAITING_* / RETURN_CONSULTATION
+        // visits must NOT block walk-in reception — the old rule jammed intake for days.
+        var room = await _db.HospitalRooms.FirstAsync(r => r.Id == 1);
+        room.Capacity = 1;
+
+        _db.Visits.Add(new Visit
+        {
+            Id = 900,
+            VisitCode = "VIS-202610-0900",
+            PatientId = 2,
+            ExaminationRoomId = 1,
+            AssignedDoctorId = 1,
+            Status = occupantStatus,
+            CheckedInAt = new DateTime(2026, 10, 25, 8, 0, 0), // multi-day-old episode
+        });
+        if (occupantStatus == "AWAITING_RESULTS")
+        {
+            // ensure the AWAITING_RESULTS case is a genuinely stale multi-day episode
+            _db.Visits.Local.Single(v => v.Id == 900).CheckedInAt = new DateTime(2026, 10, 20, 8, 0, 0);
+        }
+        await _db.SaveChangesAsync();
+
+        var result = await _service.CreateWalkInVisitAsync(
+            actorUserId: 5,
+            request: new CreateWalkInVisitRequest(
+                PatientId: "1",
+                DepartmentId: "2",
+                ServiceId: "1",
+                DoctorCode: "DOC-001",
+                RoomCode: "RM-001",
+                ReasonForVisit: "Đau thượng vị, phòng chỉ có người chờ/kết quả cũ.",
+                PaymentMethod: "CASHIER",
+                IsIdentityVerified: true));
+
+        Assert.Equal(1L, result.RoomId);
+        Assert.Equal("WAITING", result.VisitStatus);
+    }
+
+    [Fact]
+    public async Task CreateWalkInVisitAsync_RoomAtFullConsultationCapacity_StillAcceptedAtIntake()
+    {
+        // ADR 0080: even when the room is genuinely full of in-consultation patients,
+        // intake is NOT blocked — the call-time gatekeeper (QueueStatusService/call-next)
+        // is the single enforcement point for room capacity.
+        var room = await _db.HospitalRooms.FirstAsync(r => r.Id == 1);
+        room.Capacity = 1;
+
+        _db.Visits.Add(new Visit
+        {
+            Id = 901,
+            VisitCode = "VIS-202610-0901",
+            PatientId = 2,
+            ExaminationRoomId = 1,
+            AssignedDoctorId = 1,
+            Status = "IN_PROGRESS",
+            CheckedInAt = new DateTime(2026, 10, 27, 8, 30, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.CreateWalkInVisitAsync(
+            actorUserId: 5,
+            request: new CreateWalkInVisitRequest(
+                PatientId: "1",
+                DepartmentId: "2",
+                ServiceId: "1",
+                DoctorCode: "DOC-001",
+                RoomCode: "RM-001",
+                ReasonForVisit: "Tiếp nhận vãng lai khi phòng đang có ca khám.",
+                PaymentMethod: "CASHIER",
+                IsIdentityVerified: true));
+
+        Assert.Equal(1L, result.RoomId);
+    }
+
     [Fact]
     public async Task CreateWalkInVisitAsync_WithDoctorAndRoomAssigned_SetsVisitStatusWaiting()
     {
