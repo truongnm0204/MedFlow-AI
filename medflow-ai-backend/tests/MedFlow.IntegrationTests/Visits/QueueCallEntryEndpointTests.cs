@@ -464,7 +464,7 @@ public sealed class QueueCallEntryEndpointTests : AuthTestBase
     }
 
     [Fact]
-    public async Task Call_AnotherPatientWhileDoctorRoomHasInConsultation_Returns200ByManualOverride()
+    public async Task Call_AnotherPatientWhileDoctorRoomAtFullCapacity_Returns409CapacityConflict()
     {
         if (!await Db.Database.CanConnectAsync())
         {
@@ -479,7 +479,8 @@ public sealed class QueueCallEntryEndpointTests : AuthTestBase
 
         try
         {
-            // Capacity 1: a capacity guard would normally block a second call in this room.
+            // Capacity 1 occupied by an IN_PROGRESS entry: manual call now passes the same
+            // room-capacity gatekeeper as call-next (ADR 0080 follow-up) and must be rejected.
             var room = await CreateRoomAsync(capacity: 1);
             roomIds.Add(room.Id);
             var sp = await CreateServicePointAsync(room.Id, doctorId: 1);
@@ -502,23 +503,76 @@ public sealed class QueueCallEntryEndpointTests : AuthTestBase
                 role: "DOCTOR");
             var response = await Client.SendAsync(request);
 
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            Assert.Contains("sức chứa", problem.RootElement.GetProperty("detail").GetString());
+
+            var storedWaiting = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == waiting.Id);
+            Assert.Equal("WAITING", storedWaiting.Status);
+            Assert.Null(storedWaiting.CalledAt);
+            var storedInConsultation = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == inConsultation.Id);
+            Assert.Equal("IN_PROGRESS", storedInConsultation.Status);
+
+            var manualCallAudits = await Db.AuditLogs.AsNoTracking().Where(a =>
+                a.Action == QueueStatusService.QueueCalledManualAction &&
+                a.EntityId == waiting.Id.ToString(CultureInfo.InvariantCulture)).ToListAsync();
+            Assert.Empty(manualCallAudits);
+        }
+        finally
+        {
+            await CleanupAsync(queueIds, visitIds, spIds, roomIds);
+        }
+    }
+
+    [Fact]
+    public async Task Call_WaitingOccupantsOnlyInRoom_Returns200DespiteCapacityOne()
+    {
+        if (!await Db.Database.CanConnectAsync())
+        {
+            return;
+        }
+
+        var nowLocal = LocalNow();
+        var queueIds = new List<long>();
+        var visitIds = new List<long>();
+        var spIds = new List<long>();
+        var roomIds = new List<long>();
+
+        try
+        {
+            // Capacity 1 but the only other occupant is still WAITING: waiting patients never
+            // count toward room call capacity, so the manual call must go through.
+            var room = await CreateRoomAsync(capacity: 1);
+            roomIds.Add(room.Id);
+            var sp = await CreateServicePointAsync(room.Id, doctorId: 1);
+            spIds.Add(sp.Id);
+
+            var waitingOccupantVisit = await CreateVisitAsync(room.Id, patientId: 4, "WAITING", assignedDoctorId: 1);
+            var targetVisit = await CreateVisitAsync(room.Id, patientId: 1, "WAITING", assignedDoctorId: 1);
+            visitIds.AddRange([waitingOccupantVisit.Id, targetVisit.Id]);
+            await AddExaminationChargeAsync(targetVisit, waived: true);
+
+            var waitingOccupant = await AddQueueEntryAsync(waitingOccupantVisit, sp.Id, "WAITING", queueNumber: 1, nowLocal);
+            var target = await AddQueueEntryAsync(targetVisit, sp.Id, "WAITING", queueNumber: 2, nowLocal);
+            queueIds.AddRange([waitingOccupant.Id, target.Id]);
+
+            using var request = AuthedPost(
+                $"/api/v1/doctor/queue-entries/{target.Id}/call",
+                new CallQueueEntryRequest("Bác sĩ chủ động gọi bệnh nhân vào sớm"),
+                userId: 3,
+                email: "doctor01@medflow.test",
+                role: "DOCTOR");
+            var response = await Client.SendAsync(request);
+
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var dto = await response.Content.ReadFromJsonAsync<CallQueueEntryResponseDto>();
             Assert.NotNull(dto);
             Assert.Equal("CALLED", dto.Status);
 
-            var storedWaiting = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == waiting.Id);
-            Assert.Equal("CALLED", storedWaiting.Status);
-            var storedInConsultation = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == inConsultation.Id);
-            Assert.Equal("IN_PROGRESS", storedInConsultation.Status);
-
-            var audit = await Db.AuditLogs.AsNoTracking().SingleAsync(a =>
-                a.Action == QueueStatusService.QueueCalledManualAction &&
-                a.EntityId == waiting.Id.ToString(CultureInfo.InvariantCulture));
-            Assert.Equal(3, audit.ActorUserId);
-            Assert.Equal(QueueStatusService.QueueCalledManualReason, audit.Reason);
-            using var payload = JsonDocument.Parse(audit.ChangeData);
-            Assert.True(payload.RootElement.GetProperty("manualEarlyCall").GetBoolean());
+            var storedTarget = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == target.Id);
+            Assert.Equal("CALLED", storedTarget.Status);
+            var storedOccupant = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == waitingOccupant.Id);
+            Assert.Equal("WAITING", storedOccupant.Status);
         }
         finally
         {

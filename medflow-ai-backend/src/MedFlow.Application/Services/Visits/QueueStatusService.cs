@@ -621,6 +621,11 @@ public sealed class QueueStatusService : IQueueStatusService
                 $"[{QueueExamFeeUnpaidErrorCode}] Bệnh nhân chưa thanh toán hoặc chưa được miễn phí khám (trạng thái: {examinationFee.Status}).");
         }
 
+        if (context.Room is not null)
+        {
+            await EnsureRoomCallCapacityAsync(queueEntry, context.Room, ct);
+        }
+
         ApplyStatusTransition(
             queueEntry,
             visit,

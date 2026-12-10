@@ -1394,7 +1394,7 @@ public sealed class QueueStatusServiceTests : IDisposable
     [Fact]
     public async Task CallQueueEntryManuallyAsync_WaivedFeeAndWaiting_TransitionsCalledAndAuditsManualEarlyCall()
     {
-        using var db = CreateManualCallContext(waivedCharge: true);
+        using var db = CreateManualCallContext(waivedCharge: true, occupantStatus: "WAITING");
         var service = new QueueStatusService(db);
 
         var result = await service.CallQueueEntryManuallyAsync(
@@ -1418,9 +1418,9 @@ public sealed class QueueStatusServiceTests : IDisposable
         Assert.NotNull(entry.CalledAt);
         Assert.Equal(2, entry.StateVersion);
 
-        // Entry khác trong phòng (đang IN_PROGRESS) không bị đổi thứ tự/trạng thái.
+        // Entry khác trong phòng (đang WAITING) không bị đổi thứ tự/trạng thái.
         var other = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 11);
-        Assert.Equal("IN_PROGRESS", other.Status);
+        Assert.Equal("WAITING", other.Status);
         Assert.Equal(1, other.StateVersion);
         Assert.Equal(11, other.QueueNumber);
 
@@ -1517,7 +1517,53 @@ public sealed class QueueStatusServiceTests : IDisposable
         Assert.Equal("WAITING", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 10)).Status);
     }
 
-    private QueueStatusTestDbContext CreateManualCallContext(bool waivedCharge, string entryStatus = "WAITING")
+    [Fact]
+    public async Task CallQueueEntryManuallyAsync_RoomAtFullCallCapacity_ThrowsConflict()
+    {
+        // ADR 0080 follow-up: manual call must pass the same room-capacity gatekeeper as call-next —
+        // room capacity 1 already occupied by IN_PROGRESS entry 11, so manual-calling entry 10 is rejected.
+        using var db = CreateManualCallContext(waivedCharge: true);
+        var service = new QueueStatusService(db);
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            service.CallQueueEntryManuallyAsync(5, "10"));
+
+        Assert.Equal(
+            "Phòng khám đang có bệnh nhân được gọi hoặc đang khám đạt sức chứa tối đa. Hoàn tất hoặc đánh dấu qua lượt trước khi gọi bệnh nhân tiếp theo.",
+            ex.Message);
+        Assert.Equal("WAITING", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == 10)).Status);
+        Assert.Empty(await db.AuditLogs.AsNoTracking().ToListAsync());
+    }
+
+    [Fact]
+    public async Task CallQueueEntryManuallyAsync_RecallingSameCalledEntry_NotBlockedByCapacity()
+    {
+        // The capacity count excludes the entry being called (q.Id != currentEntry.Id inside the
+        // shared gatekeeper), so a room whose only active occupant is that same entry never blocks it.
+        using var db = CreateManualCallContext(waivedCharge: true, occupantStatus: "WAITING");
+        var service = new QueueStatusService(db);
+
+        var result = await service.CallQueueEntryManuallyAsync(5, "10");
+
+        Assert.Equal("CALLED", result.Status);
+    }
+
+    [Fact]
+    public async Task CallQueueEntryManuallyAsync_WaitingOccupantsInRoom_DoesNotThrow()
+    {
+        // Room capacity 1 with only a WAITING occupant: waiting patients never count toward call capacity.
+        using var db = CreateManualCallContext(waivedCharge: true, occupantStatus: "WAITING");
+        var service = new QueueStatusService(db);
+
+        var result = await service.CallQueueEntryManuallyAsync(5, "10");
+
+        Assert.Equal("CALLED", result.Status);
+    }
+
+    private QueueStatusTestDbContext CreateManualCallContext(
+        bool waivedCharge,
+        string entryStatus = "WAITING",
+        string occupantStatus = "IN_PROGRESS")
     {
         var options = new DbContextOptionsBuilder<QueueStatusTestDbContext>()
             .UseInMemoryDatabase($"ManualCallTests_{Guid.NewGuid()}")
@@ -1599,7 +1645,7 @@ public sealed class QueueStatusServiceTests : IDisposable
                 PatientId = 501,
                 AssignedDoctorId = 50,
                 ExaminationRoomId = 101,
-                Status = "IN_PROGRESS",
+                Status = occupantStatus is "IN_PROGRESS" or "CALLED" or "IN_CONSULTATION" or "SERVING" ? "IN_PROGRESS" : "WAITING",
                 CheckedInAt = nowLocal.AddMinutes(-10),
                 CheckedInByStaffId = 10,
             });
@@ -1636,13 +1682,14 @@ public sealed class QueueStatusServiceTests : IDisposable
                 QueueDate = new DateOnly(2026, 12, 3),
                 QueueNumber = 11,
                 QueueType = "EXAMINATION",
-                Status = "IN_PROGRESS",
+                Status = occupantStatus,
                 PresenceStatus = "PRESENT",
                 ArrivalClass = "ON_TIME_OR_GRACE",
                 ManualPriority = "NORMAL",
                 StateVersion = 1,
                 ArrivedAt = nowLocal.AddMinutes(-10),
-                StartedAt = nowLocal.AddMinutes(-5),
+                CalledAt = occupantStatus is "CALLED" or "IN_PROGRESS" or "IN_CONSULTATION" or "SERVING" ? nowLocal.AddMinutes(-6) : null,
+                StartedAt = occupantStatus is "IN_PROGRESS" or "IN_CONSULTATION" or "SERVING" ? nowLocal.AddMinutes(-5) : null,
             });
 
         db.SaveChanges();
