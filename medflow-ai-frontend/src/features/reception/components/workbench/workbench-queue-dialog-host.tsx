@@ -1,4 +1,5 @@
 import { ApplyClinicalPriorityModal } from '../apply-clinical-priority-modal';
+import { ConfirmVisitPresenceModal } from '../confirm-visit-presence-modal';
 import { LateArrivalMissedTurnModal } from '../late-arrival-missed-turn-modal';
 import { ReturnToDoctorQueueModal } from '../return-to-doctor-queue-modal';
 import { UpdateQueueStatusModal } from '../update-queue-status-modal';
@@ -100,6 +101,22 @@ export function WorkbenchQueueDialogHost({
           onClose={onClose}
           onApplied={(result) => {
             onNotice(`Đã xử lý lượt đọc kết quả CLS cho phiếu ${result.ticketNo}.`);
+            onRefresh();
+            onClose();
+          }}
+        />
+      );
+    case 'confirm-presence':
+      return (
+        <ConfirmVisitPresenceModal
+          key={dialog.entryId}
+          open
+          target={dialog.target}
+          onClose={onClose}
+          onConfirmed={(ticket) => {
+            onNotice(
+              `Đã xác nhận có mặt cho phiếu ${ticket.ticketNo ?? dialog.target.ticketNo ?? ''} — có thể gọi vào phòng.`,
+            );
             onRefresh();
             onClose();
           }}

@@ -13,9 +13,15 @@ export function extractClock(value?: string | null): string | null {
   if (direct) {
     return `${String(Number(direct[1])).padStart(2, '0')}:${direct[2]}`;
   }
+  // BE serialize mốc giờ theo giờ bệnh viện kèm offset (+07:00): phần HH:mm trong chuỗi
+  // đã là giờ tường của bệnh viện — lấy nguyên văn, KHÔNG render lại theo timezone máy
+  // (sai khi máy xem khác múi giờ, và làm test phụ thuộc TZ của CI).
+  const embedded = /[T\s](\d{1,2}):(\d{2})/.exec(trimmed);
+  if (embedded && /^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    return `${String(Number(embedded[1])).padStart(2, '0')}:${embedded[2]}`;
+  }
   const parsed = Date.parse(trimmed);
   if (!Number.isNaN(parsed)) return formatClockTime(new Date(parsed));
-  const embedded = /[T\s](\d{1,2}):(\d{2})/.exec(trimmed);
   if (embedded) {
     return `${String(Number(embedded[1])).padStart(2, '0')}:${embedded[2]}`;
   }

@@ -14,6 +14,7 @@ import type {
 } from '../../types/examination-queue.types';
 import type { QueueFilterState } from '../../types/workbench.types';
 import { formatScheduledClock } from '../../utils/queue-datetime';
+import { isReturnQueuePresencePending } from '../../utils/examination-queue-presence';
 
 interface QueueTabProps {
   data: ExaminationQueueResponseDto | undefined;
@@ -97,6 +98,19 @@ export function QueueTab({
             ))}
           </select>
         </label>
+        <label className="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wide text-sub">
+          Trạng thái
+          <select
+            aria-label="Trạng thái lượt khám"
+            value={filters.status}
+            onChange={(event) => onFilterChange({ status: event.target.value, page: 1 })}
+            className="h-9 min-w-40 rounded-lg border border-border bg-white px-2 text-xs font-medium text-ink focus:outline-none focus:ring-2 focus:ring-primary/40"
+          >
+            <option value="ACTIVE">Đang xử lý</option>
+            <option value="COMPLETED">Hoàn tất</option>
+            <option value="SKIPPED">Qua lượt</option>
+          </select>
+        </label>
         <Badge tone="sky">Trực tiếp</Badge>
         <Button variant="secondary" size="sm" type="button" onClick={onRetry} className="ml-auto">
           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -170,6 +184,14 @@ export function QueueTab({
                     </Badge>
                     {entry.unpaidCount && entry.unpaidCount > 0 ? (
                       <Badge tone="rose">{entry.unpaidCount} khoản chưa thu</Badge>
+                    ) : null}
+                    {entry.arrivalClass === 'EARLY' || entry.arrivalClass === 'LATE' ? (
+                      <Badge tone={entry.arrivalClass === 'EARLY' ? 'sky' : 'amber'}>
+                        {entry.arrivalClass === 'EARLY' ? 'Đến sớm' : 'Đến muộn'}
+                      </Badge>
+                    ) : null}
+                    {isReturnQueuePresencePending(entry) ? (
+                      <Badge tone="rose">Chưa xác nhận có mặt</Badge>
                     ) : null}
                   </div>
                 </button>

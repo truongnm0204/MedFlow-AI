@@ -2290,6 +2290,11 @@ public sealed class ClinicalSessionRecoveryAuthorityPostgresTests : AuthTestBase
             PresenceStatus = "PRESENT",
             ArrivedAt = nowLocal,
             ReadyAt = nowLocal,
+            // Test-isolation: production queue entries always carry a service point; without one,
+            // cross-day resume fails on auxiliary service-point resolution before the domain guard
+            // under test (handoff / execution-in-progress) is ever reached.
+            ServicePointId = 1,
+            CurrentServicePointId = 1,
         };
         Db.QueueEntries.Add(queue);
         await Db.SaveChangesAsync();

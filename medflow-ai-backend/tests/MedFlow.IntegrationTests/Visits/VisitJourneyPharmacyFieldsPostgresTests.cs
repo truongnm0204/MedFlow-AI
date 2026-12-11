@@ -301,6 +301,8 @@ public sealed class VisitJourneyPharmacyFieldsPostgresTests : AuthTestBase
 
     private async Task<(long? PointId, long? TemporaryRoomId)> EnsurePharmacyPointAsync()
     {
+        // Reusing an existing (shared or seed) pharmacy point: report no point/room so cleanup
+        // never deletes a row other tests still reference. Only a point this test created is cleaned up.
         var existing = await Db.QueueServicePoints.AsNoTracking()
             .FirstOrDefaultAsync(p =>
                 p.HospitalId == 1 &&
@@ -308,7 +310,7 @@ public sealed class VisitJourneyPharmacyFieldsPostgresTests : AuthTestBase
                 p.PointType.ToUpper() == "PHARMACY" &&
                 (p.IsActive == null || p.IsActive == true));
         if (existing is not null)
-            return (existing.Id, null);
+            return (null, null);
 
         var room = new HospitalRoom
         {

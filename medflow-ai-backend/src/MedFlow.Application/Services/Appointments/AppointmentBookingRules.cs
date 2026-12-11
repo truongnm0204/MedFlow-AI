@@ -110,7 +110,7 @@ public static class AppointmentBookingRules
         DateOnly today,
         AppointmentPolicyDto policy)
     {
-        if (!string.Equals(slot.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
+        if (IsAdminClosed(slot.Status) ||
             slot.StartsAt is null ||
             slot.EndsAt is null)
         {
@@ -123,6 +123,20 @@ public static class AppointmentBookingRules
             throw new ValidationException($"Chỉ được đặt lịch trước giờ khám tối thiểu {policy.BookingLeadHours} giờ.");
         if (DateOnly.FromDateTime(slot.StartsAt.Value) > today.AddDays(policy.BookingWindowDays))
             throw new ValidationException($"Chỉ được đặt lịch trong vòng {policy.BookingWindowDays} ngày tới.");
+    }
+
+    /// <summary>
+    /// ADR 0081: cột <c>examination_slots.status</c> chỉ còn là trạng thái do admin điều khiển
+    /// (OPEN/CLOSED). FULL là trạng thái derived theo occupancy — slot stored FULL vẫn bookable
+    /// khi còn chỗ thật; chỉ CLOSED (hoặc status rỗng/không nhận diện được) mới chặn đặt lịch.
+    /// </summary>
+    public static bool IsAdminClosed(string? slotStatus)
+    {
+        if (string.IsNullOrWhiteSpace(slotStatus))
+            return true;
+
+        var key = slotStatus.Trim().ToUpperInvariant();
+        return key is not ("OPEN" or "FULL");
     }
 
     public static async Task EnsureSlotHasCapacityAsync(

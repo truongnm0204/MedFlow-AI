@@ -41,9 +41,14 @@ export function useReceptionWorkbench(filters: QueueFilterState, enabled = true)
     const params: ExaminationQueueQueryParams = {
       page: filters.page,
       pageSize: QUEUE_PAGE_SIZE,
-      activeOnly: true,
       sort: 'default',
     };
+    // Mặc định chỉ lượt đang xử lý; chọn trạng thái cụ thể (vd COMPLETED) thì bỏ activeOnly để tra cứu lượt đã xong.
+    if (!filters.status || filters.status === 'ACTIVE') {
+      params.activeOnly = true;
+    } else {
+      params.status = filters.status as ExaminationQueueQueryParams['status'];
+    }
     if (filters.departmentId !== 'ALL') params.departmentId = Number(filters.departmentId);
     if (filters.servicePointId !== 'ALL') params.servicePointId = filters.servicePointId;
     return params;

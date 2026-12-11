@@ -1666,4 +1666,158 @@ public sealed class AppointmentBookingServiceTests : IDisposable
         }, null);
         Assert.Equal("BOOKED", selfTomorrow.Status);
     }
+    [Fact]
+    public async Task CreateAsync_StoredFullSlotWithRealCapacity_BkBn6Repro_BookingSucceeds()
+    {
+        // BK-BN6 repro (demo 14/12): admin widened capacity 3 -> 4 on a slot whose stored
+        // status stayed FULL. The slot has real free seats and POST must not 409.
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 801,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 11, 3, 8, 0, 0),
+            EndsAt = new DateTime(2026, 11, 3, 8, 30, 0),
+            Capacity = 4,
+            Status = "FULL",
+        });
+        _db.Appointments.AddRange(
+            new Appointment { Id = 81, SlotId = 801, PatientId = 98, Status = "BOOKED" },
+            new Appointment { Id = 82, SlotId = 801, PatientId = 99, Status = "BOOKED" },
+            new Appointment { Id = 83, SlotId = 801, PatientId = 97, Status = "BOOKED" });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var result = await sut.CreateAsync(
+            userId: 1,
+            new CreateAppointmentRequest
+            {
+                Mode = "doctor",
+                PatientId = "1",
+                DoctorId = "DOC-001",
+                ServiceId = "EX-GI-01",
+                DateIso = "2026-11-03",
+                SlotOrShiftId = "801",
+                SymptomNote = "Đau bụng sau khi admin nới sức chứa",
+            },
+            ipAddress: null);
+
+        Assert.Equal("BOOKED", result.Status);
+    }
+
+    [Fact]
+    public async Task CreateAsync_StoredFullSlotFreedByNoShow_T0833Repro_BookingSucceeds()
+    {
+        // T0833 repro (demo 14/12): slot was full (3/3) with stored FULL; one appointment
+        // swept to NO_SHOW must release its seat per ADR 0079 so a new patient can book.
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 802,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 11, 3, 8, 0, 0),
+            EndsAt = new DateTime(2026, 11, 3, 8, 30, 0),
+            Capacity = 3,
+            Status = "FULL",
+        });
+        _db.Appointments.AddRange(
+            new Appointment { Id = 84, SlotId = 802, PatientId = 98, Status = "BOOKED" },
+            new Appointment { Id = 85, SlotId = 802, PatientId = 99, Status = "BOOKED" },
+            new Appointment { Id = 86, SlotId = 802, PatientId = 97, Status = "NO_SHOW" });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var result = await sut.CreateAsync(
+            userId: 1,
+            new CreateAppointmentRequest
+            {
+                Mode = "doctor",
+                PatientId = "1",
+                DoctorId = "DOC-001",
+                ServiceId = "EX-GI-01",
+                DateIso = "2026-11-03",
+                SlotOrShiftId = "802",
+                SymptomNote = "Đặt lại sau khi có người vắng mặt",
+            },
+            ipAddress: null);
+
+        Assert.Equal("BOOKED", result.Status);
+    }
+
+    [Fact]
+    public async Task CreateAsync_StoredFullSlotStillTrulyFull_ThrowsConflict()
+    {
+        // Control: a stored-FULL slot that is still truly full (occupancy == capacity)
+        // must keep rejecting with the capacity conflict, not the "not open" conflict.
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 803,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 11, 3, 8, 0, 0),
+            EndsAt = new DateTime(2026, 11, 3, 8, 30, 0),
+            Capacity = 2,
+            Status = "FULL",
+        });
+        _db.Appointments.AddRange(
+            new Appointment { Id = 87, SlotId = 803, PatientId = 98, Status = "BOOKED" },
+            new Appointment { Id = 88, SlotId = 803, PatientId = 99, Status = "BOOKED" });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            sut.CreateAsync(
+                userId: 1,
+                new CreateAppointmentRequest
+                {
+                    Mode = "doctor",
+                    PatientId = "1",
+                    DoctorId = "DOC-001",
+                    ServiceId = "EX-GI-01",
+                    DateIso = "2026-11-03",
+                    SlotOrShiftId = "803",
+                },
+                ipAddress: null));
+
+        Assert.Equal("Khung giờ khám vừa hết chỗ. Vui lòng chọn khung giờ khác.", ex.Message);
+    }
+
+    [Fact]
+    public async Task CreateAsync_AdminClosedSlotWithFreeCapacity_ThrowsNotOpenConflict()
+    {
+        // Control: CLOSED is the admin-controlled state — booking must stay blocked
+        // even when the slot has free seats.
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 804,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 11, 3, 8, 0, 0),
+            EndsAt = new DateTime(2026, 11, 3, 8, 30, 0),
+            Capacity = 4,
+            Status = "CLOSED",
+        });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            sut.CreateAsync(
+                userId: 1,
+                new CreateAppointmentRequest
+                {
+                    Mode = "doctor",
+                    PatientId = "1",
+                    DoctorId = "DOC-001",
+                    ServiceId = "EX-GI-01",
+                    DateIso = "2026-11-03",
+                    SlotOrShiftId = "804",
+                },
+                ipAddress: null));
+
+        Assert.Equal("Khung giờ khám không còn mở để đặt lịch.", ex.Message);
+    }
 }

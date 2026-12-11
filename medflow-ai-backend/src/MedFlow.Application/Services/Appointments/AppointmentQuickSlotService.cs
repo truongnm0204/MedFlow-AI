@@ -62,7 +62,7 @@ public sealed class AppointmentQuickSlotService : IAppointmentQuickSlotService
             .AsNoTracking()
             .Where(s =>
                 s.Status != null &&
-                s.Status.ToUpper() == "OPEN" &&
+                (s.Status.ToUpper() == "OPEN" || s.Status.ToUpper() == "FULL") &&
                 s.StartsAt != null &&
                 s.EndsAt != null &&
                 s.StartsAt >= windowStart &&

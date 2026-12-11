@@ -652,6 +652,27 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
             preVisit.VisitCode ?? idOrCode,
             ct);
 
+        // Guard ordering: a stale active clinical session (e.g. prior-day IN_PROGRESS queue) is the
+        // domain-significant conflict and must surface before auxiliary resolution errors like
+        // RETURN_SERVICE_POINT_REQUIRED. Mirrors the exclusion rule inside
+        // ReturnCoordinationService.EnrollReturnConsultationAsync (today's own RETURN_CONSULTATION
+        // ticket is the idempotent replay target, not a blocking session); Enroll keeps the
+        // authoritative backstop.
+        var handoffGuardQueues = await _db.QueueEntries.AsNoTracking()
+            .Where(q => q.VisitId == preVisit.Id)
+            .ToListAsync(ct);
+        var guardFiltered = handoffGuardQueues
+            .Where(q => !(
+                q.QueueDate == todayLocal &&
+                ClinicalQueueRules.ResolveQueueType(q.QueueType, null) == ClinicalQueueRules.QueueTypeReturnConsultation &&
+                AppointmentBookingRules.NormalizeStatusKey(q.Status) is not ("COMPLETED" or "DONE" or "CANCELLED" or "DEFERRED" or "NO_SHOW" or "SKIPPED") &&
+                !q.CompletedAt.HasValue))
+            .ToList();
+        if (VisitQueueEnrollmentService.HasActiveClinicalSession(guardFiltered, todayLocal))
+        {
+            throw new ConflictException(VisitQueueEnrollmentService.ClinicalHandoffRequiredMessage);
+        }
+
         var doctorId = request.ReassignDoctorId
                        ?? context.OriginalDoctor?.DoctorId
                        ?? context.EligibleDoctors.FirstOrDefault()?.DoctorId;

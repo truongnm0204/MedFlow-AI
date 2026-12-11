@@ -26,7 +26,12 @@ export function ReceptionWorkbenchPage() {
   const user = useAuthStore((state) => state.user);
   const logout = useLogout();
   const { todayLabel, shift } = useServerToday();
-  const [filters, setFilters] = useState({ departmentId: 'ALL', servicePointId: 'ALL', page: 1 });
+  const [filters, setFilters] = useState({
+    departmentId: 'ALL',
+    servicePointId: 'ALL',
+    status: 'ACTIVE',
+    page: 1,
+  });
   const [selected, setSelected] = useState<WorkbenchSelection | null>(null);
   const [dialog, setDialog] = useState<WorkbenchDialog | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

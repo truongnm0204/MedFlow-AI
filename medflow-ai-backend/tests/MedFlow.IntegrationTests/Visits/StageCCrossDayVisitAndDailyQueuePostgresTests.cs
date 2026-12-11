@@ -488,16 +488,18 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
             Assert.Equal("NOT_ARRIVED", autoReturnD1.PresenceStatus);
             Assert.Null(autoReturnD1.PresenceConfirmedAt);
 
-            // CallNext on ExamSp1 MUST NOT call the absent patient
+            // CallNext on ExamSp1 MUST NOT call the absent patient. Since commit 8432dc1b the
+            // deliberate contract is an explicit 409 with stable QUEUE_PRESENCE_REQUIRED code
+            // (instead of a silent empty response) so reception understands why nobody was called.
             var callNextAbsentRes = await _client.SendAsync(AuthedPostJson(
                 $"/api/v1/queue/service-points/{fx.ExamSp1Id}/call-next",
                 new { notes = "Thử gọi bệnh nhân khi chưa có mặt" },
                 fx.Reception1UserId,
                 RoleNames.Reception));
-            Assert.Equal(HttpStatusCode.OK, callNextAbsentRes.StatusCode);
-            var callNextAbsentDto = await callNextAbsentRes.Content.ReadFromJsonAsync<CallNextPatientResponseDto>(WebJson);
-            Assert.NotNull(callNextAbsentDto);
-            Assert.Null(callNextAbsentDto!.CalledEntry);
+            var callNextAbsentBody = await callNextAbsentRes.Content.ReadAsStringAsync();
+            Assert.True(callNextAbsentRes.StatusCode == HttpStatusCode.Conflict,
+                $"call-next absent patient => {(int)callNextAbsentRes.StatusCode}: {callNextAbsentBody}");
+            Assert.Contains("QUEUE_PRESENCE_REQUIRED", callNextAbsentBody, StringComparison.Ordinal);
 
             // Patient portal surfaces ReadyForReturnAt != null & IsPresentToday == false
             var patCharges = await GetChargesAsPatientAsync(fx, visit.VisitCode!);
@@ -869,8 +871,9 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
             Db.ChangeTracker.Clear();
             var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.AppointmentId == appt.Id);
             Assert.Equal(new DateOnly(2026, 11, 10), visit.LastPresentDate);
-            var initialEntry = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.VisitId == visit.Id);
-            Assert.Equal(new DateOnly(2026, 11, 10), initialEntry.QueueDate);
+            // Pay-before-service model: no queue entry exists until the exam fee is settled;
+            // the QueueDate isolation assertion below runs after payment mints the ticket.
+            Assert.False(await Db.QueueEntries.AsNoTracking().AnyAsync(q => q.VisitId == visit.Id));
 
             // Pay Exam & order Mandatory Lab at 23:57 on 2026-11-10
             _clock.SetVietnamLocalTime(new DateTime(2026, 11, 10, 23, 57, 0, DateTimeKind.Unspecified));
@@ -882,6 +885,10 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                 fx.Reception1UserId,
                 RoleNames.Reception));
             Assert.Equal(HttpStatusCode.Created, cashExamRes.StatusCode);
+
+            Db.ChangeTracker.Clear();
+            var initialEntry = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.VisitId == visit.Id);
+            Assert.Equal(new DateOnly(2026, 11, 10), initialEntry.QueueDate);
 
             var callRes = await _client.SendAsync(AuthedPostJson(
                 $"/api/v1/queue/service-points/{fx.ExamSp1Id}/call-next",
@@ -1530,23 +1537,33 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                     new UpdateDiagnosticServiceStatusRequest(TargetStatus: "IN_PROGRESS"));
                 Assert.Equal("IN_PROGRESS", startedA.Order.Status);
 
-                // CD-T21: single-active serving invariant — while CLS A is an active serving ticket, receiving
-                // CLS B is rejected with 409 ACTIVE_QUEUE_ALREADY_EXISTS (a patient holds at most one active ticket).
+                // CD-T21 updated for migration 060 (multi-CLS queue per settled order): independent CLS
+                // waiting tickets are allowed, so receiving CLS B succeeds even while CLS A executes —
+                // but QD5 still forbids direct service at two points at once, i.e. STARTING CLS B's
+                // execution while CLS A is IN_PROGRESS must conflict with ACTIVE_QUEUE_ALREADY_EXISTS.
                 var reviewSvc = scope.ServiceProvider.GetRequiredService<IDiagnosticOrderReviewService>();
                 await reviewSvc.ConfirmDiagnosticOrderAsync(
                     fx.DiagStaff1UserId,
                     clsBCode,
                     new ConfirmDiagnosticOrderRequest(IsEligibilityVerified: true));
                 var receiveSvc = scope.ServiceProvider.GetRequiredService<IDiagnosticPatientReceiveService>();
-                var busyDiagEx = await Assert.ThrowsAsync<ConflictException>(() =>
-                    receiveSvc.ReceiveDiagnosticPatientAsync(
+                await receiveSvc.ReceiveDiagnosticPatientAsync(
+                    fx.DiagStaff1UserId,
+                    clsBCode,
+                    new ReceiveDiagnosticPatientRequest(
+                        IsPatientPresent: true,
+                        IsIdentityVerified: true,
+                        IsPreparationVerified: true));
+
+                var busyExecEx = await Assert.ThrowsAsync<ConflictException>(() =>
+                    execSvc.StartServiceExecutionAsync(
                         fx.DiagStaff1UserId,
                         clsBCode,
-                        new ReceiveDiagnosticPatientRequest(
-                            IsPatientPresent: true,
-                            IsIdentityVerified: true,
-                            IsPreparationVerified: true)));
-                Assert.Contains("ACTIVE_QUEUE_ALREADY_EXISTS", busyDiagEx.Message, StringComparison.Ordinal);
+                        new UpdateDiagnosticServiceStatusRequest(TargetStatus: "IN_PROGRESS")));
+                Assert.True(
+                    busyExecEx.Message.Contains("ACTIVE_QUEUE_ALREADY_EXISTS", StringComparison.Ordinal) ||
+                    busyExecEx.Message.Contains("PATIENT_BUSY_AT_ANOTHER_POINT", StringComparison.Ordinal),
+                    $"Expected QD5 direct-service conflict but got: {busyExecEx.Message}");
 
                 // Also starting clinical workspace while CLS A is IN_PROGRESS -> 409
                 var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
@@ -1559,14 +1576,7 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                     clsACode,
                     new UpdateDiagnosticServiceStatusRequest(TargetStatus: "COMPLETED"));
 
-                // CD-T19: once CLS A has finished UC42 (awaiting UC43 result), CLS B enrolls & executes cleanly!
-                await receiveSvc.ReceiveDiagnosticPatientAsync(
-                    fx.DiagStaff1UserId,
-                    clsBCode,
-                    new ReceiveDiagnosticPatientRequest(
-                        IsPatientPresent: true,
-                        IsIdentityVerified: true,
-                        IsPreparationVerified: true));
+                // CD-T19: once CLS A has finished UC42 (awaiting UC43 result), CLS B executes cleanly!
                 var startedB = await execSvc.StartServiceExecutionAsync(
                     fx.DiagStaff1UserId,
                     clsBCode,

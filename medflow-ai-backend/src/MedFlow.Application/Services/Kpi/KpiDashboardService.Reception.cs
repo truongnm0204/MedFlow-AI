@@ -50,7 +50,7 @@ public sealed partial class KpiDashboardService
         });
 
         var capacitySlots = data.Slots
-            .Where(slot => KpiMetrics.NormalizeStatus(slot.Status) == "OPEN" && (slot.Capacity ?? 0) > 0)
+            .Where(slot => (KpiMetrics.NormalizeStatus(slot.Status) is "OPEN" or "FULL") && (slot.Capacity ?? 0) > 0)
             .ToList();
 
         var capacitySlotIds = capacitySlots.Select(slot => slot.Id).ToHashSet();

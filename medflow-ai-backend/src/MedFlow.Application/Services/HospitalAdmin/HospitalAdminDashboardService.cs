@@ -286,7 +286,8 @@ public sealed class HospitalAdminDashboardService : IHospitalAdminDashboardServi
         var tomorrow = today.AddDays(1);
 
         var openSlotsTodayCount = scopedSlots.Count(s =>
-            string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) &&
+            (string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(s.Status, "FULL", StringComparison.OrdinalIgnoreCase)) &&
             s.StartsAt.HasValue &&
             s.StartsAt.Value >= today &&
             s.StartsAt.Value < tomorrow);
@@ -294,7 +295,8 @@ public sealed class HospitalAdminDashboardService : IHospitalAdminDashboardServi
         if (openSlotsTodayCount == 0)
         {
             openSlotsTodayCount = scopedSlots.Count(s =>
-                string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase));
+                string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(s.Status, "FULL", StringComparison.OrdinalIgnoreCase));
         }
 
         var reviewSlotsCount = scopedSlots.Count(s => IsSlotNeedsReview(s, appointmentCountMap));

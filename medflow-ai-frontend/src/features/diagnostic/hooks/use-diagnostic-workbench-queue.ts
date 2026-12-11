@@ -119,6 +119,24 @@ export function useDiagnosticWorkbenchQueue() {
     );
   };
 
+  /**
+   * Số trên dropdown chọn phòng trả lời câu hỏi "có gì cho tôi ở điểm này không" —
+   * phải đếm MỌI lượt còn active (chờ/sẵn sàng/đã gọi/đang làm), không theo tab đang mở.
+   * Bản cũ đếm theo tab: KTV ở tab "Sẵn sàng" thấy "0 chờ" tại điểm có bệnh nhân
+   * đang chờ tiếp nhận/đang làm dở → tưởng mất phiếu (demo CLS-EXECUTION).
+   */
+  const countActiveForPoint = (pointId?: string) => {
+    const scoped = pointId
+      ? buckets.filter((bucket) => String(bucket.servicePointId) === pointId)
+      : buckets;
+    if (scoped.length === 0) return undefined;
+    return scoped.reduce(
+      (sum, bucket) =>
+        sum + bucket.waitingCount + bucket.readyCount + bucket.calledCount + bucket.inProgressCount,
+      0,
+    );
+  };
+
   const tabs: WorkbenchQueueTabView[] = [
     { id: 'ready', label: MY_ROOM_QUEUE_TAB_QUERY.ready.label, count: countForTab('ready') },
     { id: 'waiting', label: MY_ROOM_QUEUE_TAB_QUERY.waiting.label, count: countForTab('waiting') },
@@ -153,8 +171,8 @@ export function useDiagnosticWorkbenchQueue() {
     canWriteResult,
     tabs,
     pointCount: (pointId: string) =>
-      activeTab === 'verify' ? undefined : countForTab(queueTab, pointId),
-    allPointsCount: activeTab === 'verify' ? undefined : countForTab(queueTab),
+      activeTab === 'verify' ? undefined : countActiveForPoint(pointId),
+    allPointsCount: activeTab === 'verify' ? undefined : countActiveForPoint(),
     setPoint: (value: string) => {
       setSelectedPointId(value);
       writeMyRoomQueuePointPreference(value);

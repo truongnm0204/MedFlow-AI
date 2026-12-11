@@ -284,12 +284,13 @@ describe('ReceptionWorkbenchPage', () => {
     expect(screen.getByRole('button', { name: 'Check-in' })).toBeDisabled();
   });
 
-  it('groups secondary actions in the Khác menu', async () => {
+  it('groups secondary actions in the Thao tác khác menu', async () => {
     mockApi();
     renderWorkbench();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Mở bệnh nhân Đỗ Gia Huy' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Khác' }));
+    const actionMenus = await screen.findAllByRole('button', { name: 'Thao tác khác' });
+    fireEvent.click(actionMenus[actionMenus.length - 1]);
 
     expect(await screen.findByRole('button', { name: 'Đổi ca / bác sĩ' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Huỷ lịch hẹn' }));

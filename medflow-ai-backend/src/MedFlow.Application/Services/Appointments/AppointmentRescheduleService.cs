@@ -203,7 +203,7 @@ public sealed class AppointmentRescheduleService : IAppointmentRescheduleService
                 .Where(s =>
                     s.Id != current.Id &&
                     s.ServiceId == current.ServiceId &&
-                    s.Status.ToUpper() == "OPEN" &&
+                    (s.Status.ToUpper() == "OPEN" || s.Status.ToUpper() == "FULL") &&
                     s.StartsAt == target.StartsAt &&
                     s.EndsAt == target.EndsAt)
                 .OrderBy(s => s.Id == targetSlotId ? 0 : 1)
@@ -369,7 +369,8 @@ public sealed class AppointmentRescheduleService : IAppointmentRescheduleService
                     .Where(s =>
                         s.Id != current.Id &&
                         s.ServiceId == current.ServiceId &&
-                        string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) &&
+                        (string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(s.Status, "FULL", StringComparison.OrdinalIgnoreCase)) &&
                         s.StartsAt == target.StartsAt &&
                         s.EndsAt == target.EndsAt &&
                         s.StartsAt.HasValue &&

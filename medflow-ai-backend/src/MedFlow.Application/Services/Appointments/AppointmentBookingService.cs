@@ -147,7 +147,7 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
                         .AsNoTracking()
                         .Where(s =>
                             s.ServiceId == selection.ServiceId &&
-                            s.Status.ToUpper() == "OPEN" &&
+                            (s.Status.ToUpper() == "OPEN" || s.Status.ToUpper() == "FULL") &&
                             s.StartsAt == selection.WindowStartsAt &&
                             s.EndsAt == selection.WindowEndsAt)
                         .OrderBy(s => s.Id)
@@ -203,7 +203,8 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
                 var openBookableCandidates = reloadedCandidates
                     .Where(s =>
                         s.ServiceId == selection.ServiceId &&
-                        string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) &&
+                        (string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(s.Status, "FULL", StringComparison.OrdinalIgnoreCase)) &&
                         s.StartsAt.HasValue &&
                         s.EndsAt.HasValue &&
                         s.StartsAt.Value > selection.NowLocal &&
@@ -906,7 +907,7 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
             var windowOpenSlots = await IncludeResourceGraph(_db.ExaminationSlots.AsNoTracking())
                 .Where(s =>
                     s.ServiceId == serviceId &&
-                    s.Status.ToUpper() == "OPEN" &&
+                    (s.Status.ToUpper() == "OPEN" || s.Status.ToUpper() == "FULL") &&
                     s.StartsAt == windowStartsAt &&
                     s.EndsAt == windowEndsAt)
                 .OrderBy(s => s.Id == requestedSlotId ? 0 : 1)
@@ -990,7 +991,7 @@ public sealed class AppointmentBookingService : IAppointmentBookingService
         var rawSlots = await IncludeResourceGraph(_db.ExaminationSlots.AsNoTracking())
             .Where(s =>
                 s.ServiceId == serviceId &&
-                s.Status.ToUpper() == "OPEN" &&
+                (s.Status.ToUpper() == "OPEN" || s.Status.ToUpper() == "FULL") &&
                 s.StartsAt != null &&
                 s.EndsAt != null &&
                 s.StartsAt >= dayStart &&

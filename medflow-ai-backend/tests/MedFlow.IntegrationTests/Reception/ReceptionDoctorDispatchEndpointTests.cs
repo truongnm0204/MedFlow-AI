@@ -399,11 +399,25 @@ public sealed class ReceptionDoctorDispatchEndpointTests
             .OrderBy(h => h.Id)
             .Select(h => h.Id)
             .FirstAsync();
+        // Test-isolation: the cross-hospital fixture needs a second active hospital.
+        // The minimal CI seed only has one, so create it instead of assuming seed data.
         _otherHospitalId = await Db.Hospitals.AsNoTracking()
             .Where(h => h.IsActive != false && h.Id != _hospitalId)
             .OrderBy(h => h.Id)
             .Select(h => h.Id)
-            .FirstAsync();
+            .FirstOrDefaultAsync();
+        if (_otherHospitalId == 0)
+        {
+            var otherHospital = new Hospital
+            {
+                HospitalCode = $"HOSPX{Guid.NewGuid():N}"[..12].ToUpperInvariant(),
+                Name = "Bệnh viện đối chứng cross-hospital",
+                IsActive = true,
+            };
+            Db.Hospitals.Add(otherHospital);
+            await Db.SaveChangesAsync();
+            _otherHospitalId = otherHospital.Id;
+        }
         _departmentId = await Db.Departments.AsNoTracking()
             .Where(d => d.HospitalId == _hospitalId && d.DepartmentCode == "GI")
             .Select(d => d.Id)

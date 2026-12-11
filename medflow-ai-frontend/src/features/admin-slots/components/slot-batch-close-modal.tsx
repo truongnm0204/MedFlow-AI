@@ -47,12 +47,20 @@ export function SlotBatchCloseModal({
   const affectedSlots = slots.filter((s) => s.capacityBooked > 0);
   const hasBookings = totalBookings > 0;
   const selectedReasonObj = CLOSE_SLOT_REASONS.find((r) => r.code === reasonCode);
-  const isSubmitDisabled = isSubmitting || (hasBookings && !confirmUnderstood);
+  // Giống modal đóng đơn: không khoá nút theo checkbox — bấm sẽ hiện thông điệp hướng dẫn.
+  const isSubmitDisabled = isSubmitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setValidationError(null);
+
+    if (hasBookings && !confirmUnderstood) {
+      setValidationError(
+        `Vui lòng tích chọn xác nhận đã kiểm tra tổng cộng ${totalBookings} lượt đặt trước khi đóng hàng loạt.`,
+      );
+      return;
+    }
 
     const parseResult = slotCloseSchema.safeParse({
       reasonCode,
@@ -66,13 +74,6 @@ export function SlotBatchCloseModal({
     if (!parseResult.success) {
       const firstIssue = parseResult.error.issues[0];
       setValidationError(firstIssue?.message ?? 'Vui lòng kiểm tra lại thông tin nhập.');
-      return;
-    }
-
-    if (hasBookings && !confirmUnderstood) {
-      setValidationError(
-        `Vui lòng tích chọn xác nhận đã kiểm tra tổng cộng ${totalBookings} lượt đặt trước khi đóng hàng loạt.`,
-      );
       return;
     }
 

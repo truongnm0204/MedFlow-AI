@@ -105,7 +105,7 @@ export function WorkbenchDrawer({
               className="shrink-0"
               trigger={() => (
                 <span className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-border bg-white px-4 py-3 text-sm font-semibold text-navy shadow-sm transition-colors hover:bg-canvas">
-                  Khác
+                  Thao tác khác
                   <ChevronDown className="h-4 w-4" aria-hidden="true" />
                 </span>
               )}

@@ -1149,10 +1149,21 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
             BookedByUserId = 1,
             BookedAt = slotStartsAt.AddHours(-2),
         };
-        // PAT-20261203-1834 (id 17): no user account and no patient email -> IN_APP only.
+        // Test-isolation: a patient with no user account and no email is required so the
+        // lifecycle job can only produce an IN_APP row. Create one instead of relying on
+        // a seeded fixture patient (id 17) that does not exist in the minimal CI seed.
+        var noEmailPatient = new Patient
+        {
+            PatientCode = $"PAT-NOEML-{Guid.NewGuid():N}"[..24].ToUpperInvariant(),
+            FullName = "Bệnh nhân không có email kiểm tra",
+            Status = "ACTIVE",
+        };
+        Db.Patients.Add(noEmailPatient);
+        await Db.SaveChangesAsync();
+
         var noEmailAppointment = new Appointment
         {
-            PatientId = 17,
+            PatientId = noEmailPatient.Id,
             SlotId = slot.Id,
             AppointmentCode = $"APT-LATENOEML-{slot.Id}",
             BookingChannel = "ONLINE",
@@ -1206,6 +1217,7 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
         finally
         {
             await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
+            await Db.Patients.Where(p => p.Id == noEmailPatient.Id).ExecuteDeleteAsync();
         }
     }
 }

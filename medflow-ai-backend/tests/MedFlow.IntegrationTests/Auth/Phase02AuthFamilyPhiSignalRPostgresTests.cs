@@ -1202,24 +1202,18 @@ public sealed class Phase02AuthFamilyPhiSignalRPostgresTests(TestWebAppFactory f
             Assert.Equal(HttpStatusCode.NotFound, canDiagRes.StatusCode);
         }
 
-        // RequiresResultVerification == true while unverified -> isPublishedToPatient == false (redacted ResultText/Conclusion)
+        // Single-approver model (ddfa1f60, owner decision 2026-12-07): the two-person
+        // verification gate was dropped — a FINALIZED result is published to the owning
+        // patient immediately even when the service flag RequiresResultVerification is set.
         using (var unverifiedReq = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/patients/me/diagnostic-results/{gatedOrder.OrderCode}"))
         {
             unverifiedReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", callerTokens.AccessToken);
             var unverifiedRes = await Client.SendAsync(unverifiedReq);
             Assert.Equal(HttpStatusCode.OK, unverifiedRes.StatusCode);
             var sheet = await unverifiedRes.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.False(sheet.GetProperty("isPublishedToPatient").GetBoolean());
-            Assert.Equal(JsonValueKind.Null, sheet.GetProperty("resultText").ValueKind);
+            Assert.True(sheet.GetProperty("isPublishedToPatient").GetBoolean());
+            Assert.Contains("nhu mô não", sheet.GetProperty("resultText").GetString(), StringComparison.OrdinalIgnoreCase);
         }
-
-        // Mark verified -> now published + PHI AuditLog recorded!
-        await Db.DiagnosticResults.Where(r => r.Id == gatedRes.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, "VERIFIED"));
-        await Db.DiagnosticResultVersions.Where(v => v.Id == gatedVersion.Id)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(v => v.VerifiedByStaffId, staffId)
-                .SetProperty(v => v.VerifiedAt, VietnamNow()));
 
         using (var listReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/patients/me/diagnostic-results"))
         {

@@ -58,7 +58,10 @@ export function resolvePrimaryAction({
       onClick: () => undefined,
     };
   }
-  if (isAwaitingOpen && viewedStep === 1) {
+  // Phiên chưa mở (CALLED) thì nút chính luôn là "Bắt đầu khám" ở mọi bước đang xem —
+  // lượt khám kết luận (RETURN_CONSULTATION) đã có revision từ lần khám trước nên bước dẫn
+  // thường là 4/5 chứ không phải 1; nếu chỉ hiện ở bước 1 thì bác sĩ không bao giờ mở được phiên.
+  if (isAwaitingOpen) {
     return { label: 'Bắt đầu khám', disabledReason: openDisabledReason, onClick: onOpen };
   }
   if (viewedStep === WORKBENCH_STEPS.length) {
