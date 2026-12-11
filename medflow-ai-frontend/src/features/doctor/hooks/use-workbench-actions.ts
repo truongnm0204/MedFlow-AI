@@ -66,10 +66,10 @@ export function useWorkbenchActions(data: WorkbenchData): WorkbenchActions {
     }
   };
 
-  const isAwaitingOpen =
-    Boolean(data.workspace) &&
-    data.workspace?.workspaceState !== 'IN_PROGRESS' &&
-    (data.workspace?.clinicalContext.currentRevisionNo ?? 0) === 0;
+  // BE chỉ cho mở phiên từ trạng thái CALLED (xem open-consultation). Lượt khám kết luận
+  // đã có currentRevisionNo >= 1 từ lần khám trước nên không được dùng revision để suy ra
+  // "đã mở rồi" — chỉ cần còn CALLED là vẫn phải bấm Bắt đầu khám.
+  const isAwaitingOpen = data.workspace?.workspaceState === 'CALLED';
   const openDisabledReason = resolveOpenDisabledReason(data.workspace, data.selectedEntry);
   const primary = resolvePrimaryAction({
     workspace: data.workspace,

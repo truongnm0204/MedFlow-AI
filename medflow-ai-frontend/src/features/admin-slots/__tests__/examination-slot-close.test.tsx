@@ -110,10 +110,12 @@ describe('Close Examination Slot (M2-065 / UC53 real API, no setTimeout mock)', 
     expect(
       screen.getByText(/Cảnh báo: Khung giờ có 4 lượt bệnh nhân đã đặt hẹn!/i),
     ).toBeInTheDocument();
+    // Nút submit luôn bấm được; thiếu tick xác nhận thì bấm hiện thông điệp hướng dẫn
+    // thay vì im lặng (hành vi cũ khoá nút vô hình — operator tưởng nút hỏng, BK-BN6).
     const guardedSubmit = screen.getByRole('button', { name: /Xác nhận đóng khung giờ/i });
-    expect(guardedSubmit).toBeDisabled();
-    fireEvent.click(screen.getByLabelText(/Tôi đã nắm rõ số lượng/i));
     expect(guardedSubmit).not.toBeDisabled();
+    fireEvent.click(guardedSubmit);
+    expect(await screen.findByText(/Vui lòng tích chọn xác nhận đã kiểm tra/i)).toBeInTheDocument();
     first.unmount();
 
     const onSuccess = vi.fn();
@@ -182,6 +184,44 @@ describe('Close Examination Slot (M2-065 / UC53 real API, no setTimeout mock)', 
         expect.objectContaining({ ids: ['101', '102'], slotIds: [101, 102] }),
       );
       expect(onBatchSuccess).toHaveBeenCalled();
+    });
+  });
+
+  it('explains why submit does not fire when the dependent-bookings checkbox is unticked (BK-BN6)', async () => {
+    // Demo BK-BN6: operator mở modal đóng khung giờ có booking, chọn KEEP_EXISTING rồi bấm
+    // "Xác nhận đóng khung giờ" nhưng không thấy gì xảy ra — nút bị disabled vô hình vì chưa
+    // tick checkbox xác nhận, không có phản hồi nào chỉ dẫn. Nút phải bấm được và hiện
+    // thông điệp yêu cầu tick checkbox thay vì im lặng.
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <ExaminationSlotListPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('SLT-TEST-01')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng khung giờ SLT-TEST-01' }));
+
+    const submit = await screen.findByRole('button', { name: /Xác nhận đóng khung giờ/i });
+    expect(submit).not.toBeDisabled();
+    fireEvent.click(submit);
+
+    expect(await screen.findByText(/Vui lòng tích chọn xác nhận đã kiểm tra/i)).toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalledWith(
+      expect.stringContaining('/close'),
+      expect.anything(),
+    );
+
+    // Sau khi tick checkbox, submit gọi API bình thường.
+    fireEvent.click(screen.getByLabelText(/Tôi đã nắm rõ số lượng/i));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận đóng khung giờ/i }));
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalledWith(
+        '/admin/examination-slots/101/close',
+        expect.objectContaining({ affectedBookingsAction: 'KEEP_EXISTING' }),
+      );
     });
   });
 

@@ -54,12 +54,21 @@ export function SlotCloseModal({
 
   const hasBookings = slot.capacityBooked > 0;
   const selectedReasonObj = CLOSE_SLOT_REASONS.find((r) => r.code === reasonCode);
-  const isSubmitDisabled = isSubmitting || (hasBookings && !confirmUnderstood);
+  // Chỉ khoá trong lúc đang gửi. Khoá theo checkbox từng khiến nút "chết" không phản hồi:
+  // operator bấm không thấy gì (demo BK-BN6). Nay bấm sẽ hiện thông điệp yêu cầu tick xác nhận.
+  const isSubmitDisabled = isSubmitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
     setValidationError(null);
+
+    if (hasBookings && !confirmUnderstood) {
+      setValidationError(
+        `Vui lòng tích chọn xác nhận đã kiểm tra ${slot.capacityBooked} lượt đặt phụ thuộc trước khi đóng khung giờ.`,
+      );
+      return;
+    }
 
     const parseResult = slotCloseSchema.safeParse({
       reasonCode,
@@ -73,13 +82,6 @@ export function SlotCloseModal({
     if (!parseResult.success) {
       const firstIssue = parseResult.error.issues[0];
       setValidationError(firstIssue?.message ?? 'Vui lòng kiểm tra lại thông tin nhập.');
-      return;
-    }
-
-    if (hasBookings && !confirmUnderstood) {
-      setValidationError(
-        `Vui lòng tích chọn xác nhận đã kiểm tra ${slot.capacityBooked} lượt đặt phụ thuộc trước khi đóng khung giờ.`,
-      );
       return;
     }
 

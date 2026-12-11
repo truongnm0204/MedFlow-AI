@@ -5,6 +5,7 @@ import type {
   QueuePresenceStatus,
 } from '../../types/examination-queue.types';
 import type { WorkbenchSecondaryAction, WorkbenchSelection } from '../../types/workbench.types';
+import { isReturnQueuePresencePending } from '../../utils/examination-queue-presence';
 import type { ResolvedPrimaryAction } from '../../utils/workbench-actions';
 import { WorkbenchDrawer } from './workbench-drawer';
 
@@ -124,6 +125,12 @@ export function WorkbenchSelectionDrawer({
               value={typeof entry.unpaidAmount === 'number' ? formatVnd(entry.unpaidAmount) : '—'}
             />
           </>
+        ) : null}
+        {isReturnQueuePresencePending(entry) ? (
+          <Line
+            label="Cảnh báo"
+            value="Đã hẹn — chưa đến quầy; cần xác nhận có mặt trước khi gọi"
+          />
         ) : null}
       </div>
     );

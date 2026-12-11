@@ -122,6 +122,20 @@ export function WorkbenchQueueAdminDialogHost({
           }}
         />
       );
+    case 'checkout-manual':
+      return (
+        <AdministrativeCheckoutModal
+          open
+          initialVisitCode={null}
+          onClose={onClose}
+          onCheckedOut={(status) => {
+            onNotice(`Đã check-out hành chính cho lượt ${status.visitCode ?? ''}.`);
+            onRefresh();
+            onClose();
+          }}
+        />
+      );
+
     default:
       return null;
   }

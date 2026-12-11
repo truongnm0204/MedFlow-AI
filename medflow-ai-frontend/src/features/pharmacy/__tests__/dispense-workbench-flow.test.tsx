@@ -105,6 +105,7 @@ describe('DispenseWorkbenchPage — mutation, GPP và drawer', () => {
       ([url]) => url === '/pharmacy/prescriptions/RX-002/dispense',
     );
     expect(dispenseCall?.[1]).toMatchObject({
+      scannedCode: 'RX-002',
       items: [{ prescriptionItemId: 11, medicineBatchId: 101, dispensedQuantity: 10 }],
     });
 
