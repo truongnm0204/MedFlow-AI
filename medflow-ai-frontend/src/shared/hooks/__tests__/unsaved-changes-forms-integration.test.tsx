@@ -251,7 +251,7 @@ describe('Issue #825 — 16 Forms Unsaved Change Protection & Edge-Case Matrix',
     fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn nháp' }));
     expect(await screen.findByText('Lỗi máy chủ 500')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Quay lại bàn khám lâm sàng' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Quay lại bàn khám' }));
     expect(screen.getByTestId('unsaved-changes-modal')).toBeInTheDocument();
   });
 
