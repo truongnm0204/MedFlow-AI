@@ -642,6 +642,7 @@ public sealed class MedicineChargeEndpointTests : AuthTestBase
     private async Task CleanupAsync(Seed seed)
     {
         Db.ChangeTracker.Clear();
+        await Db.QueueEntries.Where(q => q.VisitId == seed.VisitId).ExecuteDeleteAsync();
         await Db.PaymentAllocations.Where(a => a.VisitId == seed.VisitId).ExecuteDeleteAsync();
         await Db.PaymentEnrollmentIntents.Where(i => i.VisitId == seed.VisitId).ExecuteDeleteAsync();
         await Db.Payments.Where(p => p.VisitId == seed.VisitId).ExecuteDeleteAsync();
