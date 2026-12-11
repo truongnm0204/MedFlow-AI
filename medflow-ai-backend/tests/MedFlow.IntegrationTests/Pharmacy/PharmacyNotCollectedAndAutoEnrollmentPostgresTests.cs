@@ -71,8 +71,12 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
         {
             scenario = await CreateScenarioAsync($"A{UniqueSuffix()}", "ISSUED");
             var token = await CreateTokenAsync(PharmacyUserId, "pharmacy_staff01@medflow.test", RoleNames.PharmacyStaff);
+            // ADR 0072: auto-enrollment resolves the first/lowest-id operational PHARMACY point of the
+            // hospital — never a per-test dedicated point. Assert against that resolved point, not the
+            // scenario's own counter, so the expectation matches documented production behavior.
+            var expectedPointId = await ResolveOperationalPharmacyPointIdAsync();
             var maxBefore = await Db.QueueEntries.AsNoTracking()
-                .Where(q => q.ServicePointId == scenario.PointId && q.QueueDate == TodayLocal)
+                .Where(q => q.ServicePointId == expectedPointId && q.QueueDate == TodayLocal)
                 .MaxAsync(q => (int?)q.QueueNumber) ?? 0;
 
             using var request = AuthedRequest(HttpMethod.Post,
@@ -91,7 +95,7 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
             var entry = await Db.QueueEntries.AsNoTracking()
                 .SingleAsync(q => q.VisitId == scenario.VisitId && q.QueueType == "PHARMACY");
             Assert.Equal(scenario.PrescriptionId, entry.PrescriptionId);
-            Assert.Equal(scenario.PointId, entry.ServicePointId);
+            Assert.Equal(expectedPointId, entry.ServicePointId);
             Assert.Equal(TodayLocal, entry.QueueDate);
             Assert.Equal(maxBefore + 1, entry.QueueNumber);
             Assert.Equal("WAITING", entry.Status);
@@ -366,6 +370,12 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
     public async Task NoPharmacyPoint_PaymentStaysPaid_NoQueueEntry_AndSkipAudit()
     {
         Scenario? scenario = null;
+        // The no-pharmacy-point premise must be real: schema seed migration 027 always creates an active
+        // PHARMACY point (id 11) for hospital 1, so "createPharmacyPoint: false" alone never yields a
+        // point-less hospital. Deactivate every active PHARMACY point of hospital 1 for the duration of
+        // this test and restore them in finally. This class is the only suite creating pharmacy points and
+        // runs serially within its own collection, so no in-suite test needs a point concurrently.
+        var deactivatedPointIds = await DeactivateAllPharmacyPointsAsync();
         try
         {
             scenario = await CreateScenarioAsync(
@@ -373,7 +383,6 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
                 "ISSUED",
                 createPharmacyPoint: false);
             var token = await CreateTokenAsync(PharmacyUserId, "pharmacy_staff01@medflow.test", RoleNames.PharmacyStaff);
-
             using var request = AuthedRequest(HttpMethod.Post,
                 $"/api/v1/pharmacy/visits/{scenario.VisitCode}/payments/cash", token);
             request.Content = JsonContent.Create(new CollectCashPaymentRequestDto(
@@ -407,6 +416,8 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
             {
                 await CleanupAsync(scenario);
             }
+
+            await ReactivatePharmacyPointsAsync(deactivatedPointIds);
         }
     }
 
@@ -644,6 +655,89 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
         Db.QueueServicePoints.Add(point);
         await Db.SaveChangesAsync();
         return (point.Id, room.Id);
+    }
+
+    /// <summary>
+    /// Mirrors <c>VisitQueueEnrollmentService.ResolveOperationalPharmacyServicePoint</c> with no
+    /// requested/preferred point: the lowest-id active PHARMACY service point of hospital 1 whose room is an
+    /// ACTIVE PHARMACY room in an active department. This is the counter auto-enrollment always picks.
+    /// </summary>
+    private async Task<long> ResolveOperationalPharmacyPointIdAsync()
+    {
+        var points = await Db.QueueServicePoints.AsNoTracking()
+            .Where(sp => sp.HospitalId == 1 && sp.IsActive == true && sp.PointType != null && sp.PointType.ToUpper() == "PHARMACY")
+            .OrderBy(sp => sp.Id)
+            .ToListAsync();
+        foreach (var sp in points)
+        {
+            if (sp.RoomId is not long roomId)
+            {
+                continue;
+            }
+
+            var room = await Db.HospitalRooms.AsNoTracking().FirstOrDefaultAsync(r => r.Id == roomId);
+            if (room is null ||
+                room.HospitalId != 1 ||
+                !string.Equals(room.RoomType?.Trim(), "PHARMACY", StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(room.Status?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase) ||
+                room.DepartmentId is not long deptId)
+            {
+                continue;
+            }
+
+            var deptActive = await Db.Departments.AsNoTracking()
+                .Where(d => d.Id == deptId && d.HospitalId == 1)
+                .Select(d => d.IsActive)
+                .FirstOrDefaultAsync();
+            if (deptActive == true)
+            {
+                return sp.Id;
+            }
+        }
+
+        throw new InvalidOperationException("No operational pharmacy service point found in hospital 1.");
+    }
+
+    /// <summary>
+    /// Deactivates every active PHARMACY service point of hospital 1 (including the seed point) so the
+    /// no-pharmacy-point scenario is genuine. Returns the ids that were flipped from active to inactive;
+    /// only those are restored by <see cref="ReactivatePharmacyPointsAsync"/>.
+    /// </summary>
+    private async Task<List<long>> DeactivateAllPharmacyPointsAsync()
+    {
+        var activePoints = await Db.QueueServicePoints
+            .Where(sp =>
+                sp.HospitalId == 1 &&
+                sp.IsActive == true &&
+                sp.PointType != null &&
+                sp.PointType.ToUpper() == "PHARMACY")
+            .ToListAsync();
+        foreach (var sp in activePoints)
+        {
+            sp.IsActive = false;
+        }
+
+        if (activePoints.Count > 0)
+        {
+            await Db.SaveChangesAsync();
+        }
+
+        Db.ChangeTracker.Clear();
+        return activePoints.Select(sp => sp.Id).ToList();
+    }
+
+    private async Task ReactivatePharmacyPointsAsync(IReadOnlyCollection<long> pointIds)
+    {
+        if (pointIds.Count == 0)
+        {
+            return;
+        }
+
+        Db.ChangeTracker.Clear();
+        await Db.QueueServicePoints
+            .Where(sp => pointIds.Contains(sp.Id))
+            .ExecuteUpdateAsync(setters => setters.SetProperty(sp => sp.IsActive, true));
+        Db.ChangeTracker.Clear();
     }
 
     private async Task<string> CreateTokenAsync(long userId, string email, string role)
