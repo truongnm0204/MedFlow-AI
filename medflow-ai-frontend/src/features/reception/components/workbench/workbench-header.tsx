@@ -1,4 +1,12 @@
-import { CalendarClock, ChevronDown, DoorOpen, RotateCcw, Search, Stethoscope, UserPlus } from 'lucide-react';
+import {
+  CalendarClock,
+  ChevronDown,
+  DoorOpen,
+  RotateCcw,
+  Search,
+  Stethoscope,
+  UserPlus,
+} from 'lucide-react';
 
 import { ScanPanel } from '@/features/scan/components/scan-panel';
 import { Button } from '@/shared/ui/button';

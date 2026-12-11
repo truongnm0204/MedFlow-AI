@@ -108,7 +108,6 @@ export interface QueueFilterState {
   page: number;
 }
 
-
 export type WorkbenchSelection =
   | { kind: 'appointment'; row: WorkbenchAppointment }
   | {

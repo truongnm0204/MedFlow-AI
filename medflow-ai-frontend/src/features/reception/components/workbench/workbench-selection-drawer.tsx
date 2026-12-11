@@ -127,9 +127,11 @@ export function WorkbenchSelectionDrawer({
           </>
         ) : null}
         {isReturnQueuePresencePending(entry) ? (
-          <Line label="Cảnh báo" value="Đã hẹn — chưa đến quầy; cần xác nhận có mặt trước khi gọi" />
+          <Line
+            label="Cảnh báo"
+            value="Đã hẹn — chưa đến quầy; cần xác nhận có mặt trước khi gọi"
+          />
         ) : null}
-
       </div>
     );
   } else if (selection.kind === 'exception') {

@@ -35,7 +35,6 @@ export function entryActions(
   }
 
   if (context.canManageQueue) {
-
     actions.push({
       label: 'Ưu tiên lâm sàng',
       onSelect: () => context.openDialog({ kind: 'priority', entry }),

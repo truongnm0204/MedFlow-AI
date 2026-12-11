@@ -115,9 +115,7 @@ describe('Close Examination Slot (M2-065 / UC53 real API, no setTimeout mock)', 
     const guardedSubmit = screen.getByRole('button', { name: /Xác nhận đóng khung giờ/i });
     expect(guardedSubmit).not.toBeDisabled();
     fireEvent.click(guardedSubmit);
-    expect(
-      await screen.findByText(/Vui lòng tích chọn xác nhận đã kiểm tra/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Vui lòng tích chọn xác nhận đã kiểm tra/i)).toBeInTheDocument();
     first.unmount();
 
     const onSuccess = vi.fn();
@@ -210,9 +208,7 @@ describe('Close Examination Slot (M2-065 / UC53 real API, no setTimeout mock)', 
     expect(submit).not.toBeDisabled();
     fireEvent.click(submit);
 
-    expect(
-      await screen.findByText(/Vui lòng tích chọn xác nhận đã kiểm tra/i),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/Vui lòng tích chọn xác nhận đã kiểm tra/i)).toBeInTheDocument();
     expect(apiClient.post).not.toHaveBeenCalledWith(
       expect.stringContaining('/close'),
       expect.anything(),

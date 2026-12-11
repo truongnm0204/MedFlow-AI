@@ -138,6 +138,7 @@ describe('DoctorWorkbenchPage (U1)', () => {
       status: 'RETURN_CONSULTATION',
       statusLabel: 'Khám kết luận',
     };
+    if (!returnCalled.queue) throw new Error('mock must have queue');
     returnCalled.queue = { ...returnCalled.queue, queueType: 'RETURN_CONSULTATION' };
     returnCalled.clinicalContext = {
       ...returnCalled.clinicalContext,

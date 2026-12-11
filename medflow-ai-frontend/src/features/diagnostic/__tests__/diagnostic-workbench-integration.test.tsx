@@ -81,7 +81,9 @@ function mockBoardGet() {
   return vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
     if (url === '/diagnostic/queue') {
       return {
-        data: resolveMockDiagnosticQueueBoard(config?.params as GetDiagnosticQueueParams | undefined),
+        data: resolveMockDiagnosticQueueBoard(
+          config?.params as GetDiagnosticQueueParams | undefined,
+        ),
       };
     }
     const detailMatch = String(url).match(/^\/diagnostic\/queue\/([^/]+)$/);
@@ -153,7 +155,7 @@ describe('DiagnosticWorkbenchPage — integration ALL-points filter', () => {
     }
   });
 
-it('point dropdown counts ALL active entries per point regardless of current tab (CLS-EXECUTION)', async () => {
+  it('point dropdown counts ALL active entries per point regardless of current tab (CLS-EXECUTION)', async () => {
     // Regression: trước fix, điểm 204 có lượt CALLED nhưng dropdown hiển thị "0 chờ"
     // vì count theo tab "Sẵn sàng" — KTV tưởng mất phiếu và phải chọn từng điểm.
     mockBoardGet();
@@ -169,5 +171,4 @@ it('point dropdown counts ALL active entries per point regardless of current tab
     // QE-00009043 CALLED @204 vẫn phải đếm dù không thuộc tab Sẵn sàng
     expect(options.some((t) => t.includes('CT-Scanner 04') && t.includes('1 chờ'))).toBe(true);
   });
-
 });
