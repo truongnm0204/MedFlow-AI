@@ -35,6 +35,7 @@ export interface ExaminationService {
 }
 
 export interface ServiceSearchParams {
+  hospitalId?: string;
   query?: string;
   category?: ServiceCategory;
   department?: string;
