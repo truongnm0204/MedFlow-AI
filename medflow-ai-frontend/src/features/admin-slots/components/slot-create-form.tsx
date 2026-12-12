@@ -23,6 +23,7 @@ import type { ServiceType } from '../types/examination-slot.types';
 interface SlotCreateFormProps {
   form: UseFormReturn<ExaminationSlotFormValues>;
   serviceType: ServiceType;
+  facilityLocked?: boolean;
   onServiceTypeChange: (type: ServiceType) => void;
   selectedRoom: string;
   onRoomSelect: (roomCode: string) => void;
@@ -45,6 +46,7 @@ interface SlotServiceOption {
 export function SlotCreateForm({
   form,
   serviceType,
+  facilityLocked = false,
   onServiceTypeChange,
   selectedRoom,
   onRoomSelect,
@@ -67,13 +69,15 @@ export function SlotCreateForm({
 
   const serviceOptions: SlotServiceOption[] = useMemo(
     () =>
-      apiServices.map((srv) => ({
-        id: srv.id,
-        code: srv.code,
-        name: srv.name,
-        specialty: srv.department,
-        type: srv.category === 'Cận lâm sàng kỹ thuật' ? 'DIAGNOSTIC' : 'OUTPATIENT',
-      })),
+      apiServices
+        .filter((srv) => srv.status === 'ACTIVE')
+        .map((srv) => ({
+          id: srv.id,
+          code: srv.code,
+          name: srv.name,
+          specialty: srv.department,
+          type: srv.category === 'Cận lâm sàng kỹ thuật' ? 'DIAGNOSTIC' : 'OUTPATIENT',
+        })),
     [apiServices],
   );
 
@@ -89,24 +93,42 @@ export function SlotCreateForm({
     [apiDoctors],
   );
 
-  const roomOptions = useMemo(
-    () =>
-      (roomsData?.rooms ?? [])
-        .filter((r) => r.status === 'ACTIVE')
-        .map((r) => ({
-          id: r.id,
-          code: r.roomCode,
-          name: `${r.roomCode} (${r.roomName})`,
-          facility: r.facility,
-        })),
-    [roomsData?.rooms],
-  );
+  const watchedFacility = watch('facility') ?? '';
+
+  const roomOptions = useMemo(() => {
+    const roomTypeMap = new Map(
+      (roomsData?.records ?? []).map((rec) => [rec.id, rec.type]),
+    );
+    const targetRoomType = serviceType === 'DIAGNOSTIC' ? 'DIAGNOSTIC' : 'EXAMINATION';
+
+    return (roomsData?.rooms ?? [])
+      .filter((r) => {
+        if (r.status !== 'ACTIVE') return false;
+        const roomType = roomTypeMap.get(r.id) ?? 'EXAMINATION';
+        if (roomType !== targetRoomType) return false;
+        if (
+          watchedFacility &&
+          r.facility &&
+          r.facility !== 'Cơ sở y tế' &&
+          r.facility !== watchedFacility
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .map((r) => ({
+        id: r.id,
+        code: r.roomCode,
+        name: `${r.roomCode} (${r.roomName})`,
+        facility: r.facility,
+      }));
+  }, [roomsData?.records, roomsData?.rooms, serviceType, watchedFacility]);
 
   const selectedServiceId = watch('serviceId');
   const selectedDate = watch('date');
   const selectedStartTime = watch('startTime');
   const selectedEndTime = watch('endTime');
-  const selectedFacility = watch('facility') || roomOptions[0]?.facility || 'Cơ sở y tế';
+  const selectedFacility = watchedFacility || roomOptions[0]?.facility || 'Cơ sở y tế';
 
   const filteredServices = useMemo(
     () => serviceOptions.filter((s) => s.type === serviceType),
@@ -172,9 +194,9 @@ export function SlotCreateForm({
           <div>
             <div className="flex items-center justify-between text-xs">
               <label htmlFor="slot-code" className="font-semibold text-ink">
-                Mã slot <span className="text-rose-500">*</span>
+                Mã slot
               </label>
-              <span className="text-slate-400">Mã định danh khung giờ khám</span>
+              <span className="text-slate-400">Hệ thống tự cấp SLT-XXXX khi tạo</span>
             </div>
             <div className="relative mt-1.5 flex items-center">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
@@ -183,7 +205,7 @@ export function SlotCreateForm({
               <input
                 id="slot-code"
                 type="text"
-                placeholder="SLT-20261124-01"
+                placeholder="Hệ thống tự sinh mã SLT-XXXX khi lưu"
                 {...register('code')}
                 className="w-full rounded-lg border border-border bg-white py-2.5 pl-9 pr-10 text-xs font-medium text-ink shadow-2xs focus:border-primary focus:outline-hidden"
               />
@@ -194,7 +216,7 @@ export function SlotCreateForm({
             {errors.code && <p className="mt-1 text-xs text-rose-500">{errors.code.message}</p>}
             <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
               <Info className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-              <span>Mã slot công khai dùng để định danh khung giờ đặt hẹn.</span>
+              <span>Có thể để trống — máy chủ sẽ tự động cấp mã SLT-XXXX duy nhất sau khi lưu.</span>
             </p>
           </div>
 
@@ -264,9 +286,12 @@ export function SlotCreateForm({
             <input
               id="slot-facility"
               type="text"
-              placeholder="MedFlow Cơ sở 1"
+              readOnly={facilityLocked}
+              placeholder="Cơ sở y tế áp dụng"
               {...register('facility')}
-              className="mt-1.5 w-full rounded-lg border border-border bg-white px-3 py-2 text-xs text-ink shadow-2xs focus:border-primary focus:outline-hidden"
+              className={`mt-1.5 w-full rounded-lg border border-border px-3 py-2 text-xs text-ink shadow-2xs focus:border-primary focus:outline-hidden ${
+                facilityLocked ? 'cursor-not-allowed bg-slate-100 text-slate-700' : 'bg-white'
+              }`}
             />
             {errors.facility && (
               <p className="mt-1 text-xs text-rose-500">{errors.facility.message}</p>

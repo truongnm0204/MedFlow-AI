@@ -1,22 +1,38 @@
 import { AlertTriangle, BookOpen, CalendarClock, Stethoscope } from 'lucide-react';
 
+import { getNow } from '@/shared/lib/server-clock';
+
 import type { ExaminationSlot } from '../types/examination-slot.types';
 
 interface SlotMetricsProps {
   slots: ExaminationSlot[];
 }
 
+function toIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 export function SlotMetrics({ slots }: SlotMetricsProps) {
-  const total = slots.length;
-  const openCount = total;
+  const today = getNow();
+  const todayIso = toIsoDate(today);
+  const nextWeek = new Date(today);
+  nextWeek.setDate(nextWeek.getDate() + 7);
+  const nextWeekIso = toIsoDate(nextWeek);
+
+  const openCount = slots.filter((s) => s.status === 'OPEN').length;
   const bookedCount = slots.filter((s) => s.capacityBooked > 0).length;
-  const upcomingCount = Math.min(12, slots.filter((s) => s.date <= '2026-10-28').length);
+  const upcomingCount = slots.filter(
+    (s) => s.status === 'OPEN' && s.date >= todayIso && s.date <= nextWeekIso,
+  ).length;
   const reviewCount = slots.filter((s) => s.needsReview || s.status === 'CLOSED').length;
 
   const cards = [
     {
       title: 'SLOT ĐANG MỞ',
-      count: String(openCount || total).padStart(2, '0'),
+      count: String(openCount).padStart(2, '0'),
       unit: 'Slot',
       subtext: 'Đủ điều kiện nhận đặt lịch',
       subtextColor: 'text-sub',

@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { AlertTriangle, Ban, Info, ShieldAlert } from 'lucide-react';
 
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
+import { adminExaminationSlotsQueryKey } from '../hooks/use-examination-slots';
 import { CLOSE_SLOT_REASONS, slotCloseSchema } from '../schemas/examination-slot.schema';
 import { useExaminationSlotStore } from '../store/examination-slot.store';
 import type {
@@ -28,6 +30,7 @@ export function SlotBatchCloseModal({
   onSuccess,
   onClosedWithAffectedBookings,
 }: SlotBatchCloseModalProps) {
+  const queryClient = useContext(QueryClientContext);
   const batchCloseSlots = useExaminationSlotStore((state) => state.batchCloseSlots);
 
   const [reasonCode, setReasonCode] = useState<CloseSlotReasonCode>('SCHEDULE_ADJUSTMENT');
@@ -88,6 +91,9 @@ export function SlotBatchCloseModal({
         notifyPatients,
         affectedBookingsAction,
       });
+      if (queryClient) {
+        await queryClient.invalidateQueries({ queryKey: adminExaminationSlotsQueryKey });
+      }
       onSuccess?.(res.count, `Đã đóng thành công ${res.count} khung giờ khám được chọn.`);
       if (affectedSlots.length > 0) {
         onClosedWithAffectedBookings?.(affectedSlots);

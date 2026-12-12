@@ -107,12 +107,10 @@ export function QueuePolicySidebar({ values, lastUpdatedAt, isDirty }: QueuePoli
       <section className="rounded-xl border border-border bg-white p-6 shadow-sm">
         <div className="flex items-center gap-2">
           <History className="h-4 w-4 text-primary" aria-hidden="true" />
-          <h2 className="text-sm font-bold text-ink">
-            Phiên bản & Nhật ký kiểm toán (hospital_policies)
-          </h2>
+          <h2 className="text-sm font-bold text-ink">Phiên bản & Nhật ký kiểm toán</h2>
         </div>
         <p className="mt-1 text-[11px] text-sub">
-          Mỗi lần cập nhật sinh phiên bản mới trong cơ sở dữ liệu và ghi nhận nhật ký kiểm toán.
+          Mỗi lần cập nhật lưu phiên bản mới theo thời gian hiệu lực và ghi nhận nhật ký kiểm toán.
         </p>
 
         <div className="mt-4 space-y-3 border-t border-slate-100 pt-4 text-xs">
@@ -128,18 +126,15 @@ export function QueuePolicySidebar({ values, lastUpdatedAt, isDirty }: QueuePoli
             <ul className="space-y-1.5">
               <li className="flex items-start gap-1.5">
                 <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-400" />
-                <span>
-                  Lưu tạo phiên bản mới (policy_version + 1) trong hospital_policies (policy_type =
-                  QUEUE).
-                </span>
+                <span>Mỗi lần lưu sẽ tăng phiên bản cấu hình và bảo toàn lịch sử thay đổi.</span>
               </li>
               <li className="flex items-start gap-1.5">
                 <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-400" />
-                <span>Ghi sự kiện QUEUE_POLICY_UPDATE vào audit_logs.</span>
+                <span>Tự động ghi nhận sự kiện cập nhật vào nhật ký kiểm toán hệ thống.</span>
               </li>
               <li className="flex items-start gap-1.5">
                 <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-400" />
-                <span>Áp dụng cho lượt điều phối tiếp theo; không đổi queueNumber đã cấp.</span>
+                <span>Áp dụng cho lượt điều phối tiếp theo; không đổi số thứ tự đã cấp.</span>
               </li>
             </ul>
           </div>

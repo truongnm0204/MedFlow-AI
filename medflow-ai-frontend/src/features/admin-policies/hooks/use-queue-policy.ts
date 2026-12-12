@@ -30,6 +30,7 @@ export function useUpdateQueuePolicy(): UseMutationResult<
     mutationFn: (payload) => updateQueuePolicyApi(payload),
     onSuccess: (updated) => {
       queryClient.setQueryData(QUEUE_POLICY_QUERY_KEY, updated);
+      void queryClient.invalidateQueries({ queryKey: QUEUE_POLICY_QUERY_KEY });
     },
   });
 }

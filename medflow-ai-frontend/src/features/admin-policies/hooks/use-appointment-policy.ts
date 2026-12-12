@@ -36,6 +36,7 @@ export function useUpdateAppointmentPolicy(): UseMutationResult<
     mutationFn: (payload) => updateAppointmentPolicyApi(payload),
     onSuccess: (updated) => {
       queryClient.setQueryData(APPOINTMENT_POLICY_QUERY_KEY, updated);
+      void queryClient.invalidateQueries({ queryKey: APPOINTMENT_POLICY_QUERY_KEY });
     },
   });
 }

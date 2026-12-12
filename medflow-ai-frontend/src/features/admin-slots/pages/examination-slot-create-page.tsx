@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { useAdminHospitalOptions } from '@/features/admin-departments/hooks/use-departments';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
 import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsaved-changes';
@@ -35,7 +36,12 @@ export function ExaminationSlotCreatePage() {
   const saveDraft = useExaminationSlotStore((state) => state.saveDraft);
   const clearDraft = useExaminationSlotStore((state) => state.clearDraft);
 
+  const { data: apiHospitals = [] } = useAdminHospitalOptions();
+  const isHospitalAdmin = Boolean(
+    user?.roles.includes('HOSPITAL_ADMIN') && !user?.roles.includes('SYSTEM_ADMIN'),
+  );
   const [message, setMessage] = useState<string | null>(null);
+  const [messageTone, setMessageTone] = useState<'error' | 'info'>('info');
   const [isDraftSaved, setIsDraftSaved] = useState(false);
   const [conflictStatus, setConflictStatus] = useState<{
     checked: boolean;
@@ -88,11 +94,19 @@ export function ExaminationSlotCreatePage() {
   const currentServiceType = useWatch({ control, name: 'serviceType' }) ?? 'OUTPATIENT';
   const currentRoom = useWatch({ control, name: 'room' }) ?? '';
   const currentCapacity = useWatch({ control, name: 'capacityMax' }) ?? 8;
+  const currentFacility = useWatch({ control, name: 'facility' }) ?? '';
 
-  // Auto-save draft every 30s when dirty
   useEffect(() => {
-    if (!isDirty) return;
+    if (!currentFacility && apiHospitals.length === 1 && apiHospitals[0]?.name) {
+      setValue('facility', apiHospitals[0].name, { shouldDirty: false });
+    }
+  }, [apiHospitals, currentFacility, setValue]);
+
+  // Auto-save draft every 30s when dirty (skip while error/submitting)
+  useEffect(() => {
+    if (!isDirty || isSubmitting) return;
     const timer = window.setInterval(() => {
+      if (messageTone === 'error' && message) return;
       const snapshot: ExaminationSlotFormValues = { ...getValues() };
       const saved = saveAdminDraft('examination-slot-create', snapshot, {
         userId: user?.id ?? null,
@@ -103,7 +117,7 @@ export function ExaminationSlotCreatePage() {
       }
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [getValues, isDirty, saveDraft, user?.id]);
+  }, [getValues, isDirty, isSubmitting, message, messageTone, saveDraft, user?.id]);
 
   // Global hotkeys (Esc to cancel, Ctrl+S to save)
   useEffect(() => {
@@ -126,12 +140,14 @@ export function ExaminationSlotCreatePage() {
       userId: user?.id ?? null,
     });
     if (!saved.ok) {
+      setMessageTone('error');
       setMessage(saved.error);
       return;
     }
     saveDraft(snapshot);
     reset(snapshot, { keepValues: true });
     setIsDraftSaved(true);
+    setMessageTone('info');
     setMessage('Đã lưu bản nháp khung giờ khám vào bộ nhớ phiên làm việc.');
     setTimeout(() => setMessage(null), 3000);
   };
@@ -191,15 +207,22 @@ export function ExaminationSlotCreatePage() {
   };
 
   const handleViewBookings = () => {
+    setMessageTone('info');
     setMessage('Hiện chưa có lượt đặt nào trên khung giờ mới khởi tạo.');
     setTimeout(() => setMessage(null), 3000);
   };
 
   const handleCreate = async (values: ExaminationSlotFormValues) => {
     setMessage(null);
+    const trimmedCode = values.code.trim();
     const rawSnapshot = structuredClone(getValues());
-    if (slots.some((s) => s.code.toLowerCase() === values.code.trim().toLowerCase())) {
-      setMessage(`Mã slot "${values.code}" đã tồn tại trên hệ thống.`);
+    if (
+      trimmedCode &&
+      slots.some((s) => s.code.toLowerCase() === trimmedCode.toLowerCase())
+    ) {
+      setIsDraftSaved(false);
+      setMessageTone('error');
+      setMessage(`Mã slot "${trimmedCode}" đã tồn tại trên hệ thống.`);
       return;
     }
 
@@ -217,12 +240,15 @@ export function ExaminationSlotCreatePage() {
         guardAction(() => navigate('/admin/slots'));
       }
     } catch (err) {
+      setIsDraftSaved(false);
+      setMessageTone('error');
       setMessage(err instanceof Error ? err.message : 'Không thể tạo mới khung giờ khám.');
     }
   };
 
   return (
     <AdminPortalShell
+      activeTab="Quản lý Slot khám"
       showTabs={false}
       breadcrumbs={[
         { label: 'Cấu hình Cơ sở' },
@@ -276,8 +302,12 @@ export function ExaminationSlotCreatePage() {
           {/* Status Message / Notification */}
           {message && (
             <div
-              role="status"
-              className="mb-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 shadow-2xs"
+              role={messageTone === 'error' ? 'alert' : 'status'}
+              className={`mb-5 rounded-lg border p-3 text-xs shadow-2xs ${
+                messageTone === 'error'
+                  ? 'border-rose-200 bg-rose-50 text-rose-800'
+                  : 'border-amber-200 bg-amber-50 text-amber-800'
+              }`}
             >
               {message}
             </div>
@@ -290,6 +320,7 @@ export function ExaminationSlotCreatePage() {
               <SlotCreateForm
                 form={form}
                 serviceType={currentServiceType as ServiceType}
+                facilityLocked={isHospitalAdmin && apiHospitals.length === 1}
                 onServiceTypeChange={(type) => {
                   setValue('serviceType', type, { shouldValidate: true, shouldDirty: true });
                   // Reset service when type changes

@@ -1,11 +1,17 @@
 import { CalendarPlus, Download, RotateCcw, Search } from 'lucide-react';
-import type { RefObject } from 'react';
+import { useMemo, type RefObject } from 'react';
 
+import { useAdminDepartments } from '@/features/admin-departments/hooks/use-departments';
 import { Button } from '@/shared/ui/button';
 
-import { SLOT_DATES, SLOT_SPECIALTIES } from '../data/examination-slots-mock';
 import { useExaminationSlotStore } from '../store/examination-slot.store';
 import type { ExaminationSlot } from '../types/examination-slot.types';
+
+function formatDateOptionLabel(iso: string): string {
+  const parts = iso.split('-');
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
 
 interface SlotFiltersProps {
   searchRef: RefObject<HTMLInputElement | null>;
@@ -30,6 +36,37 @@ export function SlotFilters({
   const setSpecialtyFilter = useExaminationSlotStore((state) => state.setSpecialtyFilter);
   const setStatusFilter = useExaminationSlotStore((state) => state.setStatusFilter);
   const resetFilters = useExaminationSlotStore((state) => state.resetFilters);
+
+  const slots = useExaminationSlotStore((state) => state.slots);
+  const { data: apiDepartments = [] } = useAdminDepartments();
+
+  const dateOptions = useMemo(() => {
+    const uniqueDates = Array.from(
+      new Set(slots.map((s) => s.date).filter((d) => Boolean(d))),
+    ).sort();
+    if (dateFilter && !uniqueDates.includes(dateFilter)) {
+      uniqueDates.push(dateFilter);
+      uniqueDates.sort();
+    }
+    return uniqueDates.map((value) => ({
+      value,
+      label: formatDateOptionLabel(value),
+    }));
+  }, [slots, dateFilter]);
+
+  const specialtyOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const slot of slots) {
+      if (slot.specialty) set.add(slot.specialty);
+    }
+    for (const dept of apiDepartments) {
+      if (dept.status === 'ACTIVE' && dept.name) {
+        set.add(dept.name);
+      }
+    }
+    if (specialtyFilter) set.add(specialtyFilter);
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [slots, apiDepartments, specialtyFilter]);
 
   const hasActiveFilters = Boolean(searchQuery || dateFilter || specialtyFilter || statusFilter);
 
@@ -63,7 +100,7 @@ export function SlotFilters({
           aria-label="Lọc theo ngày khám"
         >
           <option value="">Tất cả ngày khám</option>
-          {SLOT_DATES.map((date) => (
+          {dateOptions.map((date) => (
             <option key={date.value} value={date.value}>
               {date.label}
             </option>
@@ -78,7 +115,7 @@ export function SlotFilters({
           aria-label="Lọc theo chuyên khoa"
         >
           <option value="">Tất cả chuyên khoa</option>
-          {SLOT_SPECIALTIES.map((spec) => (
+          {specialtyOptions.map((spec) => (
             <option key={spec} value={spec}>
               {spec}
             </option>

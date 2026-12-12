@@ -200,9 +200,12 @@ public sealed class QueuePolicyService : IQueuePolicyService
         current.TryGetValue(QueuePolicyKeys.PublicNumberImmutable, out var immutableRow);
         current.TryGetValue(QueuePolicyKeys.ManualPriorityRequiresVerification, out var verificationRow);
 
-        var lastUpdatedAt = current.Count == 0
+        DateTime? rawLastUpdatedAt = current.Count == 0
             ? null
             : current.Values.Max(r => r.EffectiveFrom);
+        var lastUpdatedAt = rawLastUpdatedAt is DateTime dt
+            ? (dt.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(dt, DateTimeKind.Utc) : dt.ToUniversalTime())
+            : (DateTime?)null;
 
         return new QueuePolicyDto(
             GraceMinutes: HospitalPolicyStore.ReadInt(

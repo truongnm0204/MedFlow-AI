@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Ban,
@@ -13,6 +14,7 @@ import {
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
+import { adminExaminationSlotsQueryKey } from '../hooks/use-examination-slots';
 import { CLOSE_SLOT_REASONS, slotCloseSchema } from '../schemas/examination-slot.schema';
 import { useExaminationSlotStore } from '../store/examination-slot.store';
 import type {
@@ -38,6 +40,7 @@ export function SlotCloseModal({
   onSuccess,
   onClosedWithAffectedBookings,
 }: SlotCloseModalProps) {
+  const queryClient = useContext(QueryClientContext);
   const closeSlot = useExaminationSlotStore((state) => state.closeSlot);
 
   const [reasonCode, setReasonCode] = useState<CloseSlotReasonCode>('DOCTOR_UNAVAILABLE');
@@ -98,6 +101,9 @@ export function SlotCloseModal({
     setIsSubmitting(true);
     try {
       const res = await closeSlot(slot.id, payload);
+      if (queryClient) {
+        await queryClient.invalidateQueries({ queryKey: adminExaminationSlotsQueryKey });
+      }
       onSuccess?.(slot, res.message);
       if (slot.capacityBooked > 0) {
         onClosedWithAffectedBookings?.([slot]);

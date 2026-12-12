@@ -14,6 +14,7 @@ export const DEFAULT_APPOINTMENT_POLICY_VALUES: UpdateAppointmentPolicyRequest =
   noShowMaxCount: 3,
   noShowLookbackDays: 90,
   noShowBlockDays: 30,
+  checkinEarlyMinutes: 120,
 };
 
 export const INITIAL_MOCK_APPOINTMENT_POLICY: AppointmentPolicyDto = {
