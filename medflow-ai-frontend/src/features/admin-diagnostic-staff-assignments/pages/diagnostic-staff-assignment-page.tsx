@@ -174,8 +174,11 @@ export function DiagnosticStaffAssignmentPage() {
             </select>
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="assignment-filter-staff" className="text-xs font-semibold text-sub">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="assignment-filter-staff"
+              className="block text-xs font-semibold text-sub"
+            >
               Nhân viên
             </label>
             <select
@@ -194,8 +197,8 @@ export function DiagnosticStaffAssignmentPage() {
             </select>
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="assignment-filter-date" className="text-xs font-semibold text-sub">
+          <div className="space-y-1.5">
+            <label htmlFor="assignment-filter-date" className="block text-xs font-semibold text-sub">
               Ngày
             </label>
             <input

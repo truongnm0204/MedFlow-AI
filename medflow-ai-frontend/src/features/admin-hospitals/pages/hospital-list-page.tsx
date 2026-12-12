@@ -200,7 +200,7 @@ export function HospitalListPage() {
         { label: 'Quản lý Cơ sở y tế' },
       ]}
     >
-      <main className="mx-auto max-w-[1440px] space-y-6 px-6 py-6">
+      <main className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-navy">Quản lý Cơ sở y tế</h1>

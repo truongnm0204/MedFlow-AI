@@ -341,8 +341,6 @@ export function AdminPortalShell({
             <Popover
               trigger={(open) => (
                 <span
-                  role="button"
-                  tabIndex={0}
                   aria-label="Menu tài khoản quản trị"
                   aria-expanded={open}
                   className="flex cursor-pointer items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-1.5 transition-colors hover:bg-slate-100"
@@ -381,7 +379,7 @@ export function AdminPortalShell({
           </div>
         </header>
 
-        <div className="flex-1">{children}</div>
+        <div className="min-w-0 flex-1">{children}</div>
 
         <footer className="border-t border-border bg-white px-6 py-4 text-[11px] text-sub">
           <div className="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-4">
