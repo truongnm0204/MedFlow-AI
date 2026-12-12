@@ -1,6 +1,6 @@
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { useNavigate, useOutlet } from 'react-router-dom';
 
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
@@ -60,6 +60,7 @@ function exportServicesToCsv(services: ExaminationService[]) {
 
 export function ExaminationServiceListPage() {
   const navigate = useNavigate();
+  const outlet = useOutlet();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const { isLoading, isError, error, refetch } = useAdminExaminationServices();
@@ -257,8 +258,8 @@ export function ExaminationServiceListPage() {
         </section>
       </main>
 
-      <ServicePriceHistoryModal />
-      <ServicePriceUpdateModal />
+      {!outlet && <ServicePriceHistoryModal />}
+      {!outlet && <ServicePriceUpdateModal />}
       <ServicePriceRangeModal />
       <ServiceColumnModal />
       <ServiceDeactivateModal
@@ -277,7 +278,7 @@ export function ExaminationServiceListPage() {
           <span>{feedbackMessage}</span>
         </div>
       )}
-      <Outlet />
+      {outlet}
     </AdminServicesShell>
   );
 }

@@ -122,4 +122,34 @@ describe('AddFamilyMemberModal — DEMO-12 viewport overflow & reset (#950)', ()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     postSpy.mockRestore();
   });
+
+  it('không gửi emergencyContactRelation mặc định khi bỏ trống thông tin liên hệ khẩn cấp', async () => {
+    const postSpy = vi
+      .spyOn(apiClient, 'post')
+      .mockResolvedValue({ data: initialMockFamilyMembers[1] });
+
+    renderModal();
+
+    fireEvent.change(screen.getByPlaceholderText('VD: Nguyễn Văn B'), {
+      target: { value: 'Nguyễn Văn Test' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('15/08/2018'), {
+      target: { value: '14/10/2003' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Số nhà, đường/i), {
+      target: { value: 'Mỹ Đình, Hà Nội' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm người thân' }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const payload = postSpy.mock.calls[0][1] as Record<string, unknown>;
+    expect(payload.emergencyContactName).toBeUndefined();
+    expect(payload.emergencyContactRelation).toBeUndefined();
+    expect(payload.emergencyPhone).toBeUndefined();
+    postSpy.mockRestore();
+  });
 });
