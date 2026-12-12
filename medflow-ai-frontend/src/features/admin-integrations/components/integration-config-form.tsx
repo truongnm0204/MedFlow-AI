@@ -513,12 +513,16 @@ export function IntegrationConfigForm({
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div className="rounded-xl border border-border bg-canvas p-3 text-xs">
                   <div className="text-sub">Cổng dịch vụ VNPT eKYC</div>
-                  <div className="mt-1 font-mono font-bold text-ink">{provider.ekyc.backendUrl}</div>
+                  <div className="mt-1 font-mono font-bold text-ink">
+                    {provider.ekyc.backendUrl}
+                  </div>
                 </div>
                 <div className="rounded-xl border border-border bg-canvas p-3 text-xs">
                   <div className="text-sub">Chính sách đồng thuận & ngưỡng đối chiếu</div>
                   <div className="mt-1 font-semibold text-ink">
-                    Ngưỡng khớp {provider.ekyc.compareThreshold}% • TTL {provider.ekyc.sessionTtlMinutes} phút • Tối đa {provider.ekyc.maxAttempts} lần thử ({provider.ekyc.consentVersion})
+                    Ngưỡng khớp {provider.ekyc.compareThreshold}% • TTL{' '}
+                    {provider.ekyc.sessionTtlMinutes} phút • Tối đa {provider.ekyc.maxAttempts} lần
+                    thử ({provider.ekyc.consentVersion})
                   </div>
                 </div>
               </div>
@@ -551,7 +555,8 @@ export function IntegrationConfigForm({
               </div>
 
               <Alert tone="info">
-                Thông số VNPT eKYC được quản lý tập trung qua biến môi trường máy chủ (chỉ đọc) nhằm bảo vệ dữ liệu định danh CCCD/sinh trắc học theo Nghị định 356/2025.
+                Thông số VNPT eKYC được quản lý tập trung qua biến môi trường máy chủ (chỉ đọc) nhằm
+                bảo vệ dữ liệu định danh CCCD/sinh trắc học theo Nghị định 356/2025.
               </Alert>
             </div>
           )}
@@ -586,7 +591,8 @@ export function IntegrationConfigForm({
         {canEditThisProvider && (
           <CardFooter className="flex flex-wrap items-center justify-between gap-3 bg-canvas">
             <span className="text-xs text-sub">
-              Mọi thay đổi đều lưu phiên bản lịch sử theo cơ sở và ghi nhận vào nhật ký kiểm toán hệ thống.
+              Mọi thay đổi đều lưu phiên bản lịch sử theo cơ sở và ghi nhận vào nhật ký kiểm toán hệ
+              thống.
             </span>
 
             <div className="flex items-center gap-2.5">

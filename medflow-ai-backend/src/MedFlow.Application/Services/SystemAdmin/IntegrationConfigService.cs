@@ -1019,99 +1019,99 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
         switch (canonicalProviderKey)
         {
             case ProviderVietQrSePay:
-            {
-                var vietQr = item.VietQr;
-                var hasBank = vietQr is not null
-                    && !string.IsNullOrWhiteSpace(vietQr.BankBin)
-                    && !string.IsNullOrWhiteSpace(vietQr.AccountNumber)
-                    && !string.IsNullOrWhiteSpace(vietQr.AccountName);
-
-                if (!hasBank || !item.SecretStatus.IsConfigured)
                 {
-                    return (
-                        false,
-                        "NOT_CONFIGURED",
-                        "Chưa cấu hình đầy đủ tài khoản nhận VietQR (BIN/STK/Tên chủ TK) hoặc khóa SePay:WebhookApiKey.");
-                }
+                    var vietQr = item.VietQr;
+                    var hasBank = vietQr is not null
+                        && !string.IsNullOrWhiteSpace(vietQr.BankBin)
+                        && !string.IsNullOrWhiteSpace(vietQr.AccountNumber)
+                        && !string.IsNullOrWhiteSpace(vietQr.AccountName);
 
-                return (
-                    true,
-                    "CONNECTED",
-                    $"Sẵn sàng tạo mã VietQR (BIN {vietQr!.BankBin}) và xác thực webhook SePay.");
-            }
+                    if (!hasBank || !item.SecretStatus.IsConfigured)
+                    {
+                        return (
+                            false,
+                            "NOT_CONFIGURED",
+                            "Chưa cấu hình đầy đủ tài khoản nhận VietQR (BIN/STK/Tên chủ TK) hoặc khóa SePay:WebhookApiKey.");
+                    }
 
-            case ProviderSmtpEmail:
-            {
-                var smtp = item.Smtp!;
-                var username = GetConfigString("Smtp:Username");
-                if (string.IsNullOrWhiteSpace(username) || !item.SecretStatus.IsConfigured)
-                {
-                    return (
-                        false,
-                        "NOT_CONFIGURED",
-                        $"Thiếu Smtp:Username hoặc Smtp:Password cho máy chủ {smtp.Host}:{smtp.Port}.");
-                }
-
-                var (reachable, error) = await ProbeTcpAsync(smtp.Host, smtp.Port, ct);
-                return reachable
-                    ? (true, "CONNECTED", $"Kết nối TCP thành công tới máy chủ SMTP {smtp.Host}:{smtp.Port}.")
-                    : (false, "UNREACHABLE", $"Không thể kết nối máy chủ SMTP {smtp.Host}:{smtp.Port} ({error}).");
-            }
-
-            case ProviderAi:
-            {
-                var ai = item.Ai!;
-                if (string.Equals(ai.ProviderName, "DETERMINISTIC_CLINICAL", StringComparison.OrdinalIgnoreCase))
-                {
                     return (
                         true,
                         "CONNECTED",
-                        "Đang hoạt động ở chế độ quy tắc lâm sàng nội bộ (Deterministic Clinical), không phụ thuộc API bên ngoài.");
+                        $"Sẵn sàng tạo mã VietQR (BIN {vietQr!.BankBin}) và xác thực webhook SePay.");
                 }
 
-                if (!item.SecretStatus.IsConfigured)
+            case ProviderSmtpEmail:
                 {
-                    return (
-                        false,
-                        "NOT_CONFIGURED",
-                        $"Chưa nạp khóa API cho nhà cung cấp AI {ai.ProviderName} ({ai.ModelName}).");
+                    var smtp = item.Smtp!;
+                    var username = GetConfigString("Smtp:Username");
+                    if (string.IsNullOrWhiteSpace(username) || !item.SecretStatus.IsConfigured)
+                    {
+                        return (
+                            false,
+                            "NOT_CONFIGURED",
+                            $"Thiếu Smtp:Username hoặc Smtp:Password cho máy chủ {smtp.Host}:{smtp.Port}.");
+                    }
+
+                    var (reachable, error) = await ProbeTcpAsync(smtp.Host, smtp.Port, ct);
+                    return reachable
+                        ? (true, "CONNECTED", $"Kết nối TCP thành công tới máy chủ SMTP {smtp.Host}:{smtp.Port}.")
+                        : (false, "UNREACHABLE", $"Không thể kết nối máy chủ SMTP {smtp.Host}:{smtp.Port} ({error}).");
                 }
 
-                return (
-                    true,
-                    "CONNECTED",
-                    $"Khóa API và cấu hình mô hình {ai.ProviderName} ({ai.ModelName}) hợp lệ, sẵn sàng điều hướng.");
-            }
+            case ProviderAi:
+                {
+                    var ai = item.Ai!;
+                    if (string.Equals(ai.ProviderName, "DETERMINISTIC_CLINICAL", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return (
+                            true,
+                            "CONNECTED",
+                            "Đang hoạt động ở chế độ quy tắc lâm sàng nội bộ (Deterministic Clinical), không phụ thuộc API bên ngoài.");
+                    }
+
+                    if (!item.SecretStatus.IsConfigured)
+                    {
+                        return (
+                            false,
+                            "NOT_CONFIGURED",
+                            $"Chưa nạp khóa API cho nhà cung cấp AI {ai.ProviderName} ({ai.ModelName}).");
+                    }
+
+                    return (
+                        true,
+                        "CONNECTED",
+                        $"Khóa API và cấu hình mô hình {ai.ProviderName} ({ai.ModelName}) hợp lệ, sẵn sàng điều hướng.");
+                }
 
             case ProviderEkyc:
-            {
-                var snapshot = ReadEkycSnapshot();
-                if (!Uri.TryCreate(snapshot.BackendUrl, UriKind.Absolute, out var uri) ||
-                    (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
                 {
-                    return (
-                        false,
-                        "INVALID_CONFIG",
-                        "Địa chỉ Ekyc:BackendUrl không hợp lệ.");
-                }
+                    var snapshot = ReadEkycSnapshot();
+                    if (!Uri.TryCreate(snapshot.BackendUrl, UriKind.Absolute, out var uri) ||
+                        (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+                    {
+                        return (
+                            false,
+                            "INVALID_CONFIG",
+                            "Địa chỉ Ekyc:BackendUrl không hợp lệ.");
+                    }
 
-                if (!snapshot.HasTokenId || !snapshot.HasTokenKey ||
-                    !snapshot.HasAccessToken || !snapshot.HasPublicKeyCa || !snapshot.HasEncryptionKey)
-                {
-                    return (
-                        false,
-                        "NOT_CONFIGURED",
-                        "Thiếu credential bí mật VNPT eKYC (TokenId/TokenKey/AccessToken/PublicKeyCa/EncryptionKeyBase64) trong biến môi trường.");
-                }
+                    if (!snapshot.HasTokenId || !snapshot.HasTokenKey ||
+                        !snapshot.HasAccessToken || !snapshot.HasPublicKeyCa || !snapshot.HasEncryptionKey)
+                    {
+                        return (
+                            false,
+                            "NOT_CONFIGURED",
+                            "Thiếu credential bí mật VNPT eKYC (TokenId/TokenKey/AccessToken/PublicKeyCa/EncryptionKeyBase64) trong biến môi trường.");
+                    }
 
-                var port = uri.IsDefaultPort
-                    ? (uri.Scheme == Uri.UriSchemeHttps ? 443 : 80)
-                    : uri.Port;
-                var (reachable, error) = await ProbeTcpAsync(uri.Host, port, ct);
-                return reachable
-                    ? (true, "CONNECTED", $"Kết nối thành công tới cổng VNPT eKYC {uri.Host}:{port}.")
-                    : (false, "UNREACHABLE", $"Không thể kết nối cổng VNPT eKYC {uri.Host}:{port} ({error}).");
-            }
+                    var port = uri.IsDefaultPort
+                        ? (uri.Scheme == Uri.UriSchemeHttps ? 443 : 80)
+                        : uri.Port;
+                    var (reachable, error) = await ProbeTcpAsync(uri.Host, port, ct);
+                    return reachable
+                        ? (true, "CONNECTED", $"Kết nối thành công tới cổng VNPT eKYC {uri.Host}:{port}.")
+                        : (false, "UNREACHABLE", $"Không thể kết nối cổng VNPT eKYC {uri.Host}:{port} ({error}).");
+                }
 
             default:
                 throw new ValidationException("Nhà cung cấp tích hợp không được hỗ trợ.");

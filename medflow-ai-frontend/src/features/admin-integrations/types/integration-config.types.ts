@@ -1,8 +1,5 @@
 export type IntegrationProviderKey =
-  | 'VIETQR_SEPAY'
-  | 'SMTP_EMAIL'
-  | 'AI_PROVIDER'
-  | 'EKYC_PROVIDER';
+  'VIETQR_SEPAY' | 'SMTP_EMAIL' | 'AI_PROVIDER' | 'EKYC_PROVIDER';
 
 export type IntegrationStatus = 'ACTIVE' | 'DISABLED' | 'NEEDS_SETUP' | (string & {});
 

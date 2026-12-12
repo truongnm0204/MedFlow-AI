@@ -204,7 +204,8 @@ export function ExaminationServiceListPage() {
         <div>
           <h1 className="text-xl font-bold text-ink">Danh mục Dịch vụ Khám Ngoại trú</h1>
           <p className="mt-0.5 text-xs text-sub">
-            Quản lý dịch vụ khám, đơn giá hiệu lực, khung giá min–max và trạng thái đặt lịch trực tuyến
+            Quản lý dịch vụ khám, đơn giá hiệu lực, khung giá min–max và trạng thái đặt lịch trực
+            tuyến
           </p>
         </div>
 
