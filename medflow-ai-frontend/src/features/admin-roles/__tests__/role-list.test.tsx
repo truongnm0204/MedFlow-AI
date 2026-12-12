@@ -45,7 +45,7 @@ describe('RoleListPage (SCR-ADM-ROLE-01)', () => {
     expect(screen.getByText('TỔNG SỐ VAI TRÒ')).toBeInTheDocument();
     expect(screen.getByText('ĐANG HOẠT ĐỘNG')).toBeInTheDocument();
     expect(screen.getByText('TÀI KHOẢN ĐƯỢC GÁN')).toBeInTheDocument();
-    expect(screen.getByText('QUYỀN HẠT NHÂN')).toBeInTheDocument();
+    expect(screen.getByText('QUYỀN HẠN HỆ THỐNG')).toBeInTheDocument();
     expect(screen.getByText('10')).toBeInTheDocument();
     expect(screen.getByText('09')).toBeInTheDocument();
     expect(screen.getByText(String(SYSTEM_PERMISSION_LIST.length))).toBeInTheDocument();
@@ -168,9 +168,7 @@ describe('RoleListPage (SCR-ADM-ROLE-01)', () => {
       expect(screen.getByText('Quản trị hệ thống (Backend)')).toBeInTheDocument();
     });
 
-    expect(getSpy).toHaveBeenCalledWith('/admin/roles', {
-      params: { page: 1, pageSize: 100 },
-    });
+    expect(getSpy).toHaveBeenCalledWith('/admin/roles/permissions');
     expect(screen.getByText('25')).toBeInTheDocument();
   });
 

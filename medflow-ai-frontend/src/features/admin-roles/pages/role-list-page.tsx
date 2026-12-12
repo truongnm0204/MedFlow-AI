@@ -1,5 +1,6 @@
 import { Grid3X3, List, ShieldCheck } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
@@ -84,6 +85,8 @@ export function RoleListPage({
   initialCreateOpen = false,
 }: RoleListPageProps = {}) {
   const user = useAuthStore((state) => state.user);
+  const navigate = useNavigate();
+  const location = useLocation();
   const canManageRoles = !user || user.roles.includes('SYSTEM_ADMIN');
   const isReadOnlyAdmin = Boolean(user) && !canManageRoles;
 
@@ -96,6 +99,10 @@ export function RoleListPage({
   const metrics = catalogQuery.data?.metrics ?? ROLE_METRICS_MOCK;
 
   const [viewMode, setViewMode] = useState<RoleViewMode>(initialView);
+  useEffect(() => {
+    setViewMode(initialView);
+  }, [initialView]);
+
   const [filters, setFilters] = useState<RoleFilters>({
     query: '',
     scope: '',
@@ -107,6 +114,22 @@ export function RoleListPage({
   const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(
     Boolean(initialCreateOpen && canManageRoles),
   );
+  useEffect(() => {
+    setIsCreateModalOpen(Boolean(initialCreateOpen && canManageRoles));
+  }, [initialCreateOpen, canManageRoles]);
+
+  const handleViewChange = (mode: RoleViewMode) => {
+    setViewMode(mode);
+    const nextPath =
+      mode === 'matrix'
+        ? '/admin/roles/permissions'
+        : mode === 'access-check'
+          ? '/admin/roles/access-check'
+          : '/admin/roles';
+    if (location.pathname !== nextPath) {
+      navigate(nextPath);
+    }
+  };
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [pageErrorMessage, setPageErrorMessage] = useState<string | null>(null);
@@ -180,6 +203,9 @@ export function RoleListPage({
       );
       setPage(Math.max(1, Math.ceil((filtered.length + 1) / PAGE_SIZE)));
       setIsCreateModalOpen(false);
+      if (location.pathname === '/admin/roles/new') {
+        navigate('/admin/roles', { replace: true });
+      }
     } catch (err) {
       const msg = getErrorMessage(err, 'Không thể tạo vai trò mới.');
       setCreateModalErrorMessage(msg);
@@ -263,7 +289,7 @@ export function RoleListPage({
                 type="button"
                 role="tab"
                 aria-selected={viewMode === 'list'}
-                onClick={() => setViewMode('list')}
+                onClick={() => handleViewChange('list')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   viewMode === 'list'
                     ? 'bg-primary text-white shadow-2xs'
@@ -277,7 +303,7 @@ export function RoleListPage({
                 type="button"
                 role="tab"
                 aria-selected={viewMode === 'matrix'}
-                onClick={() => setViewMode('matrix')}
+                onClick={() => handleViewChange('matrix')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   viewMode === 'matrix'
                     ? 'bg-primary text-white shadow-2xs'
@@ -291,7 +317,7 @@ export function RoleListPage({
                 type="button"
                 role="tab"
                 aria-selected={viewMode === 'access-check'}
-                onClick={() => setViewMode('access-check')}
+                onClick={() => handleViewChange('access-check')}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   viewMode === 'access-check'
                     ? 'bg-primary text-white shadow-2xs'
@@ -375,11 +401,15 @@ export function RoleListPage({
         ) : viewMode === 'matrix' ? (
           <RolePermissionMatrixView
             roles={filtered}
+            availablePermissions={catalogQuery.data?.permissions}
             canAssignPermissions={canManageRoles}
             onSelectRoleForAssign={handleOpenAssignModal}
           />
         ) : (
-          <RoleAccessCheckPanel roles={roles} />
+          <RoleAccessCheckPanel
+            roles={roles}
+            availablePermissions={catalogQuery.data?.permissions}
+          />
         )}
       </div>
       <RoleDetailModal
@@ -404,6 +434,7 @@ export function RoleListPage({
       />
       <RolePermissionMatrixModal
         role={assigningRole}
+        availablePermissions={catalogQuery.data?.permissions}
         isSubmitting={assignMutation.isPending}
         serverError={modalErrorMessage}
         onClose={() => {
@@ -414,11 +445,15 @@ export function RoleListPage({
       />
       <RoleCreateModal
         open={isCreateModalOpen && canManageRoles}
+        availablePermissions={catalogQuery.data?.permissions}
         isSubmitting={createMutation.isPending}
         serverError={createModalErrorMessage}
         onClose={() => {
           setCreateModalErrorMessage(null);
           setIsCreateModalOpen(false);
+          if (location.pathname === '/admin/roles/new') {
+            navigate('/admin/roles', { replace: true });
+          }
         }}
         onCreate={handleCreateRole}
       />

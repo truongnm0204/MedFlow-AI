@@ -315,7 +315,8 @@ public sealed class ExaminationServiceAdminService : IExaminationServiceAdminSer
     public async Task<ExaminationServiceAdminItemDto> CreateExaminationServiceAsync(
         long actorUserId,
         CreateExaminationServiceRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -502,8 +503,19 @@ public sealed class ExaminationServiceAdminService : IExaminationServiceAdminSer
                 EffectiveTo = null
             };
             _db.ServicePrices.Add(servicePrice);
-            await _db.SaveChangesAsync(ct);
         }
+
+        TryAddServiceAuditLog(
+            actorUserId,
+            hospitalId,
+            "EXAMINATION_SERVICE_CREATED",
+            newService.Id.ToString(),
+            null,
+            new { newService.ServiceCode, newService.Name, newService.ServiceType, newService.DepartmentId, Price = effectivePrice, IsActive = isActive },
+            ipAddress,
+            nowUtc);
+
+        await _db.SaveChangesAsync(ct);
 
         var facility = ResolveFacilityName(hospital.Name);
         var priceFormatted = effectivePrice.ToString("N0", new CultureInfo("vi-VN")) + " đ";
@@ -540,7 +552,8 @@ public sealed class ExaminationServiceAdminService : IExaminationServiceAdminSer
         long actorUserId,
         long id,
         UpdateExaminationServiceRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
         {
@@ -839,6 +852,16 @@ public sealed class ExaminationServiceAdminService : IExaminationServiceAdminSer
                 service.ServicePrices.Add(newPrice);
                 _db.ServicePrices.Add(newPrice);
             }
+
+            TryAddServiceAuditLog(
+                actorUserId,
+                service.HospitalId,
+                "EXAMINATION_SERVICE_UPDATED",
+                service.Id.ToString(),
+                null,
+                new { service.ServiceCode, service.Name, service.ServiceType, service.DepartmentId, IsActive = service.IsActive ?? true },
+                ipAddress,
+                nowUtc);
 
             await _db.SaveChangesAsync(ct);
             if (tx is not null)

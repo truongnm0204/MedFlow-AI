@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient } from '@/shared/lib/axios';
+import { useAuthStore } from '@/features/auth/store/auth.store';
 
 import { DepartmentCreatePage } from '../pages/department-create-page';
 import { departmentCreateSchema } from '../schemas/department-create.schema';
@@ -83,5 +84,28 @@ describe('DepartmentCreatePage (SCR-ADM-DEP-02 real API)', () => {
       });
       expect(screen.getByText('Danh mục Khoa phòng Mock')).toBeInTheDocument();
     });
+  });
+
+  it('auto-selects and locks single scoped hospital for HOSPITAL_ADMIN', async () => {
+    useAuthStore.getState().setAuth({
+      user: {
+        id: 2,
+        email: 'hadmin@medflow.test',
+        fullName: 'Quản trị cơ sở',
+        roles: ['HOSPITAL_ADMIN'],
+        patientCode: null,
+        staffCode: 'STF-HA',
+      },
+      accessToken: 'jwt-ha',
+      refreshToken: 'jwt-r',
+    });
+
+    renderPage();
+    const facilitySelect = (await screen.findByLabelText('Cơ sở *')) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(facilitySelect.value).toBe('1');
+      expect(facilitySelect).toBeDisabled();
+    });
+    useAuthStore.getState().clearAuth();
   });
 });

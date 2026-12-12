@@ -4,7 +4,7 @@ import { getNow } from '@/shared/lib/server-clock';
 
 export const examinationSlotSchema = z
   .object({
-    code: z.string().min(1, 'Mã slot là bắt buộc'),
+    code: z.string(),
     serviceType: z.enum(['OUTPATIENT', 'DIAGNOSTIC', 'INPATIENT'], {
       message: 'Vui lòng chọn loại dịch vụ hợp lệ',
     }),

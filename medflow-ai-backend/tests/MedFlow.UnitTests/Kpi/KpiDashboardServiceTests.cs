@@ -265,6 +265,21 @@ public sealed class KpiDashboardServiceTests : IDisposable
         Assert.Equal(60.0, stats.DoctorCapacity.SlotUtilizationPercent);
         Assert.Equal(2, stats.DoctorCapacity.CompletedVisits);
         Assert.Equal(1.0, stats.DoctorCapacity.CompletedVisitsPerDoctor);
+        Assert.NotNull(stats.VisitsByHour);
+        Assert.Equal(24, stats.VisitsByHour.Count);
+    }
+
+    [Fact]
+    public async Task AdminKpis_DepartmentFilter_ScopesRoomsAndDoctorsToDepartment()
+    {
+        var result = await _service.GetAdminKpisAsync(
+            13,
+            new GetKpiDashboardRequest("DAY", Day, DepartmentId: 9999));
+
+        Assert.Equal(0, result.Stats.RoomUtilization.ActiveRooms);
+        Assert.Equal(0, result.Stats.RoomUtilization.RoomsUsed);
+        Assert.Equal(0, result.Stats.DoctorCapacity.ActiveDoctors);
+        Assert.Equal(0, result.Stats.DoctorCapacity.CompletedVisits);
     }
 
     [Fact]

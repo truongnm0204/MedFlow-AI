@@ -174,7 +174,7 @@ export function FamilyMemberContactCard({ member, onEditContact }: FamilyMemberC
           <div>
             <span className="block text-xs font-medium text-slate-500">Số điện thoại khẩn cấp</span>
             <span className="mt-1 block font-mono text-sm font-semibold text-slate-900">
-              {member.emergencyPhone?.trim() || member.phone?.trim() || '—'}
+              {member.emergencyPhone?.trim() || '—'}
             </span>
           </div>
         </div>

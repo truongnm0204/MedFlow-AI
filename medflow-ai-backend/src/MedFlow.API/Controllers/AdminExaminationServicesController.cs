@@ -61,7 +61,7 @@ public sealed class AdminExaminationServicesController : ControllerBase
     {
         try
         {
-            var result = await _service.CreateExaminationServiceAsync(RequireUserId(), request, ct);
+            var result = await _service.CreateExaminationServiceAsync(RequireUserId(), request, ct, GetIp());
             return StatusCode(StatusCodes.Status201Created, result);
         }
         catch (KeyNotFoundException ex)
@@ -108,7 +108,7 @@ public sealed class AdminExaminationServicesController : ControllerBase
     {
         try
         {
-            var result = await _service.UpdateExaminationServiceAsync(RequireUserId(), id, request, ct);
+            var result = await _service.UpdateExaminationServiceAsync(RequireUserId(), id, request, ct, GetIp());
             return Ok(result);
         }
         catch (KeyNotFoundException ex)

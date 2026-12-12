@@ -103,7 +103,7 @@ export function AuditLogListPage() {
         { label: 'Nhật ký kiểm toán' },
       ]}
     >
-      <main className="mx-auto max-w-[1680px] space-y-6 p-6">
+      <main className="mx-auto w-full max-w-[1680px] space-y-6 p-6">
         {/* Header Section */}
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-white p-5 shadow-sm sm:flex-row sm:items-center">
           <div className="space-y-1">

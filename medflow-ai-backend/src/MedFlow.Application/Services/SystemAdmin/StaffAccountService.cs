@@ -104,8 +104,9 @@ public sealed partial class StaffAccountService : IStaffAccountService
 
             _audit.Add(
                 actorUserId,
+                hospital.Id,
                 CreatedAction,
-                "Staff",
+                "STAFF",
                 staff.Id.ToString(),
                 new
                 {

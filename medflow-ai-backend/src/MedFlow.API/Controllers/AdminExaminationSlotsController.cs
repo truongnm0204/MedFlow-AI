@@ -62,7 +62,7 @@ public sealed class AdminExaminationSlotsController : ControllerBase
     {
         try
         {
-            var result = await _service.CreateExaminationSlotAsync(GetUserId(), request, ct);
+            var result = await _service.CreateExaminationSlotAsync(GetUserId(), request, ct, GetIp());
             return StatusCode(StatusCodes.Status201Created, result);
         }
         catch (ArgumentException ex)
@@ -109,7 +109,7 @@ public sealed class AdminExaminationSlotsController : ControllerBase
     {
         try
         {
-            var result = await _service.UpdateExaminationSlotAsync(GetUserId(), id, request, ct);
+            var result = await _service.UpdateExaminationSlotAsync(GetUserId(), id, request, ct, GetIp());
             return Ok(result);
         }
         catch (ArgumentException ex)

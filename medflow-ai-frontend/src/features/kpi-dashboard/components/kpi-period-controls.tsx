@@ -77,7 +77,7 @@ export function KpiPeriodControls({
       </Button>
 
       <p className="basis-full text-[10px] text-sub sm:basis-auto">
-        Để trống ngày = hôm nay theo giờ server. API dùng giờ bệnh viện (Asia/Ho_Chi_Minh).
+        Để trống ngày = hôm nay theo giờ máy chủ (Asia/Ho_Chi_Minh).
       </p>
     </div>
   );

@@ -9,6 +9,7 @@ export interface AppointmentPolicyDto {
   noShowMaxCount: number;
   noShowLookbackDays: number;
   noShowBlockDays: number;
+  checkinEarlyMinutes: number;
   lastUpdatedAt: string | null;
 }
 

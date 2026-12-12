@@ -5,7 +5,15 @@ import type {
   StaffRole,
 } from '../types/staff-account.types';
 
-export const STAFF_ROLES: StaffRole[] = ['Bác sĩ', 'Kỹ thuật viên', 'Điều dưỡng', 'Nhân viên quầy'];
+export const STAFF_ROLES: StaffRole[] = [
+  'Bác sĩ',
+  'Kỹ thuật viên CLS',
+  'Dược sĩ',
+  'Điều dưỡng',
+  'Nhân viên quầy',
+  'Quản trị bệnh viện',
+  'Quản trị hệ thống',
+];
 
 export const STAFF_STATUS_LABELS: Record<StaffAccountStatus, string> = {
   ACTIVE: 'Đang hoạt động',

@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
+import { toast } from '@/shared/ui';
 
 import {
   useAdminHospitals,
@@ -32,9 +33,11 @@ const STATUS_TABS: { value: HospitalStatusFilter; label: string }[] = [
 
 function DeactivateHospitalModal({
   hospital,
+  onDeactivated,
   onClose,
 }: {
   hospital: AdminHospitalItem;
+  onDeactivated: (hospital: AdminHospitalItem) => void;
   onClose: () => void;
 }) {
   const depsQuery = useHospitalDependenciesQuery(hospital.id);
@@ -47,6 +50,7 @@ function DeactivateHospitalModal({
     setActionError(null);
     try {
       await deactivateMutation.mutateAsync(hospital.id);
+      onDeactivated(hospital);
       onClose();
     } catch (error) {
       setActionError(
@@ -183,7 +187,9 @@ export function HospitalListPage() {
   const handleReactivate = async (hospital: AdminHospitalItem) => {
     setFeedback(null);
     await reactivateMutation.mutateAsync(hospital.id);
-    setFeedback(`Đã kích hoạt lại cơ sở ${hospital.name}.`);
+    const msg = `Đã kích hoạt lại cơ sở ${hospital.name}.`;
+    setFeedback(msg);
+    toast.success(msg, 'Kích hoạt cơ sở thành công');
   };
 
   return (
@@ -194,7 +200,7 @@ export function HospitalListPage() {
         { label: 'Quản lý Cơ sở y tế' },
       ]}
     >
-      <main className="mx-auto max-w-[1440px] space-y-6 px-6 py-6">
+      <main className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-navy">Quản lý Cơ sở y tế</h1>
@@ -230,10 +236,11 @@ export function HospitalListPage() {
               </div>
             </div>
             <div className="rounded-xl border border-border bg-white p-4">
-              <div className="text-xs font-semibold text-sub">Tổng khoa phòng / buồng</div>
+              <div className="text-xs font-semibold text-sub">Tổng khoa / buồng toàn viện</div>
               <div className="mt-1 text-2xl font-bold text-navy">
                 {metrics.totalDepartments} / {metrics.totalRooms}
               </div>
+              <div className="mt-0.5 text-[11px] text-sub">Bao gồm cả đơn vị tạm ngừng</div>
             </div>
           </div>
         )}
@@ -330,7 +337,7 @@ export function HospitalListPage() {
                 <tbody className="divide-y divide-border">
                   {items.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-mono font-bold text-primary">
+                      <td className="whitespace-nowrap px-4 py-3 font-mono font-bold text-primary">
                         {item.hospitalCode}
                       </td>
                       <td className="px-4 py-3 font-semibold text-ink">
@@ -356,8 +363,10 @@ export function HospitalListPage() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-sub">
-                        {item.activeDepartmentsCount} khoa • {item.activeRoomsCount} buồng •{' '}
-                        {item.activeStaffCount} nhân sự
+                        {item.departmentsCount > item.activeDepartmentsCount
+                          ? `${item.activeDepartmentsCount}/${item.departmentsCount} khoa hoạt động`
+                          : `${item.activeDepartmentsCount} khoa`}{' '}
+                        • {item.activeRoomsCount} buồng • {item.activeStaffCount} nhân sự
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -413,6 +422,11 @@ export function HospitalListPage() {
       {deactivateTarget && (
         <DeactivateHospitalModal
           hospital={deactivateTarget}
+          onDeactivated={(target) => {
+            const msg = `Đã tạm ngừng hoạt động cơ sở ${target.name}.`;
+            setFeedback(msg);
+            toast.success(msg, 'Ngừng hoạt động cơ sở');
+          }}
           onClose={() => setDeactivateTarget(null)}
         />
       )}

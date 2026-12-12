@@ -141,6 +141,7 @@ public sealed class DoctorCapacityAdminService : IDoctorCapacityAdminService
 
         _audit.Add(
             userId,
+            hospitalId,
             CapacityUpdatedAction,
             CapacityEntityType,
             doctorId.ToString(CultureInfo.InvariantCulture),
@@ -194,6 +195,7 @@ public sealed class DoctorCapacityAdminService : IDoctorCapacityAdminService
 
             _audit.Add(
                 userId,
+                hospitalId,
                 CapacityDeletedAction,
                 CapacityEntityType,
                 doctorId.ToString(CultureInfo.InvariantCulture),

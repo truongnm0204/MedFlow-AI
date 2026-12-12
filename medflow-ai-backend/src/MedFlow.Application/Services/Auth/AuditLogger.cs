@@ -25,10 +25,15 @@ public class AuditLogger : IAuditLogger
 
     public void Add(long? actorUserId, string action, string entityType,
         string? entityId, object? changeData, string? ipAddress)
+        => Add(actorUserId, null, action, entityType, entityId, changeData, ipAddress);
+
+    public void Add(long? actorUserId, long? hospitalId, string action, string entityType,
+        string? entityId, object? changeData, string? ipAddress)
     {
         _db.AuditLogs.Add(new AuditLog
         {
             ActorUserId = actorUserId,
+            HospitalId = hospitalId,
             Action = action,
             EntityType = entityType,
             EntityId = entityId,

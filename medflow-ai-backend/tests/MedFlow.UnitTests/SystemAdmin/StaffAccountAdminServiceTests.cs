@@ -253,6 +253,39 @@ public sealed class StaffAccountAdminServiceTests : IDisposable
             _service.DeactivateAsync(100, 20, new DeactivateStaffAccountRequest(reason)));
     }
 
+    [Fact]
+    public async Task ReactivateAsync_InactiveStaffAndDoctor_RestoresActiveStateAndLogsAudit()
+    {
+        await _service.DeactivateAsync(
+            100,
+            20,
+            new DeactivateStaffAccountRequest("Tạm nghỉ công tác"),
+            "127.0.0.1");
+
+        var reactivated = await _service.ReactivateAsync(
+            100,
+            20,
+            new ReactivateStaffAccountRequest("Nhân sự trở lại làm việc"),
+            "127.0.0.1");
+
+        Assert.Equal(AccountStatus.ACTIVE.ToString(), reactivated.AccountStatus);
+        Assert.Equal("ACTIVE", reactivated.StaffStatus);
+        Assert.True(reactivated.DoctorProfileReactivated);
+        Assert.True((await _db.Doctors.FindAsync(30L))!.IsActive);
+
+        var audit = await _db.AuditLogs.SingleAsync(a => a.Action == "STAFF_ACCOUNT_REACTIVATED");
+        Assert.Equal("STAFF", audit.EntityType);
+        Assert.Equal("20", audit.EntityId);
+        Assert.Equal(1L, audit.HospitalId);
+    }
+
+    [Fact]
+    public async Task ReactivateAsync_AlreadyActiveStaff_ThrowsConflict()
+    {
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.ReactivateAsync(100, 20));
+    }
+
     private async Task AssertOperationalConflictAsync()
     {
         await Assert.ThrowsAsync<ConflictException>(() =>

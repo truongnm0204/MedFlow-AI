@@ -12,6 +12,7 @@ interface StaffAccountTableProps {
   onPageChange: (page: number) => void;
   onView?: (item: StaffAccountItem) => void;
   onDeactivate?: (item: StaffAccountItem) => void;
+  onReactivate?: (item: StaffAccountItem) => void;
 }
 
 const STATUS_STYLES: Record<StaffAccountStatus, string> = {
@@ -39,6 +40,7 @@ export function StaffAccountTable({
   onPageChange,
   onView,
   onDeactivate,
+  onReactivate,
 }: StaffAccountTableProps) {
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
@@ -92,16 +94,27 @@ export function StaffAccountTable({
                       >
                         Xem
                       </button>
-                      {onDeactivate && (
+                      {item.status === 'DISABLED' && onReactivate ? (
                         <button
                           type="button"
-                          disabled={item.status === 'DISABLED'}
-                          onClick={() => onDeactivate(item)}
-                          aria-label={`Ngừng hoạt động ${item.fullName}`}
-                          className="text-sm font-semibold text-red-600 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                          onClick={() => onReactivate(item)}
+                          aria-label={`Kích hoạt lại ${item.fullName}`}
+                          className="text-sm font-semibold text-emerald-600 hover:text-emerald-700"
                         >
-                          Ngừng hoạt động
+                          Kích hoạt lại
                         </button>
+                      ) : (
+                        onDeactivate && (
+                          <button
+                            type="button"
+                            disabled={item.status === 'DISABLED'}
+                            onClick={() => onDeactivate(item)}
+                            aria-label={`Ngừng hoạt động ${item.fullName}`}
+                            className="text-sm font-semibold text-red-600 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            Ngừng hoạt động
+                          </button>
+                        )
                       )}
                     </div>
                   </td>

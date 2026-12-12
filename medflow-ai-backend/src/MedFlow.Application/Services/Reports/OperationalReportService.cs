@@ -507,6 +507,7 @@ public sealed class OperationalReportService : IOperationalReportService
                 periodLabel);
 
         var availableDepartments = departments
+            .Where(d => d.IsActive != false)
             .Select(d => new OperationalReportDepartmentOptionDto(
                 Id: d.Id,
                 Code: !string.IsNullOrWhiteSpace(d.DepartmentCode) ? d.DepartmentCode : $"DEP-{d.Id:D3}",

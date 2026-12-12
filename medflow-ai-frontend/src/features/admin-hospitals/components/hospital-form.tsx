@@ -5,6 +5,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 
 import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsaved-changes';
+import { toast } from '@/shared/ui';
 
 import { hospitalFormSchema, type HospitalFormValues } from '../schemas/hospital.schema';
 
@@ -59,6 +60,12 @@ export function HospitalForm({
         name: values.name.trim(),
         address: values.address.trim(),
       });
+      toast.success(
+        mode === 'create'
+          ? `Đã tạo cơ sở ${values.name.trim()} (${values.hospitalCode.trim().toUpperCase()}).`
+          : `Đã cập nhật cơ sở ${values.name.trim()}.`,
+        mode === 'create' ? 'Tạo cơ sở thành công' : 'Cập nhật cơ sở thành công',
+      );
       const editedDuringSubmit = JSON.stringify(getValues()) !== JSON.stringify(snapshot);
       reset(snapshot, { keepValues: true });
       if (!editedDuringSubmit) {

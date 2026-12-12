@@ -368,4 +368,16 @@ public sealed class AuditLogQueryServiceTests : IDisposable
         await Assert.ThrowsAsync<NotFoundException>(() =>
             _sut.GetAuditLogByIdAsync(13, 9999));
     }
+
+    [Fact]
+    public async Task GetAuditLogsAsync_KeywordMatchesHospitalCodeOrName()
+    {
+        var byHospitalCode = await _sut.GetAuditLogsAsync(
+            13,
+            new GetAuditLogsRequest(Keyword: "HOS-02"));
+
+        var item = Assert.Single(byHospitalCode.Items);
+        Assert.Equal(3L, item.Id);
+        Assert.Equal(2L, item.HospitalId);
+    }
 }

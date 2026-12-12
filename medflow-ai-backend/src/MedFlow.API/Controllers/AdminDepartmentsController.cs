@@ -61,7 +61,7 @@ public sealed class AdminDepartmentsController : ControllerBase
     {
         try
         {
-            var result = await _departmentService.CreateDepartmentAsync(RequireUserId(), request, ct);
+            var result = await _departmentService.CreateDepartmentAsync(RequireUserId(), request, ct, GetIp());
             return StatusCode(StatusCodes.Status201Created, result);
         }
         catch (ArgumentException ex)
@@ -99,7 +99,7 @@ public sealed class AdminDepartmentsController : ControllerBase
     {
         try
         {
-            var result = await _departmentService.UpdateDepartmentAsync(RequireUserId(), id, request, ct);
+            var result = await _departmentService.UpdateDepartmentAsync(RequireUserId(), id, request, ct, GetIp());
             return Ok(result);
         }
         catch (NotFoundException ex)

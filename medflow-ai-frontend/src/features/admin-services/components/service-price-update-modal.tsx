@@ -8,7 +8,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { FormField, formControlClass } from '@/shared/components/form/form-primitives';
@@ -47,6 +47,8 @@ export function ServicePriceUpdateModal() {
   const updateService = useExaminationServiceStore((state) => state.updateService);
   const updateServicePrice = useExaminationServiceStore((state) => state.updateServicePrice);
 
+  const formId = useId();
+  const submitButtonRef = useRef<HTMLButtonElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -90,7 +92,7 @@ export function ServicePriceUpdateModal() {
       }
       if (event.ctrlKey && event.key.toLowerCase() === 's') {
         event.preventDefault();
-        document.getElementById('service-price-submit')?.click();
+        submitButtonRef.current?.click();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -195,7 +197,7 @@ export function ServicePriceUpdateModal() {
 
         {/* Content & Form */}
         <form
-          id="service-price-form"
+          id={formId}
           noValidate
           onSubmit={handleSubmit(onSubmit)}
           className="flex-1 overflow-y-auto p-6 space-y-4"
@@ -445,9 +447,10 @@ export function ServicePriceUpdateModal() {
           </Button>
 
           <Button
+            ref={submitButtonRef}
             id="service-price-submit"
             type="submit"
-            form="service-price-form"
+            form={formId}
             size="sm"
             disabled={isSubmitting}
             className="gap-2"

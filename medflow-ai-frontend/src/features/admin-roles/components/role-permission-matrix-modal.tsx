@@ -6,8 +6,8 @@ import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
 import {
+  buildPermissionGroups,
   getDefaultRolePermissionCodes,
-  PERMISSION_GROUPS,
   ROLE_SCOPE_LABELS,
   ROLE_STATUS_LABELS,
   SYSTEM_PERMISSION_LIST,
@@ -21,19 +21,24 @@ import type {
 
 export interface RolePermissionMatrixModalProps {
   role: RoleItem | null;
+  availablePermissions?: RolePermissionItem[];
   isSubmitting?: boolean;
   serverError?: string | null;
   onClose: () => void;
   onSave: (payload: UpdateRolePermissionsRequest) => Promise<void> | void;
 }
 
-function sortCanonicalPermissionCodes(codes: Iterable<string>): string[] {
+function sortCanonicalPermissionCodes(
+  codes: Iterable<string>,
+  catalog: readonly RolePermissionItem[],
+): string[] {
   const codeSet = new Set(codes);
-  return SYSTEM_PERMISSION_LIST.filter((perm) => codeSet.has(perm.code)).map((perm) => perm.code);
+  return catalog.filter((perm) => codeSet.has(perm.code)).map((perm) => perm.code);
 }
 
 export function RolePermissionMatrixModal({
   role,
+  availablePermissions,
   isSubmitting = false,
   serverError = null,
   onClose,
@@ -46,6 +51,7 @@ export function RolePermissionMatrixModal({
       <RolePermissionMatrixForm
         key={`${role.id}-${role.updatedAt}`}
         role={role}
+        availablePermissions={availablePermissions}
         isSubmitting={isSubmitting}
         serverError={serverError}
         onClose={onClose}
@@ -57,6 +63,7 @@ export function RolePermissionMatrixModal({
 
 interface RolePermissionMatrixFormProps {
   role: RoleItem;
+  availablePermissions?: RolePermissionItem[];
   isSubmitting: boolean;
   serverError: string | null;
   onClose: () => void;
@@ -65,13 +72,29 @@ interface RolePermissionMatrixFormProps {
 
 function RolePermissionMatrixForm({
   role,
+  availablePermissions,
   isSubmitting,
   serverError,
   onClose,
   onSave,
 }: RolePermissionMatrixFormProps) {
+  const permissionCatalog = useMemo(
+    () =>
+      availablePermissions && availablePermissions.length > 0
+        ? availablePermissions
+        : SYSTEM_PERMISSION_LIST,
+    [availablePermissions],
+  );
+  const permissionGroups = useMemo(
+    () => buildPermissionGroups(permissionCatalog),
+    [permissionCatalog],
+  );
+
   const [selectedCodes, setSelectedCodes] = useState<string[]>(() =>
-    sortCanonicalPermissionCodes(role.permissions.map((perm) => perm.code)),
+    sortCanonicalPermissionCodes(
+      role.permissions.map((perm) => perm.code),
+      permissionCatalog,
+    ),
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [note, setNote] = useState('');
@@ -93,18 +116,20 @@ function RolePermissionMatrixForm({
 
   const filteredGroups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return PERMISSION_GROUPS;
+    if (!q) return permissionGroups;
 
-    return PERMISSION_GROUPS.map((group) => ({
-      module: group.module,
-      permissions: group.permissions.filter(
-        (perm) =>
-          perm.code.toLowerCase().includes(q) ||
-          perm.name.toLowerCase().includes(q) ||
-          perm.module.toLowerCase().includes(q),
-      ),
-    })).filter((group) => group.permissions.length > 0);
-  }, [searchQuery]);
+    return permissionGroups
+      .map((group) => ({
+        module: group.module,
+        permissions: group.permissions.filter(
+          (perm) =>
+            perm.code.toLowerCase().includes(q) ||
+            perm.name.toLowerCase().includes(q) ||
+            perm.module.toLowerCase().includes(q),
+        ),
+      }))
+      .filter((group) => group.permissions.length > 0);
+  }, [permissionGroups, searchQuery]);
 
   const handleTogglePermission = (code: string) => {
     setValidationError(null);
@@ -115,7 +140,7 @@ function RolePermissionMatrixForm({
       } else {
         next.add(code);
       }
-      return sortCanonicalPermissionCodes(next);
+      return sortCanonicalPermissionCodes(next, permissionCatalog);
     });
   };
 
@@ -133,18 +158,25 @@ function RolePermissionMatrixForm({
           next.add(perm.code);
         }
       }
-      return sortCanonicalPermissionCodes(next);
+      return sortCanonicalPermissionCodes(next, permissionCatalog);
     });
   };
 
   const handleRestoreDefaults = () => {
     setValidationError(null);
-    setSelectedCodes(sortCanonicalPermissionCodes(getDefaultRolePermissionCodes(role.code)));
+    setSelectedCodes(
+      sortCanonicalPermissionCodes(getDefaultRolePermissionCodes(role.code), permissionCatalog),
+    );
   };
 
   const handleDiscardChanges = () => {
     setValidationError(null);
-    setSelectedCodes(sortCanonicalPermissionCodes(role.permissions.map((perm) => perm.code)));
+    setSelectedCodes(
+      sortCanonicalPermissionCodes(
+        role.permissions.map((perm) => perm.code),
+        permissionCatalog,
+      ),
+    );
     setNote('');
   };
 
@@ -251,7 +283,7 @@ function RolePermissionMatrixForm({
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded-md border border-border bg-white px-2.5 py-1 font-semibold text-navy">
-            Đã chọn: {selectedCodes.length} / {SYSTEM_PERMISSION_LIST.length} quyền
+            Đã chọn: {selectedCodes.length} / {permissionCatalog.length} quyền
           </span>
           {addedCodes.length > 0 && (
             <span className="rounded-md bg-emerald-50 px-2 py-1 font-semibold text-emerald-700">

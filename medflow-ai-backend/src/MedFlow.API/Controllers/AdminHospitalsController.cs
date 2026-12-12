@@ -10,7 +10,7 @@ namespace MedFlow.API.Controllers;
 [ApiController]
 [Route("api/v1/admin/hospitals")]
 [Route("api/v1/system-admin/hospitals")]
-[Authorize(Roles = RoleNames.SystemAdmin)]
+[Authorize(Roles = $"{RoleNames.SystemAdmin},{RoleNames.HospitalAdmin}")]
 public sealed class AdminHospitalsController : ControllerBase
 {
     private readonly IAdminHospitalService _hospitalService;
@@ -20,8 +20,20 @@ public sealed class AdminHospitalsController : ControllerBase
         _hospitalService = hospitalService;
     }
 
+    /// <summary>GET /api/v1/admin/hospitals/scoped — Danh sách cơ sở y tế trong phạm vi quyền của admin (SYSTEM_ADMIN / HOSPITAL_ADMIN).</summary>
+    [HttpGet("scoped")]
+    [ProducesResponseType<IReadOnlyList<HospitalDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<HospitalDto>>> GetScopedHospitals(CancellationToken ct)
+    {
+        var result = await _hospitalService.GetScopedHospitalsAsync(GetUserId(), ct);
+        return Ok(result);
+    }
+
     /// <summary>GET /api/v1/admin/hospitals — Danh sách cơ sở y tế toàn hệ thống (chỉ SYSTEM_ADMIN).</summary>
     [HttpGet]
+    [Authorize(Roles = RoleNames.SystemAdmin)]
     [ProducesResponseType<AdminHospitalListResponseDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -36,6 +48,7 @@ public sealed class AdminHospitalsController : ControllerBase
 
     /// <summary>GET /api/v1/admin/hospitals/{id} — Chi tiết một cơ sở y tế.</summary>
     [HttpGet("{id:long}")]
+    [Authorize(Roles = RoleNames.SystemAdmin)]
     [ProducesResponseType<AdminHospitalItemDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -50,6 +63,7 @@ public sealed class AdminHospitalsController : ControllerBase
 
     /// <summary>POST /api/v1/admin/hospitals — Khởi tạo cơ sở y tế mới.</summary>
     [HttpPost]
+    [Authorize(Roles = RoleNames.SystemAdmin)]
     [ProducesResponseType<AdminHospitalItemDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -59,12 +73,13 @@ public sealed class AdminHospitalsController : ControllerBase
         [FromBody] CreateHospitalRequest request,
         CancellationToken ct)
     {
-        var result = await _hospitalService.CreateHospitalAsync(GetUserId(), request, ct);
+        var result = await _hospitalService.CreateHospitalAsync(GetUserId(), request, ct, GetIp());
         return CreatedAtAction(nameof(GetHospitalById), new { id = result.Id }, result);
     }
 
     /// <summary>PUT /api/v1/admin/hospitals/{id} — Cập nhật thông tin cơ sở y tế.</summary>
     [HttpPut("{id:long}")]
+    [Authorize(Roles = RoleNames.SystemAdmin)]
     [ProducesResponseType<AdminHospitalItemDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -76,12 +91,13 @@ public sealed class AdminHospitalsController : ControllerBase
         [FromBody] UpdateHospitalRequest request,
         CancellationToken ct)
     {
-        var result = await _hospitalService.UpdateHospitalAsync(GetUserId(), id, request, ct);
+        var result = await _hospitalService.UpdateHospitalAsync(GetUserId(), id, request, ct, GetIp());
         return Ok(result);
     }
 
     /// <summary>GET /api/v1/admin/hospitals/{id}/dependencies — Kiểm tra đơn vị trực thuộc đang hoạt động trước khi ngừng cơ sở.</summary>
     [HttpGet("{id:long}/dependencies")]
+    [Authorize(Roles = RoleNames.SystemAdmin)]
     [ProducesResponseType<AdminHospitalDependencySummaryDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -96,6 +112,7 @@ public sealed class AdminHospitalsController : ControllerBase
 
     /// <summary>PATCH /api/v1/admin/hospitals/{id}/deactivate — Ngừng hoạt động cơ sở y tế.</summary>
     [HttpPatch("{id:long}/deactivate")]
+    [Authorize(Roles = RoleNames.SystemAdmin)]
     [ProducesResponseType<AdminHospitalItemDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -105,12 +122,13 @@ public sealed class AdminHospitalsController : ControllerBase
         [FromRoute] long id,
         CancellationToken ct)
     {
-        var result = await _hospitalService.DeactivateHospitalAsync(GetUserId(), id, ct);
+        var result = await _hospitalService.DeactivateHospitalAsync(GetUserId(), id, ct, GetIp());
         return Ok(result);
     }
 
     /// <summary>PATCH /api/v1/admin/hospitals/{id}/reactivate — Kích hoạt lại cơ sở y tế.</summary>
     [HttpPatch("{id:long}/reactivate")]
+    [Authorize(Roles = RoleNames.SystemAdmin)]
     [ProducesResponseType<AdminHospitalItemDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -119,9 +137,13 @@ public sealed class AdminHospitalsController : ControllerBase
         [FromRoute] long id,
         CancellationToken ct)
     {
-        var result = await _hospitalService.ReactivateHospitalAsync(GetUserId(), id, ct);
+        var result = await _hospitalService.ReactivateHospitalAsync(GetUserId(), id, ct, GetIp());
         return Ok(result);
     }
+
+    private string? GetIp() =>
+        HttpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+        ?? HttpContext.Connection.RemoteIpAddress?.ToString();
 
     private long GetUserId()
     {

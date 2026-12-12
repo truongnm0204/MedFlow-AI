@@ -44,6 +44,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
         public DbSet<PatientFamilyLink> PatientFamilyLinks => throw NotUsed();
         public DbSet<Visit> Visits => Set<Visit>();
         public DbSet<QueueEntry> QueueEntries => throw NotUsed();
+        public DbSet<QueueServicePoint> QueueServicePoints => Set<QueueServicePoint>();
         public DbSet<Payment> Payments => throw NotUsed();
 
         public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct = default)
@@ -75,6 +76,7 @@ public sealed class ExaminationRoomServiceTests : IDisposable
             modelBuilder.Entity<Appointment>(b => b.HasKey(a => a.Id));
             modelBuilder.Entity<Visit>(b => b.HasKey(v => v.Id));
             modelBuilder.Entity<AuditLog>(b => b.HasKey(a => a.Id));
+            modelBuilder.Entity<QueueServicePoint>(b => b.HasKey(sp => sp.Id));
 
             modelBuilder.Entity<Department>(b =>
             {
@@ -1431,5 +1433,36 @@ public sealed class ExaminationRoomServiceTests : IDisposable
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.CheckExaminationRoomDependenciesAsync(101, "1"));
+    }
+
+    [Fact]
+    public async Task CreateExaminationRoomAsync_AutoCreatesQueueServicePointMatchingRoomType()
+    {
+        var examRoom = await _service.CreateExaminationRoomAsync(101, new CreateExaminationRoomRequest(
+            RoomCode: "RM-881",
+            Name: "Phòng khám Da liễu 881",
+            HospitalId: 1,
+            DepartmentId: 1,
+            RoomType: "EXAMINATION",
+            Capacity: 2,
+            Status: "ACTIVE"));
+
+        var diagRoom = await _service.CreateExaminationRoomAsync(101, new CreateExaminationRoomRequest(
+            RoomCode: "RM-882",
+            Name: "Phòng CLS Da liễu 882",
+            HospitalId: 1,
+            DepartmentId: 1,
+            RoomType: "DIAGNOSTIC",
+            Capacity: 1,
+            Status: "ACTIVE"));
+
+        var examPoint = await _dbContext.QueueServicePoints.SingleAsync(sp => sp.RoomId == examRoom.Id);
+        Assert.Equal("DOCTOR", examPoint.PointType);
+        Assert.True(examPoint.IsActive);
+        Assert.Equal("Phòng khám Da liễu 881", examPoint.Name);
+
+        var diagPoint = await _dbContext.QueueServicePoints.SingleAsync(sp => sp.RoomId == diagRoom.Id);
+        Assert.Equal("DIAGNOSTIC", diagPoint.PointType);
+        Assert.True(diagPoint.IsActive);
     }
 }

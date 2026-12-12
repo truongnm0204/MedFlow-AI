@@ -10,6 +10,8 @@ export interface Doctor {
   email: string;
   degree: string;
   specialty: string;
+  hospitalId?: number | null;
+  departmentId?: number | null;
   department: string;
   license: string;
   defaultRoomId?: number | null;

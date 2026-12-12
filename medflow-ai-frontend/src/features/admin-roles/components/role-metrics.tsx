@@ -28,7 +28,7 @@ export function RoleMetricsCards({ metrics }: RoleMetricsProps) {
       tone: 'text-primary',
     },
     {
-      label: 'QUYỀN HẠT NHÂN',
+      label: 'QUYỀN HẠN HỆ THỐNG',
       value: metrics.totalPermissions,
       unit: 'Quyền hạn',
       note: 'Chuẩn bảo mật HL7 / ISO 27799',

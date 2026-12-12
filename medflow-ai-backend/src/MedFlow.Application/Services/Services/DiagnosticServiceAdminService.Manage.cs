@@ -67,7 +67,23 @@ public sealed partial class DiagnosticServiceAdminService
             .Select(s => new DiagnosticServiceSpecialtyOptionDto(s.Id, s.SpecialtyCode, s.Name))
             .ToListAsync(ct);
 
-        return new DiagnosticServiceFormOptionsDto(hospitalId, departments, specialties);
+        var diagnosticRooms = await (
+                from room in _db.HospitalRooms.AsNoTracking()
+                join dept in _db.Departments.AsNoTracking() on room.DepartmentId equals (long?)dept.Id into depts
+                from dept in depts.DefaultIfEmpty()
+                where room.HospitalId == hospitalId &&
+                      room.RoomType.ToUpper() == "DIAGNOSTIC" &&
+                      room.Status.ToUpper() == "ACTIVE"
+                orderby room.RoomCode, room.Id
+                select new DiagnosticServiceRoomOptionDto(
+                    room.Id,
+                    room.RoomCode,
+                    room.Name,
+                    room.DepartmentId,
+                    dept != null ? dept.Name : null))
+            .ToListAsync(ct);
+
+        return new DiagnosticServiceFormOptionsDto(hospitalId, departments, specialties, diagnosticRooms);
     }
 
     public async Task<DiagnosticServiceAdminItemDto> CreateDiagnosticServiceAsync(
@@ -124,6 +140,8 @@ public sealed partial class DiagnosticServiceAdminService
         {
             throw new ConflictException($"Mã dịch vụ '{fields.ServiceCode}' đã tồn tại trong cơ sở.");
         }
+
+        await BindDiagnosticRoomAsync(hospitalId, entity, request?.RoomId, ct);
 
         _db.AuditLogs.Add(new AuditLog
         {
@@ -207,6 +225,7 @@ public sealed partial class DiagnosticServiceAdminService
         };
 
         await using var tx = await _db.BeginTransactionAsync(ct);
+        await BindDiagnosticRoomAsync(hospitalId, service, request?.RoomId, ct);
         _db.AuditLogs.Add(new AuditLog
         {
             ActorUserId = actorUserId,
@@ -561,6 +580,72 @@ public sealed partial class DiagnosticServiceAdminService
         {
             throw new ConflictException("Chuyên khoa đang ngừng hoạt động.");
         }
+    }
+
+    private async Task BindDiagnosticRoomAsync(
+        long hospitalId,
+        Service service,
+        long? roomId,
+        CancellationToken ct)
+    {
+        if (!roomId.HasValue)
+        {
+            return;
+        }
+
+        if (roomId.Value <= 0)
+        {
+            throw new ValidationException("Phòng thực hiện cận lâm sàng không hợp lệ.");
+        }
+
+        var room = await _db.HospitalRooms
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == roomId.Value && r.HospitalId == hospitalId, ct)
+            ?? throw new NotFoundException("HospitalRoom", roomId.Value);
+
+        if (!string.Equals(room.RoomType, "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ValidationException("Phòng được chọn phải thuộc loại DIAGNOSTIC (Cận lâm sàng).");
+        }
+
+        if (!string.Equals(room.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ConflictException("Phòng cận lâm sàng được chọn đang ngừng hoạt động.");
+        }
+
+        var roomPoints = await _db.QueueServicePoints
+            .Where(sp => sp.RoomId == room.Id &&
+                         (sp.HospitalId == hospitalId || sp.HospitalId == null) &&
+                         sp.PointType != null &&
+                         sp.PointType.ToUpper() == "DIAGNOSTIC")
+            .OrderBy(sp => sp.Id)
+            .ToListAsync(ct);
+
+        var sameServicePoint = roomPoints.FirstOrDefault(sp => sp.ServiceId == service.Id);
+        if (sameServicePoint is not null)
+        {
+            sameServicePoint.IsActive = true;
+            return;
+        }
+
+        var unassignedPoint = roomPoints.FirstOrDefault(sp => sp.ServiceId is null);
+        if (unassignedPoint is not null)
+        {
+            unassignedPoint.ServiceId = service.Id;
+            unassignedPoint.Name = $"Hàng đợi {service.Name}";
+            unassignedPoint.IsActive = true;
+            return;
+        }
+
+        _db.QueueServicePoints.Add(new QueueServicePoint
+        {
+            HospitalId = hospitalId,
+            RoomId = room.Id,
+            ServiceId = service.Id,
+            PointType = "DIAGNOSTIC",
+            Name = $"Hàng đợi {service.Name}",
+            IsActive = true,
+        });
     }
 
     private readonly record struct NormalizedWriteFields(

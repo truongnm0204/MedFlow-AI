@@ -113,6 +113,7 @@ public sealed class ServicePriceAdminService : IServicePriceAdminService
             .AsNoTracking()
             .Include(s => s.Department)
             .Include(s => s.ServicePrices)
+            .Include(s => s.PriceRanges)
             .AsQueryable();
 
         if (scopedHospitalId.HasValue)
@@ -596,7 +597,8 @@ public sealed class ServicePriceAdminService : IServicePriceAdminService
 
         query = query
             .Include(s => s.Department)
-            .Include(s => s.ServicePrices);
+            .Include(s => s.ServicePrices)
+            .Include(s => s.PriceRanges);
 
         var isNumeric = long.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedId) && parsedId > 0;
 
@@ -784,6 +786,15 @@ public sealed class ServicePriceAdminService : IServicePriceAdminService
 
         var effectiveDate = displayRecord?.EffectiveFrom?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
+        var activeRange = service.PriceRanges
+            .Where(r => r.EffectiveFrom <= nowLocal && (!r.EffectiveTo.HasValue || r.EffectiveTo.Value > nowLocal))
+            .OrderByDescending(r => r.EffectiveFrom)
+            .ThenByDescending(r => r.Id)
+            .FirstOrDefault();
+        var priceRangeSummary = activeRange is not null
+            ? new ServicePriceRangeSummaryDto(activeRange.MinPrice, activeRange.MaxPrice)
+            : null;
+
         return new ServicePriceAdminItemDto(
             Id: service.Id,
             ServiceCode: service.ServiceCode,
@@ -809,7 +820,8 @@ public sealed class ServicePriceAdminService : IServicePriceAdminService
             DecisionNumber: displayMeta?.DecisionNumber,
             AppliedBy: displayMeta?.AppliedBy,
             Note: displayMeta?.Note,
-            PriceHistory: historyDtos);
+            PriceHistory: historyDtos,
+            PriceRange: priceRangeSummary);
     }
 
     private static ServicePrice? ResolveActivePriceRecord(
@@ -850,12 +862,16 @@ public sealed class ServicePriceAdminService : IServicePriceAdminService
         var latestWithDecision = items
             .Where(i => !string.IsNullOrWhiteSpace(i.DecisionNumber))
             .OrderByDescending(i => i.ValidFrom ?? DateTime.MinValue)
+            .ThenByDescending(i => i.PriceHistory.FirstOrDefault()?.Id ?? 0)
+            .ThenByDescending(i => i.Id)
             .FirstOrDefault();
 
         var latestAny = latestWithDecision
             ?? items
                 .Where(i => i.ValidFrom.HasValue)
                 .OrderByDescending(i => i.ValidFrom!.Value)
+                .ThenByDescending(i => i.PriceHistory.FirstOrDefault()?.Id ?? 0)
+                .ThenByDescending(i => i.Id)
                 .FirstOrDefault();
 
         return new ServicePricingMetricsDto(

@@ -112,6 +112,10 @@ function AddFamilyMemberModalContent({
     setValidationError(null);
     setFieldErrors({});
 
+    const trimmedEmergencyName = emergencyContactName.trim();
+    const trimmedEmergencyPhone = emergencyPhone.trim();
+    const hasEmergencyContact = Boolean(trimmedEmergencyName || trimmedEmergencyPhone);
+
     const rawInput: CreateFamilyMemberInput = {
       fullName: fullName.trim().replace(/\s+/g, ' '),
       relationship,
@@ -122,9 +126,11 @@ function AddFamilyMemberModalContent({
       phone: phone.trim() || undefined,
       email: email.trim() || undefined,
       address: address.trim(),
-      emergencyContactName: emergencyContactName.trim() || undefined,
-      emergencyContactRelation: emergencyContactRelation.trim() || undefined,
-      emergencyPhone: emergencyPhone.trim() || undefined,
+      emergencyContactName: trimmedEmergencyName || undefined,
+      emergencyContactRelation: hasEmergencyContact
+        ? emergencyContactRelation.trim() || undefined
+        : undefined,
+      emergencyPhone: trimmedEmergencyPhone || undefined,
     };
 
     const result = createFamilyMemberSchema.safeParse(rawInput);

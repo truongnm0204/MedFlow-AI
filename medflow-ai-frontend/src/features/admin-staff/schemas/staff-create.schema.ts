@@ -2,9 +2,11 @@ import { z } from 'zod';
 
 export const STAFF_ROLE_OPTIONS = [
   { value: 'DOCTOR', label: 'Bác sĩ' },
-  { value: 'TECHNICIAN', label: 'Kỹ thuật viên' },
+  { value: 'DIAGNOSTIC_STAFF', label: 'Kỹ thuật viên CLS' },
+  { value: 'PHARMACY_STAFF', label: 'Dược sĩ' },
   { value: 'NURSE', label: 'Điều dưỡng' },
   { value: 'RECEPTIONIST', label: 'Nhân viên quầy' },
+  { value: 'HOSPITAL_ADMIN', label: 'Quản trị bệnh viện' },
 ] as const;
 
 export const staffCreateSchema = z
@@ -24,9 +26,20 @@ export const staffCreateSchema = z
     email: z.string().trim().min(1, 'Vui lòng nhập email đăng nhập').email('Email không hợp lệ'),
     password: z.string(),
     status: z.enum(['ACTIVE', 'LOCKED']),
-    role: z.enum(['DOCTOR', 'TECHNICIAN', 'NURSE', 'RECEPTIONIST'], {
-      message: 'Vui lòng chọn vai trò',
-    }),
+    role: z.enum(
+      [
+        'DOCTOR',
+        'DIAGNOSTIC_STAFF',
+        'PHARMACY_STAFF',
+        'TECHNICIAN',
+        'NURSE',
+        'RECEPTIONIST',
+        'HOSPITAL_ADMIN',
+      ],
+      {
+        message: 'Vui lòng chọn vai trò',
+      },
+    ),
     department: z.string().min(1, 'Vui lòng chọn khoa công tác'),
   })
   .superRefine((value, ctx) => {

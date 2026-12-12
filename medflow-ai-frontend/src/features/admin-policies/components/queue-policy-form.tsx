@@ -178,7 +178,7 @@ export function QueuePolicyForm({ register, errors, disabled = false }: QueuePol
           <PolicySwitchField
             id="queue-policy-public-number-immutable"
             label="Giữ nguyên số thứ tự công khai"
-            description="queueNumber giữ bất biến sau khi cấp; hệ thống chỉ tính lại thứ tự phục vụ (servingOrder)."
+            description="Số thứ tự công khai đã cấp cho người bệnh giữ nguyên không đổi; hệ thống chỉ điều chỉnh lại thứ tự gọi vào phòng khi cần thiết."
             disabled={disabled}
             registration={register('publicNumberImmutable')}
           />

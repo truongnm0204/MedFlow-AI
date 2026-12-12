@@ -82,25 +82,44 @@ function extractStaffApiError(error: unknown, fallbackMessage: string): Error {
 function mapToRoleCode(roleCode?: string, roleLabel?: string): StaffRoleCode {
   const upper = (roleCode ?? '').toUpperCase();
   if (upper === 'DOCTOR') return 'DOCTOR';
-  if (upper === 'TECHNICIAN' || upper === 'DIAGNOSTIC_TECH' || upper === 'PHARMACIST') {
-    return 'TECHNICIAN';
-  }
+  if (upper === 'DIAGNOSTIC_STAFF' || upper === 'DIAGNOSTIC_TECH') return 'DIAGNOSTIC_STAFF';
+  if (upper === 'TECHNICIAN') return 'TECHNICIAN';
+  if (upper === 'PHARMACY_STAFF' || upper === 'PHARMACIST') return 'PHARMACY_STAFF';
   if (upper === 'NURSE') return 'NURSE';
-  if (upper === 'RECEPTIONIST') return 'RECEPTIONIST';
+  if (upper === 'HOSPITAL_ADMIN') return 'HOSPITAL_ADMIN';
+  if (upper === 'RECEPTIONIST' || upper === 'RECEPTION') return 'RECEPTIONIST';
 
   const label = (roleLabel ?? '').toLowerCase();
   if (label.includes('bác sĩ')) return 'DOCTOR';
-  if (label.includes('kỹ thuật') || label.includes('dược')) return 'TECHNICIAN';
+  if (label.includes('cận lâm sàng')) return 'DIAGNOSTIC_STAFF';
+  if (label.includes('kỹ thuật')) return 'TECHNICIAN';
+  if (label.includes('nhà thuốc') || label.includes('dược')) return 'PHARMACY_STAFF';
   if (label.includes('điều dưỡng')) return 'NURSE';
+  if (label.includes('quản trị bệnh viện')) return 'HOSPITAL_ADMIN';
   return 'RECEPTIONIST';
 }
 
-function mapToRoleLabel(roleCode: StaffRoleCode, rawLabel?: string): StaffListRoleLabel {
+function mapToRoleLabel(
+  roleCode: StaffRoleCode,
+  rawCode?: string,
+  rawLabel?: string,
+): StaffListRoleLabel {
+  const upperCode = (rawCode ?? '').toUpperCase();
+  if (upperCode === 'SYSTEM_ADMIN') return 'Quản trị hệ thống';
+  if (upperCode === 'HOSPITAL_ADMIN' || roleCode === 'HOSPITAL_ADMIN') return 'Quản trị bệnh viện';
+  if (upperCode === 'DIAGNOSTIC_STAFF' || roleCode === 'DIAGNOSTIC_STAFF') {
+    return 'Kỹ thuật viên CLS';
+  }
+  if (upperCode === 'PHARMACY_STAFF' || roleCode === 'PHARMACY_STAFF') return 'Dược sĩ';
   if (
     rawLabel === 'Bác sĩ' ||
     rawLabel === 'Kỹ thuật viên' ||
+    rawLabel === 'Kỹ thuật viên CLS' ||
+    rawLabel === 'Dược sĩ' ||
     rawLabel === 'Điều dưỡng' ||
-    rawLabel === 'Nhân viên quầy'
+    rawLabel === 'Nhân viên quầy' ||
+    rawLabel === 'Quản trị bệnh viện' ||
+    rawLabel === 'Quản trị hệ thống'
   ) {
     return rawLabel;
   }
@@ -151,7 +170,7 @@ export async function fetchAdminStaffAccountsApi(): Promise<AdminStaffAccountsRe
         code: dto.code,
         fullName: dto.fullName,
         email: dto.email,
-        role: mapToRoleLabel(roleCode, dto.role),
+        role: mapToRoleLabel(roleCode, dto.roleCode, dto.role),
         department: dto.department || 'Chưa phân khoa',
         facility: dto.facility || 'Cơ sở y tế',
         status,
@@ -214,5 +233,19 @@ export async function deactivateAdminStaffAccountApi(
     });
   } catch (error) {
     throw extractStaffApiError(error, 'Không thể vô hiệu hóa tài khoản nhân sự.');
+  }
+}
+
+export async function reactivateAdminStaffAccountApi(
+  staffId: string | number,
+  reason?: string,
+): Promise<void> {
+  const numericId = String(staffId).replace(/\D/g, '') || String(staffId);
+  try {
+    await apiClient.patch(`/admin/staff/${encodeURIComponent(numericId)}/reactivate`, {
+      reason: reason ?? 'Kích hoạt lại tài khoản nhân sự',
+    });
+  } catch (error) {
+    throw extractStaffApiError(error, 'Không thể kích hoạt lại tài khoản nhân sự.');
   }
 }

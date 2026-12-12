@@ -33,6 +33,19 @@ public sealed record AiIntegrationSettingsDto(
     int MaxSuggestions,
     string DisclaimerTemplate);
 
+public sealed record EkycIntegrationSettingsDto(
+    string BackendUrl,
+    double CompareThreshold,
+    int SessionTtlMinutes,
+    int MaxAttempts,
+    string ConsentVersion,
+    bool MandatoryRegistration,
+    bool HasEncryptionKey,
+    bool HasHmacKey,
+    bool HasAccessToken,
+    bool HasPublicKeyCa,
+    bool IsReadOnlyEnvManaged = true);
+
 public sealed record IntegrationProviderItemDto(
     string ProviderKey,
     string DisplayName,
@@ -45,7 +58,17 @@ public sealed record IntegrationProviderItemDto(
     IntegrationRuntimeSecretStatusDto SecretStatus,
     VietQrIntegrationSettingsDto? VietQr,
     SmtpIntegrationSettingsDto? Smtp,
-    AiIntegrationSettingsDto? Ai);
+    AiIntegrationSettingsDto? Ai,
+    EkycIntegrationSettingsDto? Ekyc = null);
+
+public sealed record IntegrationConnectionTestResultDto(
+    string ProviderKey,
+    long HospitalId,
+    bool Success,
+    string Status,
+    long LatencyMs,
+    string Message,
+    DateTime CheckedAtUtc);
 
 public sealed record IntegrationConfigHospitalOptionDto(
     long Id,

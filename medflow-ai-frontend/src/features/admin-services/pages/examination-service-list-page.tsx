@@ -1,6 +1,6 @@
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Outlet, useNavigate } from 'react-router-dom';
+import { useNavigate, useOutlet } from 'react-router-dom';
 
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
@@ -60,6 +60,7 @@ function exportServicesToCsv(services: ExaminationService[]) {
 
 export function ExaminationServiceListPage() {
   const navigate = useNavigate();
+  const outlet = useOutlet();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const { isLoading, isError, error, refetch } = useAdminExaminationServices();
@@ -200,6 +201,14 @@ export function ExaminationServiceListPage() {
   return (
     <AdminServicesShell variant="examination">
       <main className="space-y-5 px-6 py-6">
+        <div>
+          <h1 className="text-xl font-bold text-ink">Danh mục Dịch vụ Khám Ngoại trú</h1>
+          <p className="mt-0.5 text-xs text-sub">
+            Quản lý dịch vụ khám, đơn giá hiệu lực, khung giá min–max và trạng thái đặt lịch trực
+            tuyến
+          </p>
+        </div>
+
         {isError ? (
           <Alert tone="error">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -257,8 +266,8 @@ export function ExaminationServiceListPage() {
         </section>
       </main>
 
-      <ServicePriceHistoryModal />
-      <ServicePriceUpdateModal />
+      {!outlet && <ServicePriceHistoryModal />}
+      {!outlet && <ServicePriceUpdateModal />}
       <ServicePriceRangeModal />
       <ServiceColumnModal />
       <ServiceDeactivateModal
@@ -277,7 +286,7 @@ export function ExaminationServiceListPage() {
           <span>{feedbackMessage}</span>
         </div>
       )}
-      <Outlet />
+      {outlet}
     </AdminServicesShell>
   );
 }

@@ -32,7 +32,8 @@ public sealed partial class KpiDashboardService
             doctorId: null,
             includePayments: false,
             includeDiagnosticOrders: false,
-            ct: ct);
+            ct: ct,
+            departmentId: request.DepartmentId);
 
         var roomIds = data.RoomIds;
         var staffById = data.Staff.ToDictionary(staff => staff.Id);
@@ -88,6 +89,12 @@ public sealed partial class KpiDashboardService
             KpiMetrics.IsCompletedVisit(visit) &&
             KpiMetrics.IsInLocalRange(visit.CompletedAt, range));
 
+        var visitsByHour = KpiMetrics.BuildHourlyPoints(
+            checkInVisits
+                .Select(visit => KpiMetrics.EnsureLocal(visit.CheckedInAt))
+                .Where(local => local.HasValue)
+                .Select(local => local!.Value.Hour));
+
         var stats = new AdminKpiStatsDto(
             RoomUtilization: new AdminRoomUtilizationDto(
                 ActiveRooms: activeRooms.Count,
@@ -100,7 +107,8 @@ public sealed partial class KpiDashboardService
                 BookedAppointments: bookedAppointments,
                 SlotUtilizationPercent: KpiMetrics.Percent(bookedAppointments, slotCapacity),
                 CompletedVisits: completedVisits,
-                CompletedVisitsPerDoctor: KpiMetrics.Ratio(completedVisits, activeDoctors.Count)));
+                CompletedVisitsPerDoctor: KpiMetrics.Ratio(completedVisits, activeDoctors.Count)),
+            VisitsByHour: visitsByHour);
 
         return new AdminKpiDashboardResponseDto(
             HospitalId: actor.Hospital.Id,

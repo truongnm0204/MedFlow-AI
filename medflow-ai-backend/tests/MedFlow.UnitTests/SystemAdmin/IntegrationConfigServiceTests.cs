@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using MedFlow.Application.DTOs.SystemAdmin;
 using MedFlow.Application.Interfaces.Persistence;
@@ -106,6 +108,7 @@ public sealed class IntegrationConfigServiceTests : IDisposable
     private const string RawSePaySecret = "sepay-super-secret-webhook-key-2026";
     private const string RawSmtpPassword = "smtp-gmail-app-password-secret-999";
     private const string RawAiApiKey = "sk-live-gemini-secret-key-xyz789";
+    private const string RawEkycAccessToken = "vnpt-ekyc-secret-jwt-access-token";
 
     private readonly IntegrationTestDbContext _db;
     private readonly IntegrationConfigService _sut;
@@ -131,6 +134,15 @@ public sealed class IntegrationConfigServiceTests : IDisposable
                 ["Smtp:FromName"] = "MedFlow Central",
                 ["AiRecommendation:ApiKey"] = RawAiApiKey,
                 ["AiRecommendation:Model"] = "gemini-2.5-flash",
+                ["Ekyc:BackendUrl"] = "https://api.idg.vnpt.vn",
+                ["Ekyc:CompareThreshold"] = "75",
+                ["Ekyc:SessionTtlMinutes"] = "15",
+                ["Ekyc:MaxAttempts"] = "5",
+                ["Ekyc:TokenId"] = "vnpt-token-id-secret",
+                ["Ekyc:TokenKey"] = "vnpt-token-key-secret",
+                ["Ekyc:AccessToken"] = RawEkycAccessToken,
+                ["Ekyc:PublicKeyCa"] = "vnpt-public-ca-secret",
+                ["Ekyc:EncryptionKeyBase64"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
             })
             .Build();
 
@@ -195,9 +207,10 @@ public sealed class IntegrationConfigServiceTests : IDisposable
         Assert.DoesNotContain(RawSePaySecret, json, StringComparison.Ordinal);
         Assert.DoesNotContain(RawSmtpPassword, json, StringComparison.Ordinal);
         Assert.DoesNotContain(RawAiApiKey, json, StringComparison.Ordinal);
+        Assert.DoesNotContain(RawEkycAccessToken, json, StringComparison.Ordinal);
         Assert.DoesNotContain("noreply@medflow.vn", json, StringComparison.Ordinal);
 
-        Assert.Equal(3, result.Integrations.Count);
+        Assert.Equal(4, result.Integrations.Count);
         Assert.All(result.Integrations, item =>
         {
             Assert.True(item.SecretStatus.IsConfigured);
@@ -206,6 +219,12 @@ public sealed class IntegrationConfigServiceTests : IDisposable
 
         var smtp = result.Integrations.Single(i => i.ProviderKey == IntegrationConfigService.ProviderSmtpEmail);
         Assert.Equal("no***@medflow.vn", smtp.Smtp!.SenderIdentity);
+
+        var ekyc = result.Integrations.Single(i => i.ProviderKey == IntegrationConfigService.ProviderEkyc);
+        Assert.Equal("https://api.idg.vnpt.vn", ekyc.Ekyc!.BackendUrl);
+        Assert.Equal(75d, ekyc.Ekyc.CompareThreshold);
+        Assert.True(ekyc.Ekyc.IsReadOnlyEnvManaged);
+        Assert.True(ekyc.Ekyc.HasAccessToken);
     }
 
     [Fact]
@@ -395,5 +414,90 @@ public sealed class IntegrationConfigServiceTests : IDisposable
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             _sut.GetIntegrationsAsync(13, new GetIntegrationsRequest()));
+    }
+
+    [Fact]
+    public async Task UpdateIntegrationAsync_EkycProvider_RejectsDirectMutation()
+    {
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _sut.UpdateIntegrationAsync(
+                13,
+                "ekyc-provider",
+                new UpdateIntegrationConfigRequest { HospitalId = 1, Enabled = false },
+                "127.0.0.1"));
+    }
+
+    [Fact]
+    public async Task TestIntegrationConnectionAsync_EvaluatesProvidersSafely()
+    {
+        var aiResult = await _sut.TestIntegrationConnectionAsync(13, "ai-provider", 1, "127.0.0.1");
+        Assert.True(aiResult.Success);
+        Assert.Equal("CONNECTED", aiResult.Status);
+        Assert.Equal("AI_PROVIDER", aiResult.ProviderKey);
+
+        var vietQrMissingBank = await _sut.TestIntegrationConnectionAsync(11, "vietqr-sepay", null, "127.0.0.1");
+        Assert.False(vietQrMissingBank.Success);
+        Assert.Equal("NOT_CONFIGURED", vietQrMissingBank.Status);
+
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        var loopbackConfig = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Smtp:Host"] = "127.0.0.1",
+                ["Smtp:Port"] = port.ToString(),
+                ["Smtp:Username"] = "noreply@medflow.vn",
+                ["Smtp:Password"] = RawSmtpPassword,
+            })
+            .Build();
+        var loopbackService = new IntegrationConfigService(
+            _db,
+            loopbackConfig,
+            new FixedTimeProvider(new DateTimeOffset(FixedNowUtc)));
+
+        var smtpOk = await loopbackService.TestIntegrationConnectionAsync(13, "smtp-email", 1, "127.0.0.1");
+        Assert.True(smtpOk.Success);
+        Assert.Equal("CONNECTED", smtpOk.Status);
+        listener.Stop();
+
+        var ekycUnconfigured = await loopbackService.TestIntegrationConnectionAsync(13, "ekyc-provider", 1, "127.0.0.1");
+        Assert.False(ekycUnconfigured.Success);
+        Assert.Equal("NOT_CONFIGURED", ekycUnconfigured.Status);
+    }
+
+    [Fact]
+    public async Task UpdateIntegrationAsync_AuditLogChangeData_MasksSensitiveKeysInStoredPolicyJson()
+    {
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            HospitalId = 1,
+            PolicyType = IntegrationConfigService.PolicyType,
+            PolicyKey = "ai_provider",
+            PolicyValue = "{\"enabled\":true,\"providerName\":\"GEMINI\",\"apiKey\":\"legacy-secret-123\"}",
+            PolicyVersion = 1,
+            EffectiveFrom = FixedNowUtc.AddDays(-2),
+            EffectiveTo = null,
+        });
+        await _db.SaveChangesAsync();
+
+        await _sut.UpdateIntegrationAsync(
+            11,
+            "ai-provider",
+            new UpdateIntegrationConfigRequest
+            {
+                Enabled = true,
+                ProviderName = "OPENAI",
+                ModelName = "gpt-4.1-mini",
+                TimeoutSeconds = 20,
+                MaxSuggestions = 4,
+                DisclaimerTemplate = "Gợi ý chuyên khoa chỉ mang tính tham khảo ban đầu.",
+            },
+            "127.0.0.1");
+
+        var audit = await _db.AuditLogs.SingleAsync(a => a.Action == IntegrationConfigService.AuditActionUpdated);
+        Assert.DoesNotContain("legacy-secret-123", audit.ChangeData, StringComparison.Ordinal);
+        Assert.Contains("***REDACTED***", audit.ChangeData, StringComparison.Ordinal);
     }
 }

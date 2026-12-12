@@ -34,6 +34,7 @@ export interface ExaminationSlotApiItemDto {
   startTime: string;
   endTime: string;
   status?: string | null;
+  hospitalId?: number | null;
   facility?: string | null;
   closedAt?: string | null;
   closeReason?: string | null;
@@ -180,6 +181,7 @@ export function mapExaminationSlotDto(dto: ExaminationSlotApiItemDto): Examinati
     startTime: dto.startTime,
     endTime: dto.endTime,
     status: normalizeSlotStatus(dto.status),
+    hospitalId: dto.hospitalId ?? null,
     facility: dto.facility ?? undefined,
     closedAt: dto.closedAt ?? undefined,
     closeReason: dto.closeReason ?? undefined,

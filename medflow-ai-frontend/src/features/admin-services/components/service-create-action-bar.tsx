@@ -25,7 +25,7 @@ export function ServiceCreateActionBar({ onCancel, onSaveDraft }: ServiceCreateA
           </Button>
           <Button id="service-create-submit" type="submit" size="sm" className="gap-1.5 font-bold">
             <Plus className="h-4 w-4" />
-            <span>Tạo dịch vụ nháp [Ctrl+S]</span>
+            <span>Tạo dịch vụ [Ctrl+S]</span>
           </Button>
         </div>
       </div>

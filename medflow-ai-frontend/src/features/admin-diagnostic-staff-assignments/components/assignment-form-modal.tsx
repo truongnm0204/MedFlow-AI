@@ -139,7 +139,7 @@ export function AssignmentFormModal({
             {title}
           </h2>
           <p className="mt-1 text-xs text-sub">
-            Dữ liệu lấy trực tiếp từ server; ngày hiệu lực gửi dạng YYYY-MM-DD.
+            Chọn nhân viên cận lâm sàng, điểm dịch vụ và thời gian hiệu lực áp dụng.
           </p>
         </div>
 

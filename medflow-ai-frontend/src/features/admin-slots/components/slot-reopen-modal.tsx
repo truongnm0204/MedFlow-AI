@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { Calendar, CheckCircle2, Clock, RotateCcw, Stethoscope } from 'lucide-react';
 
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
+import { adminExaminationSlotsQueryKey } from '../hooks/use-examination-slots';
 import { useExaminationSlotStore } from '../store/examination-slot.store';
 import type { ExaminationSlot } from '../types/examination-slot.types';
 
@@ -15,6 +17,7 @@ interface SlotReopenModalProps {
 }
 
 export function SlotReopenModal({ slot, open, onClose, onSuccess }: SlotReopenModalProps) {
+  const queryClient = useContext(QueryClientContext);
   const reopenSlot = useExaminationSlotStore((state) => state.reopenSlot);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -26,6 +29,9 @@ export function SlotReopenModal({ slot, open, onClose, onSuccess }: SlotReopenMo
     setErrorMessage(null);
     try {
       const res = await reopenSlot(slot.id);
+      if (queryClient) {
+        await queryClient.invalidateQueries({ queryKey: adminExaminationSlotsQueryKey });
+      }
       onSuccess?.(slot, res.message);
       onClose();
     } catch (err) {

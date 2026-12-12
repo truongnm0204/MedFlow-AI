@@ -4,6 +4,7 @@ export interface RoomItem {
   id: string;
   roomCode: string;
   roomName: string;
+  hospitalId?: number | null;
   department: string;
   location: string;
   facility: string;

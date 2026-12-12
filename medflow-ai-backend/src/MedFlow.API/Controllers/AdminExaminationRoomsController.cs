@@ -63,7 +63,7 @@ public sealed class AdminExaminationRoomsController : ControllerBase
     {
         try
         {
-            var result = await _examinationRoomService.CreateExaminationRoomAsync(RequireUserId(), request, ct);
+            var result = await _examinationRoomService.CreateExaminationRoomAsync(RequireUserId(), request, ct, GetIp());
             return StatusCode(StatusCodes.Status201Created, result);
         }
         catch (KeyNotFoundException ex)
@@ -110,7 +110,7 @@ public sealed class AdminExaminationRoomsController : ControllerBase
     {
         try
         {
-            var result = await _examinationRoomService.UpdateExaminationRoomAsync(RequireUserId(), id, request, ct);
+            var result = await _examinationRoomService.UpdateExaminationRoomAsync(RequireUserId(), id, request, ct, GetIp());
             return Ok(result);
         }
         catch (ForbiddenException ex)

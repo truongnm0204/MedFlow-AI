@@ -177,9 +177,8 @@ export function QueuePolicyPage() {
             </span>
             <p>
               <span className="font-bold">Lưu ý vận hành Chính sách Hàng đợi:</span> Các tham số tại
-              đây được Backend dùng để tính thứ tự phục vụ (servingOrder) và chọn bệnh nhân kế tiếp.
-              Lưu cấu hình tạo phiên bản mới trong{' '}
-              <code className="font-mono">hospital_policies</code> và ghi nhật ký kiểm toán.
+              đây quyết định thứ tự gọi khám và lựa chọn người bệnh tiếp theo trong hàng đợi. Mỗi
+              lần lưu sẽ tạo phiên bản cấu hình mới và ghi nhận nhật ký kiểm toán.
             </p>
           </div>
 
@@ -192,8 +191,8 @@ export function QueuePolicyPage() {
                 <div className="text-xs leading-relaxed text-emerald-900">
                   <p className="font-bold">Quét lượt quay lại</p>
                   <p className="mt-0.5">
-                    Tạo phiếu RETURN_CONSULTATION cho các lượt đã đủ kết quả bắt buộc nhưng chưa
-                    được cấp số quay lại. Thao tác idempotent — chạy lại không tạo trùng.
+                    Tạo phiếu quay lại phòng khám cho các lượt đã đủ kết quả cận lâm sàng nhưng chưa
+                    được cấp số tiếp nhận. Có thể chạy lại an toàn mà không tạo trùng lặp.
                   </p>
                 </div>
               </div>
@@ -288,8 +287,8 @@ export function QueuePolicyPage() {
                     Quét lượt quay lại
                   </h2>
                   <p className="mt-1 text-sm text-sub">
-                    Hệ thống sẽ quét các lượt đã đủ kết quả bắt buộc và tạo phiếu
-                    RETURN_CONSULTATION còn thiếu. Thao tác an toàn khi chạy lặp lại.
+                    Hệ thống sẽ quét các lượt đã đủ kết quả cận lâm sàng và tạo phiếu quay lại phòng
+                    khám còn thiếu. Có thể chạy lặp lại an toàn.
                   </p>
                 </div>
 

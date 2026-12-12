@@ -1,36 +1,55 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Info, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router-dom';
 
+import { useAdminDepartments } from '@/features/admin-departments/hooks/use-departments';
 import { useAdminDoctors } from '@/features/admin-doctors/hooks/use-admin-doctors';
 import { useAdminRooms } from '@/features/admin-rooms/hooks/use-rooms';
 import { useAdminExaminationServices } from '@/features/admin-services/hooks/use-examination-services';
+import { useAuthStore } from '@/features/auth/store/auth.store';
 import { FormField, formControlClass } from '@/shared/components/form/form-primitives';
 import { UnsavedChangesModal, useUnsavedChanges } from '@/shared/hooks/use-unsaved-changes';
 import { Button } from '@/shared/ui/button';
 
-import { SlotEditFooter, SlotEditHeader } from '../components/slot-edit-chrome';
-import { SLOT_SPECIALTIES } from '../data/examination-slots-mock';
 import {
+  closeAdminExaminationSlotApi,
+  reopenAdminExaminationSlotApi,
+} from '../api/examination-slot.api';
+import { SlotEditFooter, SlotEditHeader } from '../components/slot-edit-chrome';
+import {
+  adminExaminationSlotsQueryKey,
   useAdminExaminationSlots,
   useUpdateExaminationSlotMutation,
 } from '../hooks/use-examination-slots';
 import {
+  CLOSE_SLOT_REASONS,
   examinationSlotSchema,
   type ExaminationSlotFormValues,
 } from '../schemas/examination-slot.schema';
+import {
+  formatSlotDoctorOptionLabel,
+  isDoctorSameDepartment,
+  matchesHospitalScope,
+} from '../lib/slot-form-filters';
 import { useExaminationSlotStore } from '../store/examination-slot.store';
-import type { ServiceType, SlotStatus } from '../types/examination-slot.types';
+import type { CloseSlotReasonCode, ServiceType, SlotStatus } from '../types/examination-slot.types';
 
 export function SlotEditModal() {
   const { slotId } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const user = useAuthStore((state) => state.user);
+  const isHospitalAdmin = Boolean(
+    user?.roles.includes('HOSPITAL_ADMIN') && !user?.roles.includes('SYSTEM_ADMIN'),
+  );
 
   const { isLoading } = useAdminExaminationSlots();
   const updateSlotMutation = useUpdateExaminationSlotMutation();
   const { data: apiServices = [] } = useAdminExaminationServices();
+  const { data: apiDepartments = [] } = useAdminDepartments();
   const { data: apiDoctors = [] } = useAdminDoctors();
   const { data: roomsData } = useAdminRooms();
 
@@ -54,6 +73,8 @@ export function SlotEditModal() {
       name: srv.name,
       specialty: srv.department,
       type: (srv.category === 'Cận lâm sàng kỹ thuật' ? 'DIAGNOSTIC' : 'OUTPATIENT') as ServiceType,
+      hospitalId: srv.hospitalId ?? null,
+      departmentId: srv.departmentId ?? null,
     }));
     if (slot && slot.serviceId && !list.some((s) => s.id === slot.serviceId)) {
       list.unshift({
@@ -62,49 +83,17 @@ export function SlotEditModal() {
         name: slot.serviceName,
         specialty: slot.specialty,
         type: slot.serviceType,
+        hospitalId: slot.hospitalId ?? null,
+        departmentId: null,
       });
     }
     return list;
   }, [apiServices, slot]);
 
-  const doctorOptions = useMemo(() => {
-    const list = apiDoctors.map((doc) => ({
-      id: doc.backendId || doc.id,
-      name: doc.name,
-      specialty: doc.specialty || doc.department,
-    }));
-    if (slot && slot.doctorId && !list.some((d) => d.id === slot.doctorId)) {
-      list.unshift({
-        id: slot.doctorId,
-        name: slot.doctorName,
-        specialty: slot.specialty,
-      });
-    }
-    return list;
-  }, [apiDoctors, slot]);
-
-  const roomOptions = useMemo(() => {
-    const list = (roomsData?.rooms ?? []).map((rm) => ({
-      id: rm.id,
-      code: rm.roomCode,
-      name: `${rm.roomCode} (${rm.roomName})`,
-    }));
-    if (slot && slot.room && !list.some((r) => r.code === slot.room)) {
-      list.unshift({ id: slot.room, code: slot.room, name: slot.room });
-    }
-    return list;
-  }, [roomsData?.rooms, slot]);
-
-  const specialtyOptions = useMemo(() => {
-    const set = new Set<string>(SLOT_SPECIALTIES);
-    if (slot?.specialty) set.add(slot.specialty);
-    for (const s of serviceOptions) {
-      if (s.specialty) set.add(s.specialty);
-    }
-    return Array.from(set);
-  }, [serviceOptions, slot?.specialty]);
-
   const [message, setMessage] = useState('');
+  const [closeReasonCode, setCloseReasonCode] = useState<CloseSlotReasonCode>('DOCTOR_UNAVAILABLE');
+  const [closeNote, setCloseNote] = useState('');
+  const [confirmCloseUnderstood, setConfirmCloseUnderstood] = useState(false);
 
   const {
     register,
@@ -171,6 +160,84 @@ export function SlotEditModal() {
   const selectedDoctorId = useWatch({ control, name: 'doctorId' }) ?? '';
   const capacityMax = useWatch({ control, name: 'capacityMax' }) ?? 8;
 
+  const selectedService = useMemo(
+    () => serviceOptions.find((s) => s.id === selectedServiceId) ?? null,
+    [selectedServiceId, serviceOptions],
+  );
+  const targetHospitalId = slot?.hospitalId ?? selectedService?.hospitalId ?? null;
+
+  const doctorOptions = useMemo(() => {
+    const scope = selectedService
+      ? {
+          hospitalId: selectedService.hospitalId ?? null,
+          departmentId: selectedService.departmentId ?? null,
+          departmentName: selectedService.specialty,
+        }
+      : null;
+
+    const list = apiDoctors
+      .filter(
+        (doc) =>
+          (doc.backendId || doc.id) === slot?.doctorId ||
+          matchesHospitalScope(doc.hospitalId ?? null, null, targetHospitalId, null),
+      )
+      .map((doc) => ({
+        id: doc.backendId || doc.id,
+        name: doc.name,
+        specialty: doc.specialty || doc.department,
+        sameDepartment: isDoctorSameDepartment(doc.departmentId ?? null, doc.department, scope),
+      }));
+    if (slot && slot.doctorId && !list.some((d) => d.id === slot.doctorId)) {
+      list.unshift({
+        id: slot.doctorId,
+        name: slot.doctorName,
+        specialty: slot.specialty,
+        sameDepartment: true,
+      });
+    }
+    return list.sort((a, b) => Number(b.sameDepartment) - Number(a.sameDepartment));
+  }, [apiDoctors, selectedService, slot, targetHospitalId]);
+
+  const roomOptions = useMemo(() => {
+    const roomTypeMap = new Map((roomsData?.records ?? []).map((rec) => [rec.id, rec.type]));
+    const targetRoomType = serviceType === 'DIAGNOSTIC' ? 'DIAGNOSTIC' : 'EXAMINATION';
+
+    const list = (roomsData?.rooms ?? [])
+      .filter((rm) => {
+        if (rm.roomCode === slot?.room) return true;
+        if (rm.status !== 'ACTIVE') return false;
+        const roomType = roomTypeMap.get(rm.id) ?? 'EXAMINATION';
+        if (roomType !== targetRoomType) return false;
+        return matchesHospitalScope(
+          rm.hospitalId ?? null,
+          rm.facility,
+          targetHospitalId,
+          slot?.facility,
+        );
+      })
+      .map((rm) => ({
+        id: rm.id,
+        code: rm.roomCode,
+        name: `${rm.roomCode} (${rm.roomName})`,
+      }));
+    if (slot && slot.room && !list.some((r) => r.code === slot.room)) {
+      list.unshift({ id: slot.room, code: slot.room, name: slot.room });
+    }
+    return list;
+  }, [roomsData?.records, roomsData?.rooms, serviceType, slot, targetHospitalId]);
+
+  const specialtyOptions = useMemo(() => {
+    const set = new Set<string>();
+    if (slot?.specialty) set.add(slot.specialty);
+    for (const s of serviceOptions) {
+      if (s.specialty) set.add(s.specialty);
+    }
+    for (const dept of apiDepartments) {
+      if (dept.status === 'ACTIVE' && dept.name) set.add(dept.name);
+    }
+    return Array.from(set);
+  }, [apiDepartments, serviceOptions, slot?.specialty]);
+
   const filteredServices = serviceOptions.filter((s) => s.type === serviceType);
 
   const requestClose = () => {
@@ -215,16 +282,59 @@ export function SlotEditModal() {
     );
   }
 
+  const isTransitioningToClosed = slot.status !== 'CLOSED' && status === 'CLOSED';
+  const isTransitioningFromClosed = slot.status === 'CLOSED' && status !== 'CLOSED';
+
   const save = async (values: ExaminationSlotFormValues) => {
     setMessage('');
+    if (isTransitioningToClosed) {
+      if (slot.capacityBooked > 0 && !confirmCloseUnderstood) {
+        setMessage(
+          `Vui lòng tích chọn xác nhận đã kiểm tra ${slot.capacityBooked} lượt đặt trước khi đóng khung giờ.`,
+        );
+        return;
+      }
+      if (closeReasonCode === 'OTHER' && !closeNote.trim()) {
+        setMessage('Vui lòng nhập ghi chú lý do đóng khung giờ.');
+        return;
+      }
+    }
+
     const rawSnapshot = structuredClone(getValues());
     try {
-      const updated = await updateSlotMutation.mutateAsync({
+      let updated = slot;
+      if (isTransitioningFromClosed) {
+        await reopenAdminExaminationSlotApi(slot.id);
+      }
+
+      const payloadValues = isTransitioningToClosed ? { ...values, status: slot.status } : values;
+      updated = await updateSlotMutation.mutateAsync({
         slotId: slot.id,
-        values,
+        values: payloadValues,
       });
+
+      if (isTransitioningToClosed) {
+        const selectedReasonObj = CLOSE_SLOT_REASONS.find((r) => r.code === closeReasonCode);
+        await closeAdminExaminationSlotApi(slot.id, {
+          slotId: slot.id,
+          reasonCode: closeReasonCode,
+          reasonText: selectedReasonObj?.label ?? closeReasonCode,
+          note: closeNote.trim() || undefined,
+          notifyDoctor: true,
+          notifyPatients: true,
+          affectedBookingsAction: 'KEEP_EXISTING',
+        });
+        updated = {
+          ...updated,
+          status: 'CLOSED',
+          closeReason: selectedReasonObj?.label ?? closeReasonCode,
+          closeReasonCode,
+        };
+      }
+
       const editedDuringSubmit = JSON.stringify(getValues()) !== JSON.stringify(rawSnapshot);
       updateSlotInStore(slot.id, updated);
+      await queryClient.invalidateQueries({ queryKey: adminExaminationSlotsQueryKey });
       reset(rawSnapshot, { keepValues: true });
       if (!editedDuringSubmit) {
         allowNavigation();
@@ -380,7 +490,12 @@ export function SlotEditModal() {
                 <option value="">-- Chưa phân công bác sĩ --</option>
                 {doctorOptions.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.name} ({item.specialty})
+                    {formatSlotDoctorOptionLabel(
+                      item.name,
+                      item.specialty,
+                      Boolean(selectedService),
+                      item.sameDepartment,
+                    )}
                   </option>
                 ))}
               </select>
@@ -457,32 +572,86 @@ export function SlotEditModal() {
               </select>
             </FormField>
 
-            {status === 'CLOSED' && slot.capacityBooked > 0 && (
-              <div className="sm:col-span-2 rounded-xl border border-amber-300 bg-amber-50 p-4">
+            {isTransitioningToClosed && (
+              <div className="sm:col-span-2 space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
                 <div className="flex items-start gap-2.5">
                   <AlertTriangle
-                    className="h-5 w-5 shrink-0 text-amber-600 mt-0.5"
+                    className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"
                     aria-hidden="true"
                   />
                   <div>
                     <h4 className="text-xs font-bold text-amber-900">
-                      Cảnh báo: Khung giờ hiện có {slot.capacityBooked} lượt bệnh nhân đã đặt hẹn!
+                      Xác nhận đóng khung giờ khám
+                      {slot.capacityBooked > 0
+                        ? ` (hiện có ${slot.capacityBooked} lượt đặt hẹn)`
+                        : ''}
                     </h4>
-                    <p className="mt-0.5 text-xs text-amber-800 leading-relaxed">
-                      Khi chuyển sang trạng thái <b>Đã đóng</b>, hệ thống sẽ ngừng nhận lượt đặt
-                      mới. Các lượt khám đã đặt trước cần được điều phối tiếp nhận hoặc chủ động
-                      liên hệ dời lịch.
+                    <p className="mt-0.5 text-xs leading-relaxed text-amber-800">
+                      Hệ thống sẽ ngừng nhận lượt đặt mới và ghi nhận lý do đóng khung giờ trên nhật
+                      ký vận hành.
                     </p>
                   </div>
                 </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="slot-edit-close-reason"
+                      className="mb-1 block text-xs font-semibold text-amber-950"
+                    >
+                      Lý do đóng khung giờ *
+                    </label>
+                    <select
+                      id="slot-edit-close-reason"
+                      value={closeReasonCode}
+                      onChange={(e) => setCloseReasonCode(e.target.value as CloseSlotReasonCode)}
+                      className={formControlClass}
+                    >
+                      {CLOSE_SLOT_REASONS.map((r) => (
+                        <option key={r.code} value={r.code}>
+                          {r.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="slot-edit-close-note"
+                      className="mb-1 block text-xs font-semibold text-amber-950"
+                    >
+                      Ghi chú bổ sung {closeReasonCode === 'OTHER' ? '*' : '(tùy chọn)'}
+                    </label>
+                    <input
+                      id="slot-edit-close-note"
+                      value={closeNote}
+                      onChange={(e) => setCloseNote(e.target.value)}
+                      placeholder="Nhập chi tiết lý do đóng khung giờ..."
+                      className={formControlClass}
+                    />
+                  </div>
+                </div>
+                {slot.capacityBooked > 0 && (
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-amber-950">
+                    <input
+                      type="checkbox"
+                      checked={confirmCloseUnderstood}
+                      onChange={(e) => setConfirmCloseUnderstood(e.target.checked)}
+                      className="h-4 w-4 accent-amber-600"
+                    />
+                    <span>
+                      Tôi xác nhận đã kiểm tra {slot.capacityBooked} lượt đặt phụ thuộc khi đóng
+                      khung giờ này.
+                    </span>
+                  </label>
+                )}
               </div>
             )}
 
             <div className="sm:col-span-2">
               <FormField label="Cơ sở y tế áp dụng" required error={errors.facility?.message}>
                 <input
-                  className={formControlClass}
-                  placeholder="Ví dụ: MedFlow Cơ sở 1..."
+                  readOnly={isHospitalAdmin}
+                  className={`${formControlClass} ${isHospitalAdmin ? 'cursor-not-allowed bg-slate-100 text-slate-700' : ''}`}
+                  placeholder="Cơ sở y tế áp dụng"
                   {...register('facility')}
                 />
               </FormField>

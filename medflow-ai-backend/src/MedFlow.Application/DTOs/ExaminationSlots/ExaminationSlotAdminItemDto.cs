@@ -25,6 +25,7 @@ public sealed record ExaminationSlotAdminItemDto(
     string? CloseReason = null,
     string? CloseReasonCode = null,
     string? CloseNote = null,
-    string? AffectedBookingsAction = null
+    string? AffectedBookingsAction = null,
+    long? HospitalId = null
 );
 

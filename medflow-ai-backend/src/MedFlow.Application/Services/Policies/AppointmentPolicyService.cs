@@ -187,6 +187,7 @@ public sealed class AppointmentPolicyService : IAppointmentPolicyService
         {
             _audit.Add(
                 userId,
+                hospitalId,
                 "APPOINTMENT_POLICY_UPDATE",
                 "HOSPITAL_POLICY",
                 hospitalId.ToString(),
@@ -221,9 +222,12 @@ public sealed class AppointmentPolicyService : IAppointmentPolicyService
         current.TryGetValue(AppointmentPolicyKeys.NoShowLimit, out var noShowLimitRow);
         current.TryGetValue(AppointmentPolicyKeys.CheckinEarlyMinutes, out var checkinEarlyRow);
 
-        var lastUpdatedAt = current.Count == 0
+        DateTime? rawLastUpdatedAt = current.Count == 0
             ? null
             : current.Values.Max(r => r.EffectiveFrom);
+        var lastUpdatedAt = rawLastUpdatedAt is DateTime dt
+            ? (dt.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(dt, DateTimeKind.Utc) : dt.ToUniversalTime())
+            : (DateTime?)null;
 
         return new AppointmentPolicyDto(
             BookingWindowDays: HospitalPolicyStore.ReadInt(

@@ -104,7 +104,7 @@ export function ServiceTable({
         </div>
       )}
 
-      <table className="w-full min-w-[1250px] table-fixed text-left text-xs">
+      <table className="w-full min-w-[880px] text-left text-xs">
         <thead className="border-b border-border bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-sub">
           <tr>
             <th className="w-10 px-4 py-4">
@@ -229,14 +229,14 @@ export function ServiceTable({
                 )}
 
                 {visibleColumns.status && (
-                  <td className="px-3 py-3.5">
+                  <td className="whitespace-nowrap px-3 py-3.5">
                     {service.status === 'ACTIVE' ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                         Hoạt động
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-semibold text-amber-700">
                         <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                         Tạm dừng
                       </span>
@@ -245,7 +245,7 @@ export function ServiceTable({
                 )}
 
                 {visibleColumns.actions && (
-                  <td className="px-3 py-3.5 text-right pr-5">
+                  <td className="whitespace-nowrap px-3 py-3.5 pr-5 text-right">
                     <div
                       ref={openMenuId === service.id ? menuRef : undefined}
                       className="relative flex items-center justify-end gap-1 text-slate-500"

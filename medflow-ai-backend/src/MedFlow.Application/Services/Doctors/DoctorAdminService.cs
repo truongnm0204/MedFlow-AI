@@ -177,6 +177,211 @@ public sealed class DoctorAdminService : IDoctorAdminService
             .ToListAsync(ct);
     }
 
+    public async Task<DoctorServiceAuthorizationsResponseDto> GetDoctorServiceAuthorizationsAsync(
+        long actorUserId,
+        string idOrCode,
+        CancellationToken ct = default)
+    {
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        var (doctor, doctorHospitalId) = await LoadAuthorizedDoctorForServiceAuthorizationsAsync(
+            actorUserId,
+            idOrCode,
+            nowUtc,
+            ct);
+
+        return await BuildDoctorServiceAuthorizationsResponseAsync(doctor, doctorHospitalId, ct);
+    }
+
+    public async Task<DoctorServiceAuthorizationsResponseDto> UpdateDoctorServiceAuthorizationsAsync(
+        long actorUserId,
+        string idOrCode,
+        UpdateDoctorServiceAuthorizationsRequest? request,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        var (doctor, doctorHospitalId) = await LoadAuthorizedDoctorForServiceAuthorizationsAsync(
+            actorUserId,
+            idOrCode,
+            nowUtc,
+            ct);
+
+        var rawIds = request?.ServiceIds ?? Array.Empty<long>();
+        if (rawIds.Any(id => id <= 0))
+        {
+            throw new ValidationException("ID dịch vụ phải lớn hơn 0.");
+        }
+
+        var requestedIds = rawIds.Distinct().OrderBy(id => id).ToList();
+
+        var existingRows = await _db.DoctorServiceAuthorizations
+            .Where(a => a.DoctorId == doctor.Id)
+            .ToListAsync(ct);
+
+        var existingActiveIds = existingRows
+            .Where(a => a.IsActive == true)
+            .Select(a => a.ServiceId)
+            .OrderBy(id => id)
+            .ToList();
+
+        if (requestedIds.Count > 0)
+        {
+            var requestedServices = await _db.Services
+                .AsNoTracking()
+                .Where(s => requestedIds.Contains(s.Id))
+                .ToListAsync(ct);
+
+            var foundMap = requestedServices.ToDictionary(s => s.Id);
+            foreach (var serviceId in requestedIds)
+            {
+                if (!foundMap.TryGetValue(serviceId, out var svc))
+                {
+                    throw new NotFoundException("Service", serviceId);
+                }
+
+                if (svc.HospitalId.HasValue && svc.HospitalId.Value != doctorHospitalId)
+                {
+                    throw new ValidationException(
+                        $"Dịch vụ '{svc.ServiceCode}' không thuộc cùng cơ sở y tế với bác sĩ.");
+                }
+
+                if (!string.Equals(svc.ServiceType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ValidationException(
+                        $"Dịch vụ '{svc.ServiceCode}' không phải dịch vụ khám bệnh (EXAMINATION).");
+                }
+
+                var alreadyActive = existingActiveIds.Contains(serviceId);
+                if (!alreadyActive && svc.IsActive == false)
+                {
+                    throw new ValidationException(
+                        $"Dịch vụ '{svc.ServiceCode}' hiện không ở trạng thái hoạt động.");
+                }
+            }
+        }
+
+        var requestedSet = requestedIds.ToHashSet();
+        var existingByServiceId = existingRows.ToDictionary(a => a.ServiceId);
+
+        foreach (var existing in existingRows)
+        {
+            existing.IsActive = requestedSet.Contains(existing.ServiceId);
+        }
+
+        foreach (var serviceId in requestedIds)
+        {
+            if (!existingByServiceId.ContainsKey(serviceId))
+            {
+                _db.DoctorServiceAuthorizations.Add(new DoctorServiceAuthorization
+                {
+                    DoctorId = doctor.Id,
+                    ServiceId = serviceId,
+                    IsActive = true
+                });
+            }
+        }
+
+        TryAddDoctorAuditLog(
+            actorUserId,
+            doctorHospitalId,
+            "DOCTOR_SERVICE_AUTHORIZATIONS_UPDATED",
+            doctor.Id.ToString(CultureInfo.InvariantCulture),
+            null,
+            new
+            {
+                previousServiceIds = existingActiveIds,
+                currentServiceIds = requestedIds
+            },
+            ipAddress,
+            nowUtc);
+
+        await _db.SaveChangesAsync(ct);
+
+        return await BuildDoctorServiceAuthorizationsResponseAsync(doctor, doctorHospitalId, ct);
+    }
+
+    private async Task<(Doctor Doctor, long DoctorHospitalId)> LoadAuthorizedDoctorForServiceAuthorizationsAsync(
+        long actorUserId,
+        string idOrCode,
+        DateTime nowUtc,
+        CancellationToken ct)
+    {
+        var (isSystemAdmin, actorHospitalId) = await EnsureAdminAccessAsync(actorUserId, nowUtc, ct);
+        var (parsedId, parsedCode) = ParseDoctorIdentifier(idOrCode);
+
+        var doctor = await _db.Doctors
+            .AsNoTracking()
+            .Include(d => d.Staff)
+                .ThenInclude(s => s!.Department)
+            .FirstOrDefaultAsync(
+                d => parsedId.HasValue ? d.Id == parsedId.Value : d.DoctorCode == parsedCode,
+                ct)
+            ?? throw new NotFoundException("Doctor", idOrCode);
+
+        var doctorHospitalId = await ResolveAndAuthorizeTargetDoctorHospitalIdAsync(
+            doctor,
+            isSystemAdmin,
+            actorHospitalId,
+            "Bạn không có quyền thao tác phân quyền dịch vụ cho bác sĩ của cơ sở y tế khác.",
+            ct);
+
+        return (doctor, doctorHospitalId);
+    }
+
+    private async Task<DoctorServiceAuthorizationsResponseDto> BuildDoctorServiceAuthorizationsResponseAsync(
+        Doctor doctor,
+        long doctorHospitalId,
+        CancellationToken ct)
+    {
+        HashSet<long> authorizedIds;
+        try
+        {
+            authorizedIds = (await _db.DoctorServiceAuthorizations
+                .AsNoTracking()
+                .Where(a => a.DoctorId == doctor.Id && a.IsActive == true)
+                .Select(a => a.ServiceId)
+                .ToListAsync(ct))
+                .ToHashSet();
+        }
+        catch (NotSupportedException)
+        {
+            authorizedIds = [];
+        }
+
+        var candidateServices = await _db.Services
+            .AsNoTracking()
+            .Include(s => s.Department)
+            .Where(s =>
+                (!s.HospitalId.HasValue || s.HospitalId.Value == doctorHospitalId) &&
+                s.ServiceType == "EXAMINATION" &&
+                (s.IsActive != false || authorizedIds.Contains(s.Id)))
+            .ToListAsync(ct);
+
+        var doctorDepartmentId = doctor.Staff?.DepartmentId;
+        var options = candidateServices
+            .OrderByDescending(s => authorizedIds.Contains(s.Id))
+            .ThenBy(s => doctorDepartmentId.HasValue && s.DepartmentId == doctorDepartmentId.Value ? 0 : 1)
+            .ThenBy(s => s.Department?.Name ?? string.Empty)
+            .ThenBy(s => s.Name)
+            .Select(s => new DoctorServiceAuthorizationOptionDto(
+                ServiceId: s.Id,
+                ServiceCode: s.ServiceCode,
+                Name: s.Name,
+                DepartmentId: s.DepartmentId,
+                DepartmentName: s.Department?.Name,
+                IsAuthorized: authorizedIds.Contains(s.Id)))
+            .ToList();
+
+        return new DoctorServiceAuthorizationsResponseDto(
+            DoctorId: doctor.Id,
+            DoctorCode: doctor.DoctorCode,
+            DoctorName: doctor.Staff?.FullName ?? doctor.DoctorCode,
+            HospitalId: doctorHospitalId,
+            DepartmentId: doctorDepartmentId,
+            DepartmentName: doctor.Staff?.Department?.Name,
+            Services: options);
+    }
+
     public Task<DoctorAdminListItemDto> UpdateDoctorAsync(
         long actorUserId,
         long id,
@@ -873,6 +1078,11 @@ public sealed class DoctorAdminService : IDoctorAdminService
                 throw new ValidationException($"Buồng khám '{roomById.RoomCode}' hiện không ở trạng thái hoạt động.");
             }
 
+            if (!IsAllowedExaminationRoomType(roomById.RoomType))
+            {
+                throw new ValidationException($"Phòng '{roomById.RoomCode}' không phải là buồng khám bệnh (EXAMINATION).");
+            }
+
             return roomById;
         }
 
@@ -900,8 +1110,16 @@ public sealed class DoctorAdminService : IDoctorAdminService
             throw new ValidationException($"Buồng khám '{roomByToken.RoomCode}' hiện không ở trạng thái hoạt động.");
         }
 
+        if (!IsAllowedExaminationRoomType(roomByToken.RoomType))
+        {
+            throw new ValidationException($"Phòng '{roomByToken.RoomCode}' không phải là buồng khám bệnh (EXAMINATION).");
+        }
+
         return roomByToken;
     }
+
+    private static bool IsAllowedExaminationRoomType(string? roomType) =>
+        string.Equals(roomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase);
 
     private static DoctorAdminListItemDto MapToDto(
         Doctor d,
@@ -932,7 +1150,8 @@ public sealed class DoctorAdminService : IDoctorAdminService
             DefaultRoomId: d.DefaultRoomId,
             DefaultRoomCode: defaultRoom?.RoomCode,
             DefaultRoomName: defaultRoom?.Name,
-            Room: defaultRoom is null ? null : $"{defaultRoom.RoomCode} ({defaultRoom.Name})"
+            Room: defaultRoom is null ? null : $"{defaultRoom.RoomCode} ({defaultRoom.Name})",
+            HospitalId: d.HospitalId ?? d.Staff?.HospitalId
         );
 
     public async Task<DeactivateDoctorResponseDto> DeactivateDoctorAsync(

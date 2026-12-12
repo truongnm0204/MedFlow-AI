@@ -1,4 +1,4 @@
-import { KeyRound, Lock, Save, Undo2 } from 'lucide-react';
+import { Activity, KeyRound, Lock, Save, Undo2 } from 'lucide-react';
 import { type FormEvent, useRef, useState } from 'react';
 
 import { Alert } from '@/shared/ui/alert';
@@ -13,6 +13,7 @@ import {
   validateIntegrationForm,
 } from '../schemas/integration-config.schema';
 import type {
+  IntegrationConnectionTestResultDto,
   IntegrationProviderItemDto,
   UpdateIntegrationConfigPayload,
 } from '../types/integration-config.types';
@@ -23,6 +24,9 @@ interface IntegrationConfigFormProps {
   hospitalName: string;
   canEdit: boolean;
   isSaving: boolean;
+  isTesting?: boolean;
+  testResult?: IntegrationConnectionTestResultDto | null;
+  onTestConnection?: () => Promise<void>;
   onSave: (payload: UpdateIntegrationConfigPayload) => Promise<void>;
 }
 
@@ -32,8 +36,13 @@ export function IntegrationConfigForm({
   hospitalName,
   canEdit,
   isSaving,
+  isTesting = false,
+  testResult = null,
+  onTestConnection,
   onSave,
 }: IntegrationConfigFormProps) {
+  const isReadOnlyEnvProvider = Boolean(provider.ekyc?.isReadOnlyEnvManaged);
+  const canEditThisProvider = canEdit && !isReadOnlyEnvProvider;
   const [formState, setFormState] = useState<IntegrationFormState>(() =>
     buildInitialFormState(provider),
   );
@@ -57,7 +66,7 @@ export function IntegrationConfigForm({
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!canEdit) return;
+    if (!canEditThisProvider) return;
 
     const validation = validateIntegrationForm(provider.providerKey, formState, hospitalId);
     if (!validation.isValid || !validation.payload) {
@@ -92,19 +101,53 @@ export function IntegrationConfigForm({
             </h2>
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-canvas px-3.5 py-2 text-xs font-semibold text-ink">
-            <input
-              type="checkbox"
-              checked={formState.enabled}
-              disabled={!canEdit || isSaving}
-              onChange={(e) => updateField('enabled', e.target.checked)}
-              className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
-            />
-            <span>{formState.enabled ? 'Đang bật tích hợp' : 'Đang tạm tắt tích hợp'}</span>
-          </label>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {onTestConnection && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={isTesting}
+                disabled={isSaving || isTesting}
+                onClick={() => void onTestConnection()}
+              >
+                <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Kiểm tra kết nối</span>
+              </Button>
+            )}
+
+            {!isReadOnlyEnvProvider && (
+              <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-canvas px-3.5 py-2 text-xs font-semibold text-ink">
+                <input
+                  type="checkbox"
+                  checked={formState.enabled}
+                  disabled={!canEditThisProvider || isSaving}
+                  onChange={(e) => updateField('enabled', e.target.checked)}
+                  className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
+                />
+                <span>{formState.enabled ? 'Đang bật tích hợp' : 'Đang tạm tắt tích hợp'}</span>
+              </label>
+            )}
+          </div>
         </CardHeader>
 
         <CardContent className="space-y-5">
+          {testResult && (
+            <div role="status" data-testid="integration-test-result">
+              <Alert tone={testResult.success ? 'success' : 'warning'}>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-bold">
+                    {testResult.success ? 'Kết nối sẵn sàng' : 'Chưa đạt kiểm tra kết nối'} (
+                    {testResult.status})
+                  </span>
+                  <span className="font-mono text-[11px] text-sub">
+                    Độ trễ: {testResult.latencyMs} ms
+                  </span>
+                </div>
+                <p className="mt-1 text-xs">{testResult.message}</p>
+              </Alert>
+            </div>
+          )}
           {errorEntries.length > 0 && (
             <div
               ref={errorSummaryRef}
@@ -465,8 +508,61 @@ export function IntegrationConfigForm({
             </div>
           )}
 
+          {provider.providerKey === 'EKYC_PROVIDER' && provider.ekyc && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="rounded-xl border border-border bg-canvas p-3 text-xs">
+                  <div className="text-sub">Cổng dịch vụ VNPT eKYC</div>
+                  <div className="mt-1 font-mono font-bold text-ink">
+                    {provider.ekyc.backendUrl}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border bg-canvas p-3 text-xs">
+                  <div className="text-sub">Chính sách đồng thuận & ngưỡng đối chiếu</div>
+                  <div className="mt-1 font-semibold text-ink">
+                    Ngưỡng khớp {provider.ekyc.compareThreshold}% • TTL{' '}
+                    {provider.ekyc.sessionTtlMinutes} phút • Tối đa {provider.ekyc.maxAttempts} lần
+                    thử ({provider.ekyc.consentVersion})
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="rounded-xl border border-border bg-white p-3 text-xs">
+                  <div className="text-sub">VNPT Access Token</div>
+                  <div className="mt-1 font-semibold text-ink">
+                    {provider.ekyc.hasAccessToken ? 'Đã cấu hình' : 'Chưa thiết lập'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border bg-white p-3 text-xs">
+                  <div className="text-sub">VNPT CA Public Key</div>
+                  <div className="mt-1 font-semibold text-ink">
+                    {provider.ekyc.hasPublicKeyCa ? 'Đã cấu hình' : 'Chưa thiết lập'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border bg-white p-3 text-xs">
+                  <div className="text-sub">Khóa mã hóa hồ sơ AES-256</div>
+                  <div className="mt-1 font-semibold text-ink">
+                    {provider.ekyc.hasEncryptionKey ? 'Đã cấu hình' : 'Chưa thiết lập'}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border bg-white p-3 text-xs">
+                  <div className="text-sub">Khóa băm định danh HMAC</div>
+                  <div className="mt-1 font-semibold text-ink">
+                    {provider.ekyc.hasHmacKey ? 'Đã cấu hình' : 'Chưa thiết lập'}
+                  </div>
+                </div>
+              </div>
+
+              <Alert tone="info">
+                Thông số VNPT eKYC được quản lý tập trung qua biến môi trường máy chủ (chỉ đọc) nhằm
+                bảo vệ dữ liệu định danh CCCD/sinh trắc học theo Nghị định 356/2025.
+              </Alert>
+            </div>
+          )}
+
           {/* Audit Reason */}
-          {canEdit && (
+          {canEditThisProvider && (
             <div className="space-y-1.5 border-t border-border pt-4">
               <label htmlFor="integration-reason" className="block text-xs font-semibold text-ink">
                 Ghi chú kiểm toán thay đổi (tùy chọn)
@@ -486,19 +582,17 @@ export function IntegrationConfigForm({
 
           {!canEdit && (
             <Alert tone="info">
-              Tài khoản hiện tại chỉ có quyền xem trạng thái tích hợp. Chỉ quản trị viên có quyền{' '}
-              <code className="font-mono font-semibold">HOSPITAL_CONFIG</code> mới được phép cập
-              nhật thông số.
+              Tài khoản hiện tại chỉ có quyền xem trạng thái tích hợp. Chỉ quản trị viên được cấp
+              quyền cấu hình cơ sở mới được phép cập nhật thông số.
             </Alert>
           )}
         </CardContent>
 
-        {canEdit && (
+        {canEditThisProvider && (
           <CardFooter className="flex flex-wrap items-center justify-between gap-3 bg-canvas">
             <span className="text-xs text-sub">
-              Mọi thay đổi tạo phiên bản mới trong{' '}
-              <code className="font-mono">hospital_policies</code> và ghi sự kiện{' '}
-              <code className="font-mono">INTEGRATION_CONFIG_UPDATED</code>.
+              Mọi thay đổi đều lưu phiên bản lịch sử theo cơ sở và ghi nhận vào nhật ký kiểm toán hệ
+              thống.
             </span>
 
             <div className="flex items-center gap-2.5">

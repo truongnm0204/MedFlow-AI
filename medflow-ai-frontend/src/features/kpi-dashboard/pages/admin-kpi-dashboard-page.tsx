@@ -1,12 +1,14 @@
 import { useState } from 'react';
 
-import { useServerToday } from '@/shared/hooks/use-server-today';
+import { useAdminDepartments } from '@/features/admin-departments/hooks/use-departments';
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
+import { useServerToday } from '@/shared/hooks/use-server-today';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
 import { Badge } from '@/shared/ui/badge';
 
 import { KPI_DASHBOARD_ENDPOINTS } from '../api';
 import { KpiErrorState, KpiLoadingState } from '../components/kpi-dashboard-state';
+import { KpiHourlyChart } from '../components/kpi-hourly-chart';
 import { KpiMetricGroupSection } from '../components/kpi-metric-group-section';
 import { KpiPeriodControls } from '../components/kpi-period-controls';
 import { KpiRangeSummary } from '../components/kpi-range-summary';
@@ -20,8 +22,12 @@ export function AdminKpiDashboardPage() {
 
   const [period, setPeriod] = useState<KpiPeriod>('DAY');
   const [date, setDate] = useState(() => getHospitalTodayIso());
+  const [departmentId, setDepartmentId] = useState<number | null>(null);
 
-  const query = useAdminKpiDashboard({ period, date });
+  const departmentsQuery = useAdminDepartments();
+  const departments = (departmentsQuery.data ?? []).filter((d) => d.status === 'ACTIVE');
+
+  const query = useAdminKpiDashboard({ period, date, departmentId });
   const data = query.data;
 
   return (
@@ -44,16 +50,37 @@ export function AdminKpiDashboardPage() {
               nay, {todayLabel}
             </p>
           </div>
-          <KpiPeriodControls
-            period={period}
-            date={date}
-            todayIso={todayIso}
-            todayLabel={todayLabel}
-            isRefreshing={query.isFetching}
-            onPeriodChange={setPeriod}
-            onDateChange={setDate}
-            onRefresh={() => void query.refetch()}
-          />
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-semibold tracking-wide text-sub uppercase">
+                Khoa phòng
+              </span>
+              <select
+                aria-label="Lọc KPI theo khoa phòng"
+                value={departmentId ? String(departmentId) : ''}
+                onChange={(e) => setDepartmentId(e.target.value ? Number(e.target.value) : null)}
+                className="rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-ink shadow-2xs focus:ring-2 focus:ring-primary/40 focus:outline-none"
+              >
+                <option value="">Tất cả khoa phòng</option>
+                {departments.map((dept) => (
+                  <option key={dept.id} value={String(dept.id)}>
+                    {dept.name} ({dept.code})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <KpiPeriodControls
+              period={period}
+              date={date}
+              todayIso={todayIso}
+              todayLabel={todayLabel}
+              isRefreshing={query.isFetching}
+              onPeriodChange={setPeriod}
+              onDateChange={setDate}
+              onRefresh={() => void query.refetch()}
+            />
+          </div>
         </section>
 
         {query.isError && (
@@ -79,6 +106,12 @@ export function AdminKpiDashboardPage() {
             {buildAdminKpiGroups(data.stats).map((group) => (
               <KpiMetricGroupSection key={group.key} group={group} />
             ))}
+            <KpiHourlyChart
+              title="Lưu lượng tiếp nhận theo giờ"
+              description="Phân bổ lượt tiếp nhận trong kỳ theo múi giờ bệnh viện"
+              points={data.stats.visitsByHour}
+              unitLabel="lượt/giờ"
+            />
           </>
         )}
       </main>

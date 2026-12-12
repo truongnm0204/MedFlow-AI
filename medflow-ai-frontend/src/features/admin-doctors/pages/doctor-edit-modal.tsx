@@ -17,19 +17,25 @@ import {
   useAdminDoctors,
   useDoctorDepartments,
   useDoctorRooms,
+  useDoctorServiceAuthorizations,
   useDoctorSpecialties,
   useUpdateAdminDoctorMutation,
+  useUpdateDoctorServiceAuthorizationsMutation,
 } from '../hooks/use-admin-doctors';
 import { doctorEditSchema, type DoctorFormValues } from '../schemas/doctor.schema';
 
 function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
   const navigate = useNavigate();
   const updateMutation = useUpdateAdminDoctorMutation();
+  const updateServicesMutation = useUpdateDoctorServiceAuthorizationsMutation();
+  const doctorIdentifier = doctor.backendId || doctor.id;
+  const serviceAuthQuery = useDoctorServiceAuthorizations(doctorIdentifier);
   const { data: apiDepartments = [], isPending: isLoadingDepartments } = useDoctorDepartments();
   const { data: apiRooms = [], isPending: isLoadingRooms } = useDoctorRooms();
   const { data: apiSpecialties = [], isPending: isLoadingSpecialties } = useDoctorSpecialties();
   const [message, setMessage] = useState('');
   const [showDeactivateModal, setShowDeactivateModal] = useState(false);
+  const [selectedServiceIds, setSelectedServiceIds] = useState<number[] | null>(null);
 
   const initialRoom = doctor.room === 'Chưa phân buồng' ? '' : doctor.room;
 
@@ -45,13 +51,33 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
 
   const roomOptions = useMemo(() => {
     const set = new Set<string>(
-      apiRooms.filter((item) => item.status === 'ACTIVE').map((item) => item.label),
+      apiRooms
+        .filter((item) => item.status === 'ACTIVE' && item.roomType === 'EXAMINATION')
+        .map((item) => item.label),
     );
     if (initialRoom && (isLoadingRooms || !set.has(initialRoom))) {
       set.add(initialRoom);
     }
     return Array.from(set);
   }, [apiRooms, initialRoom, isLoadingRooms]);
+
+  const serviceOptions = useMemo(
+    () => serviceAuthQuery.data?.services ?? [],
+    [serviceAuthQuery.data?.services],
+  );
+  const effectiveServiceIds = useMemo(() => {
+    if (selectedServiceIds !== null) return selectedServiceIds;
+    return serviceOptions.filter((s) => s.isAuthorized).map((s) => s.serviceId);
+  }, [selectedServiceIds, serviceOptions]);
+  const isServicesDirty = useMemo(() => {
+    if (selectedServiceIds === null || serviceOptions.length === 0) return false;
+    const baseline = serviceOptions
+      .filter((s) => s.isAuthorized)
+      .map((s) => s.serviceId)
+      .sort((a, b) => a - b);
+    const current = [...selectedServiceIds].sort((a, b) => a - b);
+    return JSON.stringify(baseline) !== JSON.stringify(current);
+  }, [selectedServiceIds, serviceOptions]);
 
   const specialtyOptions = useMemo(() => {
     const set = new Set<string>(apiSpecialties.map((item) => item.name));
@@ -83,7 +109,7 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
     },
   });
   const { isBlocked, confirmNavigation, cancelNavigation, allowNavigation, guardAction } =
-    useUnsavedChanges(isDirty);
+    useUnsavedChanges(isDirty || isServicesDirty);
   const isActive = useWatch({ control, name: 'active' });
   const biography = useWatch({ control, name: 'biography' }) ?? '';
 
@@ -122,13 +148,21 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
     const rawSnapshot = structuredClone(getValues());
     try {
       await updateMutation.mutateAsync({
-        idOrCode: doctor.backendId || doctor.id,
+        idOrCode: doctorIdentifier,
         doctor: {
           ...doctor,
           ...values,
+          id: doctor.id,
           defaultRoomId: matchedRoom?.id ?? doctor.defaultRoomId ?? null,
         },
       });
+      if (isServicesDirty) {
+        await updateServicesMutation.mutateAsync({
+          idOrCode: doctorIdentifier,
+          serviceIds: effectiveServiceIds,
+        });
+        setSelectedServiceIds(null);
+      }
       const editedDuringSubmit = JSON.stringify(getValues()) !== JSON.stringify(rawSnapshot);
       reset(rawSnapshot, { keepValues: true });
       if (!editedDuringSubmit) {
@@ -210,13 +244,14 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
             <DoctorField
               label="Mã Bác sĩ (Practitioner ID)"
               required
-              hint="Định danh chuẩn quốc tế Practitioner (VD: DOC-001, DOC-0142)."
+              hint="Định danh chuẩn quốc tế Practitioner (không thể sửa sau khi tạo)."
               error={errors.id?.message}
             >
               <input
                 readOnly
-                className={`${doctorControlClass} bg-slate-100 font-mono`}
-                {...register('id')}
+                disabled
+                className={`${doctorControlClass} cursor-not-allowed bg-slate-100 font-mono text-sub`}
+                value={doctor.id}
               />
             </DoctorField>
             <DoctorField
@@ -314,6 +349,69 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
               <div className="mt-1 flex justify-between text-[10px] text-slate-400">
                 <span>Thông tin hiển thị công khai trên Cổng Bệnh nhân.</span>
                 <span>{biography.length} / 1000 ký tự</span>
+              </div>
+            </div>
+            <div className="sm:col-span-2">
+              <div className="rounded-xl border border-border bg-slate-50/70 p-4">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-ink">
+                      Phân quyền dịch vụ khám bệnh
+                    </h3>
+                    <p className="text-[11px] text-sub">
+                      Chỉ các dịch vụ được chọn mới có thể cấu hình giá bác sĩ và gán ca khám.
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-primary ring-1 ring-border">
+                    {effectiveServiceIds.length} / {serviceOptions.length} dịch vụ
+                  </span>
+                </div>
+                {serviceAuthQuery.isPending ? (
+                  <p className="text-xs text-sub">Đang tải danh sách dịch vụ khám...</p>
+                ) : serviceOptions.length === 0 ? (
+                  <p className="text-xs text-sub">
+                    Chưa có dịch vụ khám bệnh đang hoạt động tại cơ sở.
+                  </p>
+                ) : (
+                  <div className="grid max-h-44 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                    {serviceOptions.map((svc) => {
+                      const checked = effectiveServiceIds.includes(svc.serviceId);
+                      return (
+                        <label
+                          key={svc.serviceId}
+                          className={`flex cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-xs transition-colors ${
+                            checked
+                              ? 'border-primary/40 bg-white text-ink shadow-xs'
+                              : 'border-border bg-white/60 text-sub hover:bg-white'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-4 w-4 accent-primary"
+                            checked={checked}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                                ? [...effectiveServiceIds, svc.serviceId]
+                                : effectiveServiceIds.filter((id) => id !== svc.serviceId);
+                              setSelectedServiceIds(next);
+                            }}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-semibold text-ink">
+                              <span className="font-mono text-primary">{svc.serviceCode}</span> ·{' '}
+                              {svc.name}
+                            </span>
+                            {svc.departmentName && (
+                              <span className="block truncate text-[10px] text-sub">
+                                {svc.departmentName}
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>

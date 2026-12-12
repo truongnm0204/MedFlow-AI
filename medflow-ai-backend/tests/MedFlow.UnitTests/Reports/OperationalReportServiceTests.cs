@@ -421,6 +421,25 @@ public sealed class OperationalReportServiceTests : IDisposable
         Assert.Equal(0, nextDayReport.Summary.TotalAppointments);
     }
 
+    [Fact]
+    public async Task GetOperationalReport_AvailableDepartments_ExcludesInactiveAndOtherHospitalDepartments()
+    {
+        _db.Departments.Add(new Department
+        {
+            Id = 19,
+            HospitalId = 1,
+            DepartmentCode = "DEP-OLD",
+            Name = "Khoa Ngừng Hoạt Động",
+            IsActive = false,
+        });
+        await _db.SaveChangesAsync();
+
+        var report = await _service.GetOperationalReportAsync(11, new GetOperationalReportRequest());
+
+        Assert.Equal(2, report.AvailableDepartments.Count);
+        Assert.DoesNotContain(report.AvailableDepartments, d => d.Id == 19 || d.Id == 20);
+    }
+
     public void Dispose()
     {
         _db.Dispose();

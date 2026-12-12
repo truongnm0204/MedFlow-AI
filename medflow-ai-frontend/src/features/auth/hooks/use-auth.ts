@@ -159,14 +159,24 @@ export function useLogout() {
 export function useMe() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const setUser = useAuthStore((s) => s.setUser);
+  const clearAuth = useAuthStore((s) => s.clearAuth);
   return useQuery({
     queryKey: ['auth', 'me'],
     queryFn: async () => {
-      const profile = await authApi.getMe();
-      setUser(profile);
-      return profile;
+      try {
+        const profile = await authApi.getMe();
+        setUser(profile);
+        return profile;
+      } catch (err: unknown) {
+        const status = (err as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403) {
+          clearAuth();
+        }
+        throw err;
+      }
     },
     enabled: isAuthenticated,
+    retry: false,
     staleTime: 60_000,
   });
 }

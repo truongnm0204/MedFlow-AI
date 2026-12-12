@@ -6,9 +6,12 @@ import type {
 
 export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   DOCTOR: 'Bác sĩ',
+  DIAGNOSTIC_STAFF: 'Kỹ thuật viên CLS',
+  PHARMACY_STAFF: 'Dược sĩ',
   TECHNICIAN: 'Kỹ thuật viên',
   NURSE: 'Điều dưỡng',
   RECEPTIONIST: 'Nhân viên quầy',
+  HOSPITAL_ADMIN: 'Quản trị bệnh viện',
 };
 
 export const STAFF_STATUS_LABELS: Record<StaffAccountStatus, string> = {

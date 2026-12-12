@@ -1,4 +1,12 @@
-export type StaffRole = 'Bác sĩ' | 'Kỹ thuật viên' | 'Điều dưỡng' | 'Nhân viên quầy';
+export type StaffRole =
+  | 'Bác sĩ'
+  | 'Kỹ thuật viên'
+  | 'Kỹ thuật viên CLS'
+  | 'Dược sĩ'
+  | 'Điều dưỡng'
+  | 'Nhân viên quầy'
+  | 'Quản trị bệnh viện'
+  | 'Quản trị hệ thống';
 export type StaffAccountStatus = 'ACTIVE' | 'LOCKED' | 'DISABLED';
 
 export interface StaffAccountItem {

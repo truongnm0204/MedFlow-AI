@@ -122,6 +122,16 @@ describe('DoctorEditModal (SCR-ADM-DOC-03 real API)', () => {
                 roomCode: 'RM-002',
                 name: 'Khám Tim mạch 201',
                 departmentName: 'Khoa Tim mạch',
+                roomType: 'EXAMINATION',
+                status: 'ACTIVE',
+                isActive: true,
+              },
+              {
+                id: 103,
+                roomCode: 'CLS-001',
+                name: 'Phòng X-Quang 1',
+                departmentName: 'Khoa CĐHA',
+                roomType: 'DIAGNOSTIC',
                 status: 'ACTIVE',
                 isActive: true,
               },
@@ -136,6 +146,36 @@ describe('DoctorEditModal (SCR-ADM-DOC-03 real API)', () => {
             { id: 2, code: 'CARD', name: 'Tim mạch can thiệp' },
             { id: 3, code: 'TH', name: 'Tiêu hóa' },
           ],
+        };
+      }
+      if (String(url).includes('/services')) {
+        return {
+          data: {
+            doctorId: 142,
+            doctorCode: 'DOC-0142',
+            doctorName: 'BS. CKI Lê Hoàng Minh',
+            hospitalId: 1,
+            departmentId: 1,
+            departmentName: 'Khoa Nội Tiêu hóa',
+            services: [
+              {
+                serviceId: 10,
+                serviceCode: 'SRV-GI-01',
+                name: 'Khám Nội tiêu hóa',
+                departmentId: 1,
+                departmentName: 'Khoa Nội Tiêu hóa',
+                isAuthorized: true,
+              },
+              {
+                serviceId: 11,
+                serviceCode: 'SRV-CARD-01',
+                name: 'Khám Tim mạch',
+                departmentId: 2,
+                departmentName: 'Khoa Tim mạch',
+                isAuthorized: false,
+              },
+            ],
+          },
         };
       }
       return { data: { data: MOCK_API_DOCTORS } };
@@ -272,5 +312,23 @@ describe('DoctorEditModal (SCR-ADM-DOC-03 real API)', () => {
     });
     expect(screen.getByText('Mã bác sĩ phải có dạng DOC-001 hoặc DOC-0000')).toBeInTheDocument();
     expect(apiClient.put).not.toHaveBeenCalled();
+  });
+
+  it('excludes DIAGNOSTIC rooms from defaultRoom dropdown and saves doctor service authorizations via PUT /admin/doctors/:id/services', async () => {
+    renderModal('DOC-0142');
+    expect(await screen.findByText('Phân quyền dịch vụ khám bệnh')).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /CLS-001/ })).not.toBeInTheDocument();
+
+    const cardCheckbox = await screen.findByRole('checkbox', { name: /SRV-CARD-01/ });
+    expect(cardCheckbox).not.toBeChecked();
+    fireEvent.click(cardCheckbox);
+    expect(cardCheckbox).toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: /Lưu hồ sơ Bác sĩ/ }));
+    await waitFor(() => {
+      expect(apiClient.put).toHaveBeenCalledWith('/admin/doctors/142/services', {
+        serviceIds: [10, 11],
+      });
+    });
   });
 });

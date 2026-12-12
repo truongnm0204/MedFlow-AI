@@ -19,6 +19,7 @@ export interface ExaminationSlot {
   startTime: string; // 'HH:mm'
   endTime: string; // 'HH:mm'
   status: SlotStatus;
+  hospitalId?: number | null;
   facility?: string;
   needsReview?: boolean;
   closedAt?: string;

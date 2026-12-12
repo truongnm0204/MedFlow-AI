@@ -98,7 +98,7 @@ export function AuditLogTable({
                     isSelected ? 'bg-sky-50/70' : 'hover:bg-canvas'
                   }`}
                 >
-                  <td className="px-4 py-3.5 whitespace-nowrap">
+                  <td className="px-4 py-3.5">
                     <div className="font-mono text-xs font-bold text-primary">{item.auditCode}</div>
                     <div className="mt-0.5 text-[11px] text-sub">
                       {item.hospitalName
@@ -120,23 +120,22 @@ export function AuditLogTable({
                     </div>
                   </td>
 
-                  <td className="px-4 py-3.5 whitespace-nowrap">
+                  <td className="whitespace-nowrap px-4 py-3.5">
                     <Badge tone={badge.tone}>{badge.label}</Badge>
                   </td>
 
                   <td className="px-4 py-3.5">
                     <div className="font-semibold text-ink">{actorDisplay}</div>
-                    <div className="mt-0.5 font-mono text-[11px] text-sub">
+                    <div className="mt-0.5 font-mono text-[11px] break-all text-sub">
                       {item.actorEmail ? `${item.actorEmail} • ` : ''}
                       IP: {item.ipAddress ?? 'N/A'}
                     </div>
                   </td>
 
-                  <td className="px-4 py-3.5 font-mono text-[11px] whitespace-nowrap text-ink">
+                  <td className="px-4 py-3.5 font-mono text-[11px] text-ink">
                     <div>
                       {formatHospitalDateTimeDisplay(item.occurredAtHospitalLocal, item.occurredAt)}
                     </div>
-                    <div className="text-[10px] text-sub">{item.occurredAt}</div>
                   </td>
 
                   <td className="px-4 py-3.5 text-right whitespace-nowrap">

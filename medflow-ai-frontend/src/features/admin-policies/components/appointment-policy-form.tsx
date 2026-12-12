@@ -24,7 +24,7 @@ export function AppointmentPolicyForm({
         badge="Booking Window & Limits"
         note="Bắt buộc (*)"
       >
-        <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid gap-5 md:grid-cols-2">
           <FormField
             label="Số ngày được đặt trước tối đa"
             required
@@ -73,6 +73,23 @@ export function AppointmentPolicyForm({
               max={20}
               disabled={disabled}
               registration={register('maxActiveBookings', { valueAsNumber: true })}
+            />
+          </FormField>
+
+          <FormField
+            label="Số phút được check-in sớm trước giờ hẹn"
+            required
+            topNote="0 – 1440 phút"
+            hint="Khoảng thời gian sớm nhất trước giờ bắt đầu khung khám mà người bệnh có thể thực hiện check-in tại quầy/kiosk."
+            error={errors.checkinEarlyMinutes?.message}
+          >
+            <NumberInputWithUnit
+              id="policy-checkin-early-minutes"
+              unit="phút"
+              min={0}
+              max={1440}
+              disabled={disabled}
+              registration={register('checkinEarlyMinutes', { valueAsNumber: true })}
             />
           </FormField>
         </div>

@@ -128,7 +128,14 @@ describe('DeactivateStaffModal (SCR-ADM-DOC-05)', () => {
       );
       expect(screen.getAllByText('DISABLED')).toHaveLength(2);
     });
-    expect(screen.getByRole('button', { name: 'Ngừng hoạt động Lê Hoàng Minh' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Kích hoạt lại Lê Hoàng Minh' })).toBeEnabled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kích hoạt lại Lê Hoàng Minh' }));
+    await waitFor(() => {
+      expect(apiClient.patch).toHaveBeenCalledWith('/admin/staff/142/reactivate', {
+        reason: 'Kích hoạt lại tài khoản nhân sự',
+      });
+    });
   });
 });

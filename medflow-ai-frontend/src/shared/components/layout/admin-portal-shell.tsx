@@ -12,6 +12,7 @@ import {
   FlaskConical,
   LayoutDashboard,
   ListOrdered,
+  LogOut,
   Phone,
   Pill,
   Plug,
@@ -22,10 +23,12 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
+import * as authApi from '@/features/auth/api/auth.api';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { hasPermission } from '@/features/auth/utils/rbac';
+import { Popover } from '@/shared/ui/popover';
 import { MedflowLogo } from './medflow-logo';
 
 function computeAdminInitials(name: string): string {
@@ -44,6 +47,7 @@ export type AdminPortalTab =
   | 'Buồng khám & Kỹ thuật'
   | 'Phân công phòng CLS'
   | 'Bác sĩ & Nhân sự Y tế'
+  | 'Tài khoản nhân sự'
   | 'Danh mục Dịch vụ & Kỹ thuật'
   | 'Bảng giá & Biểu phí'
   | 'Giá thuốc'
@@ -83,6 +87,7 @@ const TABS: { name: AdminPortalTab; href?: string; icon: LucideIcon }[] = [
     icon: FlaskConical,
   },
   { name: 'Bác sĩ & Nhân sự Y tế', href: '/admin/doctors', icon: UserCheck },
+  { name: 'Tài khoản nhân sự', href: '/admin/staff', icon: UserCheck },
   { name: 'Danh mục Dịch vụ & Kỹ thuật', href: '/admin/services', icon: ClipboardList },
   { name: 'Bảng giá & Biểu phí', href: '/admin/pricing', icon: CreditCard },
   { name: 'Giá thuốc', href: '/admin/medicine-prices', icon: Pill },
@@ -105,8 +110,19 @@ export function AdminPortalShell({
   breadcrumbs,
 }: AdminPortalShellProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
+  const refreshToken = useAuthStore((state) => state.refreshToken);
+  const clearAuth = useAuthStore((state) => state.clearAuth);
   const displayName = user?.fullName ?? user?.email ?? 'Quản trị viên';
+
+  const handleLogout = () => {
+    if (refreshToken) {
+      authApi.logout({ refreshToken }).catch(() => {});
+    }
+    clearAuth();
+    navigate('/login', { replace: true });
+  };
   const avatarInitials = computeAdminInitials(displayName);
   const roleLabel = user?.roles.includes('SYSTEM_ADMIN') ? 'SYSTEM_ADMIN' : 'HOSPITAL_ADMIN';
   const isSystemAdmin =
@@ -120,9 +136,16 @@ export function AdminPortalShell({
     'PATIENT_IDENTITY_VERIFY',
     user?.permissions,
   );
+  const canReadAudit = hasPermission(user?.roles, 'AUDIT_READ', user?.permissions);
   const filteredBaseTabs = TABS.filter((tab) => {
     if (tab.name === 'Xác minh hồ sơ') {
       return canVerifyIdentity || activeTab === 'Xác minh hồ sơ';
+    }
+    if (tab.name === 'Nhật ký kiểm toán') {
+      return isSystemAdmin || canReadAudit || activeTab === 'Nhật ký kiểm toán';
+    }
+    if (tab.name === 'Tài khoản nhân sự') {
+      return isSystemAdmin || activeTab === 'Tài khoản nhân sự';
     }
     // KPI endpoint chỉ cho HOSPITAL_ADMIN; SYSTEM_ADMIN không thấy lối vào trái quyền.
     if (tab.name === 'KPI vận hành') return isHospitalAdmin;
@@ -132,7 +155,15 @@ export function AdminPortalShell({
     ? [
         { name: 'Tổng quan hệ thống' as const, href: '/system-admin', icon: ShieldCheck },
         { name: 'Quản lý Cơ sở y tế' as const, href: '/system-admin/hospitals', icon: Building2 },
-        ...filteredBaseTabs,
+        ...filteredBaseTabs.map((tab) => {
+          if (tab.name === 'Cấu hình tích hợp') {
+            return { ...tab, href: '/system-admin/integrations' };
+          }
+          if (tab.name === 'Nhật ký kiểm toán') {
+            return { ...tab, href: '/system-admin/audit-logs' };
+          }
+          return tab;
+        }),
       ]
     : filteredBaseTabs;
 
@@ -302,23 +333,53 @@ export function AdminPortalShell({
             <div className="hidden text-right text-[11px] md:block">
               <div className="font-bold text-ink">{displayName}</div>
               <div className="text-sub">
-                <b className="text-primary">{roleLabel}</b> • Quản trị Hệ thống
+                <b className="text-primary">{roleLabel}</b> •{' '}
+                {isSystemAdmin ? 'Quản trị Hệ thống' : 'Quản trị Cơ sở'}
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <div
-                className="grid h-9 w-9 place-items-center rounded-full bg-navy text-xs font-bold text-white shadow-sm ring-2 ring-slate-100"
-                title={displayName}
-              >
-                {avatarInitials}
+            <Popover
+              trigger={(open) => (
+                <span
+                  aria-label="Menu tài khoản quản trị"
+                  aria-expanded={open}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-1.5 transition-colors hover:bg-slate-100"
+                >
+                  <span
+                    className="grid h-9 w-9 place-items-center rounded-full bg-navy text-xs font-bold text-white shadow-sm ring-2 ring-slate-100"
+                    title={displayName}
+                  >
+                    {avatarInitials}
+                  </span>
+                  <ChevronDown
+                    className={`h-4 w-4 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`}
+                    aria-hidden="true"
+                  />
+                </span>
+              )}
+            >
+              <div className="min-w-[210px] p-1">
+                <div className="border-b border-border px-3 py-2">
+                  <div className="truncate text-xs font-bold text-ink">{displayName}</div>
+                  {user?.email && <div className="truncate text-[11px] text-sub">{user.email}</div>}
+                  <div className="mt-1 font-mono text-[10px] font-semibold text-primary">
+                    {roleLabel}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose-600 transition-colors hover:bg-rose-50"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  Đăng xuất
+                </button>
               </div>
-              <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />
-            </div>
+            </Popover>
           </div>
         </header>
 
-        <div className="flex-1">{children}</div>
+        <div className="min-w-0 flex-1">{children}</div>
 
         <footer className="border-t border-border bg-white px-6 py-4 text-[11px] text-sub">
           <div className="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-4">

@@ -7,6 +7,7 @@ import type { Doctor, WorkHistoryEntry } from '../types/doctor.types';
 export interface DoctorAdminApiItemDto {
   id: number;
   doctorCode: string;
+  hospitalId?: number | null;
   staffId?: number | null;
   staffCode?: string | null;
   fullName: string;
@@ -45,7 +46,27 @@ export interface AdminDoctorRoomOption {
   name: string;
   label: string;
   departmentName: string;
+  roomType: string;
   status: string;
+}
+
+export interface DoctorServiceAuthorizationOption {
+  serviceId: number;
+  serviceCode: string;
+  name: string;
+  departmentId: number | null;
+  departmentName: string | null;
+  isAuthorized: boolean;
+}
+
+export interface DoctorServiceAuthorizationsResponse {
+  doctorId: number;
+  doctorCode: string;
+  doctorName: string;
+  hospitalId: number | null;
+  departmentId: number | null;
+  departmentName: string | null;
+  services: DoctorServiceAuthorizationOption[];
 }
 
 export interface AdminDoctorSpecialtyOption {
@@ -148,6 +169,8 @@ export function mapAdminDoctorDto(dto: DoctorAdminApiItemDto): AdminDoctorRecord
     email: dto.email || '',
     degree: dto.degree || '',
     specialty: dto.specialtyName || '',
+    hospitalId: dto.hospitalId ?? null,
+    departmentId: dto.departmentId ?? null,
     department: dto.departmentName || '',
     license: dto.licenseNumber || '',
     defaultRoomId: dto.defaultRoomId ?? null,
@@ -273,6 +296,7 @@ export async function fetchDoctorRoomsApi(): Promise<AdminDoctorRoomOption[]> {
             roomCode: string;
             name: string;
             departmentName?: string | null;
+            roomType?: string | null;
             status?: string | null;
             isActive?: boolean;
           }>;
@@ -282,10 +306,11 @@ export async function fetchDoctorRoomsApi(): Promise<AdminDoctorRoomOption[]> {
           roomCode: string;
           name: string;
           departmentName?: string | null;
+          roomType?: string | null;
           status?: string | null;
           isActive?: boolean;
         }>
-    >('/admin/rooms', { params: { page: 1, pageSize: 100 } });
+    >('/admin/rooms', { params: { page: 1, pageSize: 100, roomType: 'EXAMINATION' } });
     const raw = Array.isArray(data) ? data : (data?.data ?? []);
     return raw.map((r) => ({
       id: r.id,
@@ -293,6 +318,7 @@ export async function fetchDoctorRoomsApi(): Promise<AdminDoctorRoomOption[]> {
       name: r.name,
       label: `${r.roomCode} (${r.name})`,
       departmentName: r.departmentName ?? '',
+      roomType: (r.roomType ?? 'EXAMINATION').toUpperCase(),
       status: (r.status ?? (r.isActive === false ? 'INACTIVE' : 'ACTIVE')).toUpperCase(),
     }));
   } catch (error) {
@@ -365,5 +391,33 @@ export async function reactivateAdminDoctorApi(idOrCode: string): Promise<void> 
     await apiClient.patch(`/admin/doctors/${encodeURIComponent(idOrCode)}/reactivate`, {});
   } catch (error) {
     throw extractDoctorApiError(error, 'Không thể kích hoạt lại hồ sơ bác sĩ.');
+  }
+}
+
+export async function fetchDoctorServiceAuthorizationsApi(
+  idOrCode: string,
+): Promise<DoctorServiceAuthorizationsResponse> {
+  try {
+    const { data } = await apiClient.get<DoctorServiceAuthorizationsResponse>(
+      `/admin/doctors/${encodeURIComponent(idOrCode)}/services`,
+    );
+    return data;
+  } catch (error) {
+    throw extractDoctorApiError(error, 'Không thể tải danh sách dịch vụ phân quyền của bác sĩ.');
+  }
+}
+
+export async function updateDoctorServiceAuthorizationsApi(
+  idOrCode: string,
+  serviceIds: number[],
+): Promise<DoctorServiceAuthorizationsResponse> {
+  try {
+    const { data } = await apiClient.put<DoctorServiceAuthorizationsResponse>(
+      `/admin/doctors/${encodeURIComponent(idOrCode)}/services`,
+      { serviceIds },
+    );
+    return data;
+  } catch (error) {
+    throw extractDoctorApiError(error, 'Không thể cập nhật phân quyền dịch vụ khám cho bác sĩ.');
   }
 }

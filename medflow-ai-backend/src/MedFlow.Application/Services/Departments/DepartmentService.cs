@@ -230,7 +230,8 @@ public sealed class DepartmentService : IDepartmentService
     public async Task<DepartmentItemDto> CreateDepartmentAsync(
         long actorUserId,
         CreateDepartmentRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -306,6 +307,17 @@ public sealed class DepartmentService : IDepartmentService
         _dbContext.Departments.Add(department);
         await _dbContext.SaveChangesAsync(ct);
 
+        TryAddDepartmentAuditLog(
+            actorUserId,
+            department.HospitalId,
+            "DEPARTMENT_CREATED",
+            department.Id,
+            null,
+            new { department.DepartmentCode, department.Name, department.HospitalId, IsActive = isActive },
+            ipAddress,
+            nowUtc);
+        await _dbContext.SaveChangesAsync(ct);
+
         return new DepartmentItemDto(
             Id: department.Id,
             Code: department.DepartmentCode,
@@ -321,7 +333,8 @@ public sealed class DepartmentService : IDepartmentService
         long actorUserId,
         long id,
         UpdateDepartmentRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
         {
@@ -428,6 +441,16 @@ public sealed class DepartmentService : IDepartmentService
             }
             dept.IsActive = request.IsActive.Value;
         }
+
+        TryAddDepartmentAuditLog(
+            actorUserId,
+            dept.HospitalId,
+            "DEPARTMENT_UPDATED",
+            dept.Id,
+            null,
+            new { dept.DepartmentCode, dept.Name, dept.HospitalId, IsActive = dept.IsActive ?? true },
+            ipAddress,
+            nowUtc);
 
         await _dbContext.SaveChangesAsync(ct);
 
@@ -807,6 +830,40 @@ public sealed class DepartmentService : IDepartmentService
         }
 
         return (activeRoomsCount, activeDoctorsCount, activeServicesCount, totalPending, blockingReason, futureSlots);
+    }
+
+    private void TryAddDepartmentAuditLog(
+        long? actorUserId,
+        long? hospitalId,
+        string action,
+        long departmentId,
+        string? reason,
+        object changeData,
+        string? ipAddress,
+        DateTime nowUtc)
+    {
+        try
+        {
+            var ip = !string.IsNullOrWhiteSpace(ipAddress) && IPAddress.TryParse(ipAddress, out var parsedIp)
+                ? parsedIp
+                : null;
+
+            _dbContext.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = hospitalId,
+                Action = action,
+                EntityType = "DEPARTMENT",
+                EntityId = departmentId.ToString(),
+                Reason = reason,
+                ChangeData = JsonSerializer.Serialize(changeData),
+                IpAddress = ip,
+                OccurredAt = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc)
+            });
+        }
+        catch (NotSupportedException)
+        {
+        }
     }
 
     private async Task<(bool IsSystemAdmin, long? ActorHospitalId)> EnsureAdminAccessAsync(

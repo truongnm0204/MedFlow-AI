@@ -30,6 +30,7 @@ export function AppointmentPolicySidebar({
   const noShowMaxCount = safeInt(values.noShowMaxCount);
   const noShowLookbackDays = safeInt(values.noShowLookbackDays);
   const noShowBlockDays = safeInt(values.noShowBlockDays);
+  const checkinEarlyMinutes = safeInt(values.checkinEarlyMinutes);
 
   const noShowSummary =
     noShowBlockDays > 0
@@ -63,7 +64,8 @@ export function AppointmentPolicySidebar({
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-sub">
               Mở đặt trước tối đa {bookingWindowDays} ngày, cách giờ khám ít nhất {bookingLeadHours}{' '}
-              giờ (tối đa {maxActiveBookings} lịch hoạt động/hồ sơ).
+              giờ (tối đa {maxActiveBookings} lịch hoạt động/hồ sơ). Cho phép check-in sớm tối đa{' '}
+              {checkinEarlyMinutes} phút trước giờ hẹn.
             </p>
           </div>
 
@@ -92,12 +94,10 @@ export function AppointmentPolicySidebar({
       <section className="rounded-xl border border-border bg-white p-6 shadow-sm">
         <div className="flex items-center gap-2">
           <History className="h-4 w-4 text-primary" aria-hidden="true" />
-          <h2 className="text-sm font-bold text-ink">
-            Phiên bản & Nhật ký kiểm toán (hospital_policies)
-          </h2>
+          <h2 className="text-sm font-bold text-ink">Phiên bản & Nhật ký kiểm toán</h2>
         </div>
         <p className="mt-1 text-[11px] text-sub">
-          Mỗi lần cập nhật sinh phiên bản mới trong cơ sở dữ liệu và ghi nhận nhật ký kiểm toán.
+          Mỗi lần cập nhật lưu phiên bản mới theo thời gian hiệu lực và ghi nhận nhật ký kiểm toán.
         </p>
 
         <div className="mt-4 space-y-3 border-t border-slate-100 pt-4 text-xs">
@@ -113,18 +113,11 @@ export function AppointmentPolicySidebar({
             <ul className="space-y-1.5">
               <li className="flex items-start gap-1.5">
                 <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-400" />
-                <span>
-                  Lưu tạo bản ghi phiên bản mới (
-                  <code className="font-mono">policy_version + 1</code>) trong bảng{' '}
-                  <code className="font-mono">hospital_policies</code>.
-                </span>
+                <span>Mỗi lần lưu sẽ tăng phiên bản cấu hình và bảo toàn lịch sử thay đổi.</span>
               </li>
               <li className="flex items-start gap-1.5">
                 <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-400" />
-                <span>
-                  Tự động ghi sự kiện <code className="font-mono">APPOINTMENT_POLICY_UPDATE</code>{' '}
-                  vào <code className="font-mono">audit_logs</code>.
-                </span>
+                <span>Tự động ghi nhận thao tác cập nhật chính sách vào nhật ký kiểm toán.</span>
               </li>
               <li className="flex items-start gap-1.5">
                 <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-slate-400" />

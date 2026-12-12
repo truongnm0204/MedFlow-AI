@@ -278,16 +278,16 @@ export function MedicinePricePage() {
           className="overflow-hidden rounded-xl border border-border bg-white shadow-xs"
         >
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1100px] table-fixed text-left text-xs">
+            <table className="w-full min-w-[920px] text-left text-xs">
               <thead className="border-b border-border bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-sub">
                 <tr>
                   <th className="w-[10%] px-4 py-3.5">MÃ THUỐC</th>
-                  <th className="w-[28%] px-4 py-3.5">TÊN THUỐC</th>
-                  <th className="w-[10%] px-4 py-3.5">ĐƠN VỊ</th>
+                  <th className="w-[24%] px-4 py-3.5">TÊN THUỐC</th>
+                  <th className="w-[8%] px-4 py-3.5">ĐƠN VỊ</th>
                   <th className="w-[12%] px-4 py-3.5">GIÁ HIỆN HÀNH</th>
-                  <th className="w-[16%] px-4 py-3.5">HIỆU LỰC</th>
-                  <th className="w-[10%] px-4 py-3.5">TRẠNG THÁI</th>
-                  <th className="w-[14%] px-4 py-3.5 pr-6 text-right">THAO TÁC</th>
+                  <th className="w-[14%] px-4 py-3.5">HIỆU LỰC</th>
+                  <th className="w-[12%] px-4 py-3.5 whitespace-nowrap">TRẠNG THÁI</th>
+                  <th className="w-[20%] px-4 py-3.5 pr-6 text-right">THAO TÁC</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -329,9 +329,9 @@ export function MedicinePricePage() {
                       </div>
                     </td>
 
-                    <td className="px-4 py-3.5">
+                    <td className="whitespace-nowrap px-4 py-3.5">
                       <span
-                        className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                        className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
                           medicine.isActive
                             ? 'bg-emerald-100 text-emerald-800'
                             : 'bg-slate-100 text-slate-600'

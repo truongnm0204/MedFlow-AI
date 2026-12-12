@@ -6,10 +6,12 @@ import {
   fetchAdminDoctorsApi,
   fetchDoctorDepartmentsApi,
   fetchDoctorRoomsApi,
+  fetchDoctorServiceAuthorizationsApi,
   fetchDoctorSpecialtiesApi,
   fetchDoctorStaffOptionsApi,
   reactivateAdminDoctorApi,
   updateAdminDoctorApi,
+  updateDoctorServiceAuthorizationsApi,
 } from '../api/doctor-admin.api';
 import type { Doctor } from '../types/doctor.types';
 
@@ -87,6 +89,29 @@ export function useReactivateAdminDoctorMutation() {
   return useMutation({
     mutationFn: reactivateAdminDoctorApi,
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminDoctorsQueryKey });
+    },
+  });
+}
+
+export function useDoctorServiceAuthorizations(idOrCode: string) {
+  return useQuery({
+    queryKey: ['admin', 'doctors', idOrCode, 'services'] as const,
+    queryFn: () => fetchDoctorServiceAuthorizationsApi(idOrCode),
+    enabled: Boolean(idOrCode),
+    retry: false,
+  });
+}
+
+export function useUpdateDoctorServiceAuthorizationsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ idOrCode, serviceIds }: { idOrCode: string; serviceIds: number[] }) =>
+      updateDoctorServiceAuthorizationsApi(idOrCode, serviceIds),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: ['admin', 'doctors', variables.idOrCode, 'services'],
+      });
       void queryClient.invalidateQueries({ queryKey: adminDoctorsQueryKey });
     },
   });

@@ -1,4 +1,5 @@
-export type IntegrationProviderKey = 'VIETQR_SEPAY' | 'SMTP_EMAIL' | 'AI_PROVIDER';
+export type IntegrationProviderKey =
+  'VIETQR_SEPAY' | 'SMTP_EMAIL' | 'AI_PROVIDER' | 'EKYC_PROVIDER';
 
 export type IntegrationStatus = 'ACTIVE' | 'DISABLED' | 'NEEDS_SETUP' | (string & {});
 
@@ -38,6 +39,20 @@ export interface AiIntegrationSettingsDto {
   disclaimerTemplate: string;
 }
 
+export interface EkycIntegrationSettingsDto {
+  backendUrl: string;
+  compareThreshold: number;
+  sessionTtlMinutes: number;
+  maxAttempts: number;
+  consentVersion: string;
+  mandatoryRegistration: boolean;
+  hasEncryptionKey: boolean;
+  hasHmacKey: boolean;
+  hasAccessToken: boolean;
+  hasPublicKeyCa: boolean;
+  isReadOnlyEnvManaged?: boolean;
+}
+
 export interface IntegrationProviderItemDto {
   providerKey: IntegrationProviderKey;
   displayName: string;
@@ -51,6 +66,17 @@ export interface IntegrationProviderItemDto {
   vietQr: VietQrIntegrationSettingsDto | null;
   smtp: SmtpIntegrationSettingsDto | null;
   ai: AiIntegrationSettingsDto | null;
+  ekyc?: EkycIntegrationSettingsDto | null;
+}
+
+export interface IntegrationConnectionTestResultDto {
+  providerKey: IntegrationProviderKey;
+  hospitalId: number;
+  success: boolean;
+  status: string;
+  latencyMs: number;
+  message: string;
+  checkedAtUtc: string;
 }
 
 export interface IntegrationConfigHospitalOptionDto {

@@ -29,7 +29,7 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
         public DbSet<Patient> Patients => Set<Patient>();
         public DbSet<Staff> Staff => Set<Staff>();
         public DbSet<Doctor> Doctors => Set<Doctor>();
-        public DbSet<DoctorServiceAuthorization> DoctorServiceAuthorizations => throw NotUsed();
+        public DbSet<DoctorServiceAuthorization> DoctorServiceAuthorizations => Set<DoctorServiceAuthorization>();
         public DbSet<ExaminationSlot> ExaminationSlots => Set<ExaminationSlot>();
         public DbSet<AuthSession> AuthSessions => throw NotUsed();
         public DbSet<AuthVerificationChallenge> AuthVerificationChallenges => throw NotUsed();
@@ -53,7 +53,6 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
-            modelBuilder.Ignore<DoctorServiceAuthorization>();
             modelBuilder.Ignore<AuthSession>();
             modelBuilder.Ignore<AuthVerificationChallenge>();
             modelBuilder.Ignore<ServicePrice>();
@@ -86,6 +85,12 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
                 b.HasKey(d => d.Id);
                 b.HasOne(d => d.Staff).WithOne(s => s.Doctor).HasForeignKey<Doctor>(d => d.StaffId);
                 b.HasOne(d => d.Specialty).WithMany().HasForeignKey(d => d.SpecialtyId);
+            });
+            modelBuilder.Entity<DoctorServiceAuthorization>(b =>
+            {
+                b.HasKey(a => new { a.DoctorId, a.ServiceId });
+                b.HasOne(a => a.Doctor).WithMany(d => d.ServiceAuthorizations).HasForeignKey(a => a.DoctorId);
+                b.HasOne(a => a.Service).WithMany().HasForeignKey(a => a.ServiceId);
             });
             modelBuilder.Entity<Service>(b =>
             {
@@ -231,9 +236,14 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
             IsActive = true
         };
         _db.Services.AddRange(srvEndocrine, srvCardio);
+        _db.DoctorServiceAuthorizations.AddRange(
+            new DoctorServiceAuthorization { DoctorId = 1, ServiceId = 1, IsActive = true },
+            new DoctorServiceAuthorization { DoctorId = 1, ServiceId = 2, IsActive = true },
+            new DoctorServiceAuthorization { DoctorId = 2, ServiceId = 1, IsActive = true },
+            new DoctorServiceAuthorization { DoctorId = 2, ServiceId = 2, IsActive = true });
 
-        var room102 = new HospitalRoom { Id = 1, HospitalId = 1, RoomCode = "PK-102", Name = "Phòng khám 102", DepartmentId = 1, Status = "ACTIVE", Capacity = 10 };
-        var room108 = new HospitalRoom { Id = 2, HospitalId = 1, RoomCode = "PK-108", Name = "Phòng khám 108", DepartmentId = 2, Status = "ACTIVE", Capacity = 10 };
+        var room102 = new HospitalRoom { Id = 1, HospitalId = 1, RoomCode = "PK-102", Name = "Phòng khám 102", RoomType = "EXAMINATION", DepartmentId = 1, Status = "ACTIVE", Capacity = 10 };
+        var room108 = new HospitalRoom { Id = 2, HospitalId = 1, RoomCode = "PK-108", Name = "Phòng khám 108", RoomType = "EXAMINATION", DepartmentId = 2, Status = "ACTIVE", Capacity = 10 };
         _db.HospitalRooms.AddRange(room102, room108);
 
         // Slots:
@@ -1809,5 +1819,119 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
 
         var persisted = await _db.ExaminationSlots.FindAsync(71L);
         Assert.NotEqual("FULL", persisted!.Status?.Trim().ToUpperInvariant());
+    }
+
+    [Fact]
+    public async Task CreateExaminationSlot_RejectsUnauthorizedDoctorServiceDiagnosticRoomOrMaintenanceRoom()
+    {
+        _db.Services.AddRange(
+            new Service { Id = 30, HospitalId = 1, ServiceCode = "EX-UNAUTH", Name = "Khám Mắt", ServiceType = "EXAMINATION", DepartmentId = 1, SpecialtyId = 1, IsActive = true },
+            new Service { Id = 31, HospitalId = 1, ServiceCode = "CLS-XQ", Name = "Chụp X-Quang", ServiceType = "DIAGNOSTIC", DepartmentId = 1, SpecialtyId = 1, IsActive = true });
+        _db.HospitalRooms.AddRange(
+            new HospitalRoom { Id = 30, HospitalId = 1, RoomCode = "XQ-30", Name = "Phòng X-Quang", DepartmentId = 1, RoomType = "DIAGNOSTIC", Status = "ACTIVE", Capacity = 5 },
+            new HospitalRoom { Id = 31, HospitalId = 1, RoomCode = "PK-MAINT", Name = "Phòng bảo trì", DepartmentId = 1, RoomType = "EXAMINATION", Status = "MAINTENANCE", Capacity = 5 });
+        await _db.SaveChangesAsync();
+
+        var unauthorizedEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 30, DoctorId: 1, RoomId: 1, Date: "2026-12-01", StartTime: "08:00", EndTime: "08:30", Capacity: 4)));
+        Assert.Contains("chưa được phân quyền", unauthorizedEx.Message);
+
+        var diagSvcEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 31, DoctorId: null, RoomId: 1, Date: "2026-12-01", StartTime: "08:30", EndTime: "09:00", Capacity: 4)));
+        Assert.Contains("EXAMINATION", diagSvcEx.Message);
+
+        var diagRoomEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 1, DoctorId: 1, RoomId: 30, Date: "2026-12-01", StartTime: "09:00", EndTime: "09:30", Capacity: 4)));
+        Assert.Contains("EXAMINATION", diagRoomEx.Message);
+
+        var maintRoomEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 1, DoctorId: 1, RoomId: 31, Date: "2026-12-01", StartTime: "09:30", EndTime: "10:00", Capacity: 4)));
+        Assert.Contains("bảo trì", maintRoomEx.Message);
+    }
+
+    [Fact]
+    public async Task CreateAndGetSlot_ResolvesHospitalNameForFacilityAndServiceSpecialtyFirst()
+    {
+        var created = await _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+            ServiceId: 2,
+            DoctorId: 1,
+            RoomId: 1,
+            Date: "2026-12-02",
+            StartTime: "08:00",
+            EndTime: "08:30",
+            Capacity: 4));
+
+        Assert.Equal("Bệnh viện Đa khoa MedFlow Hà Nội", created.Facility);
+        Assert.Equal(1L, created.HospitalId);
+        Assert.Equal("Tim mạch", created.Specialty);
+
+        var listed = await _service.GetExaminationSlotListAsync(13, new GetExaminationSlotListRequest(Keyword: created.Code));
+        var item = Assert.Single(listed.Data);
+        Assert.Equal("Bệnh viện Đa khoa MedFlow Hà Nội", item.Facility);
+        Assert.Equal(1L, item.HospitalId);
+        Assert.Equal("Tim mạch", item.Specialty);
+    }
+
+    [Fact]
+    public async Task CreateExaminationSlot_RejectsLegacyOutpatientOrEmptyRoomType()
+    {
+        _db.HospitalRooms.AddRange(
+            new HospitalRoom { Id = 32, HospitalId = 1, RoomCode = "PK-LEGACY", Name = "Phòng legacy", DepartmentId = 1, RoomType = "OUTPATIENT", Status = "ACTIVE", Capacity = 5 },
+            new HospitalRoom { Id = 33, HospitalId = 1, RoomCode = "PK-EMPTY", Name = "Phòng trống loại", DepartmentId = 1, RoomType = "", Status = "ACTIVE", Capacity = 5 });
+        await _db.SaveChangesAsync();
+
+        var legacyEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 1, DoctorId: 1, RoomId: 32, Date: "2026-12-03", StartTime: "08:00", EndTime: "08:30", Capacity: 4)));
+        Assert.Contains("EXAMINATION", legacyEx.Message);
+
+        var emptyEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 1, DoctorId: 1, RoomId: 33, Date: "2026-12-03", StartTime: "08:30", EndTime: "09:00", Capacity: 4)));
+        Assert.Contains("EXAMINATION", emptyEx.Message);
+    }
+
+    [Fact]
+    public async Task UpdateExaminationSlot_SlotOnNormalizedLegacyRoom_IsEditableWithoutRoomChange()
+    {
+        // Migration 065 normalizes legacy room_type values (OUTPATIENT/PROCEDURAL/empty/NULL/case
+        // variants) to EXAMINATION. A slot still bound to such a room must be editable in place
+        // (capacity/time/doctor) without forcing a room change. Simulates post-migration state.
+        var legacyNormalized = new HospitalRoom
+        {
+            Id = 41,
+            HospitalId = 1,
+            RoomCode = "PK-NORM-41",
+            Name = "Phòng legacy đã chuẩn hoá",
+            DepartmentId = 1,
+            RoomType = "EXAMINATION",
+            Status = "ACTIVE",
+            Capacity = 5
+        };
+        _db.HospitalRooms.Add(legacyNormalized);
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 41,
+            DoctorId = 1,
+            ServiceId = 1,
+            RoomId = 41,
+            StartsAt = new DateTime(2026, 12, 10, 8, 0, 0),
+            EndsAt = new DateTime(2026, 12, 10, 8, 30, 0),
+            Capacity = 4,
+            Status = "OPEN"
+        });
+        await _db.SaveChangesAsync();
+
+        // Edit only capacity — no RoomId in the request, so the validator walks the existing room.
+        var result = await _service.UpdateExaminationSlotAsync(13, 41, new UpdateExaminationSlotRequest(Capacity: 6));
+
+        Assert.NotNull(result);
+        Assert.Equal(41, result.Id);
+        Assert.Equal(6, result.CapacityMax);
+        Assert.Equal(41, result.RoomId);
     }
 }

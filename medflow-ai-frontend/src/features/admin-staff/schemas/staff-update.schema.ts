@@ -6,7 +6,15 @@ export const staffUpdateSchema = z.object({
   facility: z.string().min(1, 'Vui lòng chọn cơ sở'),
   email: z.string().trim().min(1, 'Vui lòng nhập email đăng nhập').email('Email không hợp lệ'),
   status: z.enum(['ACTIVE', 'LOCKED', 'DISABLED']),
-  role: z.enum(['DOCTOR', 'TECHNICIAN', 'NURSE', 'RECEPTIONIST']),
+  role: z.enum([
+    'DOCTOR',
+    'DIAGNOSTIC_STAFF',
+    'PHARMACY_STAFF',
+    'TECHNICIAN',
+    'NURSE',
+    'RECEPTIONIST',
+    'HOSPITAL_ADMIN',
+  ]),
   department: z.string().min(1, 'Vui lòng chọn khoa công tác'),
 });
 

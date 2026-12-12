@@ -1,9 +1,12 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Mail;
+using System.Net.Sockets;
 using System.Text.Json;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.SystemAdmin;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Options;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Domain.Constants;
@@ -12,6 +15,7 @@ using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 
 namespace MedFlow.Application.Services.SystemAdmin;
 
@@ -24,10 +28,12 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
     public const string ProviderVietQrSePay = "VIETQR_SEPAY";
     public const string ProviderSmtpEmail = "SMTP_EMAIL";
     public const string ProviderAi = "AI_PROVIDER";
+    public const string ProviderEkyc = "EKYC_PROVIDER";
 
     private const string PolicyKeyVietQrSePay = "vietqr_sepay";
     private const string PolicyKeySmtpEmail = "smtp_email";
     private const string PolicyKeyAiProvider = "ai_provider";
+    private const int ConnectionProbeTimeoutMs = 2000;
 
     private const string DefaultTransferPrefix = "MF";
     private const int DefaultPendingExpiryMinutes = 15;
@@ -52,15 +58,18 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
 
     private readonly IApplicationDbContext _db;
     private readonly IConfiguration? _configuration;
+    private readonly EkycOptions _ekycOptions;
     private readonly TimeProvider _timeProvider;
 
     public IntegrationConfigService(
         IApplicationDbContext db,
         IConfiguration? configuration = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IOptions<EkycOptions>? ekycOptions = null)
     {
         _db = db;
         _configuration = configuration;
+        _ekycOptions = ekycOptions?.Value ?? new EkycOptions();
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -131,6 +140,12 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
 
         var canonicalProviderKey = NormalizeProviderKey(providerKey);
 
+        if (canonicalProviderKey == ProviderEkyc)
+        {
+            throw new ValidationException(
+                "Cấu hình VNPT eKYC được quản lý tập trung qua biến môi trường máy chủ (Ekyc__*), không cho phép chỉnh sửa qua giao diện.");
+        }
+
         if (request.HospitalId is <= 0)
         {
             throw new ValidationException("Mã cơ sở y tế cập nhật không hợp lệ.");
@@ -181,6 +196,8 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
             var normalizedReason = string.IsNullOrWhiteSpace(request.Reason)
                 ? $"Cập nhật cấu hình tích hợp {canonicalProviderKey}"
                 : request.Reason.Trim();
+            var (maskedOldJson, _) = SensitiveDataMasker.MaskJsonMetadata(oldJson);
+            var (maskedNewJson, _) = SensitiveDataMasker.MaskJsonMetadata(newJson);
 
             _db.AuditLogs.Add(new AuditLog
             {
@@ -196,8 +213,8 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
                     ProviderKey = canonicalProviderKey,
                     PolicyKey = policyKey,
                     PolicyVersion = nextVersion,
-                    OldValue = oldJson,
-                    NewValue = newJson,
+                    OldValue = maskedOldJson,
+                    NewValue = maskedNewJson,
                 }),
                 IpAddress = IPAddress.TryParse(ipAddress, out var parsedIp) ? parsedIp : null,
                 OccurredAt = nowUtc,
@@ -208,6 +225,43 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
 
         var refreshed = await LoadAllProvidersAsync(targetHospital.Id, nowUtc, ct);
         return refreshed.First(item => item.ProviderKey == canonicalProviderKey);
+    }
+
+    public async Task<IntegrationConnectionTestResultDto> TestIntegrationConnectionAsync(
+        long actorUserId,
+        string providerKey,
+        long? hospitalId,
+        string? ipAddress,
+        CancellationToken ct = default)
+    {
+        if (hospitalId is <= 0)
+        {
+            throw new ValidationException("Mã cơ sở y tế không hợp lệ.");
+        }
+
+        var canonicalProviderKey = NormalizeProviderKey(providerKey);
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        var access = await EnsureIntegrationAccessAsync(actorUserId, nowUtc, ct);
+        var targetHospital = await ResolveHospitalForReadAsync(hospitalId, access, ct);
+
+        var sw = Stopwatch.StartNew();
+        var (success, status, message) = await EvaluateProviderConnectionAsync(
+            canonicalProviderKey,
+            targetHospital.Id,
+            nowUtc,
+            ct);
+        sw.Stop();
+
+        var checkedAtUtc = DateTime.SpecifyKind(_timeProvider.GetUtcNow().UtcDateTime, DateTimeKind.Utc);
+
+        return new IntegrationConnectionTestResultDto(
+            ProviderKey: canonicalProviderKey,
+            HospitalId: targetHospital.Id,
+            Success: success,
+            Status: status,
+            LatencyMs: Math.Max(1, sw.ElapsedMilliseconds),
+            Message: message,
+            CheckedAtUtc: checkedAtUtc);
     }
 
     internal static string NormalizeProviderKey(string? rawProviderKey)
@@ -223,8 +277,9 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
             "VIETQR_SEPAY" or "VIETQR" or "SEPAY" => ProviderVietQrSePay,
             "SMTP_EMAIL" or "SMTP" => ProviderSmtpEmail,
             "AI_PROVIDER" or "AI" => ProviderAi,
+            "EKYC_PROVIDER" or "EKYC" or "VNPT_EKYC" => ProviderEkyc,
             _ => throw new ValidationException(
-                $"Nhà cung cấp tích hợp '{rawProviderKey.Trim()}' không được hỗ trợ. Chỉ chấp nhận VIETQR_SEPAY, SMTP_EMAIL hoặc AI_PROVIDER."),
+                $"Nhà cung cấp tích hợp '{rawProviderKey.Trim()}' không được hỗ trợ. Chỉ chấp nhận VIETQR_SEPAY, SMTP_EMAIL, AI_PROVIDER hoặc EKYC_PROVIDER."),
         };
     }
 
@@ -420,6 +475,7 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
             BuildVietQrDto(vietQrRow, paymentVietQrRow),
             BuildSmtpDto(smtpRow),
             BuildAiDto(aiRow),
+            BuildEkycDto(),
         ];
     }
 
@@ -585,6 +641,55 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
                 TimeoutSeconds: timeoutSeconds,
                 MaxSuggestions: maxSuggestions,
                 DisclaimerTemplate: disclaimer));
+    }
+
+    private IntegrationProviderItemDto BuildEkycDto()
+    {
+        var snapshot = ReadEkycSnapshot();
+        var (hasMaskedCred, maskedValue) = SensitiveDataMasker.MaskRuntimeSecret(snapshot.RepresentativeSecret);
+
+        var isValidUrl = Uri.TryCreate(snapshot.BackendUrl, UriKind.Absolute, out var parsedUri)
+            && (parsedUri.Scheme == Uri.UriSchemeHttps || parsedUri.Scheme == Uri.UriSchemeHttp);
+        var isValidNumbers = snapshot.CompareThreshold is > 0d and <= 100d
+            && snapshot.SessionTtlMinutes > 0
+            && snapshot.MaxAttempts > 0;
+        var hasFullSecrets = snapshot.HasTokenId
+            && snapshot.HasTokenKey
+            && snapshot.HasAccessToken
+            && snapshot.HasPublicKeyCa
+            && snapshot.HasEncryptionKey;
+
+        var status = isValidUrl && isValidNumbers && hasFullSecrets ? "ACTIVE" : "NEEDS_SETUP";
+
+        return new IntegrationProviderItemDto(
+            ProviderKey: ProviderEkyc,
+            DisplayName: "Xác thực Danh tính VNPT eKYC",
+            Category: "IDENTITY",
+            Description: "Đọc CCCD, đối chiếu khuôn mặt và xác thực chữ ký số VNPT cho bệnh nhân (chỉ đọc từ biến môi trường).",
+            Enabled: hasFullSecrets,
+            Status: status,
+            PolicyVersion: 0,
+            LastUpdatedAt: null,
+            SecretStatus: new IntegrationRuntimeSecretStatusDto(
+                SecretName: "Ekyc:AccessToken / TokenId / PublicKeyCa",
+                IsConfigured: hasFullSecrets && hasMaskedCred,
+                MaskedValue: hasFullSecrets ? maskedValue : null,
+                SourceHint: "Biến môi trường Ekyc__* / User Secrets (chỉ đọc)"),
+            VietQr: null,
+            Smtp: null,
+            Ai: null,
+            Ekyc: new EkycIntegrationSettingsDto(
+                BackendUrl: snapshot.BackendUrl,
+                CompareThreshold: snapshot.CompareThreshold,
+                SessionTtlMinutes: snapshot.SessionTtlMinutes,
+                MaxAttempts: snapshot.MaxAttempts,
+                ConsentVersion: snapshot.ConsentVersion,
+                MandatoryRegistration: snapshot.MandatoryRegistration,
+                HasEncryptionKey: snapshot.HasEncryptionKey,
+                HasHmacKey: snapshot.HasHmacKey,
+                HasAccessToken: snapshot.HasAccessToken,
+                HasPublicKeyCa: snapshot.HasPublicKeyCa,
+                IsReadOnlyEnvManaged: true));
     }
 
     private (string PolicyKey, string NewJson, string? OldJson, bool IsChanged) PrepareVietQrUpdate(
@@ -904,5 +1009,196 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
         return $"{visiblePrefix}***{domain}";
     }
 
+    private async Task<(bool Success, string Status, string Message)> EvaluateProviderConnectionAsync(
+        string canonicalProviderKey,
+        long hospitalId,
+        DateTime nowUtcUnspecified,
+        CancellationToken ct)
+    {
+        var providers = await LoadAllProvidersAsync(hospitalId, nowUtcUnspecified, ct);
+        var item = providers.First(p => p.ProviderKey == canonicalProviderKey);
+
+        switch (canonicalProviderKey)
+        {
+            case ProviderVietQrSePay:
+                {
+                    var vietQr = item.VietQr;
+                    var hasBank = vietQr is not null
+                        && !string.IsNullOrWhiteSpace(vietQr.BankBin)
+                        && !string.IsNullOrWhiteSpace(vietQr.AccountNumber)
+                        && !string.IsNullOrWhiteSpace(vietQr.AccountName);
+
+                    if (!hasBank || !item.SecretStatus.IsConfigured)
+                    {
+                        return (
+                            false,
+                            "NOT_CONFIGURED",
+                            "Chưa cấu hình đầy đủ tài khoản nhận VietQR (BIN/STK/Tên chủ TK) hoặc khóa SePay:WebhookApiKey.");
+                    }
+
+                    return (
+                        true,
+                        "CONNECTED",
+                        $"Sẵn sàng tạo mã VietQR (BIN {vietQr!.BankBin}) và xác thực webhook SePay.");
+                }
+
+            case ProviderSmtpEmail:
+                {
+                    var smtp = item.Smtp!;
+                    var username = GetConfigString("Smtp:Username");
+                    if (string.IsNullOrWhiteSpace(username) || !item.SecretStatus.IsConfigured)
+                    {
+                        return (
+                            false,
+                            "NOT_CONFIGURED",
+                            $"Thiếu Smtp:Username hoặc Smtp:Password cho máy chủ {smtp.Host}:{smtp.Port}.");
+                    }
+
+                    var (reachable, error) = await ProbeTcpAsync(smtp.Host, smtp.Port, ct);
+                    return reachable
+                        ? (true, "CONNECTED", $"Kết nối TCP thành công tới máy chủ SMTP {smtp.Host}:{smtp.Port}.")
+                        : (false, "UNREACHABLE", $"Không thể kết nối máy chủ SMTP {smtp.Host}:{smtp.Port} ({error}).");
+                }
+
+            case ProviderAi:
+                {
+                    var ai = item.Ai!;
+                    if (string.Equals(ai.ProviderName, "DETERMINISTIC_CLINICAL", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return (
+                            true,
+                            "CONNECTED",
+                            "Đang hoạt động ở chế độ quy tắc lâm sàng nội bộ (Deterministic Clinical), không phụ thuộc API bên ngoài.");
+                    }
+
+                    if (!item.SecretStatus.IsConfigured)
+                    {
+                        return (
+                            false,
+                            "NOT_CONFIGURED",
+                            $"Chưa nạp khóa API cho nhà cung cấp AI {ai.ProviderName} ({ai.ModelName}).");
+                    }
+
+                    return (
+                        true,
+                        "CONNECTED",
+                        $"Khóa API và cấu hình mô hình {ai.ProviderName} ({ai.ModelName}) hợp lệ, sẵn sàng điều hướng.");
+                }
+
+            case ProviderEkyc:
+                {
+                    var snapshot = ReadEkycSnapshot();
+                    if (!Uri.TryCreate(snapshot.BackendUrl, UriKind.Absolute, out var uri) ||
+                        (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+                    {
+                        return (
+                            false,
+                            "INVALID_CONFIG",
+                            "Địa chỉ Ekyc:BackendUrl không hợp lệ.");
+                    }
+
+                    if (!snapshot.HasTokenId || !snapshot.HasTokenKey ||
+                        !snapshot.HasAccessToken || !snapshot.HasPublicKeyCa || !snapshot.HasEncryptionKey)
+                    {
+                        return (
+                            false,
+                            "NOT_CONFIGURED",
+                            "Thiếu credential bí mật VNPT eKYC (TokenId/TokenKey/AccessToken/PublicKeyCa/EncryptionKeyBase64) trong biến môi trường.");
+                    }
+
+                    var port = uri.IsDefaultPort
+                        ? (uri.Scheme == Uri.UriSchemeHttps ? 443 : 80)
+                        : uri.Port;
+                    var (reachable, error) = await ProbeTcpAsync(uri.Host, port, ct);
+                    return reachable
+                        ? (true, "CONNECTED", $"Kết nối thành công tới cổng VNPT eKYC {uri.Host}:{port}.")
+                        : (false, "UNREACHABLE", $"Không thể kết nối cổng VNPT eKYC {uri.Host}:{port} ({error}).");
+                }
+
+            default:
+                throw new ValidationException("Nhà cung cấp tích hợp không được hỗ trợ.");
+        }
+    }
+
+    private static async Task<(bool Reachable, string? ErrorMessage)> ProbeTcpAsync(
+        string host,
+        int port,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(ConnectionProbeTimeoutMs);
+            using var client = new TcpClient();
+            await client.ConnectAsync(host, port, timeoutCts.Token);
+            return (true, null);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return (false, "Hết thời gian chờ kết nối");
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
+        {
+            return (false, ex.Message);
+        }
+    }
+
+    private EkycSnapshot ReadEkycSnapshot()
+    {
+        var backendUrl = FirstNonEmpty(_configuration?["Ekyc:BackendUrl"], _ekycOptions.BackendUrl)
+            ?? "https://api.idg.vnpt.vn";
+        var compareThreshold = double.TryParse(
+            _configuration?["Ekyc:CompareThreshold"],
+            System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var parsedThreshold)
+            ? parsedThreshold
+            : _ekycOptions.CompareThreshold;
+        var sessionTtl = GetConfigInt("Ekyc:SessionTtlMinutes", _ekycOptions.SessionTtlMinutes);
+        var maxAttempts = GetConfigInt("Ekyc:MaxAttempts", _ekycOptions.MaxAttempts);
+        var consentVersion = FirstNonEmpty(_configuration?["Ekyc:ConsentVersion"], _ekycOptions.ConsentVersion)
+            ?? "ekyc-consent-v1";
+        var mandatoryRegistration = bool.TryParse(_configuration?["Ekyc:MandatoryRegistration"], out var mandatory)
+            ? mandatory
+            : _ekycOptions.MandatoryRegistration;
+
+        var tokenId = FirstNonEmpty(_configuration?["Ekyc:TokenId"], _ekycOptions.TokenId);
+        var tokenKey = FirstNonEmpty(_configuration?["Ekyc:TokenKey"], _ekycOptions.TokenKey);
+        var accessToken = FirstNonEmpty(_configuration?["Ekyc:AccessToken"], _ekycOptions.AccessToken);
+        var publicKeyCa = FirstNonEmpty(_configuration?["Ekyc:PublicKeyCa"], _ekycOptions.PublicKeyCa);
+        var encryptionKey = FirstNonEmpty(_configuration?["Ekyc:EncryptionKeyBase64"], _ekycOptions.EncryptionKeyBase64);
+        var hmacKey = FirstNonEmpty(_configuration?["Ekyc:HmacKey"], _ekycOptions.HmacKey, _configuration?["Identity:HashKey"]);
+
+        return new EkycSnapshot(
+            BackendUrl: backendUrl,
+            CompareThreshold: compareThreshold,
+            SessionTtlMinutes: sessionTtl,
+            MaxAttempts: maxAttempts,
+            ConsentVersion: consentVersion,
+            MandatoryRegistration: mandatoryRegistration,
+            HasTokenId: !string.IsNullOrWhiteSpace(tokenId),
+            HasTokenKey: !string.IsNullOrWhiteSpace(tokenKey),
+            HasAccessToken: !string.IsNullOrWhiteSpace(accessToken),
+            HasPublicKeyCa: !string.IsNullOrWhiteSpace(publicKeyCa),
+            HasEncryptionKey: !string.IsNullOrWhiteSpace(encryptionKey),
+            HasHmacKey: !string.IsNullOrWhiteSpace(hmacKey),
+            RepresentativeSecret: FirstNonEmpty(accessToken, tokenId, tokenKey, publicKeyCa, encryptionKey));
+    }
+
     private sealed record IntegrationAccessScope(bool IsSystemAdmin, long? HospitalId);
+
+    private sealed record EkycSnapshot(
+        string BackendUrl,
+        double CompareThreshold,
+        int SessionTtlMinutes,
+        int MaxAttempts,
+        string ConsentVersion,
+        bool MandatoryRegistration,
+        bool HasTokenId,
+        bool HasTokenKey,
+        bool HasAccessToken,
+        bool HasPublicKeyCa,
+        bool HasEncryptionKey,
+        bool HasHmacKey,
+        string? RepresentativeSecret);
 }

@@ -164,8 +164,9 @@ function DepartmentEditForm({
               <input
                 id="dep-code"
                 readOnly
+                disabled
                 value={department.code}
-                className={`${inputClass} bg-canvas font-mono`}
+                className={`${inputClass} cursor-not-allowed bg-canvas font-mono text-sub`}
               />
             </div>
             <div>

@@ -155,7 +155,7 @@ export function ServiceEditModal() {
     try {
       await updateMutation.mutateAsync({
         serviceId: service.id,
-        values,
+        values: { ...values, code: service.code },
         departmentId: matchedDept?.id ?? null,
       });
       const editedDuringSubmit = JSON.stringify(getValues()) !== JSON.stringify(rawSnapshot);
@@ -229,6 +229,7 @@ export function ServiceEditModal() {
             >
               <input
                 readOnly
+                disabled
                 className={`${formControlClass} bg-slate-100 font-mono font-bold text-slate-700 cursor-not-allowed`}
                 {...register('code')}
               />

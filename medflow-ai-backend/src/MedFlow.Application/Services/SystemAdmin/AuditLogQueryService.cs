@@ -91,7 +91,7 @@ public sealed class AuditLogQueryService : IAuditLogQueryService
             .OrderBy(e => e)
             .ToListAsync(ct);
 
-        var filteredQuery = await ApplyFiltersAsync(scopedQuery, request, ct);
+        var filteredQuery = await ApplyFiltersAsync(scopedQuery, request, allHospitals, ct);
         var total = await filteredQuery.CountAsync(ct);
 
         var rows = await filteredQuery
@@ -359,6 +359,7 @@ public sealed class AuditLogQueryService : IAuditLogQueryService
     private async Task<IQueryable<AuditLog>> ApplyFiltersAsync(
         IQueryable<AuditLog> query,
         GetAuditLogsRequest request,
+        IReadOnlyList<Hospital> allHospitals,
         CancellationToken ct)
     {
         if (!string.IsNullOrWhiteSpace(request.Action))
@@ -416,13 +417,21 @@ public sealed class AuditLogQueryService : IAuditLogQueryService
                 .Distinct()
                 .ToArray();
 
+            var matchingHospitalIds = allHospitals
+                .Where(h =>
+                    (!string.IsNullOrEmpty(h.HospitalCode) && h.HospitalCode.Contains(rawKeyword, StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrEmpty(h.Name) && h.Name.Contains(rawKeyword, StringComparison.OrdinalIgnoreCase)))
+                .Select(h => h.Id)
+                .ToArray();
+
             query = query.Where(a =>
                 (parsedAuditId.HasValue && a.Id == parsedAuditId.Value) ||
                 a.Action.ToLower().Contains(kw) ||
                 a.EntityType.ToLower().Contains(kw) ||
                 (a.EntityId != null && a.EntityId.ToLower().Contains(kw)) ||
                 (a.Reason != null && a.Reason.ToLower().Contains(kw)) ||
-                (a.ActorUserId.HasValue && actorMatchIds.Contains(a.ActorUserId.Value)));
+                (a.ActorUserId.HasValue && actorMatchIds.Contains(a.ActorUserId.Value)) ||
+                (a.HospitalId.HasValue && matchingHospitalIds.Contains(a.HospitalId.Value)));
         }
 
         return query;

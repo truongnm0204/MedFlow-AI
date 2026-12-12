@@ -79,6 +79,9 @@ export interface ExaminationService {
   name: string;
   description: string;
   category: ServiceCategory;
+  hospitalId?: number | null;
+  facility?: string;
+  departmentId?: number | null;
   department: string;
   price: number;
   hasEffectivePrice?: boolean;

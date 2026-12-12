@@ -172,9 +172,11 @@ describe('AppointmentPolicyPage (SCR-ADM-POL-01)', () => {
 
     const windowInput = await screen.findByLabelText(/Số ngày được đặt trước tối đa/i);
     const blockDaysInput = screen.getByLabelText(/Số ngày khóa đặt lịch/i);
+    const checkinEarlyInput = screen.getByLabelText(/Số phút được check-in sớm trước giờ hẹn/i);
 
     fireEvent.change(windowInput, { target: { value: '45' } });
     fireEvent.change(blockDaysInput, { target: { value: '0' } });
+    fireEvent.change(checkinEarlyInput, { target: { value: '90' } });
 
     const submitBtn = screen.getByRole('button', { name: /Lưu cấu hình chính sách/i });
     fireEvent.click(submitBtn);
@@ -184,6 +186,7 @@ describe('AppointmentPolicyPage (SCR-ADM-POL-01)', () => {
         ...DEFAULT_APPOINTMENT_POLICY_VALUES,
         bookingWindowDays: 45,
         noShowBlockDays: 0,
+        checkinEarlyMinutes: 90,
       });
     });
 

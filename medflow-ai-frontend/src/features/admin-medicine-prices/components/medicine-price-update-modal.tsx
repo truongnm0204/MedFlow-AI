@@ -49,10 +49,10 @@ export function MedicinePriceUpdateModal() {
     resolver: zodResolver(updateMedicinePriceSchema),
     defaultValues: {
       price: medicine?.currentPriceAmount ?? medicine?.price ?? 0,
-      decisionNumber: medicine?.decisionNumber ?? '',
+      decisionNumber: '',
       effectiveDate: getHospitalLocalDateIso(),
       validTo: medicine?.validTo ?? '',
-      appliedBy: medicine?.appliedBy ?? 'Hội đồng Thuốc & Điều trị',
+      appliedBy: '',
       note: '',
     },
   });
@@ -61,10 +61,10 @@ export function MedicinePriceUpdateModal() {
     if (medicine) {
       reset({
         price: medicine.currentPriceAmount ?? medicine.price,
-        decisionNumber: medicine.decisionNumber ?? '',
+        decisionNumber: '',
         effectiveDate: getHospitalLocalDateIso(),
-        validTo: medicine.validTo ?? '',
-        appliedBy: medicine.appliedBy ?? 'Hội đồng Thuốc & Điều trị',
+        validTo: medicine?.validTo ?? '',
+        appliedBy: '',
         note: `Điều chỉnh giá thuốc ${medicine.name} theo quyết định mới`,
       });
     }

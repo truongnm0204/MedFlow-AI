@@ -11,3 +11,14 @@ public sealed record DeactivateStaffAccountResponseDto(
     bool DoctorProfileDeactivated,
     int RevokedSessionCount,
     DateTime DeactivatedAtUtc);
+
+public sealed record ReactivateStaffAccountRequest(string? Reason = null);
+
+public sealed record ReactivateStaffAccountResponseDto(
+    long StaffId,
+    long UserId,
+    string StaffCode,
+    string AccountStatus,
+    string StaffStatus,
+    bool DoctorProfileReactivated,
+    DateTime ReactivatedAtUtc);

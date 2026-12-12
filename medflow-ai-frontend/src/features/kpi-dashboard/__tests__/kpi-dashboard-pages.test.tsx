@@ -245,6 +245,8 @@ describe('Admin KPI dashboard page', () => {
 
     expect(screen.getByRole('img', { name: 'Tỷ lệ sử dụng phòng: 66,7%' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Tỷ lệ lấp đầy slot: 80%' })).toBeInTheDocument();
+    expect(screen.getByText('Lưu lượng tiếp nhận theo giờ')).toBeInTheDocument();
+    expect(screen.getByLabelText('Lọc KPI theo khoa phòng')).toBeInTheDocument();
   });
 });
 

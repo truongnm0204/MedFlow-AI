@@ -13,7 +13,7 @@ export const kpiDashboardQueryKeys = {
   reception: (params: KpiQueryParams) =>
     ['kpi-dashboard', 'reception', params.period, params.date] as const,
   admin: (params: KpiQueryParams) =>
-    ['kpi-dashboard', 'admin', params.period, params.date] as const,
+    ['kpi-dashboard', 'admin', params.period, params.date, params.departmentId ?? 'all'] as const,
 };
 
 const SHARED_QUERY_OPTIONS = {

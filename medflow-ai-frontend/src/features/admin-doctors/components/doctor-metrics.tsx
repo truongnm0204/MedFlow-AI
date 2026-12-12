@@ -4,7 +4,11 @@ import type { Doctor } from '../types/doctor.types';
 
 export function DoctorMetrics({ doctors }: { doctors: Doctor[] }) {
   const active = doctors.filter((doctor) => doctor.active).length;
-  const advanced = doctors.filter((doctor) => /Thạc sĩ|PGS|khoa II/.test(doctor.degree)).length;
+  const advanced = doctors.filter((doctor) =>
+    /ThS|Thạc sĩ|TS\.?\s*BS|Tiến sĩ|PGS|Phó Giáo sư|GS|Giáo sư|CKII|CK2|khoa II/i.test(
+      doctor.degree,
+    ),
+  ).length;
   const items: Array<{
     title: string;
     count: number;

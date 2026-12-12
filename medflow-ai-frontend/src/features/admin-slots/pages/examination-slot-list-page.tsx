@@ -116,6 +116,7 @@ export function ExaminationSlotListPage() {
         slot.code.toLowerCase().includes(term) ||
         slot.doctorName.toLowerCase().includes(term) ||
         slot.serviceName.toLowerCase().includes(term) ||
+        slot.serviceCode.toLowerCase().includes(term) ||
         slot.specialty.toLowerCase().includes(term) ||
         slot.room.toLowerCase().includes(term) ||
         slot.dateDisplay.toLowerCase().includes(term);
@@ -219,6 +220,7 @@ export function ExaminationSlotListPage() {
         onClose={() => setClosingSlot(null)}
         onSuccess={(slot, message) => {
           setFeedbackMessage(message || `Đã đóng khung giờ ${slot.code} thành công.`);
+          void refetch();
         }}
         onClosedWithAffectedBookings={(affected) => setAffectedSlots(affected)}
       />
@@ -230,6 +232,7 @@ export function ExaminationSlotListPage() {
         onClose={() => setReopeningSlot(null)}
         onSuccess={(slot, message) => {
           setFeedbackMessage(message || `Đã mở lại khung giờ ${slot.code} thành công.`);
+          void refetch();
         }}
       />
 
@@ -240,6 +243,7 @@ export function ExaminationSlotListPage() {
         onClose={() => setBatchClosingSlots(null)}
         onSuccess={(count, message) => {
           setFeedbackMessage(message || `Đã đóng hàng loạt ${count} khung giờ thành công.`);
+          void refetch();
         }}
         onClosedWithAffectedBookings={(affected) => setAffectedSlots(affected)}
       />

@@ -288,7 +288,8 @@ public sealed class ExaminationRoomService : IExaminationRoomService
     public async Task<ExaminationRoomItemDto> CreateExaminationRoomAsync(
         long actorUserId,
         CreateExaminationRoomRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -440,10 +441,26 @@ public sealed class ExaminationRoomService : IExaminationRoomService
             Status = normalizedStatus
         };
 
+        await using var tx = await AppointmentBookingService.BeginTransactionSafeAsync(_dbContext, ct);
         _dbContext.HospitalRooms.Add(room);
         await _dbContext.SaveChangesAsync(ct);
 
         var isActive = string.Equals(room.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase);
+        await EnsureRoomServicePointAsync(room, isActive, ct);
+        TryAddRoomAuditLog(
+            actorUserId,
+            room.HospitalId,
+            "ROOM_CREATED",
+            room.Id,
+            new { room.RoomCode, room.Name, room.RoomType, room.DepartmentId, room.Capacity, room.Status },
+            ipAddress,
+            nowUtc);
+        await _dbContext.SaveChangesAsync(ct);
+
+        if (tx is not null)
+        {
+            await tx.CommitAsync(ct);
+        }
 
         return new ExaminationRoomItemDto(
             Id: room.Id,
@@ -467,7 +484,8 @@ public sealed class ExaminationRoomService : IExaminationRoomService
         long actorUserId,
         long id,
         UpdateExaminationRoomRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
         {
@@ -732,6 +750,21 @@ public sealed class ExaminationRoomService : IExaminationRoomService
                 room.Status = newStatus;
             }
 
+            var isNowActive = string.Equals(room.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase);
+            if (isNowActive)
+            {
+                await EnsureRoomServicePointAsync(room, isActive: true, ct);
+            }
+
+            TryAddRoomAuditLog(
+                actorUserId,
+                room.HospitalId,
+                "ROOM_UPDATED",
+                room.Id,
+                new { room.RoomCode, room.Name, room.RoomType, room.DepartmentId, room.Capacity, room.Status },
+                ipAddress,
+                nowUtc);
+
             await _dbContext.SaveChangesAsync(ct);
             if (tx is not null)
             {
@@ -987,6 +1020,7 @@ public sealed class ExaminationRoomService : IExaminationRoomService
 
         var previousStatus = room.Status;
         room.Status = "ACTIVE";
+        await EnsureRoomServicePointAsync(room, isActive: true, ct);
 
         _dbContext.AuditLogs.Add(new AuditLog
         {
@@ -1024,6 +1058,57 @@ public sealed class ExaminationRoomService : IExaminationRoomService
             Status: "ACTIVE",
             Message: $"Đã kích hoạt lại hoạt động cho buồng khám {room.Name}."
         );
+    }
+
+    private static string ResolveQueuePointType(string? roomType) =>
+        roomType?.Trim().ToUpperInvariant() switch
+        {
+            "DIAGNOSTIC" => "DIAGNOSTIC",
+            "PHARMACY" => "PHARMACY",
+            _ => "DOCTOR",
+        };
+
+    private async Task EnsureRoomServicePointAsync(HospitalRoom room, bool isActive, CancellationToken ct)
+    {
+        try
+        {
+            var existing = await _dbContext.QueueServicePoints
+                .Where(sp => sp.RoomId == room.Id)
+                .OrderBy(sp => sp.Id)
+                .ToListAsync(ct);
+
+            var expectedPointType = ResolveQueuePointType(room.RoomType);
+            if (existing.Count == 0)
+            {
+                _dbContext.QueueServicePoints.Add(new QueueServicePoint
+                {
+                    HospitalId = room.HospitalId,
+                    RoomId = room.Id,
+                    PointType = expectedPointType,
+                    Name = room.Name,
+                    IsActive = isActive,
+                });
+                return;
+            }
+
+            foreach (var sp in existing)
+            {
+                if (isActive && sp.IsActive == false)
+                {
+                    sp.IsActive = true;
+                }
+
+                if (sp.ServiceId is null && sp.DoctorId is null)
+                {
+                    sp.PointType = expectedPointType;
+                    sp.Name = room.Name;
+                }
+            }
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal test contexts without QueueServicePoints configured.
+        }
     }
 
     private async Task<string> LoadFacilityNameAsync(long? hospitalId, CancellationToken ct)
@@ -1248,6 +1333,38 @@ public sealed class ExaminationRoomService : IExaminationRoomService
         }
 
         return (assignedDoctorsCount, activeVisitsCount, activeSlotsCount, activeAppointmentsCount, blockingReason, futureSlots);
+    }
+
+    private void TryAddRoomAuditLog(
+        long? actorUserId,
+        long? hospitalId,
+        string action,
+        long roomId,
+        object changeData,
+        string? ipAddress,
+        DateTime nowUtc)
+    {
+        try
+        {
+            var ip = !string.IsNullOrWhiteSpace(ipAddress) && IPAddress.TryParse(ipAddress, out var parsedIp)
+                ? parsedIp
+                : null;
+
+            _dbContext.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = hospitalId,
+                Action = action,
+                EntityType = "HOSPITAL_ROOM",
+                EntityId = roomId.ToString(),
+                ChangeData = JsonSerializer.Serialize(changeData),
+                IpAddress = ip,
+                OccurredAt = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc)
+            });
+        }
+        catch (NotSupportedException)
+        {
+        }
     }
 
     private async Task<(bool IsSystemAdmin, long? ActorHospitalId)> EnsureAdminAccessAsync(

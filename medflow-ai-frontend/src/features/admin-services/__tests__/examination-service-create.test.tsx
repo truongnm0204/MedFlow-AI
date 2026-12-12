@@ -81,7 +81,7 @@ describe('ExaminationServiceCreatePage (SCR-ADM-ESV-02 real API, no 300k prefill
     renderComponent();
 
     fireEvent.change(screen.getByPlaceholderText('EX-2-09'), { target: { value: 'INVALID_CODE' } });
-    fireEvent.click(screen.getByRole('button', { name: /Tạo dịch vụ nháp/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Tạo dịch vụ \[Ctrl\+S\]/i }));
 
     await waitFor(() => {
       expect(
@@ -113,7 +113,7 @@ describe('ExaminationServiceCreatePage (SCR-ADM-ESV-02 real API, no 300k prefill
     fireEvent.click(screen.getByRole('button', { name: /Lưu bản nháp/i }));
     expect(useExaminationServiceStore.getState().draft?.code).toBe('EX-GI-03');
 
-    fireEvent.click(screen.getByRole('button', { name: /Tạo dịch vụ nháp/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Tạo dịch vụ \[Ctrl\+S\]/i }));
 
     await waitFor(() => {
       expect(apiClient.post).toHaveBeenCalledWith(
@@ -143,7 +143,7 @@ describe('ExaminationServiceCreatePage (SCR-ADM-ESV-02 real API, no 300k prefill
     fireEvent.change(screen.getByLabelText(/Khoa chuyên môn quản lý/i), {
       target: { value: 'Khoa Khám bệnh' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Tạo dịch vụ nháp/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Tạo dịch vụ \[Ctrl\+S\]/i }));
 
     await waitFor(() => {
       expect(screen.getByText(/Mã dịch vụ "EX-1-01" đã tồn tại/i)).toBeInTheDocument();

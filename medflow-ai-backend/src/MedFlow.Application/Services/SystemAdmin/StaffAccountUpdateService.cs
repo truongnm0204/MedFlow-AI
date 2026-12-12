@@ -208,8 +208,9 @@ public sealed class StaffAccountUpdateService : IStaffAccountUpdateService
 
             _audit.Add(
                 actorUserId,
+                staff.HospitalId,
                 UpdatedAction,
-                "Staff",
+                "STAFF",
                 staff.Id.ToString(),
                 new
                 {

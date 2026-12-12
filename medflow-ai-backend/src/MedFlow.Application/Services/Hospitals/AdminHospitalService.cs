@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Hospitals;
@@ -173,7 +174,8 @@ public sealed class AdminHospitalService : IAdminHospitalService
     public async Task<AdminHospitalItemDto> CreateHospitalAsync(
         long actorUserId,
         CreateHospitalRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -208,6 +210,7 @@ public sealed class AdminHospitalService : IAdminHospitalService
             entity.Id,
             "HOSPITAL_CREATED",
             new { entity.HospitalCode, entity.Name, entity.Address, IsActive = entity.IsActive ?? true },
+            ipAddress,
             nowUtc,
             ct);
 
@@ -218,7 +221,8 @@ public sealed class AdminHospitalService : IAdminHospitalService
         long actorUserId,
         long id,
         UpdateHospitalRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
             throw new ValidationException("Mã ID cơ sở y tế không hợp lệ.");
@@ -280,6 +284,7 @@ public sealed class AdminHospitalService : IAdminHospitalService
                 Old = oldState,
                 New = new { entity.HospitalCode, entity.Name, entity.Address, IsActive = entity.IsActive ?? true },
             },
+            ipAddress,
             nowUtc,
             ct);
 
@@ -308,7 +313,8 @@ public sealed class AdminHospitalService : IAdminHospitalService
     public async Task<AdminHospitalItemDto> DeactivateHospitalAsync(
         long actorUserId,
         long id,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
             throw new ValidationException("Mã ID cơ sở y tế không hợp lệ.");
@@ -338,6 +344,7 @@ public sealed class AdminHospitalService : IAdminHospitalService
             entity.Id,
             "HOSPITAL_DEACTIVATED",
             new { entity.HospitalCode, entity.Name, IsActive = false },
+            ipAddress,
             nowUtc,
             ct);
 
@@ -347,7 +354,8 @@ public sealed class AdminHospitalService : IAdminHospitalService
     public async Task<AdminHospitalItemDto> ReactivateHospitalAsync(
         long actorUserId,
         long id,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
             throw new ValidationException("Mã ID cơ sở y tế không hợp lệ.");
@@ -371,10 +379,75 @@ public sealed class AdminHospitalService : IAdminHospitalService
             entity.Id,
             "HOSPITAL_REACTIVATED",
             new { entity.HospitalCode, entity.Name, IsActive = true },
+            ipAddress,
             nowUtc,
             ct);
 
         return await MapSingleHospitalAsync(entity, ct);
+    }
+
+    public async Task<IReadOnlyList<HospitalDto>> GetScopedHospitalsAsync(
+        long actorUserId,
+        CancellationToken ct = default)
+    {
+        if (actorUserId <= 0)
+            throw new UnauthorizedAccessException("Thông tin định danh người dùng không hợp lệ.");
+
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        var actorUser = await _db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == actorUserId, ct)
+            ?? throw new NotFoundException("User", actorUserId);
+
+        if (actorUser.AccountStatus != AccountStatus.ACTIVE)
+            throw new ForbiddenException("Tài khoản quản trị không ở trạng thái hoạt động.");
+
+        if (actorUser.LockedUntil.HasValue && actorUser.LockedUntil.Value > nowUtc)
+            throw new ForbiddenException("Tài khoản quản trị đang bị tạm khóa.");
+
+        var roleCodes = await (
+            from ur in _db.UserRoles.AsNoTracking()
+            join r in _db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+            where ur.UserId == actorUserId
+            select r.Code)
+            .ToListAsync(ct);
+
+        var isSystemAdmin = roleCodes.Any(c =>
+            string.Equals(c, RoleNames.SystemAdmin, StringComparison.OrdinalIgnoreCase));
+        var isHospitalAdmin = roleCodes.Any(c =>
+            string.Equals(c, RoleNames.HospitalAdmin, StringComparison.OrdinalIgnoreCase));
+
+        if (!isSystemAdmin && !isHospitalAdmin)
+            throw new ForbiddenException("Người dùng không có quyền truy cập danh sách cơ sở y tế quản trị.");
+
+        IQueryable<Hospital> query = _db.Hospitals.AsNoTracking().Where(h => h.IsActive ?? true);
+
+        if (!isSystemAdmin)
+        {
+            var actorStaff = await _db.Staff
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.UserId == actorUserId, ct);
+
+            if (actorStaff is null || !actorStaff.HospitalId.HasValue)
+                throw new ForbiddenException("Tài khoản quản trị bệnh viện chưa được gán cơ sở y tế.");
+
+            if (!string.Equals(actorStaff.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                throw new ForbiddenException("Hồ sơ nhân sự của quản trị viên bệnh viện đã ngừng hoạt động.");
+
+            var scopedHospitalId = actorStaff.HospitalId.Value;
+            query = query.Where(h => h.Id == scopedHospitalId);
+        }
+
+        return await query
+            .OrderBy(h => h.Name)
+            .ThenBy(h => h.Id)
+            .Select(h => new HospitalDto(
+                h.Id,
+                h.HospitalCode ?? string.Empty,
+                h.Name ?? string.Empty,
+                h.Address,
+                h.IsActive ?? true))
+            .ToListAsync(ct);
     }
 
     private async Task RequireSystemAdminAsync(
@@ -494,17 +567,23 @@ public sealed class AdminHospitalService : IAdminHospitalService
         long hospitalId,
         string action,
         object changeData,
+        string? ipAddress,
         DateTime nowUtc,
         CancellationToken ct)
     {
+        var ip = !string.IsNullOrWhiteSpace(ipAddress) && IPAddress.TryParse(ipAddress, out var parsedIp)
+            ? parsedIp
+            : null;
+
         _db.AuditLogs.Add(new AuditLog
         {
             ActorUserId = actorUserId,
             HospitalId = hospitalId,
             Action = action,
-            EntityType = "Hospital",
+            EntityType = "HOSPITAL",
             EntityId = hospitalId.ToString(CultureInfo.InvariantCulture),
             ChangeData = JsonSerializer.Serialize(changeData),
+            IpAddress = ip,
             OccurredAt = nowUtc,
         });
         await _db.SaveChangesAsync(ct);

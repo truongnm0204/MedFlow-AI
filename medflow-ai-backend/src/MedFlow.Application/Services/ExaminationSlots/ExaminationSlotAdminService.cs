@@ -7,6 +7,7 @@ using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Notifications;
+using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -322,7 +323,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
     public async Task<ExaminationSlotAdminItemDto> CreateExaminationSlotAsync(
         long actorUserId,
         CreateExaminationSlotRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -499,17 +501,13 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             }
         }
 
-        if (room != null && string.Equals(room.Status, "INACTIVE", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException("Buồng khám đang ngừng hoạt động.");
-        }
-
         // Must assign at least a doctor or a service
         if (service == null && doctor == null)
         {
             throw new ArgumentException("Vui lòng chỉ định dịch vụ khám hoặc bác sĩ cho khung giờ khám.");
         }
 
+        await ValidateSlotEntitiesForSchedulingAsync(service, doctor, room, ct);
         EnsureReferencedEntitiesHospitalScope(service, doctor, room, isSystemAdmin, actorHospitalId);
 
         // 4. Check for schedule conflicts (Doctor or Room overlapping)
@@ -558,6 +556,28 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         _db.ExaminationSlots.Add(slot);
         await _db.SaveChangesAsync(ct);
 
+        var createSlotHospitalId = ResolveEntitiesHospitalId(service, doctor, room) ?? actorHospitalId;
+        TryAddSlotAuditLog(
+            actorUserId: actorUserId,
+            hospitalId: createSlotHospitalId,
+            action: "EXAMINATION_SLOT_CREATED",
+            slotId: slot.Id,
+            reason: "Tạo khung giờ khám mới",
+            changeDataObject: new
+            {
+                slotCode = $"SLT-{slot.Id:D3}",
+                slot.ServiceId,
+                slot.DoctorId,
+                slot.RoomId,
+                startsAt = start,
+                endsAt = end,
+                slot.Capacity,
+                slot.Status,
+            },
+            ipAddress: ipAddress,
+            occurredAt: nowUtc);
+        await _db.SaveChangesAsync(ct);
+
         // 6. Map and return created slot DTO
         var doctorName = doctor?.Staff?.FullName ?? doctor?.DoctorCode ?? string.Empty;
         var serviceName = service?.Name ?? string.Empty;
@@ -568,10 +588,10 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             serviceType = "OUTPATIENT";
         }
 
-        var specialty = doctor?.Specialty?.Name ?? service?.Specialty?.Name ?? string.Empty;
+        var specialty = service?.Specialty?.Name ?? doctor?.Specialty?.Name ?? string.Empty;
         var roomCode = room?.RoomCode ?? room?.Name ?? string.Empty;
         var slotHospitalId = ResolveEntitiesHospitalId(service, doctor, room) ?? actorHospitalId;
-        var facility = room?.Department?.Name ?? await LoadHospitalNameAsync(slotHospitalId, ct);
+        var facility = await LoadHospitalNameAsync(slotHospitalId, ct);
 
         return new ExaminationSlotAdminItemDto(
             Id: slot.Id,
@@ -593,7 +613,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             EndTime: end.ToString("HH:mm"),
             Status: NormalizeStoredSlotStatus(status),
             Facility: facility,
-            NeedsReview: false
+            NeedsReview: false,
+            HospitalId: slotHospitalId
         );
     }
 
@@ -601,7 +622,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         long actorUserId,
         long id,
         UpdateExaminationSlotRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
         {
@@ -899,11 +921,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             targetRoomId = room.Id;
         }
 
-        if (room != null && string.Equals(room.Status, "INACTIVE", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException("Buồng khám đang ngừng hoạt động.");
-        }
-
+        await ValidateSlotEntitiesForSchedulingAsync(service, doctor, room, ct);
         EnsureReferencedEntitiesHospitalScope(service, doctor, room, isSystemAdmin, actorHospitalId);
 
         // 4. Check conflicts on update (excluding current slot id)
@@ -948,6 +966,27 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         slot.Capacity = targetCapacity;
         slot.Status = NormalizeStoredSlotStatus(targetStatus);
 
+        var updateSlotHospitalId = ResolveEntitiesHospitalId(service, doctor, room) ?? actorHospitalId;
+        TryAddSlotAuditLog(
+            actorUserId: actorUserId,
+            hospitalId: updateSlotHospitalId,
+            action: "EXAMINATION_SLOT_UPDATED",
+            slotId: slot.Id,
+            reason: "Cập nhật thông tin khung giờ khám",
+            changeDataObject: new
+            {
+                slotCode = $"SLT-{slot.Id:D3}",
+                slot.ServiceId,
+                slot.DoctorId,
+                slot.RoomId,
+                startsAt = targetStart,
+                endsAt = targetEnd,
+                slot.Capacity,
+                slot.Status,
+            },
+            ipAddress: ipAddress,
+            occurredAt: nowUtc);
+
         await _db.SaveChangesAsync(ct);
 
         // 6. Map and return
@@ -960,10 +999,10 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             serviceType = "OUTPATIENT";
         }
 
-        var specialty = doctor?.Specialty?.Name ?? service?.Specialty?.Name ?? string.Empty;
+        var specialty = service?.Specialty?.Name ?? doctor?.Specialty?.Name ?? string.Empty;
         var roomCode = room?.RoomCode ?? room?.Name ?? string.Empty;
         var slotHospitalId = ResolveEntitiesHospitalId(service, doctor, room) ?? actorHospitalId;
-        var facility = room?.Department?.Name ?? await LoadHospitalNameAsync(slotHospitalId, ct);
+        var facility = await LoadHospitalNameAsync(slotHospitalId, ct);
 
         string displayStatus;
         if (targetStatus == "CLOSED")
@@ -1007,7 +1046,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             EndTime: targetEnd.ToString("HH:mm"),
             Status: displayStatus,
             Facility: facility,
-            NeedsReview: needsReview
+            NeedsReview: needsReview,
+            HospitalId: slotHospitalId
         );
     }
 
@@ -2103,8 +2143,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             serviceType = "OUTPATIENT";
         }
 
-        var specialty = slot.Doctor?.Specialty?.Name
-                        ?? slot.Service?.Specialty?.Name
+        var specialty = slot.Service?.Specialty?.Name
+                        ?? slot.Doctor?.Specialty?.Name
                         ?? string.Empty;
 
         var room = slot.Room?.RoomCode ?? slot.Room?.Name ?? string.Empty;
@@ -2114,7 +2154,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
                            !string.IsNullOrWhiteSpace(hName)
             ? hName.Trim()
             : null;
-        var facility = slot.Room?.Department?.Name ?? hospitalName ?? UnknownFacilityFallback;
+        var facility = hospitalName ?? slot.Room?.Department?.Name ?? UnknownFacilityFallback;
 
         var rawStatus = (slot.Status ?? string.Empty).Trim().ToUpperInvariant();
         string displayStatus;
@@ -2141,7 +2181,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
                           slot.RoomId == null ||
                           (slot.Doctor != null && !slot.Doctor.IsActive) ||
                           (slot.Service != null && slot.Service.IsActive == false) ||
-                          (slot.Room != null && string.Equals(slot.Room.Status, "INACTIVE", StringComparison.OrdinalIgnoreCase));
+                          (slot.Room != null && (string.Equals(slot.Room.Status, "INACTIVE", StringComparison.OrdinalIgnoreCase) || string.Equals(slot.Room.Status, "MAINTENANCE", StringComparison.OrdinalIgnoreCase)));
 
         var isClosed = displayStatus == "CLOSED";
         return new ExaminationSlotAdminItemDto(
@@ -2169,7 +2209,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             CloseReason: isClosed ? closureMeta?.CloseReason : null,
             CloseReasonCode: isClosed ? closureMeta?.CloseReasonCode : null,
             CloseNote: isClosed ? closureMeta?.CloseNote : null,
-            AffectedBookingsAction: isClosed ? closureMeta?.AffectedBookingsAction : null
+            AffectedBookingsAction: isClosed ? closureMeta?.AffectedBookingsAction : null,
+            HospitalId: slotHospitalId
         );
     }
 
@@ -2676,6 +2717,61 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             .FirstOrDefaultAsync(ct);
 
         return !string.IsNullOrWhiteSpace(name) ? name.Trim() : UnknownFacilityFallback;
+    }
+
+    private async Task ValidateSlotEntitiesForSchedulingAsync(
+        Service? service,
+        Doctor? doctor,
+        HospitalRoom? room,
+        CancellationToken ct)
+    {
+        if (service is not null)
+        {
+            if (service.IsActive == false)
+            {
+                throw new ArgumentException("Dịch vụ khám đang bị tạm ngưng hoặc không hoạt động.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(service.ServiceType) &&
+                !string.Equals(service.ServiceType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("Chỉ có thể xếp lịch khung giờ cho dịch vụ khám bệnh (EXAMINATION).");
+            }
+        }
+
+        if (room is not null)
+        {
+            if (string.Equals(room.Status, "INACTIVE", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("Buồng khám đang ngừng hoạt động.");
+            }
+
+            if (string.Equals(room.Status, "MAINTENANCE", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("Buồng khám đang trong trạng thái bảo trì.");
+            }
+
+            if (!string.Equals(room.RoomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException($"Phòng '{room.RoomCode}' không phải là buồng khám bệnh (EXAMINATION).");
+            }
+        }
+
+        if (doctor is not null && service is not null)
+        {
+            var isAuthorized = await DoctorServiceEligibility.HasActiveAuthorizationAsync(
+                _db,
+                doctor.Id,
+                service.Id,
+                ct);
+
+            if (!isAuthorized)
+            {
+                var docName = doctor.Staff?.FullName ?? doctor.DoctorCode;
+                throw new ArgumentException(
+                    $"Bác sĩ {docName} chưa được phân quyền thực hiện dịch vụ '{service.ServiceCode} - {service.Name}'.");
+            }
+        }
     }
 
     private static void EnsureReferencedEntitiesHospitalScope(

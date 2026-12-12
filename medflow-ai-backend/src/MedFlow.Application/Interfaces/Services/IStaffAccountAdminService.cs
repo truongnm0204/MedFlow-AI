@@ -10,4 +10,11 @@ public interface IStaffAccountAdminService
         DeactivateStaffAccountRequest? request,
         string? ipAddress = null,
         CancellationToken ct = default);
+
+    Task<ReactivateStaffAccountResponseDto> ReactivateAsync(
+        long actorUserId,
+        long staffId,
+        ReactivateStaffAccountRequest? request = null,
+        string? ipAddress = null,
+        CancellationToken ct = default);
 }
