@@ -1267,7 +1267,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
         {
             "Con trai" or "Con gái" => "Hồ sơ nhi khoa ngoại trú",
             "Vợ" or "Chồng" => "Hồ sơ liên kết gia đình",
-            "Mẹ ruột" or "Bố ruột" => "Hồ sơ người cao tuổi",
+            "Mẹ ruột" or "Bố ruột" => "Hồ sơ liên kết gia đình",
             _ => "Hồ sơ thành viên liên kết"
         };
     }
