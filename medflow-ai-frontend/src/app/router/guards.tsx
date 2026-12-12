@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 
+import * as authApi from '@/features/auth/api/auth.api';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { hasAnyRole, hasPermission, normalizeRoleCodes } from '@/features/auth/utils/rbac';
 import {
@@ -8,6 +9,20 @@ import {
   isStaffRole,
   resolvePostLoginRedirect,
 } from '@/features/auth/utils/role-landing';
+
+function isJwtExpiredToken(token: string | null | undefined): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts[1]) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+    const parsed = JSON.parse(atob(padded)) as { exp?: unknown };
+    return typeof parsed.exp === 'number' && Number.isFinite(parsed.exp) && parsed.exp * 1_000 <= Date.now();
+  } catch {
+    return false;
+  }
+}
 /** Chặn route cần đăng nhập — chưa login → /login?returnUrl=<current>. */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -23,9 +38,35 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 /** Chặn route chỉ dành cho khách — đã login → về '/'. */
 export function GuestOnly({ children }: { children: ReactNode }) {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const refreshToken = useAuthStore((s) => s.refreshToken);
   const user = useAuthStore((s) => s.user);
+  const clearAuth = useAuthStore((s) => s.clearAuth);
+  const setUser = useAuthStore((s) => s.setUser);
   const [params] = useSearchParams();
-  if (isAuthenticated) {
+  const expiredAccess = Boolean(isAuthenticated && accessToken && isJwtExpiredToken(accessToken));
+
+  useEffect(() => {
+    if (!expiredAccess) return;
+    if (!refreshToken) {
+      clearAuth();
+      return;
+    }
+    let cancelled = false;
+    authApi
+      .getMe()
+      .then((profile) => {
+        if (!cancelled) setUser(profile);
+      })
+      .catch(() => {
+        if (!cancelled) clearAuth();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [expiredAccess, refreshToken, clearAuth, setUser]);
+
+  if (isAuthenticated && !expiredAccess) {
     return (
       <Navigate
         to={resolvePostLoginRedirect(params.get('returnUrl'), user?.roles, user?.permissions)}

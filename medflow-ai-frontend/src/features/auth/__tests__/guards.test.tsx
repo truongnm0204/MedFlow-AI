@@ -131,6 +131,18 @@ describe('GuestOnly', () => {
     renderWithRouter(<GuestOnly>GUEST FORM</GuestOnly>);
     expect(screen.getByText('GUEST FORM')).toBeDefined();
   });
+
+  it('token đã hết hạn (không có refreshToken) → xóa phiên stale và render form đăng nhập', () => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: 'eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE3MDAwMDAwMDB9.sig',
+      refreshToken: null,
+      user: { id: 1, email: 'p@test.com', fullName: 'BN', roles: ['PATIENT'], patientCode: 'P1' },
+    });
+    renderWithRouter(<GuestOnly>GUEST FORM</GuestOnly>);
+    expect(screen.getByText('GUEST FORM')).toBeDefined();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  });
 });
 
 describe('Role-specific Route Guards & CanAccess', () => {
