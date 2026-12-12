@@ -288,7 +288,8 @@ public sealed class ExaminationRoomService : IExaminationRoomService
     public async Task<ExaminationRoomItemDto> CreateExaminationRoomAsync(
         long actorUserId,
         CreateExaminationRoomRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -446,6 +447,14 @@ public sealed class ExaminationRoomService : IExaminationRoomService
 
         var isActive = string.Equals(room.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase);
         await EnsureRoomServicePointAsync(room, isActive, ct);
+        TryAddRoomAuditLog(
+            actorUserId,
+            room.HospitalId,
+            "ROOM_CREATED",
+            room.Id,
+            new { room.RoomCode, room.Name, room.RoomType, room.DepartmentId, room.Capacity, room.Status },
+            ipAddress,
+            nowUtc);
         await _dbContext.SaveChangesAsync(ct);
 
         if (tx is not null)
@@ -475,7 +484,8 @@ public sealed class ExaminationRoomService : IExaminationRoomService
         long actorUserId,
         long id,
         UpdateExaminationRoomRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
         {
@@ -745,6 +755,15 @@ public sealed class ExaminationRoomService : IExaminationRoomService
             {
                 await EnsureRoomServicePointAsync(room, isActive: true, ct);
             }
+
+            TryAddRoomAuditLog(
+                actorUserId,
+                room.HospitalId,
+                "ROOM_UPDATED",
+                room.Id,
+                new { room.RoomCode, room.Name, room.RoomType, room.DepartmentId, room.Capacity, room.Status },
+                ipAddress,
+                nowUtc);
 
             await _dbContext.SaveChangesAsync(ct);
             if (tx is not null)
@@ -1314,6 +1333,38 @@ public sealed class ExaminationRoomService : IExaminationRoomService
         }
 
         return (assignedDoctorsCount, activeVisitsCount, activeSlotsCount, activeAppointmentsCount, blockingReason, futureSlots);
+    }
+
+    private void TryAddRoomAuditLog(
+        long? actorUserId,
+        long? hospitalId,
+        string action,
+        long roomId,
+        object changeData,
+        string? ipAddress,
+        DateTime nowUtc)
+    {
+        try
+        {
+            var ip = !string.IsNullOrWhiteSpace(ipAddress) && IPAddress.TryParse(ipAddress, out var parsedIp)
+                ? parsedIp
+                : null;
+
+            _dbContext.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = hospitalId,
+                Action = action,
+                EntityType = "HOSPITAL_ROOM",
+                EntityId = roomId.ToString(),
+                ChangeData = JsonSerializer.Serialize(changeData),
+                IpAddress = ip,
+                OccurredAt = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc)
+            });
+        }
+        catch (NotSupportedException)
+        {
+        }
     }
 
     private async Task<(bool IsSystemAdmin, long? ActorHospitalId)> EnsureAdminAccessAsync(

@@ -71,7 +71,7 @@ public sealed class AdminHospitalsController : ControllerBase
         [FromBody] CreateHospitalRequest request,
         CancellationToken ct)
     {
-        var result = await _hospitalService.CreateHospitalAsync(GetUserId(), request, ct);
+        var result = await _hospitalService.CreateHospitalAsync(GetUserId(), request, ct, GetIp());
         return CreatedAtAction(nameof(GetHospitalById), new { id = result.Id }, result);
     }
 
@@ -88,7 +88,7 @@ public sealed class AdminHospitalsController : ControllerBase
         [FromBody] UpdateHospitalRequest request,
         CancellationToken ct)
     {
-        var result = await _hospitalService.UpdateHospitalAsync(GetUserId(), id, request, ct);
+        var result = await _hospitalService.UpdateHospitalAsync(GetUserId(), id, request, ct, GetIp());
         return Ok(result);
     }
 
@@ -117,7 +117,7 @@ public sealed class AdminHospitalsController : ControllerBase
         [FromRoute] long id,
         CancellationToken ct)
     {
-        var result = await _hospitalService.DeactivateHospitalAsync(GetUserId(), id, ct);
+        var result = await _hospitalService.DeactivateHospitalAsync(GetUserId(), id, ct, GetIp());
         return Ok(result);
     }
 
@@ -131,9 +131,13 @@ public sealed class AdminHospitalsController : ControllerBase
         [FromRoute] long id,
         CancellationToken ct)
     {
-        var result = await _hospitalService.ReactivateHospitalAsync(GetUserId(), id, ct);
+        var result = await _hospitalService.ReactivateHospitalAsync(GetUserId(), id, ct, GetIp());
         return Ok(result);
     }
+
+    private string? GetIp() =>
+        HttpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+        ?? HttpContext.Connection.RemoteIpAddress?.ToString();
 
     private long GetUserId()
     {

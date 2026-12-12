@@ -12,13 +12,15 @@ public interface IExaminationServiceAdminService
     Task<ExaminationServiceAdminItemDto> CreateExaminationServiceAsync(
         long actorUserId,
         CreateExaminationServiceRequest request,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? ipAddress = null);
 
     Task<ExaminationServiceAdminItemDto> UpdateExaminationServiceAsync(
         long actorUserId,
         long id,
         UpdateExaminationServiceRequest request,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? ipAddress = null);
 
     Task<DeactivateExaminationServiceResponseDto> DeactivateExaminationServiceAsync(
         long? actorUserId,

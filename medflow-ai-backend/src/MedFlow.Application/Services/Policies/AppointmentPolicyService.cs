@@ -187,6 +187,7 @@ public sealed class AppointmentPolicyService : IAppointmentPolicyService
         {
             _audit.Add(
                 userId,
+                hospitalId,
                 "APPOINTMENT_POLICY_UPDATE",
                 "HOSPITAL_POLICY",
                 hospitalId.ToString(),

@@ -12,13 +12,15 @@ public interface IExaminationSlotAdminService
     Task<ExaminationSlotAdminItemDto> CreateExaminationSlotAsync(
         long actorUserId,
         CreateExaminationSlotRequest request,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? ipAddress = null);
 
     Task<ExaminationSlotAdminItemDto> UpdateExaminationSlotAsync(
         long actorUserId,
         long id,
         UpdateExaminationSlotRequest request,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? ipAddress = null);
 
     Task<CloseExaminationSlotResponseDto> CloseExaminationSlotAsync(
         long? actorUserId,

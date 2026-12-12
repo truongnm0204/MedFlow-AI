@@ -11,4 +11,8 @@ public interface IAuditLogger
     /// <param name="changeData">payload to serialise into <c>change_data</c> jsonb</param>
     void Add(long? actorUserId, string action, string entityType,
         string? entityId, object? changeData, string? ipAddress);
+
+    void Add(long? actorUserId, long? hospitalId, string action, string entityType,
+        string? entityId, object? changeData, string? ipAddress)
+        => Add(actorUserId, action, entityType, entityId, changeData, ipAddress);
 }

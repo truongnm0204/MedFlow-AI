@@ -323,7 +323,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
     public async Task<ExaminationSlotAdminItemDto> CreateExaminationSlotAsync(
         long actorUserId,
         CreateExaminationSlotRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -555,6 +556,28 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         _db.ExaminationSlots.Add(slot);
         await _db.SaveChangesAsync(ct);
 
+        var createSlotHospitalId = ResolveEntitiesHospitalId(service, doctor, room) ?? actorHospitalId;
+        TryAddSlotAuditLog(
+            actorUserId: actorUserId,
+            hospitalId: createSlotHospitalId,
+            action: "EXAMINATION_SLOT_CREATED",
+            slotId: slot.Id,
+            reason: "Tạo khung giờ khám mới",
+            changeDataObject: new
+            {
+                slotCode = $"SLT-{slot.Id:D3}",
+                slot.ServiceId,
+                slot.DoctorId,
+                slot.RoomId,
+                startsAt = start,
+                endsAt = end,
+                slot.Capacity,
+                slot.Status,
+            },
+            ipAddress: ipAddress,
+            occurredAt: nowUtc);
+        await _db.SaveChangesAsync(ct);
+
         // 6. Map and return created slot DTO
         var doctorName = doctor?.Staff?.FullName ?? doctor?.DoctorCode ?? string.Empty;
         var serviceName = service?.Name ?? string.Empty;
@@ -598,7 +621,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         long actorUserId,
         long id,
         UpdateExaminationSlotRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
         {
@@ -940,6 +964,27 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
         slot.EndsAt = targetEnd;
         slot.Capacity = targetCapacity;
         slot.Status = NormalizeStoredSlotStatus(targetStatus);
+
+        var updateSlotHospitalId = ResolveEntitiesHospitalId(service, doctor, room) ?? actorHospitalId;
+        TryAddSlotAuditLog(
+            actorUserId: actorUserId,
+            hospitalId: updateSlotHospitalId,
+            action: "EXAMINATION_SLOT_UPDATED",
+            slotId: slot.Id,
+            reason: "Cập nhật thông tin khung giờ khám",
+            changeDataObject: new
+            {
+                slotCode = $"SLT-{slot.Id:D3}",
+                slot.ServiceId,
+                slot.DoctorId,
+                slot.RoomId,
+                startsAt = targetStart,
+                endsAt = targetEnd,
+                slot.Capacity,
+                slot.Status,
+            },
+            ipAddress: ipAddress,
+            occurredAt: nowUtc);
 
         await _db.SaveChangesAsync(ct);
 

@@ -17,13 +17,15 @@ public interface IAdminHospitalService
     Task<AdminHospitalItemDto> CreateHospitalAsync(
         long actorUserId,
         CreateHospitalRequest request,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? ipAddress = null);
 
     Task<AdminHospitalItemDto> UpdateHospitalAsync(
         long actorUserId,
         long id,
         UpdateHospitalRequest request,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? ipAddress = null);
 
     Task<AdminHospitalDependencySummaryDto> CheckDependenciesAsync(
         long actorUserId,
@@ -33,12 +35,14 @@ public interface IAdminHospitalService
     Task<AdminHospitalItemDto> DeactivateHospitalAsync(
         long actorUserId,
         long id,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? ipAddress = null);
 
     Task<AdminHospitalItemDto> ReactivateHospitalAsync(
         long actorUserId,
         long id,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? ipAddress = null);
 
     Task<IReadOnlyList<HospitalDto>> GetScopedHospitalsAsync(
         long actorUserId,

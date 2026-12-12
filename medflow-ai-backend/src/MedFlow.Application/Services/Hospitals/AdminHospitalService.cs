@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Hospitals;
@@ -173,7 +174,8 @@ public sealed class AdminHospitalService : IAdminHospitalService
     public async Task<AdminHospitalItemDto> CreateHospitalAsync(
         long actorUserId,
         CreateHospitalRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -208,6 +210,7 @@ public sealed class AdminHospitalService : IAdminHospitalService
             entity.Id,
             "HOSPITAL_CREATED",
             new { entity.HospitalCode, entity.Name, entity.Address, IsActive = entity.IsActive ?? true },
+            ipAddress,
             nowUtc,
             ct);
 
@@ -218,7 +221,8 @@ public sealed class AdminHospitalService : IAdminHospitalService
         long actorUserId,
         long id,
         UpdateHospitalRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
             throw new ValidationException("Mã ID cơ sở y tế không hợp lệ.");
@@ -280,6 +284,7 @@ public sealed class AdminHospitalService : IAdminHospitalService
                 Old = oldState,
                 New = new { entity.HospitalCode, entity.Name, entity.Address, IsActive = entity.IsActive ?? true },
             },
+            ipAddress,
             nowUtc,
             ct);
 
@@ -308,7 +313,8 @@ public sealed class AdminHospitalService : IAdminHospitalService
     public async Task<AdminHospitalItemDto> DeactivateHospitalAsync(
         long actorUserId,
         long id,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
             throw new ValidationException("Mã ID cơ sở y tế không hợp lệ.");
@@ -338,6 +344,7 @@ public sealed class AdminHospitalService : IAdminHospitalService
             entity.Id,
             "HOSPITAL_DEACTIVATED",
             new { entity.HospitalCode, entity.Name, IsActive = false },
+            ipAddress,
             nowUtc,
             ct);
 
@@ -347,7 +354,8 @@ public sealed class AdminHospitalService : IAdminHospitalService
     public async Task<AdminHospitalItemDto> ReactivateHospitalAsync(
         long actorUserId,
         long id,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? ipAddress = null)
     {
         if (id <= 0)
             throw new ValidationException("Mã ID cơ sở y tế không hợp lệ.");
@@ -371,6 +379,7 @@ public sealed class AdminHospitalService : IAdminHospitalService
             entity.Id,
             "HOSPITAL_REACTIVATED",
             new { entity.HospitalCode, entity.Name, IsActive = true },
+            ipAddress,
             nowUtc,
             ct);
 
@@ -558,17 +567,23 @@ public sealed class AdminHospitalService : IAdminHospitalService
         long hospitalId,
         string action,
         object changeData,
+        string? ipAddress,
         DateTime nowUtc,
         CancellationToken ct)
     {
+        var ip = !string.IsNullOrWhiteSpace(ipAddress) && IPAddress.TryParse(ipAddress, out var parsedIp)
+            ? parsedIp
+            : null;
+
         _db.AuditLogs.Add(new AuditLog
         {
             ActorUserId = actorUserId,
             HospitalId = hospitalId,
             Action = action,
-            EntityType = "Hospital",
+            EntityType = "HOSPITAL",
             EntityId = hospitalId.ToString(CultureInfo.InvariantCulture),
             ChangeData = JsonSerializer.Serialize(changeData),
+            IpAddress = ip,
             OccurredAt = nowUtc,
         });
         await _db.SaveChangesAsync(ct);

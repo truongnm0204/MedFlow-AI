@@ -12,13 +12,15 @@ public interface IExaminationRoomService
     Task<ExaminationRoomItemDto> CreateExaminationRoomAsync(
         long actorUserId,
         CreateExaminationRoomRequest request,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? ipAddress = null);
 
     Task<ExaminationRoomItemDto> UpdateExaminationRoomAsync(
         long actorUserId,
         long id,
         UpdateExaminationRoomRequest request,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        string? ipAddress = null);
 
     Task<ExaminationRoomDependencySummaryDto> CheckExaminationRoomDependenciesAsync(
         long? actorUserId,

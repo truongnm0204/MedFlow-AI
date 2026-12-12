@@ -168,6 +168,7 @@ public sealed class QueuePolicyService : IQueuePolicyService
         {
             _audit.Add(
                 userId,
+                hospitalId,
                 "QUEUE_POLICY_UPDATE",
                 "HOSPITAL_POLICY",
                 hospitalId.ToString(),
