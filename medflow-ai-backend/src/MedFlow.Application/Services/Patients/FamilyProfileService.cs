@@ -22,6 +22,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
     private const string UnverifiedIdentityText = "Chưa cập nhật CCCD";
     private const string PendingRedactedFullName = "Hồ sơ chờ xác minh";
     private const string PendingVerificationLabel = "Chờ xác minh";
+    private const string RejectedVerificationLabel = "Yêu cầu bị từ chối";
 
     private readonly IApplicationDbContext _db;
     private readonly IOptions<IdentityHashOptions>? _hashOptions;
@@ -56,7 +57,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             .Include(l => l.MemberPatient)
             .Where(l =>
                 l.OwnerPatientId == self.Id &&
-                l.RevokedAt == null &&
+                (l.RevokedAt == null || l.VerificationStatus == "REJECTED") &&
                 (l.ValidUntil == null || l.ValidUntil > nowLocal))
             .OrderBy(l => l.MemberPatientId)
             .ToListAsync(ct);
@@ -113,7 +114,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             .Include(l => l.MemberPatient)
             .Where(l =>
                 l.OwnerPatientId == self.Id &&
-                l.RevokedAt == null &&
+                (l.RevokedAt == null || l.VerificationStatus == "REJECTED") &&
                 (l.ValidUntil == null || l.ValidUntil > nowLocal));
 
         PatientFamilyLink? link;
@@ -325,11 +326,13 @@ public sealed class FamilyProfileService : IFamilyProfileService
 
                 if (existingLink != null)
                 {
+                    var isRejectedLink =
+                        string.Equals(existingLink.VerificationStatus, "REJECTED", StringComparison.OrdinalIgnoreCase);
                     var isCurrentlyLinkedOrPending =
+                        !isRejectedLink &&
                         existingLink.RevokedAt == null &&
                         (!existingLink.ValidUntil.HasValue || existingLink.ValidUntil.Value > nowLocal) &&
-                        !string.Equals(existingLink.VerificationStatus, "REVOKED", StringComparison.OrdinalIgnoreCase) &&
-                        !string.Equals(existingLink.VerificationStatus, "REJECTED", StringComparison.OrdinalIgnoreCase);
+                        !string.Equals(existingLink.VerificationStatus, "REVOKED", StringComparison.OrdinalIgnoreCase);
 
                     if (isCurrentlyLinkedOrPending)
                         throw new ConflictException("Hồ sơ người thân với số định danh này đã tồn tại trong danh sách của bạn.");
@@ -343,6 +346,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
                     existingLink.VerifiedByStaffId = null;
                     existingLink.VerifiedAt = null;
                     existingLink.LegacyAccessUntil = null;
+                    existingLink.RejectionReason = null;
 
                     TryAddPendingReviewAudit(
                         userId,
@@ -509,7 +513,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             .Include(l => l.MemberPatient)
             .Where(l =>
                 l.OwnerPatientId == self.Id &&
-                l.RevokedAt == null &&
+                (l.RevokedAt == null || l.VerificationStatus == "REJECTED") &&
                 (l.ValidUntil == null || l.ValidUntil > nowLocal));
 
         PatientFamilyLink? link;
@@ -535,29 +539,38 @@ public sealed class FamilyProfileService : IFamilyProfileService
 
         var linkStatus = link.VerificationStatus?.Trim().ToUpperInvariant();
         var linkMethod = link.VerificationMethod?.Trim().ToUpperInvariant();
+        var isOwnerCreatedPending =
+            linkStatus is "PENDING" or "NEEDS_REVIEW" &&
+            link.MemberCreatedByOwner &&
+            member.UserId is null;
         var canEditIdentity =
             linkStatus == "VERIFIED" &&
             (linkMethod is "STAFF" or "OTP" ||
              (linkMethod == "GUARDIAN_CREATED" && member.UserId is null));
-
-        var identityFieldsRequested =
-            request.FullName is not null ||
-            request.Gender is not null ||
+        var contactFieldsRequested =
             request.Address is not null ||
             request.Phone is not null ||
             request.Email is not null ||
-            request.BirthDate is not null ||
-            request.DateOfBirth.HasValue ||
-            request.BloodType is not null ||
             request.EmergencyContactName is not null ||
             request.EmergencyContactRelation is not null ||
             request.EmergencyPhone is not null;
+        var coreIdentityFieldsRequested =
+            request.FullName is not null ||
+            request.Gender is not null ||
+            request.BirthDate is not null ||
+            request.DateOfBirth.HasValue ||
+            request.BloodType is not null;
 
-        if (identityFieldsRequested && (member.UserId is not null || !canEditIdentity))
+        var forbidIdentityFields = coreIdentityFieldsRequested && (member.UserId is not null || !canEditIdentity);
+        var forbidContactFields = contactFieldsRequested &&
+            (member.UserId is not null || (!canEditIdentity && !isOwnerCreatedPending));
+
+        if (forbidIdentityFields || forbidContactFields)
         {
             throw new ForbiddenException(
                 "Không thể sửa thông tin định danh của hồ sơ người thân này. Vui lòng liên hệ quầy tiếp nhận.");
         }
+
         if (request.FullName is not null)
         {
             var nameTrimmed = request.FullName.Trim();
@@ -779,9 +792,12 @@ public sealed class FamilyProfileService : IFamilyProfileService
             throw new ValidationException("Không thể gỡ liên kết hồ sơ của chính bản thân.");
         }
 
+        // REJECTED links vẫn hiển thị trên trang gia đình (RevokedAt == null), nên lookup
+        // phải tìm được chúng để chủ hồ sơ gỡ khỏi danh sách.
         var linksQuery = _db.PatientFamilyLinks
             .Include(l => l.MemberPatient)
-            .Where(l => l.OwnerPatientId == self.Id && l.RevokedAt == null);
+            .Where(l => l.OwnerPatientId == self.Id &&
+                        (l.RevokedAt == null || l.VerificationStatus == "REJECTED"));
 
         PatientFamilyLink? link;
         if (parsedId.HasValue)
@@ -804,7 +820,11 @@ public sealed class FamilyProfileService : IFamilyProfileService
         if (!string.Equals(member.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
             throw new NotFoundException("FamilyMember", identifier);
 
-        if (!string.Equals(link.VerificationStatus, "PENDING", StringComparison.OrdinalIgnoreCase))
+        // Chỉ miễn kiểm tra lịch hẹn cho link chưa được xác minh (PENDING) hoặc đã bị từ chối
+        // (REJECTED — không còn hiệu lực liên kết). NEEDS_REVIEW vẫn chặn khi còn lịch hẹn,
+        // kèm thông báo rõ lý do để người dùng biết phải xử lý lịch hẹn trước.
+        if (!string.Equals(link.VerificationStatus, "PENDING", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(link.VerificationStatus, "REJECTED", StringComparison.OrdinalIgnoreCase))
         {
             var hasActiveAppointment = await _db.Appointments
                 .AsNoTracking()
@@ -813,11 +833,16 @@ public sealed class FamilyProfileService : IFamilyProfileService
 
             if (hasActiveAppointment)
             {
-                throw new ValidationException("Không thể gỡ liên kết do người thân đang có lịch hẹn khám chưa hoàn tất. Vui lòng hoàn tất hoặc hủy lịch hẹn trước khi gỡ hồ sơ.");
+                var statusVi = string.Equals(link.VerificationStatus, "NEEDS_REVIEW", StringComparison.OrdinalIgnoreCase)
+                    ? "đang chờ bổ sung thông tin xác minh"
+                    : "đang liên kết";
+                throw new ValidationException(
+                    $"Không thể gỡ liên kết: hồ sơ người thân {statusVi} và đang có lịch hẹn khám chưa hoàn tất. " +
+                    "Vui lòng hoàn tất hoặc hủy toàn bộ lịch hẹn của người thân trước, sau đó quay lại gỡ hồ sơ.");
             }
         }
-
         link.RevokedAt = HospitalClock.GetNow(_timeProvider);
+        link.RejectionReason = null;
 
         await _db.SaveChangesAsync(ct);
 
@@ -993,6 +1018,109 @@ public sealed class FamilyProfileService : IFamilyProfileService
         var isVerified = !isPendingOrUnverified && canBook && IdentificationNumber.HasVerifiedIdentity(member, _hashOptions);
         var canManage = canBook;
         var subStatus = canManage ? GetSubStatus(relationship, age) : "Chỉ đọc";
+
+        if (status == "REJECTED" && link.MemberCreatedByOwner)
+        {
+            // Hồ sơ do chính chủ tạo bị từ chối: chủ hồ sơ vẫn thấy thông tin mình đã nhập
+            // kèm trạng thái REJECTED + lý do, nhưng không có thêm quyền nào (không đặt lịch,
+            // không xem PHI). Chỉ gỡ được hoặc gửi lại yêu cầu mới.
+            var rejectedRelationship = MapRelationship(link.Relationship, member.Gender);
+            var isRejectedMinorChild =
+                rejectedRelationship.StartsWith("Con", StringComparison.OrdinalIgnoreCase) &&
+                age is < 18;
+            return new FamilyMemberResponse(
+                Id: $"FAM-{member.Id:D3}",
+                MemberPatientId: member.Id,
+                FullName: member.FullName,
+                Relationship: rejectedRelationship,
+                RelationshipBadgeColor: GetBadgeColor(rejectedRelationship),
+                PatientCode: member.PatientCode,
+                SubStatus: RejectedVerificationLabel,
+                IsPrimaryAccount: false,
+                AvatarUrl: null,
+                BirthDate: FormatDate(member.DateOfBirth),
+                Age: age,
+                Gender: MapGender(member.Gender),
+                Nationality: "Việt Nam",
+                IdentificationNo: UnverifiedIdentityText,
+                IdentityIssueDate: null,
+                IdentityIssuePlace: null,
+                IsIdentityVerified: false,
+                Phone: member.Phone,
+                Email: member.Email,
+                Address: member.Address,
+                Guardian: isRejectedMinorChild ? self.FullName : null,
+                EmergencyContactName: member.EmergencyContactName,
+                EmergencyContactRelation: member.EmergencyContactRelationship,
+                EmergencyPhone: member.EmergencyContactPhone,
+                LatestVisit: null,
+                FollowUpSchedule: null,
+                ServicePackage: null,
+                ClinicalNotes: null,
+                HasActiveAppointment: false,
+                ActiveAppointmentDetails: null,
+                OutpatientVisitsCount: 0,
+                ActivePrescriptionsCount: 0,
+                Vitals: new FamilyMemberVitalsDto(null, null, null),
+                Permissions: new FamilyMemberPermissionsDto(
+                    CanManage: false,
+                    CanBookAppointments: false,
+                    CanViewMedicalRecords: false,
+                    RelationshipStatus: "REJECTED",
+                    ConsentVerifiedAt: null,
+                    RejectionReason: link.RejectionReason
+                )
+            );
+        }
+
+        if (status == "REJECTED")
+        {
+            // Liên kết tới hồ sơ có sẵn trong viện bị từ chối: giữ anti-enumeration,
+            // không lộ bất kỳ thông tin định danh/liên hệ nào của member.
+            return new FamilyMemberResponse(
+                Id: $"FAM-{member.Id:D3}",
+                MemberPatientId: member.Id,
+                FullName: PendingRedactedFullName,
+                Relationship: relationship,
+                RelationshipBadgeColor: badgeColor,
+                PatientCode: null,
+                SubStatus: RejectedVerificationLabel,
+                IsPrimaryAccount: false,
+                AvatarUrl: null,
+                BirthDate: null,
+                Age: null,
+                Gender: null,
+                Nationality: "Việt Nam",
+                IdentificationNo: UnverifiedIdentityText,
+                IdentityIssueDate: null,
+                IdentityIssuePlace: null,
+                IsIdentityVerified: false,
+                Phone: null,
+                Email: null,
+                Address: null,
+                Guardian: null,
+                EmergencyContactName: null,
+                EmergencyContactRelation: null,
+                EmergencyPhone: null,
+                LatestVisit: null,
+                FollowUpSchedule: null,
+                ServicePackage: null,
+                ClinicalNotes: null,
+                HasActiveAppointment: false,
+                ActiveAppointmentDetails: null,
+                OutpatientVisitsCount: 0,
+                ActivePrescriptionsCount: 0,
+                Vitals: new FamilyMemberVitalsDto(null, null, null),
+                Permissions: new FamilyMemberPermissionsDto(
+                    CanManage: false,
+                    CanBookAppointments: false,
+                    CanViewMedicalRecords: false,
+                    RelationshipStatus: "REJECTED",
+                    ConsentVerifiedAt: null,
+                    RejectionReason: link.RejectionReason
+                )
+            );
+        }
 
         if (status == "PENDING" && link.MemberCreatedByOwner)
         {

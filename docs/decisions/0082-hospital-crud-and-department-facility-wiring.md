@@ -14,7 +14,7 @@ Three configuration screens contained hardcoded or incomplete catalog wiring (`#
 ## Decision
 
 1. **Canonical Room Types (`#963`)**:
-   - Standardize FE `admin-rooms` creation/edit UI strictly on `EXAMINATION | DIAGNOSTIC | PHARMACY` (mapping legacy `OUTPATIENT -> EXAMINATION` and `PROCEDURAL -> DIAGNOSTIC` on load), while BE `ExaminationRoomService` validates allowed `RoomType` values including legacy `PROCEDURAL` compatibility.
+   - Standardize FE `admin-rooms` creation/edit UI strictly on `EXAMINATION | DIAGNOSTIC | PHARMACY` (mapping legacy `OUTPATIENT -> EXAMINATION` and `PROCEDURAL -> DIAGNOSTIC` on load), while BE `ExaminationRoomService` strictly rejects `OUTPATIENT`/`PROCEDURAL` on create/update (legacy rows in existing data stay readable and FE normalizes them into canonical types when editing).
 2. **Hospitals CRUD (`SYSTEM_ADMIN`) & Real `hospitalId` Wiring (`#967`)**:
    - Add `IAdminHospitalService` / `AdminHospitalService` and `AdminHospitalsController` (`/api/v1/admin/hospitals`, alias `/api/v1/system-admin/hospitals`) guarded by `[Authorize(Roles = RoleNames.SystemAdmin)]` plus service-level active `SYSTEM_ADMIN` verification (`RequireSystemAdminAsync`).
    - Enforce unique uppercase `HospitalCode` (`ConflictException` on duplicates), block deactivation when active departments, rooms, staff, or services exist (`ConflictException` + `GET .../dependencies`), and log `HOSPITAL_CREATED`, `HOSPITAL_UPDATED`, `HOSPITAL_DEACTIVATED`, and `HOSPITAL_REACTIVATED` to `AuditLogs`.

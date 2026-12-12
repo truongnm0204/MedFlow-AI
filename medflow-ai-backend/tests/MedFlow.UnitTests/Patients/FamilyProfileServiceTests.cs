@@ -2603,4 +2603,351 @@ public sealed class FamilyProfileServiceTests : IDisposable
         Assert.Null(detail.Guardian);
         Assert.Null(detail.ClinicalNotes);
     }
+
+    [Fact]
+    public async Task UpdateFamilyMember_OwnerCreatedPending_ContactUpdateAllowed()
+    {
+        var user = new User { Id = 951, Email = "pending_edit@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 991, UserId = user.Id, User = user, FullName = "Chủ Hồ Sơ", Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 992,
+            PatientCode = "PAT-PEND-EDIT",
+            FullName = "Bé Cần Sửa",
+            DateOfBirth = new DateOnly(2019, 5, 20),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+            UserId = null,
+        };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            Relationship = "CHILD",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = true,
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        var result = await _sut.UpdateFamilyMemberAsync(user.Id, member.Id.ToString(), new UpdateFamilyMemberRequest
+        {
+            Phone = "0901234567",
+            Email = "Me.Test@medflow.vn",
+            Address = "456 Trần Hưng Đạo, Hà Nội",
+            EmergencyContactName = "Người Mẹ",
+            EmergencyContactRelation = "Mẹ ruột",
+            EmergencyPhone = "0977665544",
+        });
+
+        var stored = await _db.Patients.FindAsync(member.Id);
+        Assert.Equal("0901234567", stored!.Phone);
+        Assert.Equal("me.test@medflow.vn", stored.Email);
+        Assert.Equal("456 Trần Hưng Đạo, Hà Nội", stored.Address);
+        Assert.Equal("Người Mẹ", stored.EmergencyContactName);
+        Assert.Equal("Mẹ ruột", stored.EmergencyContactRelationship);
+        Assert.Equal("0977665544", stored.EmergencyContactPhone);
+        Assert.Equal("PENDING", result.Permissions?.RelationshipStatus);
+    }
+
+    [Fact]
+    public async Task UpdateFamilyMember_OwnerCreatedPending_IdentityFieldsStillForbidden()
+    {
+        var user = new User { Id = 952, Email = "pending_id@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 993, UserId = user.Id, User = user, Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 994,
+            PatientCode = "PAT-PEND-ID",
+            FullName = "Bé Không Đổi Tên",
+            Gender = "MALE",
+            Status = "ACTIVE",
+            UserId = null,
+        };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            Relationship = "CHILD",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = true,
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _sut.UpdateFamilyMemberAsync(user.Id, member.Id.ToString(), new UpdateFamilyMemberRequest { FullName = "Tên Mới Hoàn Toàn" }));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _sut.UpdateFamilyMemberAsync(user.Id, member.Id.ToString(), new UpdateFamilyMemberRequest { BirthDate = "2015-01-01" }));
+
+        var stored = await _db.Patients.FindAsync(member.Id);
+        Assert.Equal("Bé Không Đổi Tên", stored!.FullName);
+    }
+
+    [Fact]
+    public async Task UpdateFamilyMember_PendingNotOwnerCreated_ContactUpdateForbidden()
+    {
+        // Case (b): liên kết tới hồ sơ có sẵn trong viện, PENDING — không được sửa liên hệ
+        // vì sẽ ghi đè dữ liệu hồ sơ thật (anti-enumeration + bảo vệ PHI người khác).
+        var user = new User { Id = 953, Email = "pending_caseb@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 995, UserId = user.Id, User = user, Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 996,
+            PatientCode = "PAT-PEND-CASEB",
+            FullName = "Hồ Sơ Có Sẵn",
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+            UserId = null,
+        };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            Relationship = "MOTHER",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = false,
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _sut.UpdateFamilyMemberAsync(user.Id, member.Id.ToString(), new UpdateFamilyMemberRequest { Phone = "0912345678" }));
+
+        var stored = await _db.Patients.FindAsync(member.Id);
+        Assert.Null(stored!.Phone);
+    }
+
+    [Fact]
+    public async Task RejectedOwnerCreatedMember_VisibleWithReasonNoPermissionsAndRemovable()
+    {
+        var user = new User { Id = 954, Email = "rejected_owner@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 997, UserId = user.Id, User = user, FullName = "Chủ Hồ Sơ Bị Từ Chối", Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 998,
+            PatientCode = "PAT-REJ-01",
+            FullName = "Bé Bị Từ Chối",
+            DateOfBirth = new DateOnly(2020, 3, 15),
+            Gender = "FEMALE",
+            Phone = "0909998877",
+            Status = "ACTIVE",
+            UserId = null,
+        };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            Relationship = "CHILD",
+            VerificationStatus = "REJECTED",
+            MemberCreatedByOwner = true,
+            RejectionReason = "Giấy khai sinh không khớp họ tên",
+            RevokedAt = null,
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        // 1. Hiển thị trên trang gia đình (list) với trạng thái REJECTED + lý do.
+        var list = await _sut.GetFamilyMembersAsync(user.Id, includeSelf: false);
+        var card = Assert.Single(list);
+        Assert.Equal("REJECTED", card.Permissions?.RelationshipStatus);
+        Assert.Equal("Giấy khai sinh không khớp họ tên", card.Permissions?.RejectionReason);
+        Assert.Equal("Yêu cầu bị từ chối", card.SubStatus);
+        Assert.False(card.Permissions!.CanManage);
+        Assert.False(card.Permissions!.CanBookAppointments);
+        Assert.False(card.Permissions!.CanViewMedicalRecords);
+
+        // 2. Hồ sơ owner-created: thông tin chủ đã nhập vẫn hiển thị lại.
+        Assert.Equal("Bé Bị Từ Chối", card.FullName);
+        Assert.Equal("0909998877", card.Phone);
+
+        // 3. Detail cũng thấy được.
+        var detail = await _sut.GetFamilyMemberDetailAsync(user.Id, "FAM-998");
+        Assert.Equal("REJECTED", detail.Permissions?.RelationshipStatus);
+        Assert.Equal("Giấy khai sinh không khớp họ tên", detail.Permissions?.RejectionReason);
+
+        // 4. Gỡ được khỏi danh sách.
+        await _sut.RemoveFamilyMemberAsync(user.Id, member.Id.ToString());
+        var removed = await _db.PatientFamilyLinks.FindAsync(owner.Id, member.Id);
+        Assert.NotNull(removed!.RevokedAt);
+        Assert.Null(removed.RejectionReason);
+    }
+
+    [Fact]
+    public async Task RejectedExistingPatientLink_StaysRedactedAntiEnumeration()
+    {
+        // Case (b) bị từ chối: vẫn redacted, không lộ định danh/liên hệ hồ sơ thật.
+        var user = new User { Id = 955, Email = "rejected_caseb@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 1001, UserId = user.Id, User = user, Status = "ACTIVE" };
+        var member = new Patient
+        {
+            Id = 1002,
+            PatientCode = "PAT-REJ-CASEB",
+            FullName = "Hồ Sơ Thật Trong Viện",
+            Phone = "0911112222",
+            Status = "ACTIVE",
+        };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            Relationship = "SPOUSE",
+            VerificationStatus = "REJECTED",
+            MemberCreatedByOwner = false,
+            RejectionReason = "Không xác minh được quan hệ",
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        var list = await _sut.GetFamilyMembersAsync(user.Id, includeSelf: false);
+        var card = Assert.Single(list);
+        Assert.Equal("REJECTED", card.Permissions?.RelationshipStatus);
+        Assert.Equal("Hồ sơ chờ xác minh", card.FullName);
+        Assert.Null(card.Phone);
+        Assert.Null(card.BirthDate);
+        Assert.Null(card.PatientCode);
+
+        // Vẫn gỡ được.
+        await _sut.RemoveFamilyMemberAsync(user.Id, member.Id.ToString());
+        var removed = await _db.PatientFamilyLinks.FindAsync(owner.Id, member.Id);
+        Assert.NotNull(removed!.RevokedAt);
+    }
+
+    [Fact]
+    public async Task RejectedLink_CanBeResubmittedByOwner()
+    {
+        // Chủ hồ sơ gửi lại yêu cầu sau khi bị từ chối: link quay về PENDING, lý do bị xóa.
+        var user = new User { Id = 956, Email = "resubmit@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 1003, UserId = user.Id, User = user, FullName = "Chủ Gửi Lại", Status = "ACTIVE" };
+        var existing = new Patient
+        {
+            Id = 1004,
+            PatientCode = "PAT-RESUB-01",
+            FullName = "Người Thân Đã Có",
+            DateOfBirth = new DateOnly(1985, 6, 1),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        };
+        // Giả lập hash CCCD trùng để CreateFamilyMemberAsync tìm thấy existing patient.
+        var hashOptions = Microsoft.Extensions.Options.Options.Create(new MedFlow.Application.Options.IdentityHashOptions { HashKey = "unit-test-identity-key" });
+        var svcWithHash = new FamilyProfileService(_db, hashOptions);
+        var canonicalId = IdentificationNumber.Normalize("001085001234");
+        var hmac = IdentificationNumber.ComputeHmac(canonicalId!, "unit-test-identity-key");
+        existing.IdentificationHashHmac = hmac;
+
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = existing.Id,
+            Relationship = "MOTHER",
+            VerificationStatus = "REJECTED",
+            MemberCreatedByOwner = false,
+            RejectionReason = "Thiếu giấy tờ chứng minh quan hệ",
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, existing);
+        _db.PatientFamilyLinks.Add(link);
+        await _db.SaveChangesAsync();
+
+        await svcWithHash.CreateFamilyMemberAsync(user.Id, new CreateFamilyMemberRequest
+        {
+            FullName = "Người Thân Đã Có",
+            Relationship = "Mẹ ruột",
+            Gender = "Nữ",
+            BirthDate = "1985-06-01",
+            Address = "10 Nguyễn Trãi, Hà Nội",
+            IdentificationNo = "001085001234",
+        });
+
+        var stored = await _db.PatientFamilyLinks.FindAsync(owner.Id, existing.Id);
+        Assert.Equal("PENDING", stored!.VerificationStatus);
+        Assert.Null(stored.RejectionReason);
+        Assert.Null(stored.RevokedAt);
+    }
+
+    [Fact]
+    public async Task RemoveFamilyMember_NeedsReviewWithActiveAppointment_ErrorExplainsReason()
+    {
+        var user = new User { Id = 957, Email = "needsreview@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 1005, UserId = user.Id, User = user, Status = "ACTIVE" };
+        var member = new Patient { Id = 1006, FullName = "NGƯỜI THÂN NEEDS REVIEW", Status = "ACTIVE" };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            Relationship = "CHILD",
+            VerificationStatus = "NEEDS_REVIEW",
+            MemberCreatedByOwner = true,
+        };
+        var appt = new Appointment
+        {
+            Id = 402,
+            PatientId = member.Id,
+            Status = "CONFIRMED",
+            BookedAt = DateTime.UtcNow
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        _db.Appointments.Add(appt);
+        await _db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<ValidationException>(() =>
+            _sut.RemoveFamilyMemberAsync(user.Id, member.Id.ToString()));
+
+        Assert.Contains("lịch hẹn khám chưa hoàn tất", ex.Message);
+        Assert.Contains("chờ bổ sung thông tin xác minh", ex.Message);
+    }
+
+    [Fact]
+    public async Task RemoveFamilyMember_PendingWithActiveAppointment_StillAllowed()
+    {
+        // PENDING chưa có hiệu lực liên kết → hủy được dù member có lịch hẹn.
+        var user = new User { Id = 958, Email = "pending_remove@test.com", AccountStatus = AccountStatus.ACTIVE };
+        var owner = new Patient { Id = 1007, UserId = user.Id, User = user, Status = "ACTIVE" };
+        var member = new Patient { Id = 1008, FullName = "NGƯỜI THÂN PENDING", Status = "ACTIVE" };
+        var link = new PatientFamilyLink
+        {
+            OwnerPatientId = owner.Id,
+            MemberPatientId = member.Id,
+            Relationship = "CHILD",
+            VerificationStatus = "PENDING",
+            MemberCreatedByOwner = true,
+        };
+        var appt = new Appointment
+        {
+            Id = 403,
+            PatientId = member.Id,
+            Status = "CONFIRMED",
+            BookedAt = DateTime.UtcNow
+        };
+
+        _db.Users.Add(user);
+        _db.Patients.AddRange(owner, member);
+        _db.PatientFamilyLinks.Add(link);
+        _db.Appointments.Add(appt);
+        await _db.SaveChangesAsync();
+
+        await _sut.RemoveFamilyMemberAsync(user.Id, member.Id.ToString());
+        var removed = await _db.PatientFamilyLinks.FindAsync(owner.Id, member.Id);
+        Assert.NotNull(removed!.RevokedAt);
+    }
 }

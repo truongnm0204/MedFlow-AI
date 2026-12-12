@@ -478,7 +478,7 @@ public sealed class PatientIdentityClaimService : IPatientIdentityClaimService
             var staffHospitalId = authority.HospitalId
                 ?? throw new ForbiddenException(ForbiddenMessage);
             var affiliatedHospitals = await CollectAffiliatedHospitalsAsync(ownerPatientId, memberPatientId, ct);
-            if (affiliatedHospitals.Count > 0 && !affiliatedHospitals.Contains(staffHospitalId))
+            if (!affiliatedHospitals.Contains(staffHospitalId))
             {
                 throw new ForbiddenException(ForbiddenMessage);
             }
@@ -566,7 +566,7 @@ public sealed class PatientIdentityClaimService : IPatientIdentityClaimService
             if (scopeHospitalId.HasValue)
             {
                 var affiliated = await CollectAffiliatedHospitalsAsync(link.OwnerPatientId, link.MemberPatientId, ct);
-                if (affiliated.Count > 0 && !affiliated.Contains(scopeHospitalId.Value))
+                if (!affiliated.Contains(scopeHospitalId.Value))
                 {
                     continue;
                 }
@@ -689,7 +689,7 @@ public sealed class PatientIdentityClaimService : IPatientIdentityClaimService
             var staffHospitalId = authority.HospitalId
                 ?? throw new ForbiddenException(ForbiddenMessage);
             var affiliatedHospitals = await CollectAffiliatedHospitalsAsync(ownerPatientId, memberPatientId, ct);
-            if (affiliatedHospitals.Count > 0 && !affiliatedHospitals.Contains(staffHospitalId))
+            if (!affiliatedHospitals.Contains(staffHospitalId))
             {
                 throw new ForbiddenException(ForbiddenMessage);
             }
@@ -701,7 +701,8 @@ public sealed class PatientIdentityClaimService : IPatientIdentityClaimService
         }
 
         link.VerificationStatus = Rejected;
-        link.RevokedAt = nowLocal;
+        link.RevokedAt = null;
+        link.RejectionReason = reason;
         link.VerifiedByStaffId = authority.StaffId;
         link.VerifiedAt = nowLocal;
 

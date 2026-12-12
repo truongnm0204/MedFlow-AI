@@ -11,7 +11,8 @@ public sealed record FamilyMemberPermissionsDto(
     bool CanBookAppointments,
     bool CanViewMedicalRecords,
     string RelationshipStatus,
-    string? ConsentVerifiedAt
+    string? ConsentVerifiedAt,
+    string? RejectionReason = null
 );
 
 public sealed record FamilyMemberResponse(

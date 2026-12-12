@@ -334,7 +334,7 @@ public sealed class ExaminationRoomService : IExaminationRoomService
             throw new ArgumentException("Loại phòng không được vượt quá 20 ký tự.", nameof(request.RoomType));
         }
 
-        if (normalizedRoomType is not ("EXAMINATION" or "DIAGNOSTIC" or "PHARMACY" or "OUTPATIENT" or "PROCEDURAL"))
+        if (normalizedRoomType is not ("EXAMINATION" or "DIAGNOSTIC" or "PHARMACY"))
         {
             throw new ArgumentException("Loại phòng không hợp lệ (chấp nhận EXAMINATION, DIAGNOSTIC, PHARMACY).", nameof(request.RoomType));
         }
@@ -517,7 +517,7 @@ public sealed class ExaminationRoomService : IExaminationRoomService
                 throw new ArgumentException("Loại phòng không được vượt quá 20 ký tự.", nameof(request.RoomType));
             }
 
-            if (normalizedRoomType is not ("EXAMINATION" or "DIAGNOSTIC" or "PHARMACY" or "OUTPATIENT" or "PROCEDURAL"))
+            if (normalizedRoomType is not ("EXAMINATION" or "DIAGNOSTIC" or "PHARMACY"))
             {
                 throw new ArgumentException("Loại phòng không hợp lệ (chấp nhận EXAMINATION, DIAGNOSTIC, PHARMACY).", nameof(request.RoomType));
             }

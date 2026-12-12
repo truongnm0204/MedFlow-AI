@@ -179,7 +179,7 @@ public sealed class PatientIdentityClaimServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task RejectFamilyLinkAsync_RevokesLinkLogsAuditAndRejectsShortReason()
+    public async Task RejectFamilyLinkAsync_PersistsReasonKeepsLinkVisibleLogsAuditAndRejectsShortReason()
     {
         var (staffUser, _, _) = await SeedStaffAndPendingLinkAsync(staffHospitalId: 1, affiliatedHospitalId: 1);
 
@@ -194,10 +194,103 @@ public sealed class PatientIdentityClaimServiceTests : IDisposable
         Assert.Equal("REJECTED", rejected.VerificationStatus);
         var link = await _db.PatientFamilyLinks.FirstAsync(l => l.OwnerPatientId == 200 && l.MemberPatientId == 201);
         Assert.Equal("REJECTED", link.VerificationStatus);
-        Assert.NotNull(link.RevokedAt);
+        // REJECTED không revoke: chủ hồ sơ vẫn thấy trên trang gia đình kèm lý do từ chối.
+        Assert.Null(link.RevokedAt);
 
         var audit = await _db.AuditLogs.FirstOrDefaultAsync(a =>
             a.Action == "PATIENT_FAMILY_LINK_REJECTED" && a.EntityId == "200:201");
         Assert.NotNull(audit);
+    }
+
+    [Fact]
+    public async Task GetPendingFamilyLinksAsync_NoAffiliation_ReceptionSeesNothing()
+    {
+        // Bệnh nhân tự đăng ký online, chưa khám/đặt lịch ở bệnh viện nào → link PENDING
+        // không xuất hiện trong hàng đợi của bất kỳ lễ tân nào (không còn lọt quyền liên cơ sở).
+        var (staffUser, _, _) = await SeedStaffAndPendingLinkAsync(staffHospitalId: 1, affiliatedHospitalId: null);
+
+        var items = await _sut.GetPendingFamilyLinksAsync(staffUser.Id);
+
+        Assert.Empty(items);
+    }
+
+    [Fact]
+    public async Task VerifyFamilyLinkAsync_NoAffiliation_ReceptionForbidden()
+    {
+        var (staffUser, _, _) = await SeedStaffAndPendingLinkAsync(staffHospitalId: 1, affiliatedHospitalId: null);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _sut.VerifyFamilyLinkAsync(staffUser.Id, "200:201"));
+
+        var link = await _db.PatientFamilyLinks.FirstAsync(l => l.OwnerPatientId == 200 && l.MemberPatientId == 201);
+        Assert.Equal("PENDING", link.VerificationStatus);
+    }
+
+    [Fact]
+    public async Task RejectFamilyLinkAsync_NoAffiliation_ReceptionForbidden()
+    {
+        var (staffUser, _, _) = await SeedStaffAndPendingLinkAsync(staffHospitalId: 1, affiliatedHospitalId: null);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _sut.RejectFamilyLinkAsync(staffUser.Id, "200:201", new RejectFamilyLinkRequest("Không khớp giấy tờ gốc")));
+
+        var link = await _db.PatientFamilyLinks.FirstAsync(l => l.OwnerPatientId == 200 && l.MemberPatientId == 201);
+        Assert.Equal("PENDING", link.VerificationStatus);
+    }
+
+    [Fact]
+    public async Task VerifyFamilyLinkAsync_OtherHospitalAffiliation_ReceptionForbidden()
+    {
+        // Bệnh nhân liên quan tới bệnh viện 2; lễ tân bệnh viện 1 không được xác minh.
+        var (staffUser, _, _) = await SeedStaffAndPendingLinkAsync(staffHospitalId: 1, affiliatedHospitalId: 2);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _sut.VerifyFamilyLinkAsync(staffUser.Id, "200:201"));
+    }
+
+    [Fact]
+    public async Task VerifyFamilyLinkAsync_AffiliatedHospital_ReceptionCanVerify()
+    {
+        var (staffUser, _, _) = await SeedStaffAndPendingLinkAsync(staffHospitalId: 1, affiliatedHospitalId: 1);
+
+        var verified = await _sut.VerifyFamilyLinkAsync(staffUser.Id, "200:201");
+
+        Assert.Equal("VERIFIED", verified.VerificationStatus);
+    }
+
+    [Fact]
+    public async Task RejectFamilyLinkAsync_PersistsReasonAndKeepsLinkVisibleForOwner()
+    {
+        var (staffUser, _, _) = await SeedStaffAndPendingLinkAsync(staffHospitalId: 1, affiliatedHospitalId: 1);
+
+        var rejected = await _sut.RejectFamilyLinkAsync(
+            staffUser.Id,
+            "200:201",
+            new RejectFamilyLinkRequest("Không khớp giấy khai sinh bản gốc"));
+
+        Assert.Equal("REJECTED", rejected.VerificationStatus);
+        var link = await _db.PatientFamilyLinks.FirstAsync(l => l.OwnerPatientId == 200 && l.MemberPatientId == 201);
+        Assert.Equal("REJECTED", link.VerificationStatus);
+        // Link bị từ chối KHÔNG bị revoke: chủ hồ sơ vẫn thấy trên trang gia đình kèm lý do.
+        Assert.Null(link.RevokedAt);
+        Assert.Equal("Không khớp giấy khai sinh bản gốc", link.RejectionReason);
+    }
+
+    [Fact]
+    public async Task GetPendingFamilyLinksAsync_SystemAdminSeesAllEvenWithoutAffiliation()
+    {
+        var (staffUser, _, _) = await SeedStaffAndPendingLinkAsync(staffHospitalId: 1, affiliatedHospitalId: null);
+        var sysRole = new Role { Id = 11, Code = RoleNames.SystemAdmin, Name = "SystemAdmin" };
+        var sysUser = new User { Id = 101, Email = "sys@test.com", AccountStatus = AccountStatus.ACTIVE };
+        _db.Roles.Add(sysRole);
+        _db.Users.Add(sysUser);
+        _db.UserRoles.Add(new UserRole { UserId = sysUser.Id, RoleId = sysRole.Id });
+        // SYSTEM_ADMIN đủ quyền nhờ permission PatientIdentityVerify gán qua role SystemAdmin.
+        _db.RolePermissions.Add(new RolePermission { RoleId = sysRole.Id, PermissionId = 10 });
+        await _db.SaveChangesAsync();
+
+        var items = await _sut.GetPendingFamilyLinksAsync(sysUser.Id);
+
+        Assert.Single(items);
     }
 }
