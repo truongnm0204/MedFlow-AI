@@ -60,6 +60,29 @@ public sealed class AdminIntegrationsController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>
+    /// POST /api/v1/admin/integrations/{providerKey}/test — Kiểm tra kết nối và tính sẵn sàng cấu hình tích hợp (#982).
+    /// </summary>
+    [HttpPost("{providerKey}/test")]
+    [ProducesResponseType<IntegrationConnectionTestResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IntegrationConnectionTestResultDto>> TestConnection(
+        string providerKey,
+        [FromQuery] long? hospitalId,
+        CancellationToken ct)
+    {
+        var result = await _integrationConfigService.TestIntegrationConnectionAsync(
+            GetUserId(),
+            providerKey,
+            hospitalId,
+            GetIp(),
+            ct);
+        return Ok(result);
+    }
+
     private string? GetIp()
         => HttpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
            ?? HttpContext.Connection.RemoteIpAddress?.ToString();

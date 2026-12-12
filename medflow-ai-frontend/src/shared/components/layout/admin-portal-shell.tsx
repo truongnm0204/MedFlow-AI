@@ -155,7 +155,15 @@ export function AdminPortalShell({
     ? [
         { name: 'Tổng quan hệ thống' as const, href: '/system-admin', icon: ShieldCheck },
         { name: 'Quản lý Cơ sở y tế' as const, href: '/system-admin/hospitals', icon: Building2 },
-        ...filteredBaseTabs,
+        ...filteredBaseTabs.map((tab) => {
+          if (tab.name === 'Cấu hình tích hợp') {
+            return { ...tab, href: '/system-admin/integrations' };
+          }
+          if (tab.name === 'Nhật ký kiểm toán') {
+            return { ...tab, href: '/system-admin/audit-logs' };
+          }
+          return tab;
+        }),
       ]
     : filteredBaseTabs;
 

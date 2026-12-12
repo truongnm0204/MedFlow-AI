@@ -122,7 +122,8 @@ public sealed class AdminIntegrationsEndpointTests : AuthTestBase
 
         var dto = await res.Content.ReadFromJsonAsync<IntegrationConfigListResponseDto>();
         Assert.NotNull(dto);
-        Assert.Equal(3, dto.Integrations.Count);
+        Assert.Equal(4, dto.Integrations.Count);
+        Assert.Contains(dto.Integrations, i => i.ProviderKey == IntegrationConfigService.ProviderEkyc);
 
         var vietQr = dto.Integrations.Single(i => i.ProviderKey == IntegrationConfigService.ProviderVietQrSePay);
         Assert.True(vietQr.SecretStatus.IsConfigured);

@@ -15,4 +15,11 @@ public interface IIntegrationConfigService
         UpdateIntegrationConfigRequest request,
         string? ipAddress,
         CancellationToken ct = default);
+
+    Task<IntegrationConnectionTestResultDto> TestIntegrationConnectionAsync(
+        long actorUserId,
+        string providerKey,
+        long? hospitalId,
+        string? ipAddress,
+        CancellationToken ct = default);
 }

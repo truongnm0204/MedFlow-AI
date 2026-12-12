@@ -9,8 +9,13 @@ import { Alert, Badge, Button, Spinner, toast } from '@/shared/ui';
 
 import { IntegrationConfigForm } from '../components/integration-config-form';
 import { IntegrationProviderCards } from '../components/integration-provider-cards';
-import { useIntegrationConfigs, useUpdateIntegrationConfig } from '../hooks/use-integrations';
+import {
+  useIntegrationConfigs,
+  useTestIntegrationConnection,
+  useUpdateIntegrationConfig,
+} from '../hooks/use-integrations';
 import type {
+  IntegrationConnectionTestResultDto,
   IntegrationProviderKey,
   UpdateIntegrationConfigPayload,
 } from '../types/integration-config.types';
@@ -27,9 +32,11 @@ export function IntegrationConfigPage() {
     useState<IntegrationProviderKey>('VIETQR_SEPAY');
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<IntegrationConnectionTestResultDto | null>(null);
 
   const configsQuery = useIntegrationConfigs(selectedHospitalId, true);
   const updateMutation = useUpdateIntegrationConfig();
+  const testMutation = useTestIntegrationConnection();
 
   const integrations = configsQuery.data?.integrations ?? [];
   const activeProvider =
@@ -53,6 +60,28 @@ export function IntegrationConfigPage() {
       const msg = getErrorMessage(err, 'Không thể lưu cấu hình tích hợp. Vui lòng thử lại.');
       setSaveError(msg);
       toast.error(msg, 'Lỗi lưu cấu hình');
+    }
+  };
+
+  const handleTestConnection = async () => {
+    if (!activeProvider || !configsQuery.data) return;
+    setTestResult(null);
+    setSaveError(null);
+    try {
+      const res = await testMutation.mutateAsync({
+        providerKey: activeProvider.providerKey,
+        hospitalId: configsQuery.data.hospitalId,
+      });
+      setTestResult(res);
+      if (res.success) {
+        toast.success(res.message, 'Kiểm tra kết nối thành công');
+      } else {
+        toast.info(res.message, 'Kết nối chưa sẵn sàng');
+      }
+    } catch (err) {
+      const msg = getErrorMessage(err, 'Không thể kiểm tra kết nối tích hợp.');
+      setSaveError(msg);
+      toast.error(msg, 'Lỗi kiểm tra kết nối');
     }
   };
 
@@ -87,7 +116,7 @@ export function IntegrationConfigPage() {
             </h1>
             <p className="text-xs text-sub">
               Quản lý trạng thái kết nối và thông số vận hành cho cổng thanh toán VietQR/SePay, dịch
-              vụ Email SMTP và Trợ lý AI theo cơ sở. Khóa bí mật luôn được che bảo mật.
+              vụ Email SMTP, Trợ lý AI và VNPT eKYC theo cơ sở. Khóa bí mật luôn được che bảo mật.
             </p>
           </div>
 
@@ -96,7 +125,7 @@ export function IntegrationConfigPage() {
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="integration-hospital-select"
-                  className="text-xs font-semibold text-sub"
+                  className="whitespace-nowrap text-xs font-semibold text-sub"
                 >
                   Cơ sở:
                 </label>
@@ -107,6 +136,7 @@ export function IntegrationConfigPage() {
                   onChange={(e) => {
                     setStatusBanner(null);
                     setSaveError(null);
+                    setTestResult(null);
                     setSelectedHospitalId(e.target.value ? Number(e.target.value) : null);
                   }}
                   className="h-9 rounded-lg border border-border bg-canvas px-3 text-xs font-semibold text-ink focus:border-primary focus:bg-white focus:outline-none"
@@ -214,6 +244,7 @@ export function IntegrationConfigPage() {
               onSelectProvider={(key) => {
                 setStatusBanner(null);
                 setSaveError(null);
+                setTestResult(null);
                 setSelectedProviderKey(key);
               }}
             />
@@ -226,6 +257,11 @@ export function IntegrationConfigPage() {
                 hospitalName={configsQuery.data.hospitalName}
                 canEdit={canEdit}
                 isSaving={updateMutation.isPending}
+                isTesting={testMutation.isPending}
+                testResult={
+                  testResult?.providerKey === activeProvider.providerKey ? testResult : null
+                }
+                onTestConnection={handleTestConnection}
                 onSave={handleSaveProvider}
               />
             )}

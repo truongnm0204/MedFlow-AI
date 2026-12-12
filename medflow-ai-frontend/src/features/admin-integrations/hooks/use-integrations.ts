@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { fetchIntegrationConfigs, updateIntegrationConfig } from '../api/integration-config.api';
+import {
+  fetchIntegrationConfigs,
+  testIntegrationConnection,
+  updateIntegrationConfig,
+} from '../api/integration-config.api';
 import type {
   IntegrationProviderKey,
   UpdateIntegrationConfigPayload,
@@ -30,5 +34,17 @@ export function useUpdateIntegrationConfig() {
       void qc.invalidateQueries({ queryKey: [ADMIN_INTEGRATIONS_QUERY_KEY] });
       void qc.invalidateQueries({ queryKey: ['admin-audit-logs'] });
     },
+  });
+}
+
+export function useTestIntegrationConnection() {
+  return useMutation({
+    mutationFn: ({
+      providerKey,
+      hospitalId,
+    }: {
+      providerKey: IntegrationProviderKey;
+      hospitalId?: number | null;
+    }) => testIntegrationConnection(providerKey, hospitalId),
   });
 }

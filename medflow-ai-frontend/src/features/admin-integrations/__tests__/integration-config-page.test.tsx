@@ -99,6 +99,39 @@ const MOCK_INTEGRATIONS_RESPONSE: IntegrationConfigListResponseDto = {
         disclaimerTemplate:
           'Gợi ý từ AI chỉ mang tính tham khảo điều hướng khám, không thay thế chẩn đoán y khoa của bác sĩ.',
       },
+      ekyc: null,
+    },
+    {
+      providerKey: 'EKYC_PROVIDER',
+      displayName: 'Xác thực Danh tính VNPT eKYC',
+      category: 'IDENTITY',
+      description: 'Đọc CCCD và đối chiếu khuôn mặt bệnh nhân.',
+      enabled: true,
+      status: 'ACTIVE',
+      policyVersion: 0,
+      lastUpdatedAt: null,
+      secretStatus: {
+        secretName: 'Ekyc:AccessToken / TokenId / PublicKeyCa',
+        isConfigured: true,
+        maskedValue: '••••••••••••',
+        sourceHint: 'Biến môi trường Ekyc__* (chỉ đọc)',
+      },
+      vietQr: null,
+      smtp: null,
+      ai: null,
+      ekyc: {
+        backendUrl: 'https://api.idg.vnpt.vn',
+        compareThreshold: 70,
+        sessionTtlMinutes: 15,
+        maxAttempts: 5,
+        consentVersion: 'ekyc-consent-v1',
+        mandatoryRegistration: false,
+        hasEncryptionKey: true,
+        hasHmacKey: true,
+        hasAccessToken: true,
+        hasPublicKeyCa: true,
+        isReadOnlyEnvManaged: true,
+      },
     },
   ],
 };
@@ -226,6 +259,39 @@ describe('IntegrationConfigPage (UC59 — #241, #243)', () => {
     fireEvent.click(screen.getByText('Trợ lý AI Điều hướng Chuyên khoa & Lịch khám'));
     expect(screen.getByLabelText('Chế độ / Nhà cung cấp AI')).toBeInTheDocument();
     expect(screen.getByLabelText('Mẫu tuyên bố miễn trừ trách nhiệm y khoa')).toBeInTheDocument();
+  });
+
+  it('kiem tra ket noi va hien thi trang thai chi doc cho VNPT eKYC (#982)', async () => {
+    const testSpy = vi.spyOn(integrationApi, 'testIntegrationConnection').mockResolvedValue({
+      providerKey: 'EKYC_PROVIDER',
+      hospitalId: 1,
+      success: true,
+      status: 'CONNECTED',
+      latencyMs: 42,
+      message: 'Kết nối thành công tới cổng VNPT eKYC api.idg.vnpt.vn:443.',
+      checkedAtUtc: '2026-11-25T02:00:05Z',
+    });
+
+    renderIntegrationPage();
+    await waitFor(() => {
+      expect(screen.getByText('Xác thực Danh tính VNPT eKYC')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Xác thực Danh tính VNPT eKYC'));
+    expect(screen.getByText('https://api.idg.vnpt.vn')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Lưu cấu hình tích hợp/i }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Kiểm tra kết nối/i }));
+
+    await waitFor(() => {
+      expect(testSpy).toHaveBeenCalledWith('EKYC_PROVIDER', 1);
+    });
+    expect(await screen.findByTestId('integration-test-result')).toHaveTextContent(
+      /Kết nối thành công tới cổng VNPT eKYC/,
+    );
+    expect(screen.getByTestId('integration-test-result')).toHaveTextContent(/42 ms/);
   });
 
   it('bao ve route /admin/integrations va /system-admin/integrations', () => {

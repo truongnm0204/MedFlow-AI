@@ -1,4 +1,4 @@
-import { Bot, KeyRound, Mail, QrCode, Settings2 } from 'lucide-react';
+import { Bot, Fingerprint, KeyRound, Mail, QrCode, Settings2 } from 'lucide-react';
 
 import { Badge } from '@/shared/ui/badge';
 
@@ -27,6 +27,7 @@ function resolveStatusMeta(status: IntegrationStatus) {
 function getProviderIcon(key: IntegrationProviderKey) {
   if (key === 'VIETQR_SEPAY') return QrCode;
   if (key === 'SMTP_EMAIL') return Mail;
+  if (key === 'EKYC_PROVIDER') return Fingerprint;
   return Bot;
 }
 
@@ -43,6 +44,9 @@ function renderSummaryLine(item: IntegrationProviderItemDto): string {
   if (item.ai) {
     return `${item.ai.providerName} • ${item.ai.modelName} • Tối đa ${item.ai.maxSuggestions} gợi ý`;
   }
+  if (item.ekyc) {
+    return `Ngưỡng khớp ${item.ekyc.compareThreshold}% • TTL ${item.ekyc.sessionTtlMinutes} phút • ${item.ekyc.consentVersion}`;
+  }
   return item.category;
 }
 
@@ -54,7 +58,7 @@ export function IntegrationProviderCards({
   return (
     <section
       aria-label="Danh sách các tích hợp dịch vụ bên ngoài"
-      className="grid grid-cols-1 gap-4 lg:grid-cols-3"
+      className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4"
     >
       {integrations.map((item) => {
         const Icon = getProviderIcon(item.providerKey);

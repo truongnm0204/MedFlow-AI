@@ -325,14 +325,14 @@ public sealed class SystemAdminDashboardService : ISystemAdminDashboardService
                 ModuleCode: "APPOINTMENT_POLICIES",
                 Title: "Chính sách & Tích hợp hệ thống",
                 Description: "Thiết lập quy tắc đặt lịch, hàng đợi và cấu hình tích hợp dịch vụ.",
-                Route: "/admin/integrations",
+                Route: "/system-admin/integrations",
                 RequiredPermission: PermissionCodes.HospitalConfig,
                 BadgeCount: metrics.TotalHospitals),
             new(
                 ModuleCode: "AUDIT_LOGS",
                 Title: "Nhật ký kiểm toán (Audit Log)",
                 Description: "Tra cứu lịch sử truy cập, xác thực và thay đổi dữ liệu toàn hệ thống.",
-                Route: "/admin/audit-logs",
+                Route: "/system-admin/audit-logs",
                 RequiredPermission: PermissionCodes.AuditRead,
                 BadgeCount: metrics.TotalAuditLogs),
         };
