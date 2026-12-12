@@ -804,4 +804,79 @@ public sealed class DoctorCatalogServiceTests : IDisposable
         Assert.Equal("14:00 - 16:30", singleDay.AfternoonTime);
         Assert.True(singleDay.IsActive);
     }
+
+    [Fact]
+    public async Task SearchAsync_FilterByHospitalId_ReturnsOnlyMatchingHospitalDoctors()
+    {
+        _db.Departments.Add(new Department
+        {
+            Id = 20,
+            HospitalId = 2,
+            DepartmentCode = "CARD-HN",
+            Name = "Khoa Tim mạch HN",
+            IsActive = true,
+        });
+        _db.Staff.Add(new Staff
+        {
+            Id = 200,
+            UserId = 200,
+            HospitalId = 2,
+            DepartmentId = 20,
+            StaffCode = "STF-200",
+            FullName = "BS Phạm Minh Tuấn",
+            Status = "ACTIVE",
+        });
+        _db.Doctors.Add(new Doctor
+        {
+            Id = 200,
+            StaffId = 200,
+            HospitalId = 2,
+            DoctorCode = "DOC-200",
+            SpecialtyId = 2,
+            ProfessionalTitle = "BS.CKII",
+            IsActive = true,
+            YearsOfExperience = 12,
+        });
+        _db.Services.Add(new Service
+        {
+            Id = 200,
+            HospitalId = 2,
+            DepartmentId = 20,
+            SpecialtyId = 2,
+            ServiceCode = "EX-CARD-HN",
+            Name = "Khám Tim mạch HN",
+            ServiceType = "EXAMINATION",
+            AllowsOnlineBooking = true,
+            IsActive = true,
+        });
+        _db.DoctorServiceAuthorizations.Add(new DoctorServiceAuthorization
+        {
+            DoctorId = 200,
+            ServiceId = 200,
+            IsActive = true,
+        });
+        await _db.SaveChangesAsync();
+
+        var hospital1Result = await _sut.SearchAsync(new SearchDoctorsRequest { HospitalId = 1 });
+        Assert.Equal(2, hospital1Result.Total);
+        Assert.DoesNotContain(hospital1Result.Items, x => x.Id == "200");
+
+        var hospital2Result = await _sut.SearchAsync(new SearchDoctorsRequest { HospitalId = 2 });
+        var singleDoctor = Assert.Single(hospital2Result.Items);
+        Assert.Equal("200", singleDoctor.Id);
+        Assert.Equal(1, hospital2Result.Total);
+
+        var hospital3Result = await _sut.SearchAsync(new SearchDoctorsRequest { HospitalId = 999 });
+        Assert.Empty(hospital3Result.Items);
+        Assert.Equal(0, hospital3Result.Total);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task SearchAsync_InvalidHospitalId_ThrowsValidationException(long hospitalId)
+    {
+        await Assert.ThrowsAsync<ValidationException>(
+            () => _sut.SearchAsync(new SearchDoctorsRequest { HospitalId = hospitalId }));
+    }
 }
