@@ -97,14 +97,17 @@ export function StaffAccountCreatePage() {
 
   const departmentOptions = useMemo(() => {
     const selectedFacility = values.facility ?? '';
+    const selectedHospital = apiHospitals.find((h) => h.name === selectedFacility);
     const activeDepartments = apiDepartments.filter((d) => d.status === 'ACTIVE');
     const matchingDepartments = selectedFacility
-      ? activeDepartments.filter(
-          (d) => !d.facility || d.facility === 'Cơ sở y tế' || d.facility === selectedFacility,
+      ? activeDepartments.filter((d) =>
+          selectedHospital != null && d.hospitalId != null
+            ? d.hospitalId === selectedHospital.id
+            : d.facility === selectedFacility,
         )
       : activeDepartments;
     return Array.from(new Set(matchingDepartments.map((d) => d.name).filter(Boolean)));
-  }, [apiDepartments, values.facility]);
+  }, [apiDepartments, apiHospitals, values.facility]);
 
   const facilityField = register('facility');
 
@@ -129,7 +132,7 @@ export function StaffAccountCreatePage() {
   return (
     <AdminPortalShell
       showTabs={false}
-      activeTab="Bác sĩ & Nhân sự Y tế"
+      activeTab="Tài khoản nhân sự"
       breadcrumbText="Tài khoản nhân sự"
       breadcrumbLink={LIST_PATH}
     >
@@ -217,14 +220,15 @@ export function StaffAccountCreatePage() {
                         const nextFacility = e.target.value;
                         const currentDept = getValues('department');
                         if (currentDept) {
+                          const nextHospital = apiHospitals.find((h) => h.name === nextFacility);
                           const stillValid = apiDepartments.some(
                             (d) =>
                               d.status === 'ACTIVE' &&
                               d.name === currentDept &&
                               (!nextFacility ||
-                                !d.facility ||
-                                d.facility === 'Cơ sở y tế' ||
-                                d.facility === nextFacility),
+                                (nextHospital != null && d.hospitalId != null
+                                  ? d.hospitalId === nextHospital.id
+                                  : d.facility === nextFacility)),
                           );
                           if (!stillValid) {
                             setValue('department', '', { shouldDirty: true, shouldValidate: true });

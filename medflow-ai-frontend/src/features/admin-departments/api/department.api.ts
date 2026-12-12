@@ -93,7 +93,7 @@ export async function fetchHospitalsForAdminApi(): Promise<HospitalFacilityOptio
         name: string;
         isActive?: boolean;
       }>
-    >('/hospitals');
+    >('/admin/hospitals/scoped');
     const items = Array.isArray(data) ? data : [];
     return items.map((h) => ({
       id: h.id,

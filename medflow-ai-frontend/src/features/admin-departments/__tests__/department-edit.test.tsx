@@ -39,7 +39,7 @@ describe('DepartmentEditPage (SCR-ADM-DEP-02 real API)', () => {
     });
 
     vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
-      if (url === '/hospitals') {
+      if (url === '/hospitals' || url === '/admin/hospitals/scoped') {
         return {
           data: [
             { id: 1, hospitalCode: 'MF-HN-01', name: 'MedFlow Cơ sở 1 - Hà Nội', isActive: true },

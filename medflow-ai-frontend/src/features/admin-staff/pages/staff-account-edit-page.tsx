@@ -64,7 +64,7 @@ export function StaffAccountEditPage() {
 
   return (
     <AdminPortalShell
-      activeTab="Bác sĩ & Nhân sự Y tế"
+      activeTab="Tài khoản nhân sự"
       breadcrumbs={[
         { label: 'Tài khoản nhân sự', href: LIST_PATH },
         { label: 'Cập nhật tài khoản' },
@@ -133,18 +133,22 @@ function StaffAccountEditForm({ record }: { record: StaffAccountRecord }) {
   }, [apiHospitals, record.facility]);
 
   const departmentOptions = useMemo(() => {
+    const selectedFacility = values.facility ?? '';
+    const selectedHospital = apiHospitals.find((h) => h.name === selectedFacility);
     const activeDepartments = apiDepartments.filter((d) => d.status === 'ACTIVE');
-    const matchingDepartments = values.facility
-      ? activeDepartments.filter(
-          (d) => !d.facility || d.facility === 'Cơ sở y tế' || d.facility === values.facility,
+    const matchingDepartments = selectedFacility
+      ? activeDepartments.filter((d) =>
+          selectedHospital != null && d.hospitalId != null
+            ? d.hospitalId === selectedHospital.id
+            : d.facility === selectedFacility,
         )
       : activeDepartments;
     const set = new Set<string>(matchingDepartments.map((d) => d.name).filter(Boolean));
-    if (record.department && (!values.facility || values.facility === record.facility)) {
+    if (record.department && (!selectedFacility || selectedFacility === record.facility)) {
       set.add(record.department);
     }
     return Array.from(set);
-  }, [apiDepartments, record.department, record.facility, values.facility]);
+  }, [apiDepartments, apiHospitals, record.department, record.facility, values.facility]);
 
   const update = <K extends keyof UpdateStaffAccountInput>(
     key: K,
@@ -153,11 +157,15 @@ function StaffAccountEditForm({ record }: { record: StaffAccountRecord }) {
     setValues((prev) => {
       const next = { ...prev, [key]: value };
       if (key === 'facility' && typeof value === 'string' && prev.department) {
+        const nextHospital = apiHospitals.find((h) => h.name === value);
         const stillValid = apiDepartments.some(
           (d) =>
             d.status === 'ACTIVE' &&
             d.name === prev.department &&
-            (!value || !d.facility || d.facility === 'Cơ sở y tế' || d.facility === value),
+            (!value ||
+              (nextHospital != null && d.hospitalId != null
+                ? d.hospitalId === nextHospital.id
+                : d.facility === value)),
         );
         if (!stillValid) {
           next.department = '';

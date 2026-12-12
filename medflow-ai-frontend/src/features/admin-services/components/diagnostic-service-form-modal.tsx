@@ -62,6 +62,11 @@ function DiagnosticServiceForm({
   const [specialtyId, setSpecialtyId] = useState(
     mode === 'edit' && service?.specialtyId ? String(service.specialtyId) : '',
   );
+  const [roomId, setRoomId] = useState(
+    mode === 'edit' && service?.servicePoints?.[0]?.roomId
+      ? String(service.servicePoints[0].roomId)
+      : '',
+  );
   const [requiresResultVerification, setRequiresResultVerification] = useState(
     mode === 'edit' ? Boolean(service?.requiresResultVerification) : true,
   );
@@ -81,6 +86,12 @@ function DiagnosticServiceForm({
     service?.specialtyName ?? null,
     service?.specialtyCode ?? null,
   );
+  const diagnosticRooms = optionsQuery.data?.diagnosticRooms ?? [];
+  const filteredDiagnosticRooms = departmentId
+    ? diagnosticRooms.filter(
+        (room) => !room.departmentId || String(room.departmentId) === departmentId,
+      )
+    : diagnosticRooms;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -90,6 +101,7 @@ function DiagnosticServiceForm({
       description,
       departmentId,
       specialtyId,
+      roomId,
       requiresResultVerification,
       price: mode === 'create' ? price : '',
     });
@@ -207,6 +219,23 @@ function DiagnosticServiceForm({
             {specialties.map((specialty) => (
               <option key={specialty.id} value={specialty.id}>
                 {specialty.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Phòng thực hiện CLS (Tự gán điểm phục vụ)" error={fieldErrors.roomId}>
+          <select
+            id="diagnostic-service-room"
+            className={fieldClass}
+            value={roomId}
+            onChange={(event) => setRoomId(event.target.value)}
+            aria-invalid={Boolean(fieldErrors.roomId)}
+          >
+            <option value="">-- Chọn phòng cận lâm sàng --</option>
+            {filteredDiagnosticRooms.map((room) => (
+              <option key={room.id} value={room.id}>
+                {room.roomCode} — {room.name}
+                {room.departmentName ? ` (${room.departmentName})` : ''}
               </option>
             ))}
           </select>

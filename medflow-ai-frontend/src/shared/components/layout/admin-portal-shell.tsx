@@ -47,6 +47,7 @@ export type AdminPortalTab =
   | 'Buồng khám & Kỹ thuật'
   | 'Phân công phòng CLS'
   | 'Bác sĩ & Nhân sự Y tế'
+  | 'Tài khoản nhân sự'
   | 'Danh mục Dịch vụ & Kỹ thuật'
   | 'Bảng giá & Biểu phí'
   | 'Giá thuốc'
@@ -86,6 +87,7 @@ const TABS: { name: AdminPortalTab; href?: string; icon: LucideIcon }[] = [
     icon: FlaskConical,
   },
   { name: 'Bác sĩ & Nhân sự Y tế', href: '/admin/doctors', icon: UserCheck },
+  { name: 'Tài khoản nhân sự', href: '/admin/staff', icon: UserCheck },
   { name: 'Danh mục Dịch vụ & Kỹ thuật', href: '/admin/services', icon: ClipboardList },
   { name: 'Bảng giá & Biểu phí', href: '/admin/pricing', icon: CreditCard },
   { name: 'Giá thuốc', href: '/admin/medicine-prices', icon: Pill },
@@ -134,9 +136,16 @@ export function AdminPortalShell({
     'PATIENT_IDENTITY_VERIFY',
     user?.permissions,
   );
+  const canReadAudit = hasPermission(user?.roles, 'AUDIT_READ', user?.permissions);
   const filteredBaseTabs = TABS.filter((tab) => {
     if (tab.name === 'Xác minh hồ sơ') {
       return canVerifyIdentity || activeTab === 'Xác minh hồ sơ';
+    }
+    if (tab.name === 'Nhật ký kiểm toán') {
+      return isSystemAdmin || canReadAudit || activeTab === 'Nhật ký kiểm toán';
+    }
+    if (tab.name === 'Tài khoản nhân sự') {
+      return isSystemAdmin || activeTab === 'Tài khoản nhân sự';
     }
     // KPI endpoint chỉ cho HOSPITAL_ADMIN; SYSTEM_ADMIN không thấy lối vào trái quyền.
     if (tab.name === 'KPI vận hành') return isHospitalAdmin;
@@ -322,7 +331,6 @@ export function AdminPortalShell({
             </div>
 
             <Popover
-              align="end"
               trigger={(open) => (
                 <span
                   role="button"

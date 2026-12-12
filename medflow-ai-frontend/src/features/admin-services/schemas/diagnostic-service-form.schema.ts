@@ -54,6 +54,16 @@ export const diagnosticServiceFormSchema = z.object({
       'Chuyên khoa không hợp lệ.',
     )
     .transform((value) => (value.length === 0 ? null : Number(value))),
+  roomId: z
+    .string()
+    .trim()
+    .optional()
+    .default('')
+    .refine(
+      (value) => value.length === 0 || (/^\d+$/.test(value) && Number(value) > 0),
+      'Phòng thực hiện không hợp lệ.',
+    )
+    .transform((value) => (value.length === 0 ? null : Number(value))),
   requiresResultVerification: z.boolean(),
   price: z
     .string()
@@ -88,6 +98,7 @@ export function toCreateDiagnosticServicePayload(
     description: values.description,
     departmentId: values.departmentId,
     specialtyId: values.specialtyId,
+    roomId: values.roomId,
     requiresResultVerification: values.requiresResultVerification,
     price: values.price,
   };
@@ -101,6 +112,7 @@ export function toUpdateDiagnosticServicePayload(
     description: values.description,
     departmentId: values.departmentId,
     specialtyId: values.specialtyId,
+    roomId: values.roomId,
     requiresResultVerification: values.requiresResultVerification,
   };
 }

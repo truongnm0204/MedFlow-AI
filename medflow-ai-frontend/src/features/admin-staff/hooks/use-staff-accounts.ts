@@ -4,6 +4,7 @@ import {
   createAdminStaffAccountApi,
   deactivateAdminStaffAccountApi,
   fetchAdminStaffAccountsApi,
+  reactivateAdminStaffAccountApi,
   updateAdminStaffAccountApi,
 } from '../api/staff-account.api';
 import type { UpdateStaffAccountInput } from '../types/staff-update.types';
@@ -47,6 +48,17 @@ export function useDeactivateStaffAccountMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: deactivateAdminStaffAccountApi,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: adminStaffAccountsQueryKey });
+    },
+  });
+}
+
+export function useReactivateStaffAccountMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ staffId, reason }: { staffId: string | number; reason?: string }) =>
+      reactivateAdminStaffAccountApi(staffId, reason),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: adminStaffAccountsQueryKey });
     },

@@ -84,7 +84,12 @@ export function DoctorCreatePage() {
     [apiDepartments],
   );
   const activeRooms = useMemo(
-    () => apiRooms.filter((room) => room.status === 'ACTIVE'),
+    () =>
+      apiRooms.filter(
+        (room) =>
+          room.status === 'ACTIVE' &&
+          (!room.roomType || room.roomType === 'EXAMINATION' || room.roomType === 'OUTPATIENT'),
+      ),
     [apiRooms],
   );
   const availableStaff = useMemo(() => {

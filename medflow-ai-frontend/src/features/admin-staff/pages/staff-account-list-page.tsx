@@ -15,6 +15,7 @@ import { STAFF_STATUS_LABELS } from '../data/staff-account-mock-data';
 import {
   useAdminStaffAccounts,
   useDeactivateStaffAccountMutation,
+  useReactivateStaffAccountMutation,
 } from '../hooks/use-staff-accounts';
 import type { DeactivateStaffPayload, StaffTargetSummary } from '../types/deactivate-staff.types';
 import type {
@@ -67,6 +68,7 @@ export function StaffAccountListPage() {
   const { data, isLoading, isError, error, refetch } = useAdminStaffAccounts();
   const { data: apiDepartments = [] } = useAdminDepartments();
   const deactivateMutation = useDeactivateStaffAccountMutation();
+  const reactivateMutation = useReactivateStaffAccountMutation();
 
   const accounts = data?.items ?? EMPTY_STAFF_ACCOUNTS;
   const metrics = data?.metrics ?? EMPTY_METRICS;
@@ -145,9 +147,22 @@ export function StaffAccountListPage() {
     }
   };
 
+  const handleReactivate = async (item: StaffAccountItem) => {
+    setActionError(null);
+    const meta = item as StaffAccountItem & { staffId?: number };
+    const staffId = meta.staffId ? String(meta.staffId) : item.id;
+    try {
+      await reactivateMutation.mutateAsync({ staffId });
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Không thể kích hoạt lại tài khoản nhân sự.',
+      );
+    }
+  };
+
   return (
     <AdminPortalShell
-      activeTab="Bác sĩ & Nhân sự Y tế"
+      activeTab="Tài khoản nhân sự"
       breadcrumbs={[{ label: 'Cấu hình Cơ sở' }, { label: 'Tài khoản nhân sự' }]}
     >
       <div className="space-y-6">
@@ -198,6 +213,7 @@ export function StaffAccountListPage() {
             onPageChange={setPage}
             onView={(item) => navigate(`/admin/staff/${item.code}/edit`)}
             onDeactivate={canManageStaff ? handleDeactivate : undefined}
+            onReactivate={canManageStaff ? (item) => void handleReactivate(item) : undefined}
           />
         )}
       </div>

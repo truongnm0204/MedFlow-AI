@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Building2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -52,6 +52,7 @@ export function DepartmentCreatePage() {
   const {
     register,
     handleSubmit,
+    setValue,
     getValues,
     reset,
     control,
@@ -61,6 +62,10 @@ export function DepartmentCreatePage() {
     defaultValues: initialDraft,
   });
 
+  const isHospitalAdmin = Boolean(
+    user?.roles?.includes('HOSPITAL_ADMIN') && !user?.roles?.includes('SYSTEM_ADMIN'),
+  );
+
   const { isBlocked, confirmNavigation, cancelNavigation, allowNavigation, guardAction } =
     useUnsavedChanges(isDirty);
 
@@ -68,6 +73,12 @@ export function DepartmentCreatePage() {
   const name = useWatch({ control, name: 'name' });
   const facilityId = useWatch({ control, name: 'facilityId' });
   const status = useWatch({ control, name: 'status' });
+
+  useEffect(() => {
+    if (isHospitalAdmin && facilities.length === 1 && !facilityId) {
+      setValue('facilityId', String(facilities[0].id), { shouldDirty: false });
+    }
+  }, [isHospitalAdmin, facilities, facilityId, setValue]);
 
   const facilityName = facilities.find((f) => String(f.id) === facilityId)?.name;
 
@@ -198,7 +209,8 @@ export function DepartmentCreatePage() {
                   <select
                     id="dep-facility"
                     aria-invalid={errors.facilityId ? true : undefined}
-                    className={inputClass}
+                    disabled={isHospitalAdmin && facilities.length === 1}
+                    className={`${inputClass} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-sub`}
                     {...register('facilityId')}
                   >
                     <option value="">Chọn cơ sở</option>

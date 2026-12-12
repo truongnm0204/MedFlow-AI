@@ -21,6 +21,22 @@ const FORM_OPTIONS: DiagnosticServiceFormOptions = {
     { id: 5, departmentCode: 'DEP-IMG', name: 'Khoa Chẩn đoán hình ảnh' },
   ],
   specialties: [{ id: 3, specialtyCode: 'SPC-HEM', name: 'Huyết học - Truyền máu' }],
+  diagnosticRooms: [
+    {
+      id: 4,
+      roomCode: 'CLS-LAB-01',
+      name: 'Phòng Xét nghiệm 01',
+      departmentId: 4,
+      departmentName: 'Khoa Xét nghiệm',
+    },
+    {
+      id: 5,
+      roomCode: 'CLS-IMG-01',
+      name: 'Phòng Chẩn đoán hình ảnh 01',
+      departmentId: 5,
+      departmentName: 'Khoa Chẩn đoán hình ảnh',
+    },
+  ],
 };
 
 function renderPage(explicitPermissions?: readonly string[]) {
@@ -85,6 +101,7 @@ describe('DiagnosticServiceListPage manage', () => {
     fireEvent.change(screen.getByLabelText('Mã dịch vụ'), { target: { value: 'dia-ct-01' } });
     fireEvent.change(screen.getByLabelText('Tên dịch vụ'), { target: { value: 'CT mới' } });
     fireEvent.change(screen.getByLabelText('Khoa thực hiện'), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText(/Phòng thực hiện CLS/), { target: { value: '4' } });
     fireEvent.change(screen.getByLabelText('Đơn giá (đ)'), { target: { value: '350000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu dịch vụ' }));
 
@@ -95,6 +112,7 @@ describe('DiagnosticServiceListPage manage', () => {
         description: null,
         departmentId: 4,
         specialtyId: null,
+        roomId: 4,
         requiresResultVerification: true,
         price: 350000,
       });
@@ -160,6 +178,7 @@ describe('DiagnosticServiceListPage manage', () => {
         description: 'Công thức máu (dịch vụ thử nghiệm)',
         departmentId: 4,
         specialtyId: 3,
+        roomId: 4,
         requiresResultVerification: true,
       });
     });

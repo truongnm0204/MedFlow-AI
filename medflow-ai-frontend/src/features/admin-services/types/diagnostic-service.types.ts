@@ -85,10 +85,19 @@ export interface DiagnosticServiceSpecialtyFormOption {
   name: string;
 }
 
+export interface DiagnosticServiceRoomFormOption {
+  id: number;
+  roomCode: string;
+  name: string;
+  departmentId: number | null;
+  departmentName: string | null;
+}
+
 export interface DiagnosticServiceFormOptions {
   hospitalId: number;
   departments: DiagnosticServiceDepartmentFormOption[];
   specialties: DiagnosticServiceSpecialtyFormOption[];
+  diagnosticRooms?: DiagnosticServiceRoomFormOption[];
 }
 
 export interface CreateDiagnosticServicePayload {
@@ -97,6 +106,7 @@ export interface CreateDiagnosticServicePayload {
   description: string | null;
   departmentId: number;
   specialtyId: number | null;
+  roomId?: number | null;
   requiresResultVerification: boolean;
   price: number | null;
 }
@@ -106,6 +116,7 @@ export interface UpdateDiagnosticServicePayload {
   description: string | null;
   departmentId: number;
   specialtyId: number | null;
+  roomId?: number | null;
   requiresResultVerification: boolean;
 }
 
