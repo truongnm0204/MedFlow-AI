@@ -20,6 +20,18 @@ public sealed class AdminHospitalsController : ControllerBase
         _hospitalService = hospitalService;
     }
 
+    /// <summary>GET /api/v1/admin/hospitals/scoped — Danh sách cơ sở y tế trong phạm vi quyền của admin (SYSTEM_ADMIN / HOSPITAL_ADMIN).</summary>
+    [HttpGet("scoped")]
+    [Authorize(Roles = $"{RoleNames.SystemAdmin},{RoleNames.HospitalAdmin}")]
+    [ProducesResponseType<IReadOnlyList<HospitalDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<HospitalDto>>> GetScopedHospitals(CancellationToken ct)
+    {
+        var result = await _hospitalService.GetScopedHospitalsAsync(GetUserId(), ct);
+        return Ok(result);
+    }
+
     /// <summary>GET /api/v1/admin/hospitals — Danh sách cơ sở y tế toàn hệ thống (chỉ SYSTEM_ADMIN).</summary>
     [HttpGet]
     [ProducesResponseType<AdminHospitalListResponseDto>(StatusCodes.Status200OK)]

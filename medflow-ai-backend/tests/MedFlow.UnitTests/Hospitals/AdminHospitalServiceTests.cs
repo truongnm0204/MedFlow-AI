@@ -246,4 +246,28 @@ public sealed class AdminHospitalServiceTests : IDisposable
         var reactivated = await _sut.ReactivateHospitalAsync(SystemAdminUserId, 2);
         Assert.True(reactivated.IsActive);
     }
+
+    [Fact]
+    public async Task GetScopedHospitalsAsync_ReturnsActiveForSystemAdmin_AndOnlyOwnForHospitalAdmin()
+    {
+        _db.Staff.Add(new Staff
+        {
+            Id = 500,
+            UserId = HospitalAdminUserId,
+            HospitalId = 2,
+            StaffCode = "NV-ADM-2",
+            FullName = "Admin BV 2",
+            Status = "ACTIVE",
+        });
+        await _db.SaveChangesAsync();
+
+        var sysHospitals = await _sut.GetScopedHospitalsAsync(SystemAdminUserId);
+        Assert.Equal(2, sysHospitals.Count);
+        Assert.DoesNotContain(sysHospitals, h => h.Id == 3);
+
+        var hospAdminHospitals = await _sut.GetScopedHospitalsAsync(HospitalAdminUserId);
+        var single = Assert.Single(hospAdminHospitals);
+        Assert.Equal(2, single.Id);
+        Assert.Equal("MF-HCM-01", single.HospitalCode);
+    }
 }

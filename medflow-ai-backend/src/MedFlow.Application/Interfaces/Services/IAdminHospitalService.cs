@@ -39,4 +39,8 @@ public interface IAdminHospitalService
         long actorUserId,
         long id,
         CancellationToken ct = default);
+
+    Task<IReadOnlyList<HospitalDto>> GetScopedHospitalsAsync(
+        long actorUserId,
+        CancellationToken ct = default);
 }
