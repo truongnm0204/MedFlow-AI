@@ -64,20 +64,29 @@ public sealed record CreateDiagnosticServiceAdminRequest(
     long? DepartmentId = null,
     long? SpecialtyId = null,
     bool? RequiresResultVerification = null,
-    decimal? Price = null);
+    decimal? Price = null,
+    long? RoomId = null);
 
 public sealed record UpdateDiagnosticServiceAdminRequest(
     string? Name = null,
     string? Description = null,
     long? DepartmentId = null,
     long? SpecialtyId = null,
-    bool? RequiresResultVerification = null);
+    bool? RequiresResultVerification = null,
+    long? RoomId = null);
 
 public sealed record DeactivateDiagnosticServiceAdminRequest(string? Reason = null);
 
 public sealed record DiagnosticServiceDepartmentOptionDto(long Id, string? DepartmentCode, string Name);
 public sealed record DiagnosticServiceSpecialtyOptionDto(long Id, string? SpecialtyCode, string Name);
+public sealed record DiagnosticServiceRoomOptionDto(
+    long Id,
+    string RoomCode,
+    string Name,
+    long? DepartmentId,
+    string? DepartmentName);
 public sealed record DiagnosticServiceFormOptionsDto(
     long HospitalId,
     IReadOnlyList<DiagnosticServiceDepartmentOptionDto> Departments,
-    IReadOnlyList<DiagnosticServiceSpecialtyOptionDto> Specialties);
+    IReadOnlyList<DiagnosticServiceSpecialtyOptionDto> Specialties,
+    IReadOnlyList<DiagnosticServiceRoomOptionDto>? DiagnosticRooms = null);

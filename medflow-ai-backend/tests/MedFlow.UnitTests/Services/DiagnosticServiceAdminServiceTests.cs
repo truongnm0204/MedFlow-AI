@@ -708,6 +708,28 @@ public sealed class DiagnosticServiceAdminServiceTests : IDisposable
             _service.GetDiagnosticServiceListAsync(20, new GetDiagnosticServiceListAdminRequest()));
     }
 
+    [Fact]
+    public async Task CreateDiagnosticServiceAsync_WithRoomId_BindsOrCreatesDiagnosticServicePoint()
+    {
+        var created = await _service.CreateDiagnosticServiceAsync(
+            11,
+            new CreateDiagnosticServiceAdminRequest(
+                ServiceCode: "DIA-DERM-88",
+                Name: "Soi da Demo 88",
+                DepartmentId: 4,
+                SpecialtyId: 4,
+                Price: 150000m,
+                RoomId: 6),
+            ipAddress: null);
+
+        Assert.NotEmpty(created.ServicePoints);
+        Assert.Contains(created.ServicePoints, sp => sp.RoomId == 6 && sp.IsActive);
+
+        var options = await _service.GetFormOptionsAsync(11);
+        Assert.NotNull(options.DiagnosticRooms);
+        Assert.Contains(options.DiagnosticRooms!, r => r.Id == 5 || r.Id == 6);
+    }
+
     public void Dispose()
     {
         _dbContext.Dispose();
