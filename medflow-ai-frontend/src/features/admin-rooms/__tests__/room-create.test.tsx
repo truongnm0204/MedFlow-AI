@@ -64,7 +64,7 @@ describe('RoomCreatePage (SCR-ADM-ROOM-02 real API)', () => {
         roomCode: 'RM-202',
         name: 'Phòng khám Nội tiết 2',
         departmentName: 'Khoa Nội tiết',
-        roomType: 'OUTPATIENT',
+        roomType: 'EXAMINATION',
         location: 'Nhà A - Tầng 2',
         capacity: 1,
         status: 'ACTIVE',
@@ -145,7 +145,7 @@ describe('roomCreateSchema', () => {
   const valid = {
     code: 'RM-202',
     name: 'Phòng A',
-    type: 'OUTPATIENT',
+    type: 'EXAMINATION',
     department: 'Khoa Nhi',
     location: 'Nhà A',
     capacity: 2,

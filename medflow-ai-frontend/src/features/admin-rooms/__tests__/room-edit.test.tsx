@@ -45,7 +45,7 @@ describe('RoomEditPage (SCR-ADM-ROOM-02 real API)', () => {
                 roomCode: 'RM-202',
                 name: 'Phòng khám Nội tiết 2',
                 departmentName: 'Khoa Nội tiết',
-                roomType: 'OUTPATIENT',
+                roomType: 'EXAMINATION',
                 location: 'Nhà A - Tầng 2 - Khu khám ngoại trú',
                 capacity: 2,
                 status: 'ACTIVE',
@@ -84,7 +84,7 @@ describe('RoomEditPage (SCR-ADM-ROOM-02 real API)', () => {
         roomCode: 'RM-202',
         name: 'Phòng khám Nội tiết 2',
         departmentName: 'Khoa Nội tiết',
-        roomType: 'OUTPATIENT',
+        roomType: 'EXAMINATION',
         location: 'Nhà A - Tầng 2 - Khu khám ngoại trú',
         capacity: 2,
         status: 'ACTIVE',
@@ -101,11 +101,11 @@ describe('RoomEditPage (SCR-ADM-ROOM-02 real API)', () => {
 
     fireEvent.change(screen.getByLabelText('Tên phòng *'), { target: { value: 'Phòng mới' } });
     fireEvent.click(screen.getByRole('radio', { name: '4 người' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Loại phòng PROCEDURAL' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Loại phòng DIAGNOSTIC' }));
     const preview = screen.getByTestId('room-live-preview');
     expect(preview).toHaveTextContent('Phòng mới');
     expect(preview).toHaveTextContent('4 người');
-    expect(preview).toHaveTextContent('PROCEDURAL');
+    expect(preview).toHaveTextContent('DIAGNOSTIC');
     first.unmount();
 
     renderAt('RM-202');

@@ -113,7 +113,7 @@ function AddFamilyMemberModalContent({
     setFieldErrors({});
 
     const rawInput: CreateFamilyMemberInput = {
-      fullName: fullName.trim(),
+      fullName: fullName.trim().replace(/\s+/g, ' '),
       relationship,
       gender,
       birthDate: birthDate.trim(),
@@ -210,8 +210,8 @@ function AddFamilyMemberModalContent({
                     setFullName(e.target.value);
                     clearFieldError('fullName');
                   }}
-                  placeholder="VD: NGUYỄN VĂN B"
-                  className={`w-full rounded-xl border py-2.5 pr-3.5 pl-10 text-xs font-semibold uppercase text-slate-900 placeholder:normal-case placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden ${
+                  placeholder="VD: Nguyễn Văn B"
+                  className={`w-full rounded-xl border py-2.5 pr-3.5 pl-10 text-xs font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:outline-hidden ${
                     fieldErrors.fullName
                       ? 'border-rose-400 bg-rose-50/20 text-rose-900 focus:border-rose-500'
                       : 'border-slate-300 focus:border-sky-500'

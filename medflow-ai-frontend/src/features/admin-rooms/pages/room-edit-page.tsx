@@ -13,8 +13,9 @@ import { roomUpdateSchema, type RoomUpdateFormValues } from '../schemas/room-upd
 import type { RoomRecord, RoomStatus, RoomType } from '../types/room-update.types';
 
 const ROOM_TYPES: { value: RoomType; label: string }[] = [
-  { value: 'OUTPATIENT', label: 'OUTPATIENT' },
-  { value: 'PROCEDURAL', label: 'PROCEDURAL' },
+  { value: 'EXAMINATION', label: 'EXAMINATION' },
+  { value: 'DIAGNOSTIC', label: 'DIAGNOSTIC' },
+  { value: 'PHARMACY', label: 'PHARMACY' },
 ];
 
 const STATUS_LABELS: Record<RoomStatus, string> = {

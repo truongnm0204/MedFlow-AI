@@ -19,7 +19,7 @@ import {
   updateFamilyMemberSchema,
   type UpdateFamilyMemberInput,
 } from '../schemas/family-member.schema';
-import type { FamilyMember } from '../types/family.types';
+import { isOwnerCreatedPendingProfile, type FamilyMember } from '../types/family.types';
 
 interface EditFamilyMemberModalProps {
   open: boolean;
@@ -105,6 +105,7 @@ function EditFamilyMemberForm({ member, onClose, onSave }: EditFamilyMemberFormP
 
   const isSubmitting = updateMutation.isPending;
   const displayCode = member.identificationNo ?? member.patientCode ?? 'Chờ xác minh';
+  const isPendingOwnerCreated = isOwnerCreatedPendingProfile(member);
 
   return (
     <div className="relative p-6 sm:p-7">
@@ -129,9 +130,20 @@ function EditFamilyMemberForm({ member, onClose, onSave }: EditFamilyMemberFormP
           <Info className="h-3.5 w-3.5" />
         </div>
         <p className="text-xs leading-relaxed text-slate-700">
-          <strong className="font-semibold text-sky-900">Lưu ý:</strong> Để đảm bảo an toàn pháp lý
-          của Hồ sơ bệnh án điện tử, Họ tên và Số CCCD/Mã bệnh nhân được khóa cố định. Bệnh nhân có
-          thể tự cập nhật Số điện thoại, Email, Địa chỉ nơi ở và Người liên hệ khẩn cấp.
+          <strong className="font-semibold text-sky-900">Lưu ý:</strong>{' '}
+          {isPendingOwnerCreated ? (
+            <>
+              Hồ sơ đang chờ xác minh tại quầy tiếp nhận. Bạn có thể cập nhật Số điện thoại, Email,
+              Địa chỉ nơi ở và Người liên hệ khẩn cấp; Họ tên, Ngày sinh, Giới tính và Số CCCD/Mã
+              bệnh nhân bị khóa cho tới khi nhân viên y tế xác minh.
+            </>
+          ) : (
+            <>
+              Để đảm bảo an toàn pháp lý của Hồ sơ bệnh án điện tử, Họ tên và Số CCCD/Mã bệnh nhân
+              được khóa cố định. Bệnh nhân có thể tự cập nhật Số điện thoại, Email, Địa chỉ nơi ở và
+              Người liên hệ khẩn cấp.
+            </>
+          )}
         </p>
       </div>
 

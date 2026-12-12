@@ -35,6 +35,7 @@ export interface HospitalFacilityOption {
   id: number;
   code: string;
   name: string;
+  isActive?: boolean;
 }
 
 interface ProblemDetailsBody {
@@ -58,6 +59,7 @@ function mapDepartmentDto(dto: DepartmentApiItemDto): DepartmentItem {
     id: String(dto.id),
     code: dto.code,
     name: dto.name,
+    hospitalId: dto.hospitalId ?? null,
     facility: dto.facility || 'Cơ sở y tế',
     status: dto.isActive || dto.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
     activeRoomsCount: dto.activeRoomsCount ?? 0,
@@ -83,15 +85,21 @@ export async function fetchDepartmentsApi(): Promise<DepartmentItem[]> {
 
 export async function fetchHospitalsForAdminApi(): Promise<HospitalFacilityOption[]> {
   try {
-    const { data } =
-      await apiClient.get<
-        Array<{ id: number; hospitalCode?: string; code?: string; name: string }>
-      >('/hospitals');
+    const { data } = await apiClient.get<
+      Array<{
+        id: number;
+        hospitalCode?: string;
+        code?: string;
+        name: string;
+        isActive?: boolean;
+      }>
+    >('/hospitals');
     const items = Array.isArray(data) ? data : [];
     return items.map((h) => ({
       id: h.id,
       code: h.hospitalCode || h.code || `HOS-${h.id}`,
       name: h.name,
+      isActive: h.isActive ?? true,
     }));
   } catch (error) {
     throw extractDepartmentApiError(error, 'Không thể tải danh sách cơ sở y tế.');

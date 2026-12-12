@@ -1,0 +1,138 @@
+using System.Security.Claims;
+using MedFlow.Application.DTOs.Hospitals;
+using MedFlow.Application.Interfaces.Services;
+using MedFlow.Domain.Constants;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace MedFlow.API.Controllers;
+
+[ApiController]
+[Route("api/v1/admin/hospitals")]
+[Route("api/v1/system-admin/hospitals")]
+[Authorize(Roles = RoleNames.SystemAdmin)]
+public sealed class AdminHospitalsController : ControllerBase
+{
+    private readonly IAdminHospitalService _hospitalService;
+
+    public AdminHospitalsController(IAdminHospitalService hospitalService)
+    {
+        _hospitalService = hospitalService;
+    }
+
+    /// <summary>GET /api/v1/admin/hospitals — Danh sách cơ sở y tế toàn hệ thống (chỉ SYSTEM_ADMIN).</summary>
+    [HttpGet]
+    [ProducesResponseType<AdminHospitalListResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<AdminHospitalListResponseDto>> GetHospitals(
+        [FromQuery] GetAdminHospitalsRequest request,
+        CancellationToken ct)
+    {
+        var result = await _hospitalService.GetHospitalsAsync(GetUserId(), request, ct);
+        return Ok(result);
+    }
+
+    /// <summary>GET /api/v1/admin/hospitals/{id} — Chi tiết một cơ sở y tế.</summary>
+    [HttpGet("{id:long}")]
+    [ProducesResponseType<AdminHospitalItemDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AdminHospitalItemDto>> GetHospitalById(
+        [FromRoute] long id,
+        CancellationToken ct)
+    {
+        var result = await _hospitalService.GetHospitalByIdAsync(GetUserId(), id, ct);
+        return Ok(result);
+    }
+
+    /// <summary>POST /api/v1/admin/hospitals — Khởi tạo cơ sở y tế mới.</summary>
+    [HttpPost]
+    [ProducesResponseType<AdminHospitalItemDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AdminHospitalItemDto>> CreateHospital(
+        [FromBody] CreateHospitalRequest request,
+        CancellationToken ct)
+    {
+        var result = await _hospitalService.CreateHospitalAsync(GetUserId(), request, ct);
+        return CreatedAtAction(nameof(GetHospitalById), new { id = result.Id }, result);
+    }
+
+    /// <summary>PUT /api/v1/admin/hospitals/{id} — Cập nhật thông tin cơ sở y tế.</summary>
+    [HttpPut("{id:long}")]
+    [ProducesResponseType<AdminHospitalItemDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AdminHospitalItemDto>> UpdateHospital(
+        [FromRoute] long id,
+        [FromBody] UpdateHospitalRequest request,
+        CancellationToken ct)
+    {
+        var result = await _hospitalService.UpdateHospitalAsync(GetUserId(), id, request, ct);
+        return Ok(result);
+    }
+
+    /// <summary>GET /api/v1/admin/hospitals/{id}/dependencies — Kiểm tra đơn vị trực thuộc đang hoạt động trước khi ngừng cơ sở.</summary>
+    [HttpGet("{id:long}/dependencies")]
+    [ProducesResponseType<AdminHospitalDependencySummaryDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AdminHospitalDependencySummaryDto>> CheckDependencies(
+        [FromRoute] long id,
+        CancellationToken ct)
+    {
+        var result = await _hospitalService.CheckDependenciesAsync(GetUserId(), id, ct);
+        return Ok(result);
+    }
+
+    /// <summary>PATCH /api/v1/admin/hospitals/{id}/deactivate — Ngừng hoạt động cơ sở y tế.</summary>
+    [HttpPatch("{id:long}/deactivate")]
+    [ProducesResponseType<AdminHospitalItemDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<AdminHospitalItemDto>> DeactivateHospital(
+        [FromRoute] long id,
+        CancellationToken ct)
+    {
+        var result = await _hospitalService.DeactivateHospitalAsync(GetUserId(), id, ct);
+        return Ok(result);
+    }
+
+    /// <summary>PATCH /api/v1/admin/hospitals/{id}/reactivate — Kích hoạt lại cơ sở y tế.</summary>
+    [HttpPatch("{id:long}/reactivate")]
+    [ProducesResponseType<AdminHospitalItemDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AdminHospitalItemDto>> ReactivateHospital(
+        [FromRoute] long id,
+        CancellationToken ct)
+    {
+        var result = await _hospitalService.ReactivateHospitalAsync(GetUserId(), id, ct);
+        return Ok(result);
+    }
+
+    private long GetUserId()
+    {
+        var sub = User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? User.FindFirstValue("sub");
+
+        if (string.IsNullOrWhiteSpace(sub) || !long.TryParse(sub, out var userId))
+        {
+            throw new UnauthorizedAccessException("Token không hợp lệ");
+        }
+
+        return userId;
+    }
+}

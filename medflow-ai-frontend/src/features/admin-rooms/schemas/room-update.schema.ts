@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const roomUpdateSchema = z.object({
   name: z.string().trim().min(1, 'Vui lòng nhập tên phòng').max(100, 'Tên phòng tối đa 100 ký tự'),
-  type: z.enum(['OUTPATIENT', 'PROCEDURAL']),
+  type: z.enum(['EXAMINATION', 'DIAGNOSTIC', 'PHARMACY']),
   department: z.string().trim().min(1, 'Vui lòng chọn khoa phụ trách'),
   location: z
     .string()

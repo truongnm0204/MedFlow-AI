@@ -19,6 +19,11 @@ public class PatientFamilyLink
     /// Chỉ ảnh hưởng hiển thị thông tin PENDING, không cấp thêm quyền.
     /// </summary>
     public bool MemberCreatedByOwner { get; set; }
+    /// <summary>
+    /// Lý do lễ tân từ chối yêu cầu liên kết (khi VerificationStatus = REJECTED).
+    /// Null với mọi trạng thái khác; bị xóa khi chủ hồ sơ gỡ link hoặc gửi lại yêu cầu.
+    /// </summary>
+    public string? RejectionReason { get; set; }
 
     public Patient? OwnerPatient { get; set; }
     public Patient? MemberPatient { get; set; }

@@ -55,6 +55,7 @@ public static class DependencyInjection
             static (_, _) => TimeProvider.System);
         services.AddScoped<IDoctorCatalogService, DoctorCatalogService>();
         services.AddScoped<IHospitalCatalogService, HospitalCatalogService>();
+        services.AddScoped<IAdminHospitalService, AdminHospitalService>();
         services.AddScoped<IPatientProfileService, PatientProfileService>();
         services.AddScoped<IFamilyProfileService, FamilyProfileService>();
         services.AddScoped<IPatientDiagnosticResultService, PatientDiagnosticResultService>();

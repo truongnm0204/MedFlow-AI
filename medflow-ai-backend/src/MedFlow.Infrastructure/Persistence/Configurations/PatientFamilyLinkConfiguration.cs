@@ -58,6 +58,10 @@ public class PatientFamilyLinkConfiguration : IEntityTypeConfiguration<PatientFa
             .HasColumnName("member_created_by_owner")
             .HasDefaultValue(false);
 
+        builder.Property(l => l.RejectionReason)
+            .HasColumnName("rejection_reason")
+            .HasMaxLength(500);
+
         builder.HasOne(l => l.OwnerPatient)
             .WithMany()
             .HasForeignKey(l => l.OwnerPatientId)

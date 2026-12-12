@@ -13,6 +13,7 @@ import {
 import { type FormEvent, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { useAdminHospitalOptions } from '@/features/admin-departments/hooks/use-departments';
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { AdminPortalShell } from '@/shared/components/layout/admin-portal-shell';
@@ -25,7 +26,7 @@ import { SystemAdminAllowedModules } from '../components/system-admin-allowed-mo
 import { SystemAdminAuditLogTable } from '../components/system-admin-audit-log-table';
 import { SystemAdminRoleSummaryCard } from '../components/system-admin-role-summary-card';
 import { SystemAdminStatCards } from '../components/system-admin-stat-cards';
-import { SYSTEM_ADMIN_HOSPITAL_OPTIONS, SYSTEM_ADMIN_META } from '../data/system-admin-mock-data';
+import { SYSTEM_ADMIN_META } from '../data/system-admin-mock-data';
 import { useSystemAdminDashboard } from '../hooks/use-system-admin-dashboard';
 import {
   classifyAuditAction,
@@ -71,6 +72,8 @@ export function SystemAdminDashboardPage() {
   );
 
   const { data, isPending, isError, error, refetch } = useSystemAdminDashboard(queryParams, true);
+  const hospitalsQuery = useAdminHospitalOptions();
+  const hospitalOptions = useMemo(() => hospitalsQuery.data ?? [], [hospitalsQuery.data]);
 
   const adminDisplayName =
     user?.fullName?.trim() ||
@@ -229,7 +232,7 @@ export function SystemAdminDashboardPage() {
                   className="h-9 rounded-lg border border-border bg-canvas px-3 text-xs font-medium text-ink focus:border-primary focus:bg-white focus:outline-none"
                 >
                   <option value="">Toàn hệ thống MedFlow (Tất cả cơ sở)</option>
-                  {SYSTEM_ADMIN_HOSPITAL_OPTIONS.map((h) => (
+                  {hospitalOptions.map((h) => (
                     <option key={h.id} value={String(h.id)}>
                       {h.name}
                     </option>

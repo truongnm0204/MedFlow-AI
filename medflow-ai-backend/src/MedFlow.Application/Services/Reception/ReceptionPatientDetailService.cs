@@ -4,6 +4,7 @@ using MedFlow.Application.DTOs.Reception;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Payments;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -143,7 +144,7 @@ public sealed class ReceptionPatientDetailService : IReceptionPatientDetailServi
             : null;
 
         var emergencyContact = ResolveDirectEmergencyContact(patient)
-            ?? await ResolveEmergencyContactAsync(patient.Id, nowLocal, ct);
+            ?? await ResolveEmergencyContactAsync(patient.Id, nowLocal, actor, ct);
         var todayAppointment = await ResolveTodayAppointmentAsync(patient.Id, nowLocal, actor, ct);
         var (totalPastVisits, pastVisits) = await ResolvePastVisitsAsync(patient.Id, actor, ct);
 
@@ -192,6 +193,7 @@ public sealed class ReceptionPatientDetailService : IReceptionPatientDetailServi
     private async Task<PatientEmergencyContactDto?> ResolveEmergencyContactAsync(
         long patientId,
         DateTime nowLocal,
+        ReceptionActorContext actor,
         CancellationToken ct)
     {
         var familyLinks = await TryQueryAsync(() => _db.PatientFamilyLinks
@@ -226,9 +228,18 @@ public sealed class ReceptionPatientDetailService : IReceptionPatientDetailServi
                 .ToDictionaryAsync(p => p.Id, ct);
         }
 
-        var orderedLinks = familyLinks
-            .OrderByDescending(l => string.Equals(l.VerificationStatus, "VERIFIED", StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(l => l.VerifiedAt ?? DateTime.MinValue)
+        // Chỉ link đang có hiệu lực liên kết mới được dùng làm liên hệ khẩn cấp:
+        // REJECTED/REVOKED/NEEDS_REVIEW/PENDING chưa xác minh không cấp quyền hay liên hệ gì.
+        var eligibleLinks = familyLinks
+            .Where(l => string.Equals(l.VerificationStatus, "VERIFIED", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (eligibleLinks.Count == 0)
+        {
+            return null;
+        }
+
+        var orderedLinks = eligibleLinks
+            .OrderByDescending(l => l.VerifiedAt ?? DateTime.MinValue)
             .ToList();
 
         foreach (var link in orderedLinks)
@@ -243,6 +254,19 @@ public sealed class ReceptionPatientDetailService : IReceptionPatientDetailServi
                 string.IsNullOrWhiteSpace(counterpart.FullName))
             {
                 continue;
+            }
+
+            // Phân quyền theo cơ sở: nhân sự (không phải SYSTEM_ADMIN) chỉ được đọc
+            // liên hệ người thân khi cả hai đầu hồ sơ có dấu vết tại cơ sở của mình —
+            // cùng quy tắc affiliation với family-link verification queue.
+            if (!actor.IsSystemAdmin && actor.ActorHospitalId.HasValue)
+            {
+                var affiliatedHospitals = await CollectAffiliatedHospitalsAsync(
+                    link.OwnerPatientId, link.MemberPatientId, ct);
+                if (!affiliatedHospitals.Contains(actor.ActorHospitalId.Value))
+                {
+                    continue;
+                }
             }
 
             var relationshipLabel = FormatEmergencyRelationshipLabel(
@@ -924,6 +948,48 @@ public sealed class ReceptionPatientDetailService : IReceptionPatientDetailServi
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Cơ sở mà cả hai đầu hồ sơ (owner + member) từng phát sinh visit/appointment —
+    /// cùng quy tắc với family-link verification queue (PatientIdentityClaimService).
+    /// </summary>
+    private async Task<HashSet<long>> CollectAffiliatedHospitalsAsync(
+        long ownerPatientId,
+        long memberPatientId,
+        CancellationToken ct)
+    {
+        var patientIds = new[] { ownerPatientId, memberPatientId };
+        var hospitals = new HashSet<long>();
+
+        var visits = await TryQueryAsync(() => _db.Visits.AsNoTracking()
+            .Where(v => v.PatientId != null && patientIds.Contains(v.PatientId.Value))
+            .ToListAsync(ct));
+        if (visits.Count > 0)
+        {
+            var visitHospitalMap = await VisitHospitalResolver.CollectManyAsync(_db, visits, ct);
+            foreach (var set in visitHospitalMap.Values)
+            {
+                foreach (var hId in set)
+                    hospitals.Add(hId);
+            }
+        }
+
+        var appointmentHospitalIds = await TryQueryAsync(() => _db.Appointments.AsNoTracking()
+            .Where(a => a.PatientId != null && patientIds.Contains(a.PatientId.Value) && a.Slot != null)
+            .Select(a => a.Slot!.Service != null && a.Slot.Service.HospitalId != null
+                ? a.Slot.Service.HospitalId
+                : (a.Slot.Room != null && a.Slot.Room.HospitalId != null
+                    ? a.Slot.Room.HospitalId
+                    : (a.Slot.Doctor != null ? a.Slot.Doctor.HospitalId : null)))
+            .Where(hId => hId != null)
+            .Select(hId => hId!.Value)
+            .Distinct()
+            .ToListAsync(ct));
+        foreach (var hId in appointmentHospitalIds)
+            hospitals.Add(hId);
+
+        return hospitals;
     }
 
     private static async Task<List<T>> TryQueryAsync<T>(Func<Task<List<T>>> query)

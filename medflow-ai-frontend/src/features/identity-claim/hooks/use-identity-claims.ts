@@ -7,8 +7,11 @@ import {
   fetchIdentityClaimQueueApi,
   fetchIdentityHospitalsApi,
   fetchMyIdentityClaimsApi,
+  fetchPendingFamilyLinksApi,
+  rejectFamilyLinkApi,
   rejectIdentityClaimApi,
   sendIdentityClaimOtpApi,
+  verifyFamilyLinkApi,
 } from '../api/identity-claim.api';
 import type { CreateIdentityClaimPayload } from '../types/identity-claim.types';
 
@@ -79,6 +82,37 @@ export function useRejectIdentityClaimMutation() {
       rejectIdentityClaimApi(claimId, reason),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['identity-claim-queue'] });
+    },
+  });
+}
+
+export function usePendingFamilyLinksQuery(enabled = true) {
+  return useQuery({
+    queryKey: ['pending-family-links'],
+    queryFn: fetchPendingFamilyLinksApi,
+    enabled,
+    retry: false,
+    refetchInterval: 15_000,
+  });
+}
+
+export function useVerifyFamilyLinkMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: verifyFamilyLinkApi,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['pending-family-links'] });
+    },
+  });
+}
+
+export function useRejectFamilyLinkMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ linkId, reason }: { linkId: string; reason: string }) =>
+      rejectFamilyLinkApi(linkId, reason),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['pending-family-links'] });
     },
   });
 }

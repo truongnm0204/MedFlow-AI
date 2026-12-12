@@ -593,6 +593,20 @@ const WalkInVisitPage = withRouteSuspense(
     })),
   ),
 );
+const ReceptionPatientSearchPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/reception/pages/patient-search-page').then((m) => ({
+      default: m.PatientSearchPage,
+    })),
+  ),
+);
+const ReceptionAppointmentsPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/reception/pages/reception-appointments-page').then((m) => ({
+      default: m.ReceptionAppointmentsPage,
+    })),
+  ),
+);
 const AuditLogListPage = withRouteSuspense(
   lazy(() =>
     import('@/features/admin-audit/pages/audit-log-list-page').then((m) => ({
@@ -618,6 +632,27 @@ const SystemAdminDashboardPage = withRouteSuspense(
   lazy(() =>
     import('@/features/system-admin/pages/system-admin-dashboard-page').then((m) => ({
       default: m.SystemAdminDashboardPage,
+    })),
+  ),
+);
+const HospitalListPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/admin-hospitals/pages/hospital-list-page').then((m) => ({
+      default: m.HospitalListPage,
+    })),
+  ),
+);
+const HospitalCreatePage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/admin-hospitals/pages/hospital-create-page').then((m) => ({
+      default: m.HospitalCreatePage,
+    })),
+  ),
+);
+const HospitalEditPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/admin-hospitals/pages/hospital-edit-page').then((m) => ({
+      default: m.HospitalEditPage,
     })),
   ),
 );
@@ -897,7 +932,17 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireReception>
-              <Navigate to="/reception?tab=checkin&search=1" replace />
+              <ReceptionPatientSearchPage />
+            </RequireReception>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/reception/appointments"
+        element={
+          <RequireAuth>
+            <RequireReception>
+              <ReceptionAppointmentsPage />
             </RequireReception>
           </RequireAuth>
         }
@@ -1760,6 +1805,36 @@ function AppRoutes() {
           <RequireAuth>
             <RequireSystemAdmin>
               <SystemAdminDashboardPage />
+            </RequireSystemAdmin>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/system-admin/hospitals"
+        element={
+          <RequireAuth>
+            <RequireSystemAdmin>
+              <HospitalListPage />
+            </RequireSystemAdmin>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/system-admin/hospitals/new"
+        element={
+          <RequireAuth>
+            <RequireSystemAdmin>
+              <HospitalCreatePage />
+            </RequireSystemAdmin>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/system-admin/hospitals/:id/edit"
+        element={
+          <RequireAuth>
+            <RequireSystemAdmin>
+              <HospitalEditPage />
             </RequireSystemAdmin>
           </RequireAuth>
         }

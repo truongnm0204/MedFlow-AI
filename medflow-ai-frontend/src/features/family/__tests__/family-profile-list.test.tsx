@@ -101,13 +101,92 @@ describe('FamilyProfileListPage (real API)', () => {
     expect(screen.getAllByText('Chờ xác minh').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/Hồ sơ đang chờ xác minh tại quầy tiếp nhận/i)).toBeInTheDocument();
 
-    // Chỉ còn 1 nút Đặt khám ngay và 1 nút Sửa thông tin (từ FAM-010 VERIFIED), không có từ FAM-009 PENDING
+    // Chỉ còn 1 nút Đặt khám ngay và 1 nút Sửa thông tin (từ FAM-010 VERIFIED), nhưng vẫn cho phép hủy yêu cầu PENDING (#961)
     expect(screen.getAllByRole('button', { name: /Đặt khám ngay/i })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: /Sửa thông tin/i })).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: /Gỡ liên kết TRẦN CHỜ XÁC MINH/i })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /Hủy yêu cầu liên kết TRẦN CHỜ XÁC MINH/i }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Xem chi tiết TRẦN CHỜ XÁC MINH/i })).toHaveAttribute(
       'href',
       '/family/FAM-009',
     );
+  });
+
+  it('hiển thị REJECTED với nhãn "Yêu cầu bị từ chối" + lý do, ẩn đặt lịch/sửa, vẫn có nút gỡ (PR970)', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: [
+        {
+          ...initialMockFamilyMembers[1],
+          id: 'FAM-011',
+          fullName: 'LÊ BỊ TỪ CHỐI',
+          notice: undefined,
+          permissions: {
+            canManage: false,
+            canBookAppointments: false,
+            canViewMedicalRecords: false,
+            relationshipStatus: 'REJECTED',
+            rejectionReason: 'Thông tin CCCD không khớp với hồ sơ tại quầy',
+          },
+        },
+      ],
+    } as AxiosResponse);
+
+    renderPage();
+
+    expect(await screen.findByText('LÊ BỊ TỪ CHỐI')).toBeInTheDocument();
+    expect(screen.getAllByText('Yêu cầu bị từ chối').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Thông tin CCCD không khớp với hồ sơ tại quầy/i)).toBeInTheDocument();
+    expect(screen.getByText(/gỡ hồ sơ này, sau đó tạo lại hồ sơ mới/i)).toBeInTheDocument();
+
+    // Không có đặt khám/sửa; vẫn có nút gỡ hồ sơ bị từ chối
+    expect(screen.queryByRole('button', { name: /Đặt khám ngay/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sửa thông tin/i })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Gỡ hồ sơ bị từ chối LÊ BỊ TỪ CHỐI/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('hiện nút Sửa thông tin cho hồ sơ PENDING do chủ tạo (birthDate còn), ẩn cho case bị redact (PR970)', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: [
+        {
+          // Owner-created PENDING: BE trả lại thông tin chủ đã nhập (birthDate != null)
+          ...initialMockFamilyMembers[1],
+          id: 'FAM-012',
+          fullName: 'NGUYỄN CHỜ DUYỆT',
+          birthDate: '12/04/2018',
+          notice: undefined,
+          permissions: {
+            canManage: false,
+            canBookAppointments: false,
+            canViewMedicalRecords: false,
+            relationshipStatus: 'PENDING',
+          },
+        },
+        {
+          // Anti-enumeration PENDING: redact hoàn toàn (birthDate null)
+          ...initialMockFamilyMembers[1],
+          id: 'FAM-013',
+          fullName: 'HỒ SƠ ẨN DANH',
+          birthDate: null,
+          age: null,
+          gender: null,
+          notice: undefined,
+          permissions: {
+            canManage: false,
+            canBookAppointments: false,
+            canViewMedicalRecords: false,
+            relationshipStatus: 'PENDING',
+          },
+        },
+      ],
+    } as AxiosResponse);
+
+    renderPage();
+
+    expect(await screen.findByText('NGUYỄN CHỜ DUYỆT')).toBeInTheDocument();
+    // Chỉ hồ sơ owner-created có nút sửa — case redacted không có
+    expect(screen.getAllByRole('button', { name: /Sửa thông tin/i })).toHaveLength(1);
   });
 });

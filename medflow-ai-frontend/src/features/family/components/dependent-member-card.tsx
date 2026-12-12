@@ -14,7 +14,7 @@ import {
   Users,
 } from 'lucide-react';
 
-import type { FamilyMember } from '../types/family.types';
+import { isOwnerCreatedPendingProfile, type FamilyMember } from '../types/family.types';
 
 interface DependentMemberCardProps {
   member: FamilyMember;
@@ -32,10 +32,16 @@ export function DependentMemberCard({
   const relationshipStatus = member.permissions?.relationshipStatus ?? 'ACTIVE';
   const isPendingVerification =
     relationshipStatus === 'PENDING' || relationshipStatus === 'NEEDS_REVIEW';
+  const isRejected = relationshipStatus === 'REJECTED';
   const isRevoked = relationshipStatus === 'REVOKED';
-  const isRelationshipActive = relationshipStatus === 'ACTIVE' || relationshipStatus === 'VERIFIED';
+  const isRelationshipActive = !isPendingVerification && !isRejected && !isRevoked;
   const canBook = (member.permissions?.canBookAppointments ?? true) && isRelationshipActive;
   const canManage = (member.permissions?.canManage ?? true) && isRelationshipActive;
+  // Hồ sơ PENDING do chính chủ tạo: được sửa liên hệ (SĐT/email/địa chỉ/liên hệ khẩn cấp),
+  // trường định danh vẫn khóa trong modal sửa.
+  const canEditPendingContact = isOwnerCreatedPendingProfile(member);
+  const canEdit = canManage || canEditPendingContact;
+  const canRemove = canManage || isPendingVerification || isRejected;
 
   const getBadgeStyle = () => {
     switch (member.relationshipBadgeColor) {
@@ -97,7 +103,12 @@ export function DependentMemberCard({
             </div>
           </div>
 
-          {isPendingVerification ? (
+          {isRejected ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+              Yêu cầu bị từ chối
+            </span>
+          ) : isPendingVerification ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
               Chờ xác minh
@@ -221,6 +232,25 @@ export function DependentMemberCard({
             )}
             <p className="leading-relaxed">{member.notice.message}</p>
           </div>
+        ) : isRejected ? (
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200/80 bg-rose-50/70 p-2.5 text-xs text-rose-800">
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600" aria-hidden="true" />
+            <div className="leading-relaxed">
+              <p>
+                Yêu cầu liên kết đã bị từ chối tại quầy tiếp nhận.
+                {member.permissions?.rejectionReason ? (
+                  <>
+                    {' '}
+                    Lý do: <strong>{member.permissions.rejectionReason}</strong>
+                  </>
+                ) : null}
+              </p>
+              <p className="mt-1">
+                Bạn có thể gỡ hồ sơ này, sau đó tạo lại hồ sơ mới với thông tin đã chỉnh sửa để gửi
+                xác minh lại.
+              </p>
+            </div>
+          </div>
         ) : isPendingVerification ? (
           <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 p-2.5 text-xs text-amber-800">
             <AlertCircle
@@ -248,7 +278,7 @@ export function DependentMemberCard({
           </button>
         )}
 
-        {canManage && (
+        {canEdit && (
           <button
             type="button"
             onClick={() => onEditMember?.(member)}
@@ -259,13 +289,25 @@ export function DependentMemberCard({
           </button>
         )}
 
-        {canManage && onRemoveMember && (
+        {canRemove && onRemoveMember && (
           <button
             type="button"
             onClick={() => onRemoveMember(member)}
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-400 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 active:scale-[0.99]"
-            aria-label={`Gỡ liên kết ${member.fullName}`}
-            title="Gỡ liên kết hồ sơ"
+            aria-label={
+              isPendingVerification
+                ? `Hủy yêu cầu liên kết ${member.fullName}`
+                : isRejected
+                  ? `Gỡ hồ sơ bị từ chối ${member.fullName}`
+                  : `Gỡ liên kết ${member.fullName}`
+            }
+            title={
+              isPendingVerification
+                ? 'Hủy yêu cầu liên kết'
+                : isRejected
+                  ? 'Gỡ hồ sơ bị từ chối'
+                  : 'Gỡ liên kết hồ sơ'
+            }
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -274,13 +316,13 @@ export function DependentMemberCard({
         <Link
           to={`/family/${member.id}`}
           className={`flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-sky-600 ${
-            !canBook && !canManage ? 'h-9 flex-1 px-3 text-xs font-semibold' : 'h-9 w-9'
+            !canBook && !canEdit ? 'h-9 flex-1 px-3 text-xs font-semibold' : 'h-9 w-9'
           }`}
           aria-label={`Xem chi tiết ${member.fullName}`}
           title="Xem chi tiết hồ sơ"
         >
           <Eye className="h-4 w-4" aria-hidden="true" />
-          {!canBook && !canManage && <span>Xem chi tiết</span>}
+          {!canBook && !canEdit && <span>Xem chi tiết</span>}
         </Link>
       </div>
     </div>

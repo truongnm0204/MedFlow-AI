@@ -1,7 +1,8 @@
 export type RelationshipType =
   'Bản thân' | 'Con trai' | 'Con gái' | 'Vợ' | 'Chồng' | 'Mẹ ruột' | 'Bố ruột' | 'Khác';
 
-export type RelationshipStatus = 'ACTIVE' | 'VERIFIED' | 'PENDING' | 'REVOKED' | 'NEEDS_REVIEW';
+export type RelationshipStatus =
+  'ACTIVE' | 'VERIFIED' | 'PENDING' | 'REVOKED' | 'NEEDS_REVIEW' | 'REJECTED';
 
 export interface FamilyMemberVitals {
   bloodType: string | null;
@@ -20,6 +21,8 @@ export interface FamilyMemberPermissions {
   canViewMedicalRecords: boolean;
   relationshipStatus: RelationshipStatus;
   consentVerifiedAt?: string;
+  /** Lý do lễ tân từ chối xác minh — chỉ có khi relationshipStatus === 'REJECTED'. */
+  rejectionReason?: string | null;
 }
 
 export interface FamilyMember {
@@ -59,4 +62,16 @@ export interface FamilyMember {
   vitals?: FamilyMemberVitals;
   notice?: FamilyMemberNotice;
   permissions?: FamilyMemberPermissions;
+}
+
+/**
+ * Hồ sơ PENDING/NEEDS_REVIEW do chính chủ tạo (member chưa có tài khoản):
+ * BE trả lại họ tên + liên hệ chủ đã nhập, còn case liên kết tới hồ sơ có sẵn
+ * bị redact hoàn toàn (họ tên che, birthDate null) chống enumeration.
+ * Chỉ case chủ tạo mới được sửa liên hệ (PUT chấp nhận phone/email/address/emergency).
+ */
+export function isOwnerCreatedPendingProfile(member: FamilyMember): boolean {
+  const status = member.permissions?.relationshipStatus;
+  if (status !== 'PENDING' && status !== 'NEEDS_REVIEW') return false;
+  return member.birthDate != null;
 }

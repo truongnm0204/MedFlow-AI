@@ -135,6 +135,54 @@ public sealed class IdentityClaimEndpointTests : AuthTestBase
         }
     }
 
+    [Fact]
+    public async Task FamilyLinks_GetPendingAndReject_WorksWithValidReasonAndRejectsShortReason()
+    {
+        var ctx = await ArrangeAsync(withFamilyLink: true);
+        try
+        {
+            using var getReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/reception/patient-identity-claims/family-links");
+            getReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ctx.AdminToken);
+            var getRes = await Client.SendAsync(getReq);
+            Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
+            var list = await getRes.Content.ReadFromJsonAsync<List<PendingFamilyLinkReviewDto>>();
+            Assert.NotNull(list);
+            var linkId = $"{ctx.CurrentPatientId}:{ctx.MemberPatientId}";
+            Assert.Contains(list!, x => x.LinkId == linkId);
+
+            using var badRejectReq = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"/api/v1/reception/patient-identity-claims/family-links/{linkId}/reject");
+            badRejectReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ctx.AdminToken);
+            badRejectReq.Content = JsonContent.Create(new RejectFamilyLinkRequest("abc"));
+            var badRejectRes = await Client.SendAsync(badRejectReq);
+            Assert.Equal(HttpStatusCode.BadRequest, badRejectRes.StatusCode);
+
+            using var rejectReq = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"/api/v1/reception/patient-identity-claims/family-links/{linkId}/reject");
+            rejectReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", ctx.AdminToken);
+            rejectReq.Content = JsonContent.Create(new RejectFamilyLinkRequest("Giấy tờ nhân thân chưa hợp lệ"));
+            var rejectRes = await Client.SendAsync(rejectReq);
+            Assert.Equal(HttpStatusCode.OK, rejectRes.StatusCode);
+            var rejected = await rejectRes.Content.ReadFromJsonAsync<RejectFamilyLinkResponse>();
+            Assert.Equal("REJECTED", rejected!.VerificationStatus);
+
+            Db.ChangeTracker.Clear();
+            var stored = await Db.PatientFamilyLinks.AsNoTracking()
+                .FirstAsync(l => l.OwnerPatientId == ctx.CurrentPatientId && l.MemberPatientId == ctx.MemberPatientId);
+            Assert.Equal("REJECTED", stored.VerificationStatus);
+            // PR #970 follow-up: rejection keeps the link visible on the owner's family page
+            // (RevokedAt stays null) with the reason, until the owner removes or resubmits it.
+            Assert.Null(stored.RevokedAt);
+            Assert.Equal("Giấy tờ nhân thân chưa hợp lệ", stored.RejectionReason);
+        }
+        finally
+        {
+            await ctx.CleanupAsync(Db);
+        }
+    }
+
     private async Task<string> SendOtpAsync(string token, string email)
     {
         using var request = new HttpRequestMessage(
@@ -231,6 +279,26 @@ public sealed class IdentityClaimEndpointTests : AuthTestBase
             });
             await Db.SaveChangesAsync();
             memberId = member.Id;
+
+            // Affiliation scope (PR #970 follow-up): reception/HOSPITAL_ADMIN chỉ thấy và
+            // xử lý link khi owner/member có dấu vết khám hoặc đặt hẹn tại cơ sở của mình.
+            // Seed visit gắn phòng thuộc đúng hospital của admin để link nằm trong scope
+            // (VisitHospitalResolver suy ra cơ sở qua ExaminationRoomId/AssignedDoctorId).
+            var roomId = await Db.HospitalRooms.AsNoTracking()
+                .Where(r => r.HospitalId == hospitalId)
+                .OrderBy(r => r.Id)
+                .Select(r => r.Id)
+                .FirstAsync();
+            Db.Visits.Add(new Visit
+            {
+                VisitCode = $"VIS-LINK-{suffix}",
+                PatientId = member.Id,
+                ExaminationRoomId = roomId,
+                Status = "COMPLETED",
+                CheckedInAt = DateTime.SpecifyKind(DateTime.UtcNow.AddDays(-2), DateTimeKind.Unspecified),
+                CompletedAt = DateTime.SpecifyKind(DateTime.UtcNow.AddDays(-2).AddHours(1), DateTimeKind.Unspecified),
+            });
+            await Db.SaveChangesAsync();
         }
 
         var admin = await CreateAdminAsync(hospitalId, suffix);
@@ -343,6 +411,14 @@ public sealed class IdentityClaimEndpointTests : AuthTestBase
                             (OtherAdminUserId != null && a.ActorUserId == OtherAdminUserId))
                 .ToListAsync();
             db.AuditLogs.RemoveRange(audits);
+
+            if (MemberPatientId is long memberPatientIdForVisits)
+            {
+                var visits = await db.Visits
+                    .Where(v => v.PatientId == memberPatientIdForVisits)
+                    .ToListAsync();
+                db.Visits.RemoveRange(visits);
+            }
 
             if (MemberPatientId is long memberId)
             {

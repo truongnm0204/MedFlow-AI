@@ -37,6 +37,7 @@ function computeAdminInitials(name: string): string {
 
 export type AdminPortalTab =
   | 'Tổng quan hệ thống'
+  | 'Quản lý Cơ sở y tế'
   | 'Tổng quan cơ sở'
   | 'KPI vận hành'
   | 'Khoa phòng'
@@ -109,7 +110,10 @@ export function AdminPortalShell({
   const avatarInitials = computeAdminInitials(displayName);
   const roleLabel = user?.roles.includes('SYSTEM_ADMIN') ? 'SYSTEM_ADMIN' : 'HOSPITAL_ADMIN';
   const isSystemAdmin =
-    Boolean(user?.roles.includes('SYSTEM_ADMIN')) || activeTab === 'Tổng quan hệ thống';
+    Boolean(user?.roles.includes('SYSTEM_ADMIN')) ||
+    activeTab === 'Tổng quan hệ thống' ||
+    activeTab === 'Quản lý Cơ sở y tế';
+  const facilityScopeText = isSystemAdmin ? 'Toàn hệ thống' : 'Cơ sở quản trị';
   const isHospitalAdmin = Boolean(user?.roles.includes('HOSPITAL_ADMIN'));
   const canVerifyIdentity = hasPermission(
     user?.roles,
@@ -127,6 +131,7 @@ export function AdminPortalShell({
   const visibleTabs = isSystemAdmin
     ? [
         { name: 'Tổng quan hệ thống' as const, href: '/system-admin', icon: ShieldCheck },
+        { name: 'Quản lý Cơ sở y tế' as const, href: '/system-admin/hospitals', icon: Building2 },
         ...filteredBaseTabs,
       ]
     : filteredBaseTabs;
@@ -181,7 +186,9 @@ export function AdminPortalShell({
                   {user?.roles.includes('SYSTEM_ADMIN') ? 'SYSTEM ADMIN' : 'HOSPITAL ADMIN'}
                 </div>
                 <div className="truncate text-xs font-bold text-ink">{displayName}</div>
-                <div className="truncate text-[10px] text-sub">Cơ sở Hà Nội • {roleLabel}</div>
+                <div className="truncate text-[10px] text-sub">
+                  {facilityScopeText} • {roleLabel}
+                </div>
               </div>
               <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 ring-2 ring-emerald-200" />
             </div>
@@ -246,7 +253,7 @@ export function AdminPortalShell({
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
               </div>
               <div className="flex items-center justify-between font-mono text-slate-400">
-                <span>Cơ sở Hà Nội</span>
+                <span>{facilityScopeText}</span>
                 <span className="font-semibold text-primary">#{roleLabel}</span>
               </div>
             </div>

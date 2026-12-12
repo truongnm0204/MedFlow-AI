@@ -128,6 +128,26 @@ public class ExaminationServiceCatalogService : IExaminationServiceCatalogServic
             .Select(s => (Entity: s, Dto: MapToDto(s, now)))
             .ToList();
 
+        var departmentComparer = StringComparer.Create(CultureInfo.GetCultureInfo("vi-VN"), ignoreCase: true);
+        var availableDepartments = mapped
+            .Where(item =>
+                item.Entity.Department is not null &&
+                item.Entity.Department.IsActive != false &&
+                !string.Equals(item.Dto.DepartmentId, "all", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(item => item.Dto.DepartmentId, StringComparer.OrdinalIgnoreCase)
+            .Select(group =>
+            {
+                var first = group.First();
+                var code = first.Entity.Department?.DepartmentCode?.Trim() ?? first.Dto.DepartmentId;
+                return new ServiceDepartmentOptionDto(
+                    Id: first.Dto.DepartmentId,
+                    Code: code,
+                    Name: first.Dto.DepartmentName);
+            })
+            .OrderBy(d => d.Name, departmentComparer)
+            .ThenBy(d => d.Code, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         IEnumerable<(Service Entity, ExaminationServiceDto Dto)> filtered = mapped;
 
         // 1. Keyword filter (query)
@@ -181,7 +201,8 @@ public class ExaminationServiceCatalogService : IExaminationServiceCatalogServic
             Total: total,
             Page: request.Page,
             PageSize: request.PageSize,
-            TotalPages: totalPages);
+            TotalPages: totalPages,
+            Departments: availableDepartments);
     }
 
     public async Task<ExaminationServiceDto> GetByIdOrCodeAsync(

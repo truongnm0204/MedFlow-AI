@@ -1,4 +1,4 @@
-export type RoomType = 'OUTPATIENT' | 'PROCEDURAL';
+export type RoomType = 'EXAMINATION' | 'DIAGNOSTIC' | 'PHARMACY';
 export type RoomStatus = 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE';
 
 export interface CreateRoomInput {

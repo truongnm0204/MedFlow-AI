@@ -298,6 +298,21 @@ public sealed class ReceptionPatientDetailServiceTests : IDisposable
             VerifiedAt = TodayLocal.AddDays(-30)
         });
 
+        // Affiliation cơ sở cho cặp owner/member: member đã từng khám tại Hospital 1
+        // (cùng cơ sở lễ tân user 5). Nhờ đó nhân sự Hospital 1 được xem liên hệ khẩn cấp
+        // từ link VERIFIED theo quy tắc affiliation (PR #970 follow-up).
+        _db.Visits.Add(new Visit
+        {
+            Id = 9001,
+            VisitCode = "VIS-MEMBER-H1-AFFILIATION",
+            PatientId = 11,
+            AssignedDoctorId = 10,
+            ExaminationRoomId = 101,
+            Status = "COMPLETED",
+            CheckedInAt = TodayLocal.AddDays(-60).AddHours(8),
+            CompletedAt = TodayLocal.AddDays(-60).AddHours(9)
+        });
+
         _db.SaveChanges();
     }
 
@@ -626,5 +641,128 @@ public sealed class ReceptionPatientDetailServiceTests : IDisposable
             await Assert.ThrowsAsync<ForbiddenException>(
                 () => _service.GetPatientDetailAsync(actorId, "PAT-0010"));
         }
+    }
+
+    [Fact]
+    public async Task GetPatientDetailAsync_RejectedFamilyLink_IsNotUsedAsEmergencyContact()
+    {
+        // Link hiện tại trong seed là VERIFIED → đổi sang REJECTED với RevokedAt == null
+        // (đúng trạng thái sau khi lễ tân từ chối, PR #970 follow-up). Lễ tân không được
+        // thấy người thân của link bị từ chối trong mục liên hệ khẩn cấp.
+        var link = await _db.PatientFamilyLinks.SingleAsync(l => l.OwnerPatientId == 10 && l.MemberPatientId == 11);
+        link.VerificationStatus = "REJECTED";
+        link.RejectionReason = "Giấy tờ nhân thân chưa hợp lệ";
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetPatientDetailAsync(5, "PAT-0010");
+        Assert.Null(result.EmergencyContact);
+    }
+
+    [Fact]
+    public async Task GetPatientDetailAsync_PendingFamilyLink_IsNotUsedAsEmergencyContact()
+    {
+        var link = await _db.PatientFamilyLinks.SingleAsync(l => l.OwnerPatientId == 10 && l.MemberPatientId == 11);
+        link.VerificationStatus = "PENDING";
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetPatientDetailAsync(5, "PAT-0010");
+        Assert.Null(result.EmergencyContact);
+    }
+
+    [Fact]
+    public async Task GetPatientDetailAsync_ReceptionSeesEmergencyContact_WhenCounterpartAffiliatedWithOwnHospital()
+    {
+        // Member PAT-0011 có appointment tại Hospital 1 (cùng cơ sở lễ tân user 5)
+        // → affiliation chứa Hospital 1 → liên hệ khẩn cấp được hiển thị.
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 900,
+            ServiceId = 1,
+            DoctorId = 10,
+            RoomId = 101,
+            StartsAt = TodayLocal.AddDays(1).AddHours(8),
+            EndsAt = TodayLocal.AddDays(1).AddHours(8).AddMinutes(30),
+            Capacity = 10,
+            Status = "OPEN"
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 2000,
+            AppointmentCode = "APT-MEMBER-H1",
+            PatientId = 11,
+            SlotId = 900,
+            Status = "BOOKED"
+        });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetPatientDetailAsync(5, "PAT-0010");
+        Assert.NotNull(result.EmergencyContact);
+        Assert.Equal("Nguyễn Thị Hoa", result.EmergencyContact!.Name);
+    }
+
+    [Fact]
+    public async Task GetPatientDetailAsync_ReceptionHidesEmergencyContact_WhenCounterpartOnlyAffiliatedWithOtherHospital()
+    {
+        // Cặp bệnh nhân riêng, KHÔNG dính affiliation Hospital 1 của seed:
+        // owner PAT-0020 + member PAT-0021, link VERIFIED, member chỉ có appointment ở Hospital 2
+        // → affiliation = {2}, không chứa Hospital 1 của lễ tân → không lộ liên hệ người thân.
+        _db.Patients.AddRange(
+            new Patient
+            {
+                Id = 20,
+                PatientCode = "PAT-0020",
+                FullName = "Trần Văn Bình",
+                DateOfBirth = new DateOnly(1980, 3, 10),
+                Gender = "MALE",
+                Phone = "0901111222",
+                Status = "ACTIVE"
+            },
+            new Patient
+            {
+                Id = 21,
+                PatientCode = "PAT-0021",
+                FullName = "Trần Thị Cẩm",
+                DateOfBirth = new DateOnly(1983, 7, 22),
+                Gender = "FEMALE",
+                Phone = "0903334444",
+                Status = "ACTIVE"
+            });
+        _db.PatientFamilyLinks.Add(new PatientFamilyLink
+        {
+            OwnerPatientId = 20,
+            MemberPatientId = 21,
+            Relationship = "SPOUSE",
+            VerificationStatus = "VERIFIED",
+            VerificationMethod = "STAFF",
+            VerifiedAt = TodayLocal.AddDays(-10)
+        });
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 901,
+            ServiceId = 3,
+            DoctorId = 12,
+            RoomId = 301,
+            StartsAt = TodayLocal.AddDays(1).AddHours(8),
+            EndsAt = TodayLocal.AddDays(1).AddHours(8).AddMinutes(30),
+            Capacity = 10,
+            Status = "OPEN"
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 2001,
+            AppointmentCode = "APT-MEMBER-H2",
+            PatientId = 21,
+            SlotId = 901,
+            Status = "BOOKED"
+        });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetPatientDetailAsync(5, "PAT-0020");
+        Assert.Null(result.EmergencyContact);
+
+        // SYSTEM_ADMIN vẫn thấy bình thường.
+        var sysAdminResult = await _service.GetPatientDetailAsync(13, "PAT-0020");
+        Assert.NotNull(sysAdminResult.EmergencyContact);
+        Assert.Equal("Trần Thị Cẩm", sysAdminResult.EmergencyContact!.Name);
     }
 }

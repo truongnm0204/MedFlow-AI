@@ -20,8 +20,9 @@ import {
 import type { RoomStatus, RoomType } from '../types/room-create.types';
 
 const ROOM_TYPE_LABELS: Record<RoomType, string> = {
-  OUTPATIENT: 'Khám ngoại trú',
-  PROCEDURAL: 'Kỹ thuật',
+  EXAMINATION: 'Buồng khám bệnh',
+  DIAGNOSTIC: 'Phòng cận lâm sàng / kỹ thuật',
+  PHARMACY: 'Quầy cấp phát thuốc',
 };
 
 const ROOM_STATUS_LABELS: Record<RoomStatus, string> = {

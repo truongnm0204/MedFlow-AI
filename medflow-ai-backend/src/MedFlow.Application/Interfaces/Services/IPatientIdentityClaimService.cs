@@ -41,4 +41,15 @@ public interface IPatientIdentityClaimService
         string linkId,
         VerifyFamilyLinkRequest? request = null,
         CancellationToken ct = default);
+
+    Task<IReadOnlyList<PendingFamilyLinkReviewDto>> GetPendingFamilyLinksAsync(
+        long actorUserId,
+        long? hospitalId = null,
+        CancellationToken ct = default);
+
+    Task<RejectFamilyLinkResponse> RejectFamilyLinkAsync(
+        long actorUserId,
+        string linkId,
+        RejectFamilyLinkRequest request,
+        CancellationToken ct = default);
 }
