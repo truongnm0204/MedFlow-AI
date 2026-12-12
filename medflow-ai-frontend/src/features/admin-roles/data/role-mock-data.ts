@@ -122,20 +122,24 @@ export const SYSTEM_PERMISSIONS: Record<string, RolePermissionItem> = {
 
 export const SYSTEM_PERMISSION_LIST: RolePermissionItem[] = Object.values(SYSTEM_PERMISSIONS);
 
-export const PERMISSION_GROUPS: PermissionGroup[] = SYSTEM_PERMISSION_LIST.reduce<
-  PermissionGroup[]
->((groups, perm) => {
-  const existing = groups.find((group) => group.module === perm.module);
-  if (existing) {
-    existing.permissions.push(perm);
-  } else {
-    groups.push({
-      module: perm.module,
-      permissions: [perm],
-    });
-  }
-  return groups;
-}, []);
+export function buildPermissionGroups(
+  permissions: readonly RolePermissionItem[],
+): PermissionGroup[] {
+  return permissions.reduce<PermissionGroup[]>((groups, perm) => {
+    const existing = groups.find((group) => group.module === perm.module);
+    if (existing) {
+      existing.permissions.push(perm);
+    } else {
+      groups.push({
+        module: perm.module,
+        permissions: [perm],
+      });
+    }
+    return groups;
+  }, []);
+}
+
+export const PERMISSION_GROUPS: PermissionGroup[] = buildPermissionGroups(SYSTEM_PERMISSION_LIST);
 
 const pickPermissions = (codes: string[]): RolePermissionItem[] =>
   codes.map((code) => SYSTEM_PERMISSIONS[code]).filter(Boolean);

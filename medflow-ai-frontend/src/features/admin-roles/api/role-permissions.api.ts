@@ -28,23 +28,13 @@ function derivePermissionsFromRoles(roles: RoleItem[]): RolePermissionItem[] {
   return [...seen.values()];
 }
 
-export async function fetchRolesPermissionsCatalogApi(
-  params?: GetRoleListParams,
-): Promise<RolesPermissionsCatalogDto> {
-  const { data } = params
-    ? await apiClient.get<
-        | RolesPermissionsCatalogDto
-        | RolePermissionsCatalogResponseDto
-        | RoleListResponseDto
-        | RoleItem[]
-      >('/admin/roles', { params })
-    : await apiClient.get<
-        | RolesPermissionsCatalogDto
-        | RolePermissionsCatalogResponseDto
-        | RoleListResponseDto
-        | RoleItem[]
-      >('/admin/roles');
-
+function normalizeRolesCatalogPayload(
+  data:
+    | RolesPermissionsCatalogDto
+    | RolePermissionsCatalogResponseDto
+    | RoleListResponseDto
+    | RoleItem[],
+): RolesPermissionsCatalogDto {
   if (Array.isArray(data)) {
     const permissions = derivePermissionsFromRoles(data);
     return {
@@ -97,6 +87,31 @@ export async function fetchRolesPermissionsCatalogApi(
   }
 
   return data as RolesPermissionsCatalogDto;
+}
+
+export async function fetchRolesPermissionsCatalogApi(
+  params?: GetRoleListParams,
+): Promise<RolesPermissionsCatalogDto> {
+  const endpoint =
+    params && !params.keyword && !params.query && !params.scope && !params.status
+      ? '/admin/roles/permissions'
+      : '/admin/roles';
+  const { data } =
+    params && endpoint === '/admin/roles'
+      ? await apiClient.get<
+          | RolesPermissionsCatalogDto
+          | RolePermissionsCatalogResponseDto
+          | RoleListResponseDto
+          | RoleItem[]
+        >(endpoint, { params })
+      : await apiClient.get<
+          | RolesPermissionsCatalogDto
+          | RolePermissionsCatalogResponseDto
+          | RoleListResponseDto
+          | RoleItem[]
+        >(endpoint);
+
+  return normalizeRolesCatalogPayload(data);
 }
 
 export async function assignRolePermissionsApi(

@@ -22,8 +22,11 @@ import { Button } from '@/shared/ui/button';
 import { ServicePriceHistoryModal } from '../components/service-price-history-modal';
 import { ServicePriceRangeModal } from '../components/service-price-range-modal';
 import { ServicePriceUpdateModal } from '../components/service-price-update-modal';
-import { CATEGORIES, DEPARTMENTS } from '../data/examination-services-data';
-import { useAdminServicePrices } from '../hooks/use-examination-services';
+import { CATEGORIES } from '../data/examination-services-data';
+import {
+  useAdminServicePrices,
+  useServiceDepartments,
+} from '../hooks/use-examination-services';
 import { useExaminationServiceStore } from '../store/examination-service.store';
 
 export function ServicePricingPage() {
@@ -31,6 +34,7 @@ export function ServicePricingPage() {
   const canUpdatePrice = hasAnyRole(user?.roles, ['HOSPITAL_ADMIN', 'SYSTEM_ADMIN']);
 
   const pricingQuery = useAdminServicePrices();
+  const { data: apiDepartments = [] } = useServiceDepartments();
   const services = useExaminationServiceStore((state) => state.services);
   const setPriceHistoryService = useExaminationServiceStore(
     (state) => state.setPriceHistoryService,
@@ -69,8 +73,17 @@ export function ServicePricingPage() {
     const max = Math.max(...prices);
     const min = Math.min(...prices);
 
-    // Find the latest decision entry
-    const latestService = services.find((s) => s.decisionNumber);
+    // Find the latest decision entry sorted by effectiveDate descending then latest price record id
+    const latestService = services
+      .filter((s) => Boolean(s.decisionNumber))
+      .sort((a, b) => {
+        const byDate = (b.effectiveDate ?? '').localeCompare(a.effectiveDate ?? '');
+        if (byDate !== 0) return byDate;
+        const aHistId = a.priceHistory?.[0]?.id ?? 0;
+        const bHistId = b.priceHistory?.[0]?.id ?? 0;
+        if (bHistId !== aHistId) return bHistId - aHistId;
+        return Number(b.id) - Number(a.id);
+      })[0];
     const latestDecision = latestService?.decisionNumber ?? 'Chưa cập nhật';
     const latestDate = latestService?.effectiveDate ?? 'Chưa cập nhật';
     const pricedCount = services.filter((s) => s.hasEffectivePrice ?? s.price > 0).length;
@@ -86,6 +99,17 @@ export function ServicePricingPage() {
       pricedRatio,
     };
   }, [services]);
+
+  const departmentOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const dept of apiDepartments) {
+      if (dept.isActive && dept.name) set.add(dept.name);
+    }
+    for (const srv of services) {
+      if (srv.department && srv.department !== 'Chưa phân khoa') set.add(srv.department);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+  }, [apiDepartments, services]);
 
   // Filtered Services
   const filteredServices = useMemo(() => {
@@ -330,7 +354,7 @@ export function ServicePricingPage() {
                 className="w-full rounded-lg border border-border bg-slate-50 px-3 py-2 text-xs text-ink focus:border-primary focus:bg-white focus:outline-none"
               >
                 <option value="">Tất cả khoa phòng</option>
-                {DEPARTMENTS.map((dept) => (
+                {departmentOptions.map((dept) => (
                   <option key={dept} value={dept}>
                     {dept}
                   </option>

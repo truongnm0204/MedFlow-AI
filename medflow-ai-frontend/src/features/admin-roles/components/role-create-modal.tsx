@@ -6,7 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
 import {
-  PERMISSION_GROUPS,
+  buildPermissionGroups,
   ROLE_SCOPE_LABELS,
   ROLE_STATUS_LABELS,
   SYSTEM_PERMISSION_LIST,
@@ -21,15 +21,19 @@ import type {
 
 export interface RoleCreateModalProps {
   open: boolean;
+  availablePermissions?: RolePermissionItem[];
   isSubmitting?: boolean;
   serverError?: string | null;
   onClose: () => void;
   onCreate: (payload: CreateRoleRequest) => Promise<void> | void;
 }
 
-function sortCanonicalPermissionCodes(codes: Iterable<string>): string[] {
+function sortCanonicalPermissionCodes(
+  codes: Iterable<string>,
+  catalog: readonly RolePermissionItem[],
+): string[] {
   const codeSet = new Set(codes);
-  return SYSTEM_PERMISSION_LIST.filter((perm) => codeSet.has(perm.code)).map((perm) => perm.code);
+  return catalog.filter((perm) => codeSet.has(perm.code)).map((perm) => perm.code);
 }
 
 const INPUT_CLASS =
@@ -37,6 +41,7 @@ const INPUT_CLASS =
 
 export function RoleCreateModal({
   open,
+  availablePermissions,
   isSubmitting = false,
   serverError = null,
   onClose,
@@ -47,6 +52,7 @@ export function RoleCreateModal({
   return (
     <Modal open={true} onClose={onClose} maxWidth="max-w-3xl">
       <RoleCreateForm
+        availablePermissions={availablePermissions}
         isSubmitting={isSubmitting}
         serverError={serverError}
         onClose={onClose}
@@ -57,6 +63,7 @@ export function RoleCreateModal({
 }
 
 interface RoleCreateFormProps {
+  availablePermissions?: RolePermissionItem[];
   isSubmitting: boolean;
   serverError: string | null;
   onClose: () => void;
@@ -74,7 +81,22 @@ interface FieldErrorMap {
   note?: string;
 }
 
-function RoleCreateForm({ isSubmitting, serverError, onClose, onCreate }: RoleCreateFormProps) {
+function RoleCreateForm({
+  availablePermissions,
+  isSubmitting,
+  serverError,
+  onClose,
+  onCreate,
+}: RoleCreateFormProps) {
+  const permissionCatalog = useMemo(
+    () => (availablePermissions && availablePermissions.length > 0 ? availablePermissions : SYSTEM_PERMISSION_LIST),
+    [availablePermissions],
+  );
+  const permissionGroups = useMemo(
+    () => buildPermissionGroups(permissionCatalog),
+    [permissionCatalog],
+  );
+
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [scope, setScope] = useState<RoleScope>('OPERATIONAL');
@@ -91,18 +113,20 @@ function RoleCreateForm({ isSubmitting, serverError, onClose, onCreate }: RoleCr
 
   const filteredGroups = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return PERMISSION_GROUPS;
+    if (!q) return permissionGroups;
 
-    return PERMISSION_GROUPS.map((group) => ({
-      module: group.module,
-      permissions: group.permissions.filter(
-        (perm) =>
-          perm.code.toLowerCase().includes(q) ||
-          perm.name.toLowerCase().includes(q) ||
-          perm.module.toLowerCase().includes(q),
-      ),
-    })).filter((group) => group.permissions.length > 0);
-  }, [searchQuery]);
+    return permissionGroups
+      .map((group) => ({
+        module: group.module,
+        permissions: group.permissions.filter(
+          (perm) =>
+            perm.code.toLowerCase().includes(q) ||
+            perm.name.toLowerCase().includes(q) ||
+            perm.module.toLowerCase().includes(q),
+        ),
+      }))
+      .filter((group) => group.permissions.length > 0);
+  }, [permissionGroups, searchQuery]);
 
   const clearValidation = () => {
     setValidationError(null);
@@ -118,7 +142,7 @@ function RoleCreateForm({ isSubmitting, serverError, onClose, onCreate }: RoleCr
       } else {
         next.add(permCode);
       }
-      return sortCanonicalPermissionCodes(next);
+      return sortCanonicalPermissionCodes(next, permissionCatalog);
     });
   };
 
@@ -136,7 +160,7 @@ function RoleCreateForm({ isSubmitting, serverError, onClose, onCreate }: RoleCr
           next.add(perm.code);
         }
       }
-      return sortCanonicalPermissionCodes(next);
+      return sortCanonicalPermissionCodes(next, permissionCatalog);
     });
   };
 
@@ -386,7 +410,7 @@ function RoleCreateForm({ isSubmitting, serverError, onClose, onCreate }: RoleCr
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="rounded-md border border-border bg-white px-2.5 py-1 font-semibold text-navy">
-            Đã chọn: {selectedCodes.length} / {SYSTEM_PERMISSION_LIST.length} quyền
+            Đã chọn: {selectedCodes.length} / {permissionCatalog.length} quyền
           </span>
           <button
             type="button"

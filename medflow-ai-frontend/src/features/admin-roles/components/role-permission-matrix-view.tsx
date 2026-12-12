@@ -1,20 +1,31 @@
 import { Check, Minus, Shield } from 'lucide-react';
-import { Fragment } from 'react';
+import { Fragment, useMemo } from 'react';
 
-import { PERMISSION_GROUPS } from '../data/role-mock-data';
-import type { RoleItem } from '../types/role.types';
+import { buildPermissionGroups, SYSTEM_PERMISSION_LIST } from '../data/role-mock-data';
+import type { RoleItem, RolePermissionItem } from '../types/role.types';
 
 export interface RolePermissionMatrixViewProps {
   roles: RoleItem[];
+  availablePermissions?: RolePermissionItem[];
   canAssignPermissions: boolean;
   onSelectRoleForAssign: (role: RoleItem) => void;
 }
 
 export function RolePermissionMatrixView({
   roles,
+  availablePermissions,
   canAssignPermissions,
   onSelectRoleForAssign,
 }: RolePermissionMatrixViewProps) {
+  const permissionGroups = useMemo(
+    () =>
+      buildPermissionGroups(
+        availablePermissions && availablePermissions.length > 0
+          ? availablePermissions
+          : SYSTEM_PERMISSION_LIST,
+      ),
+    [availablePermissions],
+  );
   if (roles.length === 0) {
     return (
       <div className="rounded-xl border border-border bg-white px-4 py-10 text-center text-sm text-sub shadow-sm">
@@ -64,7 +75,7 @@ export function RolePermissionMatrixView({
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {PERMISSION_GROUPS.map((group) => (
+            {permissionGroups.map((group) => (
               <Fragment key={group.module}>
                 <tr className="bg-canvas/70">
                   <td

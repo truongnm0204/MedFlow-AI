@@ -15,10 +15,11 @@ import { Alert, Button } from '@/shared/ui';
 
 import { SYSTEM_PERMISSION_LIST } from '../data/role-mock-data';
 import { roleAccessCheckSchema } from '../schemas/role-access-check.schema';
-import type { RoleItem } from '../types/role.types';
+import type { RoleItem, RolePermissionItem } from '../types/role.types';
 
 export interface RoleAccessCheckPanelProps {
   roles: RoleItem[];
+  availablePermissions?: RolePermissionItem[];
 }
 
 interface EvaluationResult {
@@ -47,7 +48,11 @@ const ROUTE_PRESETS: readonly { path: string; label: string }[] = [
   { path: '/appointments', label: 'Lịch hẹn bệnh nhân (/appointments)' },
 ];
 
-export function RoleAccessCheckPanel({ roles }: RoleAccessCheckPanelProps) {
+export function RoleAccessCheckPanel({ roles, availablePermissions }: RoleAccessCheckPanelProps) {
+  const permissionCatalog = useMemo(
+    () => (availablePermissions && availablePermissions.length > 0 ? availablePermissions : SYSTEM_PERMISSION_LIST),
+    [availablePermissions],
+  );
   const [roleCode, setRoleCode] = useState<string>('DOCTOR');
   const [targetRoute, setTargetRoute] = useState<string>('/doctor');
   const [requiredPermission, setRequiredPermission] = useState<string>('MEDICAL_RECORD_WRITE');
@@ -222,7 +227,7 @@ export function RoleAccessCheckPanel({ roles }: RoleAccessCheckPanelProps) {
                 className="h-10 w-full rounded-lg border border-border bg-white px-3 text-sm text-navy focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               >
                 <option value="">-- Không kiểm tra quyền lẻ --</option>
-                {SYSTEM_PERMISSION_LIST.map((perm) => (
+                {permissionCatalog.map((perm) => (
                   <option key={perm.code} value={perm.code}>
                     {perm.code} — {perm.name}
                   </option>

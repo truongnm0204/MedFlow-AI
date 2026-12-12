@@ -168,9 +168,7 @@ describe('RoleListPage (SCR-ADM-ROLE-01)', () => {
       expect(screen.getByText('Quản trị hệ thống (Backend)')).toBeInTheDocument();
     });
 
-    expect(getSpy).toHaveBeenCalledWith('/admin/roles', {
-      params: { page: 1, pageSize: 100 },
-    });
+    expect(getSpy).toHaveBeenCalledWith('/admin/roles/permissions');
     expect(screen.getByText('25')).toBeInTheDocument();
   });
 

@@ -37,6 +37,10 @@ public sealed record ServicePricingMetricsDto(
     string? LatestDecisionNumber,
     string? LatestEffectiveDate);
 
+public sealed record ServicePriceRangeSummaryDto(
+    decimal MinPrice,
+    decimal MaxPrice);
+
 public sealed record ServicePriceAdminItemDto(
     long Id,
     string ServiceCode,
@@ -62,7 +66,8 @@ public sealed record ServicePriceAdminItemDto(
     string? DecisionNumber,
     string? AppliedBy,
     string? Note,
-    IReadOnlyList<ServicePriceHistoryEntryDto> PriceHistory);
+    IReadOnlyList<ServicePriceHistoryEntryDto> PriceHistory,
+    ServicePriceRangeSummaryDto? PriceRange = null);
 
 public sealed record ServicePriceAdminListResponseDto(
     long? HospitalId,

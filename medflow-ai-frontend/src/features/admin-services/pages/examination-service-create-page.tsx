@@ -188,7 +188,7 @@ export function ExaminationServiceCreatePage() {
               </Link>
               <span className="text-slate-300">|</span>
               <span className="rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-[11px] font-semibold text-primary">
-                ● Tạo mới (Draft Mode)
+                ● Tạo mới Dịch vụ
               </span>
             </div>
 

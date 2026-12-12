@@ -58,6 +58,7 @@ export interface ExaminationServiceApiItemDto {
   decisionNumber?: string | null;
   appliedBy?: string | null;
   note?: string | null;
+  priceRange?: { minPrice: number; maxPrice: number } | null;
   priceHistory?: ServicePriceHistoryApiEntryDto[];
 }
 
@@ -91,6 +92,7 @@ export interface ServicePriceDetailResponseDto {
   decisionNumber?: string | null;
   appliedBy?: string | null;
   note?: string | null;
+  priceRange?: { minPrice: number; maxPrice: number } | null;
   priceHistory?: ServicePriceHistoryApiEntryDto[];
 }
 
@@ -250,6 +252,12 @@ export function mapExaminationServiceDto(dto: ExaminationServiceApiItemDto): Exa
     decisionNumber: dto.decisionNumber ?? undefined,
     appliedBy: dto.appliedBy ?? undefined,
     priceNote: dto.note ?? undefined,
+    priceRange:
+      dto.priceRange &&
+      typeof dto.priceRange.minPrice === 'number' &&
+      typeof dto.priceRange.maxPrice === 'number'
+        ? { minPrice: dto.priceRange.minPrice, maxPrice: dto.priceRange.maxPrice }
+        : null,
     priceHistory: dto.priceHistory ? dto.priceHistory.map(mapPriceHistoryEntryDto) : undefined,
     hasActiveBookings: dto.hasActiveBookings ?? (dto.activeBookingsCount ?? 0) > 0,
     activeBookingsCount: dto.activeBookingsCount ?? 0,

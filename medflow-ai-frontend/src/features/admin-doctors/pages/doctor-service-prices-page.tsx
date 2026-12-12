@@ -237,7 +237,7 @@ export function DoctorServicePricesPage() {
             >
               {doctors.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.name} ({item.backendId || item.id})
+                  {item.name} ({item.id})
                 </option>
               ))}
             </select>

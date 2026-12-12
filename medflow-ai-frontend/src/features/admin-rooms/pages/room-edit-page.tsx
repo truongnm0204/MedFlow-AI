@@ -163,7 +163,8 @@ function RoomEditForm({ room }: { room: RoomRecord }) {
                     id="room-code"
                     value={room.code}
                     readOnly
-                    className={`${inputClass} bg-canvas font-mono`}
+                    disabled
+                    className={`${inputClass} cursor-not-allowed bg-canvas font-mono text-sub`}
                   />
                 </div>
                 <div>

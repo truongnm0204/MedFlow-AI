@@ -69,6 +69,7 @@ export function useAssignRolePermissions(): UseMutationResult<
             roles,
           };
         });
+        void queryClient.invalidateQueries({ queryKey: ROLE_PERMISSIONS_QUERY_KEY });
       },
     },
     queryClient,
@@ -105,10 +106,11 @@ export function useCreateRole(): UseMutationResult<RoleItem, Error, CreateRoleRe
               systemRoles: roles.filter((role) => role.isSystemRole).length,
               customRoles: roles.filter((role) => !role.isSystemRole).length,
               totalAssignedAccounts: roles.reduce((sum, role) => sum + role.assignedUsersCount, 0),
-              totalPermissions: base.permissions.length,
+              totalPermissions: Math.max(base.metrics.totalPermissions, base.permissions.length),
             },
           };
         });
+        void queryClient.invalidateQueries({ queryKey: ROLE_PERMISSIONS_QUERY_KEY });
       },
     },
     queryClient,
