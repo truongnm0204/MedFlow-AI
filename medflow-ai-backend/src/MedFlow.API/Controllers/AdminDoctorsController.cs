@@ -113,6 +113,44 @@ public sealed class AdminDoctorsController : ControllerBase
         return Ok(result);
     }
 
+    /// <summary>GET /api/v1/admin/doctors/{idOrCode}/services — Lấy danh sách dịch vụ khám và trạng thái phân quyền của bác sĩ.</summary>
+    [HttpGet("{idOrCode}/services")]
+    [ProducesResponseType<DoctorServiceAuthorizationsResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DoctorServiceAuthorizationsResponseDto>> GetDoctorServices(
+        [FromRoute] string idOrCode,
+        CancellationToken ct)
+    {
+        var result = await _doctorAdminService.GetDoctorServiceAuthorizationsAsync(
+            GetRequiredUserId(),
+            idOrCode,
+            ct);
+        return Ok(result);
+    }
+
+    /// <summary>PUT /api/v1/admin/doctors/{idOrCode}/services — Cập nhật danh sách dịch vụ khám bác sĩ được phép thực hiện.</summary>
+    [HttpPut("{idOrCode}/services")]
+    [ProducesResponseType<DoctorServiceAuthorizationsResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<DoctorServiceAuthorizationsResponseDto>> UpdateDoctorServices(
+        [FromRoute] string idOrCode,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] UpdateDoctorServiceAuthorizationsRequest? request,
+        CancellationToken ct)
+    {
+        var result = await _doctorAdminService.UpdateDoctorServiceAuthorizationsAsync(
+            GetRequiredUserId(),
+            idOrCode,
+            request,
+            GetIp(),
+            ct);
+        return Ok(result);
+    }
+
     /// <summary>POST|PATCH|PUT /api/v1/admin/doctors/{idOrCode}/deactivate hoặc DELETE {idOrCode} — Ngừng hoạt động bác sĩ (UC49 / #188).</summary>
     [HttpPost("{idOrCode}/deactivate")]
     [HttpPatch("{idOrCode}/deactivate")]

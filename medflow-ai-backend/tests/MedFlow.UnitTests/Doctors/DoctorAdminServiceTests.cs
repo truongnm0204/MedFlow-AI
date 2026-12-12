@@ -28,7 +28,7 @@ public sealed class DoctorAdminServiceTests : IDisposable
         public DbSet<Patient> Patients => throw NotUsed();
         public DbSet<Staff> Staff => Set<Staff>();
         public DbSet<Doctor> Doctors => Set<Doctor>();
-        public DbSet<DoctorServiceAuthorization> DoctorServiceAuthorizations => throw NotUsed();
+        public DbSet<DoctorServiceAuthorization> DoctorServiceAuthorizations => Set<DoctorServiceAuthorization>();
         public DbSet<ExaminationSlot> ExaminationSlots => Set<ExaminationSlot>();
         public DbSet<AuthSession> AuthSessions => throw NotUsed();
         public DbSet<AuthVerificationChallenge> AuthVerificationChallenges => throw NotUsed();
@@ -37,7 +37,7 @@ public sealed class DoctorAdminServiceTests : IDisposable
         public DbSet<Department> Departments => Set<Department>();
         public DbSet<HospitalRoom> HospitalRooms => Set<HospitalRoom>();
         public DbSet<Specialty> Specialties => Set<Specialty>();
-        public DbSet<Service> Services => throw NotUsed();
+        public DbSet<Service> Services => Set<Service>();
         public DbSet<ServicePrice> ServicePrices => throw NotUsed();
         public DbSet<HospitalPolicy> HospitalPolicies => throw NotUsed();
         public DbSet<Appointment> Appointments => Set<Appointment>();
@@ -54,10 +54,8 @@ public sealed class DoctorAdminServiceTests : IDisposable
             modelBuilder.Ignore<Patient>();
             modelBuilder.Ignore<AuthSession>();
             modelBuilder.Ignore<AuthVerificationChallenge>();
-            modelBuilder.Ignore<Service>();
             modelBuilder.Ignore<ServicePrice>();
             modelBuilder.Ignore<HospitalPolicy>();
-            modelBuilder.Ignore<DoctorServiceAuthorization>();
             modelBuilder.Ignore<PatientFamilyLink>();
             modelBuilder.Ignore<QueueEntry>();
             modelBuilder.Ignore<Payment>();
@@ -91,6 +89,19 @@ public sealed class DoctorAdminServiceTests : IDisposable
                 b.HasKey(d => d.Id);
                 b.HasOne(d => d.Staff).WithOne(s => s.Doctor).HasForeignKey<Doctor>(d => d.StaffId);
                 b.HasOne(d => d.Specialty).WithMany().HasForeignKey(d => d.SpecialtyId);
+            });
+            modelBuilder.Entity<Service>(b =>
+            {
+                b.HasKey(s => s.Id);
+                b.HasOne(s => s.Department).WithMany(d => d.Services).HasForeignKey(s => s.DepartmentId);
+                b.HasOne(s => s.Specialty).WithMany(sp => sp.Services).HasForeignKey(s => s.SpecialtyId);
+                b.Ignore(s => s.ServicePrices);
+            });
+            modelBuilder.Entity<DoctorServiceAuthorization>(b =>
+            {
+                b.HasKey(a => new { a.DoctorId, a.ServiceId });
+                b.HasOne(a => a.Doctor).WithMany(d => d.ServiceAuthorizations).HasForeignKey(a => a.DoctorId);
+                b.HasOne(a => a.Service).WithMany().HasForeignKey(a => a.ServiceId);
             });
         }
     }
@@ -1320,5 +1331,74 @@ public sealed class DoctorAdminServiceTests : IDisposable
 
         Assert.Equal(2, options.Count);
         Assert.DoesNotContain(options, s => s.Code == "DL");
+    }
+
+    [Fact]
+    public async Task UpdateDoctorAsync_NonExaminationDefaultRoom_ThrowsValidationException()
+    {
+        _db.HospitalRooms.Add(new HospitalRoom
+        {
+            Id = 5,
+            HospitalId = 1,
+            DepartmentId = 1,
+            RoomCode = "XQ-101",
+            Name = "Phòng X-Quang 101",
+            RoomType = "DIAGNOSTIC",
+            Status = "ACTIVE"
+        });
+        await _db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.UpdateDoctorAsync(11, 1L, new UpdateDoctorAdminRequest(DefaultRoomId: 5)));
+    }
+
+    [Fact]
+    public async Task GetAndUpdateDoctorServiceAuthorizations_SyncsActiveExamServicesAndLogsAudit()
+    {
+        _db.Services.AddRange(
+            new Service { Id = 10, HospitalId = 1, DepartmentId = 1, SpecialtyId = 1, ServiceCode = "EX-10", Name = "Khám Nội Tiêu hóa", ServiceType = "EXAMINATION", IsActive = true },
+            new Service { Id = 11, HospitalId = 1, DepartmentId = 2, SpecialtyId = 2, ServiceCode = "EX-11", Name = "Khám Tim mạch", ServiceType = "EXAMINATION", IsActive = true },
+            new Service { Id = 12, HospitalId = 1, DepartmentId = 1, SpecialtyId = 1, ServiceCode = "CLS-12", Name = "Nội soi dạ dày", ServiceType = "DIAGNOSTIC", IsActive = true },
+            new Service { Id = 13, HospitalId = 2, DepartmentId = 4, SpecialtyId = 1, ServiceCode = "EX-13", Name = "Khám Nhi CS2", ServiceType = "EXAMINATION", IsActive = true });
+        _db.DoctorServiceAuthorizations.Add(new DoctorServiceAuthorization { DoctorId = 1, ServiceId = 10, IsActive = true });
+        await _db.SaveChangesAsync();
+
+        var initial = await _service.GetDoctorServiceAuthorizationsAsync(11, "DOC-0001");
+        Assert.Equal(2, initial.Services.Count);
+        Assert.True(initial.Services.Single(s => s.ServiceId == 10).IsAuthorized);
+        Assert.False(initial.Services.Single(s => s.ServiceId == 11).IsAuthorized);
+        Assert.DoesNotContain(initial.Services, s => s.ServiceId == 12 || s.ServiceId == 13);
+
+        var updated = await _service.UpdateDoctorServiceAuthorizationsAsync(
+            11,
+            "1",
+            new UpdateDoctorServiceAuthorizationsRequest(new long[] { 11 }),
+            "127.0.0.1");
+
+        Assert.False(updated.Services.Single(s => s.ServiceId == 10).IsAuthorized);
+        Assert.True(updated.Services.Single(s => s.ServiceId == 11).IsAuthorized);
+
+        var audit = await _db.AuditLogs.SingleAsync(a => a.Action == "DOCTOR_SERVICE_AUTHORIZATIONS_UPDATED");
+        Assert.Equal("Doctor", audit.EntityType);
+        Assert.Equal("1", audit.EntityId);
+        Assert.Equal(1L, audit.HospitalId);
+    }
+
+    [Fact]
+    public async Task UpdateDoctorServiceAuthorizations_RejectsDiagnosticCrossHospitalOrCrossHospitalAdmin()
+    {
+        _db.Services.AddRange(
+            new Service { Id = 20, HospitalId = 1, DepartmentId = 1, SpecialtyId = 1, ServiceCode = "CLS-20", Name = "Siêu âm", ServiceType = "DIAGNOSTIC", IsActive = true },
+            new Service { Id = 21, HospitalId = 2, DepartmentId = 4, SpecialtyId = 1, ServiceCode = "EX-21", Name = "Khám CS2", ServiceType = "EXAMINATION", IsActive = true });
+        await _db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.UpdateDoctorServiceAuthorizationsAsync(11, "DOC-0001", new UpdateDoctorServiceAuthorizationsRequest(new long[] { 20 })));
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.UpdateDoctorServiceAuthorizationsAsync(11, "DOC-0001", new UpdateDoctorServiceAuthorizationsRequest(new long[] { 21 })));
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _service.UpdateDoctorServiceAuthorizationsAsync(12, "DOC-0001", new UpdateDoctorServiceAuthorizationsRequest(Array.Empty<long>())));
     }
 }

@@ -29,7 +29,7 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
         public DbSet<Patient> Patients => Set<Patient>();
         public DbSet<Staff> Staff => Set<Staff>();
         public DbSet<Doctor> Doctors => Set<Doctor>();
-        public DbSet<DoctorServiceAuthorization> DoctorServiceAuthorizations => throw NotUsed();
+        public DbSet<DoctorServiceAuthorization> DoctorServiceAuthorizations => Set<DoctorServiceAuthorization>();
         public DbSet<ExaminationSlot> ExaminationSlots => Set<ExaminationSlot>();
         public DbSet<AuthSession> AuthSessions => throw NotUsed();
         public DbSet<AuthVerificationChallenge> AuthVerificationChallenges => throw NotUsed();
@@ -53,7 +53,6 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
-            modelBuilder.Ignore<DoctorServiceAuthorization>();
             modelBuilder.Ignore<AuthSession>();
             modelBuilder.Ignore<AuthVerificationChallenge>();
             modelBuilder.Ignore<ServicePrice>();
@@ -86,6 +85,12 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
                 b.HasKey(d => d.Id);
                 b.HasOne(d => d.Staff).WithOne(s => s.Doctor).HasForeignKey<Doctor>(d => d.StaffId);
                 b.HasOne(d => d.Specialty).WithMany().HasForeignKey(d => d.SpecialtyId);
+            });
+            modelBuilder.Entity<DoctorServiceAuthorization>(b =>
+            {
+                b.HasKey(a => new { a.DoctorId, a.ServiceId });
+                b.HasOne(a => a.Doctor).WithMany(d => d.ServiceAuthorizations).HasForeignKey(a => a.DoctorId);
+                b.HasOne(a => a.Service).WithMany().HasForeignKey(a => a.ServiceId);
             });
             modelBuilder.Entity<Service>(b =>
             {
@@ -231,6 +236,11 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
             IsActive = true
         };
         _db.Services.AddRange(srvEndocrine, srvCardio);
+        _db.DoctorServiceAuthorizations.AddRange(
+            new DoctorServiceAuthorization { DoctorId = 1, ServiceId = 1, IsActive = true },
+            new DoctorServiceAuthorization { DoctorId = 1, ServiceId = 2, IsActive = true },
+            new DoctorServiceAuthorization { DoctorId = 2, ServiceId = 1, IsActive = true },
+            new DoctorServiceAuthorization { DoctorId = 2, ServiceId = 2, IsActive = true });
 
         var room102 = new HospitalRoom { Id = 1, HospitalId = 1, RoomCode = "PK-102", Name = "Phòng khám 102", DepartmentId = 1, Status = "ACTIVE", Capacity = 10 };
         var room108 = new HospitalRoom { Id = 2, HospitalId = 1, RoomCode = "PK-108", Name = "Phòng khám 108", DepartmentId = 2, Status = "ACTIVE", Capacity = 10 };
@@ -1809,5 +1819,58 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
 
         var persisted = await _db.ExaminationSlots.FindAsync(71L);
         Assert.NotEqual("FULL", persisted!.Status?.Trim().ToUpperInvariant());
+    }
+
+    [Fact]
+    public async Task CreateExaminationSlot_RejectsUnauthorizedDoctorServiceDiagnosticRoomOrMaintenanceRoom()
+    {
+        _db.Services.AddRange(
+            new Service { Id = 30, HospitalId = 1, ServiceCode = "EX-UNAUTH", Name = "Khám Mắt", ServiceType = "EXAMINATION", DepartmentId = 1, SpecialtyId = 1, IsActive = true },
+            new Service { Id = 31, HospitalId = 1, ServiceCode = "CLS-XQ", Name = "Chụp X-Quang", ServiceType = "DIAGNOSTIC", DepartmentId = 1, SpecialtyId = 1, IsActive = true });
+        _db.HospitalRooms.AddRange(
+            new HospitalRoom { Id = 30, HospitalId = 1, RoomCode = "XQ-30", Name = "Phòng X-Quang", DepartmentId = 1, RoomType = "DIAGNOSTIC", Status = "ACTIVE", Capacity = 5 },
+            new HospitalRoom { Id = 31, HospitalId = 1, RoomCode = "PK-MAINT", Name = "Phòng bảo trì", DepartmentId = 1, RoomType = "EXAMINATION", Status = "MAINTENANCE", Capacity = 5 });
+        await _db.SaveChangesAsync();
+
+        var unauthorizedEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 30, DoctorId: 1, RoomId: 1, Date: "2026-12-01", StartTime: "08:00", EndTime: "08:30", Capacity: 4)));
+        Assert.Contains("chưa được phân quyền", unauthorizedEx.Message);
+
+        var diagSvcEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 31, DoctorId: null, RoomId: 1, Date: "2026-12-01", StartTime: "08:30", EndTime: "09:00", Capacity: 4)));
+        Assert.Contains("EXAMINATION", diagSvcEx.Message);
+
+        var diagRoomEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 1, DoctorId: 1, RoomId: 30, Date: "2026-12-01", StartTime: "09:00", EndTime: "09:30", Capacity: 4)));
+        Assert.Contains("EXAMINATION", diagRoomEx.Message);
+
+        var maintRoomEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 1, DoctorId: 1, RoomId: 31, Date: "2026-12-01", StartTime: "09:30", EndTime: "10:00", Capacity: 4)));
+        Assert.Contains("bảo trì", maintRoomEx.Message);
+    }
+
+    [Fact]
+    public async Task CreateAndGetSlot_ResolvesHospitalNameForFacilityAndServiceSpecialtyFirst()
+    {
+        var created = await _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+            ServiceId: 2,
+            DoctorId: 1,
+            RoomId: 1,
+            Date: "2026-12-02",
+            StartTime: "08:00",
+            EndTime: "08:30",
+            Capacity: 4));
+
+        Assert.Equal("Bệnh viện Đa khoa MedFlow Hà Nội", created.Facility);
+        Assert.Equal("Tim mạch", created.Specialty);
+
+        var listed = await _service.GetExaminationSlotListAsync(13, new GetExaminationSlotListRequest(Keyword: created.Code));
+        var item = Assert.Single(listed.Data);
+        Assert.Equal("Bệnh viện Đa khoa MedFlow Hà Nội", item.Facility);
+        Assert.Equal("Tim mạch", item.Specialty);
     }
 }

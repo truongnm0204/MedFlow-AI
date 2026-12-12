@@ -45,4 +45,16 @@ public interface IDoctorAdminService
         ReactivateDoctorRequest? request = null,
         string? ipAddress = null,
         CancellationToken ct = default);
+
+    Task<DoctorServiceAuthorizationsResponseDto> GetDoctorServiceAuthorizationsAsync(
+        long actorUserId,
+        string idOrCode,
+        CancellationToken ct = default);
+
+    Task<DoctorServiceAuthorizationsResponseDto> UpdateDoctorServiceAuthorizationsAsync(
+        long actorUserId,
+        string idOrCode,
+        UpdateDoctorServiceAuthorizationsRequest? request,
+        string? ipAddress = null,
+        CancellationToken ct = default);
 }
