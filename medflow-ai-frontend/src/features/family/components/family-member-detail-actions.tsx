@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Calendar, Download, Edit2, Trash2 } from 'lucide-react';
 
-import type { FamilyMember } from '../types/family.types';
+import { isOwnerCreatedPendingProfile, type FamilyMember } from '../types/family.types';
 
 interface FamilyMemberDetailActionsProps {
   member: FamilyMember;
@@ -21,9 +21,12 @@ export function FamilyMemberDetailActions({
   const relationshipStatus = member.permissions?.relationshipStatus ?? 'ACTIVE';
   const isPendingVerification =
     relationshipStatus === 'PENDING' || relationshipStatus === 'NEEDS_REVIEW';
+  const isRejected = relationshipStatus === 'REJECTED';
   const canManage = member.permissions?.canManage ?? true;
+  const canEditContact = canManage || isOwnerCreatedPendingProfile(member);
   const canBook =
-    (member.permissions?.canBookAppointments ?? true) && relationshipStatus === 'ACTIVE';
+    (member.permissions?.canBookAppointments ?? true) &&
+    (relationshipStatus === 'ACTIVE' || relationshipStatus === 'VERIFIED');
 
   return (
     <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200/80 pt-6">
@@ -39,7 +42,7 @@ export function FamilyMemberDetailActions({
           </button>
         )}
 
-        {canManage && (
+        {canEditContact && (
           <button
             type="button"
             onClick={onEditContact}
@@ -50,14 +53,18 @@ export function FamilyMemberDetailActions({
           </button>
         )}
 
-        {(canManage || isPendingVerification) && !member.isPrimaryAccount && (
+        {(canManage || isPendingVerification || isRejected) && !member.isPrimaryAccount && (
           <button
             type="button"
             onClick={onRemoveMember}
             className="inline-flex items-center gap-2 rounded-xl border border-rose-200 bg-white px-5 py-2.5 text-xs font-bold text-rose-600 shadow-2xs transition-colors hover:border-rose-300 hover:bg-rose-50"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {isPendingVerification ? 'Hủy yêu cầu liên kết' : 'Gỡ liên kết hồ sơ'}
+            {isPendingVerification
+              ? 'Hủy yêu cầu liên kết'
+              : isRejected
+                ? 'Gỡ hồ sơ bị từ chối'
+                : 'Gỡ liên kết hồ sơ'}
           </button>
         )}
 

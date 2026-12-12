@@ -94,15 +94,11 @@ export function ReceptionWorkbenchPage() {
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
       <ReceptionSidebar
         activeItem={
-          searchOpen
-            ? searchTab === 'HAS_APPOINTMENT'
-              ? 'appointments'
-              : 'patients'
-            : activeTab === 'queue'
-              ? 'queue'
-              : hasExplicitTab && activeTab === 'checkin'
-                ? 'check-in'
-                : 'dashboard'
+          activeTab === 'queue'
+            ? 'queue'
+            : hasExplicitTab && activeTab === 'checkin'
+              ? 'check-in'
+              : 'dashboard'
         }
       />
       <div className="flex min-w-0 flex-1 flex-col">

@@ -172,7 +172,10 @@ public sealed class IdentityClaimEndpointTests : AuthTestBase
             var stored = await Db.PatientFamilyLinks.AsNoTracking()
                 .FirstAsync(l => l.OwnerPatientId == ctx.CurrentPatientId && l.MemberPatientId == ctx.MemberPatientId);
             Assert.Equal("REJECTED", stored.VerificationStatus);
-            Assert.NotNull(stored.RevokedAt);
+            // PR #970 follow-up: rejection keeps the link visible on the owner's family page
+            // (RevokedAt stays null) with the reason, until the owner removes or resubmits it.
+            Assert.Null(stored.RevokedAt);
+            Assert.Equal("Giấy tờ nhân thân chưa hợp lệ", stored.RejectionReason);
         }
         finally
         {

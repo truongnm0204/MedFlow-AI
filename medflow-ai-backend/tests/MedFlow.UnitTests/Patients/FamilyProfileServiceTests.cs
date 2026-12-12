@@ -2784,6 +2784,14 @@ public sealed class FamilyProfileServiceTests : IDisposable
         var removed = await _db.PatientFamilyLinks.FindAsync(owner.Id, member.Id);
         Assert.NotNull(removed!.RevokedAt);
         Assert.Null(removed.RejectionReason);
+        // 5. Sau khi gỡ, hồ sơ biến mất khỏi danh sách gia đình — không còn hiển thị
+        //    nhờ nhánh REJECTED trong truy vấn đọc (PR #970 follow-up regression guard).
+        var afterRemoval = await _sut.GetFamilyMembersAsync(user.Id, includeSelf: false);
+        Assert.Empty(afterRemoval);
+
+        // 6. Detail cũng không còn truy cập được.
+        await Assert.ThrowsAsync<NotFoundException>(
+            () => _sut.GetFamilyMemberDetailAsync(user.Id, "FAM-998"));
     }
 
     [Fact]

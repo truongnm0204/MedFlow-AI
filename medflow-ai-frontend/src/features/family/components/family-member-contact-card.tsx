@@ -10,7 +10,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 
-import type { FamilyMember } from '../types/family.types';
+import { isOwnerCreatedPendingProfile, type FamilyMember } from '../types/family.types';
 
 interface FamilyMemberContactCardProps {
   member: FamilyMember;
@@ -18,7 +18,7 @@ interface FamilyMemberContactCardProps {
 }
 
 export function FamilyMemberContactCard({ member, onEditContact }: FamilyMemberContactCardProps) {
-  const canManage = member.permissions?.canManage ?? true;
+  const canManage = (member.permissions?.canManage ?? true) || isOwnerCreatedPendingProfile(member);
   const canViewMedical = member.permissions?.canViewMedicalRecords ?? true;
 
   return (

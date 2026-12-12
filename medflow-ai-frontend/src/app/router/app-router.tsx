@@ -593,6 +593,20 @@ const WalkInVisitPage = withRouteSuspense(
     })),
   ),
 );
+const ReceptionPatientSearchPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/reception/pages/patient-search-page').then((m) => ({
+      default: m.PatientSearchPage,
+    })),
+  ),
+);
+const ReceptionAppointmentsPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/reception/pages/reception-appointments-page').then((m) => ({
+      default: m.ReceptionAppointmentsPage,
+    })),
+  ),
+);
 const AuditLogListPage = withRouteSuspense(
   lazy(() =>
     import('@/features/admin-audit/pages/audit-log-list-page').then((m) => ({
@@ -918,7 +932,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireReception>
-              <Navigate to="/reception?tab=checkin&search=1" replace />
+              <ReceptionPatientSearchPage />
             </RequireReception>
           </RequireAuth>
         }
@@ -928,7 +942,7 @@ function AppRoutes() {
         element={
           <RequireAuth>
             <RequireReception>
-              <Navigate to="/reception?tab=checkin&search=1&searchTab=HAS_APPOINTMENT" replace />
+              <ReceptionAppointmentsPage />
             </RequireReception>
           </RequireAuth>
         }

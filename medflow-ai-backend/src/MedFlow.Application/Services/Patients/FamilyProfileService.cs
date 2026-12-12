@@ -57,7 +57,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             .Include(l => l.MemberPatient)
             .Where(l =>
                 l.OwnerPatientId == self.Id &&
-                (l.RevokedAt == null || l.VerificationStatus == "REJECTED") &&
+                l.RevokedAt == null &&
                 (l.ValidUntil == null || l.ValidUntil > nowLocal))
             .OrderBy(l => l.MemberPatientId)
             .ToListAsync(ct);
@@ -114,7 +114,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             .Include(l => l.MemberPatient)
             .Where(l =>
                 l.OwnerPatientId == self.Id &&
-                (l.RevokedAt == null || l.VerificationStatus == "REJECTED") &&
+                l.RevokedAt == null &&
                 (l.ValidUntil == null || l.ValidUntil > nowLocal));
 
         PatientFamilyLink? link;
@@ -513,7 +513,7 @@ public sealed class FamilyProfileService : IFamilyProfileService
             .Include(l => l.MemberPatient)
             .Where(l =>
                 l.OwnerPatientId == self.Id &&
-                (l.RevokedAt == null || l.VerificationStatus == "REJECTED") &&
+                l.RevokedAt == null &&
                 (l.ValidUntil == null || l.ValidUntil > nowLocal));
 
         PatientFamilyLink? link;
@@ -793,11 +793,12 @@ public sealed class FamilyProfileService : IFamilyProfileService
         }
 
         // REJECTED links vẫn hiển thị trên trang gia đình (RevokedAt == null), nên lookup
-        // phải tìm được chúng để chủ hồ sơ gỡ khỏi danh sách.
+        // phải tìm được chúng để chủ hồ sơ gỡ khỏi danh sách. Sau khi gỡ (RevokedAt
+        // được đặt), link biến mất khỏi mọi truy vấn đọc — kể cả REJECTED.
         var linksQuery = _db.PatientFamilyLinks
             .Include(l => l.MemberPatient)
             .Where(l => l.OwnerPatientId == self.Id &&
-                        (l.RevokedAt == null || l.VerificationStatus == "REJECTED"));
+                        l.RevokedAt == null);
 
         PatientFamilyLink? link;
         if (parsedId.HasValue)

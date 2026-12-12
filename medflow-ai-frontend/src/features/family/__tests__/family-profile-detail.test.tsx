@@ -99,4 +99,64 @@ describe('FamilyProfileDetailPage (real API)', () => {
     expect(screen.queryByText('Chủ tài khoản chính')).not.toBeInTheDocument();
     expect(screen.getAllByText('Chưa cập nhật').length).toBeGreaterThanOrEqual(2);
   });
+
+  it('hiển thị banner "Yêu cầu bị từ chối" + lý do, ẩn đặt lịch/sửa, hiện nút gỡ cho hồ sơ REJECTED (PR970)', async () => {
+    const rejectedMember = {
+      ...initialMockFamilyMembers[1],
+      id: 'FAM-013',
+      fullName: 'TRẦN BỊ TỪ CHỐI',
+      notice: undefined,
+      permissions: {
+        canManage: false,
+        canBookAppointments: false,
+        canViewMedicalRecords: false,
+        relationshipStatus: 'REJECTED' as const,
+        rejectionReason: 'Người thân không có mặt tại quầy để đối chiếu giấy tờ',
+      },
+    };
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: rejectedMember,
+    } as AxiosResponse);
+
+    renderDetailAtRoute('/family/FAM-013');
+
+    expect((await screen.findAllByText('TRẦN BỊ TỪ CHỐI')).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Yêu cầu bị từ chối');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Người thân không có mặt tại quầy để đối chiếu giấy tờ',
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/gỡ hồ sơ này, sau đó tạo lại hồ sơ mới/i);
+
+    expect(screen.queryByRole('button', { name: /Đặt khám ngay/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Chỉnh sửa thông tin liên hệ/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Gỡ hồ sơ bị từ chối/i })).toBeInTheDocument();
+  });
+
+  it('hiện nút chỉnh sửa liên hệ cho hồ sơ PENDING do chủ tạo (birthDate còn) dù canManage=false (PR970)', async () => {
+    const ownerCreatedPending = {
+      ...initialMockFamilyMembers[1],
+      id: 'FAM-014',
+      fullName: 'NGUYỄN PENDING CHỦ TẠO',
+      birthDate: '12/04/2018',
+      notice: undefined,
+      permissions: {
+        canManage: false,
+        canBookAppointments: false,
+        canViewMedicalRecords: false,
+        relationshipStatus: 'PENDING' as const,
+      },
+    };
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: ownerCreatedPending,
+    } as AxiosResponse);
+
+    renderDetailAtRoute('/family/FAM-014');
+
+    expect((await screen.findAllByText('NGUYỄN PENDING CHỦ TẠO')).length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByRole('button', { name: /Chỉnh sửa thông tin liên hệ/i }).length,
+    ).toBeGreaterThanOrEqual(1);
+  });
 });

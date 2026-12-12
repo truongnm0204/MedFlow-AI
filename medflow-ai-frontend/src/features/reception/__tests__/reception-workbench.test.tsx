@@ -313,8 +313,6 @@ describe('ReceptionWorkbenchPage', () => {
   it.each([
     ['/reception/queue', '/reception?tab=queue'],
     ['/reception/dashboard', '/reception?tab=checkin'],
-    ['/reception/patients', '/reception?tab=checkin&search=1'],
-    ['/reception/appointments', '/reception?tab=checkin&search=1&searchTab=HAS_APPOINTMENT'],
   ])('redirects legacy route %s to %s', async (from, to) => {
     mockApi();
     renderRouter(from);
@@ -322,5 +320,28 @@ describe('ReceptionWorkbenchPage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('location-probe')).toHaveTextContent(to);
     });
+  });
+
+  it('renders PatientSearchPage at /reception/patients instead of redirecting to workbench (#964)', async () => {
+    mockApi();
+    renderRouter('/reception/patients');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-probe')).toHaveTextContent('/reception/patients');
+    });
+    expect(
+      await screen.findByText('Tra cứu Bệnh nhân & Lịch hẹn', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
+  });
+
+  it('renders ReceptionAppointmentsPage at /reception/appointments with today list (#964)', async () => {
+    mockApi();
+    renderRouter('/reception/appointments');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-probe')).toHaveTextContent('/reception/appointments');
+    });
+    expect((await screen.findAllByText('Lịch hẹn hôm nay')).length).toBeGreaterThanOrEqual(1);
+    expect((await screen.findAllByText('Đỗ Gia Huy')).length).toBeGreaterThanOrEqual(1);
   });
 });

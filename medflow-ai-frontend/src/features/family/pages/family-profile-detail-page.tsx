@@ -107,6 +107,38 @@ export function FamilyProfileDetailPage() {
             </div>
           )}
 
+          {/* REJECTED Banner — yêu cầu liên kết bị lễ tân từ chối */}
+          {!isPending && member && member.permissions?.relationshipStatus === 'REJECTED' && (
+            <div
+              role="alert"
+              className="mb-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+                <AlertCircle className="h-4.5 w-4.5" aria-hidden="true" />
+              </div>
+              <div className="text-xs leading-relaxed text-rose-900">
+                <p className="text-sm font-bold text-rose-950">Yêu cầu bị từ chối</p>
+                <p className="mt-1">
+                  Yêu cầu liên kết hồ sơ người thân này đã bị từ chối tại quầy tiếp nhận.
+                  {member.permissions.rejectionReason ? (
+                    <>
+                      {' '}
+                      Lý do:{' '}
+                      <strong className="font-semibold">
+                        {member.permissions.rejectionReason}
+                      </strong>
+                    </>
+                  ) : null}
+                </p>
+                <p className="mt-1 text-rose-800">
+                  Hồ sơ không thể đặt lịch hay xem thông tin y tế. Bạn có thể gỡ hồ sơ này, sau đó
+                  tạo lại hồ sơ mới với thông tin đã chỉnh sửa để gửi xác minh lại — hoặc mang giấy
+                  tờ tùy thân đến quầy tiếp đón để được hỗ trợ.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Main 2-Column Content */}
           {!isPending && member && (
             <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">

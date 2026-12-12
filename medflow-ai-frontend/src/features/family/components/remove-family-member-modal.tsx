@@ -24,11 +24,14 @@ export function RemoveFamilyMemberModal({
   const relationshipStatus = member.permissions?.relationshipStatus ?? 'ACTIVE';
   const isPendingVerification =
     relationshipStatus === 'PENDING' || relationshipStatus === 'NEEDS_REVIEW';
+  const isRejected = relationshipStatus === 'REJECTED';
 
   const [reason, setReason] = useState(
     isPendingVerification
       ? 'Hủy yêu cầu liên kết đang chờ xác minh'
-      : 'Người thân đã tự lập tài khoản riêng',
+      : isRejected
+        ? 'Thông tin hồ sơ tạo nhầm'
+        : 'Người thân đã tự lập tài khoản riêng',
   );
   const [confirmUnderstood, setConfirmUnderstood] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -66,7 +69,9 @@ export function RemoveFamilyMemberModal({
             <h3 className="text-base font-bold text-slate-900 sm:text-lg">
               {isPendingVerification
                 ? 'Hủy yêu cầu liên kết hồ sơ'
-                : 'Gỡ liên kết Hồ sơ Người thân'}
+                : isRejected
+                  ? 'Gỡ hồ sơ bị từ chối'
+                  : 'Gỡ liên kết Hồ sơ Người thân'}
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
               Hủy ủy quyền quản lý hồ sơ khám chữa bệnh ngoại trú

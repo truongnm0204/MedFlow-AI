@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { AxiosResponse } from 'axios';
+import { AxiosError, type AxiosResponse } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -143,5 +143,47 @@ describe('Remove Family Profile (real API)', () => {
         data: { reason: 'Hủy yêu cầu liên kết đang chờ xác minh' },
       });
     });
+  });
+
+  it('hiển thị đúng thông báo lỗi server khi hủy link NEEDS_REVIEW còn lịch hẹn bị chặn (PR970)', async () => {
+    const needsReviewMember = {
+      ...initialMockFamilyMembers[1],
+      id: 'FAM-015',
+      fullName: 'HỒ SƠ NEEDS REVIEW',
+      hasActiveAppointment: false,
+      permissions: {
+        canManage: false,
+        canBookAppointments: false,
+        canViewMedicalRecords: false,
+        relationshipStatus: 'NEEDS_REVIEW' as const,
+      },
+    };
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: needsReviewMember } as AxiosResponse);
+
+    const serverMessage =
+      'Không thể gỡ liên kết: hồ sơ người thân đang chờ bổ sung thông tin xác minh và đang có lịch hẹn khám chưa hoàn tất. Vui lòng hoàn tất hoặc hủy toàn bộ lịch hẹn của người thân trước, sau đó quay lại gỡ hồ sơ.';
+    const config = { headers: {} } as never;
+    const axiosError = new AxiosError(
+      'Request failed',
+      'ERR_BAD_REQUEST',
+      config,
+      {},
+      {
+        data: { detail: serverMessage, title: 'Lỗi xác thực', status: 400 },
+        status: 400,
+        statusText: 'Bad Request',
+        headers: {},
+        config,
+      },
+    );
+    vi.spyOn(apiClient, 'delete').mockRejectedValueOnce(axiosError);
+
+    renderDetailPage('FAM-015');
+
+    fireEvent.click(await screen.findByRole('button', { name: /Hủy yêu cầu liên kết/i }));
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: /Xác nhận hủy yêu cầu/i }));
+
+    expect(await screen.findByText(/đang chờ bổ sung thông tin xác minh/i)).toBeInTheDocument();
   });
 });
