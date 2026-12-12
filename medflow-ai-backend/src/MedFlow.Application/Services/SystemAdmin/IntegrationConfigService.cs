@@ -196,6 +196,8 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
             var normalizedReason = string.IsNullOrWhiteSpace(request.Reason)
                 ? $"Cập nhật cấu hình tích hợp {canonicalProviderKey}"
                 : request.Reason.Trim();
+            var (maskedOldJson, _) = SensitiveDataMasker.MaskJsonMetadata(oldJson);
+            var (maskedNewJson, _) = SensitiveDataMasker.MaskJsonMetadata(newJson);
 
             _db.AuditLogs.Add(new AuditLog
             {
@@ -211,8 +213,8 @@ public sealed class IntegrationConfigService : IIntegrationConfigService
                     ProviderKey = canonicalProviderKey,
                     PolicyKey = policyKey,
                     PolicyVersion = nextVersion,
-                    OldValue = oldJson,
-                    NewValue = newJson,
+                    OldValue = maskedOldJson,
+                    NewValue = maskedNewJson,
                 }),
                 IpAddress = IPAddress.TryParse(ipAddress, out var parsedIp) ? parsedIp : null,
                 OccurredAt = nowUtc,

@@ -466,4 +466,38 @@ public sealed class IntegrationConfigServiceTests : IDisposable
         Assert.False(ekycUnconfigured.Success);
         Assert.Equal("NOT_CONFIGURED", ekycUnconfigured.Status);
     }
+
+    [Fact]
+    public async Task UpdateIntegrationAsync_AuditLogChangeData_MasksSensitiveKeysInStoredPolicyJson()
+    {
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            HospitalId = 1,
+            PolicyType = IntegrationConfigService.PolicyType,
+            PolicyKey = "ai_provider",
+            PolicyValue = "{\"enabled\":true,\"providerName\":\"GEMINI\",\"apiKey\":\"legacy-secret-123\"}",
+            PolicyVersion = 1,
+            EffectiveFrom = FixedNowUtc.AddDays(-2),
+            EffectiveTo = null,
+        });
+        await _db.SaveChangesAsync();
+
+        await _sut.UpdateIntegrationAsync(
+            11,
+            "ai-provider",
+            new UpdateIntegrationConfigRequest
+            {
+                Enabled = true,
+                ProviderName = "OPENAI",
+                ModelName = "gpt-4.1-mini",
+                TimeoutSeconds = 20,
+                MaxSuggestions = 4,
+                DisclaimerTemplate = "Gợi ý chuyên khoa chỉ mang tính tham khảo ban đầu.",
+            },
+            "127.0.0.1");
+
+        var audit = await _db.AuditLogs.SingleAsync(a => a.Action == IntegrationConfigService.AuditActionUpdated);
+        Assert.DoesNotContain("legacy-secret-123", audit.ChangeData, StringComparison.Ordinal);
+        Assert.Contains("***REDACTED***", audit.ChangeData, StringComparison.Ordinal);
+    }
 }

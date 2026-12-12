@@ -13,10 +13,16 @@ import {
 import { useMemo, useState } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
 
+import { useAdminHospitalOptions } from '@/features/admin-departments/hooks/use-departments';
 import { useAdminDoctors } from '@/features/admin-doctors/hooks/use-admin-doctors';
 import { useAdminRooms } from '@/features/admin-rooms/hooks/use-rooms';
 import { useAdminExaminationServices } from '@/features/admin-services/hooks/use-examination-services';
 
+import {
+  formatSlotDoctorOptionLabel,
+  isDoctorSameDepartment,
+  matchesHospitalScope,
+} from '../lib/slot-form-filters';
 import type { ExaminationSlotFormValues } from '../schemas/examination-slot.schema';
 import type { ServiceType } from '../types/examination-slot.types';
 
@@ -40,6 +46,8 @@ interface SlotServiceOption {
   name: string;
   specialty: string;
   type: ServiceType;
+  hospitalId?: number | null;
+  departmentId?: number | null;
   facility?: string;
 }
 
@@ -66,6 +74,7 @@ export function SlotCreateForm({
   const { data: apiServices = [] } = useAdminExaminationServices();
   const { data: apiDoctors = [] } = useAdminDoctors();
   const { data: roomsData } = useAdminRooms();
+  const { data: apiHospitals = [] } = useAdminHospitalOptions();
 
   const serviceOptions: SlotServiceOption[] = useMemo(
     () =>
@@ -77,23 +86,61 @@ export function SlotCreateForm({
           name: srv.name,
           specialty: srv.department,
           type: srv.category === 'Cận lâm sàng kỹ thuật' ? 'DIAGNOSTIC' : 'OUTPATIENT',
+          hospitalId: srv.hospitalId ?? null,
+          departmentId: srv.departmentId ?? null,
+          facility: srv.facility,
         })),
     [apiServices],
   );
 
-  const doctorOptions = useMemo(
-    () =>
-      apiDoctors
-        .filter((d) => d.active)
-        .map((d) => ({
+  const selectedServiceId = watch('serviceId');
+  const selectedDoctorId = watch('doctorId') || '';
+  const watchedFacility = watch('facility') ?? '';
+
+  const selectedService = useMemo(
+    () => serviceOptions.find((s) => s.id === selectedServiceId) ?? null,
+    [selectedServiceId, serviceOptions],
+  );
+
+  const targetHospitalId = useMemo(() => {
+    if (selectedService?.hospitalId != null) return selectedService.hospitalId;
+    if (watchedFacility) {
+      const matched = apiHospitals.find((h) => h.name === watchedFacility);
+      if (matched) return matched.id;
+    }
+    if (apiHospitals.length === 1) return apiHospitals[0].id;
+    return null;
+  }, [apiHospitals, selectedService?.hospitalId, watchedFacility]);
+
+  const doctorOptions = useMemo(() => {
+    const scope = selectedService
+      ? {
+          hospitalId: selectedService.hospitalId ?? null,
+          departmentId: selectedService.departmentId ?? null,
+          departmentName: selectedService.specialty,
+        }
+      : null;
+
+    return apiDoctors
+      .filter(
+        (d) => d.active && matchesHospitalScope(d.hospitalId ?? null, null, targetHospitalId, null),
+      )
+      .map((d) => {
+        const sameDepartment = isDoctorSameDepartment(d.departmentId ?? null, d.department, scope);
+        return {
           id: d.backendId || d.id,
           name: d.name,
           specialty: d.specialty || d.department,
-        })),
-    [apiDoctors],
-  );
+          sameDepartment,
+        };
+      })
+      .sort((a, b) => Number(b.sameDepartment) - Number(a.sameDepartment));
+  }, [apiDoctors, selectedService, targetHospitalId]);
 
-  const watchedFacility = watch('facility') ?? '';
+  const selectedDoctorOption = useMemo(
+    () => doctorOptions.find((d) => d.id === selectedDoctorId) ?? null,
+    [doctorOptions, selectedDoctorId],
+  );
 
   const roomOptions = useMemo(() => {
     const roomTypeMap = new Map((roomsData?.records ?? []).map((rec) => [rec.id, rec.type]));
@@ -104,15 +151,12 @@ export function SlotCreateForm({
         if (r.status !== 'ACTIVE') return false;
         const roomType = roomTypeMap.get(r.id) ?? 'EXAMINATION';
         if (roomType !== targetRoomType) return false;
-        if (
-          watchedFacility &&
-          r.facility &&
-          r.facility !== 'Cơ sở y tế' &&
-          r.facility !== watchedFacility
-        ) {
-          return false;
-        }
-        return true;
+        return matchesHospitalScope(
+          r.hospitalId ?? null,
+          r.facility,
+          targetHospitalId,
+          watchedFacility,
+        );
       })
       .map((r) => ({
         id: r.id,
@@ -120,13 +164,13 @@ export function SlotCreateForm({
         name: `${r.roomCode} (${r.roomName})`,
         facility: r.facility,
       }));
-  }, [roomsData?.records, roomsData?.rooms, serviceType, watchedFacility]);
+  }, [roomsData?.records, roomsData?.rooms, serviceType, targetHospitalId, watchedFacility]);
 
-  const selectedServiceId = watch('serviceId');
   const selectedDate = watch('date');
   const selectedStartTime = watch('startTime');
   const selectedEndTime = watch('endTime');
-  const selectedFacility = watchedFacility || roomOptions[0]?.facility || 'Cơ sở y tế';
+  const selectedFacility =
+    watchedFacility || selectedService?.facility || roomOptions[0]?.facility || 'Cơ sở y tế';
 
   const filteredServices = useMemo(
     () => serviceOptions.filter((s) => s.type === serviceType),
@@ -140,7 +184,9 @@ export function SlotCreateForm({
       setValue('serviceName', found.name, { shouldValidate: true, shouldDirty: true });
       setValue('serviceCode', found.code, { shouldValidate: true, shouldDirty: true });
       setValue('specialty', found.specialty, { shouldValidate: true, shouldDirty: true });
-      if (!watch('facility')) {
+      if (!facilityLocked && found.facility) {
+        setValue('facility', found.facility, { shouldValidate: true, shouldDirty: true });
+      } else if (!watch('facility')) {
         setValue('facility', selectedFacility, { shouldValidate: true, shouldDirty: true });
       }
       if (!watch('code') && selectedDate) {
@@ -535,11 +581,22 @@ export function SlotCreateForm({
                 <option value="">-- Chưa phân công bác sĩ (tùy chọn) --</option>
                 {doctorOptions.map((doc) => (
                   <option key={doc.id} value={doc.id}>
-                    {doc.name} ({doc.specialty})
+                    {formatSlotDoctorOptionLabel(
+                      doc.name,
+                      doc.specialty,
+                      Boolean(selectedService),
+                      doc.sameDepartment,
+                    )}
                   </option>
                 ))}
               </select>
             </div>
+            {selectedService && selectedDoctorOption && !selectedDoctorOption.sameDepartment && (
+              <p className="mt-1.5 text-xs font-medium text-amber-700">
+                Bác sĩ thuộc khoa khác với dịch vụ đang chọn — máy chủ chỉ cho phép lưu khi bác sĩ
+                đã được phân quyền thực hiện dịch vụ này.
+              </p>
+            )}
             <p className="mt-1.5 text-xs text-slate-500">
               Xung đột được kiểm tra theo bác sĩ, phòng và thời gian.
             </p>

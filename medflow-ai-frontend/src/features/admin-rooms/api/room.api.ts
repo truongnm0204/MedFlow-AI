@@ -97,6 +97,7 @@ function mapRoomItem(dto: ExaminationRoomApiItemDto): RoomItem {
     id: String(dto.id),
     roomCode: dto.roomCode,
     roomName: dto.name,
+    hospitalId: dto.hospitalId ?? null,
     department: dto.departmentName || 'Chưa phân khoa',
     location: dto.location || '—',
     facility: dto.facility || 'Cơ sở y tế',

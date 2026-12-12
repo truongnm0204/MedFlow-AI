@@ -52,11 +52,7 @@ function DoctorEditDialogForm({ doctor }: { doctor: AdminDoctorRecord }) {
   const roomOptions = useMemo(() => {
     const set = new Set<string>(
       apiRooms
-        .filter(
-          (item) =>
-            item.status === 'ACTIVE' &&
-            (!item.roomType || item.roomType === 'EXAMINATION' || item.roomType === 'OUTPATIENT'),
-        )
+        .filter((item) => item.status === 'ACTIVE' && item.roomType === 'EXAMINATION')
         .map((item) => item.label),
     );
     if (initialRoom && (isLoadingRooms || !set.has(initialRoom))) {

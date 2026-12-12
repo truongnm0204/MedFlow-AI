@@ -242,8 +242,8 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
             new DoctorServiceAuthorization { DoctorId = 2, ServiceId = 1, IsActive = true },
             new DoctorServiceAuthorization { DoctorId = 2, ServiceId = 2, IsActive = true });
 
-        var room102 = new HospitalRoom { Id = 1, HospitalId = 1, RoomCode = "PK-102", Name = "Phòng khám 102", DepartmentId = 1, Status = "ACTIVE", Capacity = 10 };
-        var room108 = new HospitalRoom { Id = 2, HospitalId = 1, RoomCode = "PK-108", Name = "Phòng khám 108", DepartmentId = 2, Status = "ACTIVE", Capacity = 10 };
+        var room102 = new HospitalRoom { Id = 1, HospitalId = 1, RoomCode = "PK-102", Name = "Phòng khám 102", RoomType = "EXAMINATION", DepartmentId = 1, Status = "ACTIVE", Capacity = 10 };
+        var room108 = new HospitalRoom { Id = 2, HospitalId = 1, RoomCode = "PK-108", Name = "Phòng khám 108", RoomType = "EXAMINATION", DepartmentId = 2, Status = "ACTIVE", Capacity = 10 };
         _db.HospitalRooms.AddRange(room102, room108);
 
         // Slots:
@@ -1866,11 +1866,32 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
             Capacity: 4));
 
         Assert.Equal("Bệnh viện Đa khoa MedFlow Hà Nội", created.Facility);
+        Assert.Equal(1L, created.HospitalId);
         Assert.Equal("Tim mạch", created.Specialty);
 
         var listed = await _service.GetExaminationSlotListAsync(13, new GetExaminationSlotListRequest(Keyword: created.Code));
         var item = Assert.Single(listed.Data);
         Assert.Equal("Bệnh viện Đa khoa MedFlow Hà Nội", item.Facility);
+        Assert.Equal(1L, item.HospitalId);
         Assert.Equal("Tim mạch", item.Specialty);
+    }
+
+    [Fact]
+    public async Task CreateExaminationSlot_RejectsLegacyOutpatientOrEmptyRoomType()
+    {
+        _db.HospitalRooms.AddRange(
+            new HospitalRoom { Id = 32, HospitalId = 1, RoomCode = "PK-LEGACY", Name = "Phòng legacy", DepartmentId = 1, RoomType = "OUTPATIENT", Status = "ACTIVE", Capacity = 5 },
+            new HospitalRoom { Id = 33, HospitalId = 1, RoomCode = "PK-EMPTY", Name = "Phòng trống loại", DepartmentId = 1, RoomType = "", Status = "ACTIVE", Capacity = 5 });
+        await _db.SaveChangesAsync();
+
+        var legacyEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 1, DoctorId: 1, RoomId: 32, Date: "2026-12-03", StartTime: "08:00", EndTime: "08:30", Capacity: 4)));
+        Assert.Contains("EXAMINATION", legacyEx.Message);
+
+        var emptyEx = await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.CreateExaminationSlotAsync(13, new CreateExaminationSlotRequest(
+                ServiceId: 1, DoctorId: 1, RoomId: 33, Date: "2026-12-03", StartTime: "08:30", EndTime: "09:00", Capacity: 4)));
+        Assert.Contains("EXAMINATION", emptyEx.Message);
     }
 }

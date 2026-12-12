@@ -138,10 +138,10 @@ public sealed class DoctorAdminServiceTests : IDisposable
         var dept4Hosp2 = new Department { Id = 4, HospitalId = 2, DepartmentCode = "KNHI", Name = "Khoa Nhi Cơ sở 2", IsActive = true };
 
         _db.HospitalRooms.AddRange(
-            new HospitalRoom { Id = 1, HospitalId = 1, DepartmentId = 1, RoomCode = "RM-001", Name = "Khám Tiêu hóa 101", RoomType = "OUTPATIENT", Status = "ACTIVE" },
-            new HospitalRoom { Id = 2, HospitalId = 1, DepartmentId = 2, RoomCode = "RM-002", Name = "Khám Tim mạch 201", RoomType = "OUTPATIENT", Status = "ACTIVE" },
-            new HospitalRoom { Id = 3, HospitalId = 1, DepartmentId = 1, RoomCode = "RM-INACT", Name = "Phòng bảo trì", RoomType = "OUTPATIENT", Status = "INACTIVE" },
-            new HospitalRoom { Id = 4, HospitalId = 2, DepartmentId = 4, RoomCode = "RM-CS2-01", Name = "Phòng Nhi CS2", RoomType = "OUTPATIENT", Status = "ACTIVE" }
+            new HospitalRoom { Id = 1, HospitalId = 1, DepartmentId = 1, RoomCode = "RM-001", Name = "Khám Tiêu hóa 101", RoomType = "EXAMINATION", Status = "ACTIVE" },
+            new HospitalRoom { Id = 2, HospitalId = 1, DepartmentId = 2, RoomCode = "RM-002", Name = "Khám Tim mạch 201", RoomType = "EXAMINATION", Status = "ACTIVE" },
+            new HospitalRoom { Id = 3, HospitalId = 1, DepartmentId = 1, RoomCode = "RM-INACT", Name = "Phòng bảo trì", RoomType = "EXAMINATION", Status = "INACTIVE" },
+            new HospitalRoom { Id = 4, HospitalId = 2, DepartmentId = 4, RoomCode = "RM-CS2-01", Name = "Phòng Nhi CS2", RoomType = "EXAMINATION", Status = "ACTIVE" }
         );
 
         var spec1 = new Specialty { Id = 1, SpecialtyCode = "TH", Name = "Tiêu hóa - Gan Mật", IsActive = true };
@@ -1400,5 +1400,29 @@ public sealed class DoctorAdminServiceTests : IDisposable
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.UpdateDoctorServiceAuthorizationsAsync(12, "DOC-0001", new UpdateDoctorServiceAuthorizationsRequest(Array.Empty<long>())));
+    }
+
+    [Fact]
+    public async Task UpdateDoctorAsync_DefaultRoomByTokenRejectsInactiveOrLegacyOutpatientRoom()
+    {
+        _db.HospitalRooms.AddRange(
+            new HospitalRoom { Id = 6, HospitalId = 1, DepartmentId = 1, RoomCode = "RM-MAINT-6", Name = "Phòng bảo trì 6", RoomType = "EXAMINATION", Status = "MAINTENANCE" },
+            new HospitalRoom { Id = 7, HospitalId = 1, DepartmentId = 1, RoomCode = "RM-LEGACY-7", Name = "Phòng cũ 7", RoomType = "OUTPATIENT", Status = "ACTIVE" },
+            new HospitalRoom { Id = 8, HospitalId = 1, DepartmentId = 1, RoomCode = "RM-EMPTY-8", Name = "Phòng rỗng 8", RoomType = "", Status = "ACTIVE" });
+        await _db.SaveChangesAsync();
+
+        var inactiveEx = await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.UpdateDoctorAsync(11, 1L, new UpdateDoctorAdminRequest(Room: "RM-INACT (Phòng bảo trì)")));
+        Assert.Contains("hoạt động", inactiveEx.Message);
+
+        var maintEx = await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.UpdateDoctorAsync(11, 1L, new UpdateDoctorAdminRequest(Room: "RM-MAINT-6")));
+        Assert.Contains("hoạt động", maintEx.Message);
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.UpdateDoctorAsync(11, 1L, new UpdateDoctorAdminRequest(Room: "RM-LEGACY-7")));
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            _service.UpdateDoctorAsync(11, 1L, new UpdateDoctorAdminRequest(Room: "RM-EMPTY-8")));
     }
 }

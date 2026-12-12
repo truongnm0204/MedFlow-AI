@@ -1105,6 +1105,11 @@ public sealed class DoctorAdminService : IDoctorAdminService
                 ct)
             ?? throw new NotFoundException("HospitalRoom", trimmed);
 
+        if (!string.Equals(roomByToken.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ValidationException($"Buồng khám '{roomByToken.RoomCode}' hiện không ở trạng thái hoạt động.");
+        }
+
         if (!IsAllowedExaminationRoomType(roomByToken.RoomType))
         {
             throw new ValidationException($"Phòng '{roomByToken.RoomCode}' không phải là buồng khám bệnh (EXAMINATION).");
@@ -1114,9 +1119,7 @@ public sealed class DoctorAdminService : IDoctorAdminService
     }
 
     private static bool IsAllowedExaminationRoomType(string? roomType) =>
-        string.IsNullOrWhiteSpace(roomType) ||
-        string.Equals(roomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(roomType, "OUTPATIENT", StringComparison.OrdinalIgnoreCase);
+        string.Equals(roomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase);
 
     private static DoctorAdminListItemDto MapToDto(
         Doctor d,
@@ -1147,7 +1150,8 @@ public sealed class DoctorAdminService : IDoctorAdminService
             DefaultRoomId: d.DefaultRoomId,
             DefaultRoomCode: defaultRoom?.RoomCode,
             DefaultRoomName: defaultRoom?.Name,
-            Room: defaultRoom is null ? null : $"{defaultRoom.RoomCode} ({defaultRoom.Name})"
+            Room: defaultRoom is null ? null : $"{defaultRoom.RoomCode} ({defaultRoom.Name})",
+            HospitalId: d.HospitalId ?? d.Staff?.HospitalId
         );
 
     public async Task<DeactivateDoctorResponseDto> DeactivateDoctorAsync(

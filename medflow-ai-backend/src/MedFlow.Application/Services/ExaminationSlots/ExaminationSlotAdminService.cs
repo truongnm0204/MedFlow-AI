@@ -613,7 +613,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             EndTime: end.ToString("HH:mm"),
             Status: NormalizeStoredSlotStatus(status),
             Facility: facility,
-            NeedsReview: false
+            NeedsReview: false,
+            HospitalId: slotHospitalId
         );
     }
 
@@ -1045,7 +1046,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             EndTime: targetEnd.ToString("HH:mm"),
             Status: displayStatus,
             Facility: facility,
-            NeedsReview: needsReview
+            NeedsReview: needsReview,
+            HospitalId: slotHospitalId
         );
     }
 
@@ -2207,7 +2209,8 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
             CloseReason: isClosed ? closureMeta?.CloseReason : null,
             CloseReasonCode: isClosed ? closureMeta?.CloseReasonCode : null,
             CloseNote: isClosed ? closureMeta?.CloseNote : null,
-            AffectedBookingsAction: isClosed ? closureMeta?.AffectedBookingsAction : null
+            AffectedBookingsAction: isClosed ? closureMeta?.AffectedBookingsAction : null,
+            HospitalId: slotHospitalId
         );
     }
 
@@ -2748,9 +2751,7 @@ public sealed class ExaminationSlotAdminService : IExaminationSlotAdminService
                 throw new ArgumentException("Buồng khám đang trong trạng thái bảo trì.");
             }
 
-            if (!string.IsNullOrWhiteSpace(room.RoomType) &&
-                !string.Equals(room.RoomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(room.RoomType, "OUTPATIENT", StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(room.RoomType, "EXAMINATION", StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException($"Phòng '{room.RoomCode}' không phải là buồng khám bệnh (EXAMINATION).");
             }

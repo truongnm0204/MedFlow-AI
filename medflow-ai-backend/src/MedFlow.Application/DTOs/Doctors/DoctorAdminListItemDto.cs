@@ -24,6 +24,7 @@ public sealed record DoctorAdminListItemDto(
     long? DefaultRoomId = null,
     string? DefaultRoomCode = null,
     string? DefaultRoomName = null,
-    string? Room = null
+    string? Room = null,
+    long? HospitalId = null
 );
 

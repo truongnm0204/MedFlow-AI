@@ -29,6 +29,11 @@ import {
   examinationSlotSchema,
   type ExaminationSlotFormValues,
 } from '../schemas/examination-slot.schema';
+import {
+  formatSlotDoctorOptionLabel,
+  isDoctorSameDepartment,
+  matchesHospitalScope,
+} from '../lib/slot-form-filters';
 import { useExaminationSlotStore } from '../store/examination-slot.store';
 import type { CloseSlotReasonCode, ServiceType, SlotStatus } from '../types/examination-slot.types';
 
@@ -68,6 +73,8 @@ export function SlotEditModal() {
       name: srv.name,
       specialty: srv.department,
       type: (srv.category === 'Cận lâm sàng kỹ thuật' ? 'DIAGNOSTIC' : 'OUTPATIENT') as ServiceType,
+      hospitalId: srv.hospitalId ?? null,
+      departmentId: srv.departmentId ?? null,
     }));
     if (slot && slot.serviceId && !list.some((s) => s.id === slot.serviceId)) {
       list.unshift({
@@ -76,26 +83,12 @@ export function SlotEditModal() {
         name: slot.serviceName,
         specialty: slot.specialty,
         type: slot.serviceType,
+        hospitalId: slot.hospitalId ?? null,
+        departmentId: null,
       });
     }
     return list;
   }, [apiServices, slot]);
-
-  const doctorOptions = useMemo(() => {
-    const list = apiDoctors.map((doc) => ({
-      id: doc.backendId || doc.id,
-      name: doc.name,
-      specialty: doc.specialty || doc.department,
-    }));
-    if (slot && slot.doctorId && !list.some((d) => d.id === slot.doctorId)) {
-      list.unshift({
-        id: slot.doctorId,
-        name: slot.doctorName,
-        specialty: slot.specialty,
-      });
-    }
-    return list;
-  }, [apiDoctors, slot]);
 
   const [message, setMessage] = useState('');
   const [closeReasonCode, setCloseReasonCode] = useState<CloseSlotReasonCode>('DOCTOR_UNAVAILABLE');
@@ -167,25 +160,60 @@ export function SlotEditModal() {
   const selectedDoctorId = useWatch({ control, name: 'doctorId' }) ?? '';
   const capacityMax = useWatch({ control, name: 'capacityMax' }) ?? 8;
 
+  const selectedService = useMemo(
+    () => serviceOptions.find((s) => s.id === selectedServiceId) ?? null,
+    [selectedServiceId, serviceOptions],
+  );
+  const targetHospitalId = slot?.hospitalId ?? selectedService?.hospitalId ?? null;
+
+  const doctorOptions = useMemo(() => {
+    const scope = selectedService
+      ? {
+          hospitalId: selectedService.hospitalId ?? null,
+          departmentId: selectedService.departmentId ?? null,
+          departmentName: selectedService.specialty,
+        }
+      : null;
+
+    const list = apiDoctors
+      .filter(
+        (doc) =>
+          (doc.backendId || doc.id) === slot?.doctorId ||
+          matchesHospitalScope(doc.hospitalId ?? null, null, targetHospitalId, null),
+      )
+      .map((doc) => ({
+        id: doc.backendId || doc.id,
+        name: doc.name,
+        specialty: doc.specialty || doc.department,
+        sameDepartment: isDoctorSameDepartment(doc.departmentId ?? null, doc.department, scope),
+      }));
+    if (slot && slot.doctorId && !list.some((d) => d.id === slot.doctorId)) {
+      list.unshift({
+        id: slot.doctorId,
+        name: slot.doctorName,
+        specialty: slot.specialty,
+        sameDepartment: true,
+      });
+    }
+    return list.sort((a, b) => Number(b.sameDepartment) - Number(a.sameDepartment));
+  }, [apiDoctors, selectedService, slot, targetHospitalId]);
+
   const roomOptions = useMemo(() => {
     const roomTypeMap = new Map((roomsData?.records ?? []).map((rec) => [rec.id, rec.type]));
     const targetRoomType = serviceType === 'DIAGNOSTIC' ? 'DIAGNOSTIC' : 'EXAMINATION';
 
     const list = (roomsData?.rooms ?? [])
       .filter((rm) => {
-        if (rm.status !== 'ACTIVE' && rm.roomCode !== slot?.room) return false;
+        if (rm.roomCode === slot?.room) return true;
+        if (rm.status !== 'ACTIVE') return false;
         const roomType = roomTypeMap.get(rm.id) ?? 'EXAMINATION';
-        if (roomType !== targetRoomType && rm.roomCode !== slot?.room) return false;
-        if (
-          slot?.facility &&
-          rm.facility &&
-          rm.facility !== 'Cơ sở y tế' &&
-          rm.facility !== slot.facility &&
-          rm.roomCode !== slot.room
-        ) {
-          return false;
-        }
-        return true;
+        if (roomType !== targetRoomType) return false;
+        return matchesHospitalScope(
+          rm.hospitalId ?? null,
+          rm.facility,
+          targetHospitalId,
+          slot?.facility,
+        );
       })
       .map((rm) => ({
         id: rm.id,
@@ -196,7 +224,7 @@ export function SlotEditModal() {
       list.unshift({ id: slot.room, code: slot.room, name: slot.room });
     }
     return list;
-  }, [roomsData?.records, roomsData?.rooms, serviceType, slot]);
+  }, [roomsData?.records, roomsData?.rooms, serviceType, slot, targetHospitalId]);
 
   const specialtyOptions = useMemo(() => {
     const set = new Set<string>();
@@ -462,7 +490,12 @@ export function SlotEditModal() {
                 <option value="">-- Chưa phân công bác sĩ --</option>
                 {doctorOptions.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.name} ({item.specialty})
+                    {formatSlotDoctorOptionLabel(
+                      item.name,
+                      item.specialty,
+                      Boolean(selectedService),
+                      item.sameDepartment,
+                    )}
                   </option>
                 ))}
               </select>

@@ -7,6 +7,7 @@ import type { Doctor, WorkHistoryEntry } from '../types/doctor.types';
 export interface DoctorAdminApiItemDto {
   id: number;
   doctorCode: string;
+  hospitalId?: number | null;
   staffId?: number | null;
   staffCode?: string | null;
   fullName: string;
@@ -168,6 +169,8 @@ export function mapAdminDoctorDto(dto: DoctorAdminApiItemDto): AdminDoctorRecord
     email: dto.email || '',
     degree: dto.degree || '',
     specialty: dto.specialtyName || '',
+    hospitalId: dto.hospitalId ?? null,
+    departmentId: dto.departmentId ?? null,
     department: dto.departmentName || '',
     license: dto.licenseNumber || '',
     defaultRoomId: dto.defaultRoomId ?? null,
