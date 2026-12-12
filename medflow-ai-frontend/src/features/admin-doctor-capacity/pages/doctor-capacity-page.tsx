@@ -129,10 +129,10 @@ export function DoctorCapacityPage() {
         </section>
 
         <section
-          className="rounded-lg border border-border bg-white p-4 shadow-sm"
+          className="space-y-1.5 rounded-lg border border-border bg-white p-4 shadow-sm"
           aria-label="Chọn bác sĩ cần cấu hình"
         >
-          <label htmlFor="doctor-capacity-doctor" className="text-xs font-semibold text-ink">
+          <label htmlFor="doctor-capacity-doctor" className="block text-xs font-semibold text-ink">
             Bác sĩ
           </label>
           <select

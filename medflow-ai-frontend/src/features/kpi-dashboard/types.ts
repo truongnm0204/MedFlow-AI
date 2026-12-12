@@ -111,6 +111,7 @@ export interface AdminDoctorCapacity {
 export interface AdminKpiStats {
   roomUtilization: AdminRoomUtilization;
   doctorCapacity: AdminDoctorCapacity;
+  visitsByHour?: KpiHourlyPoint[] | null;
 }
 
 export interface AdminKpiDashboardResponse {
@@ -125,10 +126,12 @@ export interface AdminKpiDashboardResponse {
 export interface KpiDashboardQuery {
   period?: KpiPeriod;
   date?: string;
+  departmentId?: number | null;
 }
 
 /** Query dùng trong hook: period/date luôn do UI quyết định. */
 export interface KpiQueryParams {
   period: KpiPeriod;
   date: string;
+  departmentId?: number | null;
 }

@@ -342,7 +342,7 @@ export function DoctorServicePricesPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1180px] text-left text-xs">
+              <table className="w-full min-w-[900px] text-left text-xs">
                 <thead className="border-b border-border bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-sub">
                   <tr>
                     <th className="w-[9%] px-4 py-3.5">Mã dịch vụ</th>

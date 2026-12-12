@@ -55,7 +55,7 @@ export function PaymentExceptionListPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="amber">
                 <ShieldAlert className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                Ngoại lệ thanh toán (#872)
+                Ngoại lệ thanh toán
               </Badge>
               <Badge tone="emerald">Phạm vi: Cơ sở được phân công</Badge>
             </div>

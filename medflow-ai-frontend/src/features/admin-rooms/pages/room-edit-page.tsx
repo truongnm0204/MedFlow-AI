@@ -128,7 +128,7 @@ function RoomEditForm({ room }: { room: RoomRecord }) {
       ]}
     >
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
-        <main className="mx-auto max-w-[1720px] px-6 pb-28 pt-6">
+        <main className="mx-auto max-w-[1720px] px-6 pb-40 pt-6">
           <Link
             to="/admin/rooms"
             className="rounded-lg border border-border bg-white px-3 py-1.5 text-xs text-sub hover:text-primary"
@@ -137,7 +137,7 @@ function RoomEditForm({ room }: { room: RoomRecord }) {
           </Link>
           <h1 className="mt-4 text-2xl font-bold text-navy">Cấu hình {values.name || room.name}</h1>
           <p className="mt-1 text-sm text-sub">
-            Khởi tạo cơ sở, khoa, vị trí, sức chứa và trạng thái phòng
+            Cập nhật tên, loại phòng, khoa phụ trách, vị trí, sức chứa và trạng thái buồng khám
           </p>
 
           {submitError ? (

@@ -170,7 +170,7 @@ export function RoomCreatePage() {
       ]}
     >
       <form onSubmit={handleSubmit(handleCreate)} noValidate>
-        <main className="mx-auto max-w-[1720px] px-6 pb-28 pt-6">
+        <main className="mx-auto max-w-[1720px] px-6 pb-40 pt-6">
           <Link to="/admin/rooms" className="text-xs font-medium text-sub hover:text-navy">
             ← Danh mục Buồng khám
           </Link>

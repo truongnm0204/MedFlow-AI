@@ -76,7 +76,7 @@ export function ReportMetrics({ summary, periodLabel }: ReportMetricsProps) {
                     {card.subtext}
                   </span>
                 ) : (
-                  <p className="truncate text-[11px] text-sub">{card.subtext}</p>
+                  <p className="text-[11px] leading-snug break-words text-sub">{card.subtext}</p>
                 )}
               </div>
             </div>

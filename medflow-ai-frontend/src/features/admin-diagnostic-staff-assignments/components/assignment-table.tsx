@@ -105,12 +105,12 @@ export function AssignmentTable({
                     </Badge>
                   </td>
                   <td className="px-5 py-4">
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => onEdit(item)}
                         aria-label={`Sửa phân công ${item.staffName} - ${item.servicePointName}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
                       >
                         <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
                         Sửa
@@ -120,7 +120,7 @@ export function AssignmentTable({
                         onClick={() => onToggleActive(item)}
                         disabled={isUpdating}
                         aria-label={`${item.isActive ? 'Tắt hiệu lực' : 'Bật hiệu lực'} ${item.staffName} - ${item.servicePointName}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-sub transition-colors hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-sub transition-colors hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <Power aria-hidden="true" className="h-3.5 w-3.5" />
                         {item.isActive ? 'Tắt hiệu lực' : 'Bật hiệu lực'}
@@ -129,7 +129,7 @@ export function AssignmentTable({
                         type="button"
                         onClick={() => onDelete(item)}
                         aria-label={`Bỏ gán ${item.staffName} - ${item.servicePointName}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50"
                       >
                         <Trash2 aria-hidden="true" className="h-3.5 w-3.5" />
                         Bỏ gán

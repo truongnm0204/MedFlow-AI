@@ -120,8 +120,7 @@ export function DiagnosticStaffAssignmentPage() {
           <div>
             <h1 className="text-2xl font-bold text-navy">Phân công phòng CLS</h1>
             <p className="mt-1 text-sm text-sub">
-              Gán nhân viên cận lâm sàng vào điểm dịch vụ/phòng theo khoảng hiệu lực. Danh sách
-              không phân trang theo contract.
+              Gán nhân viên cận lâm sàng vào điểm dịch vụ/phòng theo khoảng hiệu lực trong phạm vi cơ sở.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -152,10 +151,10 @@ export function DiagnosticStaffAssignmentPage() {
         </div>
 
         <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-border bg-white p-4">
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <label
               htmlFor="assignment-filter-service-point"
-              className="text-xs font-semibold text-sub"
+              className="block text-xs font-semibold text-sub"
             >
               Điểm dịch vụ
             </label>

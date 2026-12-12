@@ -6,7 +6,8 @@ namespace MedFlow.Application.DTOs.Kpi;
 /// </summary>
 public sealed record GetKpiDashboardRequest(
     string? Period = null,
-    DateOnly? Date = null);
+    DateOnly? Date = null,
+    long? DepartmentId = null);
 
 public sealed record KpiRangeDto(
     DateOnly FromDate,
@@ -97,7 +98,8 @@ public sealed record AdminDoctorCapacityDto(
 
 public sealed record AdminKpiStatsDto(
     AdminRoomUtilizationDto RoomUtilization,
-    AdminDoctorCapacityDto DoctorCapacity);
+    AdminDoctorCapacityDto DoctorCapacity,
+    IReadOnlyList<KpiHourlyPointDto>? VisitsByHour = null);
 
 public sealed record AdminKpiDashboardResponseDto(
     long HospitalId,

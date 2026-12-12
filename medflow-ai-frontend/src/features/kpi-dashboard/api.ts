@@ -26,6 +26,9 @@ export function buildKpiQueryParams(query: KpiDashboardQuery): Record<string, st
   const params: Record<string, string> = {};
   if (query.period) params.period = query.period;
   if (query.date) params.date = query.date;
+  if (typeof query.departmentId === 'number' && query.departmentId > 0) {
+    params.departmentId = String(query.departmentId);
+  }
   return params;
 }
 

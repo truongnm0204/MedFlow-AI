@@ -183,12 +183,28 @@ public sealed partial class KpiDashboardService : IKpiDashboardService
         long? doctorId,
         bool includePayments,
         bool includeDiagnosticOrders,
-        CancellationToken ct)
+        CancellationToken ct,
+        long? departmentId = null)
     {
-        var rooms = await _db.HospitalRooms
+        var roomsQuery = _db.HospitalRooms
             .AsNoTracking()
-            .Where(room => room.HospitalId == hospitalId)
-            .ToListAsync(ct);
+            .Where(room => room.HospitalId == hospitalId);
+        if (departmentId.HasValue)
+        {
+            roomsQuery = roomsQuery.Where(room => room.DepartmentId == departmentId.Value);
+        }
+
+        var rooms = await roomsQuery.ToListAsync(ct);
+
+        var staffQuery = _db.Staff
+            .AsNoTracking()
+            .Where(staff => staff.HospitalId == hospitalId);
+        if (departmentId.HasValue)
+        {
+            staffQuery = staffQuery.Where(staff => staff.DepartmentId == departmentId.Value);
+        }
+
+        var staffMembers = await staffQuery.ToListAsync(ct);
 
         var doctors = await _db.Doctors
             .AsNoTracking()
@@ -198,15 +214,23 @@ public sealed partial class KpiDashboardService : IKpiDashboardService
                  _db.Staff.Any(staff => staff.Id == doctor.StaffId && staff.HospitalId == hospitalId)))
             .ToListAsync(ct);
 
-        var staffMembers = await _db.Staff
-            .AsNoTracking()
-            .Where(staff => staff.HospitalId == hospitalId)
-            .ToListAsync(ct);
+        if (departmentId.HasValue)
+        {
+            var deptStaffIds = staffMembers.Select(s => s.Id).ToHashSet();
+            doctors = doctors
+                .Where(d => d.StaffId.HasValue && deptStaffIds.Contains(d.StaffId.Value))
+                .ToList();
+        }
 
-        var services = await _db.Services
+        var servicesQuery = _db.Services
             .AsNoTracking()
-            .Where(service => service.HospitalId == hospitalId)
-            .ToListAsync(ct);
+            .Where(service => service.HospitalId == hospitalId);
+        if (departmentId.HasValue)
+        {
+            servicesQuery = servicesQuery.Where(service => service.DepartmentId == departmentId.Value);
+        }
+
+        var services = await servicesQuery.ToListAsync(ct);
 
         var roomIds = rooms.Select(room => room.Id).ToHashSet();
         var doctorIds = doctors.Select(doctor => doctor.Id).ToHashSet();

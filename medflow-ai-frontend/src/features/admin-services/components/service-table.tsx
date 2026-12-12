@@ -104,7 +104,7 @@ export function ServiceTable({
         </div>
       )}
 
-      <table className="w-full min-w-[1250px] table-fixed text-left text-xs">
+      <table className="w-full min-w-[920px] table-fixed text-left text-xs">
         <thead className="border-b border-border bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-sub">
           <tr>
             <th className="w-10 px-4 py-4">

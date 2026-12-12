@@ -420,7 +420,7 @@ export function ServicePricingPage() {
           className="overflow-hidden rounded-xl border border-border bg-white shadow-xs"
         >
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1100px] table-fixed text-left text-xs">
+            <table className="w-full min-w-[900px] table-fixed text-left text-xs">
               <thead className="border-b border-border bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-sub">
                 <tr>
                   <th className="w-[8%] px-4 py-3.5">MÃ DỊCH VỤ</th>

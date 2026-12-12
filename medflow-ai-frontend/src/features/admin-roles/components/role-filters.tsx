@@ -18,7 +18,7 @@ const SELECT_CLASS =
 export function RoleFilterBar({ filters, onChange, onExport, onAdd }: RoleFilterBarProps) {
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <div className="relative min-w-[260px] flex-1">
+      <div className="relative min-w-[200px] flex-1">
         <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sub"
           aria-hidden="true"
@@ -58,12 +58,23 @@ export function RoleFilterBar({ filters, onChange, onExport, onAdd }: RoleFilter
           </option>
         ))}
       </select>
-      <Button type="button" variant="secondary" aria-label="Xuất Excel" onClick={onExport}>
+      <Button
+        type="button"
+        variant="secondary"
+        aria-label="Xuất Excel"
+        className="shrink-0 whitespace-nowrap"
+        onClick={onExport}
+      >
         <Download className="h-4 w-4" aria-hidden="true" />
         Xuất Excel
       </Button>
       {onAdd && (
-        <Button type="button" aria-label="Thêm vai trò" onClick={onAdd}>
+        <Button
+          type="button"
+          aria-label="Thêm vai trò"
+          className="shrink-0 whitespace-nowrap"
+          onClick={onAdd}
+        >
           <Plus className="h-4 w-4" aria-hidden="true" />
           Thêm vai trò
         </Button>
