@@ -16,6 +16,7 @@ namespace MedFlow.Application.Services.SystemAdmin;
 public sealed class StaffAccountAdminService : IStaffAccountAdminService
 {
     private const string DeactivatedAction = "STAFF_ACCOUNT_DEACTIVATED";
+    private const string ReactivatedAction = "STAFF_ACCOUNT_REACTIVATED";
     private const string StaffEntityType = "STAFF";
 
     private static readonly string[] ActiveVisitStatuses =
@@ -190,6 +191,99 @@ public sealed class StaffAccountAdminService : IStaffAccountAdminService
             target.Status,
             target.Doctor is not null,
             activeSessions.Count,
+            nowUtc);
+    }
+
+    public async Task<ReactivateStaffAccountResponseDto> ReactivateAsync(
+        long actorUserId,
+        long staffId,
+        ReactivateStaffAccountRequest? request = null,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        if (staffId <= 0)
+        {
+            throw new ValidationException("Mã nhân viên không hợp lệ.");
+        }
+
+        var reason = request?.Reason?.Trim();
+        if (!string.IsNullOrEmpty(reason) && reason.Length > 500)
+        {
+            throw new ValidationException("Lý do kích hoạt lại không được vượt quá 500 ký tự.");
+        }
+
+        var effectiveReason = string.IsNullOrWhiteSpace(reason)
+            ? "Kích hoạt lại tài khoản nhân sự"
+            : reason;
+
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        await EnsureSystemAdminAccessAsync(actorUserId, nowUtc, ct);
+
+        var target = await _db.Staff
+            .Include(s => s.User)
+            .Include(s => s.Doctor)
+            .FirstOrDefaultAsync(s => s.Id == staffId, ct)
+            ?? throw new NotFoundException("Staff", staffId);
+
+        if (!target.UserId.HasValue || target.User is null)
+        {
+            throw new ConflictException("Hồ sơ nhân viên chưa được liên kết với tài khoản người dùng.");
+        }
+
+        var isCurrentlyActive = target.User.AccountStatus == AccountStatus.ACTIVE &&
+                                string.Equals(target.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase);
+        if (isCurrentlyActive)
+        {
+            throw new ConflictException("Tài khoản nhân viên hiện đang ở trạng thái hoạt động.");
+        }
+
+        var previousAccountStatus = target.User.AccountStatus.ToString();
+        var previousStaffStatus = target.Status;
+        var parsedIp = ParseIp(ipAddress);
+
+        target.User.AccountStatus = AccountStatus.ACTIVE;
+        target.User.LockedUntil = null;
+        target.Status = "ACTIVE";
+
+        var doctorProfileReactivated = false;
+        if (target.Doctor is not null && !target.Doctor.IsActive)
+        {
+            target.Doctor.IsActive = true;
+            doctorProfileReactivated = true;
+        }
+
+        _db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            HospitalId = target.HospitalId,
+            Action = ReactivatedAction,
+            EntityType = StaffEntityType,
+            EntityId = target.Id.ToString(CultureInfo.InvariantCulture),
+            Reason = effectiveReason,
+            ChangeData = JsonSerializer.Serialize(new
+            {
+                staffId = target.Id,
+                userId = target.UserId.Value,
+                target.StaffCode,
+                previousAccountStatus,
+                accountStatus = target.User.AccountStatus.ToString(),
+                previousStaffStatus,
+                staffStatus = target.Status,
+                doctorProfileReactivated,
+            }, AuditJsonOptions),
+            IpAddress = parsedIp,
+            OccurredAt = nowUtc,
+        });
+
+        await _db.SaveChangesAsync(ct);
+
+        return new ReactivateStaffAccountResponseDto(
+            target.Id,
+            target.UserId.Value,
+            target.StaffCode,
+            target.User.AccountStatus.ToString(),
+            target.Status,
+            doctorProfileReactivated,
             nowUtc);
     }
 

@@ -55,6 +55,22 @@ public sealed class AdminStaffController : ControllerBase
         CancellationToken ct)
         => Ok(await _staffAccountAdminService.DeactivateAsync(GetUserId(), id, request, GetIp(), ct));
 
+    /// <summary>PATCH|POST /api/v1/admin/staff/{id}/reactivate — Kích hoạt lại tài khoản nhân viên.</summary>
+    [HttpPatch("{id:long}/reactivate")]
+    [HttpPost("{id:long}/reactivate")]
+    [Authorize(Roles = RoleNames.SystemAdmin)]
+    [ProducesResponseType<ReactivateStaffAccountResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ReactivateStaffAccountResponseDto>> Reactivate(
+        long id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReactivateStaffAccountRequest? request,
+        CancellationToken ct)
+        => Ok(await _staffAccountAdminService.ReactivateAsync(GetUserId(), id, request, GetIp(), ct));
+
     private string? GetIp()
         => HttpContext.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
            ?? HttpContext.Connection.RemoteIpAddress?.ToString();
