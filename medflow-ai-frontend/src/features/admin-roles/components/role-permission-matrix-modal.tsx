@@ -79,7 +79,10 @@ function RolePermissionMatrixForm({
   onSave,
 }: RolePermissionMatrixFormProps) {
   const permissionCatalog = useMemo(
-    () => (availablePermissions && availablePermissions.length > 0 ? availablePermissions : SYSTEM_PERMISSION_LIST),
+    () =>
+      availablePermissions && availablePermissions.length > 0
+        ? availablePermissions
+        : SYSTEM_PERMISSION_LIST,
     [availablePermissions],
   );
   const permissionGroups = useMemo(

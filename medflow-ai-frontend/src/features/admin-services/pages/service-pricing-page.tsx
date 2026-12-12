@@ -23,10 +23,7 @@ import { ServicePriceHistoryModal } from '../components/service-price-history-mo
 import { ServicePriceRangeModal } from '../components/service-price-range-modal';
 import { ServicePriceUpdateModal } from '../components/service-price-update-modal';
 import { CATEGORIES } from '../data/examination-services-data';
-import {
-  useAdminServicePrices,
-  useServiceDepartments,
-} from '../hooks/use-examination-services';
+import { useAdminServicePrices, useServiceDepartments } from '../hooks/use-examination-services';
 import { useExaminationServiceStore } from '../store/examination-service.store';
 
 export function ServicePricingPage() {

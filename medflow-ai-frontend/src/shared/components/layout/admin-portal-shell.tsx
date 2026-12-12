@@ -355,9 +355,7 @@ export function AdminPortalShell({
               <div className="min-w-[210px] p-1">
                 <div className="border-b border-border px-3 py-2">
                   <div className="truncate text-xs font-bold text-ink">{displayName}</div>
-                  {user?.email && (
-                    <div className="truncate text-[11px] text-sub">{user.email}</div>
-                  )}
+                  {user?.email && <div className="truncate text-[11px] text-sub">{user.email}</div>}
                   <div className="mt-1 font-mono text-[10px] font-semibold text-primary">
                     {roleLabel}
                   </div>

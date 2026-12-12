@@ -50,7 +50,10 @@ const ROUTE_PRESETS: readonly { path: string; label: string }[] = [
 
 export function RoleAccessCheckPanel({ roles, availablePermissions }: RoleAccessCheckPanelProps) {
   const permissionCatalog = useMemo(
-    () => (availablePermissions && availablePermissions.length > 0 ? availablePermissions : SYSTEM_PERMISSION_LIST),
+    () =>
+      availablePermissions && availablePermissions.length > 0
+        ? availablePermissions
+        : SYSTEM_PERMISSION_LIST,
     [availablePermissions],
   );
   const [roleCode, setRoleCode] = useState<string>('DOCTOR');

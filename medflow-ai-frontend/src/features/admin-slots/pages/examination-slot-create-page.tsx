@@ -216,10 +216,7 @@ export function ExaminationSlotCreatePage() {
     setMessage(null);
     const trimmedCode = values.code.trim();
     const rawSnapshot = structuredClone(getValues());
-    if (
-      trimmedCode &&
-      slots.some((s) => s.code.toLowerCase() === trimmedCode.toLowerCase())
-    ) {
+    if (trimmedCode && slots.some((s) => s.code.toLowerCase() === trimmedCode.toLowerCase())) {
       setIsDraftSaved(false);
       setMessageTone('error');
       setMessage(`Mã slot "${trimmedCode}" đã tồn tại trên hệ thống.`);

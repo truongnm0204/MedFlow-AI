@@ -177,8 +177,8 @@ export function QueuePolicyPage() {
             </span>
             <p>
               <span className="font-bold">Lưu ý vận hành Chính sách Hàng đợi:</span> Các tham số tại
-              đây quyết định thứ tự gọi khám và lựa chọn người bệnh tiếp theo trong hàng đợi. Mỗi lần
-              lưu sẽ tạo phiên bản cấu hình mới và ghi nhận nhật ký kiểm toán.
+              đây quyết định thứ tự gọi khám và lựa chọn người bệnh tiếp theo trong hàng đợi. Mỗi
+              lần lưu sẽ tạo phiên bản cấu hình mới và ghi nhận nhật ký kiểm toán.
             </p>
           </div>
 
@@ -191,8 +191,8 @@ export function QueuePolicyPage() {
                 <div className="text-xs leading-relaxed text-emerald-900">
                   <p className="font-bold">Quét lượt quay lại</p>
                   <p className="mt-0.5">
-                    Tạo phiếu quay lại phòng khám cho các lượt đã đủ kết quả cận lâm sàng nhưng
-                    chưa được cấp số tiếp nhận. Có thể chạy lại an toàn mà không tạo trùng lặp.
+                    Tạo phiếu quay lại phòng khám cho các lượt đã đủ kết quả cận lâm sàng nhưng chưa
+                    được cấp số tiếp nhận. Có thể chạy lại an toàn mà không tạo trùng lặp.
                   </p>
                 </div>
               </div>
@@ -287,8 +287,8 @@ export function QueuePolicyPage() {
                     Quét lượt quay lại
                   </h2>
                   <p className="mt-1 text-sm text-sub">
-                    Hệ thống sẽ quét các lượt đã đủ kết quả cận lâm sàng và tạo phiếu quay lại
-                    phòng khám còn thiếu. Có thể chạy lặp lại an toàn.
+                    Hệ thống sẽ quét các lượt đã đủ kết quả cận lâm sàng và tạo phiếu quay lại phòng
+                    khám còn thiếu. Có thể chạy lặp lại an toàn.
                   </p>
                 </div>
 

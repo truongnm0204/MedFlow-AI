@@ -18,7 +18,11 @@ function isJwtExpiredToken(token: string | null | undefined): boolean {
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
     const parsed = JSON.parse(atob(padded)) as { exp?: unknown };
-    return typeof parsed.exp === 'number' && Number.isFinite(parsed.exp) && parsed.exp * 1_000 <= Date.now();
+    return (
+      typeof parsed.exp === 'number' &&
+      Number.isFinite(parsed.exp) &&
+      parsed.exp * 1_000 <= Date.now()
+    );
   } catch {
     return false;
   }

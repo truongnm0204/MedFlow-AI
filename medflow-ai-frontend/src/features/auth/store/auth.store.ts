@@ -104,7 +104,11 @@ function isJwtExpired(token: string | null | undefined): boolean {
     const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
     const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
     const parsed = JSON.parse(atob(padded)) as { exp?: unknown };
-    return typeof parsed.exp === 'number' && Number.isFinite(parsed.exp) && parsed.exp * 1_000 <= Date.now();
+    return (
+      typeof parsed.exp === 'number' &&
+      Number.isFinite(parsed.exp) &&
+      parsed.exp * 1_000 <= Date.now()
+    );
   } catch {
     return false;
   }
@@ -211,7 +215,9 @@ export const useAuthStore = create<AuthState>()(
       // Rehydrate: isAuthenticated suy ra từ token tồn tại; nếu JWT hết hạn và không có refreshToken thì dọn sạch.
       merge: (persisted, current) => {
         const p = persisted as Partial<AuthState> | undefined;
-        const expiredWithoutRefresh = Boolean(p?.accessToken && isJwtExpired(p.accessToken) && !p?.refreshToken);
+        const expiredWithoutRefresh = Boolean(
+          p?.accessToken && isJwtExpired(p.accessToken) && !p?.refreshToken,
+        );
         if (expiredWithoutRefresh) {
           syncTokenStorage(null, null);
           return {
@@ -219,7 +225,8 @@ export const useAuthStore = create<AuthState>()(
             user: null,
             accessToken: null,
             refreshToken: null,
-            sessionEpoch: typeof p?.sessionEpoch === 'number' ? p.sessionEpoch : current.sessionEpoch,
+            sessionEpoch:
+              typeof p?.sessionEpoch === 'number' ? p.sessionEpoch : current.sessionEpoch,
             isAuthenticated: false,
           };
         }

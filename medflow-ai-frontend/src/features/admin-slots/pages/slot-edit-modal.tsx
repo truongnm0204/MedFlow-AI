@@ -30,11 +30,7 @@ import {
   type ExaminationSlotFormValues,
 } from '../schemas/examination-slot.schema';
 import { useExaminationSlotStore } from '../store/examination-slot.store';
-import type {
-  CloseSlotReasonCode,
-  ServiceType,
-  SlotStatus,
-} from '../types/examination-slot.types';
+import type { CloseSlotReasonCode, ServiceType, SlotStatus } from '../types/examination-slot.types';
 
 export function SlotEditModal() {
   const { slotId } = useParams();
@@ -102,8 +98,7 @@ export function SlotEditModal() {
   }, [apiDoctors, slot]);
 
   const [message, setMessage] = useState('');
-  const [closeReasonCode, setCloseReasonCode] =
-    useState<CloseSlotReasonCode>('DOCTOR_UNAVAILABLE');
+  const [closeReasonCode, setCloseReasonCode] = useState<CloseSlotReasonCode>('DOCTOR_UNAVAILABLE');
   const [closeNote, setCloseNote] = useState('');
   const [confirmCloseUnderstood, setConfirmCloseUnderstood] = useState(false);
 
@@ -173,9 +168,7 @@ export function SlotEditModal() {
   const capacityMax = useWatch({ control, name: 'capacityMax' }) ?? 8;
 
   const roomOptions = useMemo(() => {
-    const roomTypeMap = new Map(
-      (roomsData?.records ?? []).map((rec) => [rec.id, rec.type]),
-    );
+    const roomTypeMap = new Map((roomsData?.records ?? []).map((rec) => [rec.id, rec.type]));
     const targetRoomType = serviceType === 'DIAGNOSTIC' ? 'DIAGNOSTIC' : 'EXAMINATION';
 
     const list = (roomsData?.rooms ?? [])
@@ -286,9 +279,7 @@ export function SlotEditModal() {
         await reopenAdminExaminationSlotApi(slot.id);
       }
 
-      const payloadValues = isTransitioningToClosed
-        ? { ...values, status: slot.status }
-        : values;
+      const payloadValues = isTransitioningToClosed ? { ...values, status: slot.status } : values;
       updated = await updateSlotMutation.mutateAsync({
         slotId: slot.id,
         values: payloadValues,

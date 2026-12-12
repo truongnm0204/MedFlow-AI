@@ -96,9 +96,7 @@ export function SlotCreateForm({
   const watchedFacility = watch('facility') ?? '';
 
   const roomOptions = useMemo(() => {
-    const roomTypeMap = new Map(
-      (roomsData?.records ?? []).map((rec) => [rec.id, rec.type]),
-    );
+    const roomTypeMap = new Map((roomsData?.records ?? []).map((rec) => [rec.id, rec.type]));
     const targetRoomType = serviceType === 'DIAGNOSTIC' ? 'DIAGNOSTIC' : 'EXAMINATION';
 
     return (roomsData?.rooms ?? [])
@@ -216,7 +214,9 @@ export function SlotCreateForm({
             {errors.code && <p className="mt-1 text-xs text-rose-500">{errors.code.message}</p>}
             <p className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
               <Info className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-              <span>Có thể để trống — máy chủ sẽ tự động cấp mã SLT-XXXX duy nhất sau khi lưu.</span>
+              <span>
+                Có thể để trống — máy chủ sẽ tự động cấp mã SLT-XXXX duy nhất sau khi lưu.
+              </span>
             </p>
           </div>
 

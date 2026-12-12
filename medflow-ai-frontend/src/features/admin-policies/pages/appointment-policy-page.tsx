@@ -147,9 +147,9 @@ export function AppointmentPolicyPage() {
             </span>
             <p>
               <span className="font-bold">Lưu ý vận hành Chính sách Đặt hẹn:</span> Các tham số tại
-              đây kiểm soát trực tiếp điều kiện đặt lịch mới, đổi lịch, hủy lịch, thời gian
-              check-in sớm và tự động khóa tài khoản vượt ngưỡng vắng mặt. Mỗi lần lưu sẽ tạo
-              phiên bản cấu hình mới và ghi nhận nhật ký kiểm toán.
+              đây kiểm soát trực tiếp điều kiện đặt lịch mới, đổi lịch, hủy lịch, thời gian check-in
+              sớm và tự động khóa tài khoản vượt ngưỡng vắng mặt. Mỗi lần lưu sẽ tạo phiên bản cấu
+              hình mới và ghi nhận nhật ký kiểm toán.
             </p>
           </div>
 
