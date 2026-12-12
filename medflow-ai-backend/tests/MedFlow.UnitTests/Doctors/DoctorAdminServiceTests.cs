@@ -1425,4 +1425,33 @@ public sealed class DoctorAdminServiceTests : IDisposable
         await Assert.ThrowsAsync<ValidationException>(() =>
             _service.UpdateDoctorAsync(11, 1L, new UpdateDoctorAdminRequest(Room: "RM-EMPTY-8")));
     }
+
+    [Fact]
+    public async Task UpdateDoctorAsync_NormalizedLegacyDefaultRoom_IsEditableAfterMigration()
+    {
+        // Migration 065 rewrites legacy room_type values (OUTPATIENT/empty/NULL/case variants) to
+        // EXAMINATION. A doctor whose default room was legacy must be editable post-migration when
+        // submitting the same room again — the room now reads EXAMINATION. Regression for the
+        // "slot/doctor stuck until room change" failure mode in review C.1.
+        _db.HospitalRooms.Add(new HospitalRoom
+        {
+            Id = 9,
+            HospitalId = 1,
+            DepartmentId = 1,
+            RoomCode = "RM-NORM-9",
+            Name = "Phòng legacy đã chuẩn hoá",
+            RoomType = "EXAMINATION",
+            Status = "ACTIVE"
+        });
+        await _db.SaveChangesAsync();
+
+        var updated = await _service.UpdateDoctorAsync(
+            actorUserId: 11,
+            idOrCode: "DOC-0001",
+            request: new UpdateDoctorAdminRequest(DefaultRoomId: 9, Phone: "0911222333"));
+
+        Assert.Equal(9, updated.DefaultRoomId);
+        Assert.Equal("RM-NORM-9", updated.DefaultRoomCode);
+        Assert.Equal("0911222333", updated.Phone);
+    }
 }

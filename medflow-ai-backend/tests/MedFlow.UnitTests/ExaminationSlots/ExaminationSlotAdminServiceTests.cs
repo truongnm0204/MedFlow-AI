@@ -1894,4 +1894,44 @@ public sealed class ExaminationSlotAdminServiceTests : IDisposable
                 ServiceId: 1, DoctorId: 1, RoomId: 33, Date: "2026-12-03", StartTime: "08:30", EndTime: "09:00", Capacity: 4)));
         Assert.Contains("EXAMINATION", emptyEx.Message);
     }
+
+    [Fact]
+    public async Task UpdateExaminationSlot_SlotOnNormalizedLegacyRoom_IsEditableWithoutRoomChange()
+    {
+        // Migration 065 normalizes legacy room_type values (OUTPATIENT/PROCEDURAL/empty/NULL/case
+        // variants) to EXAMINATION. A slot still bound to such a room must be editable in place
+        // (capacity/time/doctor) without forcing a room change. Simulates post-migration state.
+        var legacyNormalized = new HospitalRoom
+        {
+            Id = 41,
+            HospitalId = 1,
+            RoomCode = "PK-NORM-41",
+            Name = "Phòng legacy đã chuẩn hoá",
+            DepartmentId = 1,
+            RoomType = "EXAMINATION",
+            Status = "ACTIVE",
+            Capacity = 5
+        };
+        _db.HospitalRooms.Add(legacyNormalized);
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 41,
+            DoctorId = 1,
+            ServiceId = 1,
+            RoomId = 41,
+            StartsAt = new DateTime(2026, 12, 10, 8, 0, 0),
+            EndsAt = new DateTime(2026, 12, 10, 8, 30, 0),
+            Capacity = 4,
+            Status = "OPEN"
+        });
+        await _db.SaveChangesAsync();
+
+        // Edit only capacity — no RoomId in the request, so the validator walks the existing room.
+        var result = await _service.UpdateExaminationSlotAsync(13, 41, new UpdateExaminationSlotRequest(Capacity: 6));
+
+        Assert.NotNull(result);
+        Assert.Equal(41, result.Id);
+        Assert.Equal(6, result.CapacityMax);
+        Assert.Equal(41, result.RoomId);
+    }
 }
