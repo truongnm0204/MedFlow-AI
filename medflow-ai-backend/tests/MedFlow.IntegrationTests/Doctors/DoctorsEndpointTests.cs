@@ -186,9 +186,30 @@ public sealed class DoctorsEndpointTests : IClassFixture<TestWebAppFactory>
         Assert.NotEmpty(dto.Items);
     }
 
+    [Fact]
+    public async Task SearchDoctors_FilterByHospitalId_ExcludesDoctorsFromOtherHospitals()
+    {
+        var hospital1Response = await _client.GetAsync("/api/v1/doctors?hospitalId=1");
+        Assert.Equal(HttpStatusCode.OK, hospital1Response.StatusCode);
+        var hospital1Dto = await hospital1Response.Content.ReadFromJsonAsync<DoctorSearchResponseDto>();
+        Assert.NotNull(hospital1Dto);
+        var ids = hospital1Dto!.Items.Select(x => x.Id).ToList();
+        Assert.Contains("1", ids);
+        Assert.Contains("2", ids);
+
+        var otherHospitalResponse = await _client.GetAsync("/api/v1/doctors?hospitalId=999999");
+        Assert.Equal(HttpStatusCode.OK, otherHospitalResponse.StatusCode);
+        var otherHospitalDto = await otherHospitalResponse.Content.ReadFromJsonAsync<DoctorSearchResponseDto>();
+        Assert.NotNull(otherHospitalDto);
+        Assert.Empty(otherHospitalDto!.Items);
+        Assert.Equal(0, otherHospitalDto.Total);
+    }
+
     [Theory]
     [InlineData("?pageSize=0")]
     [InlineData("?page=0")]
+    [InlineData("?hospitalId=0")]
+    [InlineData("?hospitalId=-1")]
     [InlineData("?degree=XYZ")]
     [InlineData("?specialty=tim%20mach!")]
     public async Task SearchDoctors_InvalidQuery_Returns400ProblemDetails(string query)

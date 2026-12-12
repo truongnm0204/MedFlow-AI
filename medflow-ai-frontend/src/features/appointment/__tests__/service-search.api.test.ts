@@ -50,6 +50,33 @@ describe('service-search.api (M1-42 pure HTTP)', () => {
     expect(result).toEqual(fakeResponse);
   });
 
+  it('forwards hospitalId query param to GET /examination-services when provided', async () => {
+    const fakeResponse: ServiceSearchResponse = {
+      data: [],
+      total: 0,
+      page: 1,
+      pageSize: 6,
+      totalPages: 1,
+    };
+    const getSpy = vi
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({ data: fakeResponse } as AxiosResponse<ServiceSearchResponse>);
+
+    await searchExaminationServicesApi({ hospitalId: '2' });
+
+    expect(getSpy).toHaveBeenCalledWith('/examination-services', {
+      params: {
+        hospitalId: '2',
+        query: undefined,
+        category: 'all',
+        department: 'all',
+        priceDurationRange: 'all',
+        page: 1,
+        pageSize: 6,
+      },
+    });
+  });
+
   it('propagates network, 400 and 500 errors in searchExaminationServicesApi without mock fallback', async () => {
     const networkError = new AxiosError('Network Error', 'ERR_NETWORK');
     const getSpy = vi.spyOn(apiClient, 'get').mockRejectedValueOnce(networkError);
