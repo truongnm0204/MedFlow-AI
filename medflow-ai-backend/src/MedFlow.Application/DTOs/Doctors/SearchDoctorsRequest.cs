@@ -2,6 +2,7 @@ namespace MedFlow.Application.DTOs.Doctors;
 
 public class SearchDoctorsRequest
 {
+    public long? HospitalId { get; set; }
     public string? Keyword { get; set; }
     public string? Specialty { get; set; } = "ALL";
     public string? Degree { get; set; } = "ALL";

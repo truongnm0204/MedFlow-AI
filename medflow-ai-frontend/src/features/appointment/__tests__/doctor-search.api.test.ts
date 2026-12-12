@@ -56,6 +56,32 @@ describe('doctor-search.api (M1-38 pure HTTP)', () => {
     expect(result).toEqual(payload);
   });
 
+  it('forwards hospitalId query param to GET /doctors when provided', async () => {
+    const payload: DoctorSearchResponse = {
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 6,
+      totalPages: 0,
+    };
+    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: payload });
+
+    await fetchDoctorsApi({ hospitalId: '2' });
+
+    expect(getSpy).toHaveBeenCalledWith('/doctors', {
+      params: {
+        hospitalId: '2',
+        keyword: undefined,
+        specialty: 'ALL',
+        degree: 'ALL',
+        hasScheduleToday: false,
+        hasScheduleThisWeek: false,
+        page: 1,
+        pageSize: 6,
+      },
+    });
+  });
+
   it('returns empty response as-is when backend finds zero doctors', async () => {
     const emptyPayload: DoctorSearchResponse = {
       items: [],
