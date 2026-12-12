@@ -405,7 +405,7 @@ public sealed class ExaminationRoomEndpointTests : AuthTestBase
             updateRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             updateRequest.Content = JsonContent.Create(new UpdateExaminationRoomRequest(
                 Name: "Phòng Khám Đã Cập Nhật Lần 1",
-                RoomType: "PROCEDURAL",
+                RoomType: "DIAGNOSTIC",
                 Location: "Tầng 3 Khu C",
                 Capacity: 4,
                 Status: "MAINTENANCE"
@@ -419,7 +419,7 @@ public sealed class ExaminationRoomEndpointTests : AuthTestBase
             Assert.Equal(createdRoomId.Value, updated.Id);
             Assert.Equal(uniqueCode, updated.RoomCode);
             Assert.Equal("Phòng Khám Đã Cập Nhật Lần 1", updated.Name);
-            Assert.Equal("PROCEDURAL", updated.RoomType);
+            Assert.Equal("DIAGNOSTIC", updated.RoomType);
             Assert.Equal("Tầng 3 Khu C", updated.Location);
             Assert.Equal(4, updated.Capacity);
             Assert.Equal("MAINTENANCE", updated.Status);

@@ -279,6 +279,26 @@ public sealed class IdentityClaimEndpointTests : AuthTestBase
             });
             await Db.SaveChangesAsync();
             memberId = member.Id;
+
+            // Affiliation scope (PR #970 follow-up): reception/HOSPITAL_ADMIN chỉ thấy và
+            // xử lý link khi owner/member có dấu vết khám hoặc đặt hẹn tại cơ sở của mình.
+            // Seed visit gắn phòng thuộc đúng hospital của admin để link nằm trong scope
+            // (VisitHospitalResolver suy ra cơ sở qua ExaminationRoomId/AssignedDoctorId).
+            var roomId = await Db.HospitalRooms.AsNoTracking()
+                .Where(r => r.HospitalId == hospitalId)
+                .OrderBy(r => r.Id)
+                .Select(r => r.Id)
+                .FirstAsync();
+            Db.Visits.Add(new Visit
+            {
+                VisitCode = $"VIS-LINK-{suffix}",
+                PatientId = member.Id,
+                ExaminationRoomId = roomId,
+                Status = "COMPLETED",
+                CheckedInAt = DateTime.SpecifyKind(DateTime.UtcNow.AddDays(-2), DateTimeKind.Unspecified),
+                CompletedAt = DateTime.SpecifyKind(DateTime.UtcNow.AddDays(-2).AddHours(1), DateTimeKind.Unspecified),
+            });
+            await Db.SaveChangesAsync();
         }
 
         var admin = await CreateAdminAsync(hospitalId, suffix);
@@ -391,6 +411,14 @@ public sealed class IdentityClaimEndpointTests : AuthTestBase
                             (OtherAdminUserId != null && a.ActorUserId == OtherAdminUserId))
                 .ToListAsync();
             db.AuditLogs.RemoveRange(audits);
+
+            if (MemberPatientId is long memberPatientIdForVisits)
+            {
+                var visits = await db.Visits
+                    .Where(v => v.PatientId == memberPatientIdForVisits)
+                    .ToListAsync();
+                db.Visits.RemoveRange(visits);
+            }
 
             if (MemberPatientId is long memberId)
             {

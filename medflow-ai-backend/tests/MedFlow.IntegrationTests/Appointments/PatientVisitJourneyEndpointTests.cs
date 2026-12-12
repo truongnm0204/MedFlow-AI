@@ -523,8 +523,15 @@ public sealed class PatientVisitJourneyEndpointTests : AuthTestBase
                 .Select(d => d.Id)
                 .FirstAsync()),
             RoomId = room.Id,
-            StartsAt = tomorrow.ToDateTime(new TimeOnly(8, 0), DateTimeKind.Unspecified),
-            EndsAt = tomorrow.ToDateTime(new TimeOnly(8, 30), DateTimeKind.Unspecified),
+            // Random phút + mili giây theo suffix để tránh đụng unique index
+            // uq_examination_slots_active_doctor_start với các test class khác chạy song
+            // song cùng bác sĩ (seed demo) trong shared DB — cùng cách DoctorDashboard tests.
+            StartsAt = tomorrow.ToDateTime(new TimeOnly(8, 0), DateTimeKind.Unspecified)
+                .AddMinutes(suffix[0] % 20)
+                .AddMilliseconds(suffix[1] % 50 * 17 + 1),
+            EndsAt = tomorrow.ToDateTime(new TimeOnly(8, 30), DateTimeKind.Unspecified)
+                .AddMinutes(suffix[0] % 20)
+                .AddMilliseconds(suffix[1] % 50 * 17 + 1),
             Capacity = 2,
             Status = "OPEN",
         };
