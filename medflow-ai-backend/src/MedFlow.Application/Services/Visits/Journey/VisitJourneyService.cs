@@ -707,9 +707,11 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         IReadOnlyList<VisitJourneyPendingResultDto> pendingResults)
         => pendingResults.Count == 0 && orders.Any(o => o.RequiredForConclusion != false);
 
-    // #1005: chọn vé CLS của một chỉ định — ưu tiên vé còn hiệu lực hôm nay (QueueDate == today
-    // hoặc null), sau đó mới nhất theo (QueueDate, Id). Trước fix vé ngày cũ (Id nhỏ hơn, đọc trước
-    // trong danh sách) che mất vé resume ngày mới khiến journey hiển thị sai số/phòng đã đóng.
+    // #1005: chọn vé CLS của một chỉ định. Thứ tự ưu tiên: (1) vé còn hiệu lực (theo
+    // ActiveQueueStatuses của codebase) thắng vé đã đóng (CANCELLED/DEFERRED/COMPLETED…) bất kể
+    // ngày/Id — vé CANCELLED audit-trail cũng liên kết chỉ định nên không xét trạng thái sẽ che
+    // vé đang hoạt động; (2) trong cùng nhóm hiệu lực: vé còn hiệu lực hôm nay (QueueDate ==
+    // today hoặc null) trước, sau đó mới nhất theo (QueueDate, Id).
     private static QueueEntry? ResolveDiagnosticOrderQueue(
         DiagnosticOrder order,
         IReadOnlyList<QueueEntry> queues,
@@ -727,6 +729,18 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             if (best is null)
             {
                 best = q;
+                continue;
+            }
+
+            var qActive = ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(q.Status));
+            var bestActive = ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(best.Status));
+            if (qActive != bestActive)
+            {
+                if (qActive)
+                {
+                    best = q;
+                }
+
                 continue;
             }
 
