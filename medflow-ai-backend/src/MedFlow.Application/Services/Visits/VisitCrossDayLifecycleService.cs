@@ -1155,6 +1155,8 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
                             isIdempotentReplay = false;
                         }
 
+                        // #1005: vé cũ có thể thiếu liên kết chỉ định (tạo trước khi gán) — bổ sung khi tái sử dụng.
+                        existingTodayDiag.DiagnosticOrderId ??= order.Id;
                         order.QueueEntryId = existingTodayDiag.Id;
                         order.DeferredUntilDate = null;
                         resumedEntries.Add(existingTodayDiag);
@@ -1194,6 +1196,10 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
                     {
                         VisitId = visit.Id,
                         AppointmentId = null,
+                        // #1005: vé resume phải liên kết chỉ định — unique index
+                        // ux_queue_entries_one_active_diagnostic_per_order (migration 060) bảo đảm
+                        // một chỉ định chỉ có một vé DIAGNOSTIC đang hiệu lực.
+                        DiagnosticOrderId = order.Id,
                         ServicePointId = targetSpId,
                         CurrentServicePointId = targetSpId,
                         QueueDate = todayLocal,
