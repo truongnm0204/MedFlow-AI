@@ -11,6 +11,7 @@ import { apiClient } from '@/shared/lib/axios';
 
 import {
   CONSULTATION_WORKSPACE_CALLED_MOCK,
+  CONSULTATION_WORKSPACE_RETURN_IN_PROGRESS_MOCK,
   resolveMockConsultationWorkspace,
 } from '../data/consultation-workspace-mock';
 import { DOCTOR_ASSIGNED_QUEUE_MOCK } from '../data/doctor-assigned-queue-mock';
@@ -65,13 +66,13 @@ function mockWorkbenchApi(overrides?: (url: string) => unknown) {
   });
 }
 
-function renderWorkbench() {
+function renderWorkbench(initialEntry = '/doctor/workbench') {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/doctor/workbench']}>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route path="/doctor/workbench" element={<DoctorWorkbenchPage />} />
           <Route
@@ -229,5 +230,74 @@ describe('DoctorWorkbenchPage (U1)', () => {
       );
     });
     expect(await screen.findByRole('heading', { name: 'Bàn khám bác sĩ' })).toBeInTheDocument();
+  });
+
+  it('advances from step 4 (Kết luận) to step 5 (Ký) when clicking Ký & hoàn tất (#1027)', async () => {
+    mockWorkbenchApi((url) => {
+      if (url === '/doctor/visits/VIS-2026-0218/timeline') {
+        return {
+          ...TIMELINE_MOCK,
+          visitCode: 'VIS-2026-0218',
+          stages: [
+            { code: 'EXAM_1', label: 'Khám lần 1', state: 'DONE' },
+            { code: 'CLS', label: 'Cận lâm sàng', state: 'DONE' },
+            { code: 'RETURN_CONSULTATION', label: 'Khám kết luận', state: 'CURRENT' },
+          ],
+        };
+      }
+      return undefined;
+    });
+    renderWorkbench('/doctor/workbench?visit=VIS-2026-0218');
+
+    expect(await screen.findByRole('heading', { name: 'Lê Hoàng Nam' })).toBeInTheDocument();
+    expect(document.querySelector('[aria-current="step"]')).toHaveTextContent('Kết luận & kê đơn');
+
+    const signButton = screen.getByRole('button', { name: 'Ký & hoàn tất' });
+    expect(signButton).toBeEnabled();
+    fireEvent.click(signButton);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('workbench-step-sign')).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(
+      screen.getByRole('heading', { name: 'Hoàn tất lượt khám & Khóa hồ sơ bệnh án' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xác nhận hoàn tất & khóa bệnh án' })).toBeEnabled();
+  });
+
+  it('keeps Ký & hoàn tất disabled at step 4 when BE blocks complete-visit (#1027)', async () => {
+    const blockedReturn = structuredClone(CONSULTATION_WORKSPACE_RETURN_IN_PROGRESS_MOCK);
+    blockedReturn.allowedActions = blockedReturn.allowedActions.map((action) =>
+      action.id === 'complete-visit'
+        ? {
+            ...action,
+            enabled: false,
+            disabledReason:
+              'Chưa thể hoàn tất lượt khám khi chưa xác nhận lại chẩn đoán cuối cùng sau chỉ định cận lâm sàng bắt buộc mới.',
+          }
+        : action,
+    );
+    mockWorkbenchApi((url) => {
+      if (url === '/doctor/consultation/VIS-2026-0218') return blockedReturn;
+      if (url === '/doctor/visits/VIS-2026-0218/timeline') {
+        return {
+          ...TIMELINE_MOCK,
+          visitCode: 'VIS-2026-0218',
+          stages: [
+            { code: 'EXAM_1', label: 'Khám lần 1', state: 'DONE' },
+            { code: 'CLS', label: 'Cận lâm sàng', state: 'DONE' },
+            { code: 'RETURN_CONSULTATION', label: 'Khám kết luận', state: 'CURRENT' },
+          ],
+        };
+      }
+      return undefined;
+    });
+    renderWorkbench('/doctor/workbench?visit=VIS-2026-0218');
+
+    expect(await screen.findByRole('heading', { name: 'Lê Hoàng Nam' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ký & hoàn tất' })).toBeDisabled();
+    expect(screen.getByTestId('next-action-disabled-reason')).toHaveTextContent(
+      'Chưa thể hoàn tất lượt khám khi chưa xác nhận lại chẩn đoán cuối cùng sau chỉ định cận lâm sàng bắt buộc mới.',
+    );
   });
 });
