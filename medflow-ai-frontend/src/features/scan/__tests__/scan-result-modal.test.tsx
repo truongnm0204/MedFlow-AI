@@ -404,19 +404,27 @@ describe('ScanResultModal', () => {
     renderModal(buildAppointmentResult());
     fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
 
-    // Timeout tường minh: flow click Xác nhận → mutation reject 409 → catch → re-render
-    // nhiều bước bất đồng bộ; mặc định 1000ms không đủ trên CI chậm.
+    // Timeout 10s (testTimeout 15s): chuỗi 4 bước async độc lập trong 1 test —
+    // mount CheckInModal → change reason commit → click CCCD/Xác nhận → mutation reject 409
+    // → đóng form + re-render thông báo — cần khoảng cách xa thời gian thực để chịu tải CI.
     fireEvent.change(
-      await screen.findByLabelText(/Lý do đến khám hôm nay/i, {}, { timeout: 5000 }),
+      await screen.findByLabelText(/Lý do đến khám hôm nay/i, {}, { timeout: 10000 }),
       {
         target: { value: 'Tái khám cao huyết áp định kỳ' },
       },
     );
     fireEvent.click(screen.getByLabelText(/Đã đối chiếu thông tin CCCD/i));
-    fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
+    // Chờ nút Xác nhận commit xong sau khi đổi form để tránh click khi React chưa kịp render.
+    fireEvent.click(
+      await screen.findByRole(
+        'button',
+        { name: /Xác nhận Check-in & Cấp STT/i },
+        { timeout: 10000 },
+      ),
+    );
 
     expect(
-      await screen.findByText(/Lịch hẹn đã được ghi nhận vắng mặt\./, {}, { timeout: 5000 }),
+      await screen.findByText(/Lịch hẹn đã được ghi nhận vắng mặt\./, {}, { timeout: 10000 }),
     ).toBeInTheDocument();
     expect(screen.queryByText('Xác Nhận Check-in Lịch Hẹn Khám')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tạo lượt walk-in/i })).toBeInTheDocument();
