@@ -1424,6 +1424,104 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.Equal(VisitJourneySteps.NeedRequeueCls, journey!.CurrentStep);
     }
 
+    // #998 review: DeferredUntilDate chỉ còn hiệu lực khi ở tương lai. Đến/qua ngày hẹn thì chỉ định
+    // trở lại luồng thường: chưa trả phí -> CLS_PAYMENT_PENDING, đã trả phí không vé -> NEED_REQUEUE_CLS.
+    [Theory]
+    [InlineData(-1, false, VisitJourneySteps.ClsPaymentPending)]
+    [InlineData(0, false, VisitJourneySteps.ClsPaymentPending)]
+    [InlineData(1, false, VisitJourneySteps.WaitingConsultation)]
+    [InlineData(-1, true, VisitJourneySteps.NeedRequeueCls)]
+    [InlineData(0, true, VisitJourneySteps.NeedRequeueCls)]
+    [InlineData(1, true, VisitJourneySteps.WaitingConsultation)]
+    public async Task GetJourneyAsync_DeferredUntilDateBoundary_OnlyFutureDateKeepsDeferral(
+        int dayOffset,
+        bool paid,
+        string expectedStep)
+    {
+        var today = new DateOnly(2026, 11, 2);
+        var visit = AddVisit(930, "VIS-JNY-930", "AWAITING_DIAGNOSTIC");
+        visit.CheckedInAt = new DateTime(2026, 11, 1, 7, 30, 0);
+        visit.PresenceState = VisitPresenceStates.Present;
+        visit.LastPresentDate = today.AddDays(-1);
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        order.DeferredUntilDate = today.AddDays(dayOffset);
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        if (paid)
+            AddPaidPayment(visit.Id, charge.Id, 240_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(expectedStep, journey!.CurrentStep);
+    }
+
+    // #998 review: vé khám COMPLETED từ hôm qua là đã khám xong, không phải "cần xếp lại khám" dù mọi
+    // chỉ định CLS đang hoãn.
+    [Fact]
+    public async Task GetJourneyAsync_AllClsDeferred_ExamCompletedYesterday_DoesNotNeedRequeueExam()
+    {
+        var visit = AddVisit(931, "VIS-JNY-931", "AWAITING_DIAGNOSTIC");
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        order.DeferredUntilDate = new DateOnly(2026, 11, 3);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            QueueDate = new DateOnly(2026, 11, 1),
+            QueueNumber = 1,
+            QueueType = "EXAMINATION",
+            Status = "COMPLETED",
+            StartedAt = new DateTime(2026, 11, 1, 8, 0, 0),
+            CompletedAt = new DateTime(2026, 11, 1, 8, 20, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.NotEqual(VisitJourneySteps.NeedRequeueExam, journey!.CurrentStep);
+        Assert.Equal(VisitJourneySteps.WaitingConsultation, journey.CurrentStep);
+    }
+
+    // #998 review: chỉ mất AWAITING_RESULTS khi TẤT CẢ chỉ định đã hoãn/huỷ/bỏ; còn một chỉ định đã
+    // làm xong thì vẫn chờ kết quả. Orders rỗng giữ nguyên hành vi cũ.
+    [Fact]
+    public async Task GetJourneyAsync_AwaitingResults_MixedInactiveOrders_OnlyDropsWhenAllInactive()
+    {
+        var mixedVisit = AddVisit(932, "VIS-JNY-932", "AWAITING_RESULTS");
+        var completedOrder = AddOrder(mixedVisit.Id, 5, "ORDERED");
+        completedOrder.Status = "COMPLETED";
+        var cancelledOrder = AddOrder(mixedVisit.Id, 5, "ORDERED");
+        cancelledOrder.Status = "CANCELLED";
+        var deferredOrder = AddOrder(mixedVisit.Id, 5, "ORDERED");
+        deferredOrder.DeferredUntilDate = new DateOnly(2026, 11, 3);
+
+        var allInactiveVisit = AddVisit(933, "VIS-JNY-933", "AWAITING_RESULTS");
+        var cancelledOnly = AddOrder(allInactiveVisit.Id, 5, "ORDERED");
+        cancelledOnly.Status = "CANCELLED";
+        var skippedOnly = AddOrder(allInactiveVisit.Id, 5, "ORDERED");
+        skippedOnly.Status = "SKIPPED_AFTER_PAID";
+        var deferredOnly = AddOrder(allInactiveVisit.Id, 5, "ORDERED");
+        deferredOnly.DeferredUntilDate = new DateOnly(2026, 11, 3);
+
+        var emptyVisit = AddVisit(934, "VIS-JNY-934", "AWAITING_RESULTS");
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var mixedJourney = await sut.GetJourneyAsync(mixedVisit);
+        var allInactiveJourney = await sut.GetJourneyAsync(allInactiveVisit);
+        var emptyJourney = await sut.GetJourneyAsync(emptyVisit);
+
+        Assert.NotNull(mixedJourney);
+        Assert.Equal(VisitJourneySteps.AwaitingResults, mixedJourney!.CurrentStep);
+
+        Assert.NotNull(allInactiveJourney);
+        Assert.NotEqual(VisitJourneySteps.AwaitingResults, allInactiveJourney!.CurrentStep);
+
+        Assert.NotNull(emptyJourney);
+        Assert.Equal(VisitJourneySteps.AwaitingResults, emptyJourney!.CurrentStep);
+    }
+
     // #1008: vé thuốc cũ đã đóng/qua ngày -> pharmacyQueue.needsNewTicket để FE báo lấy số mới.
     [Fact]
     public async Task GetJourneyAsync_ClosedPharmacyTicketYesterday_NeedsNewTicket()
