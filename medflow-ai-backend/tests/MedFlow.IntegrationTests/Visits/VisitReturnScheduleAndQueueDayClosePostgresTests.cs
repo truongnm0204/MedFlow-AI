@@ -454,10 +454,39 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
         var yesterday = DateOnly.FromDateTime(nowLocal.AddDays(-1));
         var today = DateOnly.FromDateTime(nowLocal);
 
+        // PreservedInProgressCount là số đếm toàn DB theo phạm vi ngày của từng lần close —
+        // test khác trong cùng class (vd. race test để lại vé IN_PROGRESS hôm nay) có thể nằm
+        // ngoài phạm vi đếm của lần close đang kiểm chứng; đo baseline theo đúng phạm vi đó.
+        var baselinePriorDayOnly = await db.QueueEntries.AsNoTracking()
+            .CountAsync(q =>
+                q.QueueDate.HasValue &&
+                q.QueueDate < today &&
+                q.CompletedAt == null &&
+                q.Status != null &&
+                (q.Status == "IN_PROGRESS" || q.Status == "IN_CONSULTATION" || q.Status == "SERVING"));
+        var baselineThroughToday = await db.QueueEntries.AsNoTracking()
+            .CountAsync(q =>
+                q.QueueDate.HasValue &&
+                q.QueueDate <= today &&
+                q.CompletedAt == null &&
+                q.Status != null &&
+                (q.Status == "IN_PROGRESS" || q.Status == "IN_CONSULTATION" || q.Status == "SERVING"));
+
         var priorWaiting = await AddQueueAsync(db, servicePoint.Id, yesterday, "WAITING", "EXAMINATION");
         var priorReady = await AddQueueAsync(db, servicePoint.Id, yesterday, "READY", "DIAGNOSTIC");
+        // #1003: CALLED/SKIPPED chưa StartedAt cũng phải bị đóng thành DEFERRED.
+        var priorCalledUnstarted = await AddQueueAsync(db, servicePoint.Id, yesterday, "CALLED", "EXAMINATION");
+        var priorSkipped = await AddQueueAsync(db, servicePoint.Id, yesterday, "SKIPPED", "PHARMACY");
         var priorInProgress = await AddQueueAsync(db, servicePoint.Id, yesterday, "IN_PROGRESS", "EXAMINATION");
         var priorCompleted = await AddQueueAsync(db, servicePoint.Id, yesterday, "COMPLETED", "EXAMINATION", completedAt: nowLocal.AddHours(-2));
+        // Vé CALLED nhưng ĐÃ StartedAt (đang phục vụ) -> giữ nguyên, không đóng.
+        var priorCalledStarted = await AddQueueAsync(
+            db,
+            servicePoint.Id,
+            yesterday,
+            "CALLED",
+            "DIAGNOSTIC",
+            startedAt: nowLocal.AddDays(-1).AddHours(15));
         var todayWaiting = await AddQueueAsync(db, servicePoint.Id, today, "WAITING", "EXAMINATION");
         var todayCalled = await AddQueueAsync(db, servicePoint.Id, today, "CALLED", "EXAMINATION");
         var todayInProgress = await AddQueueAsync(db, servicePoint.Id, today, "IN_PROGRESS", "DIAGNOSTIC");
@@ -472,10 +501,10 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
             today,
             includeToday: false,
             nowLocal);
-        Assert.Equal(2, beforeClose.ClosedCount);
-        Assert.Equal(2, beforeClose.PriorDayClosedCount);
+        Assert.Equal(4, beforeClose.ClosedCount);
+        Assert.Equal(4, beforeClose.PriorDayClosedCount);
         Assert.Equal(0, beforeClose.SameDayClosedCount);
-        Assert.Equal(1, beforeClose.PreservedInProgressCount);
+        Assert.Equal(baselinePriorDayOnly + 1, beforeClose.PreservedInProgressCount);
 
         Assert.Equal("WAITING", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == todayWaiting.Id)).Status);
 
@@ -483,12 +512,12 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
             today,
             includeToday: true,
             nowLocal.AddHours(14).AddMinutes(56));
-        Assert.Equal(1, afterClose.ClosedCount);
+        Assert.Equal(2, afterClose.ClosedCount);
         Assert.Equal(0, afterClose.PriorDayClosedCount);
-        Assert.Equal(1, afterClose.SameDayClosedCount);
-        Assert.Equal(2, afterClose.PreservedInProgressCount);
+        Assert.Equal(2, afterClose.SameDayClosedCount);
+        Assert.Equal(baselineThroughToday + 2, afterClose.PreservedInProgressCount);
 
-        foreach (var closed in new[] { priorWaiting, priorReady })
+        foreach (var closed in new[] { priorWaiting, priorReady, priorCalledUnstarted, priorSkipped })
         {
             var row = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == closed.Id);
             Assert.Equal("DEFERRED", row.Status);
@@ -504,25 +533,109 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
         Assert.Contains("BR-BF02-15", sameDayRow.BlockedReason!, StringComparison.Ordinal);
         Assert.Equal(2, sameDayRow.StateVersion);
 
+        // CALLED hôm nay (chưa start) cũng bị đóng ở lượt includeToday.
+        var todayCalledRow = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == todayCalled.Id);
+        Assert.Equal("DEFERRED", todayCalledRow.Status);
+
         Assert.Equal("IN_PROGRESS", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == priorInProgress.Id)).Status);
         Assert.Equal("COMPLETED", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == priorCompleted.Id)).Status);
-        Assert.Equal("CALLED", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == todayCalled.Id)).Status);
+        // Vé CALLED đã StartedAt giữ nguyên trạng thái và mốc bắt đầu.
+        var startedRow = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == priorCalledStarted.Id);
+        Assert.Equal("CALLED", startedRow.Status);
+        Assert.NotNull(startedRow.StartedAt);
+        Assert.Null(startedRow.CompletedAt);
         Assert.Equal("IN_PROGRESS", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == todayInProgress.Id)).Status);
         Assert.Equal("WAITING", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == tomorrowWaiting.Id)).Status);
 
         var audits = await db.AuditLogs.AsNoTracking()
             .Where(a => a.Action == QueueDayCloseService.CloseAction)
             .ToListAsync();
-        Assert.Equal(3, audits.Count);
+        Assert.Equal(6, audits.Count);
         Assert.All(audits, a =>
         {
             Assert.Equal(QueueDayCloseService.QueueEntryEntityType, a.EntityType);
             Assert.Equal(seed.HospitalId, a.HospitalId);
         });
 
+        // Audit ghi nhận previousStatus đúng từng vé (bao gồm CALLED/SKIPPED).
+        var skippedAudit = audits.Single(a => a.EntityId == priorSkipped.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Contains("SKIPPED", skippedAudit.ChangeData!, StringComparison.Ordinal);
+        var calledAudit = audits.Single(a => a.EntityId == priorCalledUnstarted.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Contains("CALLED", calledAudit.ChangeData!, StringComparison.Ordinal);
+
+        // (a) chạy lần 2 không đổi thêm — idempotent.
         var idempotent = await service.CloseEndOfDayQueueEntriesAsync(today, includeToday: true, nowLocal);
         Assert.Equal(0, idempotent.ClosedCount);
-        Assert.Equal(3, await db.AuditLogs.AsNoTracking().CountAsync(a => a.Action == QueueDayCloseService.CloseAction));
+        Assert.Equal(6, await db.AuditLogs.AsNoTracking().CountAsync(a => a.Action == QueueDayCloseService.CloseAction));
+    }
+
+    // =========================================================================
+    // #1003 ca (b): bắt đầu khám đúng lúc job chạy — vé không bị đóng nhầm.
+    // Mô phỏng race xác định: một giao dịch khác giữ khoá FOR UPDATE trên hàng vé
+    // (đúng như đường bắt đầu phục vụ QueueStatusService làm), job chạy đồng thời phải
+    // bỏ qua hoặc đọc lại thấy StartedAt rồi bỏ qua — cuối cùng vé giữ nguyên.
+    // =========================================================================
+
+    [Fact]
+    public async Task QueueDayClose_ConcurrentStartServing_NeverClosesTheTicket()
+    {
+        await using var db = CreateDbContext();
+        var nowLocal = BaseLocalTime;
+        var seed = await SeedAsync(db, nowLocal);
+        var service = new QueueDayCloseService(db, new MutableTimeProvider(nowLocal));
+
+        var servicePoint = new QueueServicePoint
+        {
+            HospitalId = seed.HospitalId,
+            Name = "Quầy xét nghiệm Race",
+            PointType = "DIAGNOSTIC",
+            IsActive = true,
+        };
+        db.QueueServicePoints.Add(servicePoint);
+        await db.SaveChangesAsync();
+
+        var today = DateOnly.FromDateTime(nowLocal);
+        var calledEntry = await AddQueueAsync(db, servicePoint.Id, today, "CALLED", "EXAMINATION");
+
+        // Giao dịch "bắt đầu phục vụ": khoá hàng vé (FOR UPDATE) trên kết nối riêng.
+        await using var servingConn = new NpgsqlConnection(_fixture.ConnectionString);
+        await servingConn.OpenAsync();
+        await using var servingTx = await servingConn.BeginTransactionAsync();
+        await using (var lockCmd = new NpgsqlCommand(
+            $"SELECT id FROM queue_entries WHERE id = {calledEntry.Id} FOR UPDATE",
+            servingConn,
+            servingTx))
+        {
+            _ = await lockCmd.ExecuteScalarAsync();
+        }
+
+        // Job đóng ngày chạy đồng thời trên kết nối khác — sẽ block trên khoá hàng vé.
+        await using var closeDb = CreateDbContext();
+        var closeService = new QueueDayCloseService(closeDb, new MutableTimeProvider(nowLocal));
+        var closeTask = closeService.CloseEndOfDayQueueEntriesAsync(today, includeToday: true, nowLocal);
+
+        // Cho job chạm tới điểm chờ khoá, sau đó giao dịch phục vụ hoàn tất: set IN_PROGRESS + StartedAt.
+        await Task.Delay(1500);
+        await using (var updateCmd = new NpgsqlCommand(
+            $"UPDATE queue_entries SET status = 'IN_PROGRESS', started_at = now(), state_version = state_version + 1 WHERE id = {calledEntry.Id}",
+            servingConn,
+            servingTx))
+        {
+            await updateCmd.ExecuteNonQueryAsync();
+        }
+
+        await servingTx.CommitAsync();
+        var summary = await closeTask;
+
+        // Vé đang phục vụ không bị đóng — job hoặc bỏ qua do đọc lại thấy IN_PROGRESS/StartedAt.
+        Assert.Equal(0, summary.ClosedCount);
+        var row = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == calledEntry.Id);
+        Assert.Equal("IN_PROGRESS", row.Status);
+        Assert.NotNull(row.StartedAt);
+        Assert.Null(row.CompletedAt);
+        Assert.Equal(0, await db.AuditLogs.AsNoTracking()
+            .CountAsync(a => a.Action == QueueDayCloseService.CloseAction &&
+                             a.EntityId == calledEntry.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     // =========================================================================
@@ -569,7 +682,8 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
         DateOnly queueDate,
         string status,
         string queueType,
-        DateTime? completedAt = null)
+        DateTime? completedAt = null,
+        DateTime? startedAt = null)
     {
         var entry = new QueueEntry
         {
@@ -579,9 +693,10 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
             QueueNumber = Random.Shared.Next(1, 900),
             QueueType = queueType,
             Status = status,
-            PresenceStatus = status == "IN_PROGRESS" ? "PRESENT" : "NOT_ARRIVED",
+            PresenceStatus = status is "IN_PROGRESS" or "CALLED" ? "PRESENT" : "NOT_ARRIVED",
             StateVersion = 1,
             CompletedAt = completedAt,
+            StartedAt = startedAt,
         };
         db.QueueEntries.Add(entry);
         await db.SaveChangesAsync();

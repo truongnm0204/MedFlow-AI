@@ -12,8 +12,8 @@ namespace MedFlow.Infrastructure.BackgroundJobs;
 /// <summary>
 /// Job đóng queue entry cuối ngày (#874 / BR-BF02-15, BR-BF05-11).
 /// Mỗi chu kỳ luôn đóng entry ngày cũ chưa bắt đầu; sau giờ đóng cửa cấu hình
-/// (mặc định 23:55 Asia/Ho_Chi_Minh) đóng thêm entry WAITING/READY của chính hôm nay.
-/// IN_PROGRESS/IN_CONSULTATION/SERVING không bao giờ bị đóng.
+/// (mặc định 23:55 Asia/Ho_Chi_Minh) đóng thêm entry WAITING/READY/CALLED/SKIPPED chưa bắt đầu của chính hôm nay.
+/// IN_PROGRESS/IN_CONSULTATION/SERVING và mọi vé đã StartedAt không bao giờ bị đóng.
 /// </summary>
 public sealed class QueueDayCloseProcessor : BackgroundService
 {
