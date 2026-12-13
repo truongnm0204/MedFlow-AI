@@ -225,6 +225,10 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
             Assert.Equal(newDiagQueue.QueueEntryId, reloadedOrder.QueueEntryId);
             Assert.Null(reloadedOrder.DeferredUntilDate);
 
+            // #1005: vé resume ngày mới phải liên kết chỉ định (unique index 060 đảm bảo 1 vé active/chỉ định).
+            var newTicketRow = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == newDiagQueue.QueueEntryId);
+            Assert.Equal(labOrderId, newTicketRow.DiagnosticOrderId);
+
             // Full diagnostic technical execution (UC39 -> UC40 -> UC42) works seamlessly on D+1
             await ExecuteDiagnosticOrderThroughUc42Async(fx, labOrderCode);
         }
@@ -428,6 +432,88 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
             Db.ChangeTracker.Clear();
             Assert.False(await Db.DiagnosticResults.AsNoTracking()
                 .AnyAsync(r => r.DiagnosticOrderId == labOrderId));
+        }
+        finally
+        {
+            await CleanupIsolatedFixtureAsync(fx);
+        }
+    }
+
+    // =========================================================================
+    // #1005: hai vé hai ngày (DEFERRED ngày cũ + vé resume hôm nay) — journey đọc vé mới,
+    // vé resume có DiagnosticOrderId liên kết chỉ định.
+    // =========================================================================
+
+    [Fact]
+    public async Task Issue1005_ResumeCreatesLinkedTicket_AndJourneyReadsTodayTicketAcrossTwoDays()
+    {
+        var fx = await CreateIsolatedFixtureAsync();
+        try
+        {
+            var dayD = new DateTime(2026, 11, 10, 9, 15, 0, DateTimeKind.Unspecified);
+            _clock.SetVietnamLocalTime(dayD);
+
+            var visit = await CreateCheckedInVisitAsync(fx, "I1005", examPrice: 150_000m, payExamNow: true);
+            var (labOrderId, labOrderCode) = await OpenExamAndCreateSingleDiagnosticOrderAsync(
+                fx,
+                visit.VisitCode!,
+                fx.LabServiceId,
+                requiredForConclusion: true,
+                instruction: "Xét nghiệm máu nhịn đói");
+            await PayDiagnosticOrderByCashAsync(fx, visit.VisitCode!, labOrderId);
+            await ConfirmAndReceiveDiagnosticOrderAsync(fx, labOrderCode);
+
+            var dayDQueueEntryId = (await Db.DiagnosticOrders.AsNoTracking().SingleAsync(o => o.Id == labOrderId)).QueueEntryId;
+
+            var deferRes = await _client.SendAsync(AuthedPostJson(
+                $"/api/v1/reception/visits/{visit.VisitCode}/defer",
+                new DeferVisitOrOrdersRequestDto(
+                    Reason: "Bệnh nhân hẹn sáng mai lấy máu nhịn đói",
+                    DeferredUntilDate: new DateOnly(2026, 11, 11),
+                    DiagnosticOrderIds: [labOrderId],
+                    PatientLeftHospital: true),
+                fx.Reception1UserId,
+                RoleNames.Reception));
+            Assert.Equal(HttpStatusCode.OK, deferRes.StatusCode);
+
+            _clock.SetVietnamLocalTime(new DateTime(2026, 11, 11, 8, 20, 0, DateTimeKind.Unspecified));
+
+            var resumeRes = await _client.SendAsync(AuthedPostJson(
+                $"/api/v1/reception/visits/{visit.VisitCode}/resume",
+                new ResumeCrossDayVisitRequestDto(
+                    Target: "DIAGNOSTIC",
+                    DiagnosticOrderId: labOrderId,
+                    IdempotencyKey: $"resume-i1005-{visit.Id}"),
+                fx.Reception1UserId,
+                RoleNames.Reception));
+            Assert.Equal(HttpStatusCode.OK, resumeRes.StatusCode);
+            var resumeDto = await resumeRes.Content.ReadFromJsonAsync<ResumeCrossDayVisitResponseDto>(WebJson);
+            Assert.NotNull(resumeDto);
+            var newDiagQueue = Assert.Single(resumeDto!.ResumedQueues);
+            Assert.NotEqual(dayDQueueEntryId, newDiagQueue.QueueEntryId);
+
+            // (a) vé resume mang liên kết chỉ định.
+            Db.ChangeTracker.Clear();
+            var newTicket = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == newDiagQueue.QueueEntryId);
+            Assert.Equal(labOrderId, newTicket.DiagnosticOrderId);
+
+            // Hai vé tồn tại cho cùng chỉ định ở hai ngày khác nhau.
+            var allTickets = await Db.QueueEntries.AsNoTracking()
+                .Where(q => q.DiagnosticOrderId == labOrderId ||
+                            q.Id == dayDQueueEntryId ||
+                            q.Id == newDiagQueue.QueueEntryId)
+                .ToListAsync();
+            Assert.True(allTickets.Count >= 2);
+
+            // (b) journey đọc vé mới hôm nay thay vì vé ngày cũ đã đóng.
+            var visitRow = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == visit.Id);
+            await using var scope = _app.Services.CreateAsyncScope();
+            var journeyService = scope.ServiceProvider.GetRequiredService<IVisitJourneyService>();
+            var journey = await journeyService.GetJourneyAsync(visitRow);
+            Assert.NotNull(journey);
+            var diagItem = Assert.Single(journey!.PendingDiagnostics, d => d.OrderId == labOrderId);
+            Assert.Equal(newDiagQueue.QueueEntryId, diagItem.QueueEntryId);
+            Assert.Equal("WAITING", diagItem.QueueStatus);
         }
         finally
         {
