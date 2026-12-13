@@ -49,6 +49,19 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
     public const string NoActivePharmacyPointMessage =
         "[NO_ACTIVE_PHARMACY_SERVICE_POINT] Hiện không có quầy phát thuốc đang hoạt động tại bệnh viện.";
 
+    // #1002: xếp lại lượt khám lần đầu (vé khám đã đóng/qua ngày).
+    public const string ExaminationActiveQueueExistsMessage =
+        "[ACTIVE_QUEUE_EXISTS] Bệnh nhân đã có vé khám đang hoạt động hôm nay; không cần xếp lại lượt.";
+
+    public const string VisitTerminalMessage =
+        "[VISIT_TERMINAL] Lượt khám đã hủy, vắng mặt hoặc hoàn tất; không thể xếp lại lượt khám.";
+
+    public const string DoctorPriceChangeBlockedMessage =
+        "[DOCTOR_PRICE_CHANGE_BLOCKED] Chưa hỗ trợ đổi bác sĩ khi xếp lại lượt khám (có thể phát sinh chênh lệch giá khám). Vui lòng giữ bác sĩ phụ trách hoặc liên hệ quản trị bệnh viện.";
+
+    public const string NoActiveExaminationPointMessage =
+        "[NO_ACTIVE_EXAMINATION_SERVICE_POINT] Hiện không có phòng/điểm khám đang hoạt động để cấp số.";
+
     /// <summary>D2 / BR-BF02-06: bệnh nhân chỉ được XEM ngữ cảnh CLS, không tự lấy số.</summary>
     public const string PatientDiagnosticEnrollmentDisabledCode = "PATIENT_DIAGNOSTIC_ENROLLMENT_DISABLED";
 
@@ -342,9 +355,10 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
         var normalizedTarget = request.Target.Trim().ToUpperInvariant();
         if (normalizedTarget is not (QueueEnrollmentTargets.Diagnostic
             or QueueEnrollmentTargets.ReturnConsultation
-            or QueueEnrollmentTargets.Pharmacy))
+            or QueueEnrollmentTargets.Pharmacy
+            or QueueEnrollmentTargets.Examination))
         {
-            throw new ValidationException("Loại hàng đợi cần lấy số (Target) chỉ chấp nhận DIAGNOSTIC, RETURN_CONSULTATION hoặc PHARMACY.");
+            throw new ValidationException("Loại hàng đợi cần lấy số (Target) chỉ chấp nhận DIAGNOSTIC, RETURN_CONSULTATION, PHARMACY hoặc EXAMINATION.");
         }
 
         var normalizedIdempotencyKey = NormalizeIdempotencyKey(request.IdempotencyKey);
@@ -376,6 +390,19 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
         if (normalizedTarget == QueueEnrollmentTargets.Diagnostic)
         {
             return await EnrollDiagnosticAsync(
+                actorUserId,
+                roleIds,
+                roleCodes,
+                visitIdOrCode,
+                request,
+                normalizedIdempotencyKey,
+                ipAddress,
+                ct);
+        }
+
+        if (normalizedTarget == QueueEnrollmentTargets.Examination)
+        {
+            return await EnrollExaminationAsync(
                 actorUserId,
                 roleIds,
                 roleCodes,
@@ -868,6 +895,9 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                 }
 
                 var visitStatus = AppointmentBookingRules.NormalizeStatusKey(lockedVisit.Status);
+                // #1008 / ADR-0061: PHARMACY enrollment bind đơn cho visit open HOẶC COMPLETED/DONE
+                // (khám xong chưa lấy thuốc). Chỉ CANCELLED/NO_SHOW bị chặn. Enrollment KHÔNG đổi
+                // Visit.Status / mở lại hồ sơ; chỉ cấp vé nhận thuốc mới khi đơn đã trả tiền, chưa phát.
                 if (visitStatus is "CANCELLED" or "NO_SHOW")
                 {
                     throw new ConflictException($"Lượt khám đang ở trạng thái '{VisitTicketService.FormatVisitStatusLabel(visitStatus)}', không thể lấy số nhà thuốc.");
@@ -1040,6 +1070,356 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
             ct);
 
         return ticketDto;
+    }
+
+    /// <summary>
+    /// #1002: xếp lại lượt khám lần đầu khi vé khám cũ đã đóng/qua ngày nhưng lượt khám còn hiệu lực.
+    /// Dùng lại endpoint enrollment hiện có (target EXAMINATION), không tạo luồng mới; giữ nguyên
+    /// các khoản phí đã thu (không tạo/thu lại charge) và cấp số thứ tự mới theo (điểm khám, ngày).
+    /// </summary>
+    private async Task<VisitQueueEnrollmentTicketDto> EnrollExaminationAsync(
+        long actorUserId,
+        IReadOnlyCollection<long> preRoleIds,
+        IReadOnlySet<string> preRoleCodes,
+        string visitIdOrCode,
+        CreateVisitQueueEnrollmentRequestDto request,
+        string? idempotencyKey,
+        string? ipAddress,
+        CancellationToken ct)
+    {
+        var parsed = VisitPaymentAccess.ParseVisitIdentifier(visitIdOrCode);
+        var preVisit = await VisitPaymentAccess.FindVisitAsync(_db, parsed, ct);
+        var preActor = await AuthorizeExaminationEnrollmentActorAsync(actorUserId, preRoleIds, preRoleCodes, preVisit, ct);
+        var hospitalId = preActor.HospitalId;
+        var visitId = preVisit!.Id;
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+        var todayLocal = DateOnly.FromDateTime(nowLocal);
+
+        var preRoomIds = await _db.HospitalRooms.AsNoTracking()
+            .Where(r => r.HospitalId == hospitalId)
+            .Select(r => r.Id)
+            .OrderBy(id => id)
+            .ToArrayAsync(ct);
+        var preSpIds = await _db.QueueServicePoints.AsNoTracking()
+            .Where(sp => sp.HospitalId == hospitalId)
+            .Select(sp => sp.Id)
+            .OrderBy(id => id)
+            .ToArrayAsync(ct);
+
+        VisitQueueEnrollmentTicketDto ticketDto;
+        long? notifySpId = null;
+
+        await using (var tx = await _db.BeginTransactionAsync(ct))
+        {
+            try
+            {
+                // ADR-0061 strict lock order: 02 patients -> 06 hospital_rooms -> 09 visits
+                // -> 10 queue_service_points -> 11 queue_entries.
+                if (preVisit.PatientId is long pid && pid > 0)
+                {
+                    await _db.TryLockPatientForUpdateAsync(pid, ct);
+                }
+
+                if (preRoomIds.Length > 0)
+                {
+                    await _db.TryLockRoomsForUpdateAsync(preRoomIds, ct);
+                }
+
+                await _db.TryLockVisitForUpdateAsync(visitId, ct);
+
+                if (preSpIds.Length > 0)
+                {
+                    await _db.TryLockServicePointsForUpdateAsync(preSpIds, ct);
+                }
+
+                var preQeIds = await _db.QueueEntries.AsNoTracking()
+                    .Where(q => q.VisitId == visitId)
+                    .Select(q => q.Id)
+                    .OrderBy(id => id)
+                    .ToArrayAsync(ct);
+                if (preQeIds.Length > 0)
+                {
+                    await _db.TryLockQueueEntriesForUpdateAsync(preQeIds, ct);
+                }
+
+                if (_db is DbContext trackerCtx)
+                {
+                    trackerCtx.ChangeTracker.Clear();
+                }
+
+                var lockedVisit = await _db.Visits.FirstOrDefaultAsync(v => v.Id == visitId, ct)
+                    ?? throw new NotFoundException(VisitPaymentAccess.VisitNotFoundMessage);
+
+                await VisitPaymentAccess.RequireActiveUserAsync(_db, actorUserId, _timeProvider, ct);
+                var (postRoleIds, postRoleCodes) = await VisitPaymentAccess.LoadActorRolesAsync(_db, actorUserId, ct);
+                var postActor = await AuthorizeExaminationEnrollmentActorAsync(actorUserId, postRoleIds, postRoleCodes, lockedVisit, ct);
+                hospitalId = postActor.HospitalId;
+
+                var roomsById = await _db.HospitalRooms.AsNoTracking()
+                    .Where(r => r.HospitalId == hospitalId)
+                    .ToDictionaryAsync(r => r.Id, ct);
+                var servicePointsById = await _db.QueueServicePoints.AsNoTracking()
+                    .Where(sp => sp.HospitalId == hospitalId)
+                    .ToDictionaryAsync(sp => sp.Id, ct);
+
+                if (idempotencyKey is not null)
+                {
+                    var existingByKey = await _db.QueueEntries.AsNoTracking()
+                        .FirstOrDefaultAsync(q => q.IdempotencyKey == idempotencyKey, ct);
+                    if (existingByKey is not null)
+                    {
+                        if (existingByKey.VisitId != visitId ||
+                            !string.Equals(existingByKey.QueueType?.Trim(), QueueEnrollmentTargets.Examination, StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new ConflictException(IdempotencyMismatchMessage);
+                        }
+
+                        await tx.CommitAsync(ct);
+                        return MapTicketDto(existingByKey, servicePointsById, roomsById, isIdempotentReplay: true, timeProvider: _timeProvider);
+                    }
+                }
+
+                var visitStatus = AppointmentBookingRules.NormalizeStatusKey(lockedVisit.Status);
+                if (visitStatus is "CANCELLED" or "NO_SHOW" or "COMPLETED" or "DONE")
+                {
+                    throw new ConflictException(VisitTerminalMessage);
+                }
+
+                // Đổi bác sĩ khác giá: owner chưa chốt -> chặn tuyệt đối (không tự thu chênh/hoàn).
+                if (request.ReplacementDoctorId is > 0 && request.ReplacementDoctorId != lockedVisit.AssignedDoctorId)
+                {
+                    throw new ConflictException(DoctorPriceChangeBlockedMessage);
+                }
+
+                var trackedVisitQueues = await _db.QueueEntries
+                    .Where(q =>
+                        q.VisitId == visitId ||
+                        (lockedVisit.AppointmentId.HasValue && q.AppointmentId == lockedVisit.AppointmentId.Value))
+                    .OrderByDescending(q => q.Id)
+                    .ToListAsync(ct);
+
+                PatientSingleActiveQueueGuard.CloseStalePriorDayQueuesOnVisit(trackedVisitQueues, todayLocal, nowLocal);
+
+                var hasActiveExamToday = trackedVisitQueues.Any(q =>
+                    !q.CompletedAt.HasValue &&
+                    string.Equals(q.QueueType?.Trim(), ClinicalQueueRules.QueueTypeExamination, StringComparison.OrdinalIgnoreCase) &&
+                    AppointmentBookingRules.NormalizeStatusKey(q.Status) is
+                        "WAITING" or "READY" or "CALLED" or "IN_PROGRESS" or "IN_CONSULTATION" or "SERVING" &&
+                    (q.QueueDate is null || q.QueueDate.Value == todayLocal));
+                if (hasActiveExamToday)
+                {
+                    throw new ConflictException(ExaminationActiveQueueExistsMessage);
+                }
+
+                // Nhân sự xác nhận hiện diện trước khi cấp số (bệnh nhân không tự tới đây vì RBAC bên dưới).
+                VisitPresenceEvaluator.StampPresentToday(lockedVisit, todayLocal, nowLocal);
+
+                if (HasActiveClinicalSession(trackedVisitQueues, todayLocal))
+                {
+                    throw new ConflictException(ClinicalHandoffRequiredMessage);
+                }
+
+                await PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
+                    _db,
+                    lockedVisit.PatientId,
+                    hospitalId,
+                    todayLocal,
+                    excludeQueueEntryId: null,
+                    ct: ct);
+
+                var targetSpId = ResolveExaminationRequeueServicePoint(
+                    lockedVisit,
+                    request.ServicePointId,
+                    servicePointsById.Values,
+                    roomsById,
+                    hospitalId);
+
+                var maxQueueNumber = await _db.QueueEntries.AsNoTracking()
+                    .Where(q =>
+                        q.QueueDate == todayLocal &&
+                        (q.ServicePointId == targetSpId || q.CurrentServicePointId == targetSpId))
+                    .MaxAsync(q => (int?)q.QueueNumber, ct);
+                var nextQueueNumber = (maxQueueNumber ?? 0) + 1;
+
+                var derivedPriority = ResolveServerSidePriority(trackedVisitQueues);
+
+                var newEntry = new QueueEntry
+                {
+                    VisitId = visitId,
+                    AppointmentId = lockedVisit.AppointmentId,
+                    DiagnosticOrderId = null,
+                    PrescriptionId = null,
+                    ServicePointId = targetSpId,
+                    CurrentServicePointId = targetSpId,
+                    QueueDate = todayLocal,
+                    QueueNumber = nextQueueNumber,
+                    QueueType = ClinicalQueueRules.QueueTypeExamination,
+                    Status = "WAITING",
+                    PresenceStatus = "PRESENT",
+                    ArrivedAt = nowLocal,
+                    ReadyAt = nowLocal,
+                    ArrivalClass = "WALK_IN",
+                    ManualPriority = derivedPriority,
+                    IdempotencyKey = idempotencyKey,
+                    StateVersion = 1,
+                };
+
+                _db.QueueEntries.Add(newEntry);
+                await _db.SaveChangesAsync(ct);
+
+                _db.AuditLogs.Add(new AuditLog
+                {
+                    ActorUserId = actorUserId,
+                    HospitalId = hospitalId,
+                    Action = QueueEnrolledAuditAction,
+                    EntityType = "QUEUE_ENTRY",
+                    EntityId = newEntry.Id.ToString(CultureInfo.InvariantCulture),
+                    Reason = "Xếp lại lượt khám lần đầu do vé khám cũ đã đóng hoặc qua ngày",
+                    ChangeData = JsonSerializer.Serialize(new
+                    {
+                        queueEntryId = newEntry.Id,
+                        visitId,
+                        visitCode = lockedVisit.VisitCode,
+                        visitStatus = lockedVisit.Status,
+                        target = QueueEnrollmentTargets.Examination,
+                        servicePointId = targetSpId,
+                        queueNumber = nextQueueNumber,
+                        actorRole = postActor.RoleLabel,
+                        presenceSessionNo = lockedVisit.PresenceSessionNo,
+                        idempotencyKey,
+                    }, AuditJsonOptions),
+                    IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+                    OccurredAt = nowUtc,
+                });
+
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+
+                notifySpId = targetSpId;
+                ticketDto = MapTicketDto(newEntry, servicePointsById, roomsById, isIdempotentReplay: false, timeProvider: _timeProvider);
+            }
+            catch (DbUpdateException ex) when (PostgresConcurrencyException.IsUniqueViolation(ex))
+            {
+                await SafeRollbackAsync(tx, ct);
+                if (_db is DbContext dbCtx)
+                {
+                    dbCtx.ChangeTracker.Clear();
+                }
+
+                if (idempotencyKey is not null)
+                {
+                    var racedByKey = await _db.QueueEntries.AsNoTracking()
+                        .FirstOrDefaultAsync(q => q.IdempotencyKey == idempotencyKey, ct);
+                    if (racedByKey is not null)
+                    {
+                        if (racedByKey.VisitId != visitId ||
+                            !string.Equals(racedByKey.QueueType?.Trim(), QueueEnrollmentTargets.Examination, StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new ConflictException(IdempotencyMismatchMessage);
+                        }
+
+                        var replaySps = await _db.QueueServicePoints.AsNoTracking()
+                            .Where(sp => sp.HospitalId == hospitalId)
+                            .ToDictionaryAsync(sp => sp.Id, ct);
+                        var replayRooms = await _db.HospitalRooms.AsNoTracking()
+                            .Where(r => r.HospitalId == hospitalId)
+                            .ToDictionaryAsync(r => r.Id, ct);
+                        return MapTicketDto(racedByKey, replaySps, replayRooms, isIdempotentReplay: true, timeProvider: _timeProvider);
+                    }
+                }
+
+                throw new ConflictException(ExaminationActiveQueueExistsMessage);
+            }
+            catch (Exception ex) when (PostgresConcurrencyException.IsDeadlockOrSerializationFailure(ex))
+            {
+                await SafeRollbackAsync(tx, ct);
+                if (_db is DbContext dbCtx)
+                {
+                    dbCtx.ChangeTracker.Clear();
+                }
+
+                throw new ConflictException("Yêu cầu xếp lại lượt khám đang có xung đột đồng thời, vui lòng thử lại.");
+            }
+        }
+
+        await _realtimePublisher.TryPublishQueueChangedSafeAsync(
+            new QueueChangedNotification(HospitalId: hospitalId, ServicePointId: notifySpId),
+            ct);
+
+        return ticketDto;
+    }
+
+    /// <summary>
+    /// Chọn điểm khám để cấp vé mới: ưu tiên điểm của (phòng khám + bác sĩ phụ trách), rồi điểm của
+    /// bác sĩ, rồi điểm của phòng khám, cuối cùng là điểm khám đang hoạt động đầu tiên.
+    /// </summary>
+    private static long ResolveExaminationRequeueServicePoint(
+        Visit visit,
+        long? requestedServicePointId,
+        IEnumerable<QueueServicePoint> hospitalServicePoints,
+        IReadOnlyDictionary<long, HospitalRoom> roomsById,
+        long hospitalId)
+    {
+        // Cùng quy ước bảng hàng đợi khám: chấp nhận mọi điểm không thuộc CLS/lễ tân/nhà thuốc
+        // (điểm khám có thể mang PointType null, "EXAMINATION", "EXAMINATION_ROOM" hoặc "DOCTOR").
+        bool IsExamPoint(QueueServicePoint sp)
+        {
+            if (sp.HospitalId != hospitalId || sp.IsActive == false)
+            {
+                return false;
+            }
+
+            var pointType = AppointmentBookingRules.NormalizeStatusKey(sp.PointType);
+            if (pointType is "DIAGNOSTIC" or "RECEPTION" or "PHARMACY")
+            {
+                return false;
+            }
+
+            if (sp.RoomId.HasValue &&
+                roomsById.TryGetValue(sp.RoomId.Value, out var pointRoom) &&
+                AppointmentBookingRules.NormalizeStatusKey(pointRoom.RoomType) is "DIAGNOSTIC" or "RECEPTION" or "PHARMACY")
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        var activeRoomIds = roomsById.Values
+            .Where(r => string.Equals(r.Status?.Trim(), "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            .Select(r => r.Id)
+            .ToHashSet();
+
+        var examPoints = hospitalServicePoints
+            .Where(IsExamPoint)
+            .Where(sp => !sp.RoomId.HasValue || activeRoomIds.Count == 0 || activeRoomIds.Contains(sp.RoomId.Value))
+            .OrderBy(sp => sp.Id)
+            .ToList();
+
+        if (requestedServicePointId.HasValue)
+        {
+            var explicitPoint = examPoints.FirstOrDefault(sp => sp.Id == requestedServicePointId.Value);
+            if (explicitPoint is null)
+            {
+                throw new ConflictException(
+                    $"[INCOMPATIBLE_EXAMINATION_SERVICE_POINT] Điểm khám #{requestedServicePointId.Value} không hợp lệ hoặc đang ngừng hoạt động.");
+            }
+
+            return explicitPoint.Id;
+        }
+
+        var byRoomAndDoctor = examPoints.FirstOrDefault(sp =>
+            visit.ExaminationRoomId.HasValue &&
+            visit.AssignedDoctorId.HasValue &&
+            sp.RoomId == visit.ExaminationRoomId.Value &&
+            sp.DoctorId == visit.AssignedDoctorId.Value);
+        var byDoctor = examPoints.FirstOrDefault(sp => visit.AssignedDoctorId.HasValue && sp.DoctorId == visit.AssignedDoctorId.Value);
+        var byRoom = examPoints.FirstOrDefault(sp => visit.ExaminationRoomId.HasValue && sp.RoomId == visit.ExaminationRoomId.Value);
+        var resolved = byRoomAndDoctor ?? byDoctor ?? byRoom ?? examPoints.FirstOrDefault()
+            ?? throw new ConflictException(NoActiveExaminationPointMessage);
+        return resolved.Id;
     }
 
     public async Task<LeaveQueueEntryResponseDto> LeaveQueueAsync(
@@ -1496,6 +1876,16 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
             ? "EXAMINATION"
             : entry.QueueType.Trim().ToUpperInvariant();
         var queueNumber = entry.QueueNumber ?? 0;
+        var normalizedStatus = AppointmentBookingRules.NormalizeStatusKey(entry.Status);
+        var closedReason = normalizedStatus switch
+        {
+            "DEFERRED" => VisitJourneyQueueClosedReasons.DayClose,
+            "CANCELLED" => VisitJourneyQueueClosedReasons.Cancelled,
+            "COMPLETED" or "DONE" => VisitJourneyQueueClosedReasons.Completed,
+            _ => null,
+        };
+        var today = HospitalClock.GetToday(timeProvider);
+        var isToday = !entry.QueueDate.HasValue || entry.QueueDate.Value == today;
 
         return new VisitQueueEnrollmentTicketDto(
             QueueEntryId: entry.Id,
@@ -1522,7 +1912,10 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
             IsIdempotentReplay: isIdempotentReplay,
             PresenceConfirmed: entry.PresenceConfirmedAt.HasValue,
             PresenceConfirmedAt: entry.PresenceConfirmedAt,
-            Source: QueueEntrySources.Normalize(entry.Source));
+            Source: QueueEntrySources.Normalize(entry.Source),
+            IsClosed: closedReason is not null,
+            IsToday: isToday,
+            ClosedReason: closedReason);
     }
 
     internal static string FormatTicketNo(string queueType, int? queueNumber)
@@ -1943,6 +2336,44 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
             ? RoleNames.Reception
             : (roleCodes.Contains(RoleNames.DiagnosticStaff) ? RoleNames.DiagnosticStaff : RoleNames.HospitalAdmin);
 
+        return new EnrollmentActorContext(false, roleLabel, visitHospitalId, staff);
+    }
+
+    /// <summary>
+    /// #1002: chỉ lễ tân / quản trị bệnh viện được xếp lại lượt khám lần đầu (giữ nguyên nguyên tắc
+    /// điều phối khám tại quầy tiếp đón; bệnh nhân và bác sĩ không tự cấp vé khám).
+    /// </summary>
+    private async Task<EnrollmentActorContext> AuthorizeExaminationEnrollmentActorAsync(
+        long actorUserId,
+        IReadOnlyCollection<long> roleIds,
+        IReadOnlySet<string> roleCodes,
+        Visit? visit,
+        CancellationToken ct)
+    {
+        var isStaffEnrollRole = roleCodes.Contains(RoleNames.Reception) ||
+                                roleCodes.Contains(RoleNames.HospitalAdmin);
+        if (!isStaffEnrollRole)
+        {
+            throw new ForbiddenException("Chỉ Quầy Tiếp Đón hoặc quản trị bệnh viện được xếp lại lượt khám lần đầu.");
+        }
+
+        var permSet = await VisitPaymentAccess.LoadRolePermissionCodesAsync(_db, roleIds, ct);
+        if (!permSet.Contains(PermissionCodes.QueueEnroll))
+        {
+            throw new ForbiddenException(QueueEnrollRequiredMessage);
+        }
+
+        if (visit is null)
+        {
+            throw new NotFoundException(VisitPaymentAccess.VisitNotFoundMessage);
+        }
+
+        var visitHospitalId = await ResolveSingleHospitalIdAsync(visit, ct);
+        var staff = await RequireActiveHospitalStaffAsync(actorUserId, visitHospitalId, ct);
+
+        var roleLabel = roleCodes.Contains(RoleNames.Reception)
+            ? RoleNames.Reception
+            : RoleNames.HospitalAdmin;
         return new EnrollmentActorContext(false, roleLabel, visitHospitalId, staff);
     }
 
