@@ -2,6 +2,7 @@ import { Building2, Calendar, CheckCircle2, Clock, Printer, ShieldCheck } from '
 
 import { Modal } from '@/shared/ui/modal';
 
+import { useAppointmentDetailQuery } from '../hooks/use-appointment-detail';
 import type { AppointmentListItem } from '../types/appointment-list.types';
 import { getPriceSourceLabel } from '../utils/price-presentation';
 import { AppointmentCheckinQr } from './appointment-checkin-qr';
@@ -23,6 +24,13 @@ export function AppointmentQuickViewModal({
   appointment,
   onClose,
 }: AppointmentQuickViewModalProps) {
+  // List payload has no scanUrl (BE chỉ cấp ở endpoint chi tiết), nên modal tự tải detail.
+  const detailQuery = useAppointmentDetailQuery(
+    appointment?.appointmentCode || appointment?.id || '',
+  );
+  const scanUrl = detailQuery.data?.scanUrl ?? appointment?.scanUrl ?? null;
+  const scanCode = detailQuery.data?.scanCode ?? appointment?.scanCode ?? null;
+
   if (!appointment) return null;
 
   return (
@@ -75,8 +83,8 @@ export function AppointmentQuickViewModal({
           <AppointmentCheckinQr
             appointmentCode={appointment.appointmentCode}
             caption="Quét check-in tại Quầy"
-            scanUrl={appointment.scanUrl}
-            scanCode={appointment.scanCode}
+            scanUrl={scanUrl}
+            scanCode={scanCode}
           />
         </div>
 
