@@ -25,7 +25,7 @@ namespace MedFlow.Application.Services.Visits;
 /// <list type="number">
 /// <item>status thuộc tập chưa kết thúc (allowlist, không gồm COMPLETED/CANCELLED/NO_SHOW);</item>
 /// <item>lần hoạt động gần nhất (last_resumed_at / ready_for_return_at / checked_in_at) quá mốc cấu hình;</item>
-/// <item>KHÔNG có chỉ định CLS chưa trả kết quả;</item>
+/// <item>KHÔNG có chỉ định CLS ĐÃ THỰC HIỆN (đã start/đã lấy mẫu) mà chưa trả kết quả đã chốt;</item>
 /// <item>KHÔNG có phiếu hẹn quay lại SCHEDULED/RESCHEDULED từ hôm nay trở đi.</item>
 /// </list>
 /// Toàn bộ điều kiện lọc chạy trong SQL trước khi phân trang/Take.
@@ -47,6 +47,39 @@ public sealed class VisitReviewService : IVisitReviewService
         "AWAITING_DIAGNOSTIC",
         "AWAITING_RESULTS",
         "RETURN_CONSULTATION",
+    ];
+
+    // Chỉ định ở các trạng thái này đã bỏ dở/huỷ — KHÔNG bao giờ che visit khỏi danh sách rà soát.
+    private static readonly string[] OrderNonShadowingStatuses =
+    [
+        "CANCELLED",
+        "DEFERRED",
+        "SKIPPED_AFTER_PAID",
+    ];
+
+    // Trạng thái chỉ định cho thấy kỹ thuật ĐÃ thực hiện (bắt đầu/đã lấy mẫu/hoàn tất thực hiện).
+    private static readonly string[] OrderStartedStatuses =
+    [
+        "IN_PROGRESS",
+        "PERFORMED_AWAITING_RESULT",
+        "COMPLETED",
+        "DONE",
+    ];
+
+    // Vé hàng đợi ở các trạng thái này cho thấy kỹ thuật đang/đã thực hiện.
+    private static readonly string[] QueueStartedStatuses =
+    [
+        "IN_PROGRESS",
+        "IN_CONSULTATION",
+        "SERVING",
+        "COMPLETED",
+    ];
+
+    // Vé đã đóng mà chưa phục vụ — chỉ định bỏ dở, không che visit.
+    private static readonly string[] QueueNonShadowingStatuses =
+    [
+        "DEFERRED",
+        "CANCELLED",
     ];
 
     private static readonly HashSet<string> AllowedRoleCodes = new(StringComparer.OrdinalIgnoreCase)
@@ -124,10 +157,14 @@ public sealed class VisitReviewService : IVisitReviewService
                 // Lần hoạt động gần nhất quá mốc cấu hình.
                 (v.LastResumedAt ?? v.ReadyForReturnAt ?? v.CheckedInAt) != null &&
                 (v.LastResumedAt ?? v.ReadyForReturnAt ?? v.CheckedInAt) < cutoff &&
-                // Loại visit đang chờ kết quả: còn chỉ định CLS chưa có kết quả đã chốt/xác nhận.
+                // Loại visit đang chờ kết quả: có chỉ định CLS ĐÃ THỰC HIỆN nhưng chưa có kết quả
+                // đã chốt/xác nhận. Chỉ định chưa thực hiện (chưa start), đã hoãn (DEFERRED), đã huỷ,
+                // hoặc vé hàng đợi quá hạn (queue_date cũ/cross-day) KHÔNG che visit — đúng ca bệnh
+                // nhân bỏ về giữa CLS cần rà soát (#1006, cùng tín hiệu "in progress" với #998/journey:
+                // order IN_PROGRESS/PERFORMED_AWAITING_RESULT hoặc vé đã StartedAt/IN_PROGRESS/SERVING).
                 !_db.DiagnosticOrders.Any(o =>
                     o.VisitId == v.Id &&
-                    (o.Status == null || o.Status.ToUpper() != "CANCELLED") &&
+                    (o.Status == null || !OrderNonShadowingStatuses.Contains(o.Status.ToUpper())) &&
                     !_db.DiagnosticResults.Any(r =>
                         r.DiagnosticOrderId == o.Id &&
                         (r.FinalizedAt != null ||
@@ -135,7 +172,28 @@ public sealed class VisitReviewService : IVisitReviewService
                           (r.Status.ToUpper() == "FINALIZED" || r.Status.ToUpper() == "VERIFIED")) ||
                          _db.DiagnosticResultVersions.Any(ver =>
                              ver.DiagnosticResultId == r.Id &&
-                             (ver.IsFinalized == true || ver.VerifiedAt != null))))) &&
+                             (ver.IsFinalized == true || ver.VerifiedAt != null)))) &&
+                    // Bằng chứng "đã thực hiện" từ vé CLS còn sống: không DEFERRED/CANCELLED, không
+                    // quá hạn cross-day, không phải bệnh nhân rời viện giữa chừng (LEFT khi chưa hoàn
+                    // tất thực hiện) — và đã bắt đầu (StartedAt/CompletedAt/status đang phục vụ).
+                    (_db.QueueEntries.Any(q =>
+                        (q.DiagnosticOrderId == o.Id ||
+                         (o.QueueEntryId != null && q.Id == o.QueueEntryId.Value)) &&
+                        (q.Status == null || !QueueNonShadowingStatuses.Contains(q.Status.ToUpper())) &&
+                        (q.QueueDate == null || q.QueueDate.Value >= today) &&
+                        (q.PresenceStatus == null ||
+                         q.PresenceStatus.ToUpper() != "LEFT" ||
+                         q.CompletedAt != null ||
+                         (q.Status != null && q.Status.ToUpper() == "COMPLETED")) &&
+                        (q.StartedAt != null ||
+                         q.CompletedAt != null ||
+                         (q.Status != null && QueueStartedStatuses.Contains(q.Status.ToUpper())))) ||
+                     // Fallback: chưa từng có vé nhưng trạng thái chỉ định cho thấy đã thực hiện.
+                     (!_db.QueueEntries.Any(q =>
+                         q.DiagnosticOrderId == o.Id ||
+                         (o.QueueEntryId != null && q.Id == o.QueueEntryId.Value)) &&
+                      o.Status != null &&
+                      OrderStartedStatuses.Contains(o.Status.ToUpper())))) &&
                 // Loại visit có hẹn quay lại còn hiệu lực từ hôm nay trở đi.
                 !_db.VisitReturnSchedules.Any(s =>
                     s.VisitId == v.Id &&
