@@ -607,6 +607,13 @@ const ReceptionAppointmentsPage = withRouteSuspense(
     })),
   ),
 );
+const VisitReviewPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/reception/pages/visit-review-page').then((m) => ({
+      default: m.VisitReviewPage,
+    })),
+  ),
+);
 const AuditLogListPage = withRouteSuspense(
   lazy(() =>
     import('@/features/admin-audit/pages/audit-log-list-page').then((m) => ({
@@ -994,6 +1001,16 @@ function AppRoutes() {
             <RequireIdentityClaimVerify>
               <ReceptionIdentityClaimPage />
             </RequireIdentityClaimVerify>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/reception/visit-review"
+        element={
+          <RequireAuth>
+            <RequireReception>
+              <VisitReviewPage />
+            </RequireReception>
           </RequireAuth>
         }
       />
