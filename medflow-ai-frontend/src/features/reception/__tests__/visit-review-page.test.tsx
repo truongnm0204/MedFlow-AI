@@ -139,6 +139,27 @@ describe('VisitReviewPage (#1006)', () => {
     expect(screen.queryByRole('button', { name: /đóng lượt|xử lý|close/i })).toBeNull();
   });
 
+  it('chi hien thi dung allowlist trang thai cua BE', async () => {
+    renderPage();
+
+    await screen.findByText('VIS-202612-0123');
+    const select = screen.getByLabelText(/trạng thái/i) as HTMLSelectElement;
+    const values = Array.from(select.options)
+      .map((option) => option.value)
+      .filter(Boolean);
+
+    expect(values).toEqual([
+      'CHECKED_IN',
+      'WAITING',
+      'CALLED',
+      'IN_PROGRESS',
+      'IN_CONSULTATION',
+      'AWAITING_DIAGNOSTIC',
+      'AWAITING_RESULTS',
+      'RETURN_CONSULTATION',
+    ]);
+  });
+
   it('gui page/pageSize mac dinh khi tai trang', async () => {
     renderPage();
 

@@ -44,14 +44,19 @@ export interface PendingVisitReviewParams {
   status?: string;
 }
 
-/** Trạng thái visit chưa kết thúc — bộ lọc `status` của GET /visits/review/pending. */
+/**
+ * Trạng thái visit chưa kết thúc — bộ lọc `status` của GET /visits/review/pending.
+ * Allowlist CHÍNH XÁC của BE (`VisitReviewService.UnfinishedStatuses`); giá trị khác → 400.
+ */
 export const PENDING_VISIT_STATUS_FILTERS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'CHECKED_IN', label: 'Đã tiếp nhận' },
   { value: 'WAITING', label: 'Đang chờ khám' },
+  { value: 'CALLED', label: 'Đã gọi' },
   { value: 'IN_PROGRESS', label: 'Đang khám' },
-  { value: 'WAITING_SERVICE', label: 'Chờ thực hiện dịch vụ' },
-  { value: 'WAITING_RESULT', label: 'Chờ kết quả' },
-  { value: 'WAITING_PAYMENT', label: 'Chờ thanh toán' },
-  { value: 'WAITING_DISPENSE', label: 'Chờ cấp phát thuốc' },
+  { value: 'IN_CONSULTATION', label: 'Đang khám (kết luận)' },
+  { value: 'AWAITING_DIAGNOSTIC', label: 'Chờ thực hiện CLS' },
+  { value: 'AWAITING_RESULTS', label: 'Chờ kết quả CLS' },
+  { value: 'RETURN_CONSULTATION', label: 'Khám kết luận' },
 ];
 
 /** Fallback map tiếng Việt khi BE không trả `statusLabel` (field lạ giữ nguyên mã gốc). */
