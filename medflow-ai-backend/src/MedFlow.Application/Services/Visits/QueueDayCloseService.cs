@@ -15,8 +15,9 @@ namespace MedFlow.Application.Services.Visits;
 /// <summary>
 /// Job đóng queue entry cuối ngày (#874 / BR-BF02-15, BR-BF05-11: không giữ lượt qua đêm).
 /// <para>
-/// Chỉ đóng entry CHƯA BẮT ĐẦU (<c>WAITING</c>/<c>READY</c>, <c>completed_at IS NULL</c>).
-/// <c>IN_PROGRESS</c>/<c>IN_CONSULTATION</c>/<c>SERVING</c> và mọi trạng thái khác được giữ nguyên.
+/// Chỉ đóng entry CHƯA BẮT ĐẦU (<c>WAITING</c>/<c>READY</c>/<c>CALLED</c>/<c>SKIPPED</c> chưa <c>StartedAt</c>,
+/// <c>completed_at IS NULL</c>; #1003 — trước đây CALLED/SKIPPED bị bỏ sót kẹt active vĩnh viễn).
+/// <c>IN_PROGRESS</c>/<c>IN_CONSULTATION</c>/<c>SERVING</c>, vé đã <c>StartedAt</c> và mọi trạng thái khác được giữ nguyên.
 /// Mỗi entry bị đóng ghi một audit <c>QUEUE_ENTRY_CLOSED_END_OF_DAY</c>.
 /// </para>
 /// </summary>
@@ -27,7 +28,7 @@ public sealed class QueueDayCloseService : IQueueDayCloseService
     public const string CloseReason =
         "Tự động đóng lượt hàng đợi chưa bắt đầu khi kết thúc ngày phục vụ (BR-BF02-15/BR-BF05-11).";
 
-    private static readonly string[] OpenUnstartedStatuses = ["WAITING", "READY"];
+    private static readonly string[] OpenUnstartedStatuses = ["WAITING", "READY", "CALLED", "SKIPPED"];
     private static readonly string[] InProgressStatuses = ["IN_PROGRESS", "IN_CONSULTATION", "SERVING"];
 
     private static readonly JsonSerializerOptions AuditJsonOptions = new()
@@ -99,14 +100,19 @@ public sealed class QueueDayCloseService : IQueueDayCloseService
                     continue;
                 }
 
+                // Đọc lại sau khi khoá FOR UPDATE: ca bắt đầu phục vụ (QueueStatusService /
+                // DiagnosticServiceExecutionService) khoá cùng hàng trước khi set StartedAt /
+                // IN_PROGRESS, nên tới đây trạng thái đã là mới nhất — vé đang phục vụ hoặc đã
+                // StartedAt (kể cả CALLED/SKIPPED được start lại) không bao giờ bị đóng nhầm (#1003).
                 var entry = await _db.QueueEntries
                     .FirstOrDefaultAsync(q => q.Id == entryId, ct);
                 if (entry is null ||
                     entry.CompletedAt.HasValue ||
+                    entry.StartedAt.HasValue ||
                     !entry.QueueDate.HasValue ||
                     entry.QueueDate.Value > todayLocal ||
                     (entry.QueueDate.Value == todayLocal && !includeToday) ||
-                    entry.Status is not ("WAITING" or "READY"))
+                    entry.Status is not ("WAITING" or "READY" or "CALLED" or "SKIPPED"))
                 {
                     continue;
                 }
