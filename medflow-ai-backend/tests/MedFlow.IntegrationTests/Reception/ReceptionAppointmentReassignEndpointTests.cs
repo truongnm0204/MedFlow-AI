@@ -451,11 +451,13 @@ public sealed class ReceptionAppointmentReassignEndpointTests : AuthTestBase
             _serviceIds.Add(otherService.Id);
 
             var patientId = await CreatePatientAsync();
+            // One FutureDay() call: two calls can land on different random days and yield ends_at < starts_at.
+            var crossHospitalStart = FutureDay().AddHours(13);
             var slot = new ExaminationSlot
             {
                 ServiceId = otherService.Id,
-                StartsAt = FutureDay().AddHours(13),
-                EndsAt = FutureDay().AddHours(13).AddMinutes(30),
+                StartsAt = crossHospitalStart,
+                EndsAt = crossHospitalStart.AddMinutes(30),
                 Capacity = 5,
                 Status = "OPEN",
             };
@@ -579,7 +581,10 @@ public sealed class ReceptionAppointmentReassignEndpointTests : AuthTestBase
         DateTime startsAt,
         int capacity)
     {
-        var uniqueStart = startsAt.AddSeconds(Random.Shared.Next(0, 50));
+        // The unique indexes are (doctor_id, starts_at) and (room_id, starts_at) with status <> 'CLOSED'.
+        // 50 whole seconds of entropy collided across parallel test classes sharing the seed doctors/rooms;
+        // sub-minute ticks keep the 30-minute spacing used by assertions while making a clash negligible.
+        var uniqueStart = startsAt.AddTicks(Random.Shared.NextInt64(0, TimeSpan.TicksPerMinute));
         var slot = new ExaminationSlot
         {
             ServiceId = serviceId,
