@@ -955,6 +955,306 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.Equal(150_000m, payment.OutstandingAmount);
     }
 
+    [Fact]
+    public async Task GetJourneyAsync_TwoDiagnosticTicketsAcrossTwoDays_ReadsNewestTodayTicket()
+    {
+        // #1005: chỉ định có vé ngày cũ đã đóng (DEFERRED) + vé resume hôm nay — journey phải đọc vé mới.
+        // "Hôm nay" của suite là 2026-11-02 (DefaultUtcNow 01:00 UTC = 08:00 Việt Nam).
+        var today = new DateOnly(2026, 11, 2);
+        var yesterday = today.AddDays(-1);
+        var visit = AddVisit(950, "VIS-JNY-950", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(950);
+        var order = AddOrder(visit.Id, 5, "CONFIRMED", point.Id);
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+
+        var staleTicket = new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = yesterday,
+            QueueNumber = 3,
+            QueueType = "DIAGNOSTIC",
+            Status = "DEFERRED",
+            PresenceStatus = "LEFT",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+            CompletedAt = new DateTime(2026, 11, 1, 23, 59, 0),
+        };
+        _db.QueueEntries.Add(staleTicket);
+        await _db.SaveChangesAsync();
+
+        var resumeTicket = new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = today,
+            QueueNumber = 9,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+        };
+        _db.QueueEntries.Add(resumeTicket);
+        await _db.SaveChangesAsync();
+
+        // order.QueueEntryId trỏ vé cũ — journey vẫn phải ưu tiên vé hôm nay.
+        order.QueueEntryId = staleTicket.Id;
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var item = Assert.Single(journey!.PendingDiagnostics);
+        Assert.Equal(resumeTicket.Id, item.QueueEntryId);
+        Assert.Equal("C009", item.TicketNo);
+        Assert.Equal("WAITING", item.QueueStatus);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_OnlyStaleYesterdayTicket_PicksMostRecentByQueueDateThenId()
+    {
+        // #1005 nhánh dự phòng: không còn vé hiệu lực hôm nay -> chọn vé mới nhất theo (QueueDate, Id).
+        var today = new DateOnly(2026, 11, 2);
+        var visit = AddVisit(951, "VIS-JNY-951", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(951);
+        var order = AddOrder(visit.Id, 5, "CONFIRMED", point.Id);
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+
+        var older = new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = today.AddDays(-3),
+            QueueNumber = 2,
+            QueueType = "DIAGNOSTIC",
+            Status = "DEFERRED",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+        };
+        var newer = new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = today.AddDays(-1),
+            QueueNumber = 8,
+            QueueType = "DIAGNOSTIC",
+            Status = "DEFERRED",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+        };
+        // Thêm theo thứ tự ngược để kiểm chứng không phụ thuộc thứ tự đọc.
+        _db.QueueEntries.Add(newer);
+        _db.QueueEntries.Add(older);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var item = Assert.Single(journey!.PendingDiagnostics);
+        Assert.Equal(newer.Id, item.QueueEntryId);
+        Assert.Equal("C008", item.TicketNo);
+    }
+
+    [Theory]
+    [InlineData("WAITING")]
+    [InlineData("CALLED")]
+    public async Task GetTimelineAsync_ExamTicketClosedByDayCloseNeverStarted_ConsultationNotDone(string statusBeforeClose)
+    {
+        var visit = AddVisit(960, "VIS-JNY-960", statusBeforeClose);
+        var closedAt = new DateTime(2026, 11, 1, 23, 56, 0);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            QueueDate = new DateOnly(2026, 11, 1),
+            QueueNumber = 1,
+            QueueType = "EXAMINATION",
+            Status = "DEFERRED",
+            CalledAt = statusBeforeClose == "CALLED" ? closedAt.AddHours(-10) : null,
+            CompletedAt = closedAt,
+        });
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        var consultation = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.FirstConsultation);
+        Assert.NotEqual(VisitTimelineStates.Done, consultation.State);
+        Assert.Null(consultation.StartedAt);
+        Assert.Null(consultation.CompletedAt);
+        Assert.Equal(VisitTimelinePhases.WaitingConsultation, timeline.CurrentStageCode);
+    }
+
+    [Fact]
+    public async Task GetTimelineAsync_ExaminedOnSecondTicketAfterClosedOne_ConsultationDone()
+    {
+        var visit = AddVisit(961, "VIS-JNY-961", "AWAITING_DIAGNOSTIC");
+        var examinedAt = new DateTime(2026, 11, 2, 9, 0, 0);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            QueueType = "EXAMINATION",
+            Status = "DEFERRED",
+            CompletedAt = examinedAt.AddHours(-9),
+        });
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            QueueType = "EXAMINATION",
+            Status = "COMPLETED",
+            StartedAt = examinedAt,
+            CompletedAt = examinedAt.AddMinutes(20),
+        });
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        var consultation = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.FirstConsultation);
+        Assert.Equal(VisitTimelineStates.Done, consultation.State);
+        Assert.Equal(examinedAt, consultation.StartedAt);
+        Assert.Equal(examinedAt.AddMinutes(20), consultation.CompletedAt);
+    }
+
+    [Fact]
+    public async Task GetTimelineAsync_ClsAndReturnTicketsClosedNeverStarted_NoCompletionTime()
+    {
+        var visit = AddVisit(962, "VIS-JNY-962", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(962);
+        var order = AddOrder(visit.Id, 5, "CONFIRMED", point.Id);
+        var closedAt = new DateTime(2026, 11, 1, 23, 56, 0);
+        foreach (var type in new[] { "DIAGNOSTIC", "RETURN_CONSULTATION" })
+        {
+            _db.QueueEntries.Add(new QueueEntry
+            {
+                VisitId = visit.Id,
+                DiagnosticOrderId = type == "DIAGNOSTIC" ? order.Id : null,
+                QueueType = type,
+                Status = "DEFERRED",
+                CompletedAt = closedAt,
+                ServicePointId = point.Id,
+            });
+        }
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        var execution = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsExecution);
+        Assert.Null(Assert.Single(execution.Diagnostics).CompletedAt);
+        Assert.All(
+            timeline.Stages.Where(p => p.Code == VisitTimelinePhases.ReturnConsultation),
+            p =>
+            {
+                Assert.Null(p.CompletedAt);
+                Assert.NotEqual(VisitTimelineStates.Done, p.State);
+            });
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_CancelledAuditTrailTicketWithHigherId_DoesNotShadowActiveTicket()
+    {
+        // #1005 follow-up: vé CANCELLED audit-trail cũng liên kết chỉ định. Vé CANCELLED Id lớn hơn
+        // (và ngày mới hơn) KHÔNG được che vé đang hoạt động — journey phải đọc vé ACTIVE.
+        var today = new DateOnly(2026, 11, 2);
+        var visit = AddVisit(952, "VIS-JNY-952", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(952);
+        var order = AddOrder(visit.Id, 5, "CONFIRMED", point.Id);
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+
+        var activeTicket = new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = today,
+            QueueNumber = 4,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+        };
+        _db.QueueEntries.Add(activeTicket);
+        await _db.SaveChangesAsync();
+
+        // Vé audit-trail CANCELLED được tạo sau (Id lớn hơn, ngày cũng mới hơn).
+        var cancelledAuditTicket = new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = today,
+            QueueNumber = 11,
+            QueueType = "DIAGNOSTIC",
+            Status = "CANCELLED",
+            PresenceStatus = "LEFT",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+            CompletedAt = new DateTime(2026, 11, 2, 9, 30, 0),
+        };
+        _db.QueueEntries.Add(cancelledAuditTicket);
+        await _db.SaveChangesAsync();
+        Assert.True(cancelledAuditTicket.Id > activeTicket.Id);
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var item = Assert.Single(journey!.PendingDiagnostics);
+        Assert.Equal(activeTicket.Id, item.QueueEntryId);
+        Assert.Equal("C004", item.TicketNo);
+        Assert.Equal("WAITING", item.QueueStatus);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_DeferredTicketWithHigherId_DoesNotShadowActiveTicket()
+    {
+        // Biến thể DEFERRED: vé đã hoãn Id lớn hơn cũng không được che vé active cùng ngày.
+        var today = new DateOnly(2026, 11, 2);
+        var visit = AddVisit(953, "VIS-JNY-953", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(953);
+        var order = AddOrder(visit.Id, 5, "CONFIRMED", point.Id);
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+
+        var activeTicket = new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = today,
+            QueueNumber = 5,
+            QueueType = "DIAGNOSTIC",
+            Status = "READY",
+            PresenceStatus = "PRESENT",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+        };
+        _db.QueueEntries.Add(activeTicket);
+        await _db.SaveChangesAsync();
+
+        var deferredTicket = new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = today,
+            QueueNumber = 12,
+            QueueType = "DIAGNOSTIC",
+            Status = "DEFERRED",
+            PresenceStatus = "LEFT",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+            CompletedAt = new DateTime(2026, 11, 2, 10, 0, 0),
+        };
+        _db.QueueEntries.Add(deferredTicket);
+        await _db.SaveChangesAsync();
+        Assert.True(deferredTicket.Id > activeTicket.Id);
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var item = Assert.Single(journey!.PendingDiagnostics);
+        Assert.Equal(activeTicket.Id, item.QueueEntryId);
+        Assert.Equal("READY", item.QueueStatus);
+    }
+
     private Visit AddVisit(long id, string code, string status)
     {
         var visit = new Visit
