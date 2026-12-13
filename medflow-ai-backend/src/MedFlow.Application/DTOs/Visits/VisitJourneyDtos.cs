@@ -18,6 +18,12 @@ public static class VisitJourneySteps
     public const string Completed = "COMPLETED";
     public const string Cancelled = "CANCELLED";
     public const string NoShow = "NO_SHOW";
+
+    // Đợt 2 (#1000/#1002): các bước "cần xếp lại / cần bác sĩ xem lại" — suy ra khi vé hàng đợi
+    // đã đóng hoặc qua ngày nhưng lượt khám/chỉ định vẫn còn hiệu lực. Không phải Visit.Status mới.
+    public const string NeedRequeueExam = "NEED_REQUEUE_EXAM";
+    public const string NeedRequeueCls = "NEED_REQUEUE_CLS";
+    public const string NeedDoctorReview = "NEED_DOCTOR_REVIEW";
 }
 
 public static class VisitJourneyLabels
@@ -42,6 +48,9 @@ public static class VisitJourneyLabels
             VisitJourneySteps.Completed => "ĐÃ HOÀN TẤT KHÁM",
             VisitJourneySteps.Cancelled => "ĐÃ HỦY LỊCH",
             VisitJourneySteps.NoShow => "VẮNG MẶT - KHÔNG ĐẾN KHÁM",
+            VisitJourneySteps.NeedRequeueExam => "CẦN XẾP LẠI LƯỢT KHÁM",
+            VisitJourneySteps.NeedRequeueCls => "CẦN XẾP LẠI LƯỢT CẬN LÂM SÀNG",
+            VisitJourneySteps.NeedDoctorReview => "CẦN BÁC SĨ XEM LẠI CHỈ ĐỊNH",
             _ => "ĐANG CẬP NHẬT LỘ TRÌNH KHÁM"
         };
     }
@@ -87,7 +96,12 @@ public sealed record VisitJourneyDiagnosticItemDto(
     string? TicketNo = null,
     string? QueueStatus = null,
     int WaitingAhead = 0,
-    long? ServicePointId = null);
+    long? ServicePointId = null,
+    // Machine-state vé hàng đợi (đợt 2 contract): FE chỉ hiển thị số/phòng khi IsClosed=false && IsToday=true.
+    bool IsClosed = false,
+    bool IsToday = false,
+    string? ClosedReason = null,
+    bool NeedsNewTicket = false);
 
 /// <summary>Việc bệnh nhân cần làm tiếp theo và nơi cần đến (kèm mã phòng/tầng-khu nếu dữ liệu có).</summary>
 public sealed record VisitJourneyNextActionDto(
@@ -172,7 +186,11 @@ public sealed record VisitJourneyPharmacyDto(
     string? TicketNo,
     string State,
     string? QueueStatus,
-    VisitJourneyCounterDto? Counter);
+    VisitJourneyCounterDto? Counter,
+    bool IsClosed = false,
+    bool IsToday = false,
+    string? ClosedReason = null,
+    bool NeedsNewTicket = false);
 
 /// <summary>Trạng thái quầy thuốc theo hợp đồng cổng BN (pharmacyQueue).</summary>
 public sealed record VisitJourneyPharmacyQueueDto(
@@ -182,7 +200,22 @@ public sealed record VisitJourneyPharmacyQueueDto(
     string? ServicePointName,
     string? RoomLocation,
     DateTime? ReadyAt,
-    DateTime? DispensedAt);
+    DateTime? DispensedAt,
+    bool IsClosed = false,
+    bool IsToday = false,
+    string? ClosedReason = null,
+    bool NeedsNewTicket = false);
+
+/// <summary>Lý do một vé hàng đợi bị đóng (contract đợt 2) — FE ẩn số/phòng khi vé đóng/qua ngày.</summary>
+public static class VisitJourneyQueueClosedReasons
+{
+    /// <summary>Vé bị job đóng cuối ngày (QueueDayCloseService) thành DEFERRED.</summary>
+    public const string DayClose = "DAY_CLOSE";
+
+    public const string Cancelled = "CANCELLED";
+
+    public const string Completed = "COMPLETED";
+}
 
 /// <summary>Dòng thuốc chưa có giá/khoản phí để bệnh nhân biết tên thuốc còn thiếu giá.</summary>
 public sealed record VisitJourneyUnpricedItemDto(string MedicineName);

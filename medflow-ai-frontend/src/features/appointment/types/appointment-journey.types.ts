@@ -16,7 +16,11 @@ export type AppointmentJourneyStep =
   | 'PHARMACY'
   | 'COMPLETED'
   | 'CANCELLED'
-  | 'NO_SHOW';
+  | 'NO_SHOW'
+  // Vé hàng đợi đã bị đóng (job đóng ngày) — bệnh nhân cần xếp lại lượt khi quay lại.
+  | 'NEED_REQUEUE_EXAM'
+  | 'NEED_REQUEUE_CLS'
+  | 'NEED_DOCTOR_REVIEW';
 
 export interface AppointmentJourneyNextActionDto {
   instruction: string;
@@ -52,6 +56,16 @@ export interface AppointmentJourneyPendingDiagnosticDto {
   ticketNo?: string | null;
   /** Trạng thái hàng đợi CLS (WAITING/READY/CALLED/…); mã lạ thì UI ẩn. */
   queueStatus?: string | null;
+  /** ADDITIVE machine-state: true = vé đã đóng — KHÔNG hiển thị số/phòng như còn hiệu lực. */
+  isClosed?: boolean | null;
+  /** ADDITIVE: ngày của vé (yyyy-MM-dd). */
+  queueDate?: string | null;
+  /** ADDITIVE: vé thuộc hôm nay không. */
+  isToday?: boolean | null;
+  /** ADDITIVE: lý do đóng vé (DAY_CLOSE/CANCELLED/COMPLETED). */
+  closedReason?: string | null;
+  /** ADDITIVE machine-state theo hiện diện của bệnh nhân (fallback khi isClosed thiếu). */
+  presenceStatus?: string | null;
   /** Số người còn đứng trước; null/0 = không hiển thị dòng chờ. */
   waitingAhead?: number | null;
   /** Điểm dịch vụ CLS đang phục vụ chỉ định; null = chưa gán. */
@@ -113,6 +127,18 @@ export interface AppointmentJourneyPharmacyQueueDto {
   /** null khi WAITING_PAYMENT (chưa thanh toán nên chưa cấp số). */
   ticketNo?: string | null;
   queueStatus?: string | null;
+  /** ADDITIVE machine-state: true = vé đã đóng — KHÔNG hiển thị số/phòng như còn hiệu lực. */
+  isClosed?: boolean | null;
+  /** ADDITIVE: ngày của vé (yyyy-MM-dd). */
+  queueDate?: string | null;
+  /** ADDITIVE: vé thuộc hôm nay không. */
+  isToday?: boolean | null;
+  /** ADDITIVE: lý do đóng vé (DAY_CLOSE/CANCELLED/COMPLETED). */
+  closedReason?: string | null;
+  /** ADDITIVE: BE báo cần lấy số mới tại nhà thuốc. */
+  needsNewTicket?: boolean | null;
+  /** ADDITIVE machine-state theo hiện diện của bệnh nhân (fallback khi isClosed thiếu). */
+  presenceStatus?: string | null;
   servicePointName?: string | null;
   roomLocation?: string | null;
   readyAt?: string | null;

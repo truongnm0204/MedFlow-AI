@@ -630,6 +630,10 @@ public sealed partial class VisitJourneyService
             VisitJourneySteps.ReturnConsultation => VisitTimelinePhases.ReturnConsultation,
             VisitJourneySteps.PrescriptionPaymentPending => VisitTimelinePhases.MedicinePayment,
             VisitJourneySteps.Pharmacy => VisitTimelinePhases.Pharmacy,
+            // Đợt 2: vé đóng/qua ngày vẫn thuộc giai đoạn khám/CLS tương ứng.
+            VisitJourneySteps.NeedRequeueExam => VisitTimelinePhases.WaitingConsultation,
+            VisitJourneySteps.NeedRequeueCls => VisitTimelinePhases.ClsExecution,
+            VisitJourneySteps.NeedDoctorReview => VisitTimelinePhases.ClsExecution,
             _ => null
         };
         if (code is null)

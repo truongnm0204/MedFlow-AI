@@ -42,6 +42,14 @@ public interface IVisitReturnScheduleService
         string? ipAddress = null,
         CancellationToken ct = default);
 
+    /// <summary>Huỷ phiếu hẹn trả kết quả (#1007): chỉ khi SCHEDULED/RESCHEDULED, bắt buộc lý do, audit đầy đủ.</summary>
+    Task<VisitReturnScheduleDto> CancelAsync(
+        long actorUserId,
+        string idOrCode,
+        CancelVisitReturnScheduleRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default);
+
     Task<VisitReturnScheduleTicketDto> GetTicketAsync(
         long actorUserId,
         string idOrCode,

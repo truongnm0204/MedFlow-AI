@@ -166,6 +166,24 @@ export const rescheduleReturnScheduleSchema = z
 
 export type RescheduleReturnScheduleFormValues = z.infer<typeof rescheduleReturnScheduleSchema>;
 
+export const CANCEL_REASON_REQUIRED_MESSAGE = 'Vui lòng nhập lý do huỷ phiếu hẹn.';
+export const CANCEL_REASON_MIN_LENGTH = 3;
+export const CANCEL_REASON_MIN_MESSAGE = `Lý do huỷ phải có ít nhất ${CANCEL_REASON_MIN_LENGTH} ký tự.`;
+
+/** Biểu mẫu huỷ phiếu hẹn (#1007 — POST /visit-return-schedules/{idOrCode}/cancel). Lý do BẮT BUỘC. */
+export const cancelReturnScheduleSchema = z.object({
+  reason: z
+    .string({ message: CANCEL_REASON_REQUIRED_MESSAGE })
+    .trim()
+    .min(1, CANCEL_REASON_REQUIRED_MESSAGE)
+    .min(CANCEL_REASON_MIN_LENGTH, CANCEL_REASON_MIN_MESSAGE)
+    .max(500, 'Lý do huỷ không vượt quá 500 ký tự.')
+    .refine(rejectsMarkup, 'Lý do huỷ chứa ký tự không hợp lệ.'),
+  note: optionalTextField('Ghi chú', 500),
+});
+
+export type CancelReturnScheduleFormValues = z.infer<typeof cancelReturnScheduleSchema>;
+
 /** Bộ lọc worklist phiếu hẹn trả kết quả. */
 export const RETURN_SCHEDULE_STATUS_FILTERS = [
   'ALL',

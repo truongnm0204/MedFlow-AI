@@ -68,6 +68,13 @@ export function toQueueItem(raw: z.infer<typeof queueItemRawSchema>): DispenseQu
     blockedReasonMessage: raw.blockedReasonMessage,
     priority: raw.priority?.trim() || null,
     manualPriority: raw.manualPriority?.trim() || null,
+    queueStatus: raw.queueStatus?.trim() || null,
+    isClosed: raw.isClosed ?? null,
+    queueDate: raw.queueDate?.trim() || null,
+    isToday: raw.isToday ?? null,
+    closedReason: raw.closedReason?.trim() || null,
+    needsNewTicket: raw.needsNewTicket ?? null,
+    presenceStatus: raw.presenceStatus?.trim() || null,
     steps: raw.steps
       .filter((step) => isStepCode(step.code))
       .map((step) => ({

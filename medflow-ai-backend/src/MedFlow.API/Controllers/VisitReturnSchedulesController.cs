@@ -113,6 +113,21 @@ public sealed class VisitReturnSchedulesController : ControllerBase
         CancellationToken ct = default)
         => Ok(await _service.MarkNoShowAsync(GetUserId(), idOrCode, request, GetIp(), ct));
 
+    /// <summary>POST /api/v1/visit-return-schedules/{idOrCode}/cancel — Huỷ phiếu hẹn trả kết quả (chỉ khi SCHEDULED/RESCHEDULED, bắt buộc lý do) (#1007).</summary>
+    [HttpPost("/api/v1/visit-return-schedules/{idOrCode}/cancel")]
+    [HttpPost("/api/v1/diagnostic/return-schedules/{idOrCode}/cancel")]
+    [ProducesResponseType<VisitReturnScheduleDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<VisitReturnScheduleDto>> Cancel(
+        [FromRoute] string idOrCode,
+        [FromBody] CancelVisitReturnScheduleRequest request,
+        CancellationToken ct)
+        => Ok(await _service.CancelAsync(GetUserId(), idOrCode, request, GetIp(), ct));
+
     /// <summary>GET /api/v1/visit-return-schedules/{idOrCode}/ticket — Dữ liệu in phiếu hẹn (Baseline IX.4).</summary>
     [HttpGet("/api/v1/visit-return-schedules/{idOrCode}/ticket")]
     [HttpGet("/api/v1/visit-return-schedules/{idOrCode}/print-data")]

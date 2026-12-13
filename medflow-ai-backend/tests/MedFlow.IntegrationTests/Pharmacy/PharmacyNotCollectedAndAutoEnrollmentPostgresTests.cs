@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -103,12 +104,18 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
 
             var paid = await Db.Payments.AsNoTracking()
                 .SingleAsync(p => p.VisitId == scenario.VisitId && p.PaymentMethod == PaymentMethods.Cash);
-            var enqueuedAudits = await Db.AuditLogs.AsNoTracking()
-                .Where(a => a.Action == PharmacyAutoEnrollmentService.AutoEnqueuedAuditAction)
+            // Scope by the queue entry this run created: audit rows accumulate across runs/tests and are
+            // not removed by CleanupAsync, and payload substring matching on ids is ambiguous ("12" ⊂ "112").
+            var enqueuedAuditPayloads = await Db.AuditLogs.AsNoTracking()
+                .Where(a =>
+                    a.Action == PharmacyAutoEnrollmentService.AutoEnqueuedAuditAction &&
+                    a.EntityType == "QUEUE_ENTRY" &&
+                    a.EntityId == entry.Id.ToString(CultureInfo.InvariantCulture))
                 .Select(a => a.ChangeData)
                 .ToListAsync();
-            Assert.Single(enqueuedAudits, payload =>
-                payload is not null && payload.Contains(paid.Id.ToString()));
+            var enqueuePayload = Assert.Single(enqueuedAuditPayloads);
+            using var enqueueAudit = JsonDocument.Parse(enqueuePayload!);
+            Assert.Equal(paid.Id, enqueueAudit.RootElement.GetProperty("paymentId").GetInt64());
 
             var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == scenario.VisitId);
             var journeyService = _scope.ServiceProvider.GetRequiredService<IVisitJourneyService>();
@@ -607,6 +614,26 @@ public sealed class PharmacyNotCollectedAndAutoEnrollmentPostgresTests
     private async Task CleanupAsync(Scenario scenario)
     {
         Db.ChangeTracker.Clear();
+        // AuditLogs are never touched by the app's own cleanup paths, so without this every rerun against
+        // the same DB accumulates auto-enqueue/skip rows for this scenario's visit.
+        var queueEntryIds = (await Db.QueueEntries.AsNoTracking()
+                .Where(q => q.VisitId == scenario.VisitId)
+                .Select(q => q.Id)
+                .ToListAsync())
+            .Select(id => id.ToString(CultureInfo.InvariantCulture))
+            .ToList();
+        if (queueEntryIds.Count > 0)
+        {
+            await Db.AuditLogs
+                .Where(a => a.EntityType == "QUEUE_ENTRY" && a.EntityId != null && queueEntryIds.Contains(a.EntityId))
+                .ExecuteDeleteAsync();
+        }
+
+        await Db.AuditLogs
+            .Where(a =>
+                a.EntityType == "PRESCRIPTION" &&
+                a.EntityId == scenario.PrescriptionId.ToString(CultureInfo.InvariantCulture))
+            .ExecuteDeleteAsync();
         await Db.QueueEntries.Where(q => q.VisitId == scenario.VisitId).ExecuteDeleteAsync();
         await Db.MedicationDispenses.Where(md => md.PrescriptionId == scenario.PrescriptionId).ExecuteDeleteAsync();
         await Db.PaymentAllocations.Where(a => a.VisitId == scenario.VisitId).ExecuteDeleteAsync();

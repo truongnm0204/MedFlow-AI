@@ -9,15 +9,22 @@ import type {
 export async function searchExaminationServicesApi(
   params: ServiceSearchParams = {},
 ): Promise<ServiceSearchResponse> {
+  const hospitalId = params.hospitalId?.trim();
+  const requestParams: Record<string, string | number | undefined> = {
+    query: params.query?.trim() || undefined,
+    category: params.category ?? 'all',
+    department: params.department ?? 'all',
+    priceDurationRange: params.priceDurationRange ?? 'all',
+    page: params.page ?? 1,
+    pageSize: params.pageSize ?? 6,
+  };
+
+  if (hospitalId) {
+    requestParams.hospitalId = hospitalId;
+  }
+
   const { data } = await apiClient.get<ServiceSearchResponse>('/examination-services', {
-    params: {
-      query: params.query?.trim() || undefined,
-      category: params.category ?? 'all',
-      department: params.department ?? 'all',
-      priceDurationRange: params.priceDurationRange ?? 'all',
-      page: params.page ?? 1,
-      pageSize: params.pageSize ?? 6,
-    },
+    params: requestParams,
   });
   return data;
 }

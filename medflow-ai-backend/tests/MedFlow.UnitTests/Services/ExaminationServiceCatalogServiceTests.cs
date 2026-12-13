@@ -592,4 +592,61 @@ public sealed class ExaminationServiceCatalogServiceTests : IDisposable
         Assert.Single(result.Data);
         Assert.Equal("EX-CTCH-01", result.Data[0].ServiceCode);
     }
+
+    [Fact]
+    public async Task SearchAsync_FilterByHospitalId_ReturnsOnlyMatchingHospitalServicesAndDepartments()
+    {
+        _db.Departments.Add(new Department
+        {
+            Id = 70,
+            HospitalId = 2,
+            DepartmentCode = "GEN-HN",
+            Name = "Khoa tổng hợp HN",
+            IsActive = true,
+        });
+        _db.Services.Add(new Service
+        {
+            Id = 70,
+            HospitalId = 2,
+            DepartmentId = 70,
+            ServiceCode = "EX-HN-01",
+            Name = "Khám Nội tổng quát (HN)",
+            ServiceType = "EXAMINATION",
+            AllowsOnlineBooking = true,
+            IsActive = true,
+        });
+        _db.ServicePrices.Add(new ServicePrice
+        {
+            Id = 70,
+            ServiceId = 70,
+            PriceAmount = 250_000m,
+            EffectiveFrom = new DateTime(2026, 1, 1),
+        });
+        await _db.SaveChangesAsync();
+
+        var hospital1Result = await _sut.SearchAsync(new SearchExaminationServicesRequest { HospitalId = 1 });
+        Assert.DoesNotContain(hospital1Result.Data, s => s.ServiceCode == "EX-HN-01");
+        Assert.DoesNotContain(hospital1Result.Departments!, d => d.Code == "GEN-HN");
+
+        var hospital2Result = await _sut.SearchAsync(new SearchExaminationServicesRequest { HospitalId = 2 });
+        var singleService = Assert.Single(hospital2Result.Data);
+        Assert.Equal("EX-HN-01", singleService.ServiceCode);
+        Assert.Equal(1, hospital2Result.Total);
+        var singleDept = Assert.Single(hospital2Result.Departments!);
+        Assert.Equal("GEN-HN", singleDept.Code);
+
+        var emptyHospitalResult = await _sut.SearchAsync(new SearchExaminationServicesRequest { HospitalId = 999 });
+        Assert.Empty(emptyHospitalResult.Data);
+        Assert.Equal(0, emptyHospitalResult.Total);
+        Assert.Empty(emptyHospitalResult.Departments!);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task SearchAsync_InvalidHospitalId_ThrowsValidationException(long hospitalId)
+    {
+        await Assert.ThrowsAsync<ValidationException>(
+            () => _sut.SearchAsync(new SearchExaminationServicesRequest { HospitalId = hospitalId }));
+    }
 }

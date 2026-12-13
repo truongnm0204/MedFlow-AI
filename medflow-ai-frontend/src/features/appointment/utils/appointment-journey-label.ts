@@ -17,6 +17,9 @@ export const APPOINTMENT_JOURNEY_STEP_LABELS: Record<AppointmentJourneyStep, str
   COMPLETED: 'Hoàn tất lượt khám',
   CANCELLED: 'Đã hủy',
   NO_SHOW: 'Không đến khám',
+  NEED_REQUEUE_EXAM: 'Cần xếp lại lượt khám',
+  NEED_REQUEUE_CLS: 'Cần xếp lại lượt cận lâm sàng',
+  NEED_DOCTOR_REVIEW: 'Cần bác sĩ xem lại',
 };
 
 export function appointmentJourneyStepLabel(step?: string | null): string | null {
