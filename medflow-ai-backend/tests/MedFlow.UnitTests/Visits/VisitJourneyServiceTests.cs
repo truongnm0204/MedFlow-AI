@@ -1363,6 +1363,67 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.Contains("quá hạn", journey.NextAction!.Instruction, StringComparison.OrdinalIgnoreCase);
     }
 
+    // #1000 ca gốc: chỉ định đã trả phí nhưng CHƯA TỪNG có vé + có mặt hôm nay -> vẫn "Đang làm CLS".
+    [Fact]
+    public async Task GetJourneyAsync_PaidDiagnosticWithoutAnyTicket_PresentToday_ClsInProgress()
+    {
+        var visit = AddVisit(915, "VIS-JNY-915", "AWAITING_DIAGNOSTIC");
+        visit.CheckedInAt = new DateTime(2026, 11, 2, 7, 30, 0);
+        visit.PresenceState = VisitPresenceStates.Present;
+        visit.LastPresentDate = new DateOnly(2026, 11, 2);
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.ClsInProgress, journey!.CurrentStep);
+        var item = Assert.Single(journey.PendingDiagnostics);
+        Assert.Null(item.QueueEntryId);
+        Assert.Equal(VisitJourneyDiagnosticPaymentStatuses.Paid, item.PaymentStatus);
+    }
+
+    // #1000 ca gốc: đã trả phí chưa từng có vé nhưng lượt khám từ hôm trước -> NEED_REQUEUE_CLS.
+    [Fact]
+    public async Task GetJourneyAsync_PaidDiagnosticWithoutAnyTicket_PriorDay_NeedRequeueCls()
+    {
+        var visit = AddVisit(916, "VIS-JNY-916", "AWAITING_DIAGNOSTIC");
+        visit.CheckedInAt = new DateTime(2026, 11, 1, 7, 30, 0);
+        visit.PresenceState = VisitPresenceStates.Present;
+        visit.LastPresentDate = new DateOnly(2026, 11, 1);
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.NeedRequeueCls, journey!.CurrentStep);
+        Assert.Equal(VisitJourneyDestinationTypes.Reception, journey.NextAction!.DestinationType);
+    }
+
+    // #1000 ca gốc: đã trả phí chưa từng có vé nhưng bệnh nhân đã rời viện hôm nay -> NEED_REQUEUE_CLS.
+    [Fact]
+    public async Task GetJourneyAsync_PaidDiagnosticWithoutAnyTicket_PatientLeftToday_NeedRequeueCls()
+    {
+        var visit = AddVisit(917, "VIS-JNY-917", "AWAITING_DIAGNOSTIC");
+        visit.CheckedInAt = new DateTime(2026, 11, 2, 7, 30, 0);
+        visit.PresenceState = VisitPresenceStates.Left;
+        visit.LastPresentDate = new DateOnly(2026, 11, 2);
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.NeedRequeueCls, journey!.CurrentStep);
+    }
+
     // #1008: vé thuốc cũ đã đóng/qua ngày -> pharmacyQueue.needsNewTicket để FE báo lấy số mới.
     [Fact]
     public async Task GetJourneyAsync_ClosedPharmacyTicketYesterday_NeedsNewTicket()

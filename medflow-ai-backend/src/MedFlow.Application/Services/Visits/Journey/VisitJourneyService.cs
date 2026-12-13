@@ -633,6 +633,18 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         var returnQueue = BuildReturnQueue(queues, batch);
         var allRequiredResultsFinalized = HasAllRequiredResultsFinalized(orders, pendingResults);
         // Đợt 2 (#1000/#1002): vé đã đóng/qua ngày + chỉ định quá hạn -> bước "cần xếp lại/cần bác sĩ xem lại".
+        // Chỉ định đã trả phí nhưng CHƯA TỪNG có vé chỉ được coi là "đang làm CLS" khi bệnh nhân có mặt hôm nay.
+        var presenceTtlMinutes = batch.PolicyByHospitalId.TryGetValue(
+            batch.HospitalIdByVisitId.GetValueOrDefault(visit.Id),
+            out var visitPolicy)
+            ? visitPolicy.PresenceTtlMinutes
+            : null;
+        var isPresentToday = VisitPresenceEvaluator.IsPresentToday(
+            visit,
+            queues,
+            todayLocal,
+            nowLocal,
+            presenceTtlMinutes);
         var requeueStep = ResolveRequeueStep(
             visit,
             status,
@@ -641,7 +653,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             queues,
             batch,
             nowLocal,
-            todayLocal);
+            todayLocal,
+            isPresentToday);
 
         string currentStep;
         if (status is "CANCELLED")
@@ -1429,7 +1442,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         IReadOnlyList<QueueEntry> queues,
         JourneyBatch batch,
         DateTime nowLocal,
-        DateOnly todayLocal)
+        DateOnly todayLocal,
+        bool isPresentToday)
     {
         if (CompletedVisitStatuses.Contains(visitStatus))
             return null;
@@ -1468,6 +1482,18 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
 
             if (!activeClsToday && orders.Any(isExpired))
                 return VisitJourneySteps.NeedDoctorReview;
+
+            // Ca gốc #1000: chỉ định đã trả phí nhưng CHƯA TỪNG có vé hàng đợi.
+            // - Có mặt hôm nay -> vẫn "đang làm CLS" (hệ thống/lễ tân còn cấp được số).
+            // - Ngày cũ hoặc bệnh nhân đã rời viện -> cần xếp lại lượt CLS.
+            var settledWithoutTicket = diagnostics
+                .Where(d => !d.QueueEntryId.HasValue)
+                .Where(d => d.PaymentStatus is VisitJourneyDiagnosticPaymentStatuses.Paid or
+                    VisitJourneyDiagnosticPaymentStatuses.Waived)
+                .Where(d => d.OrderStatus is not ("IN_PROGRESS" or "PERFORMED_AWAITING_RESULT"))
+                .ToList();
+            if (!activeClsToday && settledWithoutTicket.Count > 0 && !isPresentToday)
+                return VisitJourneySteps.NeedRequeueCls;
 
             return null;
         }
