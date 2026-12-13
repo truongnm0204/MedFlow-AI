@@ -1255,6 +1255,151 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.Equal("READY", item.QueueStatus);
     }
 
+    // #1000/#1002: vé khám đã đóng/qua ngày -> NEED_REQUEUE_EXAM + nextAction về lễ tân.
+    [Fact]
+    public async Task GetJourneyAsync_ClosedExamTicketYesterday_NeedRequeueExamWithReceptionAction()
+    {
+        var visit = AddVisit(910, "VIS-JNY-910", "CHECKED_IN");
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            QueueDate = new DateOnly(2026, 11, 1),
+            QueueNumber = 3,
+            QueueType = "EXAMINATION",
+            Status = "DEFERRED",
+            PresenceStatus = "LEFT",
+        });
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.NeedRequeueExam, journey!.CurrentStep);
+        Assert.Equal("CẦN XẾP LẠI LƯỢT KHÁM", journey.StatusLabel);
+        Assert.Equal(VisitJourneyDestinationTypes.Reception, journey.NextAction!.DestinationType);
+        Assert.Contains("xếp lại lượt khám", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // #1000: vé CLS đã đóng hôm qua, chỉ định còn hiệu lực -> NEED_REQUEUE_CLS (không còn CLS_IN_PROGRESS).
+    [Fact]
+    public async Task GetJourneyAsync_ClosedDiagnosticTicketYesterday_NeedRequeueClsAndClosedFields()
+    {
+        var visit = AddVisit(911, "VIS-JNY-911", "AWAITING_DIAGNOSTIC");
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = new DateOnly(2026, 11, 1),
+            QueueNumber = 2,
+            QueueType = "DIAGNOSTIC",
+            Status = "DEFERRED",
+            PresenceStatus = "LEFT",
+        });
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.NeedRequeueCls, journey!.CurrentStep);
+        var item = Assert.Single(journey.PendingDiagnostics);
+        Assert.True(item.IsClosed);
+        Assert.False(item.IsToday);
+        Assert.Equal(VisitJourneyQueueClosedReasons.DayClose, item.ClosedReason);
+        Assert.True(item.NeedsNewTicket);
+        Assert.Equal(VisitJourneyDestinationTypes.Reception, journey.NextAction!.DestinationType);
+        Assert.Contains("cấp số cận lâm sàng mới", journey.NextAction.Instruction, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // #1000: vé CLS còn hiệu lực hôm nay vẫn là CLS_IN_PROGRESS (ưu tiên trên).
+    [Fact]
+    public async Task GetJourneyAsync_ActiveDiagnosticTicketToday_StillClsInProgress()
+    {
+        var visit = AddVisit(912, "VIS-JNY-912", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(912);
+        var order = AddOrder(visit.Id, 5, "ORDERED", point.Id);
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = new DateOnly(2026, 11, 2),
+            QueueNumber = 4,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            ServicePointId = point.Id,
+            CurrentServicePointId = point.Id,
+        });
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.ClsInProgress, journey!.CurrentStep);
+        var item = Assert.Single(journey.PendingDiagnostics);
+        Assert.False(item.IsClosed);
+        Assert.True(item.IsToday);
+    }
+
+    // #1000: chỉ định quá hạn hiệu lực (chưa có vé) -> NEED_DOCTOR_REVIEW.
+    [Fact]
+    public async Task GetJourneyAsync_ExpiredOrderWithoutTicket_NeedDoctorReview()
+    {
+        var visit = AddVisit(913, "VIS-JNY-913", "AWAITING_DIAGNOSTIC");
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        order.OrderedAt = new DateTime(2026, 10, 1, 8, 0, 0);
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.NeedDoctorReview, journey!.CurrentStep);
+        Assert.Contains("quá hạn", journey.NextAction!.Instruction, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // #1008: vé thuốc cũ đã đóng/qua ngày -> pharmacyQueue.needsNewTicket để FE báo lấy số mới.
+    [Fact]
+    public async Task GetJourneyAsync_ClosedPharmacyTicketYesterday_NeedsNewTicket()
+    {
+        var visit = AddVisit(914, "VIS-JNY-914", "COMPLETED");
+        AddPharmacyPointForJourneyFields(914);
+        var prescription = AddPrescription(visit.Id, "ISSUED");
+        var charge = AddCharge(
+            visit.Id,
+            VisitChargeTypes.Medicine,
+            50_000m,
+            diagnosticOrderId: null,
+            prescriptionId: prescription.Id,
+            medicineId: 914);
+        AddPaidPayment(visit.Id, charge.Id, 50_000m);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            PrescriptionId = prescription.Id,
+            QueueDate = new DateOnly(2026, 11, 1),
+            QueueNumber = 1,
+            QueueType = "PHARMACY",
+            Status = "DEFERRED",
+            PresenceStatus = "LEFT",
+        });
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.NotNull(journey!.PharmacyQueue);
+        Assert.True(journey.PharmacyQueue!.IsClosed);
+        Assert.False(journey.PharmacyQueue.IsToday);
+        Assert.Equal(VisitJourneyQueueClosedReasons.DayClose, journey.PharmacyQueue.ClosedReason);
+        Assert.True(journey.PharmacyQueue.NeedsNewTicket);
+    }
+
     private Visit AddVisit(long id, string code, string status)
     {
         var visit = new Visit
