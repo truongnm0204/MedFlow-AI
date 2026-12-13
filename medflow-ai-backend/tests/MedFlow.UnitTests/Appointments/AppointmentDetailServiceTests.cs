@@ -276,4 +276,64 @@ public sealed class AppointmentDetailServiceTests : IDisposable
         Assert.Equal(new DateTime(2026, 11, 4, 14, 30, 0), detail.SlotEndsAt);
         Assert.Equal(new DateTime(2026, 11, 4, 14, 7, 0), detail.LateAfter);
     }
+
+    [Fact]
+    public async Task GetMyAppointmentDetailAsync_LegacyFamilyMemberUnpaidVisit_LocksQrWithReason()
+    {
+        _db.Patients.Add(new Patient
+        {
+            Id = 5,
+            PatientCode = "PAT-0005",
+            FullName = "Người thân Legacy",
+            DateOfBirth = new DateOnly(2016, 4, 10),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        });
+        _db.PatientFamilyLinks.Add(new PatientFamilyLink
+        {
+            OwnerPatientId = 1,
+            MemberPatientId = 5,
+            Relationship = "CHILD",
+            VerificationStatus = "VERIFIED",
+            VerificationMethod = "LEGACY",
+            LegacyAccessUntil = new DateTime(2026, 11, 20, 0, 0, 0),
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 250,
+            AppointmentCode = "APT-202611-0250",
+            PatientId = 5,
+            SlotId = 11,
+            BookingChannel = "ONLINE",
+            Status = "CHECKED_IN",
+            BookedAt = new DateTime(2026, 11, 1, 9, 0, 0),
+        });
+        _db.Visits.Add(new Visit
+        {
+            Id = 250,
+            VisitCode = "VIS-LEG-250",
+            AppointmentId = 250,
+            PatientId = 5,
+            Status = "CHECKED_IN",
+        });
+        _db.VisitCharges.Add(new VisitCharge
+        {
+            Id = 2501,
+            VisitId = 250,
+            ChargeType = "EXAMINATION",
+            UnitPrice = 200_000m,
+            PaymentRequirement = "REQUIRED",
+            Status = "ACTIVE",
+        });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var detail = await sut.GetMyAppointmentDetailAsync(1, "APT-202611-0250");
+
+        Assert.NotNull(detail.Journey?.Payment);
+        Assert.Equal(200_000m, detail.Journey!.Payment!.OutstandingAmount);
+        Assert.False(detail.Journey.Payment.QrAvailable);
+        Assert.All(detail.Journey.Payment.Charges, c => Assert.False(c.CanPayByQr));
+        Assert.Equal(VisitJourneyService.NonPhiFamilyQrDisabledReason, detail.Journey.Payment.Reason);
+    }
 }

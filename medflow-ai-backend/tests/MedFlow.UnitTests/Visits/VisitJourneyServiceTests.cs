@@ -1837,4 +1837,88 @@ public sealed class VisitJourneyServiceTests : IDisposable
         _db.Prescriptions.Add(prescription);
         return prescription;
     }
+
+    [Fact]
+    public async Task GetJourneyAsync_LegacyMultiChargeVisitPaidInFull_ResolvesPaidWithNoOutstandingBalance()
+    {
+        var visit = AddVisit(950, "VIS-202610-0001", "COMPLETED");
+        var order = AddOrder(visit.Id, 5, "COMPLETED");
+        AddCharge(visit.Id, VisitChargeTypes.Examination, 200_000m, null);
+        AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 90_000m, order.Id);
+        _db.Payments.Add(new Payment
+        {
+            VisitId = visit.Id,
+            VisitChargeId = null,
+            PaymentScope = PaymentScopes.LegacyVisit,
+            PaymentCode = "PAY-LEG-0001",
+            Amount = 290_000m,
+            Status = PaymentStatuses.Paid,
+            PaymentMethod = PaymentMethods.VietQr,
+            PaidAt = new DateTime(2026, 10, 15, 10, 30, 0),
+            CreatedAt = new DateTime(2026, 10, 15, 10, 28, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var journey = await sut.GetJourneyAsync(visit);
+        var summaries = await sut.GetUnpaidSummariesAsync([visit.Id]);
+
+        Assert.NotNull(journey);
+        Assert.Null(journey!.Payment);
+        Assert.Equal(0m, summaries[visit.Id].UnpaidAmount);
+        Assert.Equal(0, summaries[visit.Id].UnpaidCount);
+    }
+
+    [Fact]
+    public async Task GetJourneyAsync_LegacyExamPaidWithUnpaidNewDiagnostic_LeavesDiagnosticOutstanding()
+    {
+        var visit = AddVisit(951, "VIS-LEG-PART", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(951);
+        var order = AddOrder(visit.Id, 5, "ORDERED", point.Id);
+        AddCharge(visit.Id, VisitChargeTypes.Examination, 200_000m, null);
+        AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 90_000m, order.Id);
+        _db.Payments.Add(new Payment
+        {
+            VisitId = visit.Id,
+            VisitChargeId = null,
+            PaymentScope = PaymentScopes.LegacyVisit,
+            PaymentCode = "PAY-LEG-EXAM",
+            Amount = 200_000m,
+            Status = PaymentStatuses.Paid,
+            PaymentMethod = PaymentMethods.VietQr,
+            PaidAt = new DateTime(2026, 10, 15, 10, 30, 0),
+            CreatedAt = new DateTime(2026, 10, 15, 10, 28, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        var payment = Assert.IsType<VisitJourneyPaymentDto>(journey!.Payment);
+        Assert.Equal(VisitJourneyPaymentStages.Diagnostic, payment.Stage);
+        Assert.Equal(90_000m, payment.OutstandingAmount);
+        var chargeLine = Assert.Single(payment.Charges);
+        Assert.Equal(VisitChargeTypes.Diagnostic, chargeLine.ChargeType);
+    }
+
+    [Fact]
+    public async Task ApplyPatientPortalPaymentScope_NonPhiMember_LocksQrWithReason()
+    {
+        var visit = AddVisit(952, "VIS-LEG-QR", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(952);
+        var order = AddOrder(visit.Id, 5, "ORDERED", point.Id);
+        AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 90_000m, order.Id);
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+        Assert.NotNull(journey?.Payment);
+        Assert.True(journey!.Payment!.QrAvailable);
+
+        var scoped = VisitJourneyService.ApplyPatientPortalPaymentScope(journey, canPayByQrForPatient: false);
+
+        Assert.NotNull(scoped.Payment);
+        Assert.False(scoped.Payment!.QrAvailable);
+        Assert.All(scoped.Payment.Charges, c => Assert.False(c.CanPayByQr));
+        Assert.Equal(VisitJourneyService.NonPhiFamilyQrDisabledReason, scoped.Payment.Reason);
+    }
 }
