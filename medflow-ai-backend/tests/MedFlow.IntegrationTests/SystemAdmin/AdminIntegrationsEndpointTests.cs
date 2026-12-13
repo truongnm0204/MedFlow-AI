@@ -184,30 +184,24 @@ public sealed class AdminIntegrationsEndpointTests : AuthTestBase
             .Where(p => p.HospitalId == 1 && p.PolicyType == "PAYMENT" && p.PolicyKey == "vietqr_account" && p.EffectiveTo == null)
             .Select(p => p.Id)
             .ToListAsync();
-        long? createdHospital2Id = null;
+        long? createdHospitalId = null;
 
         try
         {
-            var existingHosp2 = await Db.Hospitals.AsNoTracking().FirstOrDefaultAsync(h => h.Id == 2);
-            long hosp2Id;
-            if (existingHosp2 is not null)
+            // Luôn tạo cơ sở riêng với mã unique; không tái dùng hospital id 2 vì test khác
+            // (AdminHospitalsEndpointTests) có thể đang nhận id 2 và PATCH deactivate nó.
+            var dedicatedHospital = new Hospital
             {
-                hosp2Id = existingHosp2.Id;
-            }
-            else
-            {
-                var tempHosp = new Hospital
-                {
-                    HospitalCode = $"HOS-I820-{Guid.NewGuid():N}"[..16],
-                    Name = "Bệnh viện Tích hợp Cơ sở 2",
-                    Address = "Địa chỉ kiểm thử",
-                    IsActive = true,
-                };
-                Db.Hospitals.Add(tempHosp);
-                await Db.SaveChangesAsync();
-                createdHospital2Id = tempHosp.Id;
-                hosp2Id = tempHosp.Id;
-            }
+                HospitalCode = ($"HOS-I820-{Guid.NewGuid():N}")[..40],
+                Name = "Bệnh viện Tích hợp Cơ sở 2",
+                Address = "Địa chỉ kiểm thử",
+                IsActive = true,
+            };
+            Db.Hospitals.Add(dedicatedHospital);
+            await Db.SaveChangesAsync();
+            createdHospitalId = dedicatedHospital.Id;
+
+            var hosp2Id = dedicatedHospital.Id;
 
             // Hospital Admin 1 updates VIETQR_SEPAY for own Hospital 1 -> 200 OK
             using var putVietQrReq = AuthorizedRequest(
@@ -304,11 +298,18 @@ public sealed class AdminIntegrationsEndpointTests : AuthTestBase
         finally
         {
             await Db.AuditLogs
-                .Where(a => a.Id > maxAuditId)
+                .Where(a => a.Id > maxAuditId &&
+                            a.HospitalId.HasValue &&
+                            (a.HospitalId.Value == 1 || a.HospitalId == createdHospitalId) &&
+                            (a.ActorUserId == 11 || a.ActorUserId == 13))
                 .ExecuteDeleteAsync();
 
             await Db.HospitalPolicies
-                .Where(p => p.Id > maxPolicyId)
+                .Where(p => p.Id > maxPolicyId &&
+                            (p.HospitalId == 1 || p.HospitalId == createdHospitalId) &&
+                            ((p.PolicyType == IntegrationConfigService.PolicyType &&
+                              (p.PolicyKey == "vietqr_sepay" || p.PolicyKey == "ai_provider")) ||
+                             (p.PolicyType == "PAYMENT" && p.PolicyKey == "vietqr_account")))
                 .ExecuteDeleteAsync();
 
             if (previousPaymentActiveIds.Count > 0)
@@ -318,10 +319,10 @@ public sealed class AdminIntegrationsEndpointTests : AuthTestBase
                     .ExecuteUpdateAsync(s => s.SetProperty(p => p.EffectiveTo, (DateTime?)null));
             }
 
-            if (createdHospital2Id.HasValue)
+            if (createdHospitalId.HasValue)
             {
                 await Db.Hospitals
-                    .Where(h => h.Id == createdHospital2Id.Value)
+                    .Where(h => h.Id == createdHospitalId.Value)
                     .ExecuteDeleteAsync();
             }
         }
