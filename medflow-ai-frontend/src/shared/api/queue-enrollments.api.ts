@@ -18,6 +18,10 @@ export interface QueueEnrollmentRequestDto {
   note?: string;
   /** Khóa idempotency — gọi lại cùng key không sinh vé thứ 2. */
   idempotencyKey?: string;
+  /** #1002: bác sĩ thay thế cho lượt khám xếp lại (BE cho phép đổi sang bác sĩ cùng giá). */
+  replacementDoctorId?: number | null;
+  /** Lý do đổi bác sĩ (BE lưu vết). */
+  reassignmentReason?: string | null;
 }
 
 export interface QueueEnrollmentResponseDto {
@@ -37,7 +41,13 @@ export const QUEUE_ENROLLMENT_ERROR_LABELS: Record<string, string> = {
   ACTIVE_QUEUE_EXISTS: 'Lượt khám đã có vé hàng đợi còn hiệu lực — không cần xếp lại.',
   VISIT_TERMINAL: 'Lượt khám đã ở trạng thái kết thúc, không thể xếp lại lượt.',
   DOCTOR_PRICE_CHANGE_BLOCKED:
-    'Giá khám của bác sĩ phụ trách đã thay đổi so với lần khám trước — cần bệnh nhân đăng ký khám mới.',
+    'Bác sĩ được chọn có giá khám khác với lần khám trước — không thể đổi bác sĩ. Vui lòng chọn bác sĩ cùng giá hoặc giữ nguyên bác sĩ phụ trách.',
+  DOCTOR_NOT_ELIGIBLE:
+    'Bác sĩ được chọn không còn hoạt động, đã chuyển cơ sở hoặc thiếu thông tin dịch vụ — vui lòng chọn bác sĩ khác.',
+  DOCTOR_NOT_AUTHORIZED_FOR_SERVICE:
+    'Bác sĩ được chọn chưa được phân quyền dịch vụ khám này — vui lòng chọn bác sĩ khác.',
+  NO_ACTIVE_EXAMINATION_SERVICE_POINT:
+    'Chưa có phòng khám nào đang hoạt động để cấp số — vui lòng kiểm tra lại điểm dịch vụ.',
   NO_ACTIVE_PHARMACY_SERVICE_POINT:
     'Chưa có quầy nhà thuốc nào đang hoạt động — không lấy được số mới.',
 };

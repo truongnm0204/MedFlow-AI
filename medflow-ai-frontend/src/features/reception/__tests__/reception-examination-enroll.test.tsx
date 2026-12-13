@@ -45,6 +45,26 @@ function renderWithProviders(ui: React.ReactElement) {
   );
 }
 
+function mockGetWithDoctors() {
+  return vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+    if (String(url).includes('/assignable-doctors')) {
+      return {
+        data: {
+          doctors: [
+            {
+              doctorId: 22,
+              doctorCode: 'DOC-022',
+              fullName: 'BS.CKI Trần Thu Hà',
+              roomCode: 'P.103',
+            },
+          ],
+        },
+      };
+    }
+    return { data: mockContext };
+  });
+}
+
 function conflictError(code: string): AxiosError {
   const config = { headers: {} } as InternalAxiosRequestConfig;
   const error = new AxiosError('conflict', 'ERR_BAD_REQUEST', config);
@@ -150,7 +170,121 @@ describe('ReceptionVisitResumeModal — Tiếp tục khám lần đầu (EXAMINA
     await user.click(screen.getByRole('tab', { name: /Tiếp tục khám lần đầu/i }));
     await user.click(screen.getByRole('button', { name: /Xếp lại lượt khám/i }));
 
-    expect(await screen.findByText(/Giá khám của bác sĩ/i)).toBeInTheDocument();
+    expect(await screen.findByText(/có giá khám khác với lần khám trước/i)).toBeInTheDocument();
+  });
+
+  it('map lỗi 409 DOCTOR_NOT_ELIGIBLE sang tiếng Việt', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: mockContext });
+    vi.spyOn(apiClient, 'post').mockRejectedValue(conflictError('DOCTOR_NOT_ELIGIBLE'));
+
+    renderWithProviders(
+      <ReceptionVisitResumeModal open initialVisitCode={visitCode} onClose={vi.fn()} />,
+    );
+
+    await screen.findByText(visitCode);
+    await user.click(screen.getByRole('tab', { name: /Tiếp tục khám lần đầu/i }));
+    await user.click(screen.getByRole('button', { name: /Xếp lại lượt khám/i }));
+
+    expect(await screen.findByText(/không còn hoạt động, đã chuyển cơ sở/i)).toBeInTheDocument();
+  });
+
+  it('map lỗi 409 DOCTOR_NOT_AUTHORIZED_FOR_SERVICE sang tiếng Việt', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: mockContext });
+    vi.spyOn(apiClient, 'post').mockRejectedValue(
+      conflictError('DOCTOR_NOT_AUTHORIZED_FOR_SERVICE'),
+    );
+
+    renderWithProviders(
+      <ReceptionVisitResumeModal open initialVisitCode={visitCode} onClose={vi.fn()} />,
+    );
+
+    await screen.findByText(visitCode);
+    await user.click(screen.getByRole('tab', { name: /Tiếp tục khám lần đầu/i }));
+    await user.click(screen.getByRole('button', { name: /Xếp lại lượt khám/i }));
+
+    expect(await screen.findByText(/chưa được phân quyền dịch vụ khám/i)).toBeInTheDocument();
+  });
+
+  it('map lỗi 409 NO_ACTIVE_EXAMINATION_SERVICE_POINT sang tiếng Việt', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: mockContext });
+    vi.spyOn(apiClient, 'post').mockRejectedValue(
+      conflictError('NO_ACTIVE_EXAMINATION_SERVICE_POINT'),
+    );
+
+    renderWithProviders(
+      <ReceptionVisitResumeModal open initialVisitCode={visitCode} onClose={vi.fn()} />,
+    );
+
+    await screen.findByText(visitCode);
+    await user.click(screen.getByRole('tab', { name: /Tiếp tục khám lần đầu/i }));
+    await user.click(screen.getByRole('button', { name: /Xếp lại lượt khám/i }));
+
+    expect(await screen.findByText(/Chưa có phòng khám nào đang hoạt động/i)).toBeInTheDocument();
+  });
+
+  it('chọn bác sĩ khác -> gửi replacementDoctorId trong body', async () => {
+    const user = userEvent.setup();
+    mockGetWithDoctors();
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: {
+        queueEntryId: 556,
+        ticketNo: 'P.103-001',
+        status: 'WAITING',
+        idempotentReplay: false,
+      },
+    });
+
+    renderWithProviders(
+      <ReceptionVisitResumeModal open initialVisitCode={visitCode} onClose={vi.fn()} />,
+    );
+
+    await screen.findByText(visitCode);
+    await user.click(screen.getByRole('tab', { name: /Tiếp tục khám lần đầu/i }));
+
+    const select = await screen.findByLabelText(/Bác sĩ khám \(mặc định giữ nguyên/i);
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: /BS\.CKI Trần Thu Hà/i })).toBeInTheDocument();
+    });
+    await user.selectOptions(select, '22');
+    await user.click(screen.getByRole('button', { name: /Xếp lại lượt khám/i }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        `/visits/${visitCode}/queue-enrollments`,
+        expect.objectContaining({ target: 'EXAMINATION', replacementDoctorId: 22 }),
+      );
+    });
+  });
+
+  it('giữ nguyên bác sĩ phụ trách -> KHÔNG gửi replacementDoctorId', async () => {
+    const user = userEvent.setup();
+    mockGetWithDoctors();
+    const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: {
+        queueEntryId: 557,
+        ticketNo: 'P.101-008',
+        status: 'WAITING',
+        idempotentReplay: false,
+      },
+    });
+
+    renderWithProviders(
+      <ReceptionVisitResumeModal open initialVisitCode={visitCode} onClose={vi.fn()} />,
+    );
+
+    await screen.findByText(visitCode);
+    await user.click(screen.getByRole('tab', { name: /Tiếp tục khám lần đầu/i }));
+    await user.click(screen.getByRole('button', { name: /Xếp lại lượt khám/i }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        `/visits/${visitCode}/queue-enrollments`,
+        expect.objectContaining({ target: 'EXAMINATION', replacementDoctorId: null }),
+      );
+    });
   });
 
   it('không tự chặn client — bấm nút gọi API ngay cả khi visitStatus lạ', async () => {
