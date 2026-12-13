@@ -2,6 +2,8 @@ using System.Globalization;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Doctors;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Policies;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -55,11 +57,16 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
 
     private readonly IApplicationDbContext _db;
     private readonly TimeProvider _timeProvider;
+    private readonly IAppointmentPolicyService? _policyService;
 
-    public DoctorCatalogService(IApplicationDbContext db, TimeProvider timeProvider)
+    public DoctorCatalogService(
+        IApplicationDbContext db,
+        TimeProvider timeProvider,
+        IAppointmentPolicyService? policyService = null)
     {
         _db = db;
         _timeProvider = timeProvider;
+        _policyService = policyService;
     }
 
     public async Task<DoctorSearchResponseDto> SearchAsync(
@@ -106,13 +113,10 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
 
         var nowLocal = HospitalClock.GetNow(_timeProvider);
         var today = nowLocal.Date;
+        var todayDate = DateOnly.FromDateTime(today);
         var weekEnd = today.AddDays(6 - (((int)today.DayOfWeek + 6) % 7));
-        var todayEnd = today.AddDays(1);
-        var weekEndExclusive = weekEnd.AddDays(1);
 
-        // Filter + paginate on a scalar projection first, then load the catalog graph for the page
-        // only. Loading the graph for every doctor made PostgreSQL expand the cartesian product of
-        // examination_slots × doctor_service_authorizations × service_prices × hospital_rooms.
+        // Filter + paginate on a scalar projection first, then load bookable slots & catalog graph.
         var filterRows = await ActiveDoctors()
             .Where(d => !hospitalIdFilter.HasValue ||
                 d.HospitalId == hospitalIdFilter.Value ||
@@ -137,19 +141,6 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
                     ? d.Staff.Department.Name
                     : null,
                 QualificationsSummary = d.QualificationsSummary,
-                // Same window as MapToSearchItem: OPEN slots with both ends set, grouped by local date.
-                HasOpenSlotToday = d.ExaminationSlots.Any(s =>
-                    s.Status.ToLower() == "open" &&
-                    s.StartsAt != null &&
-                    s.EndsAt != null &&
-                    s.StartsAt >= today &&
-                    s.StartsAt < todayEnd),
-                HasOpenSlotThisWeek = d.ExaminationSlots.Any(s =>
-                    s.Status.ToLower() == "open" &&
-                    s.StartsAt != null &&
-                    s.EndsAt != null &&
-                    s.StartsAt >= today &&
-                    s.StartsAt < weekEndExclusive),
             })
             .ToListAsync(ct);
 
@@ -167,9 +158,7 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
                 Specialty: ResolveDepartmentName(row.DepartmentName, specialtyName),
                 SpecialtyId: ResolveSpecialtySlug(specialtyCode),
                 SpecialtyCode: specialtyCode,
-                SpecialtyName: specialtyName,
-                HasScheduleToday: row.HasOpenSlotToday,
-                HasScheduleThisWeek: row.HasOpenSlotThisWeek);
+                SpecialtyName: specialtyName);
         });
 
         if (!string.IsNullOrEmpty(keyword))
@@ -196,13 +185,37 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
                 string.Equals(item.Title, degreeFilter, StringComparison.OrdinalIgnoreCase));
         }
 
-        if (request.HasScheduleToday)
-            filtered = filtered.Where(item => item.HasScheduleToday);
-
-        if (request.HasScheduleThisWeek)
-            filtered = filtered.Where(item => item.HasScheduleThisWeek);
-
         var filteredList = filtered.ToList();
+        Dictionary<long, List<BookableCatalogSlot>>? preloadedBookableSlots = null;
+
+        if (request.HasScheduleToday || request.HasScheduleThisWeek)
+        {
+            preloadedBookableSlots = await LoadBookableSlotsByDoctorAsync(
+                filteredList.Select(x => x.Id).ToArray(),
+                nowLocal,
+                todayDate,
+                ct);
+
+            filteredList = filteredList
+                .Where(item =>
+                {
+                    var doctorSlots = preloadedBookableSlots.GetValueOrDefault(item.Id);
+                    if (doctorSlots is null || doctorSlots.Count == 0)
+                        return false;
+
+                    if (request.HasScheduleToday &&
+                        !doctorSlots.Any(s => s.StartsAt.Date == today))
+                        return false;
+
+                    if (request.HasScheduleThisWeek &&
+                        !doctorSlots.Any(s => s.StartsAt.Date >= today && s.StartsAt.Date <= weekEnd))
+                        return false;
+
+                    return true;
+                })
+                .ToList();
+        }
+
         var total = filteredList.Count;
         var totalPages = total == 0 ? 1 : (int)Math.Ceiling((double)total / request.PageSize);
         var pageIds = filteredList
@@ -216,16 +229,20 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
         {
             var doctors = await LoadCatalogGraphAsync(pageIds, ct);
             var doctorsById = doctors.ToDictionary(d => d.Id);
+            var bookableSlotsByDoctor = preloadedBookableSlots
+                ?? await LoadBookableSlotsByDoctorAsync(pageIds, nowLocal, todayDate, ct);
 
             foreach (var id in pageIds)
             {
                 if (!doctorsById.TryGetValue(id, out var doctor))
                     continue;
 
+                var bookableSlots = bookableSlotsByDoctor.GetValueOrDefault(id) ?? [];
+
                 pagedItems.Add(MapToSearchItem(
                     doctor,
                     BuildProfileCore(doctor, nowLocal),
-                    nowLocal,
+                    bookableSlots,
                     today,
                     weekEnd));
             }
@@ -381,8 +398,6 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
         public string? SpecialtyName { get; init; }
         public string? DepartmentName { get; init; }
         public string? QualificationsSummary { get; init; }
-        public bool HasOpenSlotToday { get; init; }
-        public bool HasOpenSlotThisWeek { get; init; }
     }
 
     private readonly record struct DoctorFilterView(
@@ -394,9 +409,166 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
         string Specialty,
         string SpecialtyId,
         string SpecialtyCode,
-        string SpecialtyName,
-        bool HasScheduleToday,
-        bool HasScheduleThisWeek);
+        string SpecialtyName);
+
+    private readonly record struct BookableCatalogSlot(
+        long Id,
+        DateTime StartsAt,
+        DateTime EndsAt,
+        int Remaining);
+
+    private async Task<Dictionary<long, List<BookableCatalogSlot>>> LoadBookableSlotsByDoctorAsync(
+        IReadOnlyCollection<long> doctorIds,
+        DateTime nowLocal,
+        DateOnly todayDate,
+        CancellationToken ct)
+    {
+        if (doctorIds.Count == 0)
+            return [];
+
+        var distinctDoctorIds = doctorIds.Distinct().ToArray();
+
+        var candidateSlots = await AppointmentBookingService.IncludeResourceGraph(_db.ExaminationSlots.AsNoTracking())
+            .Where(s =>
+                s.DoctorId.HasValue &&
+                distinctDoctorIds.Contains(s.DoctorId.Value) &&
+                (s.Status.ToUpper() == "OPEN" || s.Status.ToUpper() == "FULL") &&
+                s.StartsAt != null &&
+                s.EndsAt != null &&
+                s.StartsAt > nowLocal)
+            .OrderBy(s => s.StartsAt)
+            .ThenBy(s => s.Id)
+            .ToListAsync(ct);
+
+        if (candidateSlots.Count == 0)
+            return [];
+
+        var hospitalIds = candidateSlots
+            .Select(ResolveSlotHospitalId)
+            .Distinct()
+            .ToArray();
+        var policiesByHospital = await LoadPoliciesByHospitalAsync(hospitalIds, ct);
+
+        var windowFilteredSlots = candidateSlots
+            .Where(s =>
+            {
+                var hospitalId = ResolveSlotHospitalId(s);
+                var policy = policiesByHospital[hospitalId];
+                var minStartTime = nowLocal.AddHours(policy.BookingLeadHours);
+                var maxDate = todayDate.AddDays(Math.Clamp(policy.BookingWindowDays, 1, 365));
+                var startsAt = s.StartsAt!.Value;
+                return startsAt >= minStartTime && DateOnly.FromDateTime(startsAt) <= maxDate;
+            })
+            .ToList();
+
+        if (windowFilteredSlots.Count == 0)
+            return [];
+
+        var activeSlots = await AppointmentBookingService.FilterSlotsByActiveResourcesAsync(
+            _db,
+            windowFilteredSlots,
+            requireDoctorAuthorization: true,
+            ct);
+
+        if (activeSlots.Count == 0)
+            return [];
+
+        var slotIds = activeSlots.Select(s => s.Id).ToArray();
+        var bookedCounts = await LoadSlotBookedCountsAsync(slotIds, ct);
+
+        return activeSlots
+            .Select(s => new
+            {
+                DoctorId = s.DoctorId!.Value,
+                Slot = new BookableCatalogSlot(
+                    s.Id,
+                    s.StartsAt!.Value,
+                    s.EndsAt!.Value,
+                    Math.Max(0, (s.Capacity ?? 0) - bookedCounts.GetValueOrDefault(s.Id, 0))),
+            })
+            .Where(x => x.Slot.Remaining > 0)
+            .GroupBy(x => x.DoctorId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => x.Slot).OrderBy(s => s.StartsAt).ThenBy(s => s.Id).ToList());
+    }
+
+    private readonly record struct BookingWindowPolicy(
+        int BookingWindowDays,
+        int BookingLeadHours);
+
+    private static long ResolveSlotHospitalId(ExaminationSlot slot)
+        => slot.Doctor?.HospitalId ?? slot.Service?.HospitalId ?? slot.Room?.HospitalId ?? 0;
+
+    private async Task<Dictionary<long, BookingWindowPolicy>> LoadPoliciesByHospitalAsync(
+        IReadOnlyCollection<long> hospitalIds,
+        CancellationToken ct)
+    {
+        var result = new Dictionary<long, BookingWindowPolicy>(hospitalIds.Count);
+        var defaultPolicy = new BookingWindowPolicy(
+            AppointmentPolicyKeys.DefaultBookingWindowDays,
+            AppointmentPolicyKeys.DefaultBookingLeadHours);
+
+        foreach (var hospitalId in hospitalIds)
+        {
+            if (hospitalId <= 0)
+            {
+                result[hospitalId] = defaultPolicy;
+                continue;
+            }
+
+            if (_policyService is not null)
+            {
+                var dto = await _policyService.GetEffectiveAsync(hospitalId, ct);
+                result[hospitalId] = new BookingWindowPolicy(dto.BookingWindowDays, dto.BookingLeadHours);
+                continue;
+            }
+
+            try
+            {
+                var fallbackService = new AppointmentPolicyService(
+                    _db,
+                    new MedFlow.Application.Services.Auth.AuditLogger(_db),
+                    _timeProvider);
+                var dto = await fallbackService.GetEffectiveAsync(hospitalId, ct);
+                result[hospitalId] = new BookingWindowPolicy(dto.BookingWindowDays, dto.BookingLeadHours);
+            }
+            catch (NotSupportedException)
+            {
+                result[hospitalId] = defaultPolicy;
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<Dictionary<long, int>> LoadSlotBookedCountsAsync(
+        IReadOnlyCollection<long> slotIds,
+        CancellationToken ct)
+    {
+        if (slotIds.Count == 0)
+            return [];
+
+        try
+        {
+            return await _db.Appointments
+                .AsNoTracking()
+                .Where(a =>
+                    a.SlotId != null &&
+                    slotIds.Contains((long)a.SlotId) &&
+                    (a.Status == null ||
+                     (a.Status.ToUpper() != AppointmentBookingRules.CancelledStatus &&
+                      a.Status.ToUpper() != AppointmentBookingRules.NoShowStatus)))
+                .GroupBy(a => a.SlotId!.Value)
+                .Select(g => new { SlotId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.SlotId, x => x.Count, ct);
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal test DbContexts that ignore Appointments treat capacity as unbooked.
+            return [];
+        }
+    }
 
     private readonly record struct DoctorProfileCore(
         string SpecialtyCode,
@@ -451,39 +623,26 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
     private static DoctorSearchItemDto MapToSearchItem(
         Doctor doctor,
         DoctorProfileCore core,
-        DateTime nowLocal,
+        IReadOnlyList<BookableCatalogSlot> bookableSlots,
         DateTime today,
         DateTime weekEnd)
     {
         var specialtyId = ResolveSpecialtySlug(core.SpecialtyCode);
 
-        var openSlots = (doctor.ExaminationSlots ?? [])
-            .Where(s =>
-                (string.Equals(s.Status, "OPEN", StringComparison.OrdinalIgnoreCase) ||
-                 string.Equals(s.Status, "FULL", StringComparison.OrdinalIgnoreCase)) &&
-                s.StartsAt.HasValue &&
-                s.EndsAt.HasValue)
-            .ToList();
-
-        var upcoming = openSlots
-            .Where(s => s.StartsAt!.Value >= nowLocal)
-            .OrderBy(s => s.StartsAt!.Value)
-            .ThenBy(s => s.Id)
-            .ToList();
-
-        var first = upcoming.FirstOrDefault();
-        var hasScheduleToday = openSlots.Any(s => s.StartsAt!.Value.Date == today);
-        var hasScheduleThisWeek = openSlots.Any(s =>
-            s.StartsAt!.Value.Date >= today && s.StartsAt!.Value.Date <= weekEnd);
+        var first = bookableSlots.FirstOrDefault();
+        var hasSlots = bookableSlots.Count > 0;
+        var hasScheduleToday = bookableSlots.Any(s => s.StartsAt.Date == today);
+        var hasScheduleThisWeek = bookableSlots.Any(s =>
+            s.StartsAt.Date >= today && s.StartsAt.Date <= weekEnd);
         string nearestSchedule;
-        if (first is null)
+        if (!hasSlots)
         {
             nearestSchedule = "Chưa có lịch trống";
         }
         else
         {
-            var start = first.StartsAt!.Value;
-            var end = first.EndsAt!.Value;
+            var start = first.StartsAt;
+            var end = first.EndsAt;
             var window = $"{start.ToString("HH:mm", CultureInfo.InvariantCulture)} - {end.ToString("HH:mm", CultureInfo.InvariantCulture)}";
             var slotDate = start.Date;
 
@@ -499,33 +658,33 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
 
         string scheduleStatus;
         string scheduleStatusText;
-        if (first is null)
+        if (!hasSlots)
         {
             scheduleStatus = "ADVANCE_24H";
             scheduleStatusText = "Chưa mở lịch khám";
         }
-        else if (first.StartsAt!.Value.Date == today)
+        else if (first.StartsAt.Date == today)
         {
             scheduleStatus = "AVAILABLE";
             scheduleStatusText = "Đang nhận lịch";
         }
-        else if (first.StartsAt!.Value.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
+        else if (first.StartsAt.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday)
         {
             scheduleStatus = "WEEKEND";
             scheduleStatusText = "Lịch khám cuối tuần";
         }
         else
         {
-            var totalCapacity = upcoming.Sum(s => Math.Max(0, s.Capacity ?? 0));
-            if (totalCapacity is >= 1 and <= 2)
+            var totalRemaining = bookableSlots.Sum(s => s.Remaining);
+            if (totalRemaining is >= 1 and <= 2)
             {
                 scheduleStatus = "ALMOST_FULL";
                 scheduleStatusText = "Sắp kín chỗ";
             }
-            else if (totalCapacity is >= 3 and <= 5)
+            else if (totalRemaining is >= 3 and <= 5)
             {
                 scheduleStatus = "FEW_SLOTS";
-                scheduleStatusText = $"Còn {totalCapacity} lượt";
+                scheduleStatusText = $"Còn {totalRemaining} lượt";
             }
             else
             {

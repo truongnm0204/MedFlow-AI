@@ -15,7 +15,8 @@ public sealed class DoctorCatalogServiceTests : IDisposable
         public override DateTimeOffset GetUtcNow() => utcNow;
     }
 
-    private static readonly DateTimeOffset DefaultUtcNow = new(2026, 10, 27, 1, 0, 0, TimeSpan.Zero);
+    // 06:30 Vietnam time (UTC+7) on 2026-10-27 so seeded 09:00 slots respect DefaultBookingLeadHours (2h).
+    private static readonly DateTimeOffset DefaultUtcNow = new(2026, 10, 26, 23, 30, 0, TimeSpan.Zero);
 
     private sealed class DoctorTestDbContext : DbContext, IApplicationDbContext
     {
@@ -33,8 +34,8 @@ public sealed class DoctorCatalogServiceTests : IDisposable
         public DbSet<AuthSession> AuthSessions => throw NotUsed();
         public DbSet<AuthVerificationChallenge> AuthVerificationChallenges => throw NotUsed();
         public DbSet<AuditLog> AuditLogs => throw NotUsed();
-        public DbSet<HospitalPolicy> HospitalPolicies => throw NotUsed();
-        public DbSet<Appointment> Appointments => throw NotUsed();
+        public DbSet<HospitalPolicy> HospitalPolicies => Set<HospitalPolicy>();
+        public DbSet<Appointment> Appointments => Set<Appointment>();
         public DbSet<PatientFamilyLink> PatientFamilyLinks => throw NotUsed();
         public DbSet<Visit> Visits => throw NotUsed();
         public DbSet<QueueEntry> QueueEntries => throw NotUsed();
@@ -65,13 +66,14 @@ public sealed class DoctorCatalogServiceTests : IDisposable
             modelBuilder.Ignore<AuthSession>();
             modelBuilder.Ignore<AuthVerificationChallenge>();
             modelBuilder.Ignore<AuditLog>();
-            modelBuilder.Ignore<HospitalPolicy>();
-            modelBuilder.Ignore<Appointment>();
             modelBuilder.Ignore<PatientFamilyLink>();
             modelBuilder.Ignore<Visit>();
             modelBuilder.Ignore<QueueEntry>();
             modelBuilder.Ignore<Payment>();
             modelBuilder.Ignore<Hospital>();
+
+            modelBuilder.Entity<HospitalPolicy>().HasKey(p => p.Id);
+            modelBuilder.Entity<Appointment>().HasKey(a => a.Id);
 
             modelBuilder.Entity<Department>().HasKey(d => d.Id);
             modelBuilder.Entity<HospitalRoom>(b =>
@@ -878,5 +880,66 @@ public sealed class DoctorCatalogServiceTests : IDisposable
     {
         await Assert.ThrowsAsync<ValidationException>(
             () => _sut.SearchAsync(new SearchDoctorsRequest { HospitalId = hospitalId }));
+    }
+
+    [Fact]
+    public async Task SearchAsync_ExcludesLeadWindowFullAndInactiveResourceSlotsFromNearestSchedule()
+    {
+        // At 08:30 local (01:30Z), Slot 9 (09:00) is within DefaultBookingLeadHours (2h -> cutoff 10:30).
+        var sutWithinLead = new DoctorCatalogService(
+            _db,
+            new FixedTimeProvider(new DateTimeOffset(2026, 10, 27, 1, 30, 0, TimeSpan.Zero)));
+
+        var leadRes = await sutWithinLead.SearchAsync(new SearchDoctorsRequest());
+        var doc1Lead = Assert.Single(leadRes.Items, x => x.Id == "1");
+        Assert.Equal("Chưa có lịch trống", doc1Lead.NearestSchedule);
+        Assert.Equal("ADVANCE_24H", doc1Lead.ScheduleStatus);
+        Assert.False(doc1Lead.HasScheduleToday);
+
+        var todayFilterRes = await sutWithinLead.SearchAsync(new SearchDoctorsRequest { HasScheduleToday = true });
+        Assert.DoesNotContain(todayFilterRes.Items, x => x.Id == "1");
+
+        // Add an extra slot at 11:00 today, then fill it completely with active appointments.
+        _db.ExaminationSlots.Add(new ExaminationSlot
+        {
+            Id = 99,
+            ServiceId = 1,
+            DoctorId = 1,
+            RoomId = 1,
+            StartsAt = new DateTime(2026, 10, 27, 11, 0, 0),
+            EndsAt = new DateTime(2026, 10, 27, 11, 30, 0),
+            Capacity = 1,
+            Status = "OPEN",
+        });
+        _db.Appointments.Add(new Appointment
+        {
+            Id = 99,
+            AppointmentCode = "APT-FULL-99",
+            SlotId = 99,
+            PatientId = 1,
+            Status = "BOOKED",
+        });
+        await _db.SaveChangesAsync();
+
+        var fullRes = await sutWithinLead.SearchAsync(new SearchDoctorsRequest());
+        var doc1Full = Assert.Single(fullRes.Items, x => x.Id == "1");
+        Assert.Equal("Chưa có lịch trống", doc1Full.NearestSchedule);
+        Assert.False(doc1Full.HasScheduleToday);
+
+        // Once policy reduces BookingLeadHours to 0, Slot 9 (09:00) becomes bookable immediately.
+        _db.HospitalPolicies.Add(new HospitalPolicy
+        {
+            Id = 1,
+            HospitalId = 1,
+            PolicyType = "APPOINTMENT",
+            PolicyKey = "booking_lead_hours",
+            PolicyValue = "{\"minimum_hours\": 0}",
+        });
+        await _db.SaveChangesAsync();
+
+        var zeroLeadRes = await sutWithinLead.SearchAsync(new SearchDoctorsRequest());
+        var doc1ZeroLead = Assert.Single(zeroLeadRes.Items, x => x.Id == "1");
+        Assert.Equal("Hôm nay: 09:00 - 09:30", doc1ZeroLead.NearestSchedule);
+        Assert.True(doc1ZeroLead.HasScheduleToday);
     }
 }
