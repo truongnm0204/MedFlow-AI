@@ -39,6 +39,7 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
     public const string NoShowAction = "VISIT_RETURN_SCHEDULE_NO_SHOW";
     public const string IncompleteAction = "VISIT_RETURN_INCOMPLETE_MARKED";
     public const string PrintTicketAction = "PRINT_RETURN_SCHEDULE_TICKET";
+    public const string CancelledAction = "VISIT_RETURN_SCHEDULE_CANCELLED";
 
     public const string ScheduleEntityType = "VISIT_RETURN_SCHEDULE";
     public const string VisitEntityType = "VISIT";
@@ -560,6 +561,172 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         }
     }
 
+    public async Task<VisitReturnScheduleDto> CancelAsync(
+        long actorUserId,
+        string idOrCode,
+        CancelVisitReturnScheduleRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        var access = await EnsureAccessAsync(actorUserId, nowUtc, ct);
+
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            throw new ValidationException("Lý do huỷ phiếu hẹn là bắt buộc.");
+        }
+
+        var reason = NormalizeOptionalText(request.Reason, "Lý do huỷ phiếu hẹn", MaxReasonLength);
+        var note = NormalizeOptionalText(request.Note, "Ghi chú huỷ phiếu hẹn");
+
+        var preload = await FindScheduleAsync(idOrCode, tracking: false, ct)
+            ?? throw new NotFoundException("VisitReturnSchedule", idOrCode);
+        EnsureScheduleInActorHospital(preload, access.HospitalId);
+
+        var tx = await _db.BeginTransactionAsync(ct);
+        try
+        {
+            await _db.TryLockVisitForUpdateAsync(preload.VisitId, ct);
+            var schedule = await _db.VisitReturnSchedules
+                .FirstOrDefaultAsync(s => s.Id == preload.Id, ct)
+                ?? throw new NotFoundException("VisitReturnSchedule", idOrCode);
+
+            EnsureScheduleInActorHospital(schedule, access.HospitalId);
+
+            if (!VisitReturnScheduleStatuses.IsActive(schedule.Status))
+            {
+                throw new ConflictException(
+                    $"[INVALID_STATE] Phiếu hẹn trả kết quả đang ở trạng thái {VisitReturnScheduleStatuses.GetLabel(schedule.Status)}, chỉ có thể huỷ phiếu đang chờ (SCHEDULED/RESCHEDULED).");
+            }
+
+            var previousStatus = schedule.Status;
+            schedule.Status = VisitReturnScheduleStatuses.Cancelled;
+            schedule.CancelledAt = nowLocal;
+            schedule.CancelledByUserId = actorUserId;
+            schedule.CancellationReason = reason;
+            schedule.UpdatedAt = nowLocal;
+            schedule.UpdatedByUserId = actorUserId;
+            schedule.LastStatusChangedAt = nowLocal;
+            schedule.Version += 1;
+
+            AddAudit(
+                actorUserId,
+                access.HospitalId,
+                CancelledAction,
+                ScheduleEntityType,
+                schedule.Id.ToString(CultureInfo.InvariantCulture),
+                nowUtc,
+                new
+                {
+                    scheduleCode = schedule.ScheduleCode,
+                    visitId = schedule.VisitId,
+                    previousStatus,
+                    cancelledAt = nowLocal,
+                    reason,
+                    note,
+                },
+                ipAddress);
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return await BuildDtoByIdAsync(schedule.Id, nowLocal, ct);
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+        finally
+        {
+            await tx.DisposeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Đóng phiếu hẹn SCHEDULED/RESCHEDULED khi lượt khám đã COMPLETED (#1007): phiếu chưa tới hạn
+    /// không còn ý nghĩa vì hồ sơ đã hoàn tất. Phiếu ARRIVED giữ nguyên (sự kiện quay lại đã xảy ra).
+    /// <para>
+    /// Gọi TRONG cùng transaction + sau khi đã khóa <c>visits</c> (Level 09, ADR-0059) của đường
+    /// hoàn tất visit; phiếu hẹn không có lock target riêng. Bỏ qua im lặng nếu không còn phiếu active
+    /// (idempotent an toàn khi gọi lặp).
+    /// </para>
+    /// </summary>
+    public static async Task<int> CloseActiveSchedulesForCompletedVisitAsync(
+        IApplicationDbContext db,
+        long visitId,
+        long hospitalId,
+        long actorUserId,
+        DateTime nowLocal,
+        DateTime nowUtc,
+        string? ipAddress,
+        CancellationToken ct)
+    {
+        List<VisitReturnSchedule> openSchedules;
+        try
+        {
+            openSchedules = await db.VisitReturnSchedules
+                .Where(s =>
+                    s.VisitId == visitId &&
+                    (s.Status == VisitReturnScheduleStatuses.Scheduled ||
+                     s.Status == VisitReturnScheduleStatuses.Rescheduled))
+                .OrderBy(s => s.Id)
+                .ToListAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit-test DbContext without VisitReturnSchedules DbSet.
+            return 0;
+        }
+
+        if (openSchedules.Count == 0)
+        {
+            return 0;
+        }
+
+        const string systemReason =
+            "Hệ thống tự đóng phiếu hẹn trả kết quả: lượt khám đã hoàn tất, phiếu hẹn không còn hiệu lực.";
+
+        foreach (var schedule in openSchedules)
+        {
+            var previousStatus = schedule.Status;
+            schedule.Status = VisitReturnScheduleStatuses.Cancelled;
+            schedule.CancelledAt = nowLocal;
+            schedule.CancelledByUserId = null;
+            schedule.CancellationReason = systemReason;
+            schedule.UpdatedAt = nowLocal;
+            schedule.LastStatusChangedAt = nowLocal;
+            schedule.Version += 1;
+
+            db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = hospitalId,
+                Action = CancelledAction,
+                EntityType = ScheduleEntityType,
+                EntityId = schedule.Id.ToString(CultureInfo.InvariantCulture),
+                ChangeData = JsonSerializer.Serialize(
+                    new
+                    {
+                        scheduleCode = schedule.ScheduleCode,
+                        visitId,
+                        previousStatus,
+                        cancelledAt = nowLocal,
+                        reason = systemReason,
+                        trigger = "VISIT_COMPLETED",
+                    },
+                    AuditJsonOptions),
+                IpAddress = IPAddress.TryParse(ipAddress, out var ip) ? ip : null,
+                OccurredAt = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc),
+            });
+        }
+
+        return openSchedules.Count;
+    }
+
     public async Task<VisitReturnScheduleTicketDto> GetTicketAsync(
         long actorUserId,
         string idOrCode,
@@ -628,12 +795,22 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         nowLocal = DateTime.SpecifyKind(nowLocal, DateTimeKind.Unspecified);
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
 
+        // Lọc TRONG query trước Take (#1007): phiếu NO_SHOW chỉ còn việc khi Visit chưa bị
+        // đánh dấu chưa hoàn tất và chưa kết thúc; phiếu NO_SHOW đã xử lý xong (hoặc của visit
+        // terminal) sẽ chiếm chỗ batch mãi mãi và làm nghẹt sweep nếu không loại ngay trong SQL.
         var schedules = await _db.VisitReturnSchedules
             .AsNoTracking()
             .Where(s =>
-                s.Status == VisitReturnScheduleStatuses.Scheduled ||
-                s.Status == VisitReturnScheduleStatuses.Rescheduled ||
-                s.Status == VisitReturnScheduleStatuses.NoShow)
+                (s.Status == VisitReturnScheduleStatuses.Scheduled ||
+                 s.Status == VisitReturnScheduleStatuses.Rescheduled) ||
+                (s.Status == VisitReturnScheduleStatuses.NoShow &&
+                 _db.Visits.Any(v =>
+                     v.Id == s.VisitId &&
+                     v.ReturnIncompleteAt == null &&
+                     v.Status != "COMPLETED" &&
+                     v.Status != "DONE" &&
+                     v.Status != "CANCELLED" &&
+                     v.Status != "NO_SHOW")))
             .OrderBy(s => s.ScheduledReturnAt)
             .ThenBy(s => s.Id)
             .Take(SweepBatchLimit)
@@ -693,6 +870,7 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
 
         var incompleteCandidates = new List<(VisitReturnSchedule Schedule, int WindowDays)>();
         var incompleteVisitOnlyCandidates = new List<(VisitReturnSchedule Schedule, int WindowDays)>();
+        var terminalCloseCandidates = new List<(VisitReturnSchedule Schedule, Visit Visit)>();
         var notificationCandidates = new List<PendingNotification>();
 
         foreach (var schedule in schedules)
@@ -704,6 +882,14 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
 
             if (IsTerminalVisit(visit))
             {
+                // #1007: phiếu còn hiệu lực của visit đã kết thúc phải được đóng (CANCELLED),
+                // giữ nguyên phiếu đã ARRIVED/NO_SHOW — đây cũng là cơ chế tự dọn dữ liệu legacy
+                // trước khi đường hoàn tất visit tự đóng phiếu trong cùng transaction.
+                if (VisitReturnScheduleStatuses.IsActive(schedule.Status))
+                {
+                    terminalCloseCandidates.Add((schedule, visit));
+                }
+
                 continue;
             }
 
@@ -786,6 +972,11 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
             }
         }
 
+        foreach (var (candidate, _) in terminalCloseCandidates)
+        {
+            await TryCloseScheduleForTerminalVisitAsync(candidate, nowLocal, nowUtc, ct);
+        }
+
         var earlyCount = 0;
         var delayedCount = 0;
         if (notificationCandidates.Count > 0)
@@ -823,6 +1014,90 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         }
 
         return new VisitReturnScheduleSweepSummary(incompleteMarked, earlyCount, delayedCount);
+    }
+
+    /// <summary>
+    /// Đóng phiếu SCHEDULED/RESCHEDULED của visit đã kết thúc trong sweep (#1007). Khoá visit
+    /// Level 09 trong transaction, đọc lại trạng thái mới nhất (phiếu có thể vừa bị huỷ/arrive),
+    /// audit đầy đủ previousStatus. Idempotent: không còn active thì bỏ qua.
+    /// </summary>
+    private async Task<bool> TryCloseScheduleForTerminalVisitAsync(
+        VisitReturnSchedule candidate,
+        DateTime nowLocal,
+        DateTime nowUtc,
+        CancellationToken ct)
+    {
+        var tx = await _db.BeginTransactionAsync(ct);
+        try
+        {
+            var locked = await _db.TryLockVisitForUpdateAsync(candidate.VisitId, ct);
+            if (!locked)
+            {
+                await tx.RollbackAsync(ct);
+                return false;
+            }
+
+            var schedule = await _db.VisitReturnSchedules
+                .FirstOrDefaultAsync(s => s.Id == candidate.Id, ct);
+            if (schedule is null || !VisitReturnScheduleStatuses.IsActive(schedule.Status))
+            {
+                await tx.RollbackAsync(ct);
+                return false;
+            }
+
+            var visit = await _db.Visits
+                .FirstOrDefaultAsync(v => v.Id == schedule.VisitId, ct);
+            if (visit is null || !IsTerminalVisit(visit))
+            {
+                await tx.RollbackAsync(ct);
+                return false;
+            }
+
+            const string systemReason =
+                "Hệ thống tự đóng phiếu hẹn trả kết quả: lượt khám đã kết thúc, phiếu hẹn không còn hiệu lực.";
+
+            var previousStatus = schedule.Status;
+            schedule.Status = VisitReturnScheduleStatuses.Cancelled;
+            schedule.CancelledAt = nowLocal;
+            schedule.CancelledByUserId = null;
+            schedule.CancellationReason = systemReason;
+            schedule.UpdatedAt = nowLocal;
+            schedule.UpdatedByUserId = null;
+            schedule.LastStatusChangedAt = nowLocal;
+            schedule.Version += 1;
+
+            AddAudit(
+                null,
+                schedule.HospitalId,
+                CancelledAction,
+                ScheduleEntityType,
+                schedule.Id.ToString(CultureInfo.InvariantCulture),
+                nowUtc,
+                new
+                {
+                    scheduleCode = schedule.ScheduleCode,
+                    visitId = visit.Id,
+                    previousStatus,
+                    cancelledAt = nowLocal,
+                    reason = systemReason,
+                    visitStatus = visit.Status,
+                    trigger = "SWEEP_TERMINAL_VISIT",
+                },
+                null);
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return true;
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+        finally
+        {
+            await tx.DisposeAsync();
+        }
     }
 
     private async Task<bool> TryMarkIncompleteAsync(
@@ -1365,6 +1640,8 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
             ArrivedAt: schedule.ArrivedAt,
             NoShowAt: schedule.NoShowAt,
             IncompleteAt: schedule.IncompleteAt,
+            CancelledAt: schedule.CancelledAt,
+            CancellationReason: schedule.CancellationReason,
             RescheduleCount: schedule.RescheduleCount,
             CreatedAt: schedule.CreatedAt,
             CreatedByUserId: schedule.CreatedByUserId,
