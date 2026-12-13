@@ -1,4 +1,4 @@
-import { CalendarClock, CheckCircle2, Printer, UserX } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Printer, UserX, XCircle } from 'lucide-react';
 import { useState } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
@@ -7,14 +7,20 @@ import { returnScheduleStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import {
   useArriveReturnSchedule,
+  useCancelReturnSchedule,
   useNoShowReturnSchedule,
   useRescheduleReturnSchedule,
 } from '../hooks/use-return-schedules';
-import { rescheduleReturnScheduleSchema } from '../schemas/return-schedule.schema';
 import {
+  cancelReturnScheduleSchema,
+  rescheduleReturnScheduleSchema,
+} from '../schemas/return-schedule.schema';
+import {
+  getCancelReturnScheduleErrorMessage,
   isActiveReturnScheduleStatus,
   isIncompleteReturnSchedule,
   type VisitReturnScheduleDto,
@@ -88,10 +94,14 @@ export function ReturnScheduleDetailModal({
 
   const [noShowOpen, setNoShowOpen] = useState(false);
   const [noShowReason, setNoShowReason] = useState('');
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelForm, setCancelForm] = useState({ reason: '', note: '' });
+  const [cancelErrors, setCancelErrors] = useState<Record<string, string>>({});
 
   const rescheduleMutation = useRescheduleReturnSchedule();
   const arriveMutation = useArriveReturnSchedule();
   const noShowMutation = useNoShowReturnSchedule();
+  const cancelMutation = useCancelReturnSchedule();
 
   if (!schedule) {
     return null;
@@ -129,6 +139,13 @@ export function ReturnScheduleDetailModal({
     resetTransientState();
     setNoShowReason('');
     setNoShowOpen(true);
+  };
+
+  const openCancelForm = () => {
+    resetTransientState();
+    setCancelErrors({});
+    setCancelForm({ reason: '', note: '' });
+    setCancelOpen(true);
   };
 
   const handleRescheduleSubmit = (event: React.FormEvent) => {
@@ -211,6 +228,49 @@ export function ReturnScheduleDetailModal({
     );
   };
 
+  const handleCancelSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    setCancelErrors({});
+    setActionError(null);
+
+    const parsed = cancelReturnScheduleSchema.safeParse(cancelForm);
+    if (!parsed.success) {
+      const fieldErrors: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = typeof issue.path[0] === 'string' ? issue.path[0] : '';
+        if (key && !fieldErrors[key]) {
+          fieldErrors[key] = issue.message;
+        }
+      }
+      setCancelErrors(fieldErrors);
+      return;
+    }
+
+    cancelMutation.mutate(
+      {
+        idOrCode: schedule.scheduleCode,
+        payload: {
+          reason: parsed.data.reason.trim(),
+          ...(parsed.data.note?.trim() ? { note: parsed.data.note.trim() } : {}),
+        },
+      },
+      {
+        onSuccess: () => {
+          setCancelOpen(false);
+          toast.success(`Đã huỷ phiếu hẹn ${schedule.scheduleCode}.`);
+          setActionSuccess(`Đã huỷ phiếu hẹn ${schedule.scheduleCode}.`);
+        },
+        onError: (error) => {
+          setCancelOpen(false);
+          setActionError(
+            getCancelReturnScheduleErrorMessage(error) ??
+              getErrorMessage(error, 'Không thể huỷ phiếu hẹn. Vui lòng thử lại.'),
+          );
+        },
+      },
+    );
+  };
+
   const inputClass =
     'mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none';
   const labelClass = 'block text-[11px] font-bold uppercase tracking-wider text-sub';
@@ -218,7 +278,7 @@ export function ReturnScheduleDetailModal({
   return (
     <>
       <Modal
-        open={open && !rescheduleOpen && !arriveOpen && !noShowOpen}
+        open={open && !rescheduleOpen && !arriveOpen && !noShowOpen && !cancelOpen}
         onClose={onClose}
         maxWidth="max-w-2xl"
       >
@@ -343,6 +403,24 @@ export function ReturnScheduleDetailModal({
                   {formatDateTimeLabel(schedule.noShowAt)}
                 </dd>
               </div>
+              {schedule.cancelledAt && (
+                <div>
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-sub">
+                    Huỷ phiếu lúc
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-ink">
+                    {formatDateTimeLabel(schedule.cancelledAt)}
+                  </dd>
+                </div>
+              )}
+              {schedule.cancelReason && (
+                <div className="sm:col-span-2">
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-sub">
+                    Lý do huỷ phiếu
+                  </dt>
+                  <dd className="mt-0.5 whitespace-pre-line text-ink">{schedule.cancelReason}</dd>
+                </div>
+              )}
               {schedule.instructions && (
                 <div className="sm:col-span-2">
                   <dt className="text-[10px] font-bold uppercase tracking-wider text-sub">
@@ -420,6 +498,21 @@ export function ReturnScheduleDetailModal({
               >
                 <UserX className="h-4 w-4" aria-hidden="true" />
                 <span>Không đến</span>
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                disabled={!isActive || isMutating}
+                title={
+                  isActive
+                    ? 'Huỷ phiếu hẹn này (ghi audit lý do)'
+                    : 'Chỉ phiếu đang hiệu lực (Đã lập/Đã đổi lịch) mới được huỷ'
+                }
+                onClick={openCancelForm}
+              >
+                <XCircle className="h-4 w-4" aria-hidden="true" />
+                <span>Huỷ phiếu hẹn</span>
               </Button>
             </div>
           </div>
@@ -593,6 +686,70 @@ export function ReturnScheduleDetailModal({
             <Button type="submit" variant="danger" loading={noShowMutation.isPending}>
               <UserX className="h-4 w-4" aria-hidden="true" />
               <span>Xác nhận không đến</span>
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Cancel modal (#1007) */}
+      <Modal open={open && cancelOpen} onClose={() => setCancelOpen(false)} maxWidth="max-w-md">
+        <form
+          onSubmit={handleCancelSubmit}
+          className="space-y-4 p-6"
+          aria-label="Huỷ phiếu hẹn trả kết quả"
+          noValidate
+        >
+          <div className="border-b border-border pb-3 pr-8">
+            <h3 className="text-base font-bold text-navy">Huỷ phiếu hẹn</h3>
+            <p className="mt-0.5 text-xs text-sub">
+              Huỷ phiếu <span className="font-mono font-bold">{schedule.scheduleCode}</span>. Thao
+              tác này kết thúc phiếu hẹn và ghi audit — cần nhập lý do huỷ.
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="rs-cancel-reason" className={labelClass}>
+              Lý do huỷ (bắt buộc)
+            </label>
+            <textarea
+              id="rs-cancel-reason"
+              rows={3}
+              maxLength={500}
+              value={cancelForm.reason}
+              onChange={(e) => setCancelForm((prev) => ({ ...prev, reason: e.target.value }))}
+              placeholder="VD: Bệnh nhân đã nhận kết quả trực tiếp, không cần quay lại..."
+              className={`${inputClass} resize-y`}
+              aria-invalid={Boolean(cancelErrors.reason)}
+            />
+            {cancelErrors.reason && (
+              <p className="mt-1 text-xs text-danger">{cancelErrors.reason}</p>
+            )}
+          </div>
+
+          <div>
+            <label htmlFor="rs-cancel-note" className={labelClass}>
+              Ghi chú nội bộ (tùy chọn)
+            </label>
+            <textarea
+              id="rs-cancel-note"
+              rows={2}
+              maxLength={500}
+              value={cancelForm.note}
+              onChange={(e) => setCancelForm((prev) => ({ ...prev, note: e.target.value }))}
+              placeholder="VD: Đã xác nhận qua điện thoại với người nhà bệnh nhân..."
+              className={`${inputClass} resize-y`}
+              aria-invalid={Boolean(cancelErrors.note)}
+            />
+            {cancelErrors.note && <p className="mt-1 text-xs text-danger">{cancelErrors.note}</p>}
+          </div>
+
+          <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
+            <Button type="button" variant="secondary" onClick={() => setCancelOpen(false)}>
+              Hủy bỏ
+            </Button>
+            <Button type="submit" variant="danger" loading={cancelMutation.isPending}>
+              <XCircle className="h-4 w-4" aria-hidden="true" />
+              <span>Xác nhận huỷ phiếu</span>
             </Button>
           </div>
         </form>

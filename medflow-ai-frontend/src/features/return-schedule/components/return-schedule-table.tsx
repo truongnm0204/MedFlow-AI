@@ -115,6 +115,14 @@ export function ReturnScheduleTable({
                         <Badge tone="rose">Incomplete Visit</Badge>
                       </span>
                     )}
+                    {item.cancelReason && (
+                      <span
+                        className="mt-0.5 block max-w-[220px] truncate text-[10px] text-sub"
+                        title={`Lý do huỷ: ${item.cancelReason}`}
+                      >
+                        Lý do huỷ: {item.cancelReason}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2.5 font-mono text-ink">{item.rescheduleCount}</td>
                 </tr>
