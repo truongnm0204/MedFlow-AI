@@ -8,7 +8,7 @@ import { apiClient } from '@/shared/lib/axios';
 import { MOCK_EXAMINATION_SERVICES } from '../data/service-search-mock';
 import { ExaminationServiceCatalogPage } from '../pages/examination-service-catalog-page';
 
-function renderExaminationServiceCatalogPage() {
+function renderExaminationServiceCatalogPage(initialEntry = '/services') {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -19,7 +19,7 @@ function renderExaminationServiceCatalogPage() {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <ExaminationServiceCatalogPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -30,10 +30,31 @@ describe('ExaminationServiceCatalogPage (SCR-APT-03)', () => {
   beforeEach(() => {
     window.scrollTo = () => {};
     vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url === '/hospitals') {
+        return {
+          data: [
+            {
+              id: 1,
+              hospitalCode: 'HOS-DEMO-01',
+              name: 'Bệnh viện MedFlow (giả lập)',
+              address: 'Số 1 Đường Demo, Hà Nội',
+              isActive: true,
+            },
+            {
+              id: 2,
+              hospitalCode: 'HOS-HN',
+              name: 'Siêu Bệnh Viện Hà Nội',
+              address: 'Mỹ Đình, Hà Nội',
+              isActive: true,
+            },
+          ],
+        };
+      }
       if (url === '/examination-services') {
         const params = (
           config as {
             params?: {
+              hospitalId?: string;
               query?: string;
               category?: string;
               department?: string;
@@ -46,6 +67,7 @@ describe('ExaminationServiceCatalogPage (SCR-APT-03)', () => {
         const category = params?.category ?? 'all';
         const department = params?.department ?? 'all';
         const filtered = MOCK_EXAMINATION_SERVICES.filter((srv) => {
+          if (params?.hospitalId === '2') return false;
           if (category !== 'all' && srv.category !== category) return false;
           if (department !== 'all' && srv.departmentId !== department) return false;
           if (query) {
@@ -228,5 +250,53 @@ describe('ExaminationServiceCatalogPage (SCR-APT-03)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
 
     expect(await screen.findByText('Khám Chuyên khoa Tiêu Hóa')).toBeInTheDocument();
+  });
+
+  it('filters services by hospitalId from URL and preserves hospitalId across filter changes', async () => {
+    renderExaminationServiceCatalogPage('/services?hospitalId=2');
+
+    expect(await screen.findByText(/Siêu Bệnh Viện Hà Nội/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đổi cơ sở khám' })).toHaveAttribute(
+      'href',
+      '/booking',
+    );
+    expect(await screen.findByText('Không tìm thấy dịch vụ khám phù hợp')).toBeInTheDocument();
+
+    expect(apiClient.get).toHaveBeenCalledWith(
+      '/examination-services',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          hospitalId: '2',
+        }),
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Khám Nội Tổng Quát' }));
+
+    await waitFor(() => {
+      expect(apiClient.get).toHaveBeenCalledWith(
+        '/examination-services',
+        expect.objectContaining({
+          params: expect.objectContaining({
+            hospitalId: '2',
+            category: 'general',
+          }),
+        }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt lại toàn bộ bộ lọc' }));
+
+    await waitFor(() => {
+      const serviceCalls = vi
+        .mocked(apiClient.get)
+        .mock.calls.filter(([requestUrl]) => requestUrl === '/examination-services');
+      expect(serviceCalls.length).toBeGreaterThanOrEqual(3);
+      const lastConfig = serviceCalls[serviceCalls.length - 1]?.[1] as {
+        params?: { hospitalId?: string; category?: string };
+      };
+      expect(lastConfig?.params?.hospitalId).toBe('2');
+      expect(lastConfig?.params?.category).toBe('all');
+    });
   });
 });

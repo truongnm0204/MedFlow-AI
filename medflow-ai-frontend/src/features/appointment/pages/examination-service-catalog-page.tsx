@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertCircle, ChevronRight, Home, RotateCcw } from 'lucide-react';
+import { AlertCircle, Building2, ChevronRight, Home, RotateCcw } from 'lucide-react';
 
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
@@ -16,6 +16,7 @@ import {
   useExaminationServiceDetailQuery,
   useExaminationServicesQuery,
 } from '../hooks/use-service-search';
+import { useHospitals } from '../hooks/use-hospitals';
 import { useBookingStore } from '../store/booking.store';
 import type {
   ExaminationService,
@@ -30,6 +31,10 @@ export function ExaminationServiceCatalogPage() {
   const navigate = useNavigate();
   const selectService = useBookingStore((s) => s.selectService);
 
+  const rawHospitalId = searchParams.get('hospitalId')?.trim() ?? '';
+  const queryHospitalId = /^[1-9]\d*$/.test(rawHospitalId) ? rawHospitalId : undefined;
+  const [prevHospitalId, setPrevHospitalId] = useState(queryHospitalId);
+
   const [selectedService, setSelectedService] = useState<ExaminationService | null>(null);
 
   const [filters, setFilters] = useState<ServiceSearchParams>({
@@ -41,7 +46,20 @@ export function ExaminationServiceCatalogPage() {
     pageSize: 6,
   });
 
-  const { data, isLoading, isError, error, refetch } = useExaminationServicesQuery(filters);
+  if (prevHospitalId !== queryHospitalId) {
+    setPrevHospitalId(queryHospitalId);
+    setFilters((prev) => ({ ...prev, department: 'all', page: 1 }));
+  }
+
+  const { data: hospitals } = useHospitals(Boolean(queryHospitalId));
+  const selectedHospital = queryHospitalId
+    ? hospitals?.find((hospital) => hospital.id === queryHospitalId)
+    : undefined;
+
+  const { data, isLoading, isError, error, refetch } = useExaminationServicesQuery({
+    ...filters,
+    hospitalId: queryHospitalId,
+  });
 
   const services = useMemo(() => data?.data ?? [], [data?.data]);
   const total = data?.total ?? 0;
@@ -142,7 +160,10 @@ export function ExaminationServiceCatalogPage() {
   const handleCloseModal = () => {
     setSelectedService(null);
     if (serviceId || searchParams.has('serviceId')) {
-      navigate('/services', { replace: true });
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('serviceId');
+      const nextSearch = nextParams.toString();
+      navigate(nextSearch ? `/services?${nextSearch}` : '/services', { replace: true });
     }
   };
 
@@ -176,6 +197,28 @@ export function ExaminationServiceCatalogPage() {
               Danh mục Dịch vụ
             </h1>
           </div>
+
+          {queryHospitalId && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200/80 bg-sky-50/70 px-4 py-2.5 text-sm text-slate-700">
+              <div className="flex items-center gap-2">
+                <Building2 className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+                <span>
+                  Đang lọc dịch vụ tại cơ sở:{' '}
+                  <strong className="font-semibold text-slate-900">
+                    {selectedHospital
+                      ? `${selectedHospital.name} (${selectedHospital.hospitalCode})`
+                      : `Cơ sở #${queryHospitalId}`}
+                  </strong>
+                </span>
+              </div>
+              <Link
+                to="/booking"
+                className="text-xs font-semibold text-sky-700 transition-colors hover:text-sky-800 hover:underline"
+              >
+                Đổi cơ sở khám
+              </Link>
+            </div>
+          )}
 
           {/* Search & Filter Card */}
           <section
