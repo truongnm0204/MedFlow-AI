@@ -50,20 +50,6 @@ function numberOrNull(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
-/**
- * Contract BE xác nhận: `servicePointId` trong response là STRING.
- * Chấp nhận cả number và numeric-string ("12" -> 12); chuỗi không parse được -> null
- * (không bịa điểm phục vụ).
- */
-function servicePointIdOrNull(value: unknown): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value.trim());
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
-
 export async function enrollVisitQueueApi(
   visitIdOrCode: string | number,
   payload: QueueEnrollmentRequestDto,
@@ -79,7 +65,7 @@ export async function enrollVisitQueueApi(
     ticketNo: stringOrNull(record.ticketNo),
     queueNumber: numberOrNull(record.queueNumber),
     queueDate: stringOrNull(record.queueDate),
-    servicePointId: servicePointIdOrNull(record.servicePointId),
+    servicePointId: numberOrNull(record.servicePointId),
     roomCode: stringOrNull(record.roomCode),
     roomName: stringOrNull(record.roomName),
     status: stringOrNull(record.status) ?? 'WAITING',
