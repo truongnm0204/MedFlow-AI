@@ -116,7 +116,7 @@ export interface DiagnosticQueueEntryItemDto {
   queueEntryId: number;
   formattedQueueEntryId: string;
   queueNumber: number;
-  ticketNo: string;
+  ticketNo: string | null;
   servingOrder: number;
   queueDate: string;
   queueType: string;
@@ -317,7 +317,7 @@ export interface ManageDiagnosticQueueActionResponseDto {
   message: string;
   queueEntryId: number;
   formattedQueueEntryId: string;
-  ticketNo: string;
+  ticketNo: string | null;
   queueNumber: number;
   orderId?: number | null;
   orderCode?: string | null;

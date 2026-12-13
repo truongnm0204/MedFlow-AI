@@ -116,11 +116,12 @@ export function DiagnosticQueueManageTable({
         </thead>
         <tbody className="divide-y divide-border text-xs">
           {entries.map((entry) => {
+            const selectedKey = selectedEntryId?.toUpperCase() ?? null;
             const isSelected =
-              Boolean(selectedEntryId) &&
-              (entry.formattedQueueEntryId.toUpperCase() === selectedEntryId!.toUpperCase() ||
-                entry.id.toUpperCase() === selectedEntryId!.toUpperCase() ||
-                entry.ticketNo.toUpperCase() === selectedEntryId!.toUpperCase());
+              Boolean(selectedKey) &&
+              (entry.formattedQueueEntryId.toUpperCase() === selectedKey ||
+                entry.id.toUpperCase() === selectedKey ||
+                (entry.ticketNo ?? '').toUpperCase() === selectedKey);
 
             const statusMeta = QUEUE_STATUS_META[entry.status] ?? {
               label: entry.statusLabel || entry.status || queueStatusLabel(entry.status),
@@ -160,9 +161,15 @@ export function DiagnosticQueueManageTable({
                 {/* Ticket & Queue ID */}
                 <td className="py-3 pr-3 align-top">
                   <div className="flex items-center gap-1.5">
-                    <span className="inline-flex h-6 min-w-12 items-center justify-center rounded-md bg-navy px-2 font-mono text-xs font-bold text-white">
-                      {entry.ticketNo}
-                    </span>
+                    {entry.ticketNo ? (
+                      <span className="inline-flex h-6 min-w-12 items-center justify-center rounded-md bg-navy px-2 font-mono text-xs font-bold text-white">
+                        {entry.ticketNo}
+                      </span>
+                    ) : (
+                      <span className="inline-flex h-6 items-center rounded-md border border-dashed border-border px-2 text-[10px] font-semibold text-sub">
+                        Chưa xếp số
+                      </span>
+                    )}
                     <span className="font-mono text-[10px] font-semibold text-sub">
                       #{entry.servingOrder}
                     </span>
@@ -326,7 +333,7 @@ export function DiagnosticQueueManageTable({
                         event.stopPropagation();
                         onSelectEntry(entry);
                       }}
-                      aria-label={`Xem chi tiết lượt xếp hàng ${entry.ticketNo} (chỉ mở chi tiết)`}
+                      aria-label={`Xem chi tiết lượt xếp hàng ${entry.ticketNo ?? 'chưa xếp số'} (chỉ mở chi tiết)`}
                       data-testid={`row-action-detail-${entry.formattedQueueEntryId}`}
                       className="inline-flex items-center gap-1 rounded-lg border border-border bg-white px-2 py-1 text-[11px] font-semibold text-navy transition-colors hover:bg-canvas"
                     >

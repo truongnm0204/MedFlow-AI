@@ -153,7 +153,7 @@ export function DiagnosticQueueManagePage() {
           item.formattedQueueEntryId.toUpperCase() === normalized ||
           item.id.toUpperCase() === normalized ||
           String(item.queueEntryId) === normalized ||
-          item.ticketNo.toUpperCase() === normalized ||
+          (item.ticketNo ?? '').toUpperCase() === normalized ||
           (item.orderCode && item.orderCode.toUpperCase() === normalized),
       );
       if (matched) {
@@ -182,7 +182,7 @@ export function DiagnosticQueueManagePage() {
         (item.formattedQueueEntryId.toUpperCase() === normalized ||
           item.id.toUpperCase() === normalized ||
           String(item.queueEntryId) === normalized ||
-          item.ticketNo.toUpperCase() === normalized ||
+          (item.ticketNo ?? '').toUpperCase() === normalized ||
           (item.orderCode && item.orderCode.toUpperCase() === normalized)),
     );
     if (detailQuery.data?.entry) {
