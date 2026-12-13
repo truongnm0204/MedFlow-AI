@@ -325,4 +325,30 @@ describe('AppointmentDetailPage — nhãn quá giờ/vắng mặt theo giờ ser
     expect(screen.queryByText('Lý do hủy lịch hẹn:')).toBeNull();
     expect(screen.queryByText('Người bệnh chủ động hủy lịch hẹn trước giờ khám.')).toBeNull();
   });
+
+  it('status NO_SHOW không hiển thị khối đến sớm/trễ dù đồng hồ lùi về trước giờ hẹn', async () => {
+    setClock(new Date(2026, 9, 13, 7, 0));
+    detailAppointment = makeAppointment({
+      ...BE_SLOT,
+      checkInOpensAt: '2026-10-13T07:00:00',
+      status: 'NO_SHOW',
+      statusBannerLabel: 'NO_SHOW',
+    });
+
+    renderDetail('apt-1013-0902');
+
+    expect(await screen.findByText('Vắng mặt')).toBeInTheDocument();
+    expect(
+      screen.getByText('Không check-in trong khung giờ tiếp đón (09:00–09:30)'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Tình trạng đến khám')).toBeNull();
+    expect(screen.queryByText(/Đến sớm/i)).toBeNull();
+    expect(screen.queryByText(/Chưa tới giờ check-in/i)).toBeNull();
+    expect(screen.queryByText(/Check-in mở từ/i)).toBeNull();
+
+    setClock(new Date(2026, 9, 13, 6, 30));
+    expect(screen.queryByText('Tình trạng đến khám')).toBeNull();
+    expect(screen.queryByText(/Chưa tới giờ check-in/i)).toBeNull();
+    expect(screen.queryByText(/Check-in mở từ/i)).toBeNull();
+  });
 });

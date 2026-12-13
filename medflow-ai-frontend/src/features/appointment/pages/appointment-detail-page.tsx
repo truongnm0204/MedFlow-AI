@@ -91,16 +91,17 @@ export function AppointmentDetailPage() {
   const isCompleted = appointment ? COMPLETED_STATUSES.includes(appointment.status) : false;
   const timingSource = appointment ? toAppointmentTimingSource(appointment) : null;
   const timing = timingSource ? resolvePatientAppointmentTimeState(timingSource, now) : null;
-  const arrivalTiming = timingSource ? resolveArrivalTiming(timingSource, now.getTime()) : null;
+  const isAwaiting = appointment ? isPatientAwaitingStatus(appointment.status) : false;
+  const isLate = isAwaiting && timing?.state === 'late';
+  const isNoShow =
+    appointment && timing ? isPatientNoShowDisplay(appointment.status, timing) : false;
+  const arrivalTiming =
+    !isNoShow && timingSource ? resolveArrivalTiming(timingSource, now.getTime()) : null;
   const checkInOpensAt = appointment ? parseAppointmentInstant(appointment.checkInOpensAt) : null;
   const checkInOpensLabel = checkInOpensAt
     ? `Check-in mở từ ${formatClockTime(checkInOpensAt)}`
     : null;
   const isCheckInLocked = arrivalTiming?.state === 'not-open';
-  const isAwaiting = appointment ? isPatientAwaitingStatus(appointment.status) : false;
-  const isLate = isAwaiting && timing?.state === 'late';
-  const isNoShow =
-    appointment && timing ? isPatientNoShowDisplay(appointment.status, timing) : false;
   const lateNotice = timing ? formatPatientLateNotice(timing) : null;
   const isCancelled = appointment
     ? CANCELLED_STATUSES.includes(appointment.status) && !isNoShow
@@ -700,11 +701,12 @@ export function AppointmentDetailPage() {
 
                 {/* RIGHT COLUMN (lg:col-span-4) */}
                 <div className="space-y-6 lg:col-span-4">
-                  {arrivalTiming ? (
-                    <ArrivalStatusPanel timing={arrivalTiming} />
-                  ) : checkInOpensLabel ? (
-                    <p className="text-xs font-semibold text-sub">{checkInOpensLabel}</p>
-                  ) : null}
+                  {!isNoShow &&
+                    (arrivalTiming ? (
+                      <ArrivalStatusPanel timing={arrivalTiming} />
+                    ) : checkInOpensLabel ? (
+                      <p className="text-xs font-semibold text-sub">{checkInOpensLabel}</p>
+                    ) : null)}
 
                   {/* Card 3: Dark Sky Queue Number & Check-in Card (Figma 17:1340) */}
                   <section
