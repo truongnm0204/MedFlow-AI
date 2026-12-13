@@ -24,6 +24,7 @@ import type {
   ConsultationVisitSummaryDto,
   ConsultationWorkspaceState,
 } from '../types/consultation-workspace.types';
+import { isActiveDiagnosticOrder } from '../utils/diagnostic-order-status';
 
 export interface ConsultationCompleteVisitPanelProps {
   workspaceState: ConsultationWorkspaceState | (string & {});
@@ -158,7 +159,7 @@ export function ConsultationCompleteVisitPanel({
   const hasPrimaryDiagnosis = Boolean(primaryDiagnosis) && !requiresDiagnosisReconfirmation;
 
   const activeDiagnosticOrders = (clinicalContext.diagnosticOrders ?? []).filter(
-    (order) => order.status !== 'CANCELLED',
+    isActiveDiagnosticOrder,
   );
   const performedAwaitingResultOrders = activeDiagnosticOrders.filter(
     (order) =>

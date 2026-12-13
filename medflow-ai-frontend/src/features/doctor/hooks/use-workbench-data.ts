@@ -92,7 +92,6 @@ export function useWorkbenchData(explicitPermissions?: readonly string[] | null)
   const timelineCode =
     timelineQuery.data?.stages.find((stage) => stage.state === 'CURRENT')?.code ?? null;
   const derivedStep = resolveWorkbenchStep(workspace, timelineCode);
-  const viewedStep = Math.min(Math.max(manualStep ?? derivedStep, 1), derivedStep);
   const gates = useMemo(() => {
     const result: Record<number, StepGate> = {};
     for (let step = 1; step <= WORKBENCH_STEPS.length; step += 1) {
@@ -100,6 +99,14 @@ export function useWorkbenchData(explicitPermissions?: readonly string[] | null)
     }
     return result;
   }, [workspace]);
+  // Ca mới mở phiên dừng ở bước 1 (Khám) nên `derivedStep` = 1 dù bước 2 "Chỉ định CLS" đã mở
+  // cổng; cho phép tiến đúng một bước khi cổng mở để nút chính không bị kẹt lại.
+  const requestedStep = manualStep ?? derivedStep;
+  const oneStepForward =
+    manualStep !== null && manualStep === derivedStep + 1 && gates[manualStep]?.enabled
+      ? manualStep
+      : null;
+  const viewedStep = oneStepForward ?? Math.min(Math.max(requestedStep, 1), derivedStep);
 
   const doctorName =
     workspace?.visit.assignedDoctorName?.trim() ||
