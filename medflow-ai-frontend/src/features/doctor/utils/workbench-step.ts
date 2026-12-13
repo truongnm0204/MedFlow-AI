@@ -62,35 +62,36 @@ function findAction(
   return workspace?.allowedActions.find((action) => ids.includes(action.id));
 }
 
+function activeDiagnosticOrders(workspace: ConsultationWorkspaceResponseDto | null) {
+  const orders = workspace?.clinicalContext.diagnosticOrders ?? [];
+  return orders.filter((order) => order.status !== 'CANCELLED');
+}
+
 function workspaceStep(workspace: ConsultationWorkspaceResponseDto | null): number {
   if (!workspace) return 1;
   const context = workspace.clinicalContext;
-  if (
+  const finalized =
     workspace.workspaceState === 'COMPLETED' ||
     context.medicalRecordStatus === 'FINALIZED' ||
-    context.diagnoses.some((diagnosis) => diagnosis.isPrimary && diagnosis.status === 'CONFIRMED')
-  ) {
-    return 5;
-  }
+    context.diagnoses.some((diagnosis) => diagnosis.isPrimary && diagnosis.status === 'CONFIRMED');
+  if (finalized) return 5;
 
   const hasClinicalRecord = context.currentRevisionNo !== null && context.currentRevisionNo > 0;
   if (!hasClinicalRecord) return 1;
-
-  const orders = (context.diagnosticOrders ?? []).filter((order) => order.status !== 'CANCELLED');
-  const summary = context.diagnosticSummary;
-  if (
-    summary.allMandatoryResultsReady ||
-    (orders.length > 0 && summary.mandatoryPendingCount === 0)
-  ) {
-    return 4;
-  }
-  if (orders.length > 0 || summary.totalQueueEntries > 0) return 3;
+  const orders = activeDiagnosticOrders(workspace);
+  const resultsReady =
+    context.diagnosticSummary.allMandatoryResultsReady ||
+    (orders.length > 0 && context.diagnosticSummary.mandatoryPendingCount === 0);
+  if (resultsReady) return 4;
+  if (orders.length > 0 || context.diagnosticSummary.totalQueueEntries > 0) return 3;
   return 2;
 }
 
 /**
- * Bước hiện tại = journey/timeline BE khi đã vào giai đoạn CLS trở đi; giai đoạn khám dùng
- * dữ liệu workspace (bản chiếu của cùng VisitJourneyService) để phân biệt Khám / Chỉ định CLS.
+ * Bước hiện tại: journey/timeline BE từ giai đoạn CLS; giai đoạn khám dùng workspace để tách
+ * Khám / Chỉ định CLS. Ca vừa mở phiên (IN_PROGRESS) chưa chỉ định CLS vào bước 1 "Khám" vì
+ * revision 1 không chứng minh đã sang bước 2, còn journey/queue cũ có thể sót (DEFERRED/quá ngày).
+ * RETURN_CONSULTATION giữ bước 4/5 vì revision đến từ lần khám trước.
  */
 export function resolveWorkbenchStep(
   workspace: ConsultationWorkspaceResponseDto | null,
@@ -99,6 +100,13 @@ export function resolveWorkbenchStep(
   const ownStep = workspaceStep(workspace);
   if (ownStep === 5) return 5;
   const code = (timelineCode ?? '').trim().toUpperCase();
+  const freshExam =
+    workspace !== null &&
+    workspace.workspaceState === 'IN_PROGRESS' &&
+    ![workspace.visit.status, workspace.queue?.queueType].includes('RETURN_CONSULTATION') &&
+    code !== 'RETURN_CONSULTATION' &&
+    activeDiagnosticOrders(workspace).length === 0;
+  if (freshExam) return 1;
   const journeyStep = TIMELINE_STEP[code];
   if (journeyStep !== undefined && journeyStep >= 3) return journeyStep;
   return ownStep;
