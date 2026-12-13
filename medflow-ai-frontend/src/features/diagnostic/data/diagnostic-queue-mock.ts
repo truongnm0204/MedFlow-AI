@@ -974,7 +974,7 @@ function findMockEntry(idOrCode: string): DiagnosticQueueEntryItemDto | undefine
       entry.id.toUpperCase() === normalized ||
       entry.formattedQueueEntryId.toUpperCase() === normalized ||
       String(entry.queueEntryId) === normalized ||
-      entry.ticketNo.toUpperCase() === normalized ||
+      (entry.ticketNo ?? '').toUpperCase() === normalized ||
       (entry.orderCode && entry.orderCode.toUpperCase() === normalized) ||
       (entry.orderId && String(entry.orderId) === normalized),
   );
@@ -1007,25 +1007,29 @@ export function resolveMockDiagnosticQueueBoard(
 
   if (params?.category && params.category.toUpperCase() !== 'ALL') {
     const cat = params.category.trim().toUpperCase();
-    filteredEntries = filteredEntries.filter((e) => e.category.toUpperCase() === cat);
+    filteredEntries = filteredEntries.filter((e) => (e.category ?? '').toUpperCase() === cat);
   }
 
   const rawQueueStatus = params?.queueStatus ?? params?.status;
   if (rawQueueStatus && rawQueueStatus.toUpperCase() !== 'ALL') {
     const st = rawQueueStatus.trim().toUpperCase();
-    filteredEntries = filteredEntries.filter((e) => e.status.toUpperCase() === st);
+    filteredEntries = filteredEntries.filter((e) => (e.status ?? '').toUpperCase() === st);
   }
 
   if (params?.priority && params.priority.toUpperCase() !== 'ALL') {
     const prio = params.priority.trim().toUpperCase();
     filteredEntries = filteredEntries.filter(
-      (e) => e.priority.toUpperCase() === prio || e.clinicalPriority.toUpperCase() === prio,
+      (e) =>
+        (e.priority ?? '').toUpperCase() === prio ||
+        (e.clinicalPriority ?? '').toUpperCase() === prio,
     );
   }
 
   if (params?.presenceStatus && params.presenceStatus.toUpperCase() !== 'ALL') {
     const pres = params.presenceStatus.trim().toUpperCase();
-    filteredEntries = filteredEntries.filter((e) => e.presenceStatus.toUpperCase() === pres);
+    filteredEntries = filteredEntries.filter(
+      (e) => (e.presenceStatus ?? '').toUpperCase() === pres,
+    );
   }
 
   if (params?.activeOnly) {
@@ -1340,7 +1344,7 @@ export function callNextMockDiagnosticPatient(
       (e.status === 'READY' || e.status === 'WAITING') &&
       (!payload?.category ||
         payload.category === 'ALL' ||
-        e.category.toUpperCase() === payload.category.trim().toUpperCase()),
+        (e.category ?? '').toUpperCase() === payload.category.trim().toUpperCase()),
   );
 
   if (!candidate) {

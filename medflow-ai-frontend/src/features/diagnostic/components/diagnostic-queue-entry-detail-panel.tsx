@@ -326,7 +326,7 @@ export function DiagnosticQueueEntryDetailPanel({
           <div>
             <div className="flex items-center gap-2">
               <span className="inline-flex h-7 items-center rounded-lg bg-navy px-2.5 font-mono text-sm font-bold text-white">
-                {entry.ticketNo}
+                {entry.ticketNo ?? 'Chưa xếp số'}
               </span>
               <span className="font-mono text-xs font-bold text-navy">
                 {entry.formattedQueueEntryId}
