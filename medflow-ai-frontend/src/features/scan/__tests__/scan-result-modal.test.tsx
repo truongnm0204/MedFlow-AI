@@ -404,13 +404,20 @@ describe('ScanResultModal', () => {
     renderModal(buildAppointmentResult());
     fireEvent.click(screen.getByRole('button', { name: /Check-in bệnh nhân/i }));
 
-    fireEvent.change(await screen.findByLabelText(/Lý do đến khám hôm nay/i), {
-      target: { value: 'Tái khám cao huyết áp định kỳ' },
-    });
+    // Timeout tường minh: flow click Xác nhận → mutation reject 409 → catch → re-render
+    // nhiều bước bất đồng bộ; mặc định 1000ms không đủ trên CI chậm.
+    fireEvent.change(
+      await screen.findByLabelText(/Lý do đến khám hôm nay/i, {}, { timeout: 5000 }),
+      {
+        target: { value: 'Tái khám cao huyết áp định kỳ' },
+      },
+    );
     fireEvent.click(screen.getByLabelText(/Đã đối chiếu thông tin CCCD/i));
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }));
 
-    expect(await screen.findByText(/Lịch hẹn đã được ghi nhận vắng mặt\./)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Lịch hẹn đã được ghi nhận vắng mặt\./, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Xác Nhận Check-in Lịch Hẹn Khám')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Tạo lượt walk-in/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Đặt lịch mới/i })).toBeInTheDocument();
