@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Calendar, ChevronRight, Home } from 'lucide-react';
+import { Building2, Calendar, ChevronRight, Home } from 'lucide-react';
 
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
@@ -13,6 +13,7 @@ import { DoctorPagination } from '../components/doctor-pagination';
 import { DoctorSearchBar } from '../components/doctor-search-bar';
 import { DoctorSpecialtyTabs } from '../components/doctor-specialty-tabs';
 import { useDoctorSearch } from '../hooks/use-doctor-search';
+import { useHospitals } from '../hooks/use-hospitals';
 import type { DoctorFilterParams, DoctorSearchResult } from '../types/doctor-search.types';
 
 export function DoctorSearchPage() {
@@ -23,6 +24,9 @@ export function DoctorSearchPage() {
   const [selectedDoctorId, setSelectedDoctorId] = useState<string | null>(null);
   const activeDoctorId = selectedDoctorId ?? doctorId ?? null;
   const querySpecialty = searchParams.get('specialty')?.trim() || 'ALL';
+  const rawHospitalId = searchParams.get('hospitalId')?.trim() ?? '';
+  const queryHospitalId = /^[1-9]\d*$/.test(rawHospitalId) ? rawHospitalId : undefined;
+  const [prevHospitalId, setPrevHospitalId] = useState(queryHospitalId);
 
   const [filters, setFilters] = useState<DoctorFilterParams>({
     keyword: '',
@@ -34,7 +38,20 @@ export function DoctorSearchPage() {
     pageSize: 6,
   });
 
-  const { data, isLoading } = useDoctorSearch(filters);
+  if (prevHospitalId !== queryHospitalId) {
+    setPrevHospitalId(queryHospitalId);
+    setFilters((prev) => ({ ...prev, page: 1 }));
+  }
+
+  const { data: hospitals } = useHospitals(Boolean(queryHospitalId));
+  const selectedHospital = queryHospitalId
+    ? hospitals?.find((hospital) => hospital.id === queryHospitalId)
+    : undefined;
+
+  const { data, isLoading } = useDoctorSearch({
+    ...filters,
+    hospitalId: queryHospitalId,
+  });
 
   const doctors = data?.items ?? [];
   const total = data?.total ?? 0;
@@ -101,7 +118,8 @@ export function DoctorSearchPage() {
   const handleCloseModal = () => {
     setSelectedDoctorId(null);
     if (doctorId) {
-      navigate('/doctors', { replace: true });
+      const search = searchParams.toString();
+      navigate(search ? `/doctors?${search}` : '/doctors', { replace: true });
     }
   };
 
@@ -142,6 +160,28 @@ export function DoctorSearchPage() {
               </span>
             </div>
           </div>
+
+          {queryHospitalId && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200/80 bg-sky-50/70 px-4 py-2.5 text-sm text-slate-700">
+              <div className="flex items-center gap-2">
+                <Building2 className="h-4 w-4 shrink-0 text-sky-600" aria-hidden="true" />
+                <span>
+                  Đang lọc bác sĩ tại cơ sở:{' '}
+                  <strong className="font-semibold text-slate-900">
+                    {selectedHospital
+                      ? `${selectedHospital.name} (${selectedHospital.hospitalCode})`
+                      : `Cơ sở #${queryHospitalId}`}
+                  </strong>
+                </span>
+              </div>
+              <Link
+                to="/booking"
+                className="text-xs font-semibold text-sky-700 transition-colors hover:text-sky-800 hover:underline"
+              >
+                Đổi cơ sở khám
+              </Link>
+            </div>
+          )}
 
           {/* Search & Filter Card */}
           <section

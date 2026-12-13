@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
+  ClipboardList,
   PauseCircle,
   Play,
   RefreshCw,
@@ -13,6 +14,11 @@ import { type FormEvent, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { formatVnd } from '@/features/payment/utils/payment-format';
+import {
+  enrollVisitQueueApi,
+  QUEUE_ENROLLMENT_ERROR_LABELS,
+  queueEnrollmentErrorCode,
+} from '@/shared/api/queue-enrollments.api';
 import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { queueStatusLabel, queueTypeLabel, visitStatusLabel } from '@/shared/lib/status-label';
@@ -21,6 +27,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 import { Spinner } from '@/shared/ui/spinner';
+import { toast } from '@/shared/ui/toast';
 
 import {
   deferReceptionVisitOrOrdersApi,
@@ -42,7 +49,7 @@ export interface ReceptionVisitResumeModalProps {
   onDeferred?: (result: DeferVisitOrOrdersResponseDto) => void;
 }
 
-type ModalMode = 'DIAGNOSTIC' | 'RETURN_CONSULTATION' | 'DEFER';
+type ModalMode = 'DIAGNOSTIC' | 'RETURN_CONSULTATION' | 'EXAMINATION' | 'DEFER';
 
 const PRESENCE_BADGE: Record<string, { label: string; tone: 'emerald' | 'amber' | 'slate' }> = {
   PRESENT: { label: 'Có mặt hôm nay', tone: 'emerald' },
@@ -117,7 +124,7 @@ export function ReceptionVisitResumeModal({
     enabled:
       open &&
       Boolean(activeVisitKey) &&
-      (mode === 'RETURN_CONSULTATION' || mode === 'DIAGNOSTIC') &&
+      (mode === 'RETURN_CONSULTATION' || mode === 'DIAGNOSTIC' || mode === 'EXAMINATION') &&
       Boolean(ctx),
     retry: false,
   });
@@ -195,6 +202,41 @@ export function ReceptionVisitResumeModal({
         queryKey: ['reception-visit-resume-context', activeVisitKey],
       });
       onResumed?.(res);
+    },
+  });
+
+  // #1002 — xếp lại lượt khám lần đầu: endpoint queue-enrollments target EXAMINATION
+  // (khác /resume — không xác nhận hiện diện, không thu trùng phí).
+  const enrollMutation = useMutation({
+    mutationFn: async () => {
+      if (!ctx) throw new Error('Chưa tải ngữ cảnh lượt khám.');
+      const replacementIdNum = selectedReassignDoctorId.trim()
+        ? Number.parseInt(selectedReassignDoctorId.trim(), 10)
+        : null;
+      const replacementDoctorId =
+        replacementIdNum && Number.isFinite(replacementIdNum) && replacementIdNum > 0
+          ? replacementIdNum
+          : null;
+      const note = resumeNotes.trim();
+      return enrollVisitQueueApi(ctx.visitCode, {
+        target: 'EXAMINATION',
+        note: note || undefined,
+        // Mặc định giữ nguyên bác sĩ phụ trách -> không gửi replacementDoctorId.
+        replacementDoctorId,
+        reassignmentReason: replacementDoctorId && note ? note : null,
+      });
+    },
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({
+        queryKey: ['reception-visit-resume-context', activeVisitKey],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['reception', 'examination-queue'] });
+      void queryClient.invalidateQueries({ queryKey: ['appointment', 'journey'] });
+      toast.success(
+        `Đã xếp lại lượt khám, STT mới ${res.ticketNo?.trim() || res.queueNumber || '—'}.`,
+        'Xếp lại lượt khám',
+      );
+      onClose();
     },
   });
 
@@ -299,6 +341,18 @@ export function ReceptionVisitResumeModal({
     }
   };
 
+  const handleSubmitEnrollExamination = async () => {
+    setLocalValidationError(null);
+    if (!ctx) return;
+    // KHÔNG tự chặn client — điều kiện (đã có vé active / visit terminal / chênh giá)
+    // do BE trả qua lỗi 409 và map tiếng Việt bên dưới.
+    try {
+      await enrollMutation.mutateAsync();
+    } catch {
+      /* Hiển thị qua enrollMutation.error */
+    }
+  };
+
   const presenceMeta = ctx
     ? (PRESENCE_BADGE[ctx.presenceState?.toUpperCase()] ?? {
         label: 'Không xác định',
@@ -306,10 +360,22 @@ export function ReceptionVisitResumeModal({
       })
     : null;
 
+  const enrollErrorCode = enrollMutation.error
+    ? queueEnrollmentErrorCode(enrollMutation.error)
+    : null;
+  const resumeErrorCode = resumeMutation.error
+    ? queueEnrollmentErrorCode(resumeMutation.error)
+    : null;
   const activeError =
     localValidationError ??
+    (mode === 'EXAMINATION' && enrollMutation.error
+      ? ((enrollErrorCode ? QUEUE_ENROLLMENT_ERROR_LABELS[enrollErrorCode] : null) ??
+        getErrorMessage(enrollMutation.error))
+      : null) ??
     (resumeMutation.error
-      ? (resolveDoctorCapacityError(resumeMutation.error) ?? getErrorMessage(resumeMutation.error))
+      ? ((resumeErrorCode ? QUEUE_ENROLLMENT_ERROR_LABELS[resumeErrorCode] : null) ??
+        resolveDoctorCapacityError(resumeMutation.error) ??
+        getErrorMessage(resumeMutation.error))
       : null) ??
     (deferMutation.error
       ? (resolveDoctorCapacityError(deferMutation.error) ?? getErrorMessage(deferMutation.error))
@@ -467,7 +533,7 @@ export function ReceptionVisitResumeModal({
             <div
               role="tablist"
               aria-label="Chế độ xử lý lượt khám qua ngày"
-              className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+              className="grid grid-cols-1 gap-2 sm:grid-cols-4"
             >
               <button
                 type="button"
@@ -503,6 +569,24 @@ export function ReceptionVisitResumeModal({
               >
                 <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Khám kết luận</span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'EXAMINATION'}
+                onClick={() => {
+                  setMode('EXAMINATION');
+                  setLocalValidationError(null);
+                }}
+                className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors ${
+                  mode === 'EXAMINATION'
+                    ? 'border-primary bg-primary text-white'
+                    : 'border-border bg-white text-navy hover:bg-canvas'
+                }`}
+              >
+                <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Tiếp tục khám lần đầu</span>
               </button>
 
               <button
@@ -794,6 +878,83 @@ export function ReceptionVisitResumeModal({
                   >
                     <Stethoscope className="h-4 w-4" aria-hidden="true" />
                     <span>Xác nhận có mặt & Xếp hàng Khám kết luận</span>
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {mode === 'EXAMINATION' ? (
+              <div className="space-y-3 rounded-xl border border-border bg-white p-4">
+                <div className="text-xs font-bold text-navy">
+                  Xếp lại lượt khám lần đầu (vé hàng đợi cũ đã đóng — không thu trùng phí khám)
+                </div>
+                <p className="text-xs text-sub">
+                  Bác sĩ phụ trách:{' '}
+                  <strong className="text-ink">{ctx.assignedDoctorName ?? 'Chưa phân công'}</strong>
+                  . Có thể đổi sang bác sĩ khác; chỉ bác sĩ cùng giá khám mới được chấp nhận — quyết
+                  định thuộc máy chủ, lỗi sẽ hiển thị nguyên nhân cụ thể.
+                </p>
+
+                <div>
+                  <label
+                    htmlFor="resume-exam-doctor"
+                    className="block text-xs font-semibold text-navy"
+                  >
+                    Bác sĩ khám (mặc định giữ nguyên bác sĩ phụ trách)
+                  </label>
+                  <select
+                    id="resume-exam-doctor"
+                    value={selectedReassignDoctorId}
+                    onChange={(e) => {
+                      setSelectedReassignDoctorId(e.target.value);
+                      setLocalValidationError(null);
+                    }}
+                    className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-xs text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value="">
+                      Giữ nguyên bác sĩ phụ trách ({ctx.assignedDoctorName ?? 'mặc định'})
+                    </option>
+                    {(assignableDoctorsQuery.data ?? []).map((doc) => (
+                      <option key={doc.doctorId} value={String(doc.doctorId)}>
+                        {doc.fullName} ({doc.doctorCode}){doc.roomCode ? ` • ${doc.roomCode}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[11px] text-sub">
+                    Đổi bác sĩ khác giá sẽ bị máy chủ chặn (báo lỗi rõ ràng khi xếp lại).
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="resume-exam-notes"
+                    className="block text-xs font-semibold text-navy"
+                  >
+                    Ghi chú tiếp đón (tùy chọn)
+                  </label>
+                  <textarea
+                    id="resume-exam-notes"
+                    rows={2}
+                    value={resumeNotes}
+                    onChange={(e) => setResumeNotes(e.target.value)}
+                    placeholder="Ví dụ: Bệnh nhân quay lại sau khi vé hôm trước bị đóng ngày..."
+                    className="mt-1 w-full rounded-lg border border-border bg-white px-3 py-2 text-xs text-ink focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button type="button" variant="secondary" size="sm" onClick={onClose}>
+                    Đóng
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    loading={enrollMutation.isPending}
+                    onClick={() => void handleSubmitEnrollExamination()}
+                  >
+                    <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                    <span>Xếp lại lượt khám</span>
                   </Button>
                 </div>
               </div>

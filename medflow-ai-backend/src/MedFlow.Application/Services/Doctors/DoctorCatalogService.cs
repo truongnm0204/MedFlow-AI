@@ -78,6 +78,11 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
         if (request.PageSize < 1 || request.PageSize > 50)
             throw new ValidationException("Kích thước trang phải từ 1 đến 50.");
 
+        if (request.HospitalId is <= 0)
+            throw new ValidationException("Mã cơ sở y tế không hợp lệ.");
+
+        var hospitalIdFilter = request.HospitalId;
+
         string? specialtyFilter = null;
         if (!string.IsNullOrWhiteSpace(request.Specialty) &&
             !string.Equals(request.Specialty.Trim(), "ALL", StringComparison.OrdinalIgnoreCase))
@@ -109,12 +114,16 @@ public sealed class DoctorCatalogService : IDoctorCatalogService
         // only. Loading the graph for every doctor made PostgreSQL expand the cartesian product of
         // examination_slots × doctor_service_authorizations × service_prices × hospital_rooms.
         var filterRows = await ActiveDoctors()
+            .Where(d => !hospitalIdFilter.HasValue ||
+                d.HospitalId == hospitalIdFilter.Value ||
+                (d.HospitalId == null && d.Staff != null && d.Staff.HospitalId == hospitalIdFilter.Value))
             .Where(d => d.ServiceAuthorizations.Any(a =>
                 a.IsActive == true &&
                 a.Service != null &&
                 a.Service.IsActive == true &&
                 a.Service.ServiceType == "EXAMINATION" &&
-                a.Service.AllowsOnlineBooking == true))
+                a.Service.AllowsOnlineBooking == true &&
+                (!hospitalIdFilter.HasValue || a.Service.HospitalId == hospitalIdFilter.Value)))
             .OrderBy(d => d.Id)
             .Select(d => new DoctorFilterRow
             {

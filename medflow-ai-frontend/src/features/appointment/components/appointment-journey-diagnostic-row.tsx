@@ -1,6 +1,7 @@
 import { FileText, MapPin, QrCode, Wallet } from 'lucide-react';
 
 import { Badge } from '@/shared/ui/badge';
+import { isQueueTicketClosed, isQueueTicketLive } from '@/shared/lib/queue-ticket';
 import { queueStatusLabelOrNull } from '@/shared/lib/status-label';
 
 import {
@@ -44,9 +45,16 @@ export function DiagnosticRow({ diagnostic, visitCode }: DiagnosticRowProps) {
   // Chỉ nhận đường dẫn nội bộ ('/' nhưng không phải '//host'); giá trị lạ thì bỏ.
   const slipHref =
     rawSlipUrl && rawSlipUrl.startsWith('/') && !rawSlipUrl.startsWith('//') ? rawSlipUrl : null;
-  const ticketNo = diagnostic.ticketNo?.trim() || null;
-  const queueLabel = queueStatusLabelOrNull(diagnostic.queueStatus);
+  // Vé CLS đã đóng (job đóng ngày / hủy) hoặc qua ngày -> không bảo bệnh nhân chờ số đã đóng.
+  const ticketLive = isQueueTicketLive(diagnostic);
+  const ticketClosed = isQueueTicketClosed(diagnostic);
+  const hasTicketNumber = Boolean(diagnostic.ticketNo?.trim());
+  const showTicketNumber = hasTicketNumber && ticketLive;
+  const showWaitingState = ticketLive;
+  const ticketNo = showTicketNumber ? (diagnostic.ticketNo?.trim() ?? null) : null;
+  const queueLabel = ticketClosed ? null : queueStatusLabelOrNull(diagnostic.queueStatus);
   const waitingAhead =
+    showWaitingState &&
     typeof diagnostic.waitingAhead === 'number' &&
     Number.isInteger(diagnostic.waitingAhead) &&
     diagnostic.waitingAhead > 0
@@ -61,12 +69,16 @@ export function DiagnosticRow({ diagnostic, visitCode }: DiagnosticRowProps) {
           <p className="font-mono text-[10px] text-sub">{orderCode ?? diagnostic.serviceCode}</p>
         ) : null}
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span
-            data-testid="journey-diagnostic-ticket"
-            className="font-mono text-[11px] font-bold text-navy"
-          >
-            STT {ticketNo ?? '—'}
-          </span>
+          {ticketClosed && hasTicketNumber ? (
+            <Badge tone="slate">Vé hàng đợi đã đóng — cần xếp lại lượt</Badge>
+          ) : (
+            <span
+              data-testid="journey-diagnostic-ticket"
+              className="font-mono text-[11px] font-bold text-navy"
+            >
+              STT {ticketNo ?? '—'}
+            </span>
+          )}
           {queueLabel ? <Badge tone="sky">{queueLabel}</Badge> : null}
           {waitingAhead !== null ? (
             <span className="text-sub">Còn {waitingAhead} người trước</span>
@@ -78,19 +90,19 @@ export function DiagnosticRow({ diagnostic, visitCode }: DiagnosticRowProps) {
           </p>
         ) : null}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sub">
-          {diagnostic.roomName ? (
+          {ticketLive && diagnostic.roomName ? (
             <span className="inline-flex items-center gap-1">
               <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
               {diagnostic.roomName}
             </span>
           ) : null}
-          {diagnostic.roomLocation ? (
+          {ticketLive && diagnostic.roomLocation ? (
             <span className="inline-flex items-center gap-1">
               <MapPin className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
               {diagnostic.roomLocation}
             </span>
           ) : null}
-          {diagnostic.roomCode ? (
+          {ticketLive && diagnostic.roomCode ? (
             <span className="font-mono text-[10px] text-sub">{diagnostic.roomCode}</span>
           ) : null}
           <span className="inline-flex items-center gap-1">

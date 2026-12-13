@@ -9,7 +9,7 @@ import { formatHospitalTodayVn } from '@/shared/lib/hospital-date';
 import { MOCK_DOCTORS } from '../data/doctor-search-mock';
 import { DoctorSearchPage } from '../pages/doctor-search-page';
 
-function renderDoctorSearchPage() {
+function renderDoctorSearchPage(initialEntry = '/doctors') {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -20,7 +20,7 @@ function renderDoctorSearchPage() {
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <DoctorSearchPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -30,10 +30,31 @@ function renderDoctorSearchPage() {
 describe('DoctorSearchPage (SCR-APT-01)', () => {
   beforeEach(() => {
     window.scrollTo = () => {};
-    vi.spyOn(apiClient, 'get').mockImplementation(async (_url, config) => {
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url === '/hospitals') {
+        return {
+          data: [
+            {
+              id: 1,
+              hospitalCode: 'HOS-DEMO-01',
+              name: 'Bệnh viện MedFlow (giả lập)',
+              address: 'Số 1 Đường Demo, Hà Nội',
+              isActive: true,
+            },
+            {
+              id: 2,
+              hospitalCode: 'HOS-HN',
+              name: 'Siêu Bệnh Viện Hà Nội',
+              address: 'Mỹ Đình, Hà Nội',
+              isActive: true,
+            },
+          ],
+        };
+      }
       const params = (
         config as {
           params?: {
+            hospitalId?: string;
             keyword?: string;
             specialty?: string;
             degree?: string;
@@ -48,6 +69,7 @@ describe('DoctorSearchPage (SCR-APT-01)', () => {
       const specialty = params?.specialty ?? 'ALL';
       const degree = params?.degree ?? 'ALL';
       const filtered = MOCK_DOCTORS.filter((doc) => {
+        if (params?.hospitalId === '2') return false;
         if (specialty !== 'ALL' && doc.specialtyId !== specialty) return false;
         if (degree !== 'ALL' && doc.title !== degree) return false;
         if (params?.hasScheduleToday && !doc.hasScheduleToday) return false;
@@ -188,6 +210,54 @@ describe('DoctorSearchPage (SCR-APT-01)', () => {
 
     await waitFor(() => {
       expect(screen.getByText('BS.CKII Trần Quốc Tuấn')).toBeInTheDocument();
+    });
+  });
+
+  it('filters doctors by hospitalId from URL and keeps hospitalId after filter reset', async () => {
+    renderDoctorSearchPage('/doctors?hospitalId=2');
+
+    expect(await screen.findByText(/Siêu Bệnh Viện Hà Nội/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đổi cơ sở khám' })).toHaveAttribute(
+      'href',
+      '/booking',
+    );
+    expect(await screen.findByText('Không tìm thấy bác sĩ phù hợp')).toBeInTheDocument();
+
+    expect(apiClient.get).toHaveBeenCalledWith(
+      '/doctors',
+      expect.objectContaining({
+        params: expect.objectContaining({
+          hospitalId: '2',
+        }),
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nhi Khoa' }));
+
+    await waitFor(() => {
+      expect(apiClient.get).toHaveBeenCalledWith(
+        '/doctors',
+        expect.objectContaining({
+          params: expect.objectContaining({
+            hospitalId: '2',
+            specialty: 'nhi-khoa',
+          }),
+        }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt lại toàn bộ bộ lọc' }));
+
+    await waitFor(() => {
+      const doctorCalls = vi
+        .mocked(apiClient.get)
+        .mock.calls.filter(([requestUrl]) => requestUrl === '/doctors');
+      expect(doctorCalls.length).toBeGreaterThanOrEqual(3);
+      const lastConfig = doctorCalls[doctorCalls.length - 1]?.[1] as {
+        params?: { hospitalId?: string; specialty?: string };
+      };
+      expect(lastConfig?.params?.hospitalId).toBe('2');
+      expect(lastConfig?.params?.specialty).toBe('ALL');
     });
   });
 });
