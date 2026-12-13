@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 
+import { useConfirmDiagnosticOrder } from './use-diagnostic-order-review';
 import {
   useCallDiagnosticQueueEntry,
   useCancelDiagnosticQueueEntry,
@@ -21,6 +22,7 @@ import type {
 
 interface UseWorkbenchQueueActionsOptions {
   selectedEntry: DiagnosticQueueEntryItemDto | null;
+  orderCode?: string | null;
   setActionError: (message: string | null) => void;
   setActionNotice: (message: string | null) => void;
   refresh: () => void;
@@ -28,11 +30,13 @@ interface UseWorkbenchQueueActionsOptions {
 
 export function useDiagnosticWorkbenchQueueActions({
   selectedEntry,
+  orderCode,
   setActionError,
   setActionNotice,
   refresh,
 }: UseWorkbenchQueueActionsOptions) {
   const [reasonModal, setReasonModal] = useState<'missed' | 'cancel' | null>(null);
+  const confirmMutation = useConfirmDiagnosticOrder();
   const readyMutation = useMarkDiagnosticQueueReady({ invalidateRelatedQueries: false });
   const callMutation = useCallDiagnosticQueueEntry({ invalidateRelatedQueries: false });
   const startMutation = useStartDiagnosticQueueExecution({ invalidateRelatedQueries: false });
@@ -41,6 +45,7 @@ export function useDiagnosticWorkbenchQueueActions({
   const restoreMutation = useRestoreDiagnosticQueueTurn();
   const cancelMutation = useCancelDiagnosticQueueEntry();
   const isQueueBusy =
+    confirmMutation.isPending ||
     readyMutation.isPending ||
     callMutation.isPending ||
     startMutation.isPending ||
@@ -49,7 +54,36 @@ export function useDiagnosticWorkbenchQueueActions({
     restoreMutation.isPending ||
     cancelMutation.isPending;
 
-  const runQueueAction = async (kind: 'ready' | 'call' | 'start' | 'complete') => {
+  const runQueueAction = async (kind: 'confirm' | 'ready' | 'call' | 'start' | 'complete') => {
+    if (kind === 'confirm') {
+      const targetOrderCode = selectedEntry?.orderCode?.trim() || orderCode?.trim();
+      if (!targetOrderCode) {
+        setActionError(WORKBENCH_NO_DATA_REASON);
+        return;
+      }
+      setActionError(null);
+      setActionNotice(null);
+      try {
+        const result = await confirmMutation.mutateAsync({
+          idOrCode: targetOrderCode,
+          payload: {
+            isEligibilityVerified: true,
+            servicePointId: selectedEntry?.servicePointId ?? undefined,
+            expectedStateVersion: selectedEntry?.stateVersion,
+          },
+        });
+        setActionNotice(
+          result.order?.orderCode
+            ? `Đã xác nhận phiếu chỉ định ${result.order.orderCode}.`
+            : 'Đã xác nhận phiếu chỉ định cận lâm sàng.',
+        );
+        refresh();
+      } catch (error) {
+        setActionError(getErrorMessage(error, 'Không thể xác nhận phiếu chỉ định cận lâm sàng.'));
+      }
+      return;
+    }
+
     if (!selectedEntry) {
       setActionError(WORKBENCH_NO_DATA_REASON);
       return;

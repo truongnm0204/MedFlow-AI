@@ -80,7 +80,8 @@ export function workbenchStepState(
   return 'UPCOMING';
 }
 
-export type WorkbenchPrimaryKind = 'ready' | 'call' | 'start' | 'complete' | 'result' | 'verify';
+export type WorkbenchPrimaryKind =
+  'confirm' | 'ready' | 'call' | 'start' | 'complete' | 'result' | 'verify';
 
 export interface WorkbenchPrimaryAction {
   kind: WorkbenchPrimaryKind;
@@ -98,9 +99,13 @@ export function pickWorkbenchPrimary(
   step: WorkbenchStepId | null,
   entry: DiagnosticQueueEntryItemDto | null,
   resultStatus?: string | null,
+  orderStatus?: string | null,
 ): WorkbenchPrimaryAction | null {
   if (!step) return null;
   if (step === 'call') {
+    if (upper(entry?.orderStatus ?? orderStatus) === 'ORDERED') {
+      return { kind: 'confirm', label: 'Xác nhận phiếu chỉ định' };
+    }
     if (entry?.canReceive && !entry.canCall) return { kind: 'ready', label: 'Xác nhận có mặt' };
     return { kind: 'call', label: 'Gọi bệnh nhân' };
   }
@@ -145,6 +150,23 @@ export function resolveWorkbenchDisabledReason(
 ): string | null {
   if (!action) return null;
   const { entry, order, busyReason, hasResultWritePermission = true } = context;
+
+  if (action.kind === 'confirm') {
+    const orderCode = entry?.orderCode?.trim() || order?.orderCode?.trim();
+    if (!orderCode) return WORKBENCH_NO_DATA_REASON;
+    if (
+      entry?.isPaymentSettled === false ||
+      upper(entry?.blockedReason) === 'UNPAID_DIAGNOSTIC_FEE'
+    ) {
+      return (
+        (entry?.blockedReason ? blockedReasonLabel(entry.blockedReason) : null) ||
+        entry?.ineligibleReason?.trim() ||
+        entry?.disabledReason?.trim() ||
+        'Chưa hoàn tất thanh toán dịch vụ cận lâm sàng.'
+      );
+    }
+    return null;
+  }
 
   if (
     action.kind === 'ready' ||

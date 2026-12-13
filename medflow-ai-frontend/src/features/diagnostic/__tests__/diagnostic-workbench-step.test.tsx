@@ -89,4 +89,61 @@ describe('diagnostic workbench step logic', () => {
       ),
     ).toBe('Thiếu kết quả thực hiện kỹ thuật.');
   });
+
+  it('switches call primary action to confirm when orderStatus is ORDERED', () => {
+    const orderedEntry = {
+      ...baseEntry,
+      orderCode: 'ORD-202612-0001',
+      orderStatus: 'ORDERED',
+      status: 'WAITING',
+      canCall: false,
+      ineligibleReason: 'Phiếu chỉ định cận lâm sàng chưa được xác nhận.',
+      isPaymentSettled: true,
+    } as unknown as DiagnosticQueueEntryItemDto;
+
+    const action = pickWorkbenchPrimary('call', orderedEntry, null);
+    expect(action).toEqual({ kind: 'confirm', label: 'Xác nhận phiếu chỉ định' });
+    expect(
+      resolveWorkbenchDisabledReason(action, {
+        entry: orderedEntry,
+        order: null,
+        busyReason: 'Điểm đang phục vụ: A001 • Nguyễn Văn B',
+      }),
+    ).toBeNull();
+
+    const confirmedAction = pickWorkbenchPrimary(
+      'call',
+      {
+        ...orderedEntry,
+        orderStatus: 'CONFIRMED',
+        canCall: true,
+      } as unknown as DiagnosticQueueEntryItemDto,
+      null,
+    );
+    expect(confirmedAction).toEqual({ kind: 'call', label: 'Gọi bệnh nhân' });
+  });
+
+  it('disables confirm action when payment is unsettled or orderCode is missing', () => {
+    const unpaidEntry = {
+      ...baseEntry,
+      orderCode: 'ORD-202612-0002',
+      orderStatus: 'ORDERED',
+      isPaymentSettled: false,
+      blockedReason: 'UNPAID_DIAGNOSTIC_FEE',
+    } as unknown as DiagnosticQueueEntryItemDto;
+
+    const action = pickWorkbenchPrimary('call', unpaidEntry, null);
+    expect(action?.kind).toBe('confirm');
+    expect(resolveWorkbenchDisabledReason(action, { entry: unpaidEntry, order: null })).toBe(
+      'Chưa thanh toán phí CLS',
+    );
+
+    const noOrderCodeEntry = {
+      ...baseEntry,
+      orderStatus: 'ORDERED',
+    } as unknown as DiagnosticQueueEntryItemDto;
+    expect(resolveWorkbenchDisabledReason(action, { entry: noOrderCodeEntry, order: null })).toBe(
+      WORKBENCH_NO_DATA_REASON,
+    );
+  });
 });

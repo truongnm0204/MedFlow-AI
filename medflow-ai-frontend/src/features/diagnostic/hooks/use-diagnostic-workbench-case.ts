@@ -57,6 +57,7 @@ export function useDiagnosticWorkbenchCase({
 
   const queueActions = useDiagnosticWorkbenchQueueActions({
     selectedEntry,
+    orderCode: selectedEntry?.orderCode ?? activeOrder?.orderCode ?? selectedOrderCode,
     setActionError,
     setActionNotice,
     refresh,
@@ -71,7 +72,12 @@ export function useDiagnosticWorkbenchCase({
     resultStatus: activeOrder?.resultStatus ?? selectedEntry?.resultStatus,
     isResultFinalized: activeOrder?.isResultFinalized ?? selectedEntry?.isResultFinalized,
   });
-  const primary = pickWorkbenchPrimary(step, selectedEntry, activeOrder?.resultStatus);
+  const primary = pickWorkbenchPrimary(
+    step,
+    selectedEntry,
+    activeOrder?.resultStatus,
+    activeOrder?.orderStatus,
+  );
   const busyReason = useMemo(() => {
     if (
       !selectedEntry ||
