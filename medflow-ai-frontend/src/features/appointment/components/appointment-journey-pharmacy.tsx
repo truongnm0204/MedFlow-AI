@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Pill } from 'lucide-react';
 
+import { isQueueTicketClosed, isQueueTicketLive } from '@/shared/lib/queue-ticket';
 import { Badge } from '@/shared/ui/badge';
 
 import type { AppointmentJourneyPharmacyQueueDto } from '../types/appointment-journey.types';
@@ -20,6 +21,12 @@ export function AppointmentJourneyPharmacy({
   className = '',
 }: AppointmentJourneyPharmacyProps) {
   const { state, ticketNo, roomLocation, readyAt, dispensedAt } = pharmacyQueue;
+  // Vé đã đóng (job đóng ngày / hủy) hoặc qua ngày -> không hiển thị số như còn hiệu lực.
+  const ticketLive = isQueueTicketLive(pharmacyQueue);
+  const ticketClosed = isQueueTicketClosed(pharmacyQueue);
+  // needsNewTicket do BE trả — bệnh nhân chỉ đọc hướng dẫn, không tự lấy số trên cổng
+  // (BE chưa mở quyền enqueue cho patient role).
+  const needsNewTicket = pharmacyQueue.needsNewTicket === true;
   const ticket = ticketNo?.trim() || '—';
   const readyTime = formatTimelineTime(readyAt);
   const dispensedTime = formatTimelineTime(dispensedAt);
@@ -30,6 +37,22 @@ export function AppointmentJourneyPharmacy({
       <p className="text-[11px] font-semibold text-amber-800">
         Có đơn thuốc — đến quầy nhà thuốc{roomLocation ? ` ${roomLocation}` : ''} để thanh toán
       </p>
+    );
+  } else if (!ticketLive && ticketClosed && (state === 'PREPARING' || state === 'READY')) {
+    content = (
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone="slate">Vé hàng đợi đã đóng — cần xếp lại</Badge>
+        {needsNewTicket ? (
+          <span className="text-[11px] font-semibold text-amber-800">Đến nhà thuốc lấy số mới</span>
+        ) : null}
+      </div>
+    );
+  } else if (!ticketLive && (state === 'PREPARING' || state === 'READY')) {
+    // Vé còn mở nhưng không phải hôm nay -> ẩn số, chỉ hiện trạng thái soạn thuốc.
+    content = (
+      <span className="text-[11px] font-semibold text-ink">
+        {state === 'READY' ? 'Thuốc đã sẵn sàng — đến quầy nhà thuốc' : 'Đang soạn thuốc'}
+      </span>
     );
   } else if (state === 'PREPARING') {
     content = (
