@@ -79,9 +79,7 @@ export function useDiagnosticWorkbenchQueueActions({
         );
         refresh();
       } catch (error) {
-        setActionError(
-          getErrorMessage(error, 'Không thể xác nhận phiếu chỉ định cận lâm sàng.'),
-        );
+        setActionError(getErrorMessage(error, 'Không thể xác nhận phiếu chỉ định cận lâm sàng.'));
       }
       return;
     }

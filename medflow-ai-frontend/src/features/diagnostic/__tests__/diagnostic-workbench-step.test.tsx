@@ -113,7 +113,11 @@ describe('diagnostic workbench step logic', () => {
 
     const confirmedAction = pickWorkbenchPrimary(
       'call',
-      { ...orderedEntry, orderStatus: 'CONFIRMED', canCall: true } as unknown as DiagnosticQueueEntryItemDto,
+      {
+        ...orderedEntry,
+        orderStatus: 'CONFIRMED',
+        canCall: true,
+      } as unknown as DiagnosticQueueEntryItemDto,
       null,
     );
     expect(confirmedAction).toEqual({ kind: 'call', label: 'Gọi bệnh nhân' });

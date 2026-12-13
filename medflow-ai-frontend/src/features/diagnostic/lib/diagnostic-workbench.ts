@@ -81,13 +81,7 @@ export function workbenchStepState(
 }
 
 export type WorkbenchPrimaryKind =
-  | 'confirm'
-  | 'ready'
-  | 'call'
-  | 'start'
-  | 'complete'
-  | 'result'
-  | 'verify';
+  'confirm' | 'ready' | 'call' | 'start' | 'complete' | 'result' | 'verify';
 
 export interface WorkbenchPrimaryAction {
   kind: WorkbenchPrimaryKind;
