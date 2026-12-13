@@ -96,12 +96,47 @@ public sealed class VisitQueueEnrollmentRequeuePostgresTests : AuthTestBase
     }
 
     [Fact]
-    public async Task EnrollExamination_DifferentDoctor_BlockedByDoctorPriceChangeGuard()
+    public async Task EnrollExamination_SamePriceAuthorizedDoctor_ReassignsAndIssuesTicket()
     {
         var fx = await CreateFixtureAsync();
         try
         {
             var visit = await AddVisitAsync(fx, "CHECKED_IN", checkedInAt: NowLocal.AddDays(-1));
+            await AddChargeAsync(fx, visit.Id, VisitChargeTypes.Examination, 200_000m, diagnosticOrderId: null);
+            await AddQueueEntryAsync(visit.Id, "EXAMINATION", "DEFERRED", TodayLocal.AddDays(-1), 4, prescriptionId: null);
+            Db.ChangeTracker.Clear();
+
+            var ticket = await EnrollAsync(
+                fx.ReceptionUserId,
+                visit.VisitCode!,
+                new CreateVisitQueueEnrollmentRequestDto(
+                    "EXAMINATION",
+                    IdempotencyKey: $"reexam-sameprice-{fx.Tag}",
+                    ReplacementDoctorId: fx.SamePriceDoctorId));
+
+            Assert.Equal("EXAMINATION", ticket.QueueType);
+            Assert.Equal("WAITING", ticket.Status);
+
+            Db.ChangeTracker.Clear();
+            var visitAfter = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == visit.Id);
+            Assert.Equal(fx.SamePriceDoctorId, visitAfter.AssignedDoctorId);
+            Assert.True(await Db.QueueEntries.AsNoTracking()
+                .AnyAsync(q => q.Id == ticket.QueueEntryId && q.QueueType == "EXAMINATION" && q.Status == "WAITING"));
+        }
+        finally
+        {
+            await CleanupAsync(fx);
+        }
+    }
+
+    [Fact]
+    public async Task EnrollExamination_DifferentPriceDoctor_BlockedByDoctorPriceChangeGuard()
+    {
+        var fx = await CreateFixtureAsync();
+        try
+        {
+            var visit = await AddVisitAsync(fx, "CHECKED_IN", checkedInAt: NowLocal.AddDays(-1));
+            await AddChargeAsync(fx, visit.Id, VisitChargeTypes.Examination, 200_000m, diagnosticOrderId: null);
             await AddQueueEntryAsync(visit.Id, "EXAMINATION", "DEFERRED", TodayLocal.AddDays(-1), 4, prescriptionId: null);
             Db.ChangeTracker.Clear();
 
@@ -110,14 +145,16 @@ public sealed class VisitQueueEnrollmentRequeuePostgresTests : AuthTestBase
                 visit.VisitCode!,
                 new CreateVisitQueueEnrollmentRequestDto(
                     "EXAMINATION",
-                    IdempotencyKey: $"reexam-doc-{fx.Tag}",
-                    ReplacementDoctorId: fx.DoctorId + 1000)));
+                    IdempotencyKey: $"reexam-diffprice-{fx.Tag}",
+                    ReplacementDoctorId: fx.HigherPriceDoctorId)));
 
             Assert.Contains("[DOCTOR_PRICE_CHANGE_BLOCKED]", conflict.Message, StringComparison.Ordinal);
 
             Db.ChangeTracker.Clear();
             Assert.False(await Db.QueueEntries.AsNoTracking()
                 .AnyAsync(q => q.VisitId == visit.Id && q.Status == "WAITING"));
+            var visitAfter = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == visit.Id);
+            Assert.Equal(fx.DoctorId, visitAfter.AssignedDoctorId);
         }
         finally
         {
@@ -426,6 +463,47 @@ public sealed class VisitQueueEnrollmentRequeuePostgresTests : AuthTestBase
         Db.Doctors.Add(doctor);
         await Db.SaveChangesAsync();
 
+        var samePriceStaff = await AddStaffAsync($"docq2-{tag}", $"DRQ2{tag}", dept.Id, hospital.Id, RoleNames.Doctor);
+        var samePriceDoctor = new Doctor
+        {
+            StaffId = samePriceStaff.StaffId,
+            HospitalId = hospital.Id,
+            DoctorCode = $"DOCQ2{tag}",
+            IsActive = true,
+        };
+        var higherPriceStaff = await AddStaffAsync($"docq3-{tag}", $"DRQ3{tag}", dept.Id, hospital.Id, RoleNames.Doctor);
+        var higherPriceDoctor = new Doctor
+        {
+            StaffId = higherPriceStaff.StaffId,
+            HospitalId = hospital.Id,
+            DoctorCode = $"DOCQ3{tag}",
+            IsActive = true,
+        };
+        Db.Doctors.AddRange(samePriceDoctor, higherPriceDoctor);
+        await Db.SaveChangesAsync();
+
+        // Giá mặc định dịch vụ = 200.000đ (áp dụng cho bác sĩ không có giá riêng).
+        Db.ServicePrices.Add(new ServicePrice
+        {
+            ServiceId = examService.Id,
+            PriceAmount = 200_000m,
+            EffectiveFrom = NowLocal.AddYears(-1),
+        });
+        // Bác sĩ giá cao hơn -> chênh giá, phải bị chặn.
+        Db.DoctorServicePrices.Add(new DoctorServicePrice
+        {
+            DoctorId = higherPriceDoctor.Id,
+            ServiceId = examService.Id,
+            PriceAmount = 250_000m,
+            EffectiveFrom = NowLocal.AddYears(-1),
+            CreatedAt = NowLocal.AddYears(-1),
+        });
+        Db.DoctorServiceAuthorizations.AddRange(
+            new DoctorServiceAuthorization { DoctorId = doctor.Id, ServiceId = examService.Id, IsActive = true },
+            new DoctorServiceAuthorization { DoctorId = samePriceDoctor.Id, ServiceId = examService.Id, IsActive = true },
+            new DoctorServiceAuthorization { DoctorId = higherPriceDoctor.Id, ServiceId = examService.Id, IsActive = true });
+        await Db.SaveChangesAsync();
+
         Db.QueueServicePoints.AddRange(
             new QueueServicePoint
             {
@@ -469,7 +547,9 @@ public sealed class VisitQueueEnrollmentRequeuePostgresTests : AuthTestBase
             examRoom.Id,
             examService.Id,
             medicine.Id,
-            reception.UserId);
+            reception.UserId,
+            samePriceDoctor.Id,
+            higherPriceDoctor.Id);
     }
 
     private async Task<(long UserId, long StaffId)> AddStaffAsync(
@@ -558,6 +638,24 @@ public sealed class VisitQueueEnrollmentRequeuePostgresTests : AuthTestBase
         await Db.Medicines.Where(m => m.HospitalId == fx.HospitalId).ExecuteDeleteAsync();
         await Db.QueueServicePoints.Where(sp => sp.HospitalId == fx.HospitalId).ExecuteDeleteAsync();
 
+        var hospitalDoctorIds = await Db.Doctors.AsNoTracking()
+            .Where(d => d.HospitalId == fx.HospitalId)
+            .Select(d => d.Id)
+            .ToListAsync();
+        var hospitalServiceIds = await Db.Services.AsNoTracking()
+            .Where(s => s.HospitalId == fx.HospitalId)
+            .Select(s => s.Id)
+            .ToListAsync();
+        await Db.DoctorServicePrices
+            .Where(p => hospitalDoctorIds.Contains(p.DoctorId) || hospitalServiceIds.Contains(p.ServiceId))
+            .ExecuteDeleteAsync();
+        await Db.DoctorServiceAuthorizations
+            .Where(a => hospitalDoctorIds.Contains(a.DoctorId) || hospitalServiceIds.Contains(a.ServiceId))
+            .ExecuteDeleteAsync();
+        await Db.ServicePrices
+            .Where(p => p.ServiceId.HasValue && hospitalServiceIds.Contains(p.ServiceId.Value))
+            .ExecuteDeleteAsync();
+
         var userIds = await Db.Staff.AsNoTracking()
             .Where(s => s.HospitalId == fx.HospitalId)
             .Select(s => s.UserId!.Value)
@@ -592,5 +690,7 @@ public sealed class VisitQueueEnrollmentRequeuePostgresTests : AuthTestBase
         long ExamRoomId,
         long ExaminationServiceId,
         long MedicineId,
-        long ReceptionUserId);
+        long ReceptionUserId,
+        long SamePriceDoctorId,
+        long HigherPriceDoctorId);
 }

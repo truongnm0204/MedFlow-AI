@@ -10,6 +10,7 @@ using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Policies;
+using MedFlow.Application.Services.Pricing;
 using MedFlow.Application.Services.Realtime;
 using MedFlow.Application.Services.Reception;
 using MedFlow.Domain.Constants;
@@ -57,7 +58,13 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
         "[VISIT_TERMINAL] Lượt khám đã hủy, vắng mặt hoặc hoàn tất; không thể xếp lại lượt khám.";
 
     public const string DoctorPriceChangeBlockedMessage =
-        "[DOCTOR_PRICE_CHANGE_BLOCKED] Chưa hỗ trợ đổi bác sĩ khi xếp lại lượt khám (có thể phát sinh chênh lệch giá khám). Vui lòng giữ bác sĩ phụ trách hoặc liên hệ quản trị bệnh viện.";
+        "[DOCTOR_PRICE_CHANGE_BLOCKED] Giá khám của bác sĩ được chọn khác với giá đã xác nhận của lượt khám. Vui lòng giữ bác sĩ phụ trách hoặc liên hệ quản trị bệnh viện.";
+
+    public const string DoctorNotEligibleMessage =
+        "[DOCTOR_NOT_ELIGIBLE] Bác sĩ được chọn không hoạt động, không thuộc bệnh viện hiện tại hoặc thiếu thông tin dịch vụ khám.";
+
+    public const string DoctorNotAuthorizedMessage =
+        "[DOCTOR_NOT_AUTHORIZED_FOR_SERVICE] Bác sĩ được chọn chưa được phân quyền dịch vụ khám này.";
 
     public const string NoActiveExaminationPointMessage =
         "[NO_ACTIVE_EXAMINATION_SERVICE_POINT] Hiện không có phòng/điểm khám đang hoạt động để cấp số.";
@@ -1187,10 +1194,16 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                     throw new ConflictException(VisitTerminalMessage);
                 }
 
-                // Đổi bác sĩ khác giá: owner chưa chốt -> chặn tuyệt đối (không tự thu chênh/hoàn).
+                // #1002: chỉ chặn đổi bác sĩ KHÁC GIÁ. Bác sĩ cùng giá + hợp lệ dịch vụ được xếp lại.
+                var previousAssignedDoctorId = lockedVisit.AssignedDoctorId;
                 if (request.ReplacementDoctorId is > 0 && request.ReplacementDoctorId != lockedVisit.AssignedDoctorId)
                 {
-                    throw new ConflictException(DoctorPriceChangeBlockedMessage);
+                    await ApplyExaminationRequeueDoctorChangeAsync(
+                        lockedVisit,
+                        request.ReplacementDoctorId.Value,
+                        hospitalId,
+                        nowLocal,
+                        ct);
                 }
 
                 var trackedVisitQueues = await _db.QueueEntries
@@ -1288,6 +1301,8 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
                         queueNumber = nextQueueNumber,
                         actorRole = postActor.RoleLabel,
                         presenceSessionNo = lockedVisit.PresenceSessionNo,
+                        previousAssignedDoctorId,
+                        assignedDoctorId = lockedVisit.AssignedDoctorId,
                         idempotencyKey,
                     }, AuditJsonOptions),
                     IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
@@ -1421,6 +1436,110 @@ public sealed class VisitQueueEnrollmentService : IVisitQueueEnrollmentService
             ?? throw new ConflictException(NoActiveExaminationPointMessage);
         return resolved.Id;
     }
+
+    /// <summary>
+    /// #1002: đổi bác sĩ khi xếp lại lượt khám chỉ được phép khi bác sĩ mới hợp lệ về dịch vụ
+    /// (active, cùng bệnh viện, có phân quyền dịch vụ) và giá khám KHÔNG đổi. Khác giá -> 409
+    /// <c>[DOCTOR_PRICE_CHANGE_BLOCKED]</c> (owner chưa chốt thu chênh/hoàn).
+    /// </summary>
+    private async Task ApplyExaminationRequeueDoctorChangeAsync(
+        Visit visit,
+        long replacementDoctorId,
+        long hospitalId,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        var replacementDoctor = await _db.Doctors.AsNoTracking()
+            .Include(d => d.Staff)
+            .FirstOrDefaultAsync(d => d.Id == replacementDoctorId, ct)
+            ?? throw new NotFoundException("Doctor", replacementDoctorId);
+
+        if (replacementDoctor.HospitalId.HasValue && replacementDoctor.HospitalId.Value != hospitalId)
+        {
+            throw new ConflictException(DoctorNotEligibleMessage);
+        }
+
+        var serviceId = await ResolveExaminationServiceIdAsync(visit, ct);
+        if (serviceId is null)
+        {
+            throw new ConflictException(DoctorNotEligibleMessage);
+        }
+
+        var eligibility = await DoctorServiceEligibility.EvaluateAsync(
+            _db,
+            replacementDoctor,
+            serviceId,
+            room: null,
+            department: null,
+            ct: ct);
+        if (!eligibility.IsEligible)
+        {
+            throw new ConflictException(
+                eligibility.IsServiceAuthorized ? DoctorNotEligibleMessage : DoctorNotAuthorizedMessage);
+        }
+
+        var currentQuote = await ExaminationPriceResolver.TryResolveCurrentAsync(
+            _db,
+            serviceId.Value,
+            visit.AssignedDoctorId,
+            nowLocal,
+            ct);
+        var replacementQuote = await ExaminationPriceResolver.TryResolveCurrentAsync(
+            _db,
+            serviceId.Value,
+            replacementDoctorId,
+            nowLocal,
+            ct);
+        var confirmedAmount = currentQuote?.Amount
+            ?? await ResolveConfirmedExaminationAmountAsync(visit.Id, ct);
+        if (replacementQuote is null ||
+            confirmedAmount is null ||
+            replacementQuote.Amount != confirmedAmount.Value)
+        {
+            throw new ConflictException(DoctorPriceChangeBlockedMessage);
+        }
+
+        visit.AssignedDoctorId = replacementDoctorId;
+    }
+
+    private async Task<long?> ResolveExaminationServiceIdAsync(Visit visit, CancellationToken ct)
+    {
+        var chargeServiceId = await _db.VisitCharges.AsNoTracking()
+            .Where(c =>
+                c.VisitId == visit.Id &&
+                c.ServiceId != null &&
+                c.ChargeType != null &&
+                c.ChargeType.ToUpper() == VisitChargeTypes.Examination)
+            .OrderByDescending(c => c.Id)
+            .Select(c => c.ServiceId)
+            .FirstOrDefaultAsync(ct);
+        if (chargeServiceId is > 0)
+        {
+            return chargeServiceId;
+        }
+
+        if (visit.AppointmentId is > 0)
+        {
+            return await _db.Appointments.AsNoTracking()
+                .Where(a => a.Id == visit.AppointmentId.Value && a.Slot != null)
+                .Select(a => (long?)a.Slot!.ServiceId)
+                .FirstOrDefaultAsync(ct);
+        }
+
+        return null;
+    }
+
+    private async Task<decimal?> ResolveConfirmedExaminationAmountAsync(long visitId, CancellationToken ct)
+        => await _db.VisitCharges.AsNoTracking()
+            .Where(c =>
+                c.VisitId == visitId &&
+                c.Status != null &&
+                c.Status.ToUpper() == VisitChargeStatuses.Active &&
+                c.ChargeType != null &&
+                c.ChargeType.ToUpper() == VisitChargeTypes.Examination)
+            .OrderByDescending(c => c.Id)
+            .Select(c => c.UnitPrice)
+            .FirstOrDefaultAsync(ct);
 
     public async Task<LeaveQueueEntryResponseDto> LeaveQueueAsync(
         long actorUserId,
