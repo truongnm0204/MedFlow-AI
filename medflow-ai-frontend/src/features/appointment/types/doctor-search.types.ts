@@ -24,6 +24,7 @@ export interface DoctorSearchResult {
 }
 
 export interface DoctorFilterParams {
+  hospitalId?: string;
   keyword?: string;
   specialty?: string;
   degree?: string;

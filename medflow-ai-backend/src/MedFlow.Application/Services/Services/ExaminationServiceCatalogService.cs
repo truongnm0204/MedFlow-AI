@@ -97,6 +97,9 @@ public class ExaminationServiceCatalogService : IExaminationServiceCatalogServic
         if (request.PageSize < 1 || request.PageSize > 50)
             throw new ValidationException("Kích thước trang phải từ 1 đến 50.");
 
+        if (request.HospitalId is <= 0)
+            throw new ValidationException("Mã cơ sở y tế không hợp lệ.");
+
         var category = string.IsNullOrWhiteSpace(request.Category)
             ? "all"
             : request.Category.Trim().ToLowerInvariant();
@@ -113,13 +116,21 @@ public class ExaminationServiceCatalogService : IExaminationServiceCatalogServic
             ? "all"
             : request.Department.Trim();
 
-        var services = await _db.Services
+        var query = _db.Services
             .AsNoTracking()
             .Include(s => s.Department)
                 .ThenInclude(d => d!.HospitalRooms)
             .Include(s => s.Specialty)
             .Include(s => s.ServicePrices)
-            .Where(s => s.ServiceType == "EXAMINATION" && s.IsActive == true)
+            .Where(s => s.ServiceType == "EXAMINATION" && s.IsActive == true);
+
+        if (request.HospitalId.HasValue)
+        {
+            var hospitalIdFilter = request.HospitalId.Value;
+            query = query.Where(s => s.HospitalId == hospitalIdFilter);
+        }
+
+        var services = await query
             .OrderBy(s => s.Id)
             .ToListAsync(ct);
 

@@ -5,6 +5,8 @@ public static class QueueEnrollmentTargets
     public const string Diagnostic = "DIAGNOSTIC";
     public const string ReturnConsultation = "RETURN_CONSULTATION";
     public const string Pharmacy = "PHARMACY";
+    // #1002: xếp lại lượt khám lần đầu (vé khám đã đóng/qua ngày) — dùng lại endpoint enrollment.
+    public const string Examination = "EXAMINATION";
 }
 
 public sealed record VisitQueueEnrollmentTicketDto(
@@ -29,7 +31,11 @@ public sealed record VisitQueueEnrollmentTicketDto(
     bool IsIdempotentReplay = false,
     bool PresenceConfirmed = false,
     DateTime? PresenceConfirmedAt = null,
-    string? Source = null);
+    string? Source = null,
+    // Machine-state vé hàng đợi (đợt 2 contract). FE chỉ hiển thị số/phòng khi IsClosed=false && IsToday=true.
+    bool IsClosed = false,
+    bool IsToday = false,
+    string? ClosedReason = null);
 
 public sealed record VisitQueueEnrollmentDiagnosticItemDto(
     long OrderId,

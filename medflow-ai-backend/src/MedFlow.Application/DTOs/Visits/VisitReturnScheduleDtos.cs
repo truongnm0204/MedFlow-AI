@@ -18,6 +18,11 @@ public sealed record ArriveVisitReturnScheduleRequest(string? Note = null);
 
 public sealed record MarkVisitReturnScheduleNoShowRequest(string? Reason = null);
 
+/// <summary>Huỷ phiếu hẹn trả kết quả (#1007). <c>Reason</c> bắt buộc; <c>Note</c> bổ sung tuỳ chọn.</summary>
+public sealed record CancelVisitReturnScheduleRequest(
+    string? Reason,
+    string? Note = null);
+
 public sealed record PrintVisitReturnScheduleTicketRequest(
     int? Copies = 1,
     string? Reason = null);
@@ -50,6 +55,8 @@ public sealed record VisitReturnScheduleDto(
     DateTime? ArrivedAt,
     DateTime? NoShowAt,
     DateTime? IncompleteAt,
+    DateTime? CancelledAt,
+    string? CancellationReason,
     int RescheduleCount,
     DateTime CreatedAt,
     long? CreatedByUserId,

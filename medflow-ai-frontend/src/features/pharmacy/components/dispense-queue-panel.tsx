@@ -1,4 +1,4 @@
-import { RefreshCw, Search } from 'lucide-react';
+import { RefreshCw, Search, Ticket } from 'lucide-react';
 
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
@@ -14,6 +14,7 @@ import {
   type DispenseQueueTab,
 } from '../types/dispense-workbench.types';
 import { toPrescriptionQueueEntry } from '../dispense-queue.mapper';
+import { canRequestNewPharmacyTicket } from '../pharmacy-reticket.logic';
 import { PharmacyQueueTable } from './pharmacy-queue-table';
 
 const TAB_ORDER: DispenseQueueTab[] = [
@@ -49,6 +50,8 @@ interface DispenseQueuePanelProps {
   isError: boolean;
   errorMessage?: string;
   onRetry: () => void;
+  /** #1008 — mở modal xác nhận lấy số thuốc mới cho đơn có vé đã đóng. */
+  onRequestReticket?: (item: DispenseQueueItem) => void;
 }
 
 /** Cột trái: tab trạng thái + số đếm theo counts.byTab, filter thanh toán, tìm kiếm. */
@@ -71,6 +74,7 @@ export function DispenseQueuePanel({
   isError,
   errorMessage,
   onRetry,
+  onRequestReticket,
 }: DispenseQueuePanelProps) {
   const totalPages = Math.max(1, Math.ceil(totalCount / Math.max(1, pageSize)));
   const entries = items.map((item) => toPrescriptionQueueEntry(item, activeTab));
@@ -159,11 +163,37 @@ export function DispenseQueuePanel({
         )}
 
         {!isPending && !isError && entries.length > 0 && (
-          <PharmacyQueueTable
-            entries={entries}
-            selectedPrescriptionId={selectedId}
-            onSelectPrescription={(entry) => onSelectOrder(entry.prescriptionCode)}
-          />
+          <div className="space-y-2">
+            <PharmacyQueueTable
+              entries={entries}
+              selectedPrescriptionId={selectedId}
+              onSelectPrescription={(entry) => onSelectOrder(entry.prescriptionCode)}
+            />
+            {onRequestReticket
+              ? items
+                  .filter((item) => canRequestNewPharmacyTicket(item) && item.visitCode.trim())
+                  .map((item) => (
+                    <div
+                      key={`reticket-${item.id}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2"
+                      data-testid={`reticket-row-${item.prescriptionCode}`}
+                    >
+                      <span className="text-[11px] font-semibold text-amber-900">
+                        Đơn {item.prescriptionCode} — vé hàng đợi đã đóng, cần số mới để phát thuốc.
+                      </span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => onRequestReticket(item)}
+                      >
+                        <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Lấy số thuốc mới</span>
+                      </Button>
+                    </div>
+                  ))
+              : null}
+          </div>
         )}
       </CardContent>
 

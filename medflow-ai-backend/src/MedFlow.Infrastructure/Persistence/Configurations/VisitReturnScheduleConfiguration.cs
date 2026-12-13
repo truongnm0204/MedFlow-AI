@@ -80,6 +80,17 @@ public sealed class VisitReturnScheduleConfiguration : IEntityTypeConfiguration<
             .HasColumnName("incomplete_at")
             .HasColumnType("timestamp without time zone");
 
+        builder.Property(s => s.CancelledAt)
+            .HasColumnName("cancelled_at")
+            .HasColumnType("timestamp without time zone");
+
+        builder.Property(s => s.CancelledByUserId)
+            .HasColumnName("cancelled_by_user_id");
+
+        builder.Property(s => s.CancellationReason)
+            .HasColumnName("cancellation_reason")
+            .HasMaxLength(500);
+
         builder.Property(s => s.RescheduleCount)
             .HasColumnName("reschedule_count")
             .HasDefaultValue(0)

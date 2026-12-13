@@ -108,6 +108,22 @@ export function buildNoShowDueReturnSchedule(): VisitReturnScheduleDto {
   });
 }
 
+export function buildCancelledReturnSchedule(
+  overrides?: Partial<VisitReturnScheduleDto>,
+): VisitReturnScheduleDto {
+  return buildActiveReturnSchedule({
+    id: 506,
+    scheduleCode: 'VRS-202611-0006',
+    status: 'CANCELLED',
+    statusLabel: 'Đã hủy',
+    cancelledAt: daysAgo(1),
+    cancelReason: 'Bệnh nhân đã nhận kết quả trực tiếp, không cần quay lại.',
+    patientName: 'Đỗ Văn Bình',
+    patientCode: 'BN-000511',
+    ...overrides,
+  });
+}
+
 export function buildReturnScheduleTicket(
   overrides?: Partial<VisitReturnScheduleTicketDto>,
 ): VisitReturnScheduleTicketDto {

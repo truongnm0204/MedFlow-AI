@@ -209,6 +209,327 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
             second.ScheduleCode));
     }
 
+    // =========================================================================
+    // #1007 huỷ phiếu hẹn trả kết quả
+    // =========================================================================
+
+    [Fact]
+    public async Task Cancel_ScheduledAndRescheduled_Succeeds_WithCancelledFieldsAndAudit()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var service = new VisitReturnScheduleService(db, new MutableTimeProvider(BaseLocalTime));
+
+        // Ca 1: huỷ phiếu SCHEDULED.
+        var scheduled = await service.CreateAsync(
+            seed.DiagnosticStaffUserId,
+            new CreateVisitReturnScheduleRequest(
+                seed.VisitId.ToString(),
+                seed.OrderId.ToString(),
+                BaseLocalTime.AddDays(1),
+                BaseLocalTime.AddDays(2)));
+
+        var cancelled = await service.CancelAsync(
+            seed.ReceptionUserId,
+            scheduled.ScheduleCode,
+            new CancelVisitReturnScheduleRequest("Bệnh nhân xin huỷ hẹn vì chuyển tỉnh.", "Đã gọi xác nhận"),
+            ipAddress: "127.0.0.1");
+
+        Assert.Equal(VisitReturnScheduleStatuses.Cancelled, cancelled.Status);
+        Assert.NotNull(cancelled.CancelledAt);
+        Assert.Equal(BaseLocalTime, cancelled.CancelledAt!.Value);
+        Assert.Equal("Bệnh nhân xin huỷ hẹn vì chuyển tỉnh.", cancelled.CancellationReason);
+
+        var dbRow = await db.VisitReturnSchedules.AsNoTracking().SingleAsync(s => s.Id == scheduled.Id);
+        Assert.Equal(VisitReturnScheduleStatuses.Cancelled, dbRow.Status);
+        Assert.Equal(seed.ReceptionUserId, dbRow.CancelledByUserId);
+        Assert.Equal(BaseLocalTime, dbRow.CancelledAt);
+        Assert.Equal(2, dbRow.Version);
+
+        var audit = await db.AuditLogs.AsNoTracking()
+            .Where(a => a.Action == VisitReturnScheduleService.CancelledAction &&
+                        a.EntityId == scheduled.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .SingleAsync();
+        Assert.Equal(seed.ReceptionUserId, audit.ActorUserId);
+        Assert.Equal(seed.HospitalId, audit.HospitalId);
+        Assert.Contains("\"previousStatus\": \"SCHEDULED\"", audit.ChangeData!, StringComparison.Ordinal);
+        Assert.Contains("Bệnh nhân xin huỷ hẹn", audit.ChangeData!, StringComparison.Ordinal);
+
+        // Ca 2: huỷ phiếu RESCHEDULED — cũng được phép.
+        var second = await service.CreateAsync(
+            seed.DiagnosticStaffUserId,
+            new CreateVisitReturnScheduleRequest(
+                seed.VisitId.ToString(),
+                seed.OrderId.ToString(),
+                BaseLocalTime.AddDays(1),
+                BaseLocalTime.AddDays(2)));
+        var rescheduled = await service.RescheduleAsync(
+            seed.ReceptionUserId,
+            second.ScheduleCode,
+            new RescheduleVisitReturnScheduleRequest(BaseLocalTime.AddDays(4)));
+        Assert.Equal(VisitReturnScheduleStatuses.Rescheduled, rescheduled.Status);
+
+        var cancelledRescheduled = await service.CancelAsync(
+            seed.ReceptionUserId,
+            second.Id.ToString(),
+            new CancelVisitReturnScheduleRequest("Bác sĩ đổi phác đồ, không cần trả kết quả."));
+        Assert.Equal(VisitReturnScheduleStatuses.Cancelled, cancelledRescheduled.Status);
+        Assert.NotNull(cancelledRescheduled.CancelledAt);
+
+        var secondAudit = await db.AuditLogs.AsNoTracking()
+            .Where(a => a.Action == VisitReturnScheduleService.CancelledAction &&
+                        a.EntityId == second.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            .SingleAsync();
+        Assert.Contains("\"previousStatus\": \"RESCHEDULED\"", secondAudit.ChangeData!, StringComparison.Ordinal);
+
+        // Lập phiếu mới sau khi huỷ: unique index active không còn chặn.
+        var recreated = await service.CreateAsync(
+            seed.DiagnosticStaffUserId,
+            new CreateVisitReturnScheduleRequest(
+                seed.VisitId.ToString(),
+                seed.OrderId.ToString(),
+                BaseLocalTime.AddDays(1),
+                BaseLocalTime.AddDays(2)));
+        Assert.Equal(VisitReturnScheduleStatuses.Scheduled, recreated.Status);
+    }
+
+    [Fact]
+    public async Task Cancel_TerminalStates_ThrowsConflictInvalidState()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var clock = new MutableTimeProvider(BaseLocalTime);
+        var service = new VisitReturnScheduleService(db, clock);
+
+        // ARRIVED: tạo + arrive rồi huỷ -> 409 [INVALID_STATE].
+        var arrivedSchedule = await service.CreateAsync(
+            seed.DiagnosticStaffUserId,
+            new CreateVisitReturnScheduleRequest(
+                seed.VisitId.ToString(),
+                seed.OrderId.ToString(),
+                BaseLocalTime.AddDays(1),
+                BaseLocalTime.AddDays(2)));
+        await service.ArriveAsync(seed.ReceptionUserId, arrivedSchedule.ScheduleCode);
+
+        var ex = await Assert.ThrowsAsync<ConflictException>(() => service.CancelAsync(
+            seed.ReceptionUserId,
+            arrivedSchedule.ScheduleCode,
+            new CancelVisitReturnScheduleRequest("Thử huỷ phiếu đã arrive.")));
+        Assert.Contains("[INVALID_STATE]", ex.Message, StringComparison.Ordinal);
+
+        var unchanged = await db.VisitReturnSchedules.AsNoTracking().SingleAsync(s => s.Id == arrivedSchedule.Id);
+        Assert.Equal(VisitReturnScheduleStatuses.Arrived, unchanged.Status);
+        Assert.Null(unchanged.CancelledAt);
+
+        // CANCELLED: huỷ lần 2 -> 409 (không idempotent-200 vì huỷ là hành động có lý do bắt buộc).
+        var seed2 = await SeedAsync(db, BaseLocalTime);
+        var toCancel = await service.CreateAsync(
+            seed2.DiagnosticStaffUserId,
+            new CreateVisitReturnScheduleRequest(
+                seed2.VisitId.ToString(),
+                seed2.OrderId.ToString(),
+                BaseLocalTime.AddDays(1),
+                BaseLocalTime.AddDays(2)));
+        await service.CancelAsync(
+            seed2.ReceptionUserId,
+            toCancel.ScheduleCode,
+            new CancelVisitReturnScheduleRequest("Huỷ hợp lệ lần đầu."));
+
+        var exTwice = await Assert.ThrowsAsync<ConflictException>(() => service.CancelAsync(
+            seed2.ReceptionUserId,
+            toCancel.ScheduleCode,
+            new CancelVisitReturnScheduleRequest("Huỷ lần hai phải bị chặn.")));
+        Assert.Contains("[INVALID_STATE]", exTwice.Message, StringComparison.Ordinal);
+
+        // INCOMPLETE: phiếu đã quá hạn bị sweep đánh dấu -> không huỷ được.
+        var seed3 = await SeedAsync(db, BaseLocalTime);
+        var incompleteSeed = await InsertScheduleAsync(
+            db,
+            seed3,
+            BaseLocalTime.AddDays(-8),
+            expectedResultAt: BaseLocalTime.AddDays(-9),
+            status: VisitReturnScheduleStatuses.Scheduled);
+        await service.ProcessDueSchedulesAsync(BaseLocalTime);
+        var incompleteRow = await db.VisitReturnSchedules.AsNoTracking().SingleAsync(s => s.Id == incompleteSeed.Id);
+        Assert.Equal(VisitReturnScheduleStatuses.Incomplete, incompleteRow.Status);
+
+        var exIncomplete = await Assert.ThrowsAsync<ConflictException>(() => service.CancelAsync(
+            seed3.ReceptionUserId,
+            incompleteSeed.ScheduleCode,
+            new CancelVisitReturnScheduleRequest("Phiếu incomplete không huỷ được.")));
+        Assert.Contains("[INVALID_STATE]", exIncomplete.Message, StringComparison.Ordinal);
+
+        // Không thay đổi gì sau các lần huỷ thất bại.
+        var finalRow = await db.VisitReturnSchedules.AsNoTracking().SingleAsync(s => s.Id == incompleteSeed.Id);
+        Assert.Equal(VisitReturnScheduleStatuses.Incomplete, finalRow.Status);
+        Assert.Null(finalRow.CancelledAt);
+    }
+
+    [Fact]
+    public async Task Cancel_MissingReason_ThrowsValidation_AndWrongRoleForbidden()
+    {
+        await using var db = CreateDbContext();
+        var seed = await SeedAsync(db, BaseLocalTime);
+        var service = new VisitReturnScheduleService(db, new MutableTimeProvider(BaseLocalTime));
+
+        var created = await service.CreateAsync(
+            seed.DiagnosticStaffUserId,
+            new CreateVisitReturnScheduleRequest(
+                seed.VisitId.ToString(),
+                seed.OrderId.ToString(),
+                BaseLocalTime.AddDays(1),
+                BaseLocalTime.AddDays(2)));
+
+        // Thiếu/trống reason -> ValidationException (400).
+        await Assert.ThrowsAsync<ValidationException>(() => service.CancelAsync(
+            seed.ReceptionUserId,
+            created.ScheduleCode,
+            new CancelVisitReturnScheduleRequest(null)));
+        await Assert.ThrowsAsync<ValidationException>(() => service.CancelAsync(
+            seed.ReceptionUserId,
+            created.ScheduleCode,
+            new CancelVisitReturnScheduleRequest("   ")));
+
+        // Sai quyền (bác sĩ) -> ForbiddenException (403), phiếu không đổi.
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.CancelAsync(
+            seed.DoctorUserId,
+            created.ScheduleCode,
+            new CancelVisitReturnScheduleRequest("Bác sĩ không được huỷ.")));
+
+        var unchanged = await db.VisitReturnSchedules.AsNoTracking().SingleAsync(s => s.Id == created.Id);
+        Assert.Equal(VisitReturnScheduleStatuses.Scheduled, unchanged.Status);
+        Assert.Null(unchanged.CancelledAt);
+
+        var noCancelAudit = await db.AuditLogs.AsNoTracking()
+            .CountAsync(a =>
+                a.Action == VisitReturnScheduleService.CancelledAction &&
+                a.EntityId == created.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(0, noCancelAudit);
+    }
+
+    [Fact]
+    public async Task Sweep_ClosesActiveSchedulesOfTerminalVisits_KeepsArrived_AndIsIdempotent()
+    {
+        await using var db = CreateDbContext();
+        var nowLocal = BaseLocalTime;
+        var service = new VisitReturnScheduleService(db, new MutableTimeProvider(nowLocal));
+
+        // Visit COMPLETED + phiếu SCHEDULED -> sweep phải đóng phiếu (CANCELLED, actor hệ thống).
+        var completedSeed = await SeedAsync(db, nowLocal);
+        var completedVisit = await db.Visits.SingleAsync(v => v.Id == completedSeed.VisitId);
+        completedVisit.Status = "COMPLETED";
+        completedVisit.CompletedAt = nowLocal.AddHours(-1);
+        await db.SaveChangesAsync();
+        var activeOfCompleted = await InsertScheduleAsync(
+            db,
+            completedSeed,
+            nowLocal.AddDays(2),
+            expectedResultAt: nowLocal.AddDays(1),
+            status: VisitReturnScheduleStatuses.Scheduled);
+
+        // Visit COMPLETED + phiếu RESCHEDULED -> cũng đóng.
+        var rescheduledSeed = await SeedAsync(db, nowLocal);
+        var rescheduledVisit = await db.Visits.SingleAsync(v => v.Id == rescheduledSeed.VisitId);
+        rescheduledVisit.Status = "COMPLETED";
+        rescheduledVisit.CompletedAt = nowLocal.AddHours(-1);
+        await db.SaveChangesAsync();
+        var rescheduledOfCompleted = await InsertScheduleAsync(
+            db,
+            rescheduledSeed,
+            nowLocal.AddDays(3),
+            expectedResultAt: nowLocal.AddDays(2),
+            status: VisitReturnScheduleStatuses.Rescheduled);
+
+        // Visit COMPLETED + phiếu ARRIVED -> giữ nguyên (sự kiện quay lại đã xảy ra).
+        var arrivedSeed = await SeedAsync(db, nowLocal);
+        var arrivedVisit = await db.Visits.SingleAsync(v => v.Id == arrivedSeed.VisitId);
+        arrivedVisit.Status = "COMPLETED";
+        arrivedVisit.CompletedAt = nowLocal.AddHours(-1);
+        await db.SaveChangesAsync();
+        var arrivedOfCompleted = await InsertScheduleAsync(
+            db,
+            arrivedSeed,
+            nowLocal.AddDays(2),
+            expectedResultAt: nowLocal.AddDays(1),
+            status: VisitReturnScheduleStatuses.Arrived);
+
+        await service.ProcessDueSchedulesAsync(nowLocal);
+
+        var closedScheduled = await db.VisitReturnSchedules.AsNoTracking().SingleAsync(s => s.Id == activeOfCompleted.Id);
+        Assert.Equal(VisitReturnScheduleStatuses.Cancelled, closedScheduled.Status);
+        Assert.NotNull(closedScheduled.CancelledAt);
+        Assert.Null(closedScheduled.CancelledByUserId);
+        Assert.Contains("lượt khám đã kết thúc", closedScheduled.CancellationReason!, StringComparison.Ordinal);
+
+        var closedRescheduled = await db.VisitReturnSchedules.AsNoTracking().SingleAsync(s => s.Id == rescheduledOfCompleted.Id);
+        Assert.Equal(VisitReturnScheduleStatuses.Cancelled, closedRescheduled.Status);
+
+        var keptArrived = await db.VisitReturnSchedules.AsNoTracking().SingleAsync(s => s.Id == arrivedOfCompleted.Id);
+        Assert.Equal(VisitReturnScheduleStatuses.Arrived, keptArrived.Status);
+        Assert.Null(keptArrived.CancelledAt);
+
+        // Audit đầy đủ cho cả hai phiếu bị đóng (previousStatus + trigger).
+        var closeAudits = await db.AuditLogs.AsNoTracking()
+            .Where(a => a.Action == VisitReturnScheduleService.CancelledAction)
+            .ToListAsync();
+        Assert.True(closeAudits.Count >= 2);
+        var auditForScheduled = closeAudits.Single(a =>
+            a.EntityId == activeOfCompleted.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Null(auditForScheduled.ActorUserId);
+        Assert.Contains("\"previousStatus\": \"SCHEDULED\"", auditForScheduled.ChangeData!, StringComparison.Ordinal);
+        Assert.Contains("SWEEP_TERMINAL_VISIT", auditForScheduled.ChangeData!, StringComparison.Ordinal);
+
+        // Idempotent: sweep lần 2 không đổi thêm, không audit thêm.
+        var auditCountBefore = closeAudits.Count;
+        await service.ProcessDueSchedulesAsync(nowLocal);
+        Assert.Equal(auditCountBefore, await db.AuditLogs.AsNoTracking()
+            .CountAsync(a => a.Action == VisitReturnScheduleService.CancelledAction));
+        var stillCancelled = await db.VisitReturnSchedules.AsNoTracking().SingleAsync(s => s.Id == activeOfCompleted.Id);
+        Assert.Equal(2, stillCancelled.Version);
+    }
+
+    [Fact]
+    public async Task Sweep_ProcessedNoShowSchedules_DoNotClogBatch()
+    {
+        await using var db = CreateDbContext();
+        var nowLocal = BaseLocalTime;
+        var service = new VisitReturnScheduleService(db, new MutableTimeProvider(nowLocal));
+
+        // Phiếu NO_SHOW của visit ĐÃ được đánh dấu chưa hoàn tất: không còn việc,
+        // phải bị loại khỏi batch ngay trong query trước Take — nếu không nó chiếm chỗ mãi mãi.
+        var processedSeed = await SeedAsync(db, nowLocal);
+        var processedVisit = await db.Visits.SingleAsync(v => v.Id == processedSeed.VisitId);
+        processedVisit.ReturnIncompleteAt = nowLocal.AddDays(-1);
+        processedVisit.ReturnIncompleteReason = "Đã đánh dấu trước đó.";
+        await db.SaveChangesAsync();
+        await InsertScheduleAsync(
+            db,
+            processedSeed,
+            nowLocal.AddDays(-8),
+            expectedResultAt: nowLocal.AddDays(-9),
+            status: VisitReturnScheduleStatuses.NoShow);
+
+        // Phiếu SCHEDULED quá hạn của visit còn mở: vẫn phải được xử lý dù phiếu NO_SHOW kia
+        // có scheduled_return_at cũ hơn (chứng minh lọc xảy ra trong query, không phải sau Take).
+        var activeSeed = await SeedAsync(db, nowLocal);
+        var overdue = await InsertScheduleAsync(
+            db,
+            activeSeed,
+            nowLocal.AddDays(-8).AddHours(1),
+            expectedResultAt: nowLocal.AddDays(-9),
+            status: VisitReturnScheduleStatuses.Scheduled);
+
+        var summary = await service.ProcessDueSchedulesAsync(nowLocal);
+        Assert.True(summary.IncompleteMarkedCount >= 1);
+
+        var overdueDb = await db.VisitReturnSchedules.AsNoTracking().SingleAsync(s => s.Id == overdue.Id);
+        Assert.Equal(VisitReturnScheduleStatuses.Incomplete, overdueDb.Status);
+
+        // Phiếu NO_SHOW đã xử lý giữ nguyên, không bị đụng vào.
+        var processedVisitAfter = await db.Visits.AsNoTracking().SingleAsync(v => v.Id == processedSeed.VisitId);
+        Assert.Equal(nowLocal.AddDays(-1), processedVisitAfter.ReturnIncompleteAt);
+    }
+
     [Fact]
     public async Task Ticket_ContainsBaselineFields_AndPrintWritesAudit()
     {
@@ -454,10 +775,39 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
         var yesterday = DateOnly.FromDateTime(nowLocal.AddDays(-1));
         var today = DateOnly.FromDateTime(nowLocal);
 
+        // PreservedInProgressCount là số đếm toàn DB theo phạm vi ngày của từng lần close —
+        // test khác trong cùng class (vd. race test để lại vé IN_PROGRESS hôm nay) có thể nằm
+        // ngoài phạm vi đếm của lần close đang kiểm chứng; đo baseline theo đúng phạm vi đó.
+        var baselinePriorDayOnly = await db.QueueEntries.AsNoTracking()
+            .CountAsync(q =>
+                q.QueueDate.HasValue &&
+                q.QueueDate < today &&
+                q.CompletedAt == null &&
+                q.Status != null &&
+                (q.Status == "IN_PROGRESS" || q.Status == "IN_CONSULTATION" || q.Status == "SERVING"));
+        var baselineThroughToday = await db.QueueEntries.AsNoTracking()
+            .CountAsync(q =>
+                q.QueueDate.HasValue &&
+                q.QueueDate <= today &&
+                q.CompletedAt == null &&
+                q.Status != null &&
+                (q.Status == "IN_PROGRESS" || q.Status == "IN_CONSULTATION" || q.Status == "SERVING"));
+
         var priorWaiting = await AddQueueAsync(db, servicePoint.Id, yesterday, "WAITING", "EXAMINATION");
         var priorReady = await AddQueueAsync(db, servicePoint.Id, yesterday, "READY", "DIAGNOSTIC");
+        // #1003: CALLED/SKIPPED chưa StartedAt cũng phải bị đóng thành DEFERRED.
+        var priorCalledUnstarted = await AddQueueAsync(db, servicePoint.Id, yesterday, "CALLED", "EXAMINATION");
+        var priorSkipped = await AddQueueAsync(db, servicePoint.Id, yesterday, "SKIPPED", "PHARMACY");
         var priorInProgress = await AddQueueAsync(db, servicePoint.Id, yesterday, "IN_PROGRESS", "EXAMINATION");
         var priorCompleted = await AddQueueAsync(db, servicePoint.Id, yesterday, "COMPLETED", "EXAMINATION", completedAt: nowLocal.AddHours(-2));
+        // Vé CALLED nhưng ĐÃ StartedAt (đang phục vụ) -> giữ nguyên, không đóng.
+        var priorCalledStarted = await AddQueueAsync(
+            db,
+            servicePoint.Id,
+            yesterday,
+            "CALLED",
+            "DIAGNOSTIC",
+            startedAt: nowLocal.AddDays(-1).AddHours(15));
         var todayWaiting = await AddQueueAsync(db, servicePoint.Id, today, "WAITING", "EXAMINATION");
         var todayCalled = await AddQueueAsync(db, servicePoint.Id, today, "CALLED", "EXAMINATION");
         var todayInProgress = await AddQueueAsync(db, servicePoint.Id, today, "IN_PROGRESS", "DIAGNOSTIC");
@@ -472,10 +822,10 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
             today,
             includeToday: false,
             nowLocal);
-        Assert.Equal(2, beforeClose.ClosedCount);
-        Assert.Equal(2, beforeClose.PriorDayClosedCount);
+        Assert.Equal(4, beforeClose.ClosedCount);
+        Assert.Equal(4, beforeClose.PriorDayClosedCount);
         Assert.Equal(0, beforeClose.SameDayClosedCount);
-        Assert.Equal(1, beforeClose.PreservedInProgressCount);
+        Assert.Equal(baselinePriorDayOnly + 1, beforeClose.PreservedInProgressCount);
 
         Assert.Equal("WAITING", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == todayWaiting.Id)).Status);
 
@@ -483,12 +833,12 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
             today,
             includeToday: true,
             nowLocal.AddHours(14).AddMinutes(56));
-        Assert.Equal(1, afterClose.ClosedCount);
+        Assert.Equal(2, afterClose.ClosedCount);
         Assert.Equal(0, afterClose.PriorDayClosedCount);
-        Assert.Equal(1, afterClose.SameDayClosedCount);
-        Assert.Equal(2, afterClose.PreservedInProgressCount);
+        Assert.Equal(2, afterClose.SameDayClosedCount);
+        Assert.Equal(baselineThroughToday + 2, afterClose.PreservedInProgressCount);
 
-        foreach (var closed in new[] { priorWaiting, priorReady })
+        foreach (var closed in new[] { priorWaiting, priorReady, priorCalledUnstarted, priorSkipped })
         {
             var row = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == closed.Id);
             Assert.Equal("DEFERRED", row.Status);
@@ -504,25 +854,109 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
         Assert.Contains("BR-BF02-15", sameDayRow.BlockedReason!, StringComparison.Ordinal);
         Assert.Equal(2, sameDayRow.StateVersion);
 
+        // CALLED hôm nay (chưa start) cũng bị đóng ở lượt includeToday.
+        var todayCalledRow = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == todayCalled.Id);
+        Assert.Equal("DEFERRED", todayCalledRow.Status);
+
         Assert.Equal("IN_PROGRESS", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == priorInProgress.Id)).Status);
         Assert.Equal("COMPLETED", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == priorCompleted.Id)).Status);
-        Assert.Equal("CALLED", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == todayCalled.Id)).Status);
+        // Vé CALLED đã StartedAt giữ nguyên trạng thái và mốc bắt đầu.
+        var startedRow = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == priorCalledStarted.Id);
+        Assert.Equal("CALLED", startedRow.Status);
+        Assert.NotNull(startedRow.StartedAt);
+        Assert.Null(startedRow.CompletedAt);
         Assert.Equal("IN_PROGRESS", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == todayInProgress.Id)).Status);
         Assert.Equal("WAITING", (await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == tomorrowWaiting.Id)).Status);
 
         var audits = await db.AuditLogs.AsNoTracking()
             .Where(a => a.Action == QueueDayCloseService.CloseAction)
             .ToListAsync();
-        Assert.Equal(3, audits.Count);
+        Assert.Equal(6, audits.Count);
         Assert.All(audits, a =>
         {
             Assert.Equal(QueueDayCloseService.QueueEntryEntityType, a.EntityType);
             Assert.Equal(seed.HospitalId, a.HospitalId);
         });
 
+        // Audit ghi nhận previousStatus đúng từng vé (bao gồm CALLED/SKIPPED).
+        var skippedAudit = audits.Single(a => a.EntityId == priorSkipped.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Contains("SKIPPED", skippedAudit.ChangeData!, StringComparison.Ordinal);
+        var calledAudit = audits.Single(a => a.EntityId == priorCalledUnstarted.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Contains("CALLED", calledAudit.ChangeData!, StringComparison.Ordinal);
+
+        // (a) chạy lần 2 không đổi thêm — idempotent.
         var idempotent = await service.CloseEndOfDayQueueEntriesAsync(today, includeToday: true, nowLocal);
         Assert.Equal(0, idempotent.ClosedCount);
-        Assert.Equal(3, await db.AuditLogs.AsNoTracking().CountAsync(a => a.Action == QueueDayCloseService.CloseAction));
+        Assert.Equal(6, await db.AuditLogs.AsNoTracking().CountAsync(a => a.Action == QueueDayCloseService.CloseAction));
+    }
+
+    // =========================================================================
+    // #1003 ca (b): bắt đầu khám đúng lúc job chạy — vé không bị đóng nhầm.
+    // Mô phỏng race xác định: một giao dịch khác giữ khoá FOR UPDATE trên hàng vé
+    // (đúng như đường bắt đầu phục vụ QueueStatusService làm), job chạy đồng thời phải
+    // bỏ qua hoặc đọc lại thấy StartedAt rồi bỏ qua — cuối cùng vé giữ nguyên.
+    // =========================================================================
+
+    [Fact]
+    public async Task QueueDayClose_ConcurrentStartServing_NeverClosesTheTicket()
+    {
+        await using var db = CreateDbContext();
+        var nowLocal = BaseLocalTime;
+        var seed = await SeedAsync(db, nowLocal);
+        var service = new QueueDayCloseService(db, new MutableTimeProvider(nowLocal));
+
+        var servicePoint = new QueueServicePoint
+        {
+            HospitalId = seed.HospitalId,
+            Name = "Quầy xét nghiệm Race",
+            PointType = "DIAGNOSTIC",
+            IsActive = true,
+        };
+        db.QueueServicePoints.Add(servicePoint);
+        await db.SaveChangesAsync();
+
+        var today = DateOnly.FromDateTime(nowLocal);
+        var calledEntry = await AddQueueAsync(db, servicePoint.Id, today, "CALLED", "EXAMINATION");
+
+        // Giao dịch "bắt đầu phục vụ": khoá hàng vé (FOR UPDATE) trên kết nối riêng.
+        await using var servingConn = new NpgsqlConnection(_fixture.ConnectionString);
+        await servingConn.OpenAsync();
+        await using var servingTx = await servingConn.BeginTransactionAsync();
+        await using (var lockCmd = new NpgsqlCommand(
+            $"SELECT id FROM queue_entries WHERE id = {calledEntry.Id} FOR UPDATE",
+            servingConn,
+            servingTx))
+        {
+            _ = await lockCmd.ExecuteScalarAsync();
+        }
+
+        // Job đóng ngày chạy đồng thời trên kết nối khác — sẽ block trên khoá hàng vé.
+        await using var closeDb = CreateDbContext();
+        var closeService = new QueueDayCloseService(closeDb, new MutableTimeProvider(nowLocal));
+        var closeTask = closeService.CloseEndOfDayQueueEntriesAsync(today, includeToday: true, nowLocal);
+
+        // Cho job chạm tới điểm chờ khoá, sau đó giao dịch phục vụ hoàn tất: set IN_PROGRESS + StartedAt.
+        await Task.Delay(1500);
+        await using (var updateCmd = new NpgsqlCommand(
+            $"UPDATE queue_entries SET status = 'IN_PROGRESS', started_at = now(), state_version = state_version + 1 WHERE id = {calledEntry.Id}",
+            servingConn,
+            servingTx))
+        {
+            await updateCmd.ExecuteNonQueryAsync();
+        }
+
+        await servingTx.CommitAsync();
+        var summary = await closeTask;
+
+        // Vé đang phục vụ không bị đóng — job hoặc bỏ qua do đọc lại thấy IN_PROGRESS/StartedAt.
+        Assert.Equal(0, summary.ClosedCount);
+        var row = await db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == calledEntry.Id);
+        Assert.Equal("IN_PROGRESS", row.Status);
+        Assert.NotNull(row.StartedAt);
+        Assert.Null(row.CompletedAt);
+        Assert.Equal(0, await db.AuditLogs.AsNoTracking()
+            .CountAsync(a => a.Action == QueueDayCloseService.CloseAction &&
+                             a.EntityId == calledEntry.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     // =========================================================================
@@ -569,7 +1003,8 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
         DateOnly queueDate,
         string status,
         string queueType,
-        DateTime? completedAt = null)
+        DateTime? completedAt = null,
+        DateTime? startedAt = null)
     {
         var entry = new QueueEntry
         {
@@ -579,9 +1014,10 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
             QueueNumber = Random.Shared.Next(1, 900),
             QueueType = queueType,
             Status = status,
-            PresenceStatus = status == "IN_PROGRESS" ? "PRESENT" : "NOT_ARRIVED",
+            PresenceStatus = status is "IN_PROGRESS" or "CALLED" ? "PRESENT" : "NOT_ARRIVED",
             StateVersion = 1,
             CompletedAt = completedAt,
+            StartedAt = startedAt,
         };
         db.QueueEntries.Add(entry);
         await db.SaveChangesAsync();

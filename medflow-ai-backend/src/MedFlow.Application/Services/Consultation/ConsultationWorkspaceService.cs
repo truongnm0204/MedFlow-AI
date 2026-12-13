@@ -4121,6 +4121,19 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         visit.AssignedDoctorId ??= doctorAccess.Doctor.Id;
         visit.ExaminationRoomId ??= context.Room?.Id;
 
+        // #1007: visit đã hoàn tất thì phiếu hẹn trả kết quả SCHEDULED/RESCHEDULED không còn
+        // hiệu lực — đóng (CANCELLED, actor hệ thống) trong cùng transaction + khoá visit Level 09
+        // hiện có. Phiếu ARRIVED giữ nguyên vì sự kiện quay lại đã xảy ra.
+        var closedReturnScheduleCount = await VisitReturnScheduleService.CloseActiveSchedulesForCompletedVisitAsync(
+            _db,
+            visit.Id,
+            doctorAccess.Hospital.Id,
+            actorUserId,
+            nowLocal,
+            nowUtc,
+            ipAddress,
+            ct);
+
         var changePayload = new
         {
             visitId = visit.Id,
@@ -4147,6 +4160,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             followUpDate = validated.FollowUpDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             warningSigns = validated.WarningSigns,
             confirmNoPrescription = validated.ConfirmNoPrescription,
+            closedReturnScheduleCount,
             ipAddress,
         };
 

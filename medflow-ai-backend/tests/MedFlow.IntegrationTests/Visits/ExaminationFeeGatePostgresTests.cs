@@ -27,8 +27,11 @@ public sealed class ExaminationFeeGateSerialCollection
 [Collection("ExaminationFeeGateSerial")]
 public sealed class ExaminationFeeGatePostgresTests : AuthTestBase
 {
+    // Ghim giờ nghiệp vụ: slot test là 09:10–09:40 hôm nay, check-in không còn phụ thuộc phút CI chạy.
+    private static readonly DateTime PinnedLocal = FixedBusinessClock.TodayAt(9, 15);
+
     public ExaminationFeeGatePostgresTests(TestWebAppFactory factory)
-        : base(factory)
+        : base(factory.UseBusinessClock(new FixedBusinessClock(PinnedLocal)))
     {
     }
 
@@ -325,8 +328,7 @@ public sealed class ExaminationFeeGatePostgresTests : AuthTestBase
         return journey!;
     }
 
-    private static DateTime VietnamNow() =>
-        DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
+    private static DateTime VietnamNow() => PinnedLocal;
 
     [Fact]
     public async Task AssignDoctor_UnpaidExamFee_KeepsReservedThenPaymentIssuesNumber()
