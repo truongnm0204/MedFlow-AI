@@ -1006,12 +1006,18 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
         DateTime? completedAt = null,
         DateTime? startedAt = null)
     {
+        // Số thứ tự tuần tự theo (service point, ngày): unique index
+        // uq_queue_entries_service_point_id_queue_date_queue_number cấm random trùng.
+        var nextQueueNumber = (await db.QueueEntries
+            .Where(q => q.ServicePointId == servicePointId && q.QueueDate == queueDate)
+            .MaxAsync(q => q.QueueNumber) ?? 0) + 1;
+
         var entry = new QueueEntry
         {
             ServicePointId = servicePointId,
             CurrentServicePointId = servicePointId,
             QueueDate = queueDate,
-            QueueNumber = Random.Shared.Next(1, 900),
+            QueueNumber = nextQueueNumber,
             QueueType = queueType,
             Status = status,
             PresenceStatus = status is "IN_PROGRESS" or "CALLED" ? "PRESENT" : "NOT_ARRIVED",
@@ -1053,7 +1059,7 @@ public sealed class VisitReturnScheduleAndQueueDayClosePostgresTests
             {
                 UserId = user.Id,
                 HospitalId = hospitalId,
-                StaffCode = $"G5{Random.Shared.Next(10000, 99999)}",
+                StaffCode = ($"G5-{Guid.NewGuid():N}")[..20],
                 FullName = fullName ?? email,
                 Status = "ACTIVE",
             });
