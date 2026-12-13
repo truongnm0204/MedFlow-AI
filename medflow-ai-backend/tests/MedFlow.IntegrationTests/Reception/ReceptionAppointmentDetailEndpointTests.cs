@@ -26,6 +26,7 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
 {
     private const string ReceptionEmail = "reception01@medflow.test";
     private const string Route = "/api/v1/reception/appointments";
+    private static int _nextAfternoonSlotOffset;
 
     public ReceptionAppointmentDetailEndpointTests(TestWebAppFactory factory)
         : base(factory)
@@ -548,17 +549,51 @@ public sealed class ReceptionAppointmentDetailEndpointTests : AuthTestBase
 
         long? createdServiceId = null;
         long? createdHospitalId = null;
-        DateTime? slotStartsAt = nullSlotStartsAt
-            ? null
-            : forCheckIn
-                ? nowLocal.AddMinutes(10).AddSeconds(Random.Shared.Next(0, 50))
-                : today.ToDateTime(new TimeOnly(15, 0)).AddSeconds(Random.Shared.Next(0, 50));
+        DateTime? slotStartsAt;
+        if (nullSlotStartsAt)
+        {
+            slotStartsAt = null;
+        }
+        else if (forCheckIn)
+        {
+            var extraSeconds = Random.Shared.Next(0, 50);
+            var candidateStart = nowLocal.AddMinutes(10).AddSeconds(extraSeconds);
+            if (DateOnly.FromDateTime(candidateStart) > today)
+            {
+                candidateStart = today.ToDateTime(new TimeOnly(23, 45, 0), DateTimeKind.Unspecified).AddSeconds(extraSeconds);
+            }
+            slotStartsAt = candidateStart;
+        }
+        else
+        {
+            var uniqueSeconds = (Interlocked.Increment(ref _nextAfternoonSlotOffset) * 17 % 3500) + Random.Shared.Next(0, 16);
+            slotStartsAt = today.ToDateTime(new TimeOnly(15, 0)).AddSeconds(uniqueSeconds);
+        }
+
         var slotEndsAt = nullSlotStartsAt
             ? today.ToDateTime(new TimeOnly(15, 30))
             : slotStartsAt!.Value.AddMinutes(30);
 
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+
+        if (!otherHospital && slotStartsAt.HasValue)
+        {
+            while (await db.ExaminationSlots.AsNoTracking().AnyAsync(s =>
+                s.Status != "CLOSED" &&
+                s.StartsAt == slotStartsAt.Value &&
+                (s.DoctorId == 1 || s.RoomId == 1)))
+            {
+                var nextStart = slotStartsAt.Value.AddSeconds(1);
+                if (forCheckIn && DateOnly.FromDateTime(nextStart) > today)
+                {
+                    nextStart = today.ToDateTime(new TimeOnly(23, 30, 0), DateTimeKind.Unspecified)
+                        .AddSeconds(Random.Shared.Next(0, 500));
+                }
+                slotStartsAt = nextStart;
+            }
+            slotEndsAt = slotStartsAt.Value.AddMinutes(30);
+        }
 
         long serviceId = 1;
         if (otherHospital)
