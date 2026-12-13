@@ -1522,6 +1522,36 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.Equal(VisitJourneySteps.AwaitingResults, emptyJourney!.CurrentStep);
     }
 
+    // #998 regression: AWAITING_RESULTS + chỉ định đã trả phí nhưng vé CLS DEFERRED/CANCELLED chưa phục
+    // vụ phải nhường cho NEED_REQUEUE_CLS (#1000), không bị AWAITING_RESULTS che mất.
+    [Theory]
+    [InlineData("DEFERRED")]
+    [InlineData("CANCELLED")]
+    public async Task GetJourneyAsync_AwaitingResults_PaidClosedClsTicket_NeedRequeueCls(string queueStatus)
+    {
+        var visit = AddVisit(935, "VIS-JNY-935", "AWAITING_RESULTS");
+        var order = AddOrder(visit.Id, 5, "ORDERED");
+        var charge = AddCharge(visit.Id, VisitChargeTypes.Diagnostic, 240_000m, order.Id);
+        AddPaidPayment(visit.Id, charge.Id, 240_000m);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            DiagnosticOrderId = order.Id,
+            QueueDate = new DateOnly(2026, 11, 1),
+            QueueNumber = 2,
+            QueueType = "DIAGNOSTIC",
+            Status = queueStatus,
+            PresenceStatus = "LEFT",
+            CompletedAt = new DateTime(2026, 11, 1, 23, 0, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var journey = await CreateSut().GetJourneyAsync(visit);
+
+        Assert.NotNull(journey);
+        Assert.Equal(VisitJourneySteps.NeedRequeueCls, journey!.CurrentStep);
+    }
+
     // #1008: vé thuốc cũ đã đóng/qua ngày -> pharmacyQueue.needsNewTicket để FE báo lấy số mới.
     [Fact]
     public async Task GetJourneyAsync_ClosedPharmacyTicketYesterday_NeedsNewTicket()

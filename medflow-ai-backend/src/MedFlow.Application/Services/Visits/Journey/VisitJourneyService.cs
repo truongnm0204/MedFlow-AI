@@ -704,7 +704,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         else if (allRequiredResultsFinalized)
             // Đủ kết quả bắt buộc: bệnh nhân phải quay lại bác sĩ, không còn "chờ kết quả".
             currentStep = VisitJourneySteps.ReturnConsultation;
-        else if (IsAwaitingResults(status, orders, diagnostics, actionableDiagnostics, todayLocal))
+        else if (IsAwaitingResults(status, orders, diagnostics, actionableDiagnostics, requeueStep, todayLocal))
             currentStep = VisitJourneySteps.AwaitingResults;
         else if (requeueStep is not null)
             currentStep = requeueStep;
@@ -1466,6 +1466,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         IReadOnlyList<DiagnosticOrder> orders,
         IReadOnlyList<VisitJourneyDiagnosticItemDto> diagnostics,
         IReadOnlyList<VisitJourneyDiagnosticItemDto> actionableDiagnostics,
+        string? requeueStep,
         DateOnly todayLocal)
     {
         // Visit status có thể còn AWAITING_RESULTS sau khi một phần chỉ định đã hoãn/huỷ. Chỉ mất bước
@@ -1477,6 +1478,12 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 return false;
             if (orders.Count == 0)
                 return true;
+
+            // #998 regression: chỉ định đã trả phí nhưng vé CLS bị đóng/qua ngày chưa phục vụ không còn
+            // actionable, nhưng vẫn phải nhường bước NEED_REQUEUE_CLS/NEED_DOCTOR_REVIEW của #1000 —
+            // nếu trả AWAITING_RESULTS ở đây sẽ che mất requeueStep đã tính trước đó.
+            if (requeueStep is VisitJourneySteps.NeedRequeueCls or VisitJourneySteps.NeedDoctorReview)
+                return false;
 
             return !orders.All(o => IsOrderInactiveForResults(o, todayLocal));
         }
