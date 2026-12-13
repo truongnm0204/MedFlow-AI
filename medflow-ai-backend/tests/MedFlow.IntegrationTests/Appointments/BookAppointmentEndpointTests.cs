@@ -620,8 +620,8 @@ public sealed class BookAppointmentEndpointTests : AuthTestBase
             ServiceId = 1,
             DoctorId = 1,
             RoomId = 1,
-            StartsAt = tomorrow.ToDateTime(new TimeOnly(6, 0), DateTimeKind.Unspecified),
-            EndsAt = tomorrow.ToDateTime(new TimeOnly(6, 30), DateTimeKind.Unspecified),
+            StartsAt = tomorrow.ToDateTime(new TimeOnly(6, 5), DateTimeKind.Unspecified),
+            EndsAt = tomorrow.ToDateTime(new TimeOnly(6, 35), DateTimeKind.Unspecified),
             Capacity = 3,
             Status = "FULL",
         };
@@ -689,7 +689,7 @@ public sealed class BookAppointmentEndpointTests : AuthTestBase
             var patientTokens = await LoginAsync("patient01@medflow.test", "Demo@12345");
             using var slotsRequest = new HttpRequestMessage(
                 HttpMethod.Get,
-                $"/api/v1/appointments/available-slots?doctorId=DOC-001&serviceId=EX-GI-01&date={tomorrowIso}");
+                $"/api/v1/appointments/available-slots?doctorId=DOC-001&serviceId=EX-GI-01&dateIso={tomorrowIso}");
             slotsRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", patientTokens.AccessToken);
 
             var slotsResponse = await Client.SendAsync(slotsRequest);
@@ -741,8 +741,8 @@ public sealed class BookAppointmentEndpointTests : AuthTestBase
             ServiceId = 1,
             DoctorId = 1,
             RoomId = 1,
-            StartsAt = tomorrow.ToDateTime(new TimeOnly(6, 0), DateTimeKind.Unspecified),
-            EndsAt = tomorrow.ToDateTime(new TimeOnly(6, 30), DateTimeKind.Unspecified),
+            StartsAt = tomorrow.ToDateTime(new TimeOnly(6, 10), DateTimeKind.Unspecified),
+            EndsAt = tomorrow.ToDateTime(new TimeOnly(6, 40), DateTimeKind.Unspecified),
             Capacity = 3,
             Status = "FULL",
         };
