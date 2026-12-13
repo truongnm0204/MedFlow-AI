@@ -1058,6 +1058,98 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.Equal("C008", item.TicketNo);
     }
 
+    [Theory]
+    [InlineData("WAITING")]
+    [InlineData("CALLED")]
+    public async Task GetTimelineAsync_ExamTicketClosedByDayCloseNeverStarted_ConsultationNotDone(string statusBeforeClose)
+    {
+        var visit = AddVisit(960, "VIS-JNY-960", statusBeforeClose);
+        var closedAt = new DateTime(2026, 11, 1, 23, 56, 0);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            QueueDate = new DateOnly(2026, 11, 1),
+            QueueNumber = 1,
+            QueueType = "EXAMINATION",
+            Status = "DEFERRED",
+            CalledAt = statusBeforeClose == "CALLED" ? closedAt.AddHours(-10) : null,
+            CompletedAt = closedAt,
+        });
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        var consultation = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.FirstConsultation);
+        Assert.NotEqual(VisitTimelineStates.Done, consultation.State);
+        Assert.Null(consultation.StartedAt);
+        Assert.Null(consultation.CompletedAt);
+        Assert.Equal(VisitTimelinePhases.WaitingConsultation, timeline.CurrentStageCode);
+    }
+
+    [Fact]
+    public async Task GetTimelineAsync_ExaminedOnSecondTicketAfterClosedOne_ConsultationDone()
+    {
+        var visit = AddVisit(961, "VIS-JNY-961", "AWAITING_DIAGNOSTIC");
+        var examinedAt = new DateTime(2026, 11, 2, 9, 0, 0);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            QueueType = "EXAMINATION",
+            Status = "DEFERRED",
+            CompletedAt = examinedAt.AddHours(-9),
+        });
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            VisitId = visit.Id,
+            QueueType = "EXAMINATION",
+            Status = "COMPLETED",
+            StartedAt = examinedAt,
+            CompletedAt = examinedAt.AddMinutes(20),
+        });
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        var consultation = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.FirstConsultation);
+        Assert.Equal(VisitTimelineStates.Done, consultation.State);
+        Assert.Equal(examinedAt, consultation.StartedAt);
+        Assert.Equal(examinedAt.AddMinutes(20), consultation.CompletedAt);
+    }
+
+    [Fact]
+    public async Task GetTimelineAsync_ClsAndReturnTicketsClosedNeverStarted_NoCompletionTime()
+    {
+        var visit = AddVisit(962, "VIS-JNY-962", "AWAITING_DIAGNOSTIC");
+        var point = AddDiagnosticPoint(962);
+        var order = AddOrder(visit.Id, 5, "CONFIRMED", point.Id);
+        var closedAt = new DateTime(2026, 11, 1, 23, 56, 0);
+        foreach (var type in new[] { "DIAGNOSTIC", "RETURN_CONSULTATION" })
+        {
+            _db.QueueEntries.Add(new QueueEntry
+            {
+                VisitId = visit.Id,
+                DiagnosticOrderId = type == "DIAGNOSTIC" ? order.Id : null,
+                QueueType = type,
+                Status = "DEFERRED",
+                CompletedAt = closedAt,
+                ServicePointId = point.Id,
+            });
+        }
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        var execution = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsExecution);
+        Assert.Null(Assert.Single(execution.Diagnostics).CompletedAt);
+        Assert.All(
+            timeline.Stages.Where(p => p.Code == VisitTimelinePhases.ReturnConsultation),
+            p =>
+            {
+                Assert.Null(p.CompletedAt);
+                Assert.NotEqual(VisitTimelineStates.Done, p.State);
+            });
+    }
+
     [Fact]
     public async Task GetJourneyAsync_CancelledAuditTrailTicketWithHigherId_DoesNotShadowActiveTicket()
     {
