@@ -62,12 +62,14 @@ public sealed partial class VisitJourneyService
         var examLocation = FormatRoomLocation(examRoom) ?? "Phòng khám";
         var examQueue = queues
             .Where(q => string.Equals(q.QueueType?.Trim(), "EXAMINATION", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(q => q.StartedAt ?? q.CalledAt ?? q.CompletedAt ?? DateTime.MaxValue)
+            .OrderBy(IsClosedUnserved) // vé đóng mà chưa phục vụ không được che vé khám thật
+            .ThenBy(q => q.StartedAt ?? q.CalledAt ?? q.CompletedAt ?? DateTime.MaxValue)
             .ThenBy(q => q.Id)
             .FirstOrDefault();
         var returnQueue = queues
             .Where(q => string.Equals(q.QueueType?.Trim(), "RETURN_CONSULTATION", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(q => q.StartedAt ?? q.CalledAt ?? q.CompletedAt ?? DateTime.MaxValue)
+            .OrderBy(IsClosedUnserved) // vé đóng mà chưa phục vụ không được che vé khám thật
+            .ThenBy(q => q.StartedAt ?? q.CalledAt ?? q.CompletedAt ?? DateTime.MaxValue)
             .ThenBy(q => q.Id)
             .FirstOrDefault();
         var pharmacyQueue = queues
@@ -94,8 +96,10 @@ public sealed partial class VisitJourneyService
 
         var checkInStartedAt = visit.CheckedInAt;
         var checkInCompletedAt = Max(visit.CheckedInAt, examSettledAt);
-        var consultationStartedAt = examQueue?.StartedAt ?? examQueue?.CalledAt ?? examQueue?.CompletedAt;
-        var consultationCompletedAt = examQueue?.CompletedAt ??
+        // CompletedAt cũng được job đóng ngày set cho vé chưa khám, nên chỉ tính khi vé đã được phục vụ.
+        var liveExamQueue = examQueue is null || IsClosedUnserved(examQueue) ? null : examQueue;
+        var consultationStartedAt = liveExamQueue?.StartedAt ?? liveExamQueue?.CalledAt ?? ServedCompletedAt(liveExamQueue);
+        var consultationCompletedAt = ServedCompletedAt(liveExamQueue) ??
             (diagnosticOrders.Count > 0 ? diagnosticOrders.Min(o => o.OrderedAt) : null);
         var waitingCompletedAt = consultationStartedAt ?? consultationCompletedAt;
 
@@ -149,8 +153,9 @@ public sealed partial class VisitJourneyService
             ? MaxDateTime(resultItems.Select(r => r?.FinalizedAt)) ?? clsResultsStartedAt
             : null;
 
-        var returnStartedAt = returnQueue?.ArrivedAt ?? returnQueue?.StartedAt ?? returnQueue?.CalledAt;
-        var returnCompletedAt = returnQueue?.CompletedAt;
+        var liveReturnQueue = returnQueue is null || IsClosedUnserved(returnQueue) ? null : returnQueue;
+        var returnStartedAt = liveReturnQueue?.ArrivedAt ?? liveReturnQueue?.StartedAt ?? liveReturnQueue?.CalledAt;
+        var returnCompletedAt = ServedCompletedAt(liveReturnQueue);
 
         var medicalRecord = batch.MedicalRecordsByVisitId.GetValueOrDefault(visit.Id);
         var prescriptionIssuedAt = MaxDateTime(prescriptions
@@ -158,7 +163,7 @@ public sealed partial class VisitJourneyService
             .Select(p => p.IssuedAt));
         // Kết luận chỉ bắt đầu khi bệnh nhân thực sự được gọi vào lượt quay lại bác sĩ.
         // Không mượn giờ khám lần 1 hay giờ kê đơn để tránh startedAt giả.
-        var conclusionStartedAt = returnQueue?.StartedAt ?? returnQueue?.CalledAt;
+        var conclusionStartedAt = liveReturnQueue?.StartedAt ?? liveReturnQueue?.CalledAt;
         var conclusionCompletedAt = conclusionStartedAt.HasValue
             ? Max(medicalRecord?.FinalizedAt, Max(visit.CompletedAt, prescriptionIssuedAt))
             : null;
@@ -460,9 +465,7 @@ public sealed partial class VisitJourneyService
                 payments,
                 nowLocal);
             batch.ServicesById.TryGetValue(order.ServiceId ?? 0, out var service);
-            var queue = queues.FirstOrDefault(q =>
-                q.DiagnosticOrderId == order.Id ||
-                (order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value));
+            var queue = ResolveDiagnosticOrderQueue(order, queues, DateOnly.FromDateTime(nowLocal));
             var point = ResolveServicePoint(queue, order, batch.PointsById);
             var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
             var resultRow = batch.DiagnosticResultsByOrderId.GetValueOrDefault(order.Id);
@@ -479,11 +482,22 @@ public sealed partial class VisitJourneyService
                 RoomName: room?.Name ?? point?.Name,
                 RoomLocation: room?.Location,
                 StartedAt: queue?.ArrivedAt ?? queue?.ReadyAt ?? queue?.StartedAt ?? order.ConfirmedAt,
-                CompletedAt: resultRow?.FinalizedAt ?? queue?.CompletedAt));
+                CompletedAt: resultRow?.FinalizedAt ?? ServedCompletedAt(queue)));
         }
 
         return result;
     }
+
+    private static bool WasServed(QueueEntry queue)
+        => queue.StartedAt.HasValue ||
+           VisitBillingReadModel.Normalize(queue.Status) is "COMPLETED" or "DONE";
+
+    private static bool IsClosedUnserved(QueueEntry queue)
+        => !WasServed(queue) &&
+           VisitBillingReadModel.Normalize(queue.Status) is "DEFERRED" or "CANCELLED";
+
+    private static DateTime? ServedCompletedAt(QueueEntry? queue)
+        => queue is not null && WasServed(queue) ? queue.CompletedAt : null;
 
     private static string ResolveDiagnosticSubState(
         DiagnosticOrder order,

@@ -739,6 +739,8 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
                         {
                             VisitId = visit.Id,
                             AppointmentId = null,
+                            // #1005: vé CANCELLED audit-trail cũng phải liên kết chỉ định.
+                            DiagnosticOrderId = order.Id,
                             ServicePointId = diagSpId,
                             CurrentServicePointId = diagSpId,
                             QueueDate = referenceDate,
