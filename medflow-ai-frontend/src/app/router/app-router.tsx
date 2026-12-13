@@ -1055,6 +1055,7 @@ function AppRoutes() {
         }
       />
       <Route path="/doctor/assigned-queue" element={<DoctorLegacyRoute />} />
+      <Route path="/doctor/queue" element={<DoctorLegacyRoute />} />
       <Route
         path="/doctor/workbench"
         element={

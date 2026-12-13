@@ -284,7 +284,7 @@ describe('DoctorDashboardPage', () => {
     expect(screen.getByTestId('location-probe')).toHaveTextContent('/');
   });
 
-  it('triggers Call Next Eligible Patient when clicking "Gọi bệnh nhân tiếp theo" quick action and updates queue row status (Issue #93 / UC31)', async () => {
+  it('resolves real servicePointId from duty room for Call Next Eligible Patient and updates queue row status (Issue #93 / UC31 / #1013)', async () => {
     useAuthStore.setState({
       user: {
         id: 12,
@@ -298,9 +298,29 @@ describe('DoctorDashboardPage', () => {
       isAuthenticated: true,
     });
 
+    const { servicePointId: _omittedMockSpId, ...summaryWithoutServicePoint } =
+      DOCTOR_DASHBOARD_MOCK;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/doctor/dashboard/summary') return { data: summaryWithoutServicePoint };
+      if (url === '/doctor/me/duty-room') {
+        return {
+          data: {
+            roomId: 1,
+            roomCode: 'P.102',
+            roomName: 'Phòng khám Nội tổng quát 102',
+            servicePointId: 12,
+            servicePointName: 'Bàn khám 12',
+            slotStartsAt: '2026-11-07T07:30:00',
+            slotEndsAt: '2026-11-07T11:30:00',
+          },
+        };
+      }
+      throw new Error(`Unmocked endpoint: ${String(url)}`);
+    });
+
     const postSpy = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
       data: {
-        servicePointId: 'sp-room-102',
+        servicePointId: '12',
         outcome: 'CALLED',
         message: 'Đã gọi bệnh nhân Lê Hoàng Nam (phiếu B005) vào phòng P.102.',
         selectionReason: 'RETURN_CONSULTATION',
@@ -313,7 +333,7 @@ describe('DoctorDashboardPage', () => {
           patientName: 'Lê Hoàng Nam',
           patientCode: 'BN-2026-0089',
           visitType: 'WALK_IN',
-          servicePointId: 'sp-room-102',
+          servicePointId: '12',
           roomCode: 'P.102',
           roomName: 'Phòng khám Nội tổng quát 102',
           departmentName: 'Khoa Nội Tổng Quát',
@@ -344,10 +364,14 @@ describe('DoctorDashboardPage', () => {
 
     renderPage();
 
+    await waitFor(() => {
+      expect(screen.getByText(/Phòng đang trực: Phòng khám Nội tổng quát 102/)).toBeInTheDocument();
+    });
+
     fireEvent.click(screen.getByText('Gọi bệnh nhân tiếp theo'));
 
     await waitFor(() => {
-      expect(postSpy).toHaveBeenCalledWith('/queue/service-points/sp-room-102/call-next', {});
+      expect(postSpy).toHaveBeenCalledWith('/queue/service-points/12/call-next', {});
     });
 
     const statusBanner = await screen.findByRole('status');
@@ -362,5 +386,79 @@ describe('DoctorDashboardPage', () => {
       .find((row) => row !== null);
     expect(patientRow).toBeDefined();
     expect(patientRow).toHaveTextContent('Đã gọi vào');
+  });
+
+  it('does not fallback to hardcoded sp-room-102 when no duty room or assigned service point exists (#1013)', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 12,
+        email: 'bacsi.hung@medflow.test',
+        fullName: 'BS. Nguyễn Văn Hùng',
+        roles: ['DOCTOR'],
+        patientCode: null,
+      },
+      accessToken: 'tok',
+      refreshToken: 'rtok',
+      isAuthenticated: true,
+    });
+
+    const { servicePointId: _omittedMockSpId, ...summaryWithoutServicePoint } =
+      DOCTOR_DASHBOARD_MOCK;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/doctor/dashboard/summary') return { data: summaryWithoutServicePoint };
+      if (url === '/doctor/me/duty-room') return { data: null };
+      if (url === '/queue/doctor/assigned-queue') {
+        return { data: { date: '2026-12-14', servicePoints: [], stats: null } };
+      }
+      throw new Error(`Unmocked endpoint: ${String(url)}`);
+    });
+    const postSpy = vi.spyOn(apiClient, 'post');
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Gọi bệnh nhân tiếp theo')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText('Gọi bệnh nhân tiếp theo'));
+
+    const alertBanner = await screen.findByRole('alert');
+    expect(alertBanner).toHaveTextContent(
+      'Chưa xác định được phòng khám đang trực để gọi bệnh nhân tiếp theo',
+    );
+    expect(postSpy).not.toHaveBeenCalled();
+  });
+
+  it('redirects /doctor/queue to /doctor/workbench for authenticated DOCTOR (#1013)', async () => {
+    useAuthStore.setState({
+      user: {
+        id: 12,
+        email: 'bacsi.hung@medflow.test',
+        fullName: 'BS. Nguyễn Văn Hùng',
+        roles: ['DOCTOR'],
+        patientCode: null,
+      },
+      accessToken: 'tok',
+      refreshToken: 'rtok',
+      isAuthenticated: true,
+    });
+
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/doctor/queue?visit=VIS-2026-0089']}>
+          <AppRouter />
+          <LocationProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-probe')).toHaveTextContent(
+        '/doctor/workbench?visit=VIS-2026-0089',
+      );
+    });
   });
 });

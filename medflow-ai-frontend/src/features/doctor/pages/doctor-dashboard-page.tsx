@@ -24,6 +24,7 @@ import {
   DOCTOR_WORKBENCH_META,
   PENDING_DIAGNOSTICS_MOCK,
 } from '../data/doctor-mock-data';
+import { fetchDoctorAssignedQueue } from '../api/doctor-assigned-queue.api';
 import { useCallNextDoctorPatient } from '../hooks/use-doctor-assigned-queue';
 import { useDoctorDashboard } from '../hooks/use-doctor-dashboard';
 import { useMyDoctorDutyRoom } from '../hooks/use-my-doctor-duty-room';
@@ -111,18 +112,45 @@ export function DoctorDashboardPage() {
   const pendingDiagnostics = data?.pendingDiagnostics ?? PENDING_DIAGNOSTICS_MOCK;
   const quickActions = data?.quickActions ?? DOCTOR_QUICK_ACTIONS_MOCK;
 
-  const handleCallNextFromDashboard = async () => {
-    setCallNextResult(null);
-    setCallNextError(null);
+  const resolveServicePointId = async (): Promise<string | null> => {
+    const dashboardSpId = data?.servicePointId?.trim();
+    if (dashboardSpId) return dashboardSpId;
+
+    const dutyRoomSpId = dutyRoomQuery.data?.servicePointId;
+    if (dutyRoomSpId !== null && dutyRoomSpId !== undefined) {
+      return String(dutyRoomSpId);
+    }
+
     const cachedAssignedQueue = queryClient.getQueryData<DoctorAssignedQueueResponseDto>([
       'doctor',
       'assigned-queue',
       null,
     ]);
-    const servicePointId =
-      data?.servicePointId ??
-      cachedAssignedQueue?.servicePoints[0]?.servicePointId ??
-      'sp-room-102';
+    const cachedSpId = cachedAssignedQueue?.servicePoints[0]?.servicePointId?.trim();
+    if (cachedSpId) return cachedSpId;
+
+    try {
+      const assignedQueue = await queryClient.fetchQuery({
+        queryKey: ['doctor', 'assigned-queue', null],
+        queryFn: () => fetchDoctorAssignedQueue(),
+        staleTime: 15_000,
+      });
+      return assignedQueue?.servicePoints[0]?.servicePointId?.trim() || null;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleCallNextFromDashboard = async () => {
+    setCallNextResult(null);
+    setCallNextError(null);
+    const servicePointId = await resolveServicePointId();
+    if (!servicePointId) {
+      setCallNextError(
+        'Chưa xác định được phòng khám đang trực để gọi bệnh nhân tiếp theo. Vui lòng kiểm tra ca trực hoặc mở Bàn khám.',
+      );
+      return;
+    }
 
     try {
       const result = await callNextMutation.mutateAsync({ servicePointId });
