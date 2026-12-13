@@ -21,6 +21,9 @@ public class VisitReturnSchedule
     public DateTime? ArrivedAt { get; set; }
     public DateTime? NoShowAt { get; set; }
     public DateTime? IncompleteAt { get; set; }
+    public DateTime? CancelledAt { get; set; }
+    public long? CancelledByUserId { get; set; }
+    public string? CancellationReason { get; set; }
     public int RescheduleCount { get; set; }
     public DateTime CreatedAt { get; set; }
     public long? CreatedByUserId { get; set; }
