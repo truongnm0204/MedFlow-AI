@@ -6,6 +6,7 @@ using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Options;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Scan;
+using MedFlow.Application.Services.Visits.Journey;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
@@ -106,9 +107,12 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
         var (birthYearLabel, birthDateLabel, phone, address) = BuildPatientPhiFields(view.ScopeMember.Patient, today);
         var (scanCode, scanUrl) = await TryIssueScanCodeAsync(
             view.Appointment, item.Status, userId, nowLocal, ct);
-        var journey = view.Visit is null ? null : await _journeyService.GetJourneyAsync(view.Visit, ct);
+        var journey = view.Visit is null
+            ? null
+            : await _journeyService.GetJourneyAsync(view.Visit, ct);
         if (journey is not null)
         {
+            journey = VisitJourneyService.ApplyPatientPortalPaymentScope(journey, view.CanAccessPhi);
             item = item with
             {
                 StatusBannerLabel = journey.StatusLabel

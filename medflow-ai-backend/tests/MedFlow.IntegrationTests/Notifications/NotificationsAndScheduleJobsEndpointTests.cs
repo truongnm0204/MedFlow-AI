@@ -682,7 +682,15 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
         if (DateOnly.FromDateTime(slotStartsAt) < today)
         {
             slotStartsAt = today.ToDateTime(new TimeOnly(0, 0), DateTimeKind.Unspecified);
-            slotEndsAt = slotStartsAt.AddMinutes(1);
+            if (nowLocal <= slotStartsAt.AddSeconds(2))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3));
+                nowLocal = HospitalClock.GetNow(TimeProvider.System);
+            }
+
+            slotEndsAt = nowLocal > slotStartsAt.AddMinutes(1)
+                ? nowLocal.AddMinutes(-1)
+                : slotStartsAt.AddSeconds(1);
         }
 
         var slot = new ExaminationSlot
@@ -759,14 +767,70 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
         // the doctor-capacity guard no longer counts the appointment, so a new patient can
         // take the released seat even with daily limit 1.
         var nowLocal = HospitalClock.GetNow(TimeProvider.System);
+        var today = DateOnly.FromDateTime(nowLocal);
         var slotEndsAt = nowLocal.AddMinutes(-5);
         var slotStartsAt = slotEndsAt.AddMinutes(-30);
+        if (DateOnly.FromDateTime(slotStartsAt) < today)
+        {
+            slotStartsAt = today.ToDateTime(new TimeOnly(0, 0), DateTimeKind.Unspecified);
+            if (nowLocal <= slotStartsAt.AddSeconds(2))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3));
+                nowLocal = HospitalClock.GetNow(TimeProvider.System);
+            }
+
+            slotEndsAt = nowLocal > slotStartsAt.AddMinutes(1)
+                ? nowLocal.AddMinutes(-1)
+                : slotStartsAt.AddSeconds(1);
+        }
+
+        // Isolate doctor & room so DoctorId=1 concurrent bookings or room slot uniqueness cannot interfere.
+        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var seedDoctor = await Db.Doctors.AsNoTracking().FirstAsync(d => d.Id == 1);
+        var seedRoom = await Db.HospitalRooms.AsNoTracking().FirstAsync(r => r.Id == 1);
+
+        var staff = new Staff
+        {
+            HospitalId = seedDoctor.HospitalId ?? 1,
+            DepartmentId = seedRoom.DepartmentId,
+            StaffCode = $"STF-NS-{suffix}",
+            FullName = $"BS NoShow Sweep {suffix}",
+            Status = "ACTIVE",
+        };
+        Db.Staff.Add(staff);
+        await Db.SaveChangesAsync();
+
+        var isolatedRoom = new HospitalRoom
+        {
+            HospitalId = seedRoom.HospitalId,
+            DepartmentId = seedRoom.DepartmentId,
+            RoomCode = $"RM-NS-{suffix}",
+            Name = $"Phòng NoShow Sweep {suffix}",
+            RoomType = seedRoom.RoomType,
+            Capacity = seedRoom.Capacity,
+            Status = "ACTIVE",
+        };
+        Db.HospitalRooms.Add(isolatedRoom);
+        await Db.SaveChangesAsync();
+
+        var isolatedDoctor = new Doctor
+        {
+            StaffId = staff.Id,
+            HospitalId = seedDoctor.HospitalId ?? 1,
+            DoctorCode = $"DOC-NS-{suffix}",
+            SpecialtyId = seedDoctor.SpecialtyId,
+            ProfessionalTitle = "BS",
+            IsActive = true,
+            DefaultRoomId = isolatedRoom.Id,
+        };
+        Db.Doctors.Add(isolatedDoctor);
+        await Db.SaveChangesAsync();
 
         var slot = new ExaminationSlot
         {
             ServiceId = 1,
-            DoctorId = 1,
-            RoomId = 1,
+            DoctorId = isolatedDoctor.Id,
+            RoomId = isolatedRoom.Id,
             StartsAt = slotStartsAt,
             EndsAt = slotEndsAt,
             Capacity = 3,
@@ -784,14 +848,14 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
             Status = "BOOKED",
             ReasonForVisit = "Kiểm tra NO_SHOW trả công suất bác sĩ",
             BookedByUserId = 2,
-            BookedAt = slotStartsAt.AddHours(-2),
+            BookedAt = slotStartsAt,
         };
         Db.Appointments.Add(appointment);
 
         var capacitySetting = new DoctorCapacitySetting
         {
             HospitalId = 1,
-            DoctorId = 1,
+            DoctorId = isolatedDoctor.Id,
             DailyLimit = 1,
             ShiftLimit = null,
             Version = 1,
@@ -810,9 +874,9 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
             var guard = Factory.Services.GetRequiredService<MedFlow.Application.Services.Capacity.IDoctorCapacityGuard>();
 
             // Seat is held while BOOKED.
-            var heldUsage = await guard.EvaluateAsync(1, nowLocal);
+            var heldUsage = await guard.EvaluateAsync(isolatedDoctor.Id, nowLocal);
             Assert.Equal(1, heldUsage.DailyUsed);
-            await Assert.ThrowsAsync<ConflictException>(() => guard.EnsureWithinAsync(1, nowLocal));
+            await Assert.ThrowsAsync<ConflictException>(() => guard.EnsureWithinAsync(isolatedDoctor.Id, nowLocal));
 
             await lifecycle.ProcessCycleAsync();
 
@@ -821,9 +885,9 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
 
             // The NO_SHOW transition releases capacity immediately: a new booking or walk-in
             // into the freed seat passes the guard.
-            var releasedUsage = await guard.EvaluateAsync(1, nowLocal);
+            var releasedUsage = await guard.EvaluateAsync(isolatedDoctor.Id, nowLocal);
             Assert.Equal(0, releasedUsage.DailyUsed);
-            await guard.EnsureWithinAsync(1, nowLocal);
+            await guard.EnsureWithinAsync(isolatedDoctor.Id, nowLocal);
         }
         finally
         {
@@ -831,6 +895,9 @@ public sealed class NotificationsAndScheduleJobsEndpointTests : AuthTestBase
             await Db.AuditLogs.Where(l => l.Id > maxAuditLogIdBefore).ExecuteDeleteAsync();
             await Db.DoctorCapacitySettings.Where(s => s.Id == capacitySetting.Id).ExecuteDeleteAsync();
             await NotificationTestCleanupHelper.CleanupSlotsAndAppointmentsAsync(Db, slot.Id);
+            await Db.Doctors.Where(d => d.Id == isolatedDoctor.Id).ExecuteDeleteAsync();
+            await Db.HospitalRooms.Where(r => r.Id == isolatedRoom.Id).ExecuteDeleteAsync();
+            await Db.Staff.Where(s => s.Id == staff.Id).ExecuteDeleteAsync();
         }
     }
 

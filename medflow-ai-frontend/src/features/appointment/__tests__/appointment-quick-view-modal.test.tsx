@@ -63,4 +63,17 @@ describe('AppointmentQuickViewModal — QR check-in', () => {
     expect(await screen.findByText(`#${listAppointment.appointmentCode}`)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Mã QR check-in minh họa #/ })).toBeInTheDocument();
   });
+
+  it('ẩn trang nền bằng display: none khi in để không tràn chiều cao (#1028)', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { ...listAppointment } });
+
+    renderModal(listAppointment);
+
+    const printArea = await screen.findByText(`#${listAppointment.appointmentCode}`);
+    const container = printArea.closest('#appointment-slip-print-area');
+    const styleText = container?.querySelector('style')?.textContent ?? '';
+    expect(styleText).toContain('display: none !important');
+    expect(styleText).not.toContain('body * { visibility: hidden');
+    expect(styleText).toContain('position: static !important');
+  });
 });

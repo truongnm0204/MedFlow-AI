@@ -87,12 +87,56 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         return result;
     }
 
+    public const string NonPhiFamilyQrDisabledReason =
+        "Hồ sơ người thân chưa xác minh độc lập (OTP/Quầy), vui lòng xác minh hồ sơ hoặc thanh toán trực tiếp tại quầy.";
+
     public async Task<VisitJourneyDto?> GetJourneyAsync(
         Visit visit,
         CancellationToken ct = default)
     {
         var journeys = await GetJourneysAsync([visit], ct);
         return journeys.TryGetValue(visit.Id, out var journey) ? journey : null;
+    }
+
+    /// <summary>
+    /// Ẩn/khóa nút thanh toán QR trên cổng bệnh nhân khi hồ sơ người thân chưa xác minh PHI (ADR-0045),
+    /// đồng bộ với phạm vi cho phép của endpoint thanh toán thay vì hiển thị nút rồi trả 404.
+    /// </summary>
+    public static VisitJourneyDto ApplyPatientPortalPaymentScope(
+        VisitJourneyDto journey,
+        bool canPayByQrForPatient)
+    {
+        if (canPayByQrForPatient)
+            return journey;
+
+        var updatedDiagnostics = journey.PendingDiagnostics.Any(d => d.HasQr)
+            ? journey.PendingDiagnostics
+                .Select(d => d.HasQr ? d with { HasQr = false } : d)
+                .ToList()
+            : journey.PendingDiagnostics;
+
+        var updatedPayment = journey.Payment;
+        if (updatedPayment is not null &&
+            (updatedPayment.QrAvailable || updatedPayment.Charges.Any(c => c.CanPayByQr)))
+        {
+            updatedPayment = updatedPayment with
+            {
+                Charges = updatedPayment.Charges
+                    .Select(c => c.CanPayByQr ? c with { CanPayByQr = false } : c)
+                    .ToList(),
+                QrAvailable = false,
+                Reason = NonPhiFamilyQrDisabledReason,
+            };
+        }
+
+        return ReferenceEquals(updatedDiagnostics, journey.PendingDiagnostics) &&
+               ReferenceEquals(updatedPayment, journey.Payment)
+            ? journey
+            : journey with
+            {
+                PendingDiagnostics = updatedDiagnostics,
+                Payment = updatedPayment,
+            };
     }
 
     public async Task<VisitTimelineDto> GetTimelineAsync(
@@ -2117,7 +2161,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             .Where(p =>
                 p.VisitChargeId == charge.Id &&
                 VisitBillingReadModel.Normalize(p.Status) == PaymentStatuses.Paid)
-            .GroupBy(DedupePaymentKey, StringComparer.Ordinal)
+            .GroupBy(VisitBillingReadModel.DedupePaymentKey, StringComparer.Ordinal)
             .Select(group => group.OrderByDescending(p => p.Id).First())
             .ToList();
         if (directPaid.Count > 0)
@@ -2126,33 +2170,15 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             return Math.Clamp(paidFromPayments, 0m, amount);
         }
 
-        // Legacy pre-charge payment: one PAID payment for the whole visit, no VisitChargeId.
-        if (activeCharges.Count == 1 &&
-            activeCharges[0].Id == charge.Id &&
-            chargeAllocations.Count == 0)
-        {
-            var legacyPaid = payments
-                .Where(p =>
-                    !p.VisitChargeId.HasValue &&
-                    VisitBillingReadModel.Normalize(p.Status) == PaymentStatuses.Paid &&
-                    p.Amount == amount)
-                .OrderByDescending(p => p.PaidAt)
-                .ThenByDescending(p => p.Id)
-                .FirstOrDefault();
-            if (legacyPaid is not null)
-                return amount;
-        }
+        var legacyPaid = VisitBillingReadModel.FindLegacyPaidPayment(
+            charge,
+            effectiveAllocations,
+            activeCharges,
+            payments);
+        if (legacyPaid is not null)
+            return amount;
 
         return 0m;
-    }
-
-    private static string DedupePaymentKey(Payment payment)
-    {
-        if (!string.IsNullOrWhiteSpace(payment.PaymentCode))
-            return "code:" + payment.PaymentCode.Trim();
-        if (!string.IsNullOrWhiteSpace(payment.ExternalReference))
-            return "ref:" + payment.ExternalReference.Trim();
-        return "id:" + payment.Id.ToString(CultureInfo.InvariantCulture);
     }
 
     private static string ResolveJourneyPaymentChargeStatus(OutstandingCharge item)

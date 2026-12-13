@@ -236,10 +236,13 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
             var nowLocal = AppointmentBookingRules.GetVietnamNow(TimeProvider.System);
             var today = DateOnly.FromDateTime(nowLocal);
             // Time-dependent fixture repair: the slot must sit inside the check-in window
-            // ([start - earlyMinutes, end + grace]) whenever the test runs. The previous
-            // fixed-hour computation closed the window at minute :40 of the current hour,
-            // so the test failed deterministically in the last third of every hour.
+            // ([start - earlyMinutes, end + grace]) whenever the test runs, and stay on `today`
+            // even right before midnight (23:55..23:59 VN) so CheckinScheduleRule does not see next day.
             var slotStart = nowLocal.AddMinutes(5);
+            if (DateOnly.FromDateTime(slotStart) > today)
+            {
+                slotStart = today.ToDateTime(new TimeOnly(23, 50, 0), DateTimeKind.Unspecified);
+            }
             var slotEnd = slotStart.AddMinutes(30);
 
             using (var setupScope = Factory.Services.CreateScope())
@@ -736,7 +739,12 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
             // Near-future start keeps the check-in inside the admissible window (the rule now
             // rejects check-in once slot EndsAt has passed); randomized seconds keep the
             // shared-DB unique index (room, starts_at) clear of seeded and concurrent slots.
-            var slotStart = nowLocal.AddMinutes(5).AddSeconds(Random.Shared.Next(0, 55));
+            var extraSeconds = Random.Shared.Next(0, 55);
+            var slotStart = nowLocal.AddMinutes(5).AddSeconds(extraSeconds);
+            if (DateOnly.FromDateTime(slotStart) > today)
+            {
+                slotStart = today.ToDateTime(new TimeOnly(23, 50, 0), DateTimeKind.Unspecified).AddSeconds(extraSeconds);
+            }
 
             using (var setupScope = Factory.Services.CreateScope())
             {
@@ -858,6 +866,10 @@ public sealed class CheckInScheduledPatientEndpointTests : AuthTestBase
                 createdPatientId = patient.Id;
 
                 var slotStart = nowLocal.AddMinutes(5);
+                if (DateOnly.FromDateTime(slotStart) > today)
+                {
+                    slotStart = today.ToDateTime(new TimeOnly(23, 50, 0), DateTimeKind.Unspecified);
+                }
                 var slot = new ExaminationSlot
                 {
                     ServiceId = 1,
