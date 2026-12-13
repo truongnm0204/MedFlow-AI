@@ -3,6 +3,7 @@ using MedFlow.Application.DTOs.Appointments;
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Visits.Journey;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -64,6 +65,7 @@ public sealed class AppointmentListService : IAppointmentListService
 
         var scope = AppointmentReadModel.BuildScopeMembers(self, familyLinks, today);
         var scopeById = scope.ToDictionary(m => m.Patient.Id);
+        var phiPatientIds = PatientAccessScope.CollectPhiPatientIds(self, familyLinks, nowLocal);
 
         if (targetMemberId.HasValue && !scopeById.ContainsKey(targetMemberId.Value))
             throw new ForbiddenException("Bạn không có quyền xem lịch hẹn của hồ sơ này.");
@@ -125,10 +127,13 @@ public sealed class AppointmentListService : IAppointmentListService
 
             if (visit is not null && journeys.TryGetValue(visit.Id, out var journey))
             {
+                var scopedJourney = VisitJourneyService.ApplyPatientPortalPaymentScope(
+                    journey,
+                    phiPatientIds.Contains(patientId));
                 dto = dto with
                 {
-                    Journey = journey,
-                    StatusBannerLabel = journey.StatusLabel
+                    Journey = scopedJourney,
+                    StatusBannerLabel = scopedJourney.StatusLabel
                 };
             }
 

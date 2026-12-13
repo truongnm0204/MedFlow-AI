@@ -1412,6 +1412,12 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
     {
         var nowLocal = HospitalClock.GetNow(TimeProvider.System);
         var today = DateOnly.FromDateTime(nowLocal);
+        var todayStart = today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        static DateTime ClampToday(DateTime value, DateTime minToday) => value < minToday ? minToday : value;
+        var checkedInAt = ClampToday(nowLocal.AddMinutes(-20), todayStart);
+        var arrivedAt = ClampToday(nowLocal.AddMinutes(-19), todayStart);
+        var readyAt = ClampToday(nowLocal.AddMinutes(-18), todayStart);
+        var calledAt = ClampToday(nowLocal.AddMinutes(-5), todayStart);
 
         var visit = new Visit
         {
@@ -1420,7 +1426,9 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
             AssignedDoctorId = fx.Doctor1Id,
             ExaminationRoomId = fx.ExamRoom1Id,
             Status = "CHECKED_IN",
-            CheckedInAt = nowLocal.AddMinutes(-20),
+            CheckedInAt = checkedInAt,
+            LastPresentDate = today,
+            PresenceState = "PRESENT",
             ReasonForVisit = "Đau vùng thượng vị kèm mệt mỏi",
         };
         Db.Visits.Add(visit);
@@ -1442,14 +1450,14 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
             PresenceStatus = "PRESENT",
             ArrivalClass = "WALK_IN",
             ManualPriority = "NORMAL",
-            ArrivedAt = nowLocal.AddMinutes(-19),
-            ReadyAt = nowLocal.AddMinutes(-18),
-            CalledAt = nowLocal.AddMinutes(-5),
+            ArrivedAt = arrivedAt,
+            ReadyAt = readyAt,
+            CalledAt = calledAt,
             StateVersion = 2,
         };
         Db.QueueEntries.Add(clinicalQueue);
 
-        var examCharge = VisitCharge.CreateExamination(visit.Id, fx.ExamServiceId, examPrice, nowLocal.AddMinutes(-19));
+        var examCharge = VisitCharge.CreateExamination(visit.Id, fx.ExamServiceId, examPrice, arrivedAt);
         Db.VisitCharges.Add(examCharge);
         await Db.SaveChangesAsync();
 

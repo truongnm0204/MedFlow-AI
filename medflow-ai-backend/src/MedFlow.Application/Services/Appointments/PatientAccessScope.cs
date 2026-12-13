@@ -76,6 +76,24 @@ internal static class PatientAccessScope
         return status == "VERIFIED" && method is "STAFF" or "OTP";
     }
 
+    public static HashSet<long> CollectPhiPatientIds(
+        Patient self,
+        IEnumerable<PatientFamilyLink> activeLinks,
+        DateTime nowLocal)
+    {
+        var ids = new HashSet<long> { self.Id };
+        foreach (var link in activeLinks)
+        {
+            if (link.MemberPatient is not null &&
+                CanViewPhiForMember(link, link.MemberPatient, nowLocal))
+            {
+                ids.Add(link.MemberPatientId);
+            }
+        }
+
+        return ids;
+    }
+
     private static bool IsBaseActiveLink(
         PatientFamilyLink link,
         Patient member,

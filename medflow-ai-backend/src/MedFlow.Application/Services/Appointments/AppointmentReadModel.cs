@@ -32,7 +32,8 @@ internal static class AppointmentReadModel
         ScopeMember ScopeMember,
         Visit? Visit,
         QueueEntry? Queue,
-        Payment? Paid);
+        Payment? Paid,
+        bool CanAccessPhi = true);
 
     public static IQueryable<Appointment> IncludeDisplayGraph(this IQueryable<Appointment> query)
         => query
@@ -209,7 +210,14 @@ internal static class AppointmentReadModel
         if (visit is not null)
             related.PaidByVisitId.TryGetValue(visit.Id, out paid);
 
-        return new OwnedAppointmentView(appointment, scopeMember, visit, queue, paid);
+        var phiPatientIds = PatientAccessScope.CollectPhiPatientIds(
+            owned.Self,
+            owned.FamilyLinks,
+            nowLocal);
+        var canAccessPhi = appointment.PatientId.HasValue &&
+            phiPatientIds.Contains(appointment.PatientId.Value);
+
+        return new OwnedAppointmentView(appointment, scopeMember, visit, queue, paid, canAccessPhi);
     }
 
     /// <summary>
