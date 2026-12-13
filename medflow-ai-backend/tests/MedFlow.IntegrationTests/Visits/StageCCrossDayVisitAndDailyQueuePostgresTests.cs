@@ -369,6 +369,73 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
     }
 
     // =========================================================================
+    // #1004: vé DEFERRED chưa start bị job đóng (CompletedAt set) không được coi "đã làm" —
+    // nhập kết quả trên order đang CONFIRMED + vé đã hoãn phải bị chặn 409.
+    // =========================================================================
+
+    [Fact]
+    public async Task Issue1004_EnterResultOnDeferredNeverStartedOrder_Returns409Conflict()
+    {
+        var fx = await CreateIsolatedFixtureAsync();
+        try
+        {
+            _clock.SetVietnamLocalTime(new DateTime(2026, 11, 10, 14, 0, 0, DateTimeKind.Unspecified));
+            var visit = await CreateCheckedInVisitAsync(fx, "I1004", examPrice: 150_000m, payExamNow: true);
+            var (labOrderId, labOrderCode) = await OpenExamAndCreateSingleDiagnosticOrderAsync(
+                fx,
+                visit.VisitCode!,
+                fx.LabServiceId,
+                requiredForConclusion: true,
+                instruction: "Xét nghiệm nhịn đói hẹn sáng mai");
+
+            await PayDiagnosticOrderByCashAsync(fx, visit.VisitCode!, labOrderId);
+            await ConfirmAndReceiveDiagnosticOrderAsync(fx, labOrderCode);
+
+            // Patient defers to D+1 — ticket becomes DEFERRED + CompletedAt stamped, never StartedAt.
+            var deferRes = await _client.SendAsync(AuthedPostJson(
+                $"/api/v1/visits/{visit.VisitCode}/defer",
+                new DeferVisitOrOrdersRequestDto(
+                    Reason: "Bệnh nhân đã ăn sáng, hoãn lấy máu sang sáng mai",
+                    DeferredUntilDate: new DateOnly(2026, 11, 11),
+                    DiagnosticOrderIds: [labOrderId],
+                    PatientLeftHospital: true),
+                fx.DiagStaff1UserId,
+                RoleNames.DiagnosticStaff));
+            Assert.Equal(HttpStatusCode.OK, deferRes.StatusCode);
+
+            Db.ChangeTracker.Clear();
+            var deferredQueue = await Db.QueueEntries.AsNoTracking()
+                .SingleAsync(q => q.Id == Db.DiagnosticOrders.AsNoTracking().Single(o => o.Id == labOrderId).QueueEntryId);
+            Assert.Equal("DEFERRED", deferredQueue.Status);
+            Assert.NotNull(deferredQueue.CompletedAt);
+            Assert.Null(deferredQueue.StartedAt);
+
+            // Sang D+1 — job đóng ngày cũ có thể đã chạy; vé vẫn chưa start.
+            _clock.SetVietnamLocalTime(new DateTime(2026, 11, 11, 8, 0, 0, DateTimeKind.Unspecified));
+
+            await using var scope = _app.Services.CreateAsyncScope();
+            var resultSvc = scope.ServiceProvider.GetRequiredService<IDiagnosticResultEntryService>();
+            var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+                resultSvc.EnterDiagnosticResultAsync(
+                    fx.DiagStaff1UserId,
+                    labOrderCode,
+                    new EnterDiagnosticResultRequest(
+                        ResultText: "WBC 7.1 G/L nhập trên chỉ định chưa thực hiện.",
+                        Conclusion: "Kết luận không hợp lệ.")));
+            Assert.Contains("chưa được bắt đầu", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+            // Không có DiagnosticResult nào bị ghi sai.
+            Db.ChangeTracker.Clear();
+            Assert.False(await Db.DiagnosticResults.AsNoTracking()
+                .AnyAsync(r => r.DiagnosticOrderId == labOrderId));
+        }
+        finally
+        {
+            await CleanupIsolatedFixtureAsync(fx);
+        }
+    }
+
+    // =========================================================================
     // CD-T04:
     // UC42 completed on Day D, UC43 finalized on Day D+1 -> EMR remains DRAFT across overnight wait
     // and only locks to FINALIZED when Doctor completes Visit.
