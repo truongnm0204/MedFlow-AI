@@ -5,6 +5,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ClipboardCheck,
+  ClipboardList,
   Layers,
   LayoutDashboard,
   ShieldCheck,
@@ -79,6 +80,12 @@ const NAV_ITEMS: ReceptionNavItem[] = [
     label: 'Lịch hẹn hôm nay',
     href: '/reception/appointments',
     icon: Calendar,
+  },
+  {
+    id: 'visit-review',
+    label: 'Rà soát lượt chưa hoàn tất',
+    href: '/reception/visit-review',
+    icon: ClipboardList,
   },
 ];
 

@@ -19,6 +19,7 @@ const NAV_ROUTES: Array<[label: string, href: string]> = [
   ['Hồ sơ bệnh nhân', '/reception/patients'],
   ['Xác minh hồ sơ', '/reception/identity-claims'],
   ['Lịch hẹn hôm nay', '/reception/appointments'],
+  ['Rà soát lượt chưa hoàn tất', '/reception/visit-review'],
 ];
 
 function renderSidebar(initialEntry = '/reception') {
