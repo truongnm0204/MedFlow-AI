@@ -651,9 +651,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         var resultsBundle = await LoadDiagnosticResultsBundleAsync(visitDiagnosticOrders, ct);
         var visitDiagnosesForCatalog = await TryLoadActiveVisitDiagnosesAsync(visit.Id, ct);
         var diagnosticSummary = BuildDiagnosticSummary(
+            visit,
             context.AllVisitQueueEntries,
             visitDiagnosticOrders,
             policy.FinalResultRequired,
+            nowLocal,
+            DateOnly.FromDateTime(nowLocal),
             resultsBundle.FinalizedOrderIds,
             resultsBundle.UnfinalizedResultOrderIds,
             visitDiagnosesForCatalog);
@@ -2778,9 +2781,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         var resultsBundle = await LoadDiagnosticResultsBundleAsync(visitDiagnosticOrders, ct);
         var visitDiagnosesForCatalog = await TryLoadActiveVisitDiagnosesAsync(visit.Id, ct);
         var diagnosticSummary = BuildDiagnosticSummary(
+            visit,
             context.AllVisitQueueEntries,
             visitDiagnosticOrders,
             policy.FinalResultRequired,
+            nowLocal,
+            DateOnly.FromDateTime(nowLocal),
             resultsBundle.FinalizedOrderIds,
             resultsBundle.UnfinalizedResultOrderIds,
             visitDiagnosesForCatalog);
@@ -6403,9 +6409,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         var resultsBundle = await LoadDiagnosticResultsBundleAsync(visitDiagnosticOrders, ct);
         var visitDiagnosesForCatalog = await TryLoadActiveVisitDiagnosesAsync(visit.Id, ct);
         var diagnosticSummary = BuildDiagnosticSummary(
+            visit,
             context.AllVisitQueueEntries,
             visitDiagnosticOrders,
             policy.FinalResultRequired,
+            nowLocal,
+            DateOnly.FromDateTime(nowLocal),
             resultsBundle.FinalizedOrderIds,
             resultsBundle.UnfinalizedResultOrderIds,
             visitDiagnosesForCatalog);
@@ -7150,18 +7159,33 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
     }
 
     private static ConsultationDiagnosticSummaryDto BuildDiagnosticSummary(
+        Visit visit,
         IReadOnlyList<QueueEntry> allVisitQueueEntries,
         IReadOnlyList<DiagnosticOrder> visitDiagnosticOrders,
         bool finalResultRequired,
+        DateTime nowLocal,
+        DateOnly todayLocal,
         IReadOnlySet<long>? finalizedOrderIds = null,
         IReadOnlySet<long>? unfinalizedResultOrderIds = null,
         IReadOnlyList<VisitDiagnosis>? activeDiagnoses = null)
     {
+        // #998/#1000: chỉ đếm việc còn phải làm khi bệnh nhân còn trong viện hôm nay và vé CLS
+        // còn hiệu lực hôm nay. Vé DEFERRED/CANCELLED, vé ngày cũ (cross-day còn treo) hoặc
+        // bệnh nhân presence LEFT không còn là "đang chờ" — journey/stepper phải phản ánh đúng.
+        var isPresentToday = VisitPresenceEvaluator.IsPresentToday(
+            visit,
+            allVisitQueueEntries,
+            todayLocal,
+            nowLocal);
+
         var diagnosticEntries = allVisitQueueEntries
             .Where(q =>
+                isPresentToday &&
                 string.Equals(q.QueueType, "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase) &&
                 AppointmentBookingRules.NormalizeStatusKey(q.Status) is not ("CANCELLED" or "DEFERRED") &&
-                NormalizeQueueStatus(q.Status) is not ("CANCELLED" or "DEFERRED"))
+                NormalizeQueueStatus(q.Status) is not ("CANCELLED" or "DEFERRED") &&
+                (q.QueueDate is null || q.QueueDate.Value >= todayLocal) &&
+                NormalizeQueueStatus(q.PresenceStatus) != "LEFT")
             .ToList();
 
         var nonCancelledOrders = visitDiagnosticOrders
@@ -7173,9 +7197,14 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             .GroupBy(o => o.QueueEntryId!.Value)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.Id).First());
 
-        var queueEntriesById = diagnosticEntries
-            .GroupBy(q => q.Id)
-            .ToDictionary(g => g.Key, g => g.First());
+        var pendingOrders = nonCancelledOrders
+            .Select(o => new PendingDiagnosticOrder(
+                o,
+                ResolveDiagnosticOrderQueueForPending(o, allVisitQueueEntries, todayLocal)))
+            .Where(x =>
+                !IsOrderCompletedOrResultFinalized(x.Order, finalizedOrderIds, unfinalizedResultOrderIds) &&
+                IsOrderStillPending(x.Order, x.Queue, todayLocal, isPresentToday))
+            .ToList();
 
         var total = diagnosticEntries.Count;
         var completed = 0;
@@ -7209,39 +7238,24 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             o.RequiredForConclusion == true &&
             string.Equals(o.SelectionStatus?.Trim(), DiagnosticSelectionStatuses.ReviewRequired, StringComparison.OrdinalIgnoreCase));
 
-        var mandatoryPendingCount = nonCancelledOrders.Count(o =>
-            o.RequiredForConclusion == true &&
-            !IsOrderCompletedOrResultFinalized(o, finalizedOrderIds, unfinalizedResultOrderIds)) +
+        var mandatoryPendingCount = pendingOrders.Count(x => x.Order.RequiredForConclusion == true) +
             visitDiagnosticOrders.Count(o =>
                 o.RequiredForConclusion == true &&
                 AppointmentBookingRules.NormalizeStatusKey(o.Status) == "CANCELLED" &&
                 string.Equals(o.SelectionStatus?.Trim(), DiagnosticSelectionStatuses.ReviewRequired, StringComparison.OrdinalIgnoreCase));
 
-        var optionalPendingCount = nonCancelledOrders.Count(o =>
-            o.RequiredForConclusion != true &&
-            !IsOrderCompletedOrResultFinalized(o, finalizedOrderIds, unfinalizedResultOrderIds));
+        var optionalPendingCount = pendingOrders.Count(x => x.Order.RequiredForConclusion != true);
 
-        var undecidedOptionalPendingCount = nonCancelledOrders.Count(o =>
-            o.RequiredForConclusion == false &&
-            string.Equals(o.SelectionStatus?.Trim(), DiagnosticSelectionStatuses.Undecided, StringComparison.OrdinalIgnoreCase) &&
-            !IsOrderCompletedOrResultFinalized(o, finalizedOrderIds, unfinalizedResultOrderIds));
-        var performedAwaitingResultCount = nonCancelledOrders.Count(o =>
+        var undecidedOptionalPendingCount = pendingOrders.Count(x =>
+            x.Order.RequiredForConclusion == false &&
+            string.Equals(x.Order.SelectionStatus?.Trim(), DiagnosticSelectionStatuses.Undecided, StringComparison.OrdinalIgnoreCase));
+
+        var performedAwaitingResultCount = pendingOrders.Count(x =>
         {
-            if (IsOrderCompletedOrResultFinalized(o, finalizedOrderIds, unfinalizedResultOrderIds))
-            {
-                return false;
-            }
-
-            var ordStatus = AppointmentBookingRules.NormalizeStatusKey(o.Status);
-            var linkedQueue = o.QueueEntryId.HasValue && queueEntriesById.TryGetValue(o.QueueEntryId.Value, out var qe)
-                ? qe
-                : null;
-            var linkedQueueNorm = linkedQueue is not null
-                ? AppointmentBookingRules.NormalizeStatusKey(linkedQueue.Status)
-                : string.Empty;
+            var ordStatus = AppointmentBookingRules.NormalizeStatusKey(x.Order.Status);
+            var linkedQueue = x.Queue;
             return ordStatus == "COMPLETED" ||
                    (linkedQueue is not null &&
-                    linkedQueueNorm != "DEFERRED" &&
                     (linkedQueue.CompletedAt.HasValue || NormalizeQueueStatus(linkedQueue.Status) == "COMPLETED"));
         });
 
@@ -7262,6 +7276,120 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             RequiresDiagnosisReconfirmation: requiresDiagnosisReconfirmation,
             UndecidedOptionalPendingCount: undecidedOptionalPendingCount,
             ReviewRequiredCount: reviewRequiredMandatoryCount);
+    }
+
+    private sealed record PendingDiagnosticOrder(DiagnosticOrder Order, QueueEntry? Queue);
+
+    /// <summary>
+    /// #1005/#1000: chọn vé CLS đại diện của một chỉ định. Ưu tiên vé còn hiệu lực, rồi vé hôm nay,
+    /// rồi mới nhất theo (queue_date, id) — cùng thứ tự với journey để hai màn hình không lệch nhau.
+    /// </summary>
+    private static QueueEntry? ResolveDiagnosticOrderQueueForPending(
+        DiagnosticOrder order,
+        IReadOnlyList<QueueEntry> queues,
+        DateOnly todayLocal)
+    {
+        QueueEntry? best = null;
+        foreach (var q in queues)
+        {
+            if (q.DiagnosticOrderId != order.Id &&
+                !(order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value))
+            {
+                continue;
+            }
+
+            if (best is null)
+            {
+                best = q;
+                continue;
+            }
+
+            var qActive = IsActivePendingQueueStatus(q.Status);
+            var bestActive = IsActivePendingQueueStatus(best.Status);
+            if (qActive != bestActive)
+            {
+                if (qActive)
+                {
+                    best = q;
+                }
+
+                continue;
+            }
+
+            var qToday = q.QueueDate is null || q.QueueDate.Value == todayLocal;
+            var bestToday = best.QueueDate is null || best.QueueDate.Value == todayLocal;
+            if (qToday != bestToday)
+            {
+                if (qToday)
+                {
+                    best = q;
+                }
+
+                continue;
+            }
+
+            var qDate = q.QueueDate ?? DateOnly.MinValue;
+            var bestDate = best.QueueDate ?? DateOnly.MinValue;
+            if (qDate > bestDate || (qDate == bestDate && q.Id > best.Id))
+            {
+                best = q;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Chỉ đếm chỉ định là "còn phải làm" khi vé gắn với nó còn hiệu lực hôm nay. Vé đã đóng mà
+    /// chưa phục vụ (DEFERRED/CANCELLED), vé của ngày cũ (cross-day còn treo) hoặc bệnh nhân đã rời
+    /// viện (presence LEFT) không được giữ bước CLS mở. Chỉ định chưa từng có vé vẫn tính khi bệnh
+    /// nhân có mặt hôm nay (regression guard cho CLS đã trả phí, chưa làm).
+    /// </summary>
+    private static bool IsOrderStillPending(
+        DiagnosticOrder order,
+        QueueEntry? queue,
+        DateOnly todayLocal,
+        bool isPresentToday)
+    {
+        if (!isPresentToday)
+        {
+            return false;
+        }
+
+        var orderStatus = AppointmentBookingRules.NormalizeStatusKey(order.Status);
+        if (orderStatus is "DEFERRED" or "CANCELLED" or "SKIPPED_AFTER_PAID")
+        {
+            return false;
+        }
+
+        if (queue is not null)
+        {
+            var queueStatus = NormalizeQueueStatus(queue.Status);
+            if (queueStatus is "DEFERRED" or "CANCELLED")
+            {
+                return false;
+            }
+
+            if (queue.QueueDate.HasValue && queue.QueueDate.Value < todayLocal)
+            {
+                return false;
+            }
+
+            if (AppointmentBookingRules.NormalizeStatusKey(queue.PresenceStatus) == "LEFT")
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        return isPresentToday;
+    }
+
+    private static bool IsActivePendingQueueStatus(string? status)
+    {
+        var normalized = NormalizeQueueStatus(status);
+        return normalized is "WAITING" or "READY" or "CALLED" or "IN_PROGRESS" or "IN_CONSULTATION" or "SERVING";
     }
 
     private static bool IsOrderCompletedOrResultFinalized(

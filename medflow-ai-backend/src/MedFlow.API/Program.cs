@@ -145,6 +145,12 @@ builder.Services.AddOptions<MedFlow.Application.Options.ScanOptions>()
               !o.PublicBaseUrl.Contains("127.0.0.1", StringComparison.Ordinal)),
         "Scan:PublicBaseUrl must be configured to the public frontend URL outside development.")
     .ValidateOnStart();
+builder.Services.AddOptions<MedFlow.Application.Options.VisitReviewOptions>()
+    .Bind(builder.Configuration.GetSection(MedFlow.Application.Options.VisitReviewOptions.SectionName))
+    .Validate(
+        o => o.PendingThresholdDays >= 1,
+        "VisitReview:PendingThresholdDays must be greater than or equal to 1.")
+    .ValidateOnStart();
 builder.Services.AddOptions<MedFlow.Application.Options.RealtimeOptions>()
     .Bind(builder.Configuration.GetSection(MedFlow.Application.Options.RealtimeOptions.SectionName))
     .Validate(

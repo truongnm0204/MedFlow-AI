@@ -1,6 +1,7 @@
 using MedFlow.Application.DTOs.Consultation;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Consultation;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
@@ -3929,5 +3930,167 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
         var viewViaAppointmentCode = await Assert.ThrowsAsync<ConflictException>(
             () => _service.GetWorkspaceAsync(3, "APT-202610-0012"));
         Assert.Equal(ConsultationWorkspaceService.PatientNotCheckedInMessage, viewViaAppointmentCode.Message);
+    }
+
+    // -------------------------------------------------------------------------
+    // #998/#1000 — CLS DEFERRED / vé qua ngày / presence LEFT không còn là "đang chờ"
+    // -------------------------------------------------------------------------
+
+    private async Task SeedDiagnosticOrderWithQueueAsync(
+        long orderId,
+        long queueId,
+        string orderStatus,
+        string queueStatus,
+        DateOnly queueDate,
+        string queuePresenceStatus = "PRESENT",
+        long visitId = 11)
+    {
+        _db.DiagnosticOrders.Add(new DiagnosticOrder
+        {
+            Id = orderId,
+            OrderCode = $"DIA-{orderId:D5}",
+            VisitId = visitId,
+            ServiceId = 5,
+            Status = orderStatus,
+            RequiredForConclusion = true,
+            SelectionStatus = DiagnosticSelectionStatuses.Accepted,
+            OrderedAt = new DateTime(2026, 10, 22, 8, 50, 0),
+            QueueEntryId = queueId,
+        });
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            Id = queueId,
+            VisitId = visitId,
+            ServicePointId = 1,
+            CurrentServicePointId = 1,
+            QueueDate = queueDate,
+            QueueNumber = 7,
+            QueueType = "DIAGNOSTIC",
+            Status = queueStatus,
+            PresenceStatus = queuePresenceStatus,
+            ArrivalClass = "ON_TIME",
+            ManualPriority = "NORMAL",
+            StateVersion = 1,
+            ArrivedAt = new DateTime(2026, 10, 22, 8, 50, 0),
+            DiagnosticOrderId = orderId,
+        });
+        await _db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task DiagnosticSummary_DeferredDiagnosticQueue_DoesNotCountMandatoryPending()
+    {
+        await SeedDiagnosticOrderWithQueueAsync(
+            orderId: 701,
+            queueId: 701,
+            orderStatus: "ORDERED",
+            queueStatus: "DEFERRED",
+            queueDate: new DateOnly(2026, 10, 22));
+
+        var response = await _service.GetDiagnosticResultsAsync(3, "VIS-202610-0011");
+        var summary = response.DiagnosticSummary;
+
+        Assert.Equal(0, summary.MandatoryPendingCount);
+        Assert.Equal(0, summary.OptionalPendingCount);
+        Assert.Equal(0, summary.TotalQueueEntries);
+        Assert.Equal(0, summary.OpenQueueEntries);
+        Assert.True(summary.AllMandatoryResultsReady);
+        Assert.True(summary.AllOrdersResolvedForCompletion);
+    }
+
+    [Fact]
+    public async Task DiagnosticSummary_PriorDayDiagnosticQueue_DoesNotCountMandatoryPending()
+    {
+        await SeedDiagnosticOrderWithQueueAsync(
+            orderId: 702,
+            queueId: 702,
+            orderStatus: "ORDERED",
+            queueStatus: "WAITING",
+            queueDate: new DateOnly(2026, 10, 21));
+
+        var response = await _service.GetDiagnosticResultsAsync(3, "VIS-202610-0011");
+        var summary = response.DiagnosticSummary;
+
+        Assert.Equal(0, summary.MandatoryPendingCount);
+        Assert.Equal(0, summary.TotalQueueEntries);
+        Assert.Equal(0, summary.OpenQueueEntries);
+        Assert.True(summary.AllMandatoryResultsReady);
+        Assert.True(summary.AllOrdersResolvedForCompletion);
+    }
+
+    [Fact]
+    public async Task DiagnosticSummary_PatientPresenceLeft_DoesNotCountMandatoryPending()
+    {
+        var visit = await _db.Visits.SingleAsync(v => v.Id == 11);
+        visit.PresenceState = VisitPresenceStates.Left;
+        visit.LastPresentDate = new DateOnly(2026, 10, 22);
+
+        await SeedDiagnosticOrderWithQueueAsync(
+            orderId: 703,
+            queueId: 703,
+            orderStatus: "ORDERED",
+            queueStatus: "WAITING",
+            queueDate: new DateOnly(2026, 10, 22));
+
+        var response = await _service.GetDiagnosticResultsAsync(3, "VIS-202610-0011");
+        var summary = response.DiagnosticSummary;
+
+        Assert.Equal(0, summary.MandatoryPendingCount);
+        Assert.True(summary.AllMandatoryResultsReady);
+        Assert.True(summary.AllOrdersResolvedForCompletion);
+    }
+
+    [Fact]
+    public async Task DiagnosticSummary_PaidOrderWithoutTicket_PresentToday_StillCountsMandatoryPending()
+    {
+        _db.DiagnosticOrders.Add(new DiagnosticOrder
+        {
+            Id = 704,
+            OrderCode = "DIA-00704",
+            VisitId = 11,
+            ServiceId = 5,
+            Status = "ORDERED",
+            RequiredForConclusion = true,
+            SelectionStatus = DiagnosticSelectionStatuses.Accepted,
+            OrderedAt = new DateTime(2026, 10, 22, 8, 55, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var response = await _service.GetDiagnosticResultsAsync(3, "VIS-202610-0011");
+        var summary = response.DiagnosticSummary;
+
+        Assert.Equal(1, summary.MandatoryPendingCount);
+        Assert.Equal(0, summary.TotalQueueEntries);
+        Assert.False(summary.AllMandatoryResultsReady);
+        Assert.False(summary.AllOrdersResolvedForCompletion);
+    }
+
+    [Fact]
+    public async Task DiagnosticSummary_FinalizedResult_DoesNotCountMandatoryPending()
+    {
+        await SeedDiagnosticOrderWithQueueAsync(
+            orderId: 705,
+            queueId: 705,
+            orderStatus: "COMPLETED",
+            queueStatus: "COMPLETED",
+            queueDate: new DateOnly(2026, 10, 22));
+
+        _db.DiagnosticResults.Add(new DiagnosticResult
+        {
+            Id = 705,
+            DiagnosticOrderId = 705,
+            Status = "FINALIZED",
+            FinalizedAt = new DateTime(2026, 10, 22, 9, 0, 0),
+            FinalizedByStaffId = 10,
+        });
+        await _db.SaveChangesAsync();
+
+        var response = await _service.GetDiagnosticResultsAsync(3, "VIS-202610-0011");
+        var summary = response.DiagnosticSummary;
+
+        Assert.Equal(0, summary.MandatoryPendingCount);
+        Assert.Equal(0, summary.PerformedAwaitingResultCount);
+        Assert.True(summary.AllMandatoryResultsReady);
+        Assert.True(summary.AllOrdersResolvedForCompletion);
     }
 }

@@ -143,6 +143,7 @@ public static class DependencyInjection
         services.AddScoped<IClinicalSessionRecoveryService, ClinicalSessionRecoveryService>();
         services.AddScoped<IReturnCoordinationService, ReturnCoordinationService>();
         services.AddScoped<IVisitReturnScheduleService, VisitReturnScheduleService>();
+        services.AddScoped<IVisitReviewService, VisitReviewService>();
         services.AddSingleton<IScanCodeValueGenerator, ScanCodeValueGenerator>();
         services.AddScoped<IScanResolveService, ScanResolveService>();
         services.AddScoped<IPatientScanResolveService, PatientScanResolveService>();
