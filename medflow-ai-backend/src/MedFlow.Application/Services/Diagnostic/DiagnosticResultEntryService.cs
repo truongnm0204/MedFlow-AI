@@ -2841,10 +2841,11 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         QueueEntry? queueEntry,
         DiagnosticResult? existingResult)
     {
+        // #1004: vé DEFERRED/CANCELLED bị job đóng (CompletedAt được set khi đóng ngày/hoãn) KHÔNG
+        // chứng minh kỹ thuật đã thực hiện — chỉ StartedAt / trạng thái IN_PROGRESS-COMPLETED mới tính.
         return rawOrderStatus is "IN_PROGRESS" or "COMPLETED" or "DONE" ||
                normalizedQueueStatus is "IN_PROGRESS" or "COMPLETED" ||
                queueEntry?.StartedAt.HasValue == true ||
-               queueEntry?.CompletedAt.HasValue == true ||
                existingResult is not null;
     }
 
