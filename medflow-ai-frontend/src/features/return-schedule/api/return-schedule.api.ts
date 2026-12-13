@@ -254,8 +254,7 @@ export async function printReturnSchedule(
 
 /**
  * Huỷ phiếu hẹn trả kết quả (#1007 — `POST /visit-return-schedules/{idOrCode}/cancel`).
- * TODO-confirm: backend đợt 3 CHƯA chốt tên resource (`followup-slips` vs `visit-return-schedules`);
- * đang dùng canonical `/visit-return-schedules` theo controller hiện hữu — xác nhận lại với PM/BE.
+ * Path đã được backend CHỐT: resource phiếu hẹn là `visit-return-schedules`.
  * Contract: chỉ huỷ được khi SCHEDULED/RESCHEDULED; 409 [INVALID_STATE] khi ARRIVED/CANCELLED/COMPLETED.
  */
 export async function cancelReturnSchedule(
