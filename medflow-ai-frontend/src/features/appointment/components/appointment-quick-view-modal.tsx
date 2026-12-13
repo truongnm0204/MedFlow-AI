@@ -14,10 +14,12 @@ interface AppointmentQuickViewModalProps {
 
 const APPOINTMENT_SLIP_PRINT_STYLE = `@media print {
   @page { size: auto; margin: 10mm; }
-  body * { visibility: hidden !important; }
-  [role="dialog"], [role="dialog"] * { overflow: visible !important; max-height: none !important; }
-  #appointment-slip-print-area, #appointment-slip-print-area * { visibility: visible !important; }
-  #appointment-slip-print-area { position: fixed !important; inset: 0 auto auto 0 !important; width: 100% !important; background: #ffffff !important; padding: 0 !important; }
+  body > :not(:has(#appointment-slip-print-area)) { display: none !important; }
+  [role="dialog"]:has(#appointment-slip-print-area) { position: static !important; inset: auto !important; display: block !important; background: transparent !important; padding: 0 !important; }
+  [role="dialog"]:has(#appointment-slip-print-area) > div { max-width: none !important; box-shadow: none !important; border-radius: 0 !important; }
+  [role="dialog"]:has(#appointment-slip-print-area), [role="dialog"]:has(#appointment-slip-print-area) * { overflow: visible !important; max-height: none !important; }
+  [role="dialog"]:has(#appointment-slip-print-area) [aria-label="Đóng"] { display: none !important; }
+  #appointment-slip-print-area { position: static !important; width: 100% !important; background: #ffffff !important; padding: 0 !important; }
 }`;
 
 export function AppointmentQuickViewModal({
