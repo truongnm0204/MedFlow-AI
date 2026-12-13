@@ -1,3 +1,4 @@
+using System.Globalization;
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Domain.Constants;
@@ -74,30 +75,102 @@ internal static class VisitBillingReadModel
                 pending.Payment);
         }
 
-        // Legacy pre-charge payment: one PAID payment for the whole visit, no VisitChargeId.
-        if (activeVisitCharges.Count == 1 &&
-            activeVisitCharges[0].Id == charge.Id &&
-            !chargeAllocations.Any())
+        var legacyPaid = FindLegacyPaidPayment(
+            charge,
+            effectiveAllocations,
+            activeVisitCharges,
+            visitPayments);
+        if (legacyPaid is not null)
         {
-            var legacyPaid = visitPayments
-                .Where(p =>
-                    !p.VisitChargeId.HasValue &&
-                    Normalize(p.Status) == PaymentStatuses.Paid &&
-                    p.Amount == charge.UnitPrice)
-                .OrderByDescending(p => p.PaidAt)
-                .ThenByDescending(p => p.Id)
-                .FirstOrDefault();
-            if (legacyPaid is not null)
-            {
-                return new ChargeSettlement(
-                    VisitJourneyDiagnosticPaymentStatuses.Paid,
-                    false,
-                    legacyPaid.PaymentCode,
-                    null);
-            }
+            return new ChargeSettlement(
+                VisitJourneyDiagnosticPaymentStatuses.Paid,
+                false,
+                legacyPaid.PaymentCode,
+                null);
         }
 
         return new ChargeSettlement(VisitJourneyDiagnosticPaymentStatuses.Unpaid, false, null, null);
+    }
+
+    /// <summary>
+    /// Đồng bộ logic thanh toán legacy (visit-level payment không gắn VisitChargeId) với
+    /// <see cref="VisitChargeSettlementReader"/>: nhận diện 1 giao dịch PAID cấp visit khớp
+    /// tổng mọi khoản phí active có thể thu khi chưa có thanh toán theo từng khoản phí, hoặc
+    /// khớp đúng giá phí khám <c>EXAMINATION</c>.
+    /// </summary>
+    public static Payment? FindLegacyPaidPayment(
+        VisitCharge charge,
+        IReadOnlyList<EffectiveChargeAllocation> effectiveAllocations,
+        IReadOnlyList<VisitCharge> activeVisitCharges,
+        IReadOnlyList<Payment> visitPayments)
+    {
+        if (charge.UnitPrice is not > 0m || Normalize(charge.PaymentRequirement) == "WAIVED")
+            return null;
+
+        if (effectiveAllocations.Any(a => a.VisitChargeId == charge.Id))
+            return null;
+
+        var allocatedPaymentIds = effectiveAllocations
+            .Select(a => a.PaymentId)
+            .ToHashSet();
+
+        var legacyPayments = visitPayments
+            .Where(p => !p.VisitChargeId.HasValue && !allocatedPaymentIds.Contains(p.Id))
+            .ToList();
+
+        if (legacyPayments.Any(p => Normalize(p.Status) == VisitChargesService.SettlementMismatch))
+            return null;
+
+        var legacyPaid = legacyPayments
+            .Where(p => Normalize(p.Status) == PaymentStatuses.Paid)
+            .GroupBy(DedupePaymentKey, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(p => p.Id).First())
+            .ToList();
+
+        if (legacyPaid.Count != 1 || legacyPaid[0].Amount is not decimal legacyPaidAmount)
+            return null;
+
+        var anyChargeScopedPayments =
+            effectiveAllocations.Count > 0 || visitPayments.Any(p => p.VisitChargeId.HasValue);
+
+        var allActivePayableTotal = activeVisitCharges
+            .Where(IsActivePayableCharge)
+            .Sum(c => c.UnitPrice!.Value);
+
+        if (!anyChargeScopedPayments && legacyPaidAmount == allActivePayableTotal)
+            return legacyPaid[0];
+
+        if (IsExaminationCharge(charge) && legacyPaidAmount == charge.UnitPrice.Value)
+            return legacyPaid[0];
+
+        return null;
+    }
+
+    public static string DedupePaymentKey(Payment payment)
+    {
+        if (!string.IsNullOrWhiteSpace(payment.PaymentCode))
+            return "code:" + payment.PaymentCode.Trim();
+        if (!string.IsNullOrWhiteSpace(payment.ExternalReference))
+            return "ref:" + payment.ExternalReference.Trim();
+        return "id:" + payment.Id.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static bool IsActivePayableCharge(VisitCharge charge)
+    {
+        var status = Normalize(charge.Status);
+        if (status.Length > 0 && status != VisitChargeStatuses.Active)
+            return false;
+
+        var req = Normalize(charge.PaymentRequirement);
+        return (req.Length == 0 || req == "REQUIRED") && charge.UnitPrice is > 0m;
+    }
+
+    private static bool IsExaminationCharge(VisitCharge charge)
+    {
+        var chargeType = Normalize(charge.ChargeType);
+        return chargeType.Length == 0
+            ? !charge.DiagnosticOrderId.HasValue
+            : chargeType == VisitChargeTypes.Examination;
     }
 
     public static Payment? FindActivePendingQr(

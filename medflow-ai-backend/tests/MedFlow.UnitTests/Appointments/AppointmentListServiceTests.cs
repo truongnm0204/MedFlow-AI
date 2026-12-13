@@ -284,4 +284,70 @@ public sealed class AppointmentListServiceTests : IDisposable
         Assert.Null(item.LateAfter);
         Assert.Null(item.CheckInOpensAt);
     }
+
+    [Fact]
+    public async Task GetMyAppointmentsAsync_LegacyFamilyMemberUnpaidVisit_LocksQrWithReasonWhileStaffMemberAllowsQr()
+    {
+        _db.Patients.Add(new Patient
+        {
+            Id = 5,
+            PatientCode = "PAT-0005",
+            FullName = "Người thân Legacy",
+            DateOfBirth = new DateOnly(2016, 4, 10),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        });
+        _db.PatientFamilyLinks.Add(new PatientFamilyLink
+        {
+            OwnerPatientId = 1,
+            MemberPatientId = 5,
+            Relationship = "CHILD",
+            VerificationStatus = "VERIFIED",
+            VerificationMethod = "LEGACY",
+            LegacyAccessUntil = new DateTime(2026, 11, 20, 0, 0, 0),
+        });
+        _db.Appointments.AddRange(
+            new Appointment
+            {
+                Id = 250,
+                AppointmentCode = "APT-202611-0250",
+                PatientId = 5,
+                SlotId = 11,
+                BookingChannel = "ONLINE",
+                Status = "CHECKED_IN",
+                BookedAt = new DateTime(2026, 11, 1, 9, 0, 0),
+            },
+            new Appointment
+            {
+                Id = 251,
+                AppointmentCode = "APT-202611-0251",
+                PatientId = 3,
+                SlotId = 11,
+                BookingChannel = "ONLINE",
+                Status = "CHECKED_IN",
+                BookedAt = new DateTime(2026, 11, 1, 9, 5, 0),
+            });
+        _db.Visits.AddRange(
+            new Visit { Id = 250, VisitCode = "VIS-LEG-250", AppointmentId = 250, PatientId = 5, Status = "CHECKED_IN" },
+            new Visit { Id = 251, VisitCode = "VIS-STF-251", AppointmentId = 251, PatientId = 3, Status = "CHECKED_IN" });
+        _db.VisitCharges.AddRange(
+            new VisitCharge { Id = 2501, VisitId = 250, ChargeType = "EXAMINATION", UnitPrice = 200_000m, PaymentRequirement = "REQUIRED", Status = "ACTIVE" },
+            new VisitCharge { Id = 2511, VisitId = 251, ChargeType = "EXAMINATION", UnitPrice = 200_000m, PaymentRequirement = "REQUIRED", Status = "ACTIVE" });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var result = await sut.GetMyAppointmentsAsync(1, new GetMyAppointmentsRequest());
+
+        var legacyItem = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202611-0250");
+        Assert.NotNull(legacyItem.Journey?.Payment);
+        Assert.Equal(200_000m, legacyItem.Journey!.Payment!.OutstandingAmount);
+        Assert.False(legacyItem.Journey.Payment.QrAvailable);
+        Assert.All(legacyItem.Journey.Payment.Charges, c => Assert.False(c.CanPayByQr));
+        Assert.Equal(VisitJourneyService.NonPhiFamilyQrDisabledReason, legacyItem.Journey.Payment.Reason);
+
+        var staffItem = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202611-0251");
+        Assert.NotNull(staffItem.Journey?.Payment);
+        Assert.True(staffItem.Journey!.Payment!.QrAvailable);
+        Assert.All(staffItem.Journey.Payment.Charges, c => Assert.True(c.CanPayByQr));
+    }
 }
