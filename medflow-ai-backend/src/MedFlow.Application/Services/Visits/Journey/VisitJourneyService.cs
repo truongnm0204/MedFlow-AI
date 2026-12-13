@@ -1454,8 +1454,16 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         if (diagnostics.Count > 0)
             return false;
 
+        // #998: visit status có thể còn AWAITING_RESULTS sau khi chỉ định đã hoãn/bị bỏ sau thanh toán.
+        // Không còn order thật để chờ kết quả thì không được giữ bước AWAITING_RESULTS.
         if (visitStatus == "AWAITING_RESULTS")
-            return true;
+        {
+            return !orders.Any(o =>
+                VisitBillingReadModel.Normalize(o.Status) is "DEFERRED" or "CANCELLED" or "SKIPPED_AFTER_PAID" ||
+                o.DeferredUntilDate.HasValue ||
+                VisitBillingReadModel.Normalize(o.SelectionStatus) is
+                    DiagnosticSelectionStatuses.Declined or DiagnosticSelectionStatuses.SkippedAfterPaid);
+        }
 
         return orders.Count > 0 &&
                orders.Any(o => TerminalOrderStatuses.Contains(VisitBillingReadModel.Normalize(o.Status)) &&

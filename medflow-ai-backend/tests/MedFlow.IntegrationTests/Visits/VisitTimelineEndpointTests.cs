@@ -430,6 +430,21 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
                 timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsExecution).Diagnostics,
                 d => d.OrderId == seed.OrderId);
 
+            // Visit status còn sót AWAITING_RESULTS cũng không được giữ bước chờ kết quả khi chỉ định đã hoãn.
+            await Db.Visits
+                .Where(v => v.Id == seed.VisitId)
+                .ExecuteUpdateAsync(s => s.SetProperty(v => v.Status, "AWAITING_RESULTS"));
+            Db.ChangeTracker.Clear();
+            await using (var scope = Factory.Services.CreateAsyncScope())
+            {
+                var journeyService = scope.ServiceProvider.GetRequiredService<IVisitJourneyService>();
+                var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == seed.VisitId);
+                var journey = await journeyService.GetJourneyAsync(visit);
+
+                Assert.NotNull(journey);
+                Assert.NotEqual(VisitJourneySteps.AwaitingResults, journey!.CurrentStep);
+            }
+
             // Chỉ định active (không deferred) vẫn giữ hành vi cũ: chờ thanh toán CLS.
             var nowLocal = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
             var activeOrder = new DiagnosticOrder
