@@ -1,4 +1,5 @@
 using System.Globalization;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Pharmacy;
 using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
@@ -7,6 +8,7 @@ using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Pharmacy;
+using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Services;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
@@ -494,6 +496,18 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             }
         }
 
+        // Đợt 2 (#1000): cần hiệu lực chỉ định theo policy từng bệnh viện để nhận diện chỉ định quá hạn.
+        var nowUtc = HospitalClock.GetUtcNow(_timeProvider);
+        var policyByHospitalId = new Dictionary<long, CrossDayVisitPolicySnapshot>();
+        foreach (var hospitalId in hospitalIds)
+        {
+            policyByHospitalId[hospitalId] = await CrossDayVisitPolicyReader.LoadAsync(
+                _db,
+                hospitalId,
+                nowUtc,
+                ct);
+        }
+
         var pharmacyCountersByHospitalId = BuildPharmacyCounters(pharmacyPoints, points, rooms);
         var hospitalIdByVisitId = visits.ToDictionary(
             visit => visit.Id,
@@ -552,7 +566,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             DoctorsById: doctorsById,
             QueuePositionCandidates: queuePositionCandidates,
             DateOfBirthByVisitId: dateOfBirthByVisitId,
-            WalkInPaymentMethodByVisitId: walkInPaymentMethodByVisitId);
+            WalkInPaymentMethodByVisitId: walkInPaymentMethodByVisitId,
+            PolicyByHospitalId: policyByHospitalId);
     }
 
     private VisitJourneyDto Build(Visit visit, JourneyBatch batch, DateTime nowLocal)
@@ -578,6 +593,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             allocations,
             nowLocal);
 
+        var todayLocal = DateOnly.FromDateTime(nowLocal);
         var visitCode = string.IsNullOrWhiteSpace(visit.VisitCode) ? $"#{visit.Id}" : visit.VisitCode!.Trim();
         var diagnostics = BuildPendingDiagnostics(
             visitCode,
@@ -588,8 +604,9 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             effectiveAllocations,
             queues,
             batch,
-            nowLocal);
-        var queuePosition = BuildQueuePosition(visit, batch);
+            nowLocal,
+            todayLocal);
+        var queuePosition = BuildQueuePosition(visit, batch, todayLocal);
         var followUp = BuildFollowUp(visit, batch);
         var medicalRecordId = batch.MedicalRecordsByVisitId.GetValueOrDefault(visit.Id)?.Id;
 
@@ -612,9 +629,32 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         });
         var pharmacyPending = IsPharmacyPending(activePrescription, batch);
         var inConsultation = IsInConsultation(status, queues);
-        var pendingResults = BuildPendingResults(orders, queues, batch);
+        var pendingResults = BuildPendingResults(orders, queues, batch, todayLocal);
         var returnQueue = BuildReturnQueue(queues, batch);
         var allRequiredResultsFinalized = HasAllRequiredResultsFinalized(orders, pendingResults);
+        // Đợt 2 (#1000/#1002): vé đã đóng/qua ngày + chỉ định quá hạn -> bước "cần xếp lại/cần bác sĩ xem lại".
+        // Chỉ định đã trả phí nhưng CHƯA TỪNG có vé chỉ được coi là "đang làm CLS" khi bệnh nhân có mặt hôm nay.
+        var presenceTtlMinutes = batch.PolicyByHospitalId.TryGetValue(
+            batch.HospitalIdByVisitId.GetValueOrDefault(visit.Id),
+            out var visitPolicy)
+            ? visitPolicy.PresenceTtlMinutes
+            : null;
+        var isPresentToday = VisitPresenceEvaluator.IsPresentToday(
+            visit,
+            queues,
+            todayLocal,
+            nowLocal,
+            presenceTtlMinutes);
+        var requeueStep = ResolveRequeueStep(
+            visit,
+            status,
+            orders,
+            diagnostics,
+            queues,
+            batch,
+            nowLocal,
+            todayLocal,
+            isPresentToday);
 
         string currentStep;
         if (status is "CANCELLED")
@@ -645,6 +685,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             currentStep = VisitJourneySteps.ReturnConsultation;
         else if (IsAwaitingResults(status, orders, diagnostics))
             currentStep = VisitJourneySteps.AwaitingResults;
+        else if (requeueStep is not null)
+            currentStep = requeueStep;
         else if (IsClsInProgress(status, orders, diagnostics, queues))
             currentStep = VisitJourneySteps.ClsInProgress;
         else
@@ -668,7 +710,13 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             ? null
             : ResolvePharmacyCounter(visit, batch);
         var prescription = BuildPrescriptionDto(activePrescription, medicineCharges, batch);
-        var (pharmacy, pharmacyQueue) = BuildPharmacyDtos(activePrescription, queues, pharmacyCounter, batch);
+        var (pharmacy, pharmacyQueue) = BuildPharmacyDtos(
+            activePrescription,
+            queues,
+            pharmacyCounter,
+            batch,
+            todayLocal,
+            visitEffective: status is not ("CANCELLED" or "NO_SHOW"));
         var unpricedItems = BuildUnpricedItems(activePrescription, medicineCharges, batch);
         var payment = BuildPayment(
             visit,
@@ -707,10 +755,73 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         IReadOnlyList<VisitJourneyPendingResultDto> pendingResults)
         => pendingResults.Count == 0 && orders.Any(o => o.RequiredForConclusion != false);
 
+    // #1005: chọn vé CLS của một chỉ định. Thứ tự ưu tiên: (1) vé còn hiệu lực (theo
+    // ActiveQueueStatuses của codebase) thắng vé đã đóng (CANCELLED/DEFERRED/COMPLETED…) bất kể
+    // ngày/Id — vé CANCELLED audit-trail cũng liên kết chỉ định nên không xét trạng thái sẽ che
+    // vé đang hoạt động; (2) trong cùng nhóm hiệu lực: vé còn hiệu lực hôm nay (QueueDate ==
+    // today hoặc null) trước, sau đó mới nhất theo (QueueDate, Id).
+    private static QueueEntry? ResolveDiagnosticOrderQueue(
+        DiagnosticOrder order,
+        IReadOnlyList<QueueEntry> queues,
+        DateOnly todayLocal)
+    {
+        QueueEntry? best = null;
+        foreach (var q in queues)
+        {
+            if (q.DiagnosticOrderId != order.Id &&
+                !(order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value))
+            {
+                continue;
+            }
+
+            if (best is null)
+            {
+                best = q;
+                continue;
+            }
+
+            var qActive = ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(q.Status));
+            var bestActive = ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(best.Status));
+            if (qActive != bestActive)
+            {
+                if (qActive)
+                {
+                    best = q;
+                }
+
+                continue;
+            }
+
+            var qIsToday = q.QueueDate is null || q.QueueDate.Value == todayLocal;
+            var bestIsToday = best.QueueDate is null || best.QueueDate.Value == todayLocal;
+            if (qIsToday != bestIsToday)
+            {
+                if (qIsToday)
+                {
+                    best = q;
+                }
+
+                continue;
+            }
+
+            var qDate = q.QueueDate ?? DateOnly.MinValue;
+            var bestDate = best.QueueDate ?? DateOnly.MinValue;
+            if (qDate != bestDate
+                ? qDate > bestDate
+                : q.Id > best.Id)
+            {
+                best = q;
+            }
+        }
+
+        return best;
+    }
+
     private static List<VisitJourneyPendingResultDto> BuildPendingResults(
         IReadOnlyList<DiagnosticOrder> orders,
         IReadOnlyList<QueueEntry> queues,
-        JourneyBatch batch)
+        JourneyBatch batch,
+        DateOnly todayLocal)
     {
         var pending = new List<VisitJourneyPendingResultDto>();
         foreach (var order in orders)
@@ -726,9 +837,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 continue;
 
             batch.ServicesById.TryGetValue(order.ServiceId ?? 0, out var service);
-            var queue = queues.FirstOrDefault(q =>
-                q.DiagnosticOrderId == order.Id ||
-                (order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value));
+            var queue = ResolveDiagnosticOrderQueue(order, queues, todayLocal);
             var point = ResolveServicePoint(queue, order, batch.PointsById);
             var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
             var resultStatus = VisitBillingReadModel.Normalize(result?.Status);
@@ -787,7 +896,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         IReadOnlyList<EffectiveChargeAllocation> effectiveAllocations,
         IReadOnlyList<QueueEntry> queues,
         JourneyBatch batch,
-        DateTime nowLocal)
+        DateTime nowLocal,
+        DateOnly todayLocal)
     {
         var result = new List<VisitJourneyDiagnosticItemDto>();
         foreach (var order in orders)
@@ -811,9 +921,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 nowLocal);
 
             batch.ServicesById.TryGetValue(order.ServiceId ?? 0, out var service);
-            var queue = queues.FirstOrDefault(q =>
-                q.DiagnosticOrderId == order.Id ||
-                (order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value));
+            var queue = ResolveDiagnosticOrderQueue(order, queues, todayLocal);
             var point = ResolveServicePoint(queue, order, batch.PointsById);
             var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
 
@@ -824,6 +932,12 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             var queueStatus = queue is not null
                 ? VisitBillingReadModel.Normalize(queue.Status)
                 : null;
+            var (isClosed, closedReason) = ResolveQueueClosedState(queue?.Status);
+            var isToday = queue?.QueueDate is DateOnly queueDateToday && queueDateToday == todayLocal;
+            // Vé đã đóng/qua ngày nhưng chỉ định còn hiệu lực -> cần cấp vé mới (contract đợt 2).
+            var needsNewTicket = queue is not null &&
+                                 (isClosed || !isToday) &&
+                                 orderStatus is "ORDERED" or "CONFIRMED";
             var waitingAhead = 0;
             if (queue is not null &&
                 queue.QueueDate is DateOnly ticketDate &&
@@ -876,17 +990,24 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 TicketNo: ticketNo,
                 QueueStatus: queueStatus,
                 WaitingAhead: waitingAhead,
-                ServicePointId: queuePointId));
+                ServicePointId: queuePointId,
+                IsClosed: isClosed,
+                IsToday: isToday,
+                ClosedReason: closedReason,
+                NeedsNewTicket: needsNewTicket));
         }
 
         return result;
     }
 
-    private static VisitJourneyQueuePositionDto? BuildQueuePosition(Visit visit, JourneyBatch batch)
+    private static VisitJourneyQueuePositionDto? BuildQueuePosition(Visit visit, JourneyBatch batch, DateOnly todayLocal)
     {
         var queues = batch.QueuesByVisitId.GetValueOrDefault(visit.Id) ?? [];
         var entry = ResolveActiveJourneyQueue(queues);
         if (entry is null)
+            return null;
+        // Vé active nhưng thuộc ngày cũ (job đóng ngày chưa chạy) không còn hiệu lực hiển thị hôm nay.
+        if (entry.QueueDate is DateOnly entryDate && entryDate != todayLocal)
             return null;
 
         var servicePointId = ResolveQueueEntryServicePointId(entry);
@@ -1199,6 +1320,31 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                         pharmacy.Location);
                 }
 
+            // Đợt 2 (#1000/#1002): vé đã đóng/qua ngày -> hướng dẫn xếp lại lượt tại lễ tân.
+            case VisitJourneySteps.NeedRequeueExam:
+                return new VisitJourneyNextActionDto(
+                    $"Vé khám cũ đã đóng hoặc qua ngày. Vui lòng đến quầy lễ tân để xếp lại lượt khám tại {examinationDestination}.",
+                    VisitJourneyDestinationTypes.Reception,
+                    "Quầy lễ tân",
+                    examinationCode,
+                    examinationLocation);
+
+            case VisitJourneySteps.NeedRequeueCls:
+                return new VisitJourneyNextActionDto(
+                    "Vé cận lâm sàng cũ đã đóng hoặc qua ngày. Vui lòng đến quầy lễ tân để được cấp số cận lâm sàng mới.",
+                    VisitJourneyDestinationTypes.Reception,
+                    "Quầy lễ tân",
+                    null,
+                    null);
+
+            case VisitJourneySteps.NeedDoctorReview:
+                return new VisitJourneyNextActionDto(
+                    "Chỉ định cận lâm sàng đã quá hạn hiệu lực. Vui lòng liên hệ quầy lễ tân để bác sĩ xem lại hoặc ra chỉ định mới.",
+                    VisitJourneyDestinationTypes.Reception,
+                    "Quầy lễ tân",
+                    null,
+                    null);
+
             default:
                 return null;
         }
@@ -1266,6 +1412,118 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             (q.DiagnosticOrderId == order.Id ||
              (order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value)) &&
             ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(q.Status)));
+
+    /// <summary>
+    /// Contract đợt 2: trạng thái "đã đóng" của vé + lý do. DEFERRED = job đóng ngày; CANCELLED;
+    /// COMPLETED/DONE. Vé còn WAITING/CALLED/IN_PROGRESS/... là đang hoạt động (không đóng).
+    /// </summary>
+    private static (bool IsClosed, string? ClosedReason) ResolveQueueClosedState(string? rawStatus)
+    {
+        var status = VisitBillingReadModel.Normalize(rawStatus);
+        return status switch
+        {
+            "DEFERRED" => (true, VisitJourneyQueueClosedReasons.DayClose),
+            "CANCELLED" => (true, VisitJourneyQueueClosedReasons.Cancelled),
+            "COMPLETED" or "DONE" => (true, VisitJourneyQueueClosedReasons.Completed),
+            _ => (false, null),
+        };
+    }
+
+    /// <summary>
+    /// #1000/#1002: bước cần xếp lại lượt (khám/CLS) hoặc cần bác sĩ xem lại chỉ định quá hạn.
+    /// Chỉ xét sau khi các bước "đang thực hiện / có vé active hôm nay / chờ kết quả" đã không khớp.
+    /// Trả null để rơi xuống các bước CLS/khám mặc định.
+    /// </summary>
+    private static string? ResolveRequeueStep(
+        Visit visit,
+        string visitStatus,
+        IReadOnlyList<DiagnosticOrder> orders,
+        IReadOnlyList<VisitJourneyDiagnosticItemDto> diagnostics,
+        IReadOnlyList<QueueEntry> queues,
+        JourneyBatch batch,
+        DateTime nowLocal,
+        DateOnly todayLocal,
+        bool isPresentToday)
+    {
+        if (CompletedVisitStatuses.Contains(visitStatus))
+            return null;
+
+        var validityDays = batch.PolicyByHospitalId.TryGetValue(
+            batch.HospitalIdByVisitId.GetValueOrDefault(visit.Id),
+            out var policy)
+            ? policy.DiagnosticOrderValidityDays
+            : CrossDayVisitPolicySnapshot.Defaults.DiagnosticOrderValidityDays;
+        var ordersById = orders.ToDictionary(o => o.Id);
+        var isExpired = (DiagnosticOrder order) =>
+            CrossDayVisitPolicyReader.IsOrderExpiredForExecution(order, validityDays, nowLocal);
+
+        var activeClsToday = diagnostics.Any(d =>
+            d.IsToday &&
+            d.QueueStatus is not null &&
+            ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(d.QueueStatus)));
+
+        if (diagnostics.Count > 0)
+        {
+            var staleCls = diagnostics
+                .Where(d => d.QueueEntryId.HasValue)
+                .Where(d => d.IsClosed || !d.IsToday)
+                .Where(d => d.OrderStatus is not ("IN_PROGRESS" or "PERFORMED_AWAITING_RESULT"))
+                .ToList();
+
+            if (!activeClsToday && staleCls.Count > 0)
+            {
+                // Còn chỉ định chưa quá hạn -> xếp lại lượt CLS; chỉ định quá hạn -> bác sĩ xem lại.
+                var hasRequeuable = staleCls.Any(d =>
+                    ordersById.TryGetValue(d.OrderId, out var order) && !isExpired(order));
+                return hasRequeuable
+                    ? VisitJourneySteps.NeedRequeueCls
+                    : VisitJourneySteps.NeedDoctorReview;
+            }
+
+            if (!activeClsToday && orders.Any(isExpired))
+                return VisitJourneySteps.NeedDoctorReview;
+
+            // Ca gốc #1000: chỉ định đã trả phí nhưng CHƯA TỪNG có vé hàng đợi.
+            // - Có mặt hôm nay -> vẫn "đang làm CLS" (hệ thống/lễ tân còn cấp được số).
+            // - Ngày cũ hoặc bệnh nhân đã rời viện -> cần xếp lại lượt CLS.
+            var settledWithoutTicket = diagnostics
+                .Where(d => !d.QueueEntryId.HasValue)
+                .Where(d => d.PaymentStatus is VisitJourneyDiagnosticPaymentStatuses.Paid or
+                    VisitJourneyDiagnosticPaymentStatuses.Waived)
+                .Where(d => d.OrderStatus is not ("IN_PROGRESS" or "PERFORMED_AWAITING_RESULT"))
+                .ToList();
+            if (!activeClsToday && settledWithoutTicket.Count > 0 && !isPresentToday)
+                return VisitJourneySteps.NeedRequeueCls;
+
+            return null;
+        }
+
+        // Không còn việc CLS: xét vé khám lần đầu đã đóng/qua ngày.
+        var examQueues = queues
+            .Where(q => string.Equals(q.QueueType?.Trim(), "EXAMINATION", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var activeExamToday = examQueues.Any(q =>
+            ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(q.Status)) &&
+            (q.QueueDate is null || q.QueueDate.Value == todayLocal));
+        if (activeExamToday)
+            return null;
+
+        var latestExam = examQueues
+            .OrderByDescending(q => q.QueueDate ?? DateOnly.MinValue)
+            .ThenByDescending(q => q.Id)
+            .FirstOrDefault();
+        if (latestExam is null)
+            return null;
+
+        // Vé khám COMPLETED/DONE trong hôm nay = đã khám xong, không phải "cần xếp lại".
+        var examStatus = VisitBillingReadModel.Normalize(latestExam.Status);
+        var examIsToday = latestExam.QueueDate is DateOnly examDate && examDate == todayLocal;
+        if (examIsToday && examStatus is "COMPLETED" or "DONE")
+            return null;
+        if (examIsToday && examStatus is not ("DEFERRED" or "CANCELLED" or "SKIPPED" or "NO_SHOW"))
+            return null;
+        return VisitJourneySteps.NeedRequeueExam;
+    }
 
     private static Prescription? ResolveActivePrescription(IReadOnlyList<Prescription> prescriptions)
     {
@@ -1452,7 +1710,9 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         Prescription? prescription,
         IReadOnlyList<QueueEntry> queues,
         VisitJourneyCounterDto? counter,
-        JourneyBatch batch)
+        JourneyBatch batch,
+        DateOnly todayLocal,
+        bool visitEffective)
     {
         if (prescription is null || !IsHospitalPharmacyFulfillment(prescription.FulfillmentChoice))
             return (null, null);
@@ -1507,12 +1767,23 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         var queueStatus = string.IsNullOrWhiteSpace(pharmacyQueue?.Status)
             ? null
             : pharmacyQueue!.Status!.Trim();
+        var (isClosed, closedReason) = ResolveQueueClosedState(pharmacyQueue?.Status);
+        var isToday = pharmacyQueue?.QueueDate is DateOnly queueDateToday && queueDateToday == todayLocal;
+        // Vé thuốc đã đóng/qua ngày nhưng lượt khám còn hiệu lực + đơn chưa phát -> cần lấy số mới (#1008).
+        var needsNewTicket = pharmacyQueue is not null &&
+                             (isClosed || !isToday) &&
+                             visitEffective &&
+                             state != VisitJourneyPharmacyStates.Dispensed;
 
         var pharmacy = new VisitJourneyPharmacyDto(
             TicketNo: ticketNo,
             State: state,
             QueueStatus: queueStatus,
-            Counter: counter);
+            Counter: counter,
+            IsClosed: isClosed,
+            IsToday: isToday,
+            ClosedReason: closedReason,
+            NeedsNewTicket: needsNewTicket);
 
         // Contract cổng BN: pharmacyQueue (additive; FE đọc field này).
         var roomLocation = string.Join(
@@ -1528,7 +1799,11 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             ServicePointName: counter?.Name,
             RoomLocation: string.IsNullOrWhiteSpace(roomLocation) ? null : roomLocation,
             ReadyAt: latestDispense?.PreparedAt,
-            DispensedAt: latestDispense?.DispensedAt);
+            DispensedAt: latestDispense?.DispensedAt,
+            IsClosed: isClosed,
+            IsToday: isToday,
+            ClosedReason: closedReason,
+            NeedsNewTicket: needsNewTicket);
 
         return (pharmacy, pharmacyQueueDto);
     }
@@ -2140,5 +2415,6 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         IReadOnlyDictionary<long, Doctor> DoctorsById,
         IReadOnlyList<QueueEntry> QueuePositionCandidates,
         IReadOnlyDictionary<long, DateOnly?> DateOfBirthByVisitId,
-        IReadOnlyDictionary<long, string?> WalkInPaymentMethodByVisitId);
+        IReadOnlyDictionary<long, string?> WalkInPaymentMethodByVisitId,
+        IReadOnlyDictionary<long, CrossDayVisitPolicySnapshot> PolicyByHospitalId);
 }

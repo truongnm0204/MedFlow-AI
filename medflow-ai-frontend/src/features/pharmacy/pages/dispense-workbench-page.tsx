@@ -11,6 +11,10 @@ import { DispenseQueuePanel } from '../components/dispense-queue-panel';
 import { DispenseReceiptModal } from '../components/dispense-receipt-modal';
 import { DispenseStepper } from '../components/dispense-stepper';
 import { NotCollectedModal } from '../components/not-collected-modal';
+import {
+  PharmacyReticketModal,
+  type PharmacyReticketTarget,
+} from '../components/pharmacy-reticket-modal';
 import { PharmacySidebar } from '../components/pharmacy-sidebar';
 import { PharmacyWorkbenchHeader } from '../components/pharmacy-workbench-header';
 import { useDispenseWorkbenchController } from '../hooks/use-dispense-workbench-controller';
@@ -31,6 +35,7 @@ export function DispenseWorkbenchPage() {
     ? getErrorMessage(c.queue.error, 'Không thể tải hàng đợi đơn cấp phát.')
     : undefined;
   const [notCollectedOpen, setNotCollectedOpen] = useState(false);
+  const [reticketTarget, setReticketTarget] = useState<PharmacyReticketTarget | null>(null);
   const notCollectedMutation = useMarkPrescriptionNotCollected('pharmacy');
   const notCollectedCode = c.context?.prescriptionCode || c.selectedItem?.prescriptionCode || '';
   const allowNotCollected = Boolean(notCollectedCode) && canMarkNotCollected(c.context?.status);
@@ -66,6 +71,13 @@ export function DispenseWorkbenchPage() {
               isError={c.queue.isError}
               errorMessage={queueError}
               onRetry={() => void c.queue.refetch()}
+              onRequestReticket={(item) =>
+                setReticketTarget({
+                  visitCode: item.visitCode,
+                  patientName: item.patientName,
+                  oldTicketNo: item.ticketNo !== '—' ? item.ticketNo : null,
+                })
+              }
             />
 
             {!c.selectedCode ? (
@@ -231,6 +243,15 @@ export function DispenseWorkbenchPage() {
       ) : null}
 
       <DispenseReceiptModal receipt={c.receipt} onClose={() => c.setReceipt(null)} />
+
+      <PharmacyReticketModal
+        open={reticketTarget !== null}
+        target={reticketTarget}
+        onClose={() => {
+          setReticketTarget(null);
+          void c.queue.refetch();
+        }}
+      />
     </div>
   );
 }

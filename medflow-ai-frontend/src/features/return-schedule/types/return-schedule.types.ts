@@ -1,6 +1,8 @@
 // Kiểu dữ liệu phiếu hẹn trả kết quả cận lâm sàng (G5 — #873/#874, Baseline IX.4).
 // Ánh xạ verbatim camelCase từ VisitReturnScheduleDtos.cs của backend.
 
+import { AxiosError } from 'axios';
+
 export interface VisitReturnScheduleDto {
   id: number;
   scheduleCode: string;
@@ -29,6 +31,10 @@ export interface VisitReturnScheduleDto {
   version: number;
   incompleteDeadline: string;
   isIncompleteDue: boolean;
+  /** #1007: thời điểm huỷ phiếu (backend trả khi status CANCELLED). */
+  cancelledAt?: string | null;
+  /** #1007: lý do huỷ phiếu — audit bắt buộc khi huỷ. */
+  cancelReason?: string | null;
 }
 
 export interface VisitReturnScheduleListResponseDto {
@@ -91,6 +97,38 @@ export interface ArriveVisitReturnScheduleRequest {
 
 export interface MarkVisitReturnScheduleNoShowRequest {
   reason?: string;
+}
+
+export interface CancelVisitReturnScheduleRequest {
+  /** Lý do huỷ — BẮT BUỘC theo contract #1007 (audit). */
+  reason: string;
+  note?: string;
+}
+
+/** Mã lỗi backend khi phiếu không ở trạng thái cho phép huỷ (409). */
+export const INVALID_STATE_ERROR_CODE = 'INVALID_STATE';
+
+/** Thông điệp tiếng Việt cho lỗi 409 [INVALID_STATE] khi huỷ phiếu hẹn. */
+export const CANCEL_INVALID_STATE_MESSAGE = 'Phiếu không ở trạng thái cho phép huỷ.';
+
+/**
+ * #1007: map lỗi huỷ phiếu — đọc `error.response.data.code` trước.
+ * Trả thông điệp INVALID_STATE tiếng Việt khi backend trả 409 [INVALID_STATE];
+ * ngược lại trả null để caller rơi về getErrorMessage mặc định.
+ */
+export function getCancelReturnScheduleErrorMessage(error: unknown): string | null {
+  if (error instanceof AxiosError) {
+    const data = error.response?.data as { code?: unknown } | undefined;
+    if (
+      error.response?.status === 409 &&
+      data &&
+      typeof data === 'object' &&
+      data.code === INVALID_STATE_ERROR_CODE
+    ) {
+      return CANCEL_INVALID_STATE_MESSAGE;
+    }
+  }
+  return null;
 }
 
 export interface PrintVisitReturnScheduleTicketRequest {

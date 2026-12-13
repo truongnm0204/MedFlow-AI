@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.ExaminationSlots;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Entities;
@@ -13,6 +14,11 @@ namespace MedFlow.IntegrationTests.ExaminationSlots;
 public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
 {
     private readonly TestWebAppFactory _factory;
+
+    // Ngày tương lai tương đối theo đồng hồ bệnh viện — test không phụ thuộc ngày chạy
+    // (trước đây hardcode 2026-11/12 trở thành quá khứ, conflict validation bỏ qua → time-bomb red).
+    private static string FutureDate(int daysAhead = 30)
+        => HospitalClock.GetToday(TimeProvider.System).AddDays(daysAhead).ToString("yyyy-MM-dd");
 
     public AdminExaminationSlotsEndpointTests(TestWebAppFactory factory)
         : base(factory)
@@ -196,7 +202,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
         var payload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             DoctorId: 1,
-            Date: "2026-11-20",
+            Date: FutureDate(),
             StartTime: "10:00",
             EndTime: "10:30"
         );
@@ -212,7 +218,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
         var payload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             DoctorId: 1,
-            Date: "2026-11-20",
+            Date: FutureDate(),
             StartTime: "10:00",
             EndTime: "10:30"
         );
@@ -233,7 +239,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
         var payload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             DoctorId: 1,
-            Date: "2026-11-20",
+            Date: FutureDate(),
             StartTime: "10:00",
             EndTime: "10:30"
         );
@@ -254,7 +260,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
         var payload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             DoctorId: 1,
-            Date: "2026-11-20",
+            Date: FutureDate(),
             StartTime: "10:30",
             EndTime: "10:00" // End before start
         );
@@ -278,7 +284,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
         var payload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             DoctorId: 1,
-            Date: "2026-11-20",
+            Date: FutureDate(),
             StartTime: "10:00",
             EndTime: "10:30",
             Capacity: capacity
@@ -298,7 +304,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
     {
         var token = GenerateToken(11, "hospital_admin01@medflow.test", "HOSPITAL_ADMIN");
         var payload = new CreateExaminationSlotRequest(
-            Date: "2026-11-20",
+            Date: FutureDate(),
             StartTime: "10:00",
             EndTime: "10:30"
         );
@@ -316,11 +322,12 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
     public async Task CreateExaminationSlot_HospitalAdminRole_CreatesSlotSuccessfully_WhenDatabaseAvailable()
     {
         var token = GenerateToken(11, "hospital_admin01@medflow.test", "HOSPITAL_ADMIN");
+        var slotDate = FutureDate(31);
         var payload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             DoctorId: 1,
             RoomId: 1,
-            Date: "2026-12-01",
+            Date: slotDate,
             StartTime: "14:00",
             EndTime: "14:30",
             Capacity: 6,
@@ -346,7 +353,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
                 Assert.Equal(1, result.ServiceId);
                 Assert.Equal(1, result.RoomId);
                 Assert.Equal(6, result.CapacityMax);
-                Assert.Equal("2026-12-01", result.Date);
+                Assert.Equal(slotDate, result.Date);
                 Assert.Equal("14:00", result.StartTime);
                 Assert.Equal("14:30", result.EndTime);
                 Assert.Equal("OPEN", result.Status);
@@ -374,7 +381,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
         var payload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             RoomId: 1,
-            Date: "2026-12-02",
+            Date: FutureDate(32),
             StartTime: "09:00",
             EndTime: "09:30",
             Capacity: 8
@@ -419,12 +426,14 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
     {
         var token = GenerateToken(11, "hospital_admin01@medflow.test", "HOSPITAL_ADMIN");
 
+        var conflictDate = FutureDate(33);
+
         // First slot created
         var firstPayload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             DoctorId: 1,
             RoomId: 1,
-            Date: "2026-12-03",
+            Date: conflictDate,
             StartTime: "10:00",
             EndTime: "10:30"
         );
@@ -447,7 +456,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
                 var conflictPayload = new CreateExaminationSlotRequest(
                     ServiceId: 1,
                     DoctorId: 1,
-                    Date: "2026-12-03",
+                    Date: conflictDate,
                     StartTime: "10:15",
                     EndTime: "10:45"
                 );
@@ -601,7 +610,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
             ServiceId: 1,
             DoctorId: 1,
             RoomId: 1,
-            Date: "2026-12-10",
+            Date: FutureDate(40),
             StartTime: "15:00",
             EndTime: "15:30",
             Capacity: 6,
@@ -663,7 +672,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
         var createPayload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             RoomId: 1,
-            Date: "2026-12-11",
+            Date: FutureDate(41),
             StartTime: "16:00",
             EndTime: "16:30",
             Capacity: 8
@@ -719,22 +728,24 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
     {
         var token = GenerateToken(11, "hospital_admin01@medflow.test", "HOSPITAL_ADMIN");
 
-        // Create Slot A: Doctor 1 at 2026-12-12 09:00 - 09:30
+        var slotDate = FutureDate(44);
+
+        // Create Slot A: Doctor 1 at 09:00 - 09:30
         var slotAPayload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             DoctorId: 1,
             RoomId: 1,
-            Date: "2026-12-12",
+            Date: slotDate,
             StartTime: "09:00",
             EndTime: "09:30"
         );
 
-        // Create Slot B: Doctor 2 at 2026-12-12 11:00 - 11:30
+        // Create Slot B: Doctor 3 at 11:00 - 11:30 (DOC-003, được phân quyền dịch vụ 1; Doctor 2 thì không)
         var slotBPayload = new CreateExaminationSlotRequest(
             ServiceId: 1,
-            DoctorId: 2,
+            DoctorId: 3,
             RoomId: 1,
-            Date: "2026-12-12",
+            Date: slotDate,
             StartTime: "11:00",
             EndTime: "11:30"
         );
@@ -891,7 +902,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
             ServiceId: 1,
             DoctorId: 1,
             RoomId: 1,
-            Date: "2026-12-20",
+            Date: FutureDate(42),
             StartTime: "15:00",
             EndTime: "15:30",
             Capacity: 6,
@@ -1006,7 +1017,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
             ServiceId: 1,
             DoctorId: 1,
             RoomId: 1,
-            Date: "2026-12-21",
+            Date: FutureDate(43),
             StartTime: "15:00",
             EndTime: "15:30",
             Capacity: 6,
@@ -1101,11 +1112,13 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
     {
         var token = GenerateToken(11, "hospital_admin01@medflow.test", "HOSPITAL_ADMIN");
 
+        var batchDate = FutureDate(45);
+
         var slot1Payload = new CreateExaminationSlotRequest(
             ServiceId: 1,
             DoctorId: 1,
             RoomId: 1,
-            Date: "2026-12-22",
+            Date: batchDate,
             StartTime: "15:00",
             EndTime: "15:30",
             Capacity: 6);
@@ -1114,7 +1127,7 @@ public sealed class AdminExaminationSlotsEndpointTests : AuthTestBase
             ServiceId: 1,
             DoctorId: 1,
             RoomId: 1,
-            Date: "2026-12-22",
+            Date: batchDate,
             StartTime: "15:30",
             EndTime: "16:00",
             Capacity: 6);

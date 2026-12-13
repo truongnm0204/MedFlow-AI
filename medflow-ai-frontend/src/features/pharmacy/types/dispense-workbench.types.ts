@@ -62,6 +62,15 @@ export interface DispenseQueueItem {
   priority?: string | null;
   /** Mức ưu tiên thủ công do tiếp nhận đặt; null khi chưa đặt. */
   manualPriority?: string | null;
+  /** ADDITIVE machine-state vé hàng đợi nhà thuốc (đọc defensive — BE có thể chưa trả). */
+  queueStatus?: string | null;
+  isClosed?: boolean | null;
+  queueDate?: string | null;
+  isToday?: boolean | null;
+  closedReason?: string | null;
+  /** ADDITIVE: BE báo đơn đã trả tiền, chưa phát, vé cũ đóng — cần lấy số mới. */
+  needsNewTicket?: boolean | null;
+  presenceStatus?: string | null;
 }
 
 export interface DispenseQueueByTab {

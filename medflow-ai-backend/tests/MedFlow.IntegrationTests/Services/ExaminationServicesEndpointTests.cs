@@ -56,9 +56,31 @@ public sealed class ExaminationServicesEndpointTests : IClassFixture<TestWebAppF
     }
 
     [Fact]
-    public async Task GetExaminationServices_InvalidPageSize_Returns400ProblemDetails()
+    public async Task GetExaminationServices_FilterByHospitalId_ExcludesServicesFromOtherHospitals()
     {
-        var response = await _client.GetAsync("/api/v1/examination-services?pageSize=100");
+        var hospital1Response = await _client.GetAsync("/api/v1/examination-services?hospitalId=1");
+        Assert.Equal(HttpStatusCode.OK, hospital1Response.StatusCode);
+        var hospital1Body = await hospital1Response.Content.ReadFromJsonAsync<ServiceSearchResponseDto>();
+        Assert.NotNull(hospital1Body);
+        var codes = hospital1Body!.Data.Select(s => s.ServiceCode).ToList();
+        Assert.Contains("EX-GI-01", codes);
+        Assert.Contains("EX-CARD-01", codes);
+
+        var otherHospitalResponse = await _client.GetAsync("/api/v1/examination-services?hospitalId=999999");
+        Assert.Equal(HttpStatusCode.OK, otherHospitalResponse.StatusCode);
+        var otherHospitalBody = await otherHospitalResponse.Content.ReadFromJsonAsync<ServiceSearchResponseDto>();
+        Assert.NotNull(otherHospitalBody);
+        Assert.Empty(otherHospitalBody!.Data);
+        Assert.Equal(0, otherHospitalBody.Total);
+    }
+
+    [Theory]
+    [InlineData("?pageSize=100")]
+    [InlineData("?hospitalId=0")]
+    [InlineData("?hospitalId=-1")]
+    public async Task GetExaminationServices_InvalidQuery_Returns400ProblemDetails(string query)
+    {
+        var response = await _client.GetAsync($"/api/v1/examination-services{query}");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
