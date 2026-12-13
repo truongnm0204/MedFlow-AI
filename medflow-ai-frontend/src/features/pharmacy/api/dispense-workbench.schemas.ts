@@ -81,6 +81,14 @@ export const queueItemRawSchema = z
     steps: z.array(stepSummarySchema).catch([]),
     priority: nullableText,
     manualPriority: nullableText,
+    // Machine-state vé hàng đợi (ADDITIVE — thiếu thì gating theo queueStatus/needsNewTicket).
+    queueStatus: nullableText,
+    isClosed: z.boolean().nullish().catch(null),
+    queueDate: nullableText,
+    isToday: z.boolean().nullish().catch(null),
+    closedReason: nullableText,
+    needsNewTicket: z.boolean().nullish().catch(null),
+    presenceStatus: nullableText,
   })
   .passthrough();
 
