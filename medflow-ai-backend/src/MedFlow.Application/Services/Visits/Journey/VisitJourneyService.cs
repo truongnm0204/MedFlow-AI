@@ -606,6 +606,27 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             batch,
             nowLocal,
             todayLocal);
+        // #998: chỉ định đã hoãn/huỷ vẫn hiện trong PendingDiagnostics để FE theo dõi, nhưng không
+        // còn là việc CLS phải làm hôm nay nên không được quyết định step thanh toán/thực hiện.
+        var actionableOrders = orders
+            .Where(o => IsDiagnosticOrderActionable(o, queues, todayLocal))
+            .ToList();
+        var actionableOrderIds = actionableOrders.Select(o => o.Id).ToHashSet();
+        var actionableDiagnostics = diagnostics
+            .Where(d => actionableOrderIds.Contains(d.OrderId))
+            .ToList();
+        // Hoãn có chủ đích (order DEFERRED / còn DeferredUntilDate) không còn là việc CLS; còn vé bị
+        // job đóng ngày (DEFERRED/CANCELLED) vẫn giữ #1000 NEED_REQUEUE_CLS cho lễ tân cấp vé mới.
+        var intentionallyDeferredOrderIds = orders
+            .Where(o => IsDiagnosticOrderIntentionallyDeferred(o, queues, todayLocal))
+            .Select(o => o.Id)
+            .ToHashSet();
+        var requeueOrders = orders
+            .Where(o => !intentionallyDeferredOrderIds.Contains(o.Id))
+            .ToList();
+        var requeueDiagnostics = diagnostics
+            .Where(d => !intentionallyDeferredOrderIds.Contains(d.OrderId))
+            .ToList();
         var queuePosition = BuildQueuePosition(visit, batch, todayLocal);
         var followUp = BuildFollowUp(visit, batch);
         var medicalRecordId = batch.MedicalRecordsByVisitId.GetValueOrDefault(visit.Id)?.Id;
@@ -648,8 +669,8 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         var requeueStep = ResolveRequeueStep(
             visit,
             status,
-            orders,
-            diagnostics,
+            requeueOrders,
+            requeueDiagnostics,
             queues,
             batch,
             nowLocal,
@@ -674,7 +695,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             currentStep = VisitJourneySteps.Pharmacy;
         else if (CompletedVisitStatuses.Contains(status))
             currentStep = VisitJourneySteps.Completed;
-        else if (diagnostics.Any(d =>
+        else if (actionableDiagnostics.Any(d =>
                      d.PaymentStatus is VisitJourneyDiagnosticPaymentStatuses.Unpaid or
                          VisitJourneyDiagnosticPaymentStatuses.PaymentPending))
             currentStep = VisitJourneySteps.ClsPaymentPending;
@@ -687,7 +708,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             currentStep = VisitJourneySteps.AwaitingResults;
         else if (requeueStep is not null)
             currentStep = requeueStep;
-        else if (IsClsInProgress(status, orders, diagnostics, queues))
+        else if (IsClsInProgress(status, actionableOrders, actionableDiagnostics, queues))
             currentStep = VisitJourneySteps.ClsInProgress;
         else
             currentStep = VisitJourneySteps.WaitingConsultation;
@@ -885,6 +906,57 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
             RoomLocation: room?.Location,
             QueueEntryId: returnQueue.Id,
             PresenceConfirmed: returnQueue.PresenceConfirmedAt.HasValue);
+    }
+
+    /// <summary>
+    /// #998: chỉ định đã hoãn có chủ đích (order DEFERRED / còn DeferredUntilDate) không còn là việc
+    /// CLS hôm nay. Vé active đúng hôm nay (kể cả vé resume #1005) luôn thắng cờ hoãn cũ.
+    /// </summary>
+    private static bool IsDiagnosticOrderIntentionallyDeferred(
+        DiagnosticOrder order,
+        IReadOnlyList<QueueEntry> queues,
+        DateOnly todayLocal)
+    {
+        if (HasActiveDiagnosticQueueToday(order, queues, todayLocal))
+            return false;
+
+        return VisitBillingReadModel.Normalize(order.Status) == "DEFERRED" ||
+               order.DeferredUntilDate.HasValue;
+    }
+
+    /// <summary>
+    /// #998: chỉ định CLS còn "phải làm/cần thanh toán" hôm nay — chưa hoãn, chưa huỷ/đóng sau thanh
+    /// toán, và không chỉ còn vé DEFERRED/CANCELLED (vé job đóng ngày). Dùng cho step thanh toán/đang
+    /// thực hiện; PendingDiagnostics vẫn giữ mọi chỉ định để FE hiển thị.
+    /// </summary>
+    private static bool IsDiagnosticOrderActionable(
+        DiagnosticOrder order,
+        IReadOnlyList<QueueEntry> queues,
+        DateOnly todayLocal)
+    {
+        if (TerminalOrderStatuses.Contains(VisitBillingReadModel.Normalize(order.Status)) ||
+            IsDiagnosticOrderIntentionallyDeferred(order, queues, todayLocal) ||
+            VisitBillingReadModel.Normalize(order.SelectionStatus) is
+                DiagnosticSelectionStatuses.Declined or DiagnosticSelectionStatuses.SkippedAfterPaid)
+        {
+            return false;
+        }
+
+        var queue = ResolveDiagnosticOrderQueue(order, queues, todayLocal);
+        return queue is null ||
+               WasServed(queue) ||
+               VisitBillingReadModel.Normalize(queue.Status) is not ("DEFERRED" or "CANCELLED");
+    }
+
+    private static bool HasActiveDiagnosticQueueToday(
+        DiagnosticOrder order,
+        IReadOnlyList<QueueEntry> queues,
+        DateOnly todayLocal)
+    {
+        var queue = ResolveDiagnosticOrderQueue(order, queues, todayLocal);
+        return queue is not null &&
+               ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(queue.Status)) &&
+               (queue.QueueDate is null || queue.QueueDate.Value == todayLocal);
     }
 
     private static List<VisitJourneyDiagnosticItemDto> BuildPendingDiagnostics(

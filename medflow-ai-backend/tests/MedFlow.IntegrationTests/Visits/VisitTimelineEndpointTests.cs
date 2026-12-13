@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using MedFlow.Application.DTOs.Appointments;
 using MedFlow.Application.DTOs.Visits;
+using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Payments;
 using MedFlow.Application.Services.Visits.Journey;
 using MedFlow.Domain.Constants;
@@ -391,6 +392,90 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
         }
     }
 
+    [Fact]
+    public async Task Timeline_AllClsOrdersDeferred_NoClsPayment_ActiveOrderKeepsPaymentStep()
+    {
+        var suffix = UniqueSuffix();
+        var deferredUntil = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddDays(1);
+        var seed = await SeedVisitAsync(
+            suffix,
+            visitStatus: "CHECKED_IN",
+            withOrder: true,
+            orderStatus: "ORDERED",
+            selectionStatus: DiagnosticSelectionStatuses.Accepted,
+            deferredUntilDate: deferredUntil);
+        try
+        {
+            await using (var scope = Factory.Services.CreateAsyncScope())
+            {
+                var journeyService = scope.ServiceProvider.GetRequiredService<IVisitJourneyService>();
+                var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == seed.VisitId);
+                var journey = await journeyService.GetJourneyAsync(visit);
+
+                Assert.NotNull(journey);
+                Assert.NotEqual(VisitJourneySteps.ClsPaymentPending, journey!.CurrentStep);
+                Assert.NotEqual(VisitJourneySteps.ClsInProgress, journey.CurrentStep);
+                // Chỉ định hoãn vẫn còn trong danh sách cho FE hiển thị.
+                Assert.Contains(journey.PendingDiagnostics, d => d.OrderId == seed.OrderId);
+            }
+
+            var doctor = await LoginAsync("doctor01@medflow.test", "Demo@12345");
+            var timeline = await GetTimelineAsync(
+                "/api/v1/doctor/visits/" + seed.VisitCode + "/timeline",
+                doctor.AccessToken);
+
+            Assert.NotEqual(VisitTimelinePhases.ClsPayment, timeline.CurrentStageCode);
+            Assert.Equal(VisitTimelinePhases.WaitingConsultation, timeline.CurrentStageCode);
+            Assert.Contains(
+                timeline.Stages.Single(p => p.Code == VisitTimelinePhases.ClsExecution).Diagnostics,
+                d => d.OrderId == seed.OrderId);
+
+            // Chỉ định active (không deferred) vẫn giữ hành vi cũ: chờ thanh toán CLS.
+            var nowLocal = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
+            var activeOrder = new DiagnosticOrder
+            {
+                VisitId = seed.VisitId,
+                ServiceId = 5,
+                OrderCode = $"DO-TL-{suffix}-ACT",
+                OrderingDoctorId = 1,
+                Status = "ORDERED",
+                SelectionStatus = DiagnosticSelectionStatuses.Accepted,
+                RequiredForConclusion = true,
+                OrderedAt = nowLocal,
+                SequenceNo = 2,
+            };
+            Db.DiagnosticOrders.Add(activeOrder);
+            await Db.SaveChangesAsync();
+            Db.VisitCharges.Add(new VisitCharge
+            {
+                VisitId = seed.VisitId,
+                ServiceId = 5,
+                DiagnosticOrderId = activeOrder.Id,
+                ChargeType = VisitChargeTypes.Diagnostic,
+                UnitPrice = 90_000m,
+                PaymentRequirement = "REQUIRED",
+                Status = VisitChargeStatuses.Active,
+                CreatedAt = nowLocal,
+            });
+            await Db.SaveChangesAsync();
+            Db.ChangeTracker.Clear();
+
+            await using (var scope = Factory.Services.CreateAsyncScope())
+            {
+                var journeyService = scope.ServiceProvider.GetRequiredService<IVisitJourneyService>();
+                var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == seed.VisitId);
+                var journey = await journeyService.GetJourneyAsync(visit);
+
+                Assert.NotNull(journey);
+                Assert.Equal(VisitJourneySteps.ClsPaymentPending, journey!.CurrentStep);
+            }
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
     private async Task<VisitTimelineDto> GetTimelineAsync(string path, string token)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, path);
@@ -419,7 +504,8 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
         string? selectionStatus,
         bool paid = false,
         bool finalizeResult = false,
-        long patientId = 1)
+        long patientId = 1,
+        DateOnly? deferredUntilDate = null)
     {
         var nowLocal = DateTime.SpecifyKind(DateTime.UtcNow.AddHours(7), DateTimeKind.Unspecified);
         var room = new HospitalRoom
@@ -494,6 +580,7 @@ public sealed class VisitTimelineEndpointTests : AuthTestBase
                 RequiredForConclusion = true,
                 OrderedAt = nowLocal.AddHours(-1),
                 AssignedServicePointId = point.Id,
+                DeferredUntilDate = deferredUntilDate,
                 SequenceNo = 1,
             };
             Db.DiagnosticOrders.Add(order);

@@ -79,10 +79,16 @@ public sealed partial class VisitJourneyService
             .FirstOrDefault();
         var pharmacyDestination = ResolvePharmacyDestination(queues, activePrescription, batch);
 
+        var todayLocal = DateOnly.FromDateTime(nowLocal);
         var diagnosticOrders = orders;
-        var hasCls = diagnosticOrders.Count > 0 ||
-            queues.Any(q => string.Equals(q.QueueType?.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase)) ||
-            VisitBillingReadModel.Normalize(visit.Status) is "AWAITING_DIAGNOSTIC" or "AWAITING_RESULTS";
+        // #998: toàn bộ chỉ định đã hoãn có chủ đích thì không còn giai đoạn CLS nào đang chờ; chỉ
+        // định vẫn nằm trong Diagnostics của giai đoạn để FE hiển thị.
+        var allDiagnosticsDeferred = diagnosticOrders.Count > 0 &&
+            diagnosticOrders.All(o => IsDiagnosticOrderIntentionallyDeferred(o, queues, todayLocal));
+        var hasCls = (diagnosticOrders.Count > 0 && !allDiagnosticsDeferred) ||
+            (diagnosticOrders.Count == 0 &&
+             (queues.Any(q => string.Equals(q.QueueType?.Trim(), "DIAGNOSTIC", StringComparison.OrdinalIgnoreCase)) ||
+              VisitBillingReadModel.Normalize(visit.Status) is "AWAITING_DIAGNOSTIC" or "AWAITING_RESULTS"));
 
         var examCharge = activeCharges
             .FirstOrDefault(c => VisitBillingReadModel.Normalize(c.ChargeType) == VisitChargeTypes.Examination);
@@ -100,7 +106,9 @@ public sealed partial class VisitJourneyService
         var liveExamQueue = examQueue is null || IsClosedUnserved(examQueue) ? null : examQueue;
         var consultationStartedAt = liveExamQueue?.StartedAt ?? liveExamQueue?.CalledAt ?? ServedCompletedAt(liveExamQueue);
         var consultationCompletedAt = ServedCompletedAt(liveExamQueue) ??
-            (diagnosticOrders.Count > 0 ? diagnosticOrders.Min(o => o.OrderedAt) : null);
+            (diagnosticOrders.Count > 0 && !allDiagnosticsDeferred
+                ? diagnosticOrders.Min(o => o.OrderedAt)
+                : null);
         var waitingCompletedAt = consultationStartedAt ?? consultationCompletedAt;
 
         var diagnosticItems = BuildTimelineDiagnostics(
