@@ -7,18 +7,18 @@ import {
 } from '../data/consultation-workspace-mock';
 import { resolveWorkbenchStep } from '../utils/workbench-step';
 
-function withPendingOrder() {
+function withOrder(status: string, queueStatus: string) {
   const workspace = structuredClone(CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK);
   const order = CONSULTATION_WORKSPACE_AWAITING_RESULTS_MOCK.clinicalContext.diagnosticOrders?.[0];
   if (!order) throw new Error('Mock AWAITING_RESULTS phải có order CLS');
-  workspace.clinicalContext.diagnosticOrders = [structuredClone(order)];
+  workspace.clinicalContext.diagnosticOrders = [{ ...structuredClone(order), status, queueStatus }];
   workspace.clinicalContext.diagnosticSummary = {
     ...workspace.clinicalContext.diagnosticSummary,
-    totalQueueEntries: 1,
-    openQueueEntries: 1,
+    totalQueueEntries: 0,
+    openQueueEntries: 0,
     completedQueueEntries: 0,
-    allMandatoryResultsReady: false,
-    mandatoryPendingCount: 1,
+    allMandatoryResultsReady: status !== 'ORDERED',
+    mandatoryPendingCount: status === 'ORDERED' ? 1 : 0,
   };
   return workspace;
 }
@@ -41,6 +41,11 @@ describe('resolveWorkbenchStep', () => {
   });
 
   it('ca đã có order CLS vẫn suy bước theo dữ liệu CLS', () => {
-    expect(resolveWorkbenchStep(withPendingOrder(), 'EXAM_1')).toBe(3);
+    expect(resolveWorkbenchStep(withOrder('ORDERED', 'WAITING'), 'EXAM_1')).toBe(3);
+  });
+
+  it('CLS đã hoãn hoặc vé đã đóng không còn giữ bước 3', () => {
+    expect(resolveWorkbenchStep(withOrder('DEFERRED', 'WAITING'), 'CLS_PAYMENT')).toBe(2);
+    expect(resolveWorkbenchStep(withOrder('ORDERED', 'DEFERRED'), 'WAITING_RESULT')).toBe(2);
   });
 });

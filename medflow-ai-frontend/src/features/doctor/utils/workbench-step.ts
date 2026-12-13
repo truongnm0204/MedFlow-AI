@@ -3,6 +3,7 @@ import type {
   ConsultationWorkspaceActionDto,
   ConsultationWorkspaceResponseDto,
 } from '../types/consultation-workspace.types';
+import { activeDiagnosticOrders } from './diagnostic-order-status';
 
 export type WorkbenchStepId = 'exam' | 'diagnostic' | 'results' | 'conclusion' | 'sign';
 
@@ -62,11 +63,6 @@ function findAction(
   return workspace?.allowedActions.find((action) => ids.includes(action.id));
 }
 
-function activeDiagnosticOrders(workspace: ConsultationWorkspaceResponseDto | null) {
-  const orders = workspace?.clinicalContext.diagnosticOrders ?? [];
-  return orders.filter((order) => order.status !== 'CANCELLED');
-}
-
 function workspaceStep(workspace: ConsultationWorkspaceResponseDto | null): number {
   if (!workspace) return 1;
   const context = workspace.clinicalContext;
@@ -78,7 +74,9 @@ function workspaceStep(workspace: ConsultationWorkspaceResponseDto | null): numb
 
   const hasClinicalRecord = context.currentRevisionNo !== null && context.currentRevisionNo > 0;
   if (!hasClinicalRecord) return 1;
-  const orders = activeDiagnosticOrders(workspace);
+  const allOrders = context.diagnosticOrders ?? [];
+  const orders = activeDiagnosticOrders(allOrders);
+  if (allOrders.length > 0 && orders.length === 0) return 2;
   const resultsReady =
     context.diagnosticSummary.allMandatoryResultsReady ||
     (orders.length > 0 && context.diagnosticSummary.mandatoryPendingCount === 0);
@@ -100,14 +98,18 @@ export function resolveWorkbenchStep(
   const ownStep = workspaceStep(workspace);
   if (ownStep === 5) return 5;
   const code = (timelineCode ?? '').trim().toUpperCase();
+  const allOrders = workspace?.clinicalContext.diagnosticOrders ?? [];
+  const hasActiveOrders = activeDiagnosticOrders(allOrders).length > 0;
   const freshExam =
     workspace !== null &&
     workspace.workspaceState === 'IN_PROGRESS' &&
     ![workspace.visit.status, workspace.queue?.queueType].includes('RETURN_CONSULTATION') &&
     code !== 'RETURN_CONSULTATION' &&
-    activeDiagnosticOrders(workspace).length === 0;
+    allOrders.length === 0;
   if (freshExam) return 1;
   const journeyStep = TIMELINE_STEP[code];
+  // Timeline CLS còn sót không được giữ bước 3 khi không còn chỉ định hoạt động.
+  if (journeyStep === 3 && !hasActiveOrders) return ownStep;
   if (journeyStep !== undefined && journeyStep >= 3) return journeyStep;
   return ownStep;
 }
@@ -152,7 +154,7 @@ export function resolveStepGate(
   if (!workspace) return { enabled: false, disabledReason: STEP_NO_DATA_REASON };
 
   const context: ConsultationClinicalContextDto = workspace.clinicalContext;
-  const orders = (context.diagnosticOrders ?? []).filter((order) => order.status !== 'CANCELLED');
+  const orders = activeDiagnosticOrders(context.diagnosticOrders);
 
   if (step <= 1) return { enabled: true, disabledReason: null };
 
@@ -175,9 +177,7 @@ export function resolveStepGate(
   }
 
   if (step === 3) {
-    if (orders.length > 0 || context.diagnosticSummary.totalQueueEntries > 0) {
-      return { enabled: true, disabledReason: null };
-    }
+    if (orders.length > 0) return { enabled: true, disabledReason: null };
     return { enabled: false, disabledReason: STEP_NO_DATA_REASON };
   }
 
