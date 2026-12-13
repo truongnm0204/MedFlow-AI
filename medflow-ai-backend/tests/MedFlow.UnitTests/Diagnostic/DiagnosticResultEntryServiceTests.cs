@@ -1674,4 +1674,99 @@ public sealed class DiagnosticResultEntryServiceTests : IDisposable
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             _service.GetOrdersForResultEntryAsync(7));
     }
+
+    // =========================================================================
+    // #1004: vé DEFERRED/CANCELLED bị job đóng (CompletedAt set) nhưng chưa từng
+    // StartedAt -> KHÔNG được coi là "đã làm" -> chặn nhập kết quả 409.
+    // =========================================================================
+
+    [Fact]
+    public async Task EnterDiagnosticResultAsync_DeferredQueueNeverStarted_Blocked409()
+    {
+        // Arrange: order CONFIRMED gắn vé DIAGNOSTIC đã bị đóng DEFERRED (CompletedAt set, StartedAt null).
+        var order = await _dbContext.DiagnosticOrders.FirstAsync(o => o.Id == 3);
+        order.Status = "CONFIRMED";
+        var queue = await _dbContext.QueueEntries.FirstAsync(q => q.Id == 15);
+        queue.Status = "DEFERRED";
+        queue.StartedAt = null;
+        queue.CompletedAt = new DateTime(2026, 10, 20, 23, 59, 0); // job đóng cuối ngày
+        await _dbContext.SaveChangesAsync();
+
+        // Act + Assert
+        var ex = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.EnterDiagnosticResultAsync(
+                7,
+                "DIA-202610-0003",
+                new EnterDiagnosticResultRequest(
+                    ResultText: "Kết quả nhập trên vé đã hoãn chưa làm.",
+                    Conclusion: "Kết luận.")));
+        Assert.Contains("chưa được bắt đầu", ex.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task EnterDiagnosticResultAsync_CancelledQueueNeverStarted_Blocked409()
+    {
+        // Arrange: order CONFIRMED, vé bị CANCELLED với CompletedAt set nhưng chưa start.
+        var order = await _dbContext.DiagnosticOrders.FirstAsync(o => o.Id == 3);
+        order.Status = "CONFIRMED";
+        var queue = await _dbContext.QueueEntries.FirstAsync(q => q.Id == 15);
+        queue.Status = "CANCELLED";
+        queue.StartedAt = null;
+        queue.CompletedAt = new DateTime(2026, 10, 20, 22, 0, 0);
+        await _dbContext.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.EnterDiagnosticResultAsync(
+                7,
+                "DIA-202610-0003",
+                new EnterDiagnosticResultRequest(
+                    ResultText: "Kết quả trên vé đã huỷ chưa làm.",
+                    Conclusion: "Kết luận.")));
+    }
+
+    [Fact]
+    public async Task EnterDiagnosticResultAsync_StartedYesterday_EnteredToday_Succeeds()
+    {
+        // Arrange: order IN_PROGRESS, vé đã StartedAt hôm trước, chưa CompletedAt.
+        // Ca (b): đã start, sang hôm sau vẫn nhập được kết quả.
+        var order = await _dbContext.DiagnosticOrders.FirstAsync(o => o.Id == 3);
+        order.Status = "IN_PROGRESS";
+        var queue = await _dbContext.QueueEntries.FirstAsync(q => q.Id == 15);
+        queue.Status = "IN_PROGRESS";
+        queue.StartedAt = new DateTime(2026, 10, 19, 15, 0, 0); // hôm trước
+        queue.CompletedAt = null;
+        await _dbContext.SaveChangesAsync();
+
+        // Act
+        var response = await _service.EnterDiagnosticResultAsync(
+            7,
+            "DIA-202610-0003",
+            new EnterDiagnosticResultRequest(
+                ResultText: "WBC 7.2 G/L; HGB 138 g/L.",
+                Conclusion: "Công thức máu bình thường.",
+                IsFinalized: false));
+
+        // Assert
+        Assert.Equal("DIA-202610-0003", response.OrderCode);
+        Assert.True(response.Order.HasResult);
+    }
+
+    [Fact]
+    public async Task UpdateDiagnosticResultAsync_AmendOnFinalizedOrder_StillSucceeds()
+    {
+        // Ca (c): amend (sửa kết quả đã finalize) vẫn chạy bình thường sau khi bỏ nhánh CompletedAt.
+        var versionCountBefore = await _dbContext.DiagnosticResultVersions.CountAsync(v => v.DiagnosticResultId == 1);
+
+        var response = await _service.UpdateDiagnosticResultAsync(
+            7,
+            "DIA-202610-0001",
+            new UpdateDiagnosticResultRequest(
+                ResultText: "WBC: 8.4 G/L cập nhật sau khi bỏ CompletedAt gate.",
+                Conclusion: "Công thức máu bình thường, hiệu đính.",
+                CorrectionReason: "Kiểm chứng amend vẫn hoạt động sau fix #1004."));
+
+        Assert.Equal("DIA-202610-0001", response.OrderCode);
+        Assert.Equal(versionCountBefore + 1,
+            await _dbContext.DiagnosticResultVersions.CountAsync(v => v.DiagnosticResultId == 1));
+    }
 }

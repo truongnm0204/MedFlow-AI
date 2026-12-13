@@ -612,7 +612,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         });
         var pharmacyPending = IsPharmacyPending(activePrescription, batch);
         var inConsultation = IsInConsultation(status, queues);
-        var pendingResults = BuildPendingResults(orders, queues, batch);
+        var pendingResults = BuildPendingResults(orders, queues, batch, DateOnly.FromDateTime(nowLocal));
         var returnQueue = BuildReturnQueue(queues, batch);
         var allRequiredResultsFinalized = HasAllRequiredResultsFinalized(orders, pendingResults);
 
@@ -707,10 +707,73 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         IReadOnlyList<VisitJourneyPendingResultDto> pendingResults)
         => pendingResults.Count == 0 && orders.Any(o => o.RequiredForConclusion != false);
 
+    // #1005: chọn vé CLS của một chỉ định. Thứ tự ưu tiên: (1) vé còn hiệu lực (theo
+    // ActiveQueueStatuses của codebase) thắng vé đã đóng (CANCELLED/DEFERRED/COMPLETED…) bất kể
+    // ngày/Id — vé CANCELLED audit-trail cũng liên kết chỉ định nên không xét trạng thái sẽ che
+    // vé đang hoạt động; (2) trong cùng nhóm hiệu lực: vé còn hiệu lực hôm nay (QueueDate ==
+    // today hoặc null) trước, sau đó mới nhất theo (QueueDate, Id).
+    private static QueueEntry? ResolveDiagnosticOrderQueue(
+        DiagnosticOrder order,
+        IReadOnlyList<QueueEntry> queues,
+        DateOnly todayLocal)
+    {
+        QueueEntry? best = null;
+        foreach (var q in queues)
+        {
+            if (q.DiagnosticOrderId != order.Id &&
+                !(order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value))
+            {
+                continue;
+            }
+
+            if (best is null)
+            {
+                best = q;
+                continue;
+            }
+
+            var qActive = ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(q.Status));
+            var bestActive = ActiveQueueStatuses.Contains(VisitBillingReadModel.Normalize(best.Status));
+            if (qActive != bestActive)
+            {
+                if (qActive)
+                {
+                    best = q;
+                }
+
+                continue;
+            }
+
+            var qIsToday = q.QueueDate is null || q.QueueDate.Value == todayLocal;
+            var bestIsToday = best.QueueDate is null || best.QueueDate.Value == todayLocal;
+            if (qIsToday != bestIsToday)
+            {
+                if (qIsToday)
+                {
+                    best = q;
+                }
+
+                continue;
+            }
+
+            var qDate = q.QueueDate ?? DateOnly.MinValue;
+            var bestDate = best.QueueDate ?? DateOnly.MinValue;
+            if (qDate != bestDate
+                ? qDate > bestDate
+                : q.Id > best.Id)
+            {
+                best = q;
+            }
+        }
+
+        return best;
+    }
+
     private static List<VisitJourneyPendingResultDto> BuildPendingResults(
         IReadOnlyList<DiagnosticOrder> orders,
         IReadOnlyList<QueueEntry> queues,
-        JourneyBatch batch)
+        JourneyBatch batch,
+        DateOnly todayLocal)
     {
         var pending = new List<VisitJourneyPendingResultDto>();
         foreach (var order in orders)
@@ -726,9 +789,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 continue;
 
             batch.ServicesById.TryGetValue(order.ServiceId ?? 0, out var service);
-            var queue = queues.FirstOrDefault(q =>
-                q.DiagnosticOrderId == order.Id ||
-                (order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value));
+            var queue = ResolveDiagnosticOrderQueue(order, queues, todayLocal);
             var point = ResolveServicePoint(queue, order, batch.PointsById);
             var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
             var resultStatus = VisitBillingReadModel.Normalize(result?.Status);
@@ -811,9 +872,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
                 nowLocal);
 
             batch.ServicesById.TryGetValue(order.ServiceId ?? 0, out var service);
-            var queue = queues.FirstOrDefault(q =>
-                q.DiagnosticOrderId == order.Id ||
-                (order.QueueEntryId.HasValue && q.Id == order.QueueEntryId.Value));
+            var queue = ResolveDiagnosticOrderQueue(order, queues, DateOnly.FromDateTime(nowLocal));
             var point = ResolveServicePoint(queue, order, batch.PointsById);
             var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
 
