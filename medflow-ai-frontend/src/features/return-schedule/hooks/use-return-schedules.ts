@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 
 import {
   arriveReturnSchedule,
+  cancelReturnSchedule,
   createReturnSchedule,
   fetchReturnSchedule,
   fetchReturnSchedules,
@@ -11,6 +12,7 @@ import {
   rescheduleReturnSchedule,
 } from '../api/return-schedule.api';
 import type {
+  CancelVisitReturnScheduleRequest,
   CreateVisitReturnScheduleRequest,
   GetVisitReturnSchedulesParams,
   RescheduleVisitReturnScheduleRequest,
@@ -99,6 +101,26 @@ export function useNoShowReturnSchedule() {
       noShowReturnSchedule(idOrCode, reason),
     onSuccess: () => {
       invalidateReturnScheduleQueries(queryClient);
+    },
+  });
+}
+
+export function useCancelReturnSchedule() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      idOrCode,
+      payload,
+    }: {
+      idOrCode: string;
+      payload: CancelVisitReturnScheduleRequest;
+    }) => cancelReturnSchedule(idOrCode, payload),
+    onSuccess: () => {
+      invalidateReturnScheduleQueries(queryClient);
+      // #1007: huỷ phiếu có thể ảnh hưởng journey/timeline của lượt khám liên quan.
+      void queryClient.invalidateQueries({ queryKey: ['visits', 'timeline'] });
+      void queryClient.invalidateQueries({ queryKey: ['journey-slip'] });
     },
   });
 }

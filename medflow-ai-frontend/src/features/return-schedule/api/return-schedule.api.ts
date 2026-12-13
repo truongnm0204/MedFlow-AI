@@ -2,6 +2,7 @@ import { apiClient } from '@/shared/lib/axios';
 
 import type {
   ArriveVisitReturnScheduleRequest,
+  CancelVisitReturnScheduleRequest,
   CreateVisitReturnScheduleRequest,
   GetVisitReturnSchedulesParams,
   MarkVisitReturnScheduleNoShowRequest,
@@ -90,6 +91,8 @@ export function mapVisitReturnScheduleDto(raw: unknown): VisitReturnScheduleDto 
     version: toNumber(source.version),
     incompleteDeadline: toIsoText(source.incompleteDeadline),
     isIncompleteDue: source.isIncompleteDue === true,
+    cancelledAt: toNullableText(source.cancelledAt),
+    cancelReason: toNullableText(source.cancelReason),
   };
 }
 
@@ -247,4 +250,25 @@ export async function printReturnSchedule(
     payload,
   );
   return mapVisitReturnScheduleTicketDto(data);
+}
+
+/**
+ * Huỷ phiếu hẹn trả kết quả (#1007 — `POST /visit-return-schedules/{idOrCode}/cancel`).
+ * TODO-confirm: backend đợt 3 CHƯA chốt tên resource (`followup-slips` vs `visit-return-schedules`);
+ * đang dùng canonical `/visit-return-schedules` theo controller hiện hữu — xác nhận lại với PM/BE.
+ * Contract: chỉ huỷ được khi SCHEDULED/RESCHEDULED; 409 [INVALID_STATE] khi ARRIVED/CANCELLED/COMPLETED.
+ */
+export async function cancelReturnSchedule(
+  idOrCode: string,
+  payload: CancelVisitReturnScheduleRequest,
+): Promise<VisitReturnScheduleDto> {
+  const body: CancelVisitReturnScheduleRequest = {
+    reason: payload.reason.trim(),
+    ...(payload.note?.trim() ? { note: payload.note.trim() } : {}),
+  };
+  const { data } = await apiClient.post<VisitReturnScheduleDto>(
+    `${BASE_PATH}/${encodeIdOrCode(idOrCode)}/cancel`,
+    body,
+  );
+  return mapVisitReturnScheduleDto(data);
 }
