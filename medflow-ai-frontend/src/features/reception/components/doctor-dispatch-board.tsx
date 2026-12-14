@@ -92,6 +92,7 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   );
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [scheduledAtTouched, setScheduledAtTouched] = useState(false);
   const [selectedDoctorId, setSelectedDoctorId] = useState<number | null>(null);
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [roomFlowStarted, setRoomFlowStarted] = useState(false);
@@ -192,6 +193,20 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   const isRegisteredDefault =
     mode === 'DOCTOR' &&
     (selectedDoctorId === null || selectedDoctorId === doctorData?.doctor.doctorId);
+  const isCurrentAssignedDoctor = Boolean(
+    currentDoctorId &&
+    selectedDoctor &&
+    String(selectedDoctor.doctorId) === String(currentDoctorId),
+  );
+  const normalizedScheduledAtInput = filters.scheduledAt.trim().slice(0, 16);
+  const isPastScheduledAt = Boolean(
+    scheduledAtTouched &&
+    normalizedScheduledAtInput &&
+    normalizedScheduledAtInput < fallbackScheduledAt,
+  );
+  const scheduledAtError = isPastScheduledAt
+    ? 'Thời điểm khám không được ở trong quá khứ.'
+    : undefined;
 
   const assignDoctor = useAssignDoctorMutation(visitId);
   const assignRoom = useAssignRoomMutation(visitId);
@@ -238,11 +253,16 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
 
   const handleApply = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const trimmedScheduledAt = filters.scheduledAt.trim();
+    if (trimmedScheduledAt && trimmedScheduledAt.slice(0, 16) < fallbackScheduledAt) {
+      setScheduledAtTouched(true);
+      return;
+    }
     const next = {
       ...filters,
       doctorIdOrCode: displayedDoctor,
       serviceIdOrCode: displayedService,
-      scheduledAt: filters.scheduledAt.trim(),
+      scheduledAt: trimmedScheduledAt,
     };
     setFilters(next);
     setApplied(next);
@@ -270,14 +290,17 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   };
 
   const dispatchBlockReason =
-    mode === 'SERVICE' && !selectedDoctor
+    scheduledAtError ??
+    (mode === 'SERVICE' && !selectedDoctor
       ? 'Chưa chọn bác sĩ điều phối'
-      : roomAssignmentRequired && !selectedRoom
-        ? 'Chưa chọn phòng'
-        : null;
+      : mode === 'SERVICE' && isCurrentAssignedDoctor
+        ? 'Bác sĩ được chọn đang là bác sĩ phụ trách hiện tại'
+        : roomAssignmentRequired && !selectedRoom
+          ? 'Chưa chọn phòng'
+          : null);
 
   const handleConfirm = async () => {
-    if (!visitId || !selectedDoctor || isRegisteredDefault) return;
+    if (!visitId || !selectedDoctor || isRegisteredDefault || isCurrentAssignedDoctor) return;
     if (dispatchBlockReason) return;
     if (isReassign && changeSource === 'PATIENT' && !patientPriceConfirmed) return;
 
@@ -315,6 +338,7 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   const canConfirm =
     Boolean(visitId && selectedDoctor) &&
     !isRegisteredDefault &&
+    !isCurrentAssignedDoctor &&
     !assignDoctor.isPending &&
     !assignRoom.isPending &&
     selectedDoctor?.isEligible !== false &&
@@ -387,10 +411,13 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
             label="Thời điểm khám"
             type="datetime-local"
             required
+            min={fallbackScheduledAt}
+            error={scheduledAtError}
             value={filters.scheduledAt}
-            onChange={(event) =>
-              setFilters((previous) => ({ ...previous, scheduledAt: event.target.value }))
-            }
+            onChange={(event) => {
+              setScheduledAtTouched(true);
+              setFilters((previous) => ({ ...previous, scheduledAt: event.target.value }));
+            }}
           />
           <Input
             label="Dịch vụ (ID hoặc mã)"

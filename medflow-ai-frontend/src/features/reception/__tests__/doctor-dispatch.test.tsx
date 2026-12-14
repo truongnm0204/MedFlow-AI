@@ -675,4 +675,44 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
     expect(await screen.findByText('Máy chủ điều phối không phản hồi')).toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: /Chọn/ })).not.toBeInTheDocument();
   });
+
+  it('blocks selecting the same current doctor in service mode and blocks past scheduledAt edits', async () => {
+    const otherDoctor = doctor({
+      doctorId: 8,
+      doctorCode: 'BS-0008',
+      doctorName: 'Trần Quốc Tuấn',
+    });
+    mockRoutingApi({
+      service: serviceModeResponse({ items: [doctor(), otherDoctor], total: 2 }),
+      visitContext: VISIT_CONTEXT,
+      charges: { activePendingQrPaymentId: null },
+    });
+    const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: ASSIGN_RESPONSE } as never);
+
+    renderPage('/reception/routing?visitId=VIS-1&mode=SERVICE&serviceId=12');
+
+    await screen.findByText(/ThS.BS Nguyễn Văn Hùng/);
+
+    // Same current doctor (doctorId 7) in SERVICE mode must be blocked.
+    fireEvent.click(screen.getByRole('radio', { name: 'Chọn Nguyễn Văn Hùng' }));
+    const confirm = screen.getByRole('button', { name: 'Xác nhận đổi bác sĩ' });
+    expect(confirm).toBeDisabled();
+    expect(screen.getByTestId('dispatch-confirm-reason')).toHaveTextContent(
+      'Bác sĩ được chọn đang là bác sĩ phụ trách hiện tại',
+    );
+
+    // Selecting a different doctor enables confirm, unless scheduledAt is changed to the past.
+    fireEvent.click(screen.getByRole('radio', { name: 'Chọn Trần Quốc Tuấn' }));
+    expect(confirm).toBeEnabled();
+
+    const dateInput = screen.getByLabelText('Thời điểm khám');
+    fireEvent.change(dateInput, { target: { value: '2020-01-01T08:00' } });
+    expect(screen.getByTestId('dispatch-confirm-reason')).toHaveTextContent(
+      'Thời điểm khám không được ở trong quá khứ.',
+    );
+    expect(confirm).toBeDisabled();
+
+    fireEvent.submit(dateInput.closest('form')!);
+    expect(put).not.toHaveBeenCalled();
+  });
 });
