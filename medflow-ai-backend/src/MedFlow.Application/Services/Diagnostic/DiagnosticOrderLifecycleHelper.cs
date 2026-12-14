@@ -1106,6 +1106,62 @@ internal static class DiagnosticOrderLifecycleHelper
         return true;
     }
 
+    public static async Task<bool> HasAnyFinalizedResultForVisitAsync(
+        IApplicationDbContext db,
+        long visitId,
+        CancellationToken ct = default)
+    {
+        var nonCancelledOrderIds = await db.DiagnosticOrders
+            .AsNoTracking()
+            .Where(o => o.VisitId == visitId &&
+                        o.Status != null &&
+                        o.Status.ToUpper() != "CANCELLED")
+            .Select(o => o.Id)
+            .ToListAsync(ct);
+
+        if (nonCancelledOrderIds.Count == 0)
+        {
+            return false;
+        }
+
+        var results = await db.DiagnosticResults
+            .AsNoTracking()
+            .Where(r => r.DiagnosticOrderId.HasValue && nonCancelledOrderIds.Contains(r.DiagnosticOrderId.Value))
+            .ToListAsync(ct);
+
+        if (results.Count == 0)
+        {
+            return false;
+        }
+
+        var resultIds = results.Select(r => r.Id).ToList();
+        List<DiagnosticResultVersion> versions;
+        try
+        {
+            versions = await db.DiagnosticResultVersions
+                .AsNoTracking()
+                .Where(v => v.DiagnosticResultId.HasValue && resultIds.Contains(v.DiagnosticResultId.Value))
+                .ToListAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            versions = [];
+        }
+
+        var latestByResultId = versions
+            .Where(v => v.DiagnosticResultId.HasValue)
+            .GroupBy(v => v.DiagnosticResultId!.Value)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(v => v.VersionNo ?? 0).ThenByDescending(v => v.Id).First());
+
+        return results.Any(r =>
+        {
+            latestByResultId.TryGetValue(r.Id, out var latestVersion);
+            return IsResultRowFinalized(r, latestVersion);
+        });
+    }
+
     public static async Task<(bool Transitioned, QueueEntry? ReturnQueueEntry)> TryTransitionVisitToReturnConsultationAsync(
         IApplicationDbContext db,
         Visit visit,
@@ -1228,8 +1284,10 @@ internal static class DiagnosticOrderLifecycleHelper
         var isPresentToday = !policy.RequirePresenceForReturnQueue ||
                              VisitPresenceEvaluator.IsPresentToday(visit, visitQueueEntries, todayLocal);
 
-        // Stage E2 (QE-10 / E-BR14): Finalizing diagnostic results NEVER auto-creates a RETURN_CONSULTATION QueueEntry!
-        // Reception exclusively coordinates doctor continuity/load balancing and issues the RETURN_CONSULTATION ticket.
+        // ADR-0075 supersedes Stage E2 QE-10 for auto-return: inside the transaction we keep visit.Status =
+        // AWAITING_RESULTS unless an open RETURN_CONSULTATION entry already exists; post-commit
+        // ReturnAutoEnrollmentService.TryAutoEnrollAsync mints the AUTO_RETURN ticket and transitions
+        // visit.Status to RETURN_CONSULTATION when primary room/doctor context is present.
         var existingOpenReturn = clinicalEntries.FirstOrDefault(q =>
             q.QueueDate == todayLocal &&
             ClinicalQueueRules.ResolveQueueType(q.QueueType, null) == ClinicalQueueRules.QueueTypeReturnConsultation &&

@@ -16,6 +16,7 @@ using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace MedFlow.Application.Services.Diagnostic;
 
@@ -114,19 +115,22 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
     private readonly IReturnAutoEnrollmentService? _returnAutoEnrollmentService;
     private readonly IDiagnosticResultFileStorage? _fileStorage;
+    private readonly ILogger<DiagnosticResultEntryService>? _logger;
 
     public DiagnosticResultEntryService(
         IApplicationDbContext dbContext,
         TimeProvider? timeProvider = null,
         IRealtimeNotificationPublisher? realtimePublisher = null,
         IReturnAutoEnrollmentService? returnAutoEnrollmentService = null,
-        IDiagnosticResultFileStorage? fileStorage = null)
+        IDiagnosticResultFileStorage? fileStorage = null,
+        ILogger<DiagnosticResultEntryService>? logger = null)
     {
         _db = dbContext;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _realtimePublisher = realtimePublisher ?? MedFlow.Application.Services.Realtime.NullRealtimeNotificationPublisher.Instance;
         _returnAutoEnrollmentService = returnAutoEnrollmentService;
         _fileStorage = fileStorage;
+        _logger = logger;
     }
 
     public async Task<DiagnosticResultEntryListResponseDto> GetOrdersForResultEntryAsync(
@@ -149,7 +153,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         var hospitalId = staffAccess.Hospital.Id;
         var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
 
-        var allOrders = await TryLoadAllDiagnosticOrdersAsync(ct);
+        var allOrders = await TryLoadHospitalScopedDiagnosticOrdersAsync(hospitalId, ct);
         var lookupBundle = await LoadOrderLookupBundleAsync(allOrders, hospitalId, nowLocal, ct);
 
         var hospitalOrders = allOrders
@@ -292,7 +296,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         var hospitalId = staffAccess.Hospital.Id;
         var roomScope = await DiagnosticRoomScopeReader.LoadAsync(_db, actorUserId, nowLocal, ct);
 
-        var allOrders = await TryLoadAllDiagnosticOrdersAsync(ct);
+        var allOrders = await TryLoadHospitalScopedDiagnosticOrdersAsync(hospitalId, ct);
         var lookupBundle = await LoadOrderLookupBundleAsync(allOrders, hospitalId, nowLocal, ct);
 
         var hospitalOrders = allOrders
@@ -690,7 +694,6 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
 
             var approvalsReset = await ResetResultApprovalsOnEditAsync(
                 postLockExistingResult,
-                false,
                 orderCode,
                 actorUserId,
                 hospitalId,
@@ -713,7 +716,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             else
             {
                 trackedResult = postLockExistingResult;
-                trackedResult.Status = approvalsReset ? "DRAFT" : targetResultStatus;
+                trackedResult.Status = isFinalized ? targetResultStatus : (approvalsReset ? "DRAFT" : targetResultStatus);
                 if (isFinalized)
                 {
                     trackedResult.FinalizedAt = nowLocal;
@@ -1124,6 +1127,11 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         }
 
         var effectiveRequest = request ?? new ApproveDiagnosticResultRequest();
+        if (effectiveRequest.ExpectedStateVersion is < 1)
+        {
+            throw new ValidationException("Phiên bản trạng thái (ExpectedStateVersion) phải lớn hơn hoặc bằng 1.");
+        }
+
         // Một chữ ký duy nhất: mọi lượt duyệt đều chốt (FINALIZE); Role client gửi (nếu có) bị bỏ qua.
         const string role = "FINALIZE";
         var note = NormalizeApprovalNote(effectiveRequest.Note);
@@ -1173,6 +1181,31 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             var trackedQueueEntry = trackedOrder.QueueEntryId.HasValue
                 ? await _db.QueueEntries.FirstOrDefaultAsync(q => q.Id == trackedOrder.QueueEntryId.Value, ct)
                 : null;
+            var trackedVisitForGuard = trackedOrder.VisitId.HasValue
+                ? await _db.Visits.FirstOrDefaultAsync(v => v.Id == trackedOrder.VisitId.Value, ct)
+                : null;
+            var trackedMedicalRecordForGuard = trackedVisitForGuard is not null
+                ? await _db.MedicalRecords.AsNoTracking()
+                    .Where(m => m.VisitId == trackedVisitForGuard.Id)
+                    .OrderByDescending(m => m.Id)
+                    .FirstOrDefaultAsync(ct)
+                : null;
+            EnsureOrderAndVisitMutableForResultApproval(
+                trackedOrder,
+                trackedQueueEntry,
+                trackedVisitForGuard,
+                trackedMedicalRecordForGuard,
+                orderCode);
+
+            var postLockStateVersion = trackedQueueEntry?.StateVersion is > 0
+                ? trackedQueueEntry.StateVersion.Value
+                : 1;
+            if (effectiveRequest.ExpectedStateVersion.HasValue &&
+                effectiveRequest.ExpectedStateVersion.Value != postLockStateVersion)
+            {
+                throw new ConflictException(
+                    "Dữ liệu phiếu chỉ định hoặc hàng đợi cận lâm sàng đã thay đổi bởi thao tác khác. Vui lòng tải lại dữ liệu.");
+            }
             var liveService = trackedOrder.ServiceId.HasValue
                 ? await _db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == trackedOrder.ServiceId.Value, ct) ?? target.Service
                 : target.Service;
@@ -1468,6 +1501,21 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                     lookupBundle.VisitsById.TryGetValue(targetOrder.VisitId.Value, out var foundVisit)
             ? foundVisit
             : null;
+        MedicalRecord? medicalRecord = null;
+        if (visit is not null)
+        {
+            lookupBundle.MedicalRecordsByVisitId.TryGetValue(visit.Id, out medicalRecord);
+        }
+
+        if (requireResultWritePermission)
+        {
+            EnsureOrderAndVisitMutableForResultApproval(
+                targetOrder,
+                queueEntry,
+                visit,
+                medicalRecord,
+                orderCode);
+        }
 
         return new ApprovalTargetContext(
             staffAccess,
@@ -1550,9 +1598,56 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 CanApprove: canApprove));
     }
 
+    private static void EnsureOrderAndVisitMutableForResultApproval(
+        DiagnosticOrder order,
+        QueueEntry? queueEntry,
+        Visit? visit,
+        MedicalRecord? medicalRecord,
+        string orderCode)
+    {
+        if (NormalizeOrderStatus(order.Status) == "CANCELLED")
+        {
+            throw new ConflictException(
+                $"Phiếu chỉ định cận lâm sàng '{orderCode}' đã bị hủy, không thể duyệt kết quả.");
+        }
+
+        var queueStatus = queueEntry is not null ? NormalizeQueueStatus(queueEntry.Status) : null;
+        if (queueStatus is "CANCELLED" or "SKIPPED")
+        {
+            throw new ConflictException(
+                $"Lượt hàng đợi cận lâm sàng của phiếu '{orderCode}' đã bị hủy hoặc qua lượt, không thể duyệt kết quả.");
+        }
+
+        if (visit is null)
+        {
+            throw new ConflictException("Phiếu chỉ định cận lâm sàng không gắn với lượt khám hợp lệ.");
+        }
+
+        var visitStatus = AppointmentBookingRules.NormalizeStatusKey(visit.Status);
+        if (visitStatus is "CANCELLED" or "NO_SHOW")
+        {
+            throw new ConflictException(
+                "Không thể duyệt kết quả cận lâm sàng cho lượt khám đã hủy hoặc vắng mặt.");
+        }
+
+        if (visitStatus is "COMPLETED" or "DONE")
+        {
+            throw new ConflictException(
+                "Lượt khám đã hoàn tất, không thể duyệt kết quả cận lâm sàng.");
+        }
+
+        var medicalRecordStatus = medicalRecord is not null
+            ? AppointmentBookingRules.NormalizeStatusKey(medicalRecord.Status)
+            : string.Empty;
+        if (medicalRecordStatus is "FINALIZED" or "LOCKED" or "CLOSED")
+        {
+            throw new ConflictException(
+                "Hồ sơ bệnh án của lượt khám đã được khóa, không thể duyệt kết quả cận lâm sàng.");
+        }
+    }
+
     private async Task<bool> ResetResultApprovalsOnEditAsync(
         DiagnosticResult? result,
-        bool requiresTwoPersonApproval,
         string orderCode,
         long actorUserId,
         long hospitalId,
@@ -1560,7 +1655,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         string? ipAddress,
         CancellationToken ct)
     {
-        if (result is null || !requiresTwoPersonApproval)
+        if (result is null)
         {
             return false;
         }
@@ -2211,16 +2306,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 .ThenByDescending(v => v.Id)
                 .ToListAsync(ct);
 
-            var isAmendFinalizedByApprovalReset = await ResetResultApprovalsOnEditAsync(
-                trackedResult,
-                false,
-                orderCode,
-                actorUserId,
-                staffAccess.Hospital.Id,
-                nowUtc,
-                ipAddress,
-                ct);
-            isAmendFinalized = !isAmendFinalizedByApprovalReset;
+            isAmendFinalized = true;
 
             await DiagnosticOrderLifecycleHelper.AttachPendingResultFilesToResultAsync(
                 _db,
@@ -4855,12 +4941,76 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             ResultFilesByOrderId: resultFilesByOrderId);
     }
 
-    private async Task<List<DiagnosticOrder>> TryLoadAllDiagnosticOrdersAsync(CancellationToken ct)
+    private async Task<List<DiagnosticOrder>> TryLoadHospitalScopedDiagnosticOrdersAsync(
+        long hospitalId,
+        CancellationToken ct)
     {
         try
         {
+            var deptIds = await _db.Departments
+                .AsNoTracking()
+                .Where(d => d.HospitalId == hospitalId)
+                .Select(d => d.Id)
+                .ToListAsync(ct);
+
+            var serviceIds = await _db.Services
+                .AsNoTracking()
+                .Where(s =>
+                    s.HospitalId == hospitalId ||
+                    (s.DepartmentId.HasValue && deptIds.Contains(s.DepartmentId.Value)))
+                .Select(s => s.Id)
+                .ToListAsync(ct);
+
+            var roomIds = await _db.HospitalRooms
+                .AsNoTracking()
+                .Where(r => r.HospitalId == hospitalId)
+                .Select(r => r.Id)
+                .ToListAsync(ct);
+
+            var servicePointIds = await _db.QueueServicePoints
+                .AsNoTracking()
+                .Where(sp =>
+                    sp.HospitalId == hospitalId ||
+                    (sp.RoomId.HasValue && roomIds.Contains(sp.RoomId.Value)))
+                .Select(sp => sp.Id)
+                .ToListAsync(ct);
+
+            var doctorIds = await _db.Doctors
+                .AsNoTracking()
+                .Where(d =>
+                    d.HospitalId == hospitalId ||
+                    (d.Staff != null && d.Staff.HospitalId == hospitalId))
+                .Select(d => d.Id)
+                .ToListAsync(ct);
+
+            var queueEntryIds = servicePointIds.Count > 0
+                ? await _db.QueueEntries
+                    .AsNoTracking()
+                    .Where(q =>
+                        (q.CurrentServicePointId.HasValue && servicePointIds.Contains(q.CurrentServicePointId.Value)) ||
+                        (q.ServicePointId.HasValue && servicePointIds.Contains(q.ServicePointId.Value)))
+                    .Select(q => q.Id)
+                    .ToListAsync(ct)
+                : [];
+
+            var visitIds = (roomIds.Count > 0 || doctorIds.Count > 0)
+                ? await _db.Visits
+                    .AsNoTracking()
+                    .Where(v =>
+                        (v.ExaminationRoomId.HasValue && roomIds.Contains(v.ExaminationRoomId.Value)) ||
+                        (v.AssignedDoctorId.HasValue && doctorIds.Contains(v.AssignedDoctorId.Value)))
+                    .Select(v => v.Id)
+                    .ToListAsync(ct)
+                : [];
+
             return await _db.DiagnosticOrders
                 .AsNoTracking()
+                .Where(o =>
+                    (o.ServiceId.HasValue && serviceIds.Contains(o.ServiceId.Value)) ||
+                    (o.AssignedServicePointId.HasValue && servicePointIds.Contains(o.AssignedServicePointId.Value)) ||
+                    (o.OrderingDoctorId.HasValue && doctorIds.Contains(o.OrderingDoctorId.Value)) ||
+                    (o.QueueEntryId.HasValue && queueEntryIds.Contains(o.QueueEntryId.Value)) ||
+                    (o.VisitId.HasValue && visitIds.Contains(o.VisitId.Value)))
                 .OrderByDescending(o => o.OrderedAt)
                 .ThenByDescending(o => o.Id)
                 .ToListAsync(ct);
@@ -5744,9 +5894,10 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         {
             throw;
         }
-        catch
+        catch (Exception ex)
         {
-            // Intentionally swallowed: result finalization is already committed.
+            // Non-fatal per ADR-0075: committed result finalization stays durable; sweeper can recover later.
+            _logger?.LogWarning(ex, "Post-commit ReturnAutoEnrollment failed for VisitId={VisitId}.", visitId);
         }
     }
 

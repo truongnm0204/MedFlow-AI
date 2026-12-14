@@ -17,6 +17,7 @@ using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace MedFlow.Application.Services.Diagnostic;
 
@@ -71,17 +72,23 @@ public sealed class DiagnosticOrderReviewService : IDiagnosticOrderReviewService
     private readonly TimeProvider _timeProvider;
     private readonly IVisitChargeSettlementReader _settlementReader;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
+    private readonly IReturnAutoEnrollmentService? _returnAutoEnrollmentService;
+    private readonly ILogger<DiagnosticOrderReviewService>? _logger;
 
     public DiagnosticOrderReviewService(
         IApplicationDbContext dbContext,
         TimeProvider? timeProvider = null,
         IVisitChargeSettlementReader? settlementReader = null,
-        IRealtimeNotificationPublisher? realtimePublisher = null)
+        IRealtimeNotificationPublisher? realtimePublisher = null,
+        IReturnAutoEnrollmentService? returnAutoEnrollmentService = null,
+        ILogger<DiagnosticOrderReviewService>? logger = null)
     {
         _db = dbContext;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _settlementReader = settlementReader ?? new VisitChargeSettlementReader(_db, _timeProvider);
         _realtimePublisher = realtimePublisher ?? NullRealtimeNotificationPublisher.Instance;
+        _returnAutoEnrollmentService = returnAutoEnrollmentService;
+        _logger = logger;
     }
 
     public async Task<DiagnosticOrderReviewListResponseDto> GetDiagnosticOrdersAsync(
@@ -485,6 +492,31 @@ public sealed class DiagnosticOrderReviewService : IDiagnosticOrderReviewService
                 ServicePointId: preQeForLock?.CurrentServicePointId ?? preQeForLock?.ServicePointId),
             ct);
 
+        var transitionedToReturnConsultation = outcome.TransitionedToReturnConsultation;
+        var effectiveVisitStatus = NormalizeVisitStatus(reloadVisit?.Status);
+
+        if (reloadVisit is not null &&
+            AppointmentBookingRules.NormalizeStatusKey(reloadVisit.Status) is "AWAITING_RESULTS" or "AWAITING_DIAGNOSTIC" or "RETURN_CONSULTATION" &&
+            await DiagnosticOrderLifecycleHelper.HasAnyFinalizedResultForVisitAsync(_db, reloadVisit.Id, ct))
+        {
+            var autoEnrollOutcome = await TryAutoEnrollReturnSafeAsync(reloadVisit.Id, ipAddress, ct);
+            if (autoEnrollOutcome is not null &&
+                (autoEnrollOutcome.OutcomeCode == ReturnAutoEnrollmentService.OutcomeCreated ||
+                 autoEnrollOutcome.OutcomeCode == ReturnAutoEnrollmentService.OutcomeAlreadyEnqueued))
+            {
+                transitionedToReturnConsultation = true;
+                effectiveVisitStatus = "RETURN_CONSULTATION";
+                if (autoEnrollOutcome.ServicePointId.HasValue)
+                {
+                    await _realtimePublisher.TryPublishQueueChangedSafeAsync(
+                        new QueueChangedNotification(
+                            HospitalId: hospitalId,
+                            ServicePointId: autoEnrollOutcome.ServicePointId),
+                        ct);
+                }
+            }
+        }
+
         if (outcome.TransitionedToReturnConsultation && outcome.ReturnQueueEntry?.ServicePointId.HasValue == true)
         {
             await _realtimePublisher.TryPublishQueueChangedSafeAsync(
@@ -508,7 +540,7 @@ public sealed class DiagnosticOrderReviewService : IDiagnosticOrderReviewService
             OrderCode: orderCode,
             VisitId: reloadOrder.VisitId ?? 0,
             VisitCode: visitCode,
-            VisitStatus: NormalizeVisitStatus(reloadVisit?.Status),
+            VisitStatus: effectiveVisitStatus,
             PreviousOrderStatus: outcome.PreviousOrderStatus,
             OrderStatus: outcome.OrderStatus,
             QueueEntryId: reloadOrder.QueueEntryId,
@@ -516,9 +548,31 @@ public sealed class DiagnosticOrderReviewService : IDiagnosticOrderReviewService
             CancelDisposition: outcome.Disposition,
             ChargeStatus: outcome.ChargeStatus,
             ExpiredPendingPaymentsCount: outcome.ExpiredPendingPaymentsCount,
-            TransitionedToReturnConsultation: outcome.TransitionedToReturnConsultation,
+            TransitionedToReturnConsultation: transitionedToReturnConsultation,
             Reason: rawReason,
             CancelledAtUtc: nowUtc);
+    }
+
+    private async Task<MedFlow.Application.DTOs.Visits.ReturnAutoEnrollmentOutcomeDto?> TryAutoEnrollReturnSafeAsync(
+        long visitId,
+        string? ipAddress,
+        CancellationToken ct)
+    {
+        try
+        {
+            var service = _returnAutoEnrollmentService ??
+                          new ReturnAutoEnrollmentService(_db, _timeProvider, _realtimePublisher);
+            return await service.TryAutoEnrollAsync(visitId, ipAddress, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Post-commit ReturnAutoEnrollment failed after order cancel for VisitId={VisitId}.", visitId);
+            return null;
+        }
     }
 
     private async Task<ConfirmDiagnosticOrderResponseDto> ConfirmOrdersCoreAsync(
@@ -909,13 +963,22 @@ public sealed class DiagnosticOrderReviewService : IDiagnosticOrderReviewService
             confirmedDtos.Add(dto);
         }
 
+        var hasPendingHandoffOrUnenrolled = confirmedDtos.Any(d =>
+            string.Equals(d.VisitStatus, "IN_PROGRESS", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(d.QueueStatus, "NOT_ENROLLED", StringComparison.OrdinalIgnoreCase));
+
+        var notice = hasPendingHandoffOrUnenrolled
+            ? "Phiếu chỉ định đã được xác nhận nhưng lượt khám chưa được bác sĩ bàn giao hoặc chưa có STT hàng đợi CLS. Hệ thống sẽ cấp STT ngay khi bác sĩ hoàn tất bàn giao cận lâm sàng."
+            : null;
+
         return new ConfirmDiagnosticOrderResponseDto(
             ActionOutcome: DiagnosticOrderConfirmedAction,
             ConfirmedCount: confirmedDtos.Count,
             ConfirmedAt: nowLocal,
             ConfirmedByStaff: staffAccess.Profile,
             Order: confirmedDtos[0],
-            ConfirmedOrders: confirmedDtos);
+            ConfirmedOrders: confirmedDtos,
+            Notice: notice);
     }
 
     private async Task<ResolvedOrderConfirmationPlan> ValidateOrderForConfirmationAsync(

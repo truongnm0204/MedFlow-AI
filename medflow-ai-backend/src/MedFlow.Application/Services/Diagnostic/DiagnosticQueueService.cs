@@ -18,6 +18,7 @@ using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace MedFlow.Application.Services.Diagnostic;
 
@@ -96,6 +97,10 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         "STAT",
         "ELDERLY",
         "PREGNANT",
+        "CHILD_UNDER_6",
+        "DISABLED_SEVERE",
+        "DISABLED_VERY_SEVERE",
+        "MERITORIOUS",
     };
 
     private static readonly HashSet<string> AllowedPresenceStatuses = new(StringComparer.OrdinalIgnoreCase)
@@ -128,17 +133,23 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
     private readonly TimeProvider _timeProvider;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
     private readonly IVisitChargeSettlementReader _settlementReader;
+    private readonly IReturnAutoEnrollmentService? _returnAutoEnrollmentService;
+    private readonly ILogger<DiagnosticQueueService>? _logger;
 
     public DiagnosticQueueService(
         IApplicationDbContext db,
         TimeProvider timeProvider,
         IRealtimeNotificationPublisher? realtimePublisher = null,
-        IVisitChargeSettlementReader? settlementReader = null)
+        IVisitChargeSettlementReader? settlementReader = null,
+        IReturnAutoEnrollmentService? returnAutoEnrollmentService = null,
+        ILogger<DiagnosticQueueService>? logger = null)
     {
         _db = db;
         _timeProvider = timeProvider;
         _realtimePublisher = realtimePublisher ?? NullRealtimeNotificationPublisher.Instance;
         _settlementReader = settlementReader ?? new VisitChargeSettlementReader(_db, _timeProvider);
+        _returnAutoEnrollmentService = returnAutoEnrollmentService;
+        _logger = logger;
     }
 
     public async Task<DiagnosticQueueBoardResponseDto> GetDiagnosticQueueAsync(
@@ -422,7 +433,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             requestedPresence: "PRESENT",
             overrideServicePointId: resolvedServicePoint.Id,
             overrideRoomId: resolvedServicePoint.RoomId,
-            reason: sanitizedNotes ?? $"Gọi bệnh nhân tiếp theo ({candidateDto.TicketNo}) vào {bucket.ServicePointName}.",
+            reason: sanitizedNotes ?? $"Gọi bệnh nhân tiếp theo ({FormatTicketReference(candidateDto.TicketNo, candidateDto.OrderCode, candidateDto.FormattedQueueEntryId)}) vào {bucket.ServicePointName}.",
             blockedReason: null,
             notes: sanitizedNotes,
             cancelLinkedOrder: false,
@@ -442,7 +453,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             FormattedServicePointId: updatedBucket.FormattedServicePointId,
             ServicePointName: updatedBucket.ServicePointName,
             Outcome: "CALLED",
-            Message: $"Đã gọi bệnh nhân {transitionResult.Entry.PatientName} ({transitionResult.Entry.TicketNo}) vào {updatedBucket.ServicePointName}.",
+            Message: $"Đã gọi bệnh nhân {transitionResult.Entry.PatientName} ({FormatTicketReference(transitionResult.Entry.TicketNo, transitionResult.Entry.OrderCode, transitionResult.Entry.FormattedQueueEntryId)}) vào {updatedBucket.ServicePointName}.",
             SelectionReason: selectionReason,
             CalledEntry: transitionResult.Entry,
             PreviousStateVersion: transitionResult.PreviousStateVersion,
@@ -1309,6 +1320,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         int newStateVersion;
         string? updatedOrderStatus = previousOrderStatus;
         long? returnConsultationServicePointId = null;
+        long? autoEnrollReturnVisitId = null;
 
         long? preLockPatientId = null;
         if (targetCandidate.VisitId > 0 &&
@@ -1744,6 +1756,12 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                         {
                             returnConsultationServicePointId = cancelOutcome.ReturnQueueEntry.ServicePointId;
                         }
+
+                        if (trackedVisit is not null &&
+                            AppointmentBookingRules.NormalizeStatusKey(trackedVisit.Status) is "AWAITING_RESULTS" or "AWAITING_DIAGNOSTIC" or "RETURN_CONSULTATION")
+                        {
+                            autoEnrollReturnVisitId = trackedVisit.Id;
+                        }
                     }
                     else
                     {
@@ -1765,7 +1783,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             var effectiveAuditReason = reason
                 ?? blockedReason
                 ?? notes
-                ?? $"Cập nhật trạng thái hàng đợi cận lâm sàng {targetCandidate.TicketNo}: {FormatQueueStatusLabel(previousStatus)} sang {FormatQueueStatusLabel(targetStatus)}.";
+                ?? $"Cập nhật trạng thái hàng đợi cận lâm sàng {FormatTicketReference(targetCandidate.TicketNo, targetCandidate.OrderCode, targetCandidate.FormattedQueueEntryId)}: {FormatQueueStatusLabel(previousStatus)} sang {FormatQueueStatusLabel(targetStatus)}.";
 
             var auditPayload = new DiagnosticQueueAuditPayload(
                 QueueEntryId: persistedQueueEntryId,
@@ -1830,6 +1848,19 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 RoomId: effectiveRoomId),
             ct);
 
+        if (autoEnrollReturnVisitId.HasValue &&
+            await DiagnosticOrderLifecycleHelper.HasAnyFinalizedResultForVisitAsync(_db, autoEnrollReturnVisitId.Value, ct))
+        {
+            var autoEnrollOutcome = await TryAutoEnrollReturnSafeAsync(autoEnrollReturnVisitId.Value, ipAddress, ct);
+            if (autoEnrollOutcome is not null &&
+                (autoEnrollOutcome.OutcomeCode == ReturnAutoEnrollmentService.OutcomeCreated ||
+                 autoEnrollOutcome.OutcomeCode == ReturnAutoEnrollmentService.OutcomeAlreadyEnqueued) &&
+                autoEnrollOutcome.ServicePointId.HasValue)
+            {
+                returnConsultationServicePointId ??= autoEnrollOutcome.ServicePointId.Value;
+            }
+        }
+
         if (returnConsultationServicePointId.HasValue)
         {
             await _realtimePublisher.TryPublishQueueChangedSafeAsync(
@@ -1885,6 +1916,28 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             UpdatedByStaff: staffAccess.Profile,
             Entry: updatedEntry,
             ServicePointBucket: updatedBucket);
+    }
+
+    private async Task<ReturnAutoEnrollmentOutcomeDto?> TryAutoEnrollReturnSafeAsync(
+        long visitId,
+        string? ipAddress,
+        CancellationToken ct)
+    {
+        try
+        {
+            var service = _returnAutoEnrollmentService ??
+                          new ReturnAutoEnrollmentService(_db, _timeProvider, _realtimePublisher);
+            return await service.TryAutoEnrollAsync(visitId, ipAddress, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Post-commit ReturnAutoEnrollment failed after queue cancel for VisitId={VisitId}.", visitId);
+            return null;
+        }
     }
 
     private async Task<DiagnosticQueueReadDataset> LoadDiagnosticQueueReadDatasetAsync(
@@ -2987,7 +3040,10 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             ArrivalClass: arrivalClass,
             ClinicalPriority: clinicalPriority,
             Priority: orderPriority,
-            PriorityLabel: FormatPriorityLabel(orderPriority),
+            PriorityLabel: FormatPriorityLabel(
+                orderPriority == "NORMAL" && !string.Equals(clinicalPriority, "NORMAL", StringComparison.OrdinalIgnoreCase)
+                    ? clinicalPriority
+                    : orderPriority),
             StateVersion: stateVersion,
             IsEligible: isEligible,
             IneligibleReason: ineligibleReason,
@@ -3268,12 +3324,11 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         _ => 2,
     };
 
-    // Outpatient clinical priority is NORMAL/ELDERLY/PREGNANT only (ADR-0015). EMERGENCY is not a
-    // clinical priority and must never elevate a diagnostic queue entry (owner 7a).
+    // Outpatient clinical priority: NORMAL + elevated clinical tiers (ADR-0015 + ClinicalQueueRules).
     private static int GetClinicalPrioritySortRank(string clinicalPriority) => clinicalPriority switch
     {
         "PREGNANT" => 0,
-        "ELDERLY" => 1,
+        "ELDERLY" or "CHILD_UNDER_6" or "DISABLED_SEVERE" or "DISABLED_VERY_SEVERE" or "MERITORIOUS" => 1,
         _ => 2,
     };
 
@@ -4710,24 +4765,45 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         return "LABORATORY";
     }
 
+    private static string FormatTicketReference(string? ticketNo, string? orderCode, string? formattedEntryId)
+    {
+        if (!string.IsNullOrWhiteSpace(ticketNo))
+        {
+            return ticketNo.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(orderCode))
+        {
+            return orderCode.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(formattedEntryId))
+        {
+            return formattedEntryId.Trim();
+        }
+
+        return "chưa xếp số";
+    }
+
     private static string BuildMutationMessage(
         string auditAction,
         DiagnosticQueueEntryItemDto entry,
         string previousStatus,
         string targetStatus)
     {
+        var ticketRef = FormatTicketReference(entry.TicketNo, entry.OrderCode, entry.FormattedQueueEntryId);
         return auditAction switch
         {
             DiagnosticQueueCallNextAction =>
-                $"Đã gọi bệnh nhân {entry.PatientName} ({entry.TicketNo}) vào {entry.ServicePointName}.",
+                $"Đã gọi bệnh nhân {entry.PatientName} ({ticketRef}) vào {entry.ServicePointName}.",
             DiagnosticQueueMissedTurnAction =>
-                $"Đã đánh dấu qua lượt cho bệnh nhân {entry.PatientName} ({entry.TicketNo}).",
+                $"Đã đánh dấu qua lượt cho bệnh nhân {entry.PatientName} ({ticketRef}).",
             DiagnosticQueueTurnRestoredAction =>
-                $"Đã khôi phục lượt chờ cho bệnh nhân {entry.PatientName} ({entry.TicketNo}).",
+                $"Đã khôi phục lượt chờ cho bệnh nhân {entry.PatientName} ({ticketRef}).",
             DiagnosticQueueEntryCancelledAction =>
-                $"Đã hủy lượt xếp hàng cận lâm sàng ({entry.TicketNo}) của bệnh nhân {entry.PatientName}.",
+                $"Đã hủy lượt xếp hàng cận lâm sàng ({ticketRef}) của bệnh nhân {entry.PatientName}.",
             _ =>
-                $"Đã cập nhật trạng thái lượt xếp hàng cận lâm sàng ({entry.TicketNo}) từ {FormatQueueStatusLabel(previousStatus)} sang {FormatQueueStatusLabel(targetStatus)}.",
+                $"Đã cập nhật trạng thái lượt xếp hàng cận lâm sàng ({ticketRef}) từ {FormatQueueStatusLabel(previousStatus)} sang {FormatQueueStatusLabel(targetStatus)}.",
         };
     }
 
@@ -4849,6 +4925,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         "IN_PROGRESS" => "Đang thực hiện kỹ thuật",
         "COMPLETED" => "Đã hoàn tất",
         "SKIPPED" => "Qua lượt (Vắng mặt)",
+        "DEFERRED" => "Tạm hoãn qua ngày",
         "CANCELLED" => "Đã hủy",
         _ => status,
     };
@@ -4861,12 +4938,21 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         _ => presenceStatus,
     };
 
-    private static string FormatPriorityLabel(string priority) => priority switch
-    {
-        "STAT" => "Tối khẩn",
-        "URGENT" => "Khẩn",
-        _ => "Thường quy",
-    };
+    private static string FormatPriorityLabel(string priority) =>
+        string.IsNullOrWhiteSpace(priority)
+            ? "Thường quy"
+            : priority.Trim().ToUpperInvariant() switch
+            {
+                "STAT" => "Tối khẩn",
+                "URGENT" => "Khẩn",
+                "ELDERLY" => "Người cao tuổi",
+                "PREGNANT" => "Phụ nữ có thai",
+                "CHILD_UNDER_6" => "Trẻ em dưới 6 tuổi",
+                "DISABLED_SEVERE" => "Người khuyết tật nặng",
+                "DISABLED_VERY_SEVERE" => "Người khuyết tật đặc biệt nặng",
+                "MERITORIOUS" => "Người có công với cách mạng",
+                _ => "Thường quy",
+            };
 
     private static string FormatOrderStatusLabel(string orderStatus) => orderStatus switch
     {

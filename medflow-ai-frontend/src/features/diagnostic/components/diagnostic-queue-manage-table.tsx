@@ -39,8 +39,21 @@ const QUEUE_STATUS_META: Record<
   IN_PROGRESS: { label: 'Đang thực hiện', tone: 'emerald' },
   COMPLETED: { label: 'Đã hoàn tất', tone: 'slate' },
   SKIPPED: { label: 'Qua lượt', tone: 'rose' },
+  DEFERRED: { label: 'Tạm hoãn qua ngày', tone: 'slate' },
   CANCELLED: { label: 'Đã hủy', tone: 'rose' },
 };
+
+function sanitizeTechnicalReason(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  const trimmed = reason.trim();
+  if (!trimmed) return null;
+  const withoutPrefix = trimmed.replace(/^\[[A-Z0-9_]+\]\s*/, '').trim();
+  if (!withoutPrefix) {
+    const codeOnly = trimmed.replace(/^\[|\]$/g, '');
+    return blockedReasonLabel(codeOnly);
+  }
+  return /^[A-Z0-9_]+$/.test(withoutPrefix) ? blockedReasonLabel(withoutPrefix) : withoutPrefix;
+}
 
 const PRESENCE_META: Record<
   string,
@@ -144,9 +157,9 @@ export function DiagnosticQueueManageTable({
               (action) => action.id === 'call' && !action.enabled,
             )?.disabledReason;
             const lockedReason =
-              callDisabledReason?.trim() ||
+              sanitizeTechnicalReason(callDisabledReason) ||
               (entry.blockedReason ? blockedReasonLabel(entry.blockedReason) : null) ||
-              entry.ineligibleReason?.trim() ||
+              sanitizeTechnicalReason(entry.ineligibleReason) ||
               null;
 
             return (

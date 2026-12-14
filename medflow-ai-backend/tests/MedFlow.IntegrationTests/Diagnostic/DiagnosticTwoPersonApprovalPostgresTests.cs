@@ -190,6 +190,62 @@ public sealed class DiagnosticTwoPersonApprovalPostgresTests : AuthTestBase
             svc.GetDiagnosticResultApprovalsAsync(fx.OutsiderUserId, order.OrderCode));
     }
 
+    [Fact]
+    public async Task EditingLegacyPendingSecondDraft_ResetsStaleApprovals_AndApproveEnforcesGuards()
+    {
+        var fx = await CreateFixtureAsync();
+        var order = await SeedOrderAsync(fx, fx.TwoPersonServiceId, fx.TwoPersonServicePointId);
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var svc = scope.ServiceProvider.GetRequiredService<IDiagnosticResultEntryService>();
+
+        await EnterDraftAsync(svc, fx.EntererUserId, order.OrderCode);
+        await SetResultStatusAsync(order.OrderId, "PENDING_SECOND");
+        Db.ChangeTracker.Clear();
+        var pending = await Db.DiagnosticResults.AsNoTracking()
+            .SingleAsync(r => r.DiagnosticOrderId == order.OrderId);
+        Db.DiagnosticResultApprovals.Add(new DiagnosticResultApproval
+        {
+            DiagnosticResultId = pending.Id,
+            DiagnosticOrderId = order.OrderId,
+            ApproverUserId = fx.VerifierUserId,
+            Role = "VERIFY",
+            ApprovedAt = HospitalClock.GetNow(TimeProvider.System),
+        });
+        await Db.SaveChangesAsync();
+
+        // Editing unfinalized result MUST clean stale approval rows (#1062).
+        await svc.EnterDiagnosticResultAsync(
+            fx.EntererUserId,
+            order.OrderCode,
+            new EnterDiagnosticResultRequest(
+                ResultText: "Chỉnh sửa bản nháp sau khi có approval cũ",
+                Conclusion: "Chưa kết luận",
+                Status: "DRAFT",
+                IsFinalized: false));
+
+        Db.ChangeTracker.Clear();
+        Assert.Empty(await Db.DiagnosticResultApprovals.AsNoTracking()
+            .Where(a => a.DiagnosticResultId == pending.Id)
+            .ToListAsync());
+
+        // ExpectedStateVersion mismatch throws ConflictException (#1062).
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            svc.ApproveDiagnosticResultAsync(
+                fx.EntererUserId,
+                order.OrderCode,
+                new ApproveDiagnosticResultRequest(Note: "Sai state version", ExpectedStateVersion: 999)));
+
+        // Locked EMR throws ConflictException (#1062).
+        Db.MedicalRecords.Add(new MedicalRecord
+        {
+            VisitId = order.VisitId,
+            Status = "FINALIZED",
+        });
+        await Db.SaveChangesAsync();
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            svc.ApproveDiagnosticResultAsync(fx.EntererUserId, order.OrderCode));
+    }
+
     private async Task SetResultStatusAsync(long orderId, string status)
     {
         Db.ChangeTracker.Clear();

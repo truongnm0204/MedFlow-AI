@@ -91,6 +91,8 @@ public sealed class DiagnosticResultFileService : IDiagnosticResultFileService
             ResolveEffectiveServicePointId(order, context.QueueEntry),
             "Phiếu chỉ định cận lâm sàng không thuộc phòng CLS được phân công của bạn.");
 
+        await EnsureOrderAndVisitMutableForFileMutationAsync(order, context, ct);
+
         var resultId = await TryResolveResultIdAsync(order.Id, ct);
 
         var pending = new List<(DiagnosticResultFile Entity, string StorageKey)>(files.Count);
@@ -239,6 +241,10 @@ public sealed class DiagnosticResultFileService : IDiagnosticResultFileService
         {
             await EnsureAdminCanManageFileAsync(actor, file, ct);
         }
+
+        var order = await ResolveOrderByIdAsync(file.DiagnosticOrderId, ct);
+        var context = await LoadOrderContextAsync(order, ct);
+        await EnsureOrderAndVisitMutableForFileMutationAsync(order, context, ct);
 
         file.Status = DiagnosticResultFileStatuses.Deleted;
         var previousStatus = DiagnosticResultFileStatuses.Active;
@@ -680,6 +686,57 @@ public sealed class DiagnosticResultFileService : IDiagnosticResultFileService
         => queueEntry?.CurrentServicePointId
            ?? queueEntry?.ServicePointId
            ?? order.AssignedServicePointId;
+
+    private async Task EnsureOrderAndVisitMutableForFileMutationAsync(
+        DiagnosticOrder order,
+        OrderAccessContext context,
+        CancellationToken ct)
+    {
+        var orderStatus = AppointmentBookingRules.NormalizeStatusKey(order.Status);
+        if (orderStatus == "CANCELLED")
+        {
+            throw new ConflictException(
+                "Phiếu chỉ định cận lâm sàng đã bị hủy, không thể tải lên hoặc xóa tệp kết quả.");
+        }
+
+        var queueStatus = context.QueueEntry is not null
+            ? AppointmentBookingRules.NormalizeStatusKey(context.QueueEntry.Status)
+            : string.Empty;
+        if (queueStatus is "CANCELLED" or "SKIPPED")
+        {
+            throw new ConflictException(
+                "Lượt hàng đợi cận lâm sàng đã bị hủy hoặc qua lượt, không thể tải lên hoặc xóa tệp kết quả.");
+        }
+
+        if (context.Visit is not null)
+        {
+            var visitStatus = AppointmentBookingRules.NormalizeStatusKey(context.Visit.Status);
+            if (visitStatus is "CANCELLED" or "NO_SHOW" or "COMPLETED" or "DONE")
+            {
+                throw new ConflictException(
+                    "Lượt khám đã đóng hoặc hoàn tất, không thể tải lên hoặc xóa tệp kết quả.");
+            }
+
+            var latestRecord = await _db.MedicalRecords.AsNoTracking()
+                .Where(m => m.VisitId == context.Visit.Id)
+                .OrderByDescending(m => m.Id)
+                .FirstOrDefaultAsync(ct);
+            var mrStatus = latestRecord is not null
+                ? AppointmentBookingRules.NormalizeStatusKey(latestRecord.Status)
+                : string.Empty;
+            if (mrStatus is "FINALIZED" or "LOCKED" or "CLOSED")
+            {
+                throw new ConflictException(
+                    "Hồ sơ bệnh án đã khóa hoàn tất, không thể tải lên hoặc xóa tệp kết quả.");
+            }
+        }
+
+        if (await IsOrderResultPublishedForPatientAsync(order.Id, ct))
+        {
+            throw new ConflictException(
+                "Kết quả cận lâm sàng đã được xác nhận/khóa cuối, không thể tải lên thêm hoặc xóa tệp đính kèm.");
+        }
+    }
 
     private async Task<bool> IsOrderResultPublishedForPatientAsync(long orderId, CancellationToken ct)
     {

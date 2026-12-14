@@ -386,6 +386,14 @@ export function DiagnosticOrderReviewPage() {
                         lastConfirmationResult.order.queueNumber,
                       )}
                     </span>
+                    {(lastConfirmationResult.notice ||
+                      lastConfirmationResult.order.visitStatus === 'IN_PROGRESS' ||
+                      lastConfirmationResult.order.queueStatus === 'NOT_ENROLLED') && (
+                      <span className="mt-1 block text-[11px] font-medium text-amber-800">
+                        {lastConfirmationResult.notice ??
+                          'Lượt khám chưa hoàn tất bàn giao CLS hoặc chưa có STT hàng đợi; STT sẽ được cấp sau khi bác sĩ bàn giao.'}
+                      </span>
+                    )}
                   </span>
                 </div>
                 <button

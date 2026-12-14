@@ -47,7 +47,7 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
     [Fact]
     public async Task UploadPdfAndJpg_ListMetadata_DoctorAndPatientDownload_AuditWritten_OthersForbidden()
     {
-        var seed = await SeedOrderAsync(patientId: 1, assignedDoctorId: 1);
+        var seed = await SeedOrderAsync(patientId: 1, assignedDoctorId: 1, createResult: false, orderStatus: "IN_PROGRESS");
         try
         {
             var staff = await LoginAsync(StaffEmail, Password);
@@ -63,7 +63,7 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
             Assert.NotNull(uploaded);
             Assert.Equal(2, uploaded!.Files.Count);
             Assert.All(uploaded.Files, file => Assert.Equal(seed.OrderId, file.DiagnosticOrderId));
-            Assert.All(uploaded.Files, file => Assert.NotNull(file.DiagnosticResultId));
+            Assert.All(uploaded.Files, file => Assert.Null(file.DiagnosticResultId));
             Assert.Contains(uploaded.Files, file => file.FileName == "ketqua.pdf" && file.MimeType == "application/pdf");
             Assert.Contains(uploaded.Files, file => file.FileName == "anh.jpg" && file.MimeType == "image/jpeg");
             Assert.All(uploaded.Files, file => Assert.Equal(64, file.ChecksumSha256!.Length));
@@ -79,6 +79,15 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
             Assert.Equal(HttpStatusCode.OK, doctorDownload.StatusCode);
             Assert.Equal("application/pdf", doctorDownload.Content.Headers.ContentType?.MediaType);
             Assert.Equal(PdfBytes, await doctorDownload.Content.ReadAsByteArrayAsync());
+
+            // Finalize result before patient download
+            Db.DiagnosticResults.Add(new DiagnosticResult
+            {
+                DiagnosticOrderId = seed.OrderId,
+                Status = "FINALIZED",
+                FinalizedAt = DateTime.Now,
+            });
+            await Db.SaveChangesAsync();
 
             var patientDownload = await DownloadAsync(patient.AccessToken, pdfId);
             Assert.Equal(HttpStatusCode.OK, patientDownload.StatusCode);
@@ -103,7 +112,7 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
     [Fact]
     public async Task Upload_RejectsWrongSignature_Oversize_AndMoreThanFiveFiles()
     {
-        var seed = await SeedOrderAsync(patientId: 1, assignedDoctorId: 1);
+        var seed = await SeedOrderAsync(patientId: 1, assignedDoctorId: 1, createResult: false, orderStatus: "IN_PROGRESS");
         try
         {
             var staff = await LoginAsync(StaffEmail, Password);
@@ -173,7 +182,7 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
             await Db.SaveChangesAsync();
         }
 
-        var seed = await SeedOrderAsync(patientId: memberPatientId, assignedDoctorId: 1);
+        var seed = await SeedOrderAsync(patientId: memberPatientId, assignedDoctorId: 1, createResult: false, orderStatus: "IN_PROGRESS");
         try
         {
             var staff = await LoginAsync(StaffEmail, Password);
@@ -183,6 +192,14 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
             var upload = await UploadAsync(staff.AccessToken, seed.OrderId, ("member.pdf", "application/pdf", PdfBytes));
             Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
             var fileId = (await upload.Content.ReadFromJsonAsync<DiagnosticResultFileListResponseDto>())!.Files.Single().FileId;
+
+            Db.DiagnosticResults.Add(new DiagnosticResult
+            {
+                DiagnosticOrderId = seed.OrderId,
+                Status = "FINALIZED",
+                FinalizedAt = DateTime.Now,
+            });
+            await Db.SaveChangesAsync();
 
             Assert.Equal(HttpStatusCode.OK, (await DownloadAsync(owner.AccessToken, fileId)).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await DownloadAsync(outsider.AccessToken, fileId)).StatusCode);
@@ -207,7 +224,7 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
     [Fact]
     public async Task Delete_UploaderInsideWindowOk_OutsideWindowForbidden_DeletedFileCannotBeDownloaded()
     {
-        var seed = await SeedOrderAsync(patientId: 1, assignedDoctorId: 1);
+        var seed = await SeedOrderAsync(patientId: 1, assignedDoctorId: 1, createResult: false, orderStatus: "IN_PROGRESS");
         try
         {
             var staff = await LoginAsync(StaffEmail, Password);
@@ -307,6 +324,44 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
         finally
         {
             await CleanupAsync(seed);
+        }
+    }
+
+    [Fact]
+    public async Task UploadAndDelete_BlockedWith409_WhenOrderCancelledOrResultFinalizedOrVisitClosed()
+    {
+        var finalizedSeed = await SeedOrderAsync(patientId: 1, assignedDoctorId: 1, createResult: false, orderStatus: "IN_PROGRESS");
+        var cancelledSeed = await SeedOrderAsync(patientId: 1, assignedDoctorId: 1, createResult: false, orderStatus: "CANCELLED");
+        try
+        {
+            var staff = await LoginAsync(StaffEmail, Password);
+            var uploadOk = await UploadAsync(staff.AccessToken, finalizedSeed.OrderId, ("draft.pdf", "application/pdf", PdfBytes));
+            Assert.Equal(HttpStatusCode.OK, uploadOk.StatusCode);
+            var fileId = (await uploadOk.Content.ReadFromJsonAsync<DiagnosticResultFileListResponseDto>())!.Files.Single().FileId;
+
+            // Finalize result -> further uploads AND even inside-30-min deletes MUST return 409 Conflict (#1062).
+            Db.DiagnosticResults.Add(new DiagnosticResult
+            {
+                DiagnosticOrderId = finalizedSeed.OrderId,
+                Status = "FINALIZED",
+                FinalizedAt = DateTime.Now,
+            });
+            await Db.SaveChangesAsync();
+
+            var blockedUploadFinalized = await UploadAsync(staff.AccessToken, finalizedSeed.OrderId, ("extra.pdf", "application/pdf", PdfBytes));
+            Assert.Equal(HttpStatusCode.Conflict, blockedUploadFinalized.StatusCode);
+
+            var blockedDeleteFinalized = await DeleteAsync(staff.AccessToken, fileId);
+            Assert.Equal(HttpStatusCode.Conflict, blockedDeleteFinalized.StatusCode);
+
+            // Cancelled order MUST reject uploads with 409 Conflict.
+            var blockedUploadCancelled = await UploadAsync(staff.AccessToken, cancelledSeed.OrderId, ("cancelled.pdf", "application/pdf", PdfBytes));
+            Assert.Equal(HttpStatusCode.Conflict, blockedUploadCancelled.StatusCode);
+        }
+        finally
+        {
+            await CleanupAsync(finalizedSeed);
+            await CleanupAsync(cancelledSeed);
         }
     }
 

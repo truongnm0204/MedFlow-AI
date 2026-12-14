@@ -167,4 +167,13 @@ describe('DiagnosticSidebar navigation', () => {
     const link = screen.getByRole('link', { name: /Mở trang xác nhận chỉ định/i });
     expect(link).toHaveAttribute('href', '/diagnostic/orders/DIA-202612-0013/review');
   });
+
+  it('hiển thị và điều hướng Phiếu hẹn trả KQ (/diagnostic/return-schedules) khi có quyền VISIT_RETURN_SCHEDULE (#1063)', () => {
+    loginAs(['QUEUE_MANAGE', 'VISIT_RETURN_SCHEDULE']);
+    renderSidebar();
+
+    const item = screen.getByRole('button', { name: 'Phiếu hẹn trả KQ' });
+    fireEvent.click(item);
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/diagnostic/return-schedules');
+  });
 });

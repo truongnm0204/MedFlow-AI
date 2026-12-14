@@ -11,6 +11,7 @@ using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
+using MedFlow.Domain.Exceptions;
 using MedFlow.IntegrationTests.Auth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -338,6 +339,120 @@ public sealed class ReturnAutoEnrollmentPostgresTests : AuthTestBase
         Assert.Contains(
             "ix_queue_entries_type_status_presence_confirmed",
             await ReadQueueEntryIndexesAsync());
+    }
+
+    [Fact]
+    public async Task CancellingLastOptionalOrder_AfterMandatoryFinalized_CreatesAutoReturnEntry()
+    {
+        var fx = await CreateFixtureAsync();
+        var seeded = await SeedVisitAsync(fx, orderCount: 2, presenceState: VisitPresenceStates.Present);
+
+        // Keep order 2 IN_PROGRESS & optional so finalizing order 1 waits for order 2 to conclude or cancel
+        var order2 = await Db.DiagnosticOrders.SingleAsync(o => o.OrderCode == seeded.OrderCodes[1]);
+        order2.RequiredForConclusion = false;
+        await Db.SaveChangesAsync();
+        Db.ChangeTracker.Clear();
+
+        await FinalizeAsync(fx, seeded.OrderCodes[0]);
+        Db.ChangeTracker.Clear();
+        Assert.False(await Db.QueueEntries.AsNoTracking()
+            .AnyAsync(q => q.VisitId == seeded.VisitId && q.QueueType == "RETURN_CONSULTATION"));
+
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var reviewSvc = scope.ServiceProvider.GetRequiredService<IDiagnosticOrderReviewService>();
+        var cancelResp = await reviewSvc.CancelDiagnosticOrderAsync(
+            fx.DiagStaffUserId,
+            seeded.OrderCodes[1],
+            new CancelDiagnosticOrderRequest(
+                Reason: "Hủy kỹ thuật chỉ định tùy chọn do lỗi mẫu",
+                TechnicalAbort: true));
+
+        Assert.True(cancelResp.TransitionedToReturnConsultation);
+        Db.ChangeTracker.Clear();
+        var autoReturn = await Db.QueueEntries.AsNoTracking()
+            .SingleAsync(q => q.VisitId == seeded.VisitId && q.QueueType == "RETURN_CONSULTATION");
+        Assert.Equal("AUTO_RETURN", autoReturn.Source);
+        var visit = await Db.Visits.AsNoTracking().SingleAsync(v => v.Id == seeded.VisitId);
+        Assert.Equal("RETURN_CONSULTATION", visit.Status);
+    }
+
+    [Fact]
+    public async Task ReturnScheduleAndReassign_EnforceCompletedOrderClosedVisitAndExpiredOrderGuards()
+    {
+        var fx = await CreateFixtureAsync();
+        var seeded = await SeedVisitAsync(fx, orderCount: 2, presenceState: VisitPresenceStates.Present);
+
+        await FinalizeAsync(fx, seeded.OrderCodes[0]);
+        Db.ChangeTracker.Clear();
+
+        var completedOrder = await Db.DiagnosticOrders.AsNoTracking().SingleAsync(o => o.OrderCode == seeded.OrderCodes[0]);
+        var secondOrder = await Db.DiagnosticOrders.SingleAsync(o => o.OrderCode == seeded.OrderCodes[1]);
+        var secondQueue = await Db.QueueEntries.SingleAsync(q => q.Id == secondOrder.QueueEntryId);
+
+        // 1) VisitReturnScheduleService.CreateAsync rejects already COMPLETED/FINALIZED order (#1062)
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var scheduleSvc = scope.ServiceProvider.GetRequiredService<IVisitReturnScheduleService>();
+            var now = HospitalClock.GetNow(TimeProvider.System);
+            await Assert.ThrowsAsync<ConflictException>(() =>
+                scheduleSvc.CreateAsync(
+                    fx.DiagStaffUserId,
+                    new CreateVisitReturnScheduleRequest(
+                        VisitId: seeded.VisitId.ToString(),
+                        DiagnosticOrderId: completedOrder.Id.ToString(),
+                        ExpectedResultAt: now.AddHours(2),
+                        ScheduledReturnAt: now.AddHours(3))));
+        }
+
+        // Seed an alternate service point so ReassignAsync validates visit & expiry rules (#1063)
+        var altSp = new QueueServicePoint
+        {
+            HospitalId = fx.HospitalId,
+            RoomId = fx.DiagnosticRoomId,
+            ServiceId = fx.DiagnosticServiceId,
+            Name = "Điểm CLS dự phòng",
+            PointType = "DIAGNOSTIC",
+            IsActive = true,
+        };
+        Db.QueueServicePoints.Add(altSp);
+        await Db.SaveChangesAsync();
+
+        secondOrder.Status = "CONFIRMED";
+        secondOrder.OrderedAt = HospitalClock.GetNow(TimeProvider.System).AddDays(-15);
+        secondQueue.Status = "WAITING";
+        secondQueue.StartedAt = null;
+        await Db.SaveChangesAsync();
+
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var routingSvc = scope.ServiceProvider.GetRequiredService<IDiagnosticOrderRoutingService>();
+            // 2) Expired cross-day order blocked on ReassignAsync
+            await Assert.ThrowsAsync<ConflictException>(() =>
+                routingSvc.ReassignAsync(
+                    fx.DiagStaffUserId,
+                    secondOrder.OrderCode!,
+                    new ReassignDiagnosticOrderRequest(
+                        TargetServicePointId: altSp.Id,
+                        Reason: "Điều phối sang phòng dự phòng")));
+        }
+
+        // 3) Terminal visit blocked on ReassignAsync
+        secondOrder.OrderedAt = HospitalClock.GetNow(TimeProvider.System);
+        var visit = await Db.Visits.SingleAsync(v => v.Id == seeded.VisitId);
+        visit.Status = "COMPLETED";
+        await Db.SaveChangesAsync();
+
+        await using (var scope = Factory.Services.CreateAsyncScope())
+        {
+            var routingSvc = scope.ServiceProvider.GetRequiredService<IDiagnosticOrderRoutingService>();
+            await Assert.ThrowsAsync<ConflictException>(() =>
+                routingSvc.ReassignAsync(
+                    fx.DiagStaffUserId,
+                    secondOrder.OrderCode!,
+                    new ReassignDiagnosticOrderRequest(
+                        TargetServicePointId: altSp.Id,
+                        Reason: "Điều phối khi lượt khám đã kết thúc")));
+        }
     }
 
     private async Task<VisitJourneyDto?> BuildJourneyAsync(long visitId)

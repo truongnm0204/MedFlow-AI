@@ -48,6 +48,7 @@ const QUEUE_STATUS_META: Record<
   CALLED: { label: 'Đã gọi vào phòng', tone: 'sky' },
   IN_PROGRESS: { label: 'Đang thực hiện', tone: 'sky' },
   SKIPPED: { label: 'Qua lượt', tone: 'rose' },
+  DEFERRED: { label: 'Tạm hoãn qua ngày', tone: 'slate' },
   COMPLETED: { label: 'Hoàn tất', tone: 'slate' },
   CANCELLED: { label: 'Đã hủy', tone: 'rose' },
 };
