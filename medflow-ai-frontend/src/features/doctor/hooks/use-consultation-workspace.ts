@@ -1,4 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 
 import {
   approveOverdueReturnResults,
@@ -84,6 +90,37 @@ export interface RecordClinicalExaminationVariables {
   payload: RecordClinicalExaminationRequest;
 }
 
+function syncConsultationWorkspaceCache(
+  queryClient: QueryClient,
+  idOrCode: string,
+  data: ConsultationWorkspaceResponseDto,
+) {
+  const normalized = idOrCode.trim();
+  queryClient.setQueryData(['doctor', 'consultation', normalized], data);
+  if (data.visit?.visitCode) {
+    queryClient.setQueryData(['doctor', 'consultation', data.visit.visitCode], data);
+  }
+  if (data.visit?.visitId) {
+    queryClient.setQueryData(['doctor', 'consultation', `vis-${data.visit.visitId}`], data);
+  }
+  for (const [queryKey, cached] of queryClient.getQueriesData<ConsultationWorkspaceResponseDto>({
+    queryKey: ['doctor', 'consultation'],
+  })) {
+    if (queryKey.length !== 3) continue;
+    const keyCode = String(queryKey[2]).trim().toLowerCase();
+    const matchesVisit =
+      (data.visit?.visitId && cached?.visit?.visitId === data.visit.visitId) ||
+      (data.visit?.visitCode &&
+        (cached?.visit?.visitCode === data.visit.visitCode ||
+          keyCode === data.visit.visitCode.toLowerCase())) ||
+      (data.visit?.visitId &&
+        (keyCode === `vis-${data.visit.visitId}` || keyCode === String(data.visit.visitId)));
+    if (matchesVisit) {
+      queryClient.setQueryData(queryKey, data);
+    }
+  }
+}
+
 export function useRecordClinicalExamination() {
   const queryClient = useQueryClient();
 
@@ -91,11 +128,10 @@ export function useRecordClinicalExamination() {
     {
       mutationFn: ({ idOrCode, payload }) => recordClinicalExamination(idOrCode, payload),
       onSuccess: (data, variables) => {
-        const normalized = variables.idOrCode.trim();
-        queryClient.setQueryData(['doctor', 'consultation', normalized], data);
-        if (data.visit?.visitCode) {
-          queryClient.setQueryData(['doctor', 'consultation', data.visit.visitCode], data);
-        }
+        syncConsultationWorkspaceCache(queryClient, variables.idOrCode, data);
+        void queryClient.invalidateQueries({
+          queryKey: ['visits', 'timeline'],
+        });
         void queryClient.invalidateQueries({
           queryKey: ['doctor', 'medical-history'],
         });
