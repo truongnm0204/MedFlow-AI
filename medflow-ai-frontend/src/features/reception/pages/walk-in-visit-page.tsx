@@ -452,6 +452,14 @@ export function WalkInVisitPage() {
               appointment={todayAppointment}
               queueEntry={activeQueueEntry}
               onOpenQueue={() => navigate('/reception/queue')}
+              onOpenRouting={
+                activeQueueEntry && !activeQueueEntry.servicePointId
+                  ? () =>
+                      navigate(
+                        `/reception/routing?visitId=${encodeURIComponent(activeQueueEntry.visitCode)}`,
+                      )
+                  : undefined
+              }
               onOpenCheckIn={blockKind === 'NOT_CHECKED_IN' ? handleOpenCheckIn : undefined}
               onOpenCheckInResult={
                 blockKind === 'CHECKED_IN' || blockKind === 'IN_PROGRESS'

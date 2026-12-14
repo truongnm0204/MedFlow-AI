@@ -2894,10 +2894,14 @@ public sealed class ExaminationQueueServiceTests : IDisposable
 
         var svc = new ExaminationQueueService(db, _timeProvider);
 
-        // Queue board exposes UNPAID_EXAMINATION_FEE on Visit 1 and excludes unrouted Visit 2 from SP 1
+        // Queue board exposes UNPAID_EXAMINATION_FEE on Visit 1 and excludes unrouted Visit 2 from SP 1,
+        // while exposing unrouted Visit 2 in UnroutedEntries so reception can find & route it.
         var board = await svc.GetExaminationQueueAsync(actorUserId: 5);
         var allBoardEntries = board.ServicePoints.SelectMany(sp => sp.Entries).ToList();
         Assert.DoesNotContain(allBoardEntries, e => e.VisitCode == "VIS-UNROUTED");
+        var unroutedEntry = Assert.Single(board.UnroutedEntries ?? [], e => e.VisitCode == "VIS-UNROUTED");
+        Assert.Equal("WALK_IN", unroutedEntry.VisitType);
+        Assert.Equal("Chưa phân buồng", unroutedEntry.RoomName);
         var unpaidDto = Assert.Single(allBoardEntries, e => e.VisitCode == "VIS-UNPAID");
         Assert.Equal("UNPAID_EXAMINATION_FEE", unpaidDto.BlockedReason);
 

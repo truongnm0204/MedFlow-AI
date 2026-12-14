@@ -126,6 +126,8 @@ export interface ExaminationQueueResponseDto {
   stats: ExaminationQueueStatsDto;
   /** servicePoints[].entries chỉ là trang hiện tại; total/stats mô tả toàn tập đã lọc. */
   servicePoints: ServicePointQueueDto[];
+  /** Các lượt đang chờ phân buồng / chưa gán servicePointId. */
+  unroutedEntries?: ExaminationQueueEntryDto[] | null;
   total: number;
   page: number;
   pageSize: number;

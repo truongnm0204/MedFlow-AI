@@ -667,13 +667,79 @@ export function ExaminationQueuePage() {
       .filter((sp) => sp.entries.length > 0);
   }, [servicePoints, appliedFilters.arrivalClass]);
 
+  const visibleUnroutedEntries = useMemo<ExaminationQueueEntryDto[]>(() => {
+    if (appliedFilters.servicePointId !== 'ALL') {
+      return [];
+    }
+    const raw = data?.unroutedEntries ?? [];
+    if (appliedFilters.arrivalClass === 'ALL') {
+      return raw;
+    }
+    return raw.filter((entry) => entry.arrivalClass === appliedFilters.arrivalClass);
+  }, [data?.unroutedEntries, appliedFilters.servicePointId, appliedFilters.arrivalClass]);
+
   const totalMatchingEntries = useMemo(
-    () => visibleServicePoints.reduce((acc, sp) => acc + sp.entries.length, 0),
-    [visibleServicePoints],
+    () =>
+      visibleUnroutedEntries.length +
+      visibleServicePoints.reduce((acc, sp) => acc + sp.entries.length, 0),
+    [visibleServicePoints, visibleUnroutedEntries],
   );
 
   const queueResultsContent = (
     <>
+      {visibleUnroutedEntries.length > 0 ? (
+        <Card data-testid="unrouted-queue-section" className="border-amber-200 bg-amber-50/40">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
+            <div>
+              <h2 className="text-sm font-bold text-ink">Lượt chờ phân buồng / điều phối bác sĩ</h2>
+              <p className="text-[11px] text-sub">
+                Các lượt vãng lai chưa gán buồng khám đang chờ điều phối.
+              </p>
+            </div>
+            <Badge tone="amber">{visibleUnroutedEntries.length} lượt</Badge>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-amber-200/70">
+              {visibleUnroutedEntries.map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-xs"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="font-mono text-sm font-bold text-primary">
+                      {entry.ticketNo}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-ink">
+                        {entry.patientName} ({entry.patientCode})
+                      </div>
+                      <div className="truncate text-[11px] text-sub">
+                        {entry.visitCode} • {entry.departmentName} • Chưa phân buồng
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone="amber">Chưa phân buồng</Badge>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      type="button"
+                      onClick={() =>
+                        navigate(
+                          `/reception/routing?visitId=${encodeURIComponent(entry.visitCode)}`,
+                        )
+                      }
+                    >
+                      <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
+                      Điều phối bác sĩ / phân buồng
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
       {totalMatchingEntries > 0 ? (
         visibleServicePoints.map((servicePoint) => (
           <ExaminationQueueServicePointCard

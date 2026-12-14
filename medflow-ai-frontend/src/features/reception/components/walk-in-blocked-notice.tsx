@@ -37,6 +37,7 @@ interface WalkInBlockedNoticeProps {
   appointment?: WalkInAppointmentSummary | null;
   queueEntry?: ExaminationQueueEntryDto | null;
   onOpenQueue: () => void;
+  onOpenRouting?: () => void;
   onOpenCheckIn?: () => void;
   onOpenCheckInResult?: () => void;
   checkInLoading?: boolean;
@@ -79,6 +80,7 @@ export function WalkInBlockedNotice({
   appointment,
   queueEntry,
   onOpenQueue,
+  onOpenRouting,
   onOpenCheckIn,
   onOpenCheckInResult,
   checkInLoading = false,
@@ -164,7 +166,9 @@ export function WalkInBlockedNotice({
           <div>
             <div className="text-[11px] text-sub">Phòng / Bác sĩ</div>
             <div className="font-semibold text-ink">
-              {queueEntry.roomName} • {queueEntry.doctorName}
+              {queueEntry.servicePointId
+                ? `${queueEntry.roomName} • ${queueEntry.doctorName}`
+                : `${queueEntry.departmentName} • Chưa phân buồng`}
             </div>
           </div>
           <div>
@@ -202,6 +206,13 @@ export function WalkInBlockedNotice({
           >
             <Ticket className="h-3.5 w-3.5" aria-hidden="true" />
             Xem kết quả tiếp nhận
+          </Button>
+        ) : null}
+
+        {kind === 'ACTIVE_VISIT' && queueEntry && !queueEntry.servicePointId && onOpenRouting ? (
+          <Button variant="primary" size="sm" onClick={onOpenRouting}>
+            <Stethoscope className="h-3.5 w-3.5" aria-hidden="true" />
+            Điều phối bác sĩ / phân buồng
           </Button>
         ) : null}
 

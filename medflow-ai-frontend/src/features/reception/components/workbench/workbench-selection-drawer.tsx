@@ -103,7 +103,9 @@ export function WorkbenchSelectionDrawer({
   } else if (selection.kind === 'queue' || selection.kind === 'payment') {
     const { entry } = selection;
     title = entry.patientName;
-    subtitle = `${entry.patientCode} • STT ${entry.ticketNo} • ${entry.roomCode}`;
+    subtitle = entry.roomCode
+      ? `${entry.patientCode} • STT ${entry.ticketNo} • ${entry.roomCode}`
+      : `${entry.patientCode} • STT ${entry.ticketNo} • Chưa phân buồng`;
     patientCode = entry.patientCode;
     visitCode = entry.visitCode;
     summary = (
@@ -113,7 +115,10 @@ export function WorkbenchSelectionDrawer({
         <Line label="Mã lượt" value={entry.visitCode} />
         <Line label="Bác sĩ" value={entry.doctorName} />
         <Line label="Khoa" value={entry.departmentName} />
-        <Line label="Phòng" value={`${entry.roomCode} • ${entry.roomName}`} />
+        <Line
+          label="Phòng"
+          value={entry.roomCode ? `${entry.roomCode} • ${entry.roomName}` : entry.roomName}
+        />
         <Line label="Trạng thái" value={QUEUE_STATUS_LABEL[entry.status]} />
         <Line label="Có mặt" value={PRESENCE_LABEL[entry.presenceStatus]} />
         {entry.blockedReason ? <Line label="Lý do khoá" value={entry.blockedReason} /> : null}

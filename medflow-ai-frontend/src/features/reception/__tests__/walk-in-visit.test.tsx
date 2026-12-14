@@ -637,4 +637,31 @@ describe('WalkInVisitPage (Issue #75)', () => {
     ).not.toBeInTheDocument();
     expect(apiClient.post).not.toHaveBeenCalled();
   });
+
+  it('chặn tạo lượt mới khi bệnh nhân có lượt vãng lai chưa phân buồng trong unroutedEntries (#1073)', async () => {
+    const unroutedQueueDto = {
+      ...activeQueueDto,
+      servicePoints: [],
+      unroutedEntries: [
+        {
+          ...activeQueueDto.servicePoints[0]!.entries[0]!,
+          servicePointId: '',
+          roomCode: '',
+          roomName: 'Chưa phân buồng',
+          departmentName: 'Khoa Tiêu hóa',
+          doctorName: 'Chưa phân bác sĩ',
+          visitType: 'WALK_IN',
+        },
+      ],
+    };
+    renderPage({ queue: unroutedQueueDto });
+
+    expect(await screen.findByTestId('walk-in-blocked-notice')).toBeInTheDocument();
+    expect(screen.getByText('A007')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Điều phối bác sĩ \/ phân buồng/i }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Lý do đến khám/i)).not.toBeInTheDocument();
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
 });

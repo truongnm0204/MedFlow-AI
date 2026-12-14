@@ -30,6 +30,9 @@ const INELIGIBLE_LABEL: Record<string, string> = {
 };
 
 function queueEntryDisabledReason(entry: ExaminationQueueEntryDto): string | null {
+  if (!entry.servicePointId) {
+    return 'Lượt chưa phân buồng khám — vui lòng phân buồng hoặc điều phối bác sĩ.';
+  }
   // Chỉ mở khi BE xác nhận đã trả/waived; null/thiếu không được coi là "không chặn".
   if (entry.isExaminationFeePaid !== true) {
     return entry.isExaminationFeePaid === false
