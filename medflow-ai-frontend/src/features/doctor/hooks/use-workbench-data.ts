@@ -84,9 +84,12 @@ export function useWorkbenchData(explicitPermissions?: readonly string[] | null)
     [entries],
   );
   const activeVisitCode = selectedVisitCode || preferredEntry?.visitCode || '';
-  const selectedEntry = entries.find((entry) => entry.visitCode === activeVisitCode) ?? null;
-
   const workspaceQuery = useConsultationWorkspace(activeVisitCode);
+  const canonicalVisitCode = workspaceQuery.data?.visit.visitCode || activeVisitCode;
+  const selectedEntry =
+    entries.find(
+      (entry) => entry.visitCode === activeVisitCode || entry.visitCode === canonicalVisitCode,
+    ) ?? null;
   const timelineQuery = useVisitTimelineQuery(activeVisitCode, 'doctor');
   const workspace = workspaceQuery.data ?? null;
   const timelineCode =
@@ -129,7 +132,7 @@ export function useWorkbenchData(explicitPermissions?: readonly string[] | null)
     roomLabel,
     entries,
     selectedEntry,
-    selectedVisitCode: activeVisitCode,
+    selectedVisitCode: canonicalVisitCode,
     selectEntry,
     queueLoading: queueQuery.isPending,
     queueError: queueQuery.isError
