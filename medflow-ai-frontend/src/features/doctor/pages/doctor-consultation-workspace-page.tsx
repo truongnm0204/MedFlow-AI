@@ -29,6 +29,7 @@ import {
   useConsultationWorkspace,
   useCreateDiagnosticOrder,
   useDiagnosticOrderCatalog,
+  useHandoffToDiagnostic,
   useOpenConsultationWorkspace,
   useRecordClinicalExamination,
   useRevalidateDiagnosticOrder,
@@ -123,6 +124,7 @@ export function DoctorConsultationWorkspacePage({
   const createOrderMutation = useCreateDiagnosticOrder();
   const revalidateOrderMutation = useRevalidateDiagnosticOrder();
   const completeClinicalReviewMutation = useCompleteClinicalReview();
+  const handoffToDiagnosticMutation = useHandoffToDiagnostic();
   const approveOverdueMutation = useApproveOverdueReturnResults();
   const completeVisitMutation = useCompleteVisit();
   const doctorDisplayName =
@@ -249,6 +251,28 @@ export function DoctorConsultationWorkspacePage({
     } catch (err) {
       setDiagnosticOrderError(
         getErrorMessage(err, 'Không thể kết thúc phiên đánh giá lại chỉ định cận lâm sàng.'),
+      );
+      return false;
+    }
+  };
+
+  const handleHandoffToDiagnostic = async (): Promise<boolean> => {
+    setDiagnosticOrderError(null);
+    setSelectedActionNotice(null);
+    try {
+      await handoffToDiagnosticMutation.mutateAsync({
+        idOrCode: activeIdentifier,
+        payload: {
+          expectedStateVersion: data?.queue?.stateVersion ?? null,
+        },
+      });
+      setSelectedActionNotice(
+        'Đã bàn giao bệnh nhân sang phòng cận lâm sàng để lấy số thứ tự và thực hiện CLS.',
+      );
+      return true;
+    } catch (err) {
+      setDiagnosticOrderError(
+        getErrorMessage(err, 'Không thể bàn giao lượt khám sang hàng đợi cận lâm sàng lúc này.'),
       );
       return false;
     }
@@ -663,6 +687,10 @@ export function DoctorConsultationWorkspacePage({
                       queueStatus={data.queue?.status ?? null}
                       onCompleteClinicalReview={handleCompleteClinicalReview}
                       isCompletingClinicalReview={completeClinicalReviewMutation.isPending}
+                      workspaceState={data.workspaceState}
+                      canHandoffToDiagnostic={data.canEditClinical}
+                      onHandoffToDiagnostic={handleHandoffToDiagnostic}
+                      isHandingOffToDiagnostic={handoffToDiagnosticMutation.isPending}
                     />
                     <ConsultationCompleteVisitPanel
                       workspaceState={data.workspaceState}

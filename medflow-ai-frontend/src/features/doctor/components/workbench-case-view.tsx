@@ -10,7 +10,7 @@ import { WorkbenchDiagnosticStep } from './workbench-diagnostic-step';
 import { WorkbenchExamStep } from './workbench-exam-step';
 import { WorkbenchResultsStep } from './workbench-results-step';
 import { WorkbenchSignStep } from './workbench-sign-step';
-import { WORKBENCH_STEPS } from '../utils/workbench-step';
+import { WORKBENCH_STEPS, hasRecordedVitalSigns } from '../utils/workbench-step';
 import { WorkbenchStepper } from './workbench-stepper';
 import type { WorkbenchCaseController } from '../hooks/use-workbench-case';
 
@@ -73,6 +73,7 @@ export function WorkbenchCaseView({
               currentStep={controller.derivedStep}
               viewedStep={viewedStep}
               gates={controller.gates}
+              examCompleted={hasRecordedVitalSigns(workspace.clinicalContext)}
               onSelectStep={controller.setViewedStep}
             />
 

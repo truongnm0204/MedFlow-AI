@@ -61,6 +61,16 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
                 var opened = await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visit.VisitCode!);
                 Assert.Equal("IN_PROGRESS", opened.WorkspaceState);
 
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visit.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
+
                 // 1B. Unpriced service is strictly rejected with 409 (never free by default)
                 await Assert.ThrowsAsync<ConflictException>(() =>
                     consultSvc.CreateDiagnosticOrderAsync(
@@ -277,6 +287,15 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
             {
                 var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
                 await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visitA.VisitCode!);
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visitA.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var createdA = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visitA.VisitCode!,
@@ -342,6 +361,15 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
             {
                 var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
                 await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visitB.VisitCode!);
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visitB.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var createdB = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visitB.VisitCode!,
@@ -485,6 +513,15 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
             {
                 var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
                 await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visit.VisitCode!);
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visit.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -669,7 +706,11 @@ public sealed class Phase06ClinicalDiagnosticAndEmrPostgresConcurrencyTests : Au
                     new RecordClinicalExaminationRequest(
                         ClinicalFindings: "Khám ban đầu: họng xung huyết nhẹ, phổi trong.",
                         ClinicalProgressionNote: "Bệnh nhân tỉnh táo, sinh hiệu ổn.",
-                        TreatmentPlan: "Theo dõi ngoại trú kết hợp bù điện giải."));
+                        TreatmentPlan: "Theo dõi ngoại trú kết hợp bù điện giải.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
 
                 await consultSvc.RecordDiagnosisAsync(
                     fx.Doctor1UserId,

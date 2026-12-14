@@ -560,6 +560,10 @@ test.describe('LUONG-A — 12-step outpatient journey (golden path)', () => {
         data: {
           presentingComplaint: 'Đau thượng vị 3 ngày',
           symptomHistory: 'Đau sau ăn, đầy hơi',
+          bpSystolicMmhg: 120,
+          bpDiastolicMmhg: 80,
+          pulseBpm: 76,
+          temperatureC: 36.7,
           clinicalFindings: 'Bụng mềm, ấn đau thượng vị',
           clinicalConclusion: 'Theo dõi viêm dạ dày, chỉ định CLS',
           isConfirmed: true,

@@ -65,6 +65,9 @@ export function useCallQueueEntryMutation() {
     onSuccess: () => {
       // Workbench "Hàng đợi của tôi" dùng chung key này với trang Hàng đợi được phân công.
       void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'consultation'],
+      });
+      void queryClient.invalidateQueries({
         queryKey: ['doctor', 'assigned-queue'],
       });
       void queryClient.invalidateQueries({
@@ -89,6 +92,9 @@ export function useCallNextDoctorPatient() {
   return useMutation<DoctorCallNextResponseDto, unknown, CallNextDoctorPatientVariables>({
     mutationFn: ({ servicePointId, payload }) => callNextDoctorPatient(servicePointId, payload),
     onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'consultation'],
+      });
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'assigned-queue'],
       });

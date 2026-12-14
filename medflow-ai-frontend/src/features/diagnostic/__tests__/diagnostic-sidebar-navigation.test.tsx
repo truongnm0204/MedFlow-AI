@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 
 import { DiagnosticSidebar } from '../components/diagnostic-sidebar';
+import { WorkbenchStepper } from '../components/workbench/workbench-stepper';
 import { useDiagnosticNavBadges } from '../hooks/use-diagnostic-nav-badges';
+import type { DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
 
 vi.mock('../hooks/use-diagnostic-nav-badges', () => ({
   useDiagnosticNavBadges: vi.fn(() => ({})),
@@ -18,6 +20,7 @@ function LocationProbe() {
 
 const NAV_ROUTES: Array<[label: string, href: string]> = [
   ['Bàn CLS', '/diagnostic/workbench'],
+  ['Xác nhận chỉ định', '/diagnostic/orders/review'],
   ['Điều phối hàng đợi', '/diagnostic/queue'],
 ];
 
@@ -117,5 +120,51 @@ describe('DiagnosticSidebar navigation', () => {
     expect(screen.getByRole('button', { name: 'Điều phối hàng đợi' })).not.toHaveAttribute(
       'aria-current',
     );
+  });
+
+  it('hiện badge orderReview trên Xác nhận chỉ định khi > 0 (#1041)', () => {
+    vi.mocked(useDiagnosticNavBadges).mockReturnValue({
+      myRoomQueue: 1,
+      orderReview: 3,
+      resultEntry: 0,
+    });
+    loginAs(['QUEUE_MANAGE']);
+    renderSidebar('/diagnostic/orders/review');
+
+    expect(screen.getByRole('button', { name: 'Xác nhận chỉ định' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(screen.getByTestId('diagnostic-nav-badge-orders')).toHaveTextContent('3');
+  });
+
+  it('renders quick link to /diagnostic/orders/:code/review on WorkbenchStepper when order is ORDERED (#1041)', () => {
+    render(
+      <MemoryRouter>
+        <WorkbenchStepper
+          step="call"
+          primary={{ kind: 'call', label: 'Gọi bệnh nhân' }}
+          disabledReason="Phiếu chỉ định cận lâm sàng chưa được xác nhận."
+          busy={false}
+          onPrimary={vi.fn()}
+          entry={
+            {
+              orderCode: 'DIA-202612-0013',
+              orderStatus: 'ORDERED',
+            } as DiagnosticQueueEntryItemDto
+          }
+          canReassign={false}
+          hasResult={false}
+          onMissedTurn={vi.fn()}
+          onCancel={vi.fn()}
+          onRestore={vi.fn()}
+          onPrint={vi.fn()}
+          onViewResult={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const link = screen.getByRole('link', { name: /Mở trang xác nhận chỉ định/i });
+    expect(link).toHaveAttribute('href', '/diagnostic/orders/DIA-202612-0013/review');
   });
 });

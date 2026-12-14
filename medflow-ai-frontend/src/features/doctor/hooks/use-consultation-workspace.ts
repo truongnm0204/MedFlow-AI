@@ -8,6 +8,7 @@ import {
   fetchConsultationWorkspace,
   fetchDiagnosticOrderCatalog,
   fetchDiagnosticResultsReview,
+  handoffToDiagnostic,
   openConsultationWorkspace,
   recordClinicalExamination,
   recordDiagnosis,
@@ -23,6 +24,7 @@ import type {
   ConsultationWorkspaceResponseDto,
   CreateDiagnosticOrderRequest,
   CreatePrescriptionRequest,
+  HandoffToDiagnosticRequest,
   OpenConsultationWorkspaceRequest,
   RecordClinicalExaminationRequest,
   RecordDiagnosisRequest,
@@ -397,6 +399,46 @@ export function useApproveOverdueReturnResults() {
       }
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'assigned-queue'],
+      });
+    },
+  });
+}
+
+export interface HandoffToDiagnosticVariables {
+  idOrCode: string;
+  payload?: HandoffToDiagnosticRequest;
+}
+
+export function useHandoffToDiagnostic() {
+  const queryClient = useQueryClient();
+
+  return useMutation<ConsultationWorkspaceResponseDto, unknown, HandoffToDiagnosticVariables>({
+    mutationFn: ({ idOrCode, payload }) => handoffToDiagnostic(idOrCode, payload),
+    onSuccess: (data, variables) => {
+      const normalized = variables.idOrCode.trim();
+      queryClient.setQueryData(['doctor', 'consultation', normalized], data);
+      if (data.visit?.visitCode) {
+        queryClient.setQueryData(['doctor', 'consultation', data.visit.visitCode], data);
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'consultation', normalized, 'diagnostic-orders'],
+      });
+      if (data.visit?.visitCode) {
+        void queryClient.invalidateQueries({
+          queryKey: ['doctor', 'consultation', data.visit.visitCode, 'diagnostic-orders'],
+        });
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'assigned-queue'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'dashboard'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['diagnostic', 'dashboard'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['diagnostic', 'queue'],
       });
     },
   });

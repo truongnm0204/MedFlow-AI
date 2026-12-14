@@ -5,9 +5,14 @@ import { Alert } from '@/shared/ui/alert';
 
 import { ConsultationDiagnosticOrderPanel } from './consultation-diagnostic-order-panel';
 import {
+  MISSING_VITALS_FOR_DIAGNOSTIC_REASON,
+  hasRecordedVitalSigns,
+} from '../utils/workbench-step';
+import {
   useCompleteClinicalReview,
   useCreateDiagnosticOrder,
   useDiagnosticOrderCatalog,
+  useHandoffToDiagnostic,
   useRevalidateDiagnosticOrder,
 } from '../hooks/use-consultation-workspace';
 import type {
@@ -38,6 +43,7 @@ export function WorkbenchDiagnosticStep({
   const createMutation = useCreateDiagnosticOrder();
   const revalidateMutation = useRevalidateDiagnosticOrder();
   const clinicalReviewMutation = useCompleteClinicalReview();
+  const handoffMutation = useHandoffToDiagnostic();
 
   const orderAction = workspace.allowedActions.find(
     (action) =>
@@ -45,13 +51,18 @@ export function WorkbenchDiagnosticStep({
       action.id === 'create-additional-diagnostic-order' ||
       action.ucCode === 'UC34',
   );
-  const canCreateOrder =
-    Boolean(orderAction?.enabled) ||
-    (workspace.workspaceState === 'IN_PROGRESS' &&
-      workspace.clinicalContext.medicalRecordStatus !== 'FINALIZED');
+  const hasVitals = hasRecordedVitalSigns(workspace.clinicalContext);
+  const canCreateOrder = orderAction
+    ? Boolean(orderAction.enabled)
+    : workspace.workspaceState === 'IN_PROGRESS' &&
+      workspace.clinicalContext.medicalRecordStatus !== 'FINALIZED' &&
+      hasVitals;
   const disabledReason =
     orderAction?.disabledReason ??
     catalogQuery.data?.disabledReason ??
+    (!hasVitals && workspace.workspaceState === 'IN_PROGRESS'
+      ? MISSING_VITALS_FOR_DIAGNOSTIC_REASON
+      : null) ??
     workspace.readOnlyReason ??
     null;
   const existingOrders =
@@ -102,6 +113,24 @@ export function WorkbenchDiagnosticStep({
     }
   };
 
+  const handleHandoffToDiagnostic = async (): Promise<boolean> => {
+    setSubmitError(null);
+    try {
+      await handoffMutation.mutateAsync({
+        idOrCode: visitCode,
+        payload: {
+          expectedStateVersion: workspace.queue?.stateVersion ?? null,
+        },
+      });
+      return true;
+    } catch (error) {
+      setSubmitError(
+        getErrorMessage(error, 'Không thể bàn giao lượt khám sang hàng đợi cận lâm sàng lúc này.'),
+      );
+      return false;
+    }
+  };
+
   return (
     <div className="space-y-3">
       <Alert tone="info">
@@ -136,6 +165,10 @@ export function WorkbenchDiagnosticStep({
         queueStatus={workspace.queue?.status ?? null}
         onCompleteClinicalReview={handleCompleteClinicalReview}
         isCompletingClinicalReview={clinicalReviewMutation.isPending}
+        workspaceState={workspace.workspaceState}
+        canHandoffToDiagnostic={workspace.canEditClinical}
+        onHandoffToDiagnostic={handleHandoffToDiagnostic}
+        isHandingOffToDiagnostic={handoffMutation.isPending}
       />
     </div>
   );

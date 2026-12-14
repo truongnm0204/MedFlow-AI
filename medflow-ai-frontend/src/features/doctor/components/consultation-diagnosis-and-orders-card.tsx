@@ -50,6 +50,10 @@ export interface ConsultationDiagnosisAndOrdersCardProps {
     payload: CompleteClinicalReviewRequest,
   ) => Promise<boolean | void> | boolean | void;
   isCompletingClinicalReview?: boolean;
+  workspaceState?: string | null;
+  canHandoffToDiagnostic?: boolean;
+  onHandoffToDiagnostic?: () => Promise<boolean | void> | boolean | void;
+  isHandingOffToDiagnostic?: boolean;
 }
 
 export function ConsultationDiagnosisAndOrdersCard({
@@ -79,6 +83,10 @@ export function ConsultationDiagnosisAndOrdersCard({
   queueStatus = null,
   onCompleteClinicalReview,
   isCompletingClinicalReview = false,
+  workspaceState = null,
+  canHandoffToDiagnostic = true,
+  onHandoffToDiagnostic,
+  isHandingOffToDiagnostic = false,
 }: ConsultationDiagnosisAndOrdersCardProps) {
   return (
     <Card>
@@ -241,6 +249,10 @@ export function ConsultationDiagnosisAndOrdersCard({
           queueStatus={queueStatus}
           onCompleteClinicalReview={onCompleteClinicalReview}
           isCompletingClinicalReview={isCompletingClinicalReview}
+          workspaceState={workspaceState}
+          canHandoffToDiagnostic={canHandoffToDiagnostic}
+          onHandoffToDiagnostic={onHandoffToDiagnostic}
+          isHandingOffToDiagnostic={isHandingOffToDiagnostic}
         />
       </CardContent>
     </Card>

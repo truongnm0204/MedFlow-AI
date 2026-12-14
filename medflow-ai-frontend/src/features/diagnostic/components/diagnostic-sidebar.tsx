@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { ChevronsLeft, ChevronsRight, ClipboardList, Layers } from 'lucide-react';
+import { ChevronsLeft, ChevronsRight, ClipboardList, FileCheck2, Layers } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -16,7 +16,7 @@ interface DiagnosticSidebarProps {
   departmentName?: string;
 }
 
-type DiagnosticNavBadgeKey = 'myRoomQueue';
+type DiagnosticNavBadgeKey = 'myRoomQueue' | 'orderReview';
 
 interface DiagnosticNavItem {
   id: string;
@@ -45,6 +45,13 @@ const NAV_GROUPS: DiagnosticNavGroup[] = [
         href: '/diagnostic/workbench',
         badgeKey: 'myRoomQueue',
         icon: ClipboardList,
+      },
+      {
+        id: 'orders',
+        label: 'Xác nhận chỉ định',
+        href: '/diagnostic/orders/review',
+        badgeKey: 'orderReview',
+        icon: FileCheck2,
       },
     ],
   },

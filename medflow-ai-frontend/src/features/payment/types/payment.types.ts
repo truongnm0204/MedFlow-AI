@@ -160,6 +160,24 @@ export interface CollectCashPaymentRequest {
   notes?: string | null;
 }
 
+export interface EnrolledQueueEntryDto {
+  queueEntryId: number;
+  formattedQueueEntryId?: string | null;
+  ticketNo: string;
+  queueNumber: number;
+  queueDate?: string | null;
+  queueType?: string | null;
+  status?: string | null;
+  presenceStatus?: string | null;
+  priority?: string | null;
+  servicePointId?: number | null;
+  servicePointName?: string | null;
+  roomId?: number | null;
+  roomCode?: string | null;
+  roomName?: string | null;
+  diagnosticOrderId?: number | null;
+}
+
 export interface CollectCashPaymentResponse {
   visitId: number;
   visitCode: string | null;
@@ -175,6 +193,10 @@ export interface CollectCashPaymentResponse {
   paidAt: string;
   isIdempotentReplay: boolean;
   allocations: PaymentAllocationItemDto[];
+  enrollmentStatus?: string | null;
+  enrollmentOutcomeCode?: string | null;
+  enrollmentOutcomeMessage?: string | null;
+  enrolledQueueEntry?: EnrolledQueueEntryDto | null;
 }
 
 // ── Patient visit list (GET /patients/me/visits) ───────────────────────────────

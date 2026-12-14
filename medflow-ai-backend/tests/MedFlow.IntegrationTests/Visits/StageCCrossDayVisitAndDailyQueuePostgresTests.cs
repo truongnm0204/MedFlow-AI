@@ -1129,7 +1129,11 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                     visit.VisitCode!,
                     new RecordClinicalExaminationRequest(
                         ClinicalFindings: "Đau hạ sườn phải âm ỉ.",
-                        TreatmentPlan: "Xét nghiệm máu và siêu âm gan mật."));
+                        TreatmentPlan: "Xét nghiệm máu và siêu âm gan mật.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -1495,7 +1499,11 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                     visit.VisitCode!,
                     new RecordClinicalExaminationRequest(
                         ClinicalFindings: "Đau ngực trái khi gắng sức nhẹ.",
-                        TreatmentPlan: "Làm xét nghiệm men tim bắt buộc và siêu âm tùy chọn."));
+                        TreatmentPlan: "Làm xét nghiệm men tim bắt buộc và siêu âm tùy chọn.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -1658,7 +1666,11 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                     visit1.VisitCode!,
                     new RecordClinicalExaminationRequest(
                         ClinicalFindings: "Khám tổng quát.",
-                        TreatmentPlan: "Thực hiện xét nghiệm máu và siêu âm."));
+                        TreatmentPlan: "Thực hiện xét nghiệm máu và siêu âm.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit1.VisitCode!,
@@ -2527,7 +2539,11 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
                     visit.VisitCode!,
                     new RecordClinicalExaminationRequest(
                         ClinicalFindings: "Đau ngực cấp.",
-                        TreatmentPlan: "Làm xét nghiệm bắt buộc."));
+                        TreatmentPlan: "Làm xét nghiệm bắt buộc.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 await consultSvc.RecordDiagnosisAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -2752,7 +2768,11 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
             visitCode,
             new RecordClinicalExaminationRequest(
                 ClinicalFindings: "Khám lâm sàng ban đầu ổn định.",
-                TreatmentPlan: "Theo dõi kết quả cận lâm sàng."));
+                TreatmentPlan: "Theo dõi kết quả cận lâm sàng.",
+                BpSystolicMmhg: 120,
+                BpDiastolicMmhg: 80,
+                PulseBpm: 76,
+                TemperatureC: 36.7m));
         var created = await consultSvc.CreateDiagnosticOrderAsync(
             fx.Doctor1UserId,
             visitCode,
