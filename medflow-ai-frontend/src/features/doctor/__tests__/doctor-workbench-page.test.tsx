@@ -10,7 +10,9 @@ import { ACCESS_TOKEN_KEY } from '@/shared/lib/auth-storage';
 import { apiClient } from '@/shared/lib/axios';
 
 import {
+  CONSULTATION_WORKSPACE_AWAITING_RESULTS_MOCK,
   CONSULTATION_WORKSPACE_CALLED_MOCK,
+  CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK,
   CONSULTATION_WORKSPACE_RETURN_IN_PROGRESS_MOCK,
   resolveMockConsultationWorkspace,
 } from '../data/consultation-workspace-mock';
@@ -390,6 +392,138 @@ describe('DoctorWorkbenchPage (U1)', () => {
         `/doctor/consultation/${waitingWorkspace.visit.visitCode}/open`,
         expect.objectContaining({ expectedStateVersion: 2 }),
       );
+    });
+  });
+
+  it('immediately updates workspace status, timeline, and handoff banner after clicking Bàn giao đi làm CLS even with alias ?visit= query (#1052)', async () => {
+    let handedOff = false;
+    const inProgress = structuredClone(CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK);
+    inProgress.clinicalContext.diagnosticOrders = [
+      {
+        orderId: 901,
+        orderCode: 'DIA-2026-0901',
+        visitId: inProgress.visit.visitId,
+        visitCode: inProgress.visit.visitCode,
+        orderingDoctorId: 12,
+        orderingDoctorCode: 'DOC-001',
+        orderingDoctorName: 'BS. CKII Nguyễn Văn Hùng',
+        serviceId: 5,
+        serviceCode: 'DIA-CBC',
+        serviceName: 'Công thức máu',
+        category: 'LABORATORY',
+        unitPrice: 90000,
+        requiresResultVerification: false,
+        queueEntryId: null,
+        formattedQueueEntryId: null,
+        ticketNo: null,
+        queueNumber: null,
+        queueStatus: null,
+        servicePointId: 3,
+        servicePointName: 'Phòng xét nghiệm 1',
+        roomId: 5,
+        roomCode: 'RM-005',
+        roomName: 'Phòng xét nghiệm',
+        priority: 'NORMAL',
+        status: 'ORDERED',
+        requiredForConclusion: true,
+        instruction: null,
+        orderedAt: '2026-11-07T08:10:00',
+        confirmedAt: null,
+        isResultFinalized: false,
+      },
+    ];
+
+    const awaiting = structuredClone(CONSULTATION_WORKSPACE_AWAITING_RESULTS_MOCK);
+    awaiting.visit = {
+      ...inProgress.visit,
+      status: 'AWAITING_RESULTS',
+      statusLabel: 'Chờ kết quả cận lâm sàng',
+    };
+    awaiting.patient = inProgress.patient;
+    awaiting.queue = inProgress.queue
+      ? { ...inProgress.queue, status: 'COMPLETED', queueGroup: 'COMPLETED' }
+      : null;
+    awaiting.clinicalContext = {
+      ...inProgress.clinicalContext,
+      diagnosticOrders: inProgress.clinicalContext.diagnosticOrders.map((order) => ({
+        ...order,
+        ticketNo: 'C001',
+        queueNumber: 1,
+        queueStatus: 'WAITING',
+      })),
+    };
+
+    const getSpy = mockWorkbenchApi((url) => {
+      if (
+        url === '/doctor/consultation/vis-212' ||
+        url === `/doctor/consultation/${inProgress.visit.visitCode}`
+      ) {
+        return handedOff ? awaiting : inProgress;
+      }
+      if (url === `/doctor/consultation/${inProgress.visit.visitCode}/diagnostic-orders`) {
+        return {
+          visitId: inProgress.visit.visitId,
+          visitCode: inProgress.visit.visitCode,
+          visitStatus: handedOff ? 'AWAITING_RESULTS' : 'IN_PROGRESS',
+          services: [],
+          existingOrders: handedOff
+            ? awaiting.clinicalContext.diagnosticOrders
+            : inProgress.clinicalContext.diagnosticOrders,
+        };
+      }
+      if (url.startsWith('/doctor/visits/') && url.endsWith('/timeline')) {
+        return handedOff
+          ? {
+              ...TIMELINE_MOCK,
+              visitStatus: 'AWAITING_RESULTS',
+              stages: [
+                { code: 'CHECKED_IN', label: 'Check-in', state: 'DONE' },
+                { code: 'CLS_IN_PROGRESS', label: 'Chờ kết quả CLS', state: 'CURRENT' },
+              ],
+            }
+          : TIMELINE_MOCK;
+      }
+      return undefined;
+    });
+
+    const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url) => {
+      if (url === `/doctor/consultation/${inProgress.visit.visitCode}/handoff-to-diagnostic`) {
+        handedOff = true;
+        return { data: awaiting };
+      }
+      throw new AxiosError('Unmocked POST', 'ERR_NETWORK');
+    });
+
+    renderWorkbench('/doctor/workbench?visit=vis-212&step=diagnostic');
+
+    expect(await screen.findByText('Đang khám lâm sàng')).toBeInTheDocument();
+    const handoffBtn = await screen.findByRole('button', { name: 'Bàn giao đi làm CLS' });
+    const timelineCallsBefore = getSpy.mock.calls.filter(([u]) =>
+      String(u).endsWith('/timeline'),
+    ).length;
+
+    fireEvent.click(handoffBtn);
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        `/doctor/consultation/${inProgress.visit.visitCode}/handoff-to-diagnostic`,
+        expect.any(Object),
+      );
+    });
+
+    expect(await screen.findByText('Chờ kết quả cận lâm sàng')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Đã bàn giao bệnh nhân sang phòng cận lâm sàng để lấy số thứ tự và thực hiện CLS.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bàn giao đi làm CLS' })).toBeNull();
+    expect(await screen.findByText('Số CLS: C001')).toBeInTheDocument();
+    await waitFor(() => {
+      const timelineCallsAfter = getSpy.mock.calls.filter(([u]) =>
+        String(u).endsWith('/timeline'),
+      ).length;
+      expect(timelineCallsAfter).toBeGreaterThan(timelineCallsBefore);
     });
   });
 });

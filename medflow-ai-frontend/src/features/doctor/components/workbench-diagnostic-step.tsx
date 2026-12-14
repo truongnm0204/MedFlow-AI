@@ -38,6 +38,7 @@ export function WorkbenchDiagnosticStep({
 }: WorkbenchDiagnosticStepProps) {
   const visitCode = workspace.visit.visitCode;
   const [formOpen, setFormOpen] = useState(false);
+  const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const catalogQuery = useDiagnosticOrderCatalog(visitCode);
   const createMutation = useCreateDiagnosticOrder();
@@ -115,6 +116,7 @@ export function WorkbenchDiagnosticStep({
 
   const handleHandoffToDiagnostic = async (): Promise<boolean> => {
     setSubmitError(null);
+    setHandoffNotice(null);
     try {
       await handoffMutation.mutateAsync({
         idOrCode: visitCode,
@@ -122,6 +124,9 @@ export function WorkbenchDiagnosticStep({
           expectedStateVersion: workspace.queue?.stateVersion ?? null,
         },
       });
+      setHandoffNotice(
+        'Đã bàn giao bệnh nhân sang phòng cận lâm sàng để lấy số thứ tự và thực hiện CLS.',
+      );
       return true;
     } catch (error) {
       setSubmitError(
@@ -137,6 +142,7 @@ export function WorkbenchDiagnosticStep({
         Chỉ định đã tạo sẽ sang bước thanh toán và thực hiện tại phòng CLS. Bác sĩ không thu tiền
         tại bàn khám.
       </Alert>
+      {handoffNotice ? <Alert tone="success">{handoffNotice}</Alert> : null}
       <ConsultationDiagnosticOrderPanel
         existingOrders={existingOrders}
         catalogServices={catalogQuery.data?.services ?? []}

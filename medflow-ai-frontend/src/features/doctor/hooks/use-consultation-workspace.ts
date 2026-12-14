@@ -421,18 +421,19 @@ export function useHandoffToDiagnostic() {
         queryClient.setQueryData(['doctor', 'consultation', data.visit.visitCode], data);
       }
       void queryClient.invalidateQueries({
-        queryKey: ['doctor', 'consultation', normalized, 'diagnostic-orders'],
+        queryKey: ['doctor', 'consultation'],
       });
-      if (data.visit?.visitCode) {
-        void queryClient.invalidateQueries({
-          queryKey: ['doctor', 'consultation', data.visit.visitCode, 'diagnostic-orders'],
-        });
-      }
+      void queryClient.invalidateQueries({
+        queryKey: ['visits', 'timeline'],
+      });
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'assigned-queue'],
       });
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'dashboard'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['reception', 'examination-queue'],
       });
       void queryClient.invalidateQueries({
         queryKey: ['diagnostic', 'dashboard'],
