@@ -10,6 +10,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  SendHorizontal,
   ShieldAlert,
   Trash2,
 } from 'lucide-react';
@@ -79,6 +80,10 @@ export interface ConsultationDiagnosticOrderPanelProps {
     payload: CompleteClinicalReviewRequest,
   ) => Promise<boolean | void> | boolean | void;
   isCompletingClinicalReview?: boolean;
+  workspaceState?: string | null;
+  canHandoffToDiagnostic?: boolean;
+  onHandoffToDiagnostic?: () => Promise<boolean | void> | boolean | void;
+  isHandingOffToDiagnostic?: boolean;
 }
 
 const CATEGORY_META: Record<
@@ -158,6 +163,10 @@ export function ConsultationDiagnosticOrderPanel({
   queueStatus = null,
   onCompleteClinicalReview,
   isCompletingClinicalReview = false,
+  workspaceState = null,
+  canHandoffToDiagnostic = true,
+  onHandoffToDiagnostic,
+  isHandingOffToDiagnostic = false,
 }: ConsultationDiagnosticOrderPanelProps) {
   const isOrderable = canCreateOrder && hasOrderPermission;
 
@@ -196,6 +205,18 @@ export function ConsultationDiagnosticOrderPanel({
   const pendingOrdersCount = existingOrders.filter(
     (o) => o.status !== 'COMPLETED' && o.status !== 'CANCELLED' && !o.isResultFinalized,
   ).length;
+  const activeHandoffOrdersCount = existingOrders.filter(
+    (o) =>
+      o.status !== 'COMPLETED' &&
+      o.status !== 'CANCELLED' &&
+      o.selectionStatus !== 'DECLINED' &&
+      o.selectionStatus !== 'SKIPPED_AFTER_PAID' &&
+      !o.isResultFinalized,
+  ).length;
+  const needsClinicalHandoff =
+    workspaceState === 'IN_PROGRESS' &&
+    activeHandoffOrdersCount > 0 &&
+    Boolean(onHandoffToDiagnostic);
 
   const activeOrderServiceIds: Record<number, true> = {};
   const completedOrderServiceIds: Record<number, true> = {};
@@ -417,6 +438,36 @@ export function ConsultationDiagnosticOrderPanel({
               ? 'Tài khoản chưa được cấp quyền chỉ định cận lâm sàng (DIAGNOSTIC_ORDER).'
               : disabledReason}
           </span>
+        </div>
+      )}
+
+      {needsClinicalHandoff && (
+        <div
+          role="region"
+          aria-label="Bàn giao bệnh nhân sang phòng cận lâm sàng"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="space-y-0.5">
+            <div className="font-bold text-amber-900">
+              Phiên khám lâm sàng vẫn đang mở — bệnh nhân chưa được chuyển sang hàng đợi CLS
+            </div>
+            <p className="text-[11px] text-amber-800">
+              Khi đã tạo xong các chỉ định cho lượt này, hãy bấm bàn giao để tạm đóng phiên khám
+              hiện tại. Nếu bệnh nhân đã thanh toán trước đó, hệ thống sẽ tự cấp số thứ tự CLS ngay.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            loading={isHandingOffToDiagnostic}
+            disabled={!canHandoffToDiagnostic || isHandingOffToDiagnostic}
+            onClick={() => void onHandoffToDiagnostic?.()}
+            className="shrink-0"
+          >
+            <SendHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Bàn giao đi làm CLS</span>
+          </Button>
         </div>
       )}
 

@@ -223,10 +223,14 @@ test.describe('DEMO-04 — exam -> multi-CLS -> return to the same doctor', () =
     await page.getByRole('button', { name: 'Bắt đầu khám lâm sàng' }).click();
     await expect(page.getByText('Đang khám lâm sàng').first()).toBeVisible();
 
-    // 3. Record the clinical examination (UC33).
+    // 3. Record the clinical examination (UC33) including vital signs required before CLS.
     await page
       .getByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng/ })
       .click();
+    await page.getByLabel('Huyết áp tâm thu (mmHg)').fill('120');
+    await page.getByLabel('Huyết áp tâm trương (mmHg)').fill('80');
+    await page.getByLabel('Mạch (lần/phút)').fill('76');
+    await page.getByLabel('Nhiệt độ (°C)').fill('36.7');
     await page
       .getByLabel('Lý do đến khám / Triệu chứng chính')
       .fill('Đau thượng vị 3 ngày, đầy hơi sau ăn');

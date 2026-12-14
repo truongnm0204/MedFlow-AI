@@ -306,7 +306,11 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
                 HttpMethod.Post,
                 $"/api/v1/doctor/consultation/{visitCode}/clinical-examination",
                 new RecordClinicalExaminationRequest(
-                    ClinicalFindings: "Ấn tức nhẹ vùng thượng vị, tim đều, phổi trong."),
+                    ClinicalFindings: "Ấn tức nhẹ vùng thượng vị, tim đều, phổi trong.",
+                    BpSystolicMmhg: 120,
+                    BpDiastolicMmhg: 80,
+                    PulseBpm: 76,
+                    TemperatureC: 36.7m),
                 doctorToken))
             {
                 Assert.Equal(HttpStatusCode.OK, examRecResp.StatusCode);
@@ -999,7 +1003,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             using (var examNoteResp = await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/doctor/consultation/{visitCode}/clinical-examination",
-                new RecordClinicalExaminationRequest(ClinicalFindings: "Bụng mềm, huyết áp 135/85 mmHg."),
+                new RecordClinicalExaminationRequest(ClinicalFindings: "Bụng mềm, huyết áp 135/85 mmHg.", BpSystolicMmhg: 135, BpDiastolicMmhg: 85, PulseBpm: 78, TemperatureC: 36.8m),
                 doctorToken))
             {
                 Assert.Equal(HttpStatusCode.OK, examNoteResp.StatusCode);
@@ -1362,7 +1366,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             using (await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/doctor/consultation/{visitCode}/clinical-examination",
-                new RecordClinicalExaminationRequest(ClinicalFindings: "Đau bụng âm ỉ, chỉ định 3 dịch vụ CLS."),
+                new RecordClinicalExaminationRequest(ClinicalFindings: "Đau bụng âm ỉ, chỉ định 3 dịch vụ CLS.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m),
                 doctorToken))
             {
             }
@@ -1497,7 +1501,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             using (await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/doctor/consultation/{visitCode}/clinical-examination",
-                new RecordClinicalExaminationRequest(ClinicalFindings: "Đau bụng vùng quanh rốn."),
+                new RecordClinicalExaminationRequest(ClinicalFindings: "Đau bụng vùng quanh rốn.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m),
                 doctorToken))
             {
             }
@@ -1669,7 +1673,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             using (await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/doctor/consultation/{visitCode}/clinical-examination",
-                new RecordClinicalExaminationRequest(ClinicalFindings: "Khám ngày D, cần nhịn đói làm CLS sáng mai."),
+                new RecordClinicalExaminationRequest(ClinicalFindings: "Khám ngày D, cần nhịn đói làm CLS sáng mai.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m),
                 doctorTokenD))
             {
             }
@@ -1927,7 +1931,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             using (await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/doctor/consultation/{visitCode}/clinical-examination",
-                new RecordClinicalExaminationRequest(ClinicalFindings: "Đau vùng thượng vị, chỉ định XN bắt buộc + SA tùy chọn."),
+                new RecordClinicalExaminationRequest(ClinicalFindings: "Đau vùng thượng vị, chỉ định XN bắt buộc + SA tùy chọn.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m),
                 doctorToken))
             {
             }
@@ -2089,7 +2093,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             using (await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/doctor/consultation/{oldVisitCode}/clinical-examination",
-                new RecordClinicalExaminationRequest(ClinicalFindings: "BS 1 khám ban đầu ngày D."),
+                new RecordClinicalExaminationRequest(ClinicalFindings: "BS 1 khám ban đầu ngày D.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m),
                 doctor1TokenD))
             {
             }
@@ -2261,7 +2265,7 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             using (await SendJsonAsync(
                 HttpMethod.Post,
                 $"/api/v1/doctor/consultation/{visitCode}/clinical-examination",
-                new RecordClinicalExaminationRequest(ClinicalFindings: "Kiểm tra đối soát thanh toán E2E-08."),
+                new RecordClinicalExaminationRequest(ClinicalFindings: "Kiểm tra đối soát thanh toán E2E-08.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m),
                 doctorToken))
             {
             }

@@ -94,7 +94,7 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
                 await consultSvc.RecordClinicalExaminationAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
-                    new RecordClinicalExaminationRequest(ClinicalFindings: "Khám ổn định.", TreatmentPlan: "Kiểm thử DR-01..DR-16."));
+                    new RecordClinicalExaminationRequest(ClinicalFindings: "Khám ổn định.", TreatmentPlan: "Kiểm thử DR-01..DR-16.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -463,7 +463,7 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
                 await consultSvc.RecordClinicalExaminationAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
-                    new RecordClinicalExaminationRequest(ClinicalFindings: "Khám tổng quát.", TreatmentPlan: "Kiểm thử RV-T01..20."));
+                    new RecordClinicalExaminationRequest(ClinicalFindings: "Khám tổng quát.", TreatmentPlan: "Kiểm thử RV-T01..20.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m));
 
                 // RV-T19: Calling CompleteClinicalReview on a normal EXAMINATION session -> 409 [INVALID_SESSION_PURPOSE_FOR_REVIEW_COMPLETION]
                 var rv19Ex = await Assert.ThrowsAsync<ConflictException>(() =>
@@ -1309,7 +1309,7 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
                 await consultSvc.RecordClinicalExaminationAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
-                    new RecordClinicalExaminationRequest(ClinicalFindings: "Khám ổn định.", TreatmentPlan: "Kiểm thử CR-E1-05..08."));
+                    new RecordClinicalExaminationRequest(ClinicalFindings: "Khám ổn định.", TreatmentPlan: "Kiểm thử CR-E1-05..08.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -1727,7 +1727,11 @@ public sealed class StageE1Pr857ReviewFixesAndConcurrencyPostgresTests : IClassF
             visitCode,
             new RecordClinicalExaminationRequest(
                 ClinicalFindings: "Khám lâm sàng ban đầu ổn định.",
-                TreatmentPlan: "Theo dõi cận lâm sàng PR #857."));
+                TreatmentPlan: "Theo dõi cận lâm sàng PR #857.",
+                BpSystolicMmhg: 120,
+                BpDiastolicMmhg: 80,
+                PulseBpm: 76,
+                TemperatureC: 36.7m));
         var created = await consultSvc.CreateDiagnosticOrderAsync(
             fx.Doctor1UserId,
             visitCode,

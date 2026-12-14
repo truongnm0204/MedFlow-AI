@@ -1558,6 +1558,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     public async Task RecordClinicalExamination_FinalizedRecordOrConcurrencyMismatch_ThrowsConflictException()
     {
         var opened = await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
         var recordId = opened.ClinicalContext.MedicalRecordId!.Value;
 
         await Assert.ThrowsAsync<ConflictException>(
@@ -1597,6 +1598,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
         var opened = await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
         Assert.Equal("IN_PROGRESS", opened.WorkspaceState);
         Assert.Equal(3, opened.Queue!.StateVersion);
+        await SeedRecordedVitalSignsAsync(11);
 
         var result = await _service.CreateDiagnosticOrderAsync(
             3,
@@ -1670,6 +1672,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     public async Task CreateDiagnosticOrder_BatchItemsAndTransitionToAwaitingResults_TransitionsVisitAndCompletesClinicalQueueEntry()
     {
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
 
         var result = await _service.CreateDiagnosticOrderAsync(
             3,
@@ -1718,6 +1721,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     public async Task CreateDiagnosticOrder_NonMandatoryOrder_KeepsAllMandatoryResultsReadyTrue()
     {
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
 
         var result = await _service.CreateDiagnosticOrderAsync(
             3,
@@ -1854,6 +1858,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     public async Task CreateDiagnosticOrder_NotFoundAndConflictGuards_ThrowExpectedExceptions()
     {
         var opened = await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
         var recordId = opened.ClinicalContext.MedicalRecordId!.Value;
 
         // Unknown service -> 404
@@ -1954,6 +1959,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     public async Task GetDiagnosticOrderCatalog_ReturnsHospitalScopedDiagnosticServicesWithAuthorizationPriceCategoryAndActiveOrders()
     {
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
         await _service.CreateDiagnosticOrderAsync(
             3,
             "VIS-202610-0011",
@@ -2637,6 +2643,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     public async Task CompleteVisit_WhenDiagnosticQueueOrOrderPending_ThrowsConflictException()
     {
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
         await _service.RecordDiagnosisAsync(
             3,
             "VIS-202610-0011",
@@ -2806,6 +2813,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     public async Task GetDiagnosticResults_VisitWithFinalizedAndPendingOrders_ReturnsResultsVersionHistoryStaffAttributionAndFilters()
     {
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
 
         _db.Staff.AddRange(
             new Staff
@@ -2974,6 +2982,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     public async Task ReviewDiagnosticResults_InProgressVisitWithReadyResults_AppendsClinicalInterpretationRevisionIncrementsStateVersionAndWritesAudit()
     {
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
 
         await _service.CreateDiagnosticOrderAsync(
             3,
@@ -3073,6 +3082,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
 
         // 2. Open workspace, no diagnostic orders yet -> 409 ConflictException
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
         await Assert.ThrowsAsync<ConflictException>(
             () => _service.ReviewDiagnosticResultsAsync(3, "VIS-202610-0011"));
 
@@ -3298,6 +3308,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     public async Task CreateAdditionalDiagnosticOrder_AfterFinalizedInitialOrder_LinksFollowUpOrderAppendsRevisionRelocksSummaryAndWritesAudit()
     {
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
 
         var initialResult = await _service.CreateDiagnosticOrderAsync(
             3,
@@ -3428,6 +3439,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     public async Task CreateAdditionalDiagnosticOrder_RepeatSameService_RejectedWhilePendingOrDraft_AllowedAfterFinalized()
     {
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
 
         var firstResponse = await _service.CreateDiagnosticOrderAsync(
             3,
@@ -3554,6 +3566,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
         _db.QueueEntries.AddRange(round1DiagQueue, returnQueueRound1);
         _db.DiagnosticOrders.Add(round1Order);
         await _db.SaveChangesAsync();
+        await SeedRecordedVitalSignsAsync(11);
 
         var response = await _service.CreateAdditionalDiagnosticOrderAsync(
             3,
@@ -3795,6 +3808,7 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
         await _db.SaveChangesAsync();
 
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+        await SeedRecordedVitalSignsAsync(11);
 
         // Remove active ServicePrice for Service 5 -> CreateDiagnosticOrder must reject 409 (never free by default!)
         var pricesForSvc5 = await _db.ServicePrices.Where(sp => sp.ServiceId == 5).ToListAsync();
@@ -4092,5 +4106,51 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
         Assert.Equal(0, summary.PerformedAwaitingResultCount);
         Assert.True(summary.AllMandatoryResultsReady);
         Assert.True(summary.AllOrdersResolvedForCompletion);
+    }
+
+    private async Task SeedRecordedVitalSignsAsync(long visitId)
+    {
+        const string vitalsJson = """{"bp_systolic_mmhg":120,"bp_diastolic_mmhg":80,"pulse_bpm":76,"temperature_c":36.7,"spo2_percent":98,"height_cm":168,"weight_kg":62,"bmi":22.0}""";
+        var record = await _db.MedicalRecords
+            .Where(m => m.VisitId == visitId)
+            .OrderByDescending(m => m.Id)
+            .FirstOrDefaultAsync();
+
+        if (record is null)
+        {
+            record = new MedicalRecord
+            {
+                VisitId = visitId,
+                CreatedByDoctorId = 1,
+                Status = "DRAFT",
+            };
+            _db.MedicalRecords.Add(record);
+            await _db.SaveChangesAsync();
+        }
+
+        var revision = await _db.MedicalRecordRevisions
+            .Where(r => r.MedicalRecordId == record.Id)
+            .OrderByDescending(r => r.RevisionNo)
+            .ThenByDescending(r => r.Id)
+            .FirstOrDefaultAsync();
+
+        if (revision is null)
+        {
+            _db.MedicalRecordRevisions.Add(new MedicalRecordRevision
+            {
+                MedicalRecordId = record.Id,
+                RevisionNo = 1,
+                VitalSigns = vitalsJson,
+                EditedByDoctorId = 1,
+                RecordedAt = new DateTime(2026, 10, 22, 8, 52, 0),
+                IsConfirmed = false,
+            });
+        }
+        else
+        {
+            revision.VitalSigns = vitalsJson;
+        }
+
+        await _db.SaveChangesAsync();
     }
 }

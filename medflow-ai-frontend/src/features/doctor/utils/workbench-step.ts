@@ -25,6 +25,30 @@ export const WORKBENCH_STEPS: readonly WorkbenchStepDefinition[] = [
 /** Không đủ dữ liệu thì khoá, không tự suy ra lý do nghiệp vụ. */
 export const STEP_NO_DATA_REASON = 'Chưa có dữ liệu để thực hiện';
 
+export const MISSING_VITALS_FOR_DIAGNOSTIC_REASON =
+  'Vui lòng ghi nhận số liệu sinh hiệu cho bệnh nhân trước khi chỉ định cận lâm sàng.';
+
+export function hasRecordedVitalSigns(context: ConsultationClinicalContextDto): boolean {
+  const hasDoctorRevision =
+    context.medicalRecordId !== null &&
+    context.medicalRecordId !== undefined &&
+    context.currentRevisionNo !== null &&
+    context.currentRevisionNo !== undefined &&
+    context.currentRevisionNo >= 1;
+  if (!hasDoctorRevision) return false;
+
+  const v = context.vitalSigns;
+  return (
+    v.bpSystolicMmhg !== null ||
+    v.bpDiastolicMmhg !== null ||
+    v.pulseBpm !== null ||
+    v.temperatureC !== null ||
+    v.spo2Percent !== null ||
+    v.heightCm !== null ||
+    v.weightKg !== null
+  );
+}
+
 export interface StepGate {
   enabled: boolean;
   disabledReason: string | null;
@@ -168,6 +192,12 @@ export function resolveStepGate(
       return {
         enabled: false,
         disabledReason: workspace.readOnlyReason?.trim() || STEP_NO_DATA_REASON,
+      };
+    }
+    if (!hasRecordedVitalSigns(context)) {
+      return {
+        enabled: false,
+        disabledReason: MISSING_VITALS_FOR_DIAGNOSTIC_REASON,
       };
     }
     return {

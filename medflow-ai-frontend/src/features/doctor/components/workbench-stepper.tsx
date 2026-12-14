@@ -7,6 +7,7 @@ export interface WorkbenchStepperProps {
   currentStep: number;
   viewedStep: number;
   gates: Record<number, StepGate>;
+  examCompleted?: boolean;
   onSelectStep: (step: number) => void;
 }
 
@@ -19,6 +20,7 @@ export function WorkbenchStepper({
   currentStep,
   viewedStep,
   gates,
+  examCompleted = true,
   onSelectStep,
 }: WorkbenchStepperProps) {
   return (
@@ -26,7 +28,7 @@ export function WorkbenchStepper({
       {steps.map((step, index) => {
         const stepNo = index + 1;
         const isCurrent = stepNo === currentStep;
-        const isDone = stepNo < currentStep;
+        const isDone = stepNo < currentStep && (stepNo !== 1 || examCompleted);
         const isViewed = stepNo === viewedStep && !isCurrent;
         const gate = gates[stepNo] ?? { enabled: true, disabledReason: null };
         const canView = stepNo <= currentStep && gate.enabled;
