@@ -526,4 +526,128 @@ describe('DoctorWorkbenchPage (U1)', () => {
       expect(timelineCallsAfter).toBeGreaterThan(timelineCallsBefore);
     });
   });
+
+  it('immediately updates workspace status and primary action after clicking Bắt đầu khám when URL uses alias ?visit=vis-xxxx (#1054)', async () => {
+    let opened = false;
+    const calledReturn = structuredClone(CONSULTATION_WORKSPACE_RETURN_IN_PROGRESS_MOCK);
+    calledReturn.workspaceState = 'CALLED';
+    calledReturn.canEditClinical = false;
+    calledReturn.allowedActions = CONSULTATION_WORKSPACE_CALLED_MOCK.allowedActions;
+    calledReturn.visit = {
+      ...calledReturn.visit,
+      visitId: 2226,
+      visitCode: 'VIS-202612-2226',
+      status: 'CALLED',
+      statusLabel: 'Đã gọi vào phòng',
+    };
+    if (!calledReturn.queue) throw new Error('mock must have queue');
+    calledReturn.queue = {
+      ...calledReturn.queue,
+      queueType: 'RETURN_CONSULTATION',
+      status: 'CALLED',
+      queueGroup: 'CALLED',
+      stateVersion: 3,
+    };
+
+    const openedReturn = structuredClone(CONSULTATION_WORKSPACE_RETURN_IN_PROGRESS_MOCK);
+    openedReturn.workspaceState = 'IN_PROGRESS';
+    openedReturn.canEditClinical = true;
+    openedReturn.visit = {
+      ...calledReturn.visit,
+      status: 'RETURN_CONSULTATION',
+      statusLabel: 'Đang kết luận chẩn đoán',
+    };
+    openedReturn.queue = {
+      ...calledReturn.queue,
+      status: 'IN_PROGRESS',
+      queueGroup: 'IN_PROGRESS',
+      stateVersion: 4,
+    };
+
+    const getSpy = mockWorkbenchApi((url) => {
+      if (url === '/doctor/assigned-queue') {
+        const snapshot = structuredClone(DOCTOR_ASSIGNED_QUEUE_MOCK);
+        const firstEntry = snapshot.servicePoints[0]?.entries[0];
+        if (snapshot.servicePoints[0] && firstEntry) {
+          snapshot.servicePoints[0].entries = [
+            {
+              ...firstEntry,
+              id: openedReturn.queue!.formattedQueueEntryId,
+              visitCode: 'VIS-202612-2226',
+              patientName: calledReturn.patient.fullName,
+              patientCode: calledReturn.patient.patientCode,
+              ticketNo: calledReturn.queue!.ticketNo,
+              queueNumber: calledReturn.queue!.queueNumber,
+              queueType: 'RETURN_CONSULTATION',
+              status: opened ? 'IN_PROGRESS' : 'CALLED',
+              queueGroup: opened ? 'IN_PROGRESS' : 'CALLED',
+              presenceStatus: 'PRESENT',
+              priority: 'NORMAL',
+              isEligible: true,
+              blockedReason: null,
+              scheduledAt: '2026-12-15T09:00:00',
+            },
+          ];
+        }
+        return snapshot;
+      }
+      if (
+        url === '/doctor/consultation/vis-2226' ||
+        url === '/doctor/consultation/VIS-202612-2226'
+      ) {
+        return opened ? openedReturn : calledReturn;
+      }
+      if (url.startsWith('/doctor/visits/') && url.endsWith('/timeline')) {
+        return {
+          ...TIMELINE_MOCK,
+          visitCode: 'VIS-202612-2226',
+          visitStatus: opened ? 'RETURN_CONSULTATION' : 'CALLED',
+          stages: [
+            { code: 'CHECKED_IN', label: 'Check-in', state: 'DONE' },
+            { code: 'CLS_IN_PROGRESS', label: 'CLS', state: 'DONE' },
+            { code: 'CONCLUSION_PRESCRIBE', label: 'Kết luận', state: 'CURRENT' },
+          ],
+        };
+      }
+      return undefined;
+    });
+
+    const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url) => {
+      if (url === '/doctor/consultation/VIS-202612-2226/open') {
+        opened = true;
+        return { data: openedReturn };
+      }
+      throw new AxiosError('Unmocked POST', 'ERR_NETWORK');
+    });
+
+    renderWorkbench('/doctor/workbench?visit=vis-2226');
+
+    expect(await screen.findByText('Đã gọi vào phòng')).toBeInTheDocument();
+    const startBtn = await screen.findByRole('button', { name: 'Bắt đầu khám' });
+    await waitFor(() => {
+      expect(startBtn).toBeEnabled();
+    });
+    const timelineCallsBefore = getSpy.mock.calls.filter(([u]) =>
+      String(u).endsWith('/timeline'),
+    ).length;
+
+    fireEvent.click(startBtn);
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/doctor/consultation/VIS-202612-2226/open',
+        expect.objectContaining({ expectedStateVersion: 3 }),
+      );
+    });
+
+    expect(await screen.findByText('Đang kết luận chẩn đoán')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bắt đầu khám' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Ký & hoàn tất' })).toBeInTheDocument();
+    await waitFor(() => {
+      const timelineCallsAfter = getSpy.mock.calls.filter(([u]) =>
+        String(u).endsWith('/timeline'),
+      ).length;
+      expect(timelineCallsAfter).toBeGreaterThan(timelineCallsBefore);
+    });
+  });
 });
