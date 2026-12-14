@@ -328,4 +328,26 @@ describe('DispenseWorkbenchPage — hàng đợi và khoá bước theo contract
     expect(await screen.findByText('Lỗi tải hàng đợi')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Thử lại/ })).toBeInTheDocument();
   });
+
+  it('tab Tất cả hiển thị tổng số đơn across tabs thay vì totalCount theo tab rỗng', async () => {
+    mockWorkbenchApi({
+      queue: {
+        totalCount: 0,
+        counts: {
+          byTab: {
+            CHO_THANH_TOAN: 2,
+            CHO_SOAN: 0,
+            DANG_SOAN: 1,
+            SAN_SANG_PHAT: 3,
+            DA_PHAT: 4,
+          },
+        },
+        items: [],
+      },
+    });
+    renderWorkbench('/pharmacy/dispense-workbench');
+
+    expect(await screen.findByRole('button', { name: 'Tất cả (10)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chờ soạn (0)' })).toBeInTheDocument();
+  });
 });

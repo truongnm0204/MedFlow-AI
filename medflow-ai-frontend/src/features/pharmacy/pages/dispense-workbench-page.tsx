@@ -142,7 +142,7 @@ export function DispenseWorkbenchPage() {
                     errorMessage={c.contextError}
                     nextLockReason={c.step1Reason}
                     onRetry={c.refresh}
-                    onPaymentChecked={c.refresh}
+                    onPaymentChecked={c.handlePaymentSettled}
                     onNext={() => c.setActiveStep(2)}
                   />
                 )}

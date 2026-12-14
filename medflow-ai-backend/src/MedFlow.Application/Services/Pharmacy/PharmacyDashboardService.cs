@@ -421,7 +421,7 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
                 ? Math.Max(0, todayDateOnly.Year - patient.DateOfBirth.Value.Year)
                 : 0;
 
-            var prescribingDoctor = FormatDoctorDisplayName(doctor);
+            var prescribingDoctor = PharmacyDisplayHelper.FormatDoctorName(doctor) ?? "Bác sĩ điều trị";
             var departmentRoom = FormatDepartmentRoom(room, department, hospital.Name);
             var prescribedAt = (prescription.IssuedAt ?? prescription.CreatedAt)?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "08:00";
 
@@ -432,7 +432,9 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
                 PrescriptionPaymentSummaryReader.StatusPaid,
                 StringComparison.Ordinal);
             var paymentStatus = status == "DISPENSED" || hasPaidMedicine
-                ? "PAID_QR"
+                ? (string.Equals(medicinePayment?.PaymentMethod, "CASH", StringComparison.OrdinalIgnoreCase)
+                    ? "PAID_CASH"
+                    : "PAID_QR")
                 : string.Equals(medicinePayment?.Status, PrescriptionPaymentSummaryReader.StatusUnpriced, StringComparison.Ordinal)
                     ? "UNPRICED"
                     : "PENDING_PAYMENT";
@@ -566,11 +568,6 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
             x.Entry.Status == "DISPENSED" &&
             x.DispensedOrIssuedDate.HasValue &&
             DateOnly.FromDateTime(x.DispensedOrIssuedDate.Value) == todayDateOnly);
-
-        if (dispensedTodayCount == 0)
-        {
-            dispensedTodayCount = allQueueEntriesWithMeta.Count(x => x.Entry.Status == "DISPENSED");
-        }
 
         var stats = hasDispense || hasPatientRead
             ? new PharmacyStatsDto(
@@ -729,26 +726,6 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
                entry.PatientName.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                entry.PatientCode.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                entry.PrescribingDoctor.Contains(keyword, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string FormatDoctorDisplayName(Doctor? doctor)
-    {
-        var staffName = doctor?.Staff?.FullName?.Trim();
-        if (string.IsNullOrWhiteSpace(staffName))
-        {
-            return "Bác sĩ điều trị";
-        }
-
-        var title = doctor?.ProfessionalTitle?.Trim();
-        if (!string.IsNullOrWhiteSpace(title) &&
-            !staffName.StartsWith(title, StringComparison.OrdinalIgnoreCase))
-        {
-            return $"{title} {staffName}";
-        }
-
-        return staffName.StartsWith("BS", StringComparison.OrdinalIgnoreCase)
-            ? staffName
-            : $"BS. {staffName}";
     }
 
     private static string FormatDepartmentRoom(HospitalRoom? room, Department? department, string fallbackHospitalName)

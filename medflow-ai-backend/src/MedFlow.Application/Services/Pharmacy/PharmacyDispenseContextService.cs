@@ -397,6 +397,9 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
             from prescribingStaff in _db.Staff.AsNoTracking()
                 .Where(s => _db.Doctors.Any(d => d.Id == p.PrescribingDoctorId && d.StaffId == s.Id))
                 .DefaultIfEmpty()
+            from department in _db.Departments.AsNoTracking()
+                .Where(dept => dept.Id == (room != null ? room.DepartmentId : null))
+                .DefaultIfEmpty()
             where (isNumeric
                       ? p.Id == parsedId || (p.PrescriptionCode != null && p.PrescriptionCode.ToUpper() == upper)
                       : p.PrescriptionCode != null && p.PrescriptionCode.ToUpper() == upper)
@@ -412,6 +415,7 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
                 Visit = v,
                 Patient = pt,
                 Room = room,
+                Department = department,
                 PrescribingDoctor = prescribingDoctor,
                 PrescribingStaff = prescribingStaff,
             };
@@ -434,12 +438,17 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
             throw new ConflictException("Đơn thuốc đã bị thay thế bởi đơn thuốc mới hơn.");
         }
 
-        var doctorName = record.PrescribingDoctor is null
+        var doctorName = PharmacyDisplayHelper.FormatDoctorName(
+            record.PrescribingDoctor,
+            record.PrescribingStaff,
+            fallback: null);
+        var roomLabel = record.Room is null
             ? null
-            : FormatDoctorName(record.PrescribingDoctor, record.PrescribingStaff);
-        var departmentRoom = record.Room is null
-            ? null
-            : $"{(!string.IsNullOrWhiteSpace(record.Room.RoomCode) ? record.Room.RoomCode : record.Room.Name)} • Khoa Dược";
+            : (!string.IsNullOrWhiteSpace(record.Room.RoomCode) ? record.Room.RoomCode : record.Room.Name);
+        var deptLabel = record.Department?.Name;
+        var departmentRoom = !string.IsNullOrWhiteSpace(roomLabel) && !string.IsNullOrWhiteSpace(deptLabel)
+            ? $"{roomLabel} • {deptLabel}"
+            : (!string.IsNullOrWhiteSpace(deptLabel) ? deptLabel : roomLabel);
 
         return new ResolvedContext(record.Prescription, record.Visit, record.Patient, doctorName, departmentRoom);
     }
@@ -631,23 +640,6 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
         {
             throw new ConflictException("Lượt khám đã hủy hoặc không đến, không thể thao tác tại nhà thuốc.");
         }
-    }
-
-    private static string? FormatDoctorName(Doctor doctor, Staff? staff)
-    {
-        var fullName = staff?.FullName?.Trim();
-        if (string.IsNullOrWhiteSpace(fullName))
-        {
-            return doctor.DoctorCode;
-        }
-
-        var title = doctor.ProfessionalTitle?.Trim();
-        if (!string.IsNullOrWhiteSpace(title) && !fullName.StartsWith(title, StringComparison.OrdinalIgnoreCase))
-        {
-            return $"{title} {fullName}";
-        }
-
-        return fullName.StartsWith("BS", StringComparison.OrdinalIgnoreCase) ? fullName : $"BS. {fullName}";
     }
 
     private sealed record ResolvedContext(

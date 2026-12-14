@@ -14,13 +14,16 @@ import { toContext, toQueueCounts, toQueueItem } from './dispense-workbench.norm
 export async function fetchDispenseQueue(
   params: DispenseQueueQueryParams,
 ): Promise<DispenseQueueResult> {
-  const requestParams: Record<string, string | number> = {
+  const requestParams: Record<string, string | number | boolean> = {
     tab: params.tab,
     paymentStatus: params.paymentStatus ?? 'ALL',
     page: params.page ?? 1,
     pageSize: params.pageSize ?? 10,
     sort: params.sort ?? 'ticket',
   };
+  if (params.tab === 'DA_PHAT') {
+    requestParams.includeDispensedHistory = true;
+  }
   if (params.date?.trim()) requestParams.date = params.date.trim();
   if (params.keyword?.trim()) requestParams.keyword = params.keyword.trim();
 

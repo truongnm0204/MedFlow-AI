@@ -262,18 +262,14 @@ public sealed class PrepareMedicinesService : IPrepareMedicinesService
                 : prescribedQty;
             var isPrepared = existingDi != null || (pickedQty == prescribedQty && selectedBatchId.HasValue);
 
-            var usageInstruction = string.Join(" • ", new[]
-            {
-                pi.Instructions,
-                pi.DoseScheduleText,
-                pi.Frequency,
-                pi.AdministrationRoute,
-            }.Where(s => !string.IsNullOrWhiteSpace(s)));
-
-            if (string.IsNullOrWhiteSpace(usageInstruction))
-            {
-                usageInstruction = "Theo chỉ dẫn của bác sĩ điều trị";
-            }
+            var usageInstruction = PharmacyDisplayHelper.FormatDosageInstruction(
+                [
+                    pi.Instructions,
+                    pi.DoseScheduleText,
+                    pi.Frequency,
+                    pi.AdministrationRoute,
+                ],
+                "Theo chỉ dẫn của bác sĩ điều trị");
 
             itemDtos.Add(new PrepareMedicineItemDto(
                 Id: pi.Id,

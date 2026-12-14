@@ -298,12 +298,12 @@ public sealed class DispensingResultService : IDispensingResultService
             ? PatientProfileService.MaskedVerifiedIdentityText
             : "Chưa cập nhật CCCD";
 
-        var prescribingDoctorFormatted = FormatDoctorDisplayName(doctor, room);
-        var dispensingPharmacistFormatted = !string.IsNullOrWhiteSpace(dispensingStaff.FullName)
-            ? (dispensingStaff.FullName.StartsWith("DS", StringComparison.OrdinalIgnoreCase)
-                ? dispensingStaff.FullName
-                : $"DS. {dispensingStaff.FullName}")
-            : "Chưa cập nhật";
+        var doctorLabel = PharmacyDisplayHelper.FormatDoctorName(doctor, fallback: "Chưa cập nhật") ?? "Chưa cập nhật";
+        var roomLabel = !string.IsNullOrWhiteSpace(room?.Name) ? room.Name : room?.RoomCode;
+        var prescribingDoctorFormatted = !string.IsNullOrWhiteSpace(roomLabel) && doctor is not null
+            ? $"{doctorLabel} ({roomLabel})"
+            : doctorLabel;
+        var dispensingPharmacistFormatted = PharmacyDisplayHelper.FormatPharmacistName(dispensingStaff);
 
         var dispensedAtFormatted = (dispense.DispensedAt ?? dispense.PreparedAt)?
             .ToString("dd/MM/yyyy • HH:mm:ss", CultureInfo.InvariantCulture)
@@ -319,14 +319,14 @@ public sealed class DispensingResultService : IDispensingResultService
         };
 
         var hasPaid = payment is not null && string.Equals(payment.Status, "PAID", StringComparison.OrdinalIgnoreCase);
-        decimal? totalAmount = null;
-        const string totalAmountFormatted = "Chưa có dữ liệu";
+        var medicineCharges = await PharmacyDisplayHelper.LoadActiveMedicineChargesAsync(_db, prescription.Id, ct);
 
         var paymentSummary = hasPaid
             ? $"Đã thanh toán viện phí {FormatVnd(payment!.Amount ?? 0m)} qua {(payment.ExternalReference != null ? "VietQR" : "hệ thống viện phí")} • Hóa đơn {payment.PaymentCode ?? payment.Id.ToString(CultureInfo.InvariantCulture)}"
             : "Chưa ghi nhận thanh toán viện phí";
 
         var mappedItems = new List<DispensedLineItemDto>(dispenseItems.Count);
+        var lineTotals = new List<decimal?>(dispenseItems.Count);
         for (var i = 0; i < dispenseItems.Count; i++)
         {
             var di = dispenseItems[i];
@@ -363,6 +363,13 @@ public sealed class DispensingResultService : IDispensingResultService
                 ? batch.ExpiryDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
                 : "Chưa cập nhật";
 
+            var (unitPrice, lineTotal, unitPriceFormatted, lineTotalFormatted) = PharmacyDisplayHelper.ResolveLinePrice(
+                medicineCharges,
+                di.PrescriptionItemId,
+                pi?.MedicineId ?? medicine?.Id,
+                qty);
+            lineTotals.Add(lineTotal);
+
             mappedItems.Add(new DispensedLineItemDto(
                 Id: $"di-{di.Id}",
                 OrderIndex: i + 1,
@@ -373,9 +380,13 @@ public sealed class DispensingResultService : IDispensingResultService
                 BatchCode: batchCode,
                 ExpiryDate: expiryDateFormatted,
                 ShelfLocation: "Chưa cập nhật",
-                UnitPriceFormatted: "Chưa có dữ liệu",
-                LineTotalFormatted: "Chưa có dữ liệu"));
+                UnitPriceFormatted: unitPriceFormatted,
+                LineTotalFormatted: lineTotalFormatted,
+                UnitPrice: unitPrice,
+                LineTotal: lineTotal));
         }
+
+        var (totalAmount, totalAmountFormatted) = PharmacyDisplayHelper.ResolveTotalAmount(medicineCharges, lineTotals);
 
         var distinctBatchesCount = dispenseItems
             .Where(di => di.MedicineBatchId.HasValue)
@@ -551,43 +562,6 @@ public sealed class DispensingResultService : IDispensingResultService
         }
 
         return hasHospitalProof;
-    }
-
-    private static string FormatDoctorDisplayName(Doctor? doctor, HospitalRoom? room)
-    {
-        if (doctor is null)
-        {
-            return "Chưa cập nhật";
-        }
-
-        var fullName = doctor.Staff?.FullName?.Trim();
-        var title = doctor.ProfessionalTitle?.Trim();
-
-        string doctorName;
-        if (!string.IsNullOrWhiteSpace(fullName) && !string.IsNullOrWhiteSpace(title))
-        {
-            doctorName = fullName.StartsWith(title, StringComparison.OrdinalIgnoreCase)
-                ? fullName
-                : $"{title} {fullName}";
-        }
-        else if (!string.IsNullOrWhiteSpace(fullName))
-        {
-            doctorName = fullName.StartsWith("BS", StringComparison.OrdinalIgnoreCase)
-                ? fullName
-                : $"BS. {fullName}";
-        }
-        else
-        {
-            doctorName = !string.IsNullOrWhiteSpace(doctor.DoctorCode) ? doctor.DoctorCode : "Chưa cập nhật";
-        }
-
-        var roomLabel = !string.IsNullOrWhiteSpace(room?.Name) ? room.Name : room?.RoomCode;
-        if (!string.IsNullOrWhiteSpace(roomLabel))
-        {
-            return $"{doctorName} ({roomLabel})";
-        }
-
-        return doctorName;
     }
 
     private static string FormatDispenseCode(MedicationDispense dispense, DateTime fallbackUtc)
