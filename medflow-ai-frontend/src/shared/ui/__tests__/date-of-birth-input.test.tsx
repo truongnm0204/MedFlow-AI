@@ -31,4 +31,23 @@ describe('DateOfBirthInput', () => {
     render(<DateOfBirthInput label="Ngày sinh" value="1985-03-12" onChange={vi.fn()} />);
     expect(screen.getByLabelText('Ngày sinh')).toHaveValue('12/03/1985');
   });
+
+  it('shows format error on blur when typed value is invalid or incomplete', () => {
+    render(<DateOfBirthInput label="Ngày sinh" onChange={vi.fn()} />);
+    const input = screen.getByLabelText('Ngày sinh');
+    fireEvent.change(input, { target: { value: '31022004' } });
+    fireEvent.blur(input);
+    expect(
+      screen.getByText('Ngày sinh phải theo định dạng dd/MM/yyyy và là ngày hợp lệ'),
+    ).toBeInTheDocument();
+  });
+
+  it('normalizes pasted ISO date to dd/MM/yyyy and emits ISO', () => {
+    const onChange = vi.fn();
+    render(<DateOfBirthInput label="Ngày sinh" onChange={onChange} />);
+    const input = screen.getByLabelText('Ngày sinh') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '1990-05-20' } });
+    expect(input.value).toBe('20/05/1990');
+    expect(onChange).toHaveBeenLastCalledWith('1990-05-20');
+  });
 });

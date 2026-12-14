@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 import { apiClient } from '@/shared/lib/axios';
+import { isValidIsoDate, parseVnToIso } from '@/shared/lib/dob';
 
 import type { VisitPurpose } from '../constants/visit-purpose';
 import type {
@@ -737,6 +738,7 @@ interface PatientDetailResponseDto {
   gender: string;
   age: number;
   dateOfBirth: string;
+  dateOfBirthIso?: string | null;
   cccd: string;
   phone: string;
   bhytNumber: string | null;
@@ -771,6 +773,7 @@ function mapTodayAppointmentStatus(status: string): PatientTodayAppointment['sta
 }
 
 function mapPatientDetail(data: PatientDetailResponseDto): PatientDetail {
+  const dobRaw = typeof data.dateOfBirth === 'string' ? data.dateOfBirth : '';
   return {
     id: String(data.id),
     patientCode: data.patientCode,
@@ -778,6 +781,7 @@ function mapPatientDetail(data: PatientDetailResponseDto): PatientDetail {
     gender: GENDERS[data.gender?.toUpperCase() ?? ''] ?? 'OTHER',
     age: data.age,
     dateOfBirth: data.dateOfBirth,
+    dateOfBirthIso: data.dateOfBirthIso ?? (isValidIsoDate(dobRaw) ? dobRaw : parseVnToIso(dobRaw)),
     cccd: data.cccd,
     phone: data.phone,
     bhytNumber: data.bhytNumber ?? data.healthInsuranceNumber ?? null,

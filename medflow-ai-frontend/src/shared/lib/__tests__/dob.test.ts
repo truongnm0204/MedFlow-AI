@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatIsoToVn,
   formatIsoToVnLong,
+  isValidDobIso,
   isValidIsoDate,
   maskVnDateInput,
   parseVnToIso,
@@ -33,10 +34,18 @@ describe('dob helpers (locale-independent dd/MM/yyyy)', () => {
     expect(formatIsoToVnLong('bogus')).toBe('');
   });
 
-  it('masks typed digits into dd/MM/yyyy', () => {
+  it('masks typed digits into dd/MM/yyyy and normalizes pasted ISO dates', () => {
     expect(maskVnDateInput('02042004')).toBe('02/04/2004');
     expect(maskVnDateInput('02/04/2004')).toBe('02/04/2004');
     expect(maskVnDateInput('0204')).toBe('02/04');
     expect(maskVnDateInput('02')).toBe('02');
+    expect(maskVnDateInput('1990-05-20')).toBe('20/05/1990');
+    expect(maskVnDateInput('2004/04/02')).toBe('02/04/2004');
+  });
+
+  it('enforces minimum year 1900 and max date for DOB ISO', () => {
+    expect(isValidDobIso('1899-12-31', '2026-12-15')).toBe(false);
+    expect(isValidDobIso('1900-01-01', '2026-12-15')).toBe(true);
+    expect(isValidDobIso('2026-12-16', '2026-12-15')).toBe(false);
   });
 });
