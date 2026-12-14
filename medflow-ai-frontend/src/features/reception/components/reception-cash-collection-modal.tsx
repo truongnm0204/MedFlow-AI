@@ -276,6 +276,21 @@ export function ReceptionCashCollectionModal({
                   ))}
                 </ul>
 
+                {receipt.enrolledQueueEntry?.ticketNo ? (
+                  <div className="rounded-xl border border-emerald-200 bg-white px-3 py-2 text-emerald-900">
+                    Đã tự động cấp số hàng đợi:{' '}
+                    <strong className="font-mono">{receipt.enrolledQueueEntry.ticketNo}</strong>
+                    {receipt.enrolledQueueEntry.servicePointName
+                      ? ` • ${receipt.enrolledQueueEntry.servicePointName}`
+                      : ''}
+                  </div>
+                ) : receipt.enrollmentStatus &&
+                  receipt.enrollmentStatus !== 'NOT_REQUIRED' &&
+                  receipt.enrollmentStatus !== 'NOT_REQUESTED' &&
+                  receipt.enrollmentOutcomeMessage ? (
+                  <Alert tone="warning">{receipt.enrollmentOutcomeMessage}</Alert>
+                ) : null}
+
                 <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
                   <Button
                     type="button"

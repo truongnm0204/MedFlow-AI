@@ -427,6 +427,11 @@ export interface CompleteClinicalReviewRequest {
   clinicalNote?: string | null;
 }
 
+export interface HandoffToDiagnosticRequest {
+  clinicalNote?: string | null;
+  expectedStateVersion?: number | null;
+}
+
 export interface Icd10CatalogItemDto {
   id: number;
   code: string;

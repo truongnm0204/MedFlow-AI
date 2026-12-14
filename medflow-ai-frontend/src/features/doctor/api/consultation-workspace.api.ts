@@ -8,6 +8,7 @@ import type {
   CreateDiagnosticOrderRequest,
   CreatePrescriptionRequest,
   DiagnosticOrderCatalogResponseDto,
+  HandoffToDiagnosticRequest,
   Icd10CatalogItemDto,
   OpenConsultationWorkspaceRequest,
   RecordClinicalExaminationRequest,
@@ -275,6 +276,22 @@ export async function approveOverdueReturnResults(
   const { data } = await apiClient.post<ConsultationWorkspaceResponseDto>(
     `/doctor/consultation/${encodedVisit}/approve-overdue-results`,
     payload,
+  );
+  return data;
+}
+
+/**
+ * Bác sĩ phụ trách xác nhận bàn giao bệnh nhân sang bước thanh toán / cận lâm sàng
+ * (`POST /doctor/consultation/{idOrCode}/handoff-to-diagnostic` — ADR-0061 / QE-23 / #1044).
+ */
+export async function handoffToDiagnostic(
+  idOrCode: string,
+  payload?: HandoffToDiagnosticRequest,
+): Promise<ConsultationWorkspaceResponseDto> {
+  const encodedVisit = encodeURIComponent(idOrCode.trim());
+  const { data } = await apiClient.post<ConsultationWorkspaceResponseDto>(
+    `/doctor/consultation/${encodedVisit}/handoff-to-diagnostic`,
+    payload ?? {},
   );
   return data;
 }

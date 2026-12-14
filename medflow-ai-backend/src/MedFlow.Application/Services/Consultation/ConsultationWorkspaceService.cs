@@ -31,6 +31,9 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
     public const string PatientNotCheckedInMessage =
         "[PATIENT_NOT_CHECKED_IN] Bệnh nhân chưa check-in tại quầy tiếp đón";
 
+    public const string MissingVitalSignsForDiagnosticOrderMessage =
+        "[VITAL_SIGNS_REQUIRED] Vui lòng ghi nhận số liệu sinh hiệu cho bệnh nhân trước khi chỉ định cận lâm sàng.";
+
     private static readonly string[] AllowedWorkspacePermissions =
     [
         PermissionCodes.MedicalRecordWrite,
@@ -662,6 +665,10 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             visitDiagnosesForCatalog);
         var workspaceState = ResolveWorkspaceState(visit, activeEntry, diagnosticSummary.OpenQueueEntries);
         var latestMedicalRecord = await TryLoadLatestMedicalRecordAsync(visit.Id, ct);
+        var latestRevision = latestMedicalRecord is not null
+            ? await TryLoadLatestMedicalRecordRevisionAsync(latestMedicalRecord.Id, ct)
+            : null;
+        var hasRecordedVitalSigns = HasRecordedVitalSigns(latestRevision);
         var isRecordFinalized = string.Equals(
             latestMedicalRecord?.Status?.Trim(),
             "FINALIZED",
@@ -674,12 +681,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             ? null
             : ResolveReadOnlyReason(canEditClinical, workspaceState, isRecordFinalized, hasMedicalRecordWrite);
 
-        var canCreateDiagnosticOrder = workspaceState == "IN_PROGRESS" && !isRecordFinalized && hasDiagnosticOrder;
-        var disabledReason = canCreateDiagnosticOrder
-            ? null
-            : !hasDiagnosticOrder
-                ? "Bác sĩ không có quyền chỉ định cận lâm sàng."
-                : clinicalDisabledReason ?? "Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra.";
+        var (canCreateDiagnosticOrder, disabledReason) = ResolveDiagnosticOrderAvailability(
+            workspaceState,
+            isRecordFinalized,
+            hasDiagnosticOrder,
+            hasRecordedVitalSigns,
+            clinicalDisabledReason);
 
         var referenceDate = activeEntry?.QueueDate
             ?? (visit.CheckedInAt.HasValue
@@ -1292,6 +1299,11 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         }
 
         var hasNewMandatoryItem = resolvedItems.Any(r => r.Item.RequiredForConclusion);
+
+        if (!HasRecordedVitalSigns(latestRevision))
+        {
+            throw new ConflictException(MissingVitalSignsForDiagnosticOrderMessage);
+        }
 
         // #869: đề xuất thứ tự CLS (nhịn đói -> nhóm chuyên môn -> tải điểm) + tôn trọng điều kiện phụ thuộc.
         var routingDependencies = await TryLoadDiagnosticDependenciesAsync(
@@ -2432,6 +2444,16 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         if (tx is not null)
         {
             await tx.CommitAsync(ct);
+        }
+
+        // #1044: Nếu bệnh nhân đã thanh toán / miễn thu CLS trong lúc phiên khám vẫn đang mở,
+        // cấp STT hàng đợi CLS ngay khi bác sĩ xác nhận bàn giao sang Chờ kết quả.
+        try
+        {
+            await _diagnosticQueueAutoEnrollment.EnsureSettledOrdersEnqueuedAsync(visit.Id, ipAddress, ct);
+        }
+        catch
+        {
         }
 
         await MedFlow.Application.Services.Realtime.RealtimePublishSafeExtensions.TryPublishQueueChangedSafeAsync(
@@ -6460,17 +6482,13 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             o.IsResultFinalized &&
             !string.Equals(o.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase)) == true) ||
             diagnosticSummary.CompletedQueueEntries > 0;
+        var hasRecordedVitalSigns = HasRecordedVitalSigns(clinicalContext.VitalSigns);
         var hasRecordedClinicalProgress =
             (clinicalContext.CurrentRevisionNo ?? 0) >= 2 ||
             !string.IsNullOrWhiteSpace(clinicalContext.ClinicalFindings) ||
             !string.IsNullOrWhiteSpace(clinicalContext.ClinicalConclusion) ||
             !string.IsNullOrWhiteSpace(clinicalContext.SymptomHistory) ||
-            clinicalContext.VitalSigns.BpSystolicMmhg.HasValue ||
-            clinicalContext.VitalSigns.PulseBpm.HasValue ||
-            clinicalContext.VitalSigns.TemperatureC.HasValue ||
-            clinicalContext.VitalSigns.Spo2Percent.HasValue ||
-            clinicalContext.VitalSigns.HeightCm.HasValue ||
-            clinicalContext.VitalSigns.WeightKg.HasValue;
+            hasRecordedVitalSigns;
 
         var allowedActions = BuildAllowedActions(
             workspaceState,
@@ -6482,7 +6500,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             diagnosticSummary,
             hasDiagnosticOrders,
             hasReadyDiagnosticResults,
-            hasRecordedClinicalProgress);
+            hasRecordedClinicalProgress,
+            hasRecordedVitalSigns);
         var crossDayPolicy = await MedFlow.Application.Services.Policies.CrossDayVisitPolicyReader.LoadAsync(
             _db,
             doctorAccess.Hospital.Id,
@@ -7448,6 +7467,25 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         }
     }
 
+    private async Task<MedicalRecordRevision?> TryLoadLatestMedicalRecordRevisionAsync(
+        long medicalRecordId,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await _db.MedicalRecordRevisions
+                .AsNoTracking()
+                .Where(r => r.MedicalRecordId == medicalRecordId)
+                .OrderByDescending(r => r.RevisionNo)
+                .ThenByDescending(r => r.Id)
+                .FirstOrDefaultAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     private async Task<Dictionary<long, HospitalRoom>> TryLoadHospitalRoomsAsync(
         long hospitalId,
         CancellationToken ct)
@@ -7571,6 +7609,48 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         }
 
         return true;
+    }
+
+    private static bool HasRecordedVitalSigns(ConsultationVitalSignsDto vitals)
+        => vitals.BpSystolicMmhg.HasValue ||
+           vitals.BpDiastolicMmhg.HasValue ||
+           vitals.PulseBpm.HasValue ||
+           vitals.TemperatureC.HasValue ||
+           vitals.Spo2Percent.HasValue ||
+           vitals.HeightCm.HasValue ||
+           vitals.WeightKg.HasValue;
+
+    private static bool HasRecordedVitalSigns(MedicalRecordRevision? latestRevision)
+        => latestRevision is not null && HasRecordedVitalSigns(ParseVitalSigns(latestRevision.VitalSigns));
+
+    private static (bool CanCreate, string? DisabledReason) ResolveDiagnosticOrderAvailability(
+        string workspaceState,
+        bool isRecordFinalized,
+        bool hasDiagnosticOrder,
+        bool hasRecordedVitalSigns,
+        string? clinicalDisabledReason)
+    {
+        var canCreate = workspaceState == "IN_PROGRESS" &&
+            !isRecordFinalized &&
+            hasDiagnosticOrder &&
+            hasRecordedVitalSigns;
+
+        if (canCreate)
+        {
+            return (true, null);
+        }
+
+        if (!hasDiagnosticOrder)
+        {
+            return (false, "Bác sĩ không có quyền chỉ định cận lâm sàng.");
+        }
+
+        if (workspaceState == "IN_PROGRESS" && !isRecordFinalized && !hasRecordedVitalSigns)
+        {
+            return (false, MissingVitalSignsForDiagnosticOrderMessage);
+        }
+
+        return (false, clinicalDisabledReason ?? "Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra.");
     }
 
     private static bool HasRecordedClinicalProgress(MedicalRecordRevision? latestRevision)
@@ -9128,7 +9208,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         ConsultationDiagnosticSummaryDto diagnosticSummary,
         bool hasDiagnosticOrders = false,
         bool hasReadyDiagnosticResults = false,
-        bool hasRecordedClinicalProgress = false)
+        bool hasRecordedClinicalProgress = false,
+        bool hasRecordedVitalSigns = true)
     {
         var canOpenConsultation = workspaceState == "CALLED" &&
             hasMedicalRecordWrite &&
@@ -9163,12 +9244,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             ? null
             : ResolveReadOnlyReason(canEditClinical, workspaceState, isRecordFinalized, hasMedicalRecordWrite);
 
-        var canCreateDiagnosticOrder = workspaceState == "IN_PROGRESS" && !isRecordFinalized && hasDiagnosticOrder;
-        var diagnosticOrderDisabledReason = canCreateDiagnosticOrder
-            ? null
-            : !hasDiagnosticOrder
-                ? "Bác sĩ không có quyền chỉ định cận lâm sàng."
-                : clinicalDisabledReason ?? "Chỉ có thể chỉ định cận lâm sàng khi ca khám đang diễn ra.";
+        var (canCreateDiagnosticOrder, diagnosticOrderDisabledReason) = ResolveDiagnosticOrderAvailability(
+            workspaceState,
+            isRecordFinalized,
+            hasDiagnosticOrder,
+            hasRecordedVitalSigns,
+            clinicalDisabledReason);
 
         var canCreateAdditionalDiagnosticOrder = canCreateDiagnosticOrder &&
             (hasDiagnosticOrders || hasRecordedClinicalProgress);

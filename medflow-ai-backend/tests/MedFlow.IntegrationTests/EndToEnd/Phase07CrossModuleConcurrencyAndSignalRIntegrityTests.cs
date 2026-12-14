@@ -588,6 +588,28 @@ public sealed class Phase07CrossModuleConcurrencyAndSignalRIntegrityTests
             {
                 var (_, patId) = await CreatePatientAsync(fx, $"tr-{iter}");
                 var visit = await SeedWaitingPaidVisitInRoom1Async(fx, patId, $"TR-{iter}");
+                await using (var vitalsScope = _app.Services.CreateAsyncScope())
+                {
+                    var vitalsDb = vitalsScope.ServiceProvider.GetRequiredService<MedFlowDbContext>();
+                    var rec = new MedicalRecord
+                    {
+                        VisitId = visit.Id,
+                        CreatedByDoctorId = fx.Doctor1Id,
+                        Status = "DRAFT",
+                    };
+                    vitalsDb.MedicalRecords.Add(rec);
+                    await vitalsDb.SaveChangesAsync();
+                    vitalsDb.MedicalRecordRevisions.Add(new MedicalRecordRevision
+                    {
+                        MedicalRecordId = rec.Id,
+                        RevisionNo = 1,
+                        VitalSigns = """{"bp_systolic_mmhg":120,"bp_diastolic_mmhg":80,"pulse_bpm":76,"temperature_c":36.7}""",
+                        EditedByDoctorId = fx.Doctor1Id,
+                        RecordedAt = HospitalClock.GetNow(_clock).AddMinutes(-1),
+                        IsConfirmed = false,
+                    });
+                    await vitalsDb.SaveChangesAsync();
+                }
 
                 using var ready = new SemaphoreSlim(0, 2);
                 var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2207,7 +2229,13 @@ public sealed class Phase07CrossModuleConcurrencyAndSignalRIntegrityTests
             await consultSvc.RecordClinicalExaminationAsync(
                 fx.Doctor1UserId,
                 visit.VisitCode!,
-                new RecordClinicalExaminationRequest(ClinicalFindings: "Khám lâm sàng sơ bộ.", TreatmentPlan: "Làm CLS."));
+                new RecordClinicalExaminationRequest(
+                    ClinicalFindings: "Khám lâm sàng sơ bộ.",
+                    TreatmentPlan: "Làm CLS.",
+                    BpSystolicMmhg: 120,
+                    BpDiastolicMmhg: 80,
+                    PulseBpm: 76,
+                    TemperatureC: 36.7m));
             await consultSvc.RecordDiagnosisAsync(
                 fx.Doctor1UserId,
                 visit.VisitCode!,

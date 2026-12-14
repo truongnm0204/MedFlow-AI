@@ -313,6 +313,10 @@ test.describe('LUONG-flows — short complete outpatient paths (B/C/D)', () => {
         data: {
           presentingComplaint: 'Đau thượng vị',
           symptomHistory: 'Đau sau ăn',
+          bpSystolicMmhg: 120,
+          bpDiastolicMmhg: 80,
+          pulseBpm: 76,
+          temperatureC: 36.7,
           clinicalFindings: 'Bụng mềm, ấn đau nhẹ',
           clinicalConclusion: 'Theo dõi viêm dạ dày',
           isConfirmed: true,

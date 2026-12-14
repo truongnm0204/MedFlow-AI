@@ -453,6 +453,10 @@ test.describe('DEMO-09 — one visit, all 8 steps + administrative check-out', (
     await page
       .getByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng/ })
       .click();
+    await page.getByLabel('Huyết áp tâm thu (mmHg)').fill('120');
+    await page.getByLabel('Huyết áp tâm trương (mmHg)').fill('80');
+    await page.getByLabel('Mạch (lần/phút)').fill('76');
+    await page.getByLabel('Nhiệt độ (°C)').fill('36.7');
     await page
       .getByLabel('Lý do đến khám / Triệu chứng chính')
       .fill('Đau thượng vị 3 ngày, đầy hơi sau ăn');

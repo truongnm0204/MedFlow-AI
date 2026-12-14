@@ -93,6 +93,16 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
                 var opened = await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visit.VisitCode!);
                 Assert.Equal("IN_PROGRESS", opened.WorkspaceState);
 
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visit.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
+
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -155,7 +165,11 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
                     visit.VisitCode!,
                     new RecordClinicalExaminationRequest(
                         ClinicalFindings: "Bụng mềm, ấn tức thượng vị.",
-                        TreatmentPlan: "Theo dõi xét nghiệm máu."));
+                        TreatmentPlan: "Theo dõi xét nghiệm máu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
 
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
@@ -313,7 +327,11 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
                     visit.VisitCode!,
                     new RecordClinicalExaminationRequest(
                         ClinicalFindings: "Tim đều, phổi trong.",
-                        TreatmentPlan: "Điều trị ngoại trú."));
+                        TreatmentPlan: "Điều trị ngoại trú.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
 
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
@@ -409,7 +427,11 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
                     visit.VisitCode!,
                     new RecordClinicalExaminationRequest(
                         ClinicalFindings: "Đau thượng vị cấp.",
-                        TreatmentPlan: "Chờ xét nghiệm bắt buộc."));
+                        TreatmentPlan: "Chờ xét nghiệm bắt buộc.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
 
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
@@ -566,6 +588,15 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
             {
                 var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
                 await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visit.VisitCode!);
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visit.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -822,6 +853,15 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
             {
                 var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
                 await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visit.VisitCode!);
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visit.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -926,6 +966,15 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
             {
                 var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
                 await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visit.VisitCode!);
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visit.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -1041,7 +1090,11 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
                     visit.VisitCode!,
                     new RecordClinicalExaminationRequest(
                         ClinicalFindings: "Khám tổng quát ổn định.",
-                        TreatmentPlan: "Theo dõi lâm sàng."));
+                        TreatmentPlan: "Theo dõi lâm sàng.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
 
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
@@ -1174,6 +1227,15 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
             {
                 var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
                 await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visit.VisitCode!);
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visit.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -1366,7 +1428,11 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
                     waivedVisit.VisitCode!,
                     new RecordClinicalExaminationRequest(
                         ClinicalFindings: "Họng sạch, tim phổi bình thường.",
-                        TreatmentPlan: "Theo dõi tại nhà."));
+                        TreatmentPlan: "Theo dõi tại nhà.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
 
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
@@ -1822,6 +1888,15 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
             {
                 var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
                 await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visit3B.VisitCode!);
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visit3B.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit3B.VisitCode!,
@@ -2137,7 +2212,7 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
                 await consultSvc.RecordClinicalExaminationAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
-                    new RecordClinicalExaminationRequest(ClinicalFindings: "Đau bụng nhẹ.", TreatmentPlan: "Xét nghiệm máu."));
+                    new RecordClinicalExaminationRequest(ClinicalFindings: "Đau bụng nhẹ.", TreatmentPlan: "Xét nghiệm máu.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -2294,7 +2369,7 @@ public sealed class StageBPaymentSelectionAndCashPostgresTests : AuthTestBase
                 await consultSvc.RecordClinicalExaminationAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
-                    new RecordClinicalExaminationRequest(ClinicalFindings: "Bụng mềm.", TreatmentPlan: "Theo dõi."));
+                    new RecordClinicalExaminationRequest(ClinicalFindings: "Bụng mềm.", TreatmentPlan: "Theo dõi.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,

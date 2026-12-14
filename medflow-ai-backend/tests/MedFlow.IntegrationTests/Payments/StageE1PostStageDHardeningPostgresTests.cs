@@ -188,7 +188,7 @@ public sealed class StageE1PostStageDHardeningPostgresTests : IClassFixture<Test
                 await consultSvc.RecordClinicalExaminationAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
-                    new RecordClinicalExaminationRequest(ClinicalFindings: "Khám ổn định.", TreatmentPlan: "Chỉ định CLS kiểm thử PE-01."));
+                    new RecordClinicalExaminationRequest(ClinicalFindings: "Khám ổn định.", TreatmentPlan: "Chỉ định CLS kiểm thử PE-01.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -1362,7 +1362,7 @@ public sealed class StageE1PostStageDHardeningPostgresTests : IClassFixture<Test
                 await consultSvc.RecordClinicalExaminationAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
-                    new RecordClinicalExaminationRequest(ClinicalFindings: "Khám ổn định.", TreatmentPlan: "Chỉ định 2 CLS."));
+                    new RecordClinicalExaminationRequest(ClinicalFindings: "Khám ổn định.", TreatmentPlan: "Chỉ định 2 CLS.", BpSystolicMmhg: 120, BpDiastolicMmhg: 80, PulseBpm: 76, TemperatureC: 36.7m));
                 var created = await consultSvc.CreateDiagnosticOrderAsync(
                     fx.Doctor1UserId,
                     visit.VisitCode!,
@@ -1621,7 +1621,11 @@ public sealed class StageE1PostStageDHardeningPostgresTests : IClassFixture<Test
             visitCode,
             new RecordClinicalExaminationRequest(
                 ClinicalFindings: "Khám lâm sàng ban đầu ổn định.",
-                TreatmentPlan: "Theo dõi cận lâm sàng Stage E1."));
+                TreatmentPlan: "Theo dõi cận lâm sàng Stage E1.",
+                BpSystolicMmhg: 120,
+                BpDiastolicMmhg: 80,
+                PulseBpm: 76,
+                TemperatureC: 36.7m));
         var created = await consultSvc.CreateDiagnosticOrderAsync(
             fx.Doctor1UserId,
             visitCode,
