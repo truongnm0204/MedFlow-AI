@@ -1,5 +1,6 @@
 import axios from 'axios';
 
+import { formatVnd } from '@/features/payment/utils/payment-format';
 import { apiClient } from '@/shared/lib/axios';
 import { getNow } from '@/shared/lib/server-clock';
 
@@ -82,6 +83,13 @@ export interface PrescriptionSearchApiItemDto {
   status: string;
   issuedAt: string | null;
   itemCount: number;
+  totalUnits?: number | null;
+  payment?: {
+    status: string;
+    total: number;
+    paid: number;
+    unpaid: number;
+  } | null;
 }
 
 export interface PrescriptionSearchApiResponseDto {
@@ -174,8 +182,11 @@ export async function searchPharmacyPrescriptions(
         facility: 'Nhà thuốc Ngoại trú',
         diagnosisText: `Lượt khám ${dto.visitCode}`,
         itemCount: dto.itemCount,
-        totalUnits: dto.itemCount,
-        totalPriceFormatted: 'Chưa tính giá lẻ',
+        totalUnits: dto.totalUnits ?? dto.itemCount,
+        totalPriceFormatted:
+          dto.payment && dto.payment.status !== 'UNPRICED'
+            ? formatVnd(dto.payment.total)
+            : 'Chưa tính giá lẻ',
         status: normalizedStatus,
       };
     });

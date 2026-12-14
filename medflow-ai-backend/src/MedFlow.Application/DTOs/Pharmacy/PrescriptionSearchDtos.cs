@@ -20,7 +20,8 @@ public sealed record PrescriptionSearchItemDto(
     int ItemCount,
     long VisitId = 0,
     long PatientId = 0,
-    PharmacyPaymentSummaryDto? Payment = null);
+    PharmacyPaymentSummaryDto? Payment = null,
+    decimal? TotalUnits = null);
 
 public sealed record PrescriptionSearchResponseDto(
     IReadOnlyList<PrescriptionSearchItemDto> Items,

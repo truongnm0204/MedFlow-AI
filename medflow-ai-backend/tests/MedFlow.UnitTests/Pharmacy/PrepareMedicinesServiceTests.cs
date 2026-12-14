@@ -1106,4 +1106,20 @@ public sealed class PrepareMedicinesServiceTests : IDisposable
         Assert.True(context.CanOverrideFefo);
         Assert.Equal(60, context.ReservationHoldMinutes);
     }
+
+    [Fact]
+    public async Task GetPreparationContext_DeduplicatesOverlappingDosageSegments()
+    {
+        var pItem = await _db.PrescriptionItems.FirstAsync(pi => pi.Id == 201);
+        pItem.Instructions = "Uống 1 viên buổi sáng trước ăn";
+        pItem.DoseScheduleText = "Sáng 1 viên trước ăn 30 phút";
+        pItem.Frequency = "Ngày 1 lần";
+        pItem.AdministrationRoute = "Ngày 1 lần";
+        await _db.SaveChangesAsync();
+
+        var context = await _service.GetPreparationContextAsync(10, "RX-2026-0415-0088");
+        var nexiumItem = context.Items.Single(i => i.MedicineId == 1);
+
+        Assert.Equal("Uống 1 viên buổi sáng trước ăn • Sáng 1 viên trước ăn 30 phút • Ngày 1 lần", nexiumItem.UsageInstruction);
+    }
 }

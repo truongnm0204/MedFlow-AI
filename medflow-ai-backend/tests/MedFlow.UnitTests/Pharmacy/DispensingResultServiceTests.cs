@@ -60,6 +60,7 @@ public sealed class DispensingResultServiceTests : IDisposable
         public DbSet<MedicationDispense> MedicationDispenses => Set<MedicationDispense>();
         public DbSet<DispenseItem> DispenseItems => Set<DispenseItem>();
         public DbSet<StockTransaction> StockTransactions => Set<StockTransaction>();
+        public DbSet<VisitCharge> VisitCharges => Set<VisitCharge>();
 
         public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken ct = default)
             => Database.BeginTransactionAsync(ct);
@@ -96,6 +97,7 @@ public sealed class DispensingResultServiceTests : IDisposable
             modelBuilder.Entity<Medicine>().HasKey(m => m.Id);
             modelBuilder.Entity<Payment>().HasKey(p => p.Id);
             modelBuilder.Entity<AuditLog>().HasKey(a => a.Id);
+            modelBuilder.Entity<VisitCharge>().HasKey(vc => vc.Id);
         }
     }
 
@@ -374,6 +376,51 @@ public sealed class DispensingResultServiceTests : IDisposable
             Assert.Equal("Chưa có dữ liệu", i.UnitPriceFormatted);
             Assert.Equal("Chưa có dữ liệu", i.LineTotalFormatted);
         });
+    }
+
+    [Fact]
+    public async Task GetDispensingResult_WithVisitCharges_ResolvesItemAndTotalPrices()
+    {
+        await SeedValidPharmacyStaffAsync(hospitalId: 10);
+        await SeedFullDispenseGraphAsync(hospitalId: 10, dispenseId: 3, rxId: 3, visitId: 3);
+
+        _db.VisitCharges.AddRange(
+            new VisitCharge
+            {
+                Id = 701,
+                VisitId = 3,
+                PrescriptionId = 3,
+                PrescriptionItemId = 1,
+                MedicineId = 1,
+                ChargeType = "MEDICINE",
+                Quantity = 14m,
+                MedicineUnitPrice = 10000m,
+                UnitPrice = 140000m,
+                Status = "ACTIVE",
+            },
+            new VisitCharge
+            {
+                Id = 702,
+                VisitId = 3,
+                PrescriptionId = 3,
+                PrescriptionItemId = 2,
+                MedicineId = 2,
+                ChargeType = "MEDICINE",
+                Quantity = 20m,
+                MedicineUnitPrice = 7500m,
+                UnitPrice = 150000m,
+                Status = "ACTIVE",
+            });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetDispensingResultAsync(1, "3");
+
+        Assert.Equal(290000m, result.TotalAmount);
+        Assert.Equal("290.000 đ", result.TotalAmountFormatted);
+        Assert.Equal(10000m, result.Items[0].UnitPrice);
+        Assert.Equal(140000m, result.Items[0].LineTotal);
+        Assert.Equal("10.000 đ", result.Items[0].UnitPriceFormatted);
+        Assert.Equal("140.000 đ", result.Items[0].LineTotalFormatted);
     }
 
     private async Task SeedValidPharmacyStaffAsync(long hospitalId = 10, long userId = 1)

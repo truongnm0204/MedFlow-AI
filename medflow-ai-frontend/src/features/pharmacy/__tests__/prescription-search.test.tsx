@@ -23,6 +23,8 @@ const SAMPLE_SEARCH_RESPONSE = {
       status: 'ISSUED',
       issuedAt: '2026-11-24T08:30:00Z',
       itemCount: 4,
+      totalUnits: 48,
+      payment: { status: 'PAID', total: 145000, paid: 145000, unpaid: 0 },
     },
     {
       id: 81,
@@ -84,6 +86,8 @@ describe('PrescriptionSearchPage (real API)', () => {
     expect(await screen.findByText('RX-2026-0415-0088')).toBeInTheDocument();
     expect(screen.getByText('CHỜ TIẾP NHẬN & SOẠN')).toBeInTheDocument();
     expect(screen.getByText('ĐANG CHUẨN BỊ CHIA THUỐC')).toBeInTheDocument();
+    expect(screen.getByText('(48 viên)')).toBeInTheDocument();
+    expect(screen.getByText('145.000 VNĐ')).toBeInTheDocument();
     expect(screen.getByText(/Quy chuẩn Dược lâm sàng & An toàn Cấp phát GPP/i)).toBeInTheDocument();
   });
 

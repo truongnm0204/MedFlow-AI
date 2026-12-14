@@ -173,7 +173,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
 
         var totalPaid = paidPayments.Sum(p => p.Amount ?? 0m);
         var totalPaidFormatted = totalPaid > 0
-            ? FormatVndPrice(totalPaid)
+            ? PharmacyDisplayHelper.FormatVndPrice(totalPaid)
             : (isBlockedByPayment ? "Chưa thanh toán" : "0 ₫");
 
         // #867: never show "Miễn phí / BHYT" (BHYT is out of scope). Report the real payment state:
@@ -294,7 +294,7 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
             new("chk-3", "3. Đã kiểm tra niêm phong túi thuốc & gắn tem QR định danh đúng chuẩn GPP.", canDispense)
         };
 
-        var doctorName = doctor is not null ? FormatDoctorDisplayName(doctor.Doctor, doctor.Staff) : "Bác sĩ điều trị";
+        var doctorName = PharmacyDisplayHelper.FormatDoctorName(doctor?.Doctor, doctor?.Staff) ?? "Bác sĩ điều trị";
 
         var hasIdHash = !string.IsNullOrWhiteSpace(patient.IdentificationHash) || !string.IsNullOrWhiteSpace(patient.IdentificationHashHmac);
         var identityCard = hasIdHash ? "****** (Đã đối chiếu CCCD)" : "Không yêu cầu";
@@ -1210,13 +1210,10 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
             .OrderByDescending(p => p.PaidAt ?? p.CreatedAt)
             .ThenByDescending(p => p.Id)
             .FirstOrDefault(p => string.Equals(p.Status, "PAID", StringComparison.OrdinalIgnoreCase));
-        decimal? totalAmount = null;
-        const string totalAmountFormatted = "Chưa có dữ liệu";
-        var paymentSummary = paidPayment is not null
-            ? $"Đã thanh toán viện phí {FormatVndPrice(paidPayment.Amount ?? 0m)} qua {(paidPayment.ExternalReference != null ? "VietQR" : "hệ thống viện phí")} • Hóa đơn {paidPayment.PaymentCode ?? paidPayment.ExternalReference ?? paidPayment.Id.ToString(CultureInfo.InvariantCulture)}"
-            : "Chưa ghi nhận thanh toán viện phí";
+        var medicineCharges = await PharmacyDisplayHelper.LoadActiveMedicineChargesAsync(_db, prescription.Id, ct);
 
         var lines = new List<DispensedLineItemDto>(dispenseItems.Count);
+        var lineTotals = new List<decimal?>(dispenseItems.Count);
         decimal totalUnits = 0m;
 
         for (var i = 0; i < dispenseItems.Count; i++)
@@ -1237,6 +1234,13 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                 ? batch.ExpiryDate.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)
                 : "N/A";
 
+            var (unitPrice, lineTotal, unitPriceFormatted, lineTotalFormatted) = PharmacyDisplayHelper.ResolveLinePrice(
+                medicineCharges,
+                di.PrescriptionItemId,
+                pi?.MedicineId,
+                qty);
+            lineTotals.Add(lineTotal);
+
             lines.Add(new DispensedLineItemDto(
                 Id: $"di-{di.Id}",
                 OrderIndex: i + 1,
@@ -1247,12 +1251,17 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
                 BatchCode: batchCode,
                 ExpiryDate: expiry,
                 ShelfLocation: "Chưa cập nhật",
-                UnitPriceFormatted: "Chưa có dữ liệu",
-                LineTotalFormatted: "Chưa có dữ liệu",
-                UnitPrice: null,
-                LineTotal: null
+                UnitPriceFormatted: unitPriceFormatted,
+                LineTotalFormatted: lineTotalFormatted,
+                UnitPrice: unitPrice,
+                LineTotal: lineTotal
             ));
         }
+
+        var (totalAmount, totalAmountFormatted) = PharmacyDisplayHelper.ResolveTotalAmount(medicineCharges, lineTotals);
+        var paidPaymentSummary = paidPayment is not null
+            ? $"Đã thanh toán viện phí {PharmacyDisplayHelper.FormatVndPrice(paidPayment.Amount ?? 0m)} qua {(paidPayment.ExternalReference != null ? "VietQR" : "hệ thống viện phí")} • Hóa đơn {paidPayment.PaymentCode ?? paidPayment.ExternalReference ?? paidPayment.Id.ToString(CultureInfo.InvariantCulture)}"
+            : "Chưa ghi nhận thanh toán viện phí";
 
         var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var rxCode = prescription.PrescriptionCode ?? $"RX-{prescription.Id:D6}";
@@ -1267,18 +1276,19 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
             ? overrideReceiverName
             : $"{patient.FullName} (Chính chủ người bệnh)";
 
-        var doctorName = prescribingDoctor is not null
-            ? FormatDoctorDisplayName(prescribingDoctor.Doctor, prescribingDoctor.Staff)
-            : "Bác sĩ điều trị";
+        var doctorName = PharmacyDisplayHelper.FormatDoctorName(prescribingDoctor?.Doctor, prescribingDoctor?.Staff) ?? "Bác sĩ điều trị";
 
-        var pharmacistName = dispensingStaff is not null
-            ? $"DS. {dispensingStaff.FullName} (Quầy Dược)"
-            : "DS. Dược sĩ cấp phát";
+        var pharmacistName = PharmacyDisplayHelper.FormatPharmacistName(
+            dispensingStaff,
+            includeCounterSuffix: true,
+            fallback: "DS. Dược sĩ cấp phát");
 
         var dispensedAtStr = (dispense.DispensedAt ?? dispense.PreparedAt ?? nowUtc)
             .ToString("dd/MM/yyyy • HH:mm:ss", CultureInfo.InvariantCulture);
 
         var auditNote = $"Hệ thống HIS đã tự động trừ tồn kho thực tế của {lines.Count} lô FEFO ({totalUnits:0.##} đơn vị) và khóa đơn thuốc không cho cấp phát trùng lặp.";
+
+        var paymentSummary = paidPaymentSummary;
 
         return new DispensingResultDetailDto(
             DispenseId: dispense.Id,
@@ -1622,35 +1632,5 @@ public sealed class ConfirmMedicineDispensingService : IConfirmMedicineDispensin
         {
             // Transaction already aborted on server.
         }
-    }
-
-    private static string FormatDoctorDisplayName(Doctor doctor, Staff? staff)
-    {
-        var fullName = staff?.FullName?.Trim();
-        var title = doctor.ProfessionalTitle?.Trim();
-
-        if (!string.IsNullOrWhiteSpace(fullName) && !string.IsNullOrWhiteSpace(title))
-        {
-            if (fullName.StartsWith(title, StringComparison.OrdinalIgnoreCase))
-            {
-                return fullName;
-            }
-            return $"{title} {fullName}";
-        }
-
-        if (!string.IsNullOrWhiteSpace(fullName))
-        {
-            return fullName.StartsWith("BS", StringComparison.OrdinalIgnoreCase)
-                ? fullName
-                : $"BS. {fullName}";
-        }
-
-        return !string.IsNullOrWhiteSpace(doctor.DoctorCode) ? doctor.DoctorCode : "Bác sĩ điều trị";
-    }
-
-    private static string FormatVndPrice(decimal price)
-    {
-        var truncated = decimal.Truncate(price);
-        return $"{truncated.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '.')} đ";
     }
 }
