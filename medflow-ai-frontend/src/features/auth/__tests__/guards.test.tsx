@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   GuestOnly,
+  RedirectAdminToWorkspace,
   RequireAdmin,
   RequireAuth,
   RequireDiagnostic,
@@ -388,4 +389,85 @@ describe('RequirePatientPortal', () => {
     renderWithRouter(<RequirePatientPortal>PATIENT PORTAL</RequirePatientPortal>);
     expect(screen.getByText('PATIENT PORTAL')).toBeDefined();
   });
+});
+
+describe('RedirectAdminToWorkspace & Admin Post-Login Redirect', () => {
+  it.each([
+    [['HOSPITAL_ADMIN'], 'HOSPITAL ADMIN PORTAL'],
+    [['SYSTEM_ADMIN'], 'SYSTEM ADMIN PORTAL'],
+  ])('admin roles %s truy cập màn công khai → chuyển thẳng vào %s', (roles, portalText) => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 30,
+        email: 'admin@medflow.test',
+        fullName: 'Quản trị viên',
+        roles,
+        patientCode: null,
+        staffCode: 'ADM-030',
+      },
+    });
+    renderWithRouter(<RedirectAdminToWorkspace>PUBLIC HOME</RedirectAdminToWorkspace>);
+    expect(screen.queryByText('PUBLIC HOME')).toBeNull();
+    expect(screen.getByText(portalText)).toBeDefined();
+  });
+
+  it('guest, PATIENT và DOCTOR vẫn truy cập bình thường qua RedirectAdminToWorkspace', () => {
+    useAuthStore.setState({ isAuthenticated: false, user: null });
+    const g = renderWithRouter(<RedirectAdminToWorkspace>PUBLIC HOME</RedirectAdminToWorkspace>);
+    expect(screen.getByText('PUBLIC HOME')).toBeDefined();
+    g.unmount();
+
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 31,
+        email: 'p@medflow.test',
+        fullName: 'BN',
+        roles: ['PATIENT'],
+        patientCode: 'P31',
+      },
+    });
+    const p = renderWithRouter(<RedirectAdminToWorkspace>PUBLIC HOME</RedirectAdminToWorkspace>);
+    expect(screen.getByText('PUBLIC HOME')).toBeDefined();
+    p.unmount();
+
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 32,
+        email: 'doc@medflow.test',
+        fullName: 'BS',
+        roles: ['DOCTOR'],
+        patientCode: null,
+        staffCode: 'DOC-032',
+      },
+    });
+    renderWithRouter(<RedirectAdminToWorkspace>PUBLIC HOME</RedirectAdminToWorkspace>);
+    expect(screen.getByText('PUBLIC HOME')).toBeDefined();
+  });
+
+  it.each([
+    ['HOSPITAL_ADMIN', '/protected?returnUrl=%2F', 'HOSPITAL ADMIN PORTAL'],
+    ['HOSPITAL_ADMIN', '/protected?returnUrl=%2Fdoctors', 'HOSPITAL ADMIN PORTAL'],
+    ['SYSTEM_ADMIN', '/protected?returnUrl=%2Fservices', 'SYSTEM ADMIN PORTAL'],
+    ['SYSTEM_ADMIN', '/protected?returnUrl=%2Fbooking', 'SYSTEM ADMIN PORTAL'],
+  ])(
+    'GuestOnly: %s có returnUrl=%s vẫn ưu tiên về màn làm việc quản trị (%s)',
+    (role, url, expectedText) => {
+      useAuthStore.setState({
+        isAuthenticated: true,
+        user: {
+          id: 33,
+          email: 'admin.login@medflow.test',
+          fullName: 'Admin',
+          roles: [role],
+          patientCode: null,
+          staffCode: 'ADM-033',
+        },
+      });
+      renderWithRouter(<GuestOnly>GUEST FORM</GuestOnly>, url);
+      expect(screen.getByText(expectedText)).toBeDefined();
+    },
+  );
 });

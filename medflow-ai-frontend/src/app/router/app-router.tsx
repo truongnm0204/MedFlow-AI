@@ -23,6 +23,7 @@ import { RouteLoadingFallback } from '@/shared/components/layout/route-loading-f
 
 import {
   GuestOnly,
+  RedirectAdminToWorkspace,
   RequireAdmin,
   RequireAuth,
   RequireDiagnostic,
@@ -51,6 +52,10 @@ function withDiagnosticShell(element: ReactNode) {
       <RequireDiagnostic>{element}</RequireDiagnostic>
     </RequireAuth>
   );
+}
+
+function withPublicPortalGuard(element: ReactNode) {
+  return <RedirectAdminToWorkspace>{element}</RedirectAdminToWorkspace>;
 }
 
 const DepartmentCreatePage = withRouteSuspense(
@@ -708,30 +713,57 @@ export function AppRouter() {
 function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route path="/booking" element={<BookingEntryPage />} />
-      <Route path="/appointment/book" element={<BookingEntryPage />} />
-      <Route path="/services" element={<ExaminationServiceCatalogPage />} />
-      <Route path="/services/:serviceId" element={<ExaminationServiceCatalogPage />} />
-      <Route path="/services/:serviceId/booking" element={<ServiceSlotBookingPage />} />
-      <Route path="/appointment/services" element={<ExaminationServiceCatalogPage />} />
-      <Route path="/appointment/services/:serviceId" element={<ExaminationServiceCatalogPage />} />
-      <Route path="/appointment/services/:serviceId/booking" element={<ServiceSlotBookingPage />} />
-      <Route path="/doctors" element={<DoctorSearchPage />} />
-      <Route path="/doctors/:doctorId" element={<DoctorSearchPage />} />
-      <Route path="/doctors/:doctorId/booking" element={<AppointmentSlotBookingPage />} />
-      <Route path="/appointment/doctors" element={<DoctorSearchPage />} />
-      <Route path="/appointment/doctors/:doctorId" element={<DoctorSearchPage />} />
+      <Route path="/" element={withPublicPortalGuard(<HomePage />)} />
+      <Route path="/booking" element={withPublicPortalGuard(<BookingEntryPage />)} />
+      <Route path="/appointment/book" element={withPublicPortalGuard(<BookingEntryPage />)} />
+      <Route path="/services" element={withPublicPortalGuard(<ExaminationServiceCatalogPage />)} />
+      <Route
+        path="/services/:serviceId"
+        element={withPublicPortalGuard(<ExaminationServiceCatalogPage />)}
+      />
+      <Route
+        path="/services/:serviceId/booking"
+        element={withPublicPortalGuard(<ServiceSlotBookingPage />)}
+      />
+      <Route
+        path="/appointment/services"
+        element={withPublicPortalGuard(<ExaminationServiceCatalogPage />)}
+      />
+      <Route
+        path="/appointment/services/:serviceId"
+        element={withPublicPortalGuard(<ExaminationServiceCatalogPage />)}
+      />
+      <Route
+        path="/appointment/services/:serviceId/booking"
+        element={withPublicPortalGuard(<ServiceSlotBookingPage />)}
+      />
+      <Route path="/doctors" element={withPublicPortalGuard(<DoctorSearchPage />)} />
+      <Route path="/doctors/:doctorId" element={withPublicPortalGuard(<DoctorSearchPage />)} />
+      <Route
+        path="/doctors/:doctorId/booking"
+        element={withPublicPortalGuard(<AppointmentSlotBookingPage />)}
+      />
+      <Route path="/appointment/doctors" element={withPublicPortalGuard(<DoctorSearchPage />)} />
+      <Route
+        path="/appointment/doctors/:doctorId"
+        element={withPublicPortalGuard(<DoctorSearchPage />)}
+      />
       <Route
         path="/appointment/doctors/:doctorId/booking"
-        element={<AppointmentSlotBookingPage />}
+        element={withPublicPortalGuard(<AppointmentSlotBookingPage />)}
       />
-      <Route path="/appointment/review" element={<AppointmentReviewPage />} />
+      <Route
+        path="/appointment/review"
+        element={withPublicPortalGuard(<AppointmentReviewPage />)}
+      />
       <Route
         path="/appointment/confirmation/:appointmentId"
-        element={<AppointmentConfirmationPage />}
+        element={withPublicPortalGuard(<AppointmentConfirmationPage />)}
       />
-      <Route path="/appointments/review" element={<AppointmentReviewPage />} />
+      <Route
+        path="/appointments/review"
+        element={withPublicPortalGuard(<AppointmentReviewPage />)}
+      />
       <Route
         path="/appointments"
         element={
