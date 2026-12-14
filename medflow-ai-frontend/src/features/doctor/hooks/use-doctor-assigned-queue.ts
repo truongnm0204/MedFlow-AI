@@ -28,6 +28,7 @@ export function useDoctorAssignedQueue(params?: DoctorAssignedQueueQueryParams) 
   const handleRealtimeQueueChanged = useCallback(() => {
     scheduleCoalescedInvalidation(queryClient, ['doctor', 'assigned-queue']);
     scheduleCoalescedInvalidation(queryClient, ['doctor', 'dashboard']);
+    scheduleCoalescedInvalidation(queryClient, ['doctor', 'consultation']);
   }, [queryClient]);
 
   const { isLive } = useRealtimeSubscription({
@@ -67,6 +68,9 @@ export function useCallQueueEntryMutation() {
         queryKey: ['doctor', 'assigned-queue'],
       });
       void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'consultation'],
+      });
+      void queryClient.invalidateQueries({
         queryKey: ['doctor', 'dashboard'],
       });
       void queryClient.invalidateQueries({
@@ -87,6 +91,9 @@ export function useCallNextDoctorPatient() {
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'assigned-queue'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'consultation'],
       });
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'dashboard'],
