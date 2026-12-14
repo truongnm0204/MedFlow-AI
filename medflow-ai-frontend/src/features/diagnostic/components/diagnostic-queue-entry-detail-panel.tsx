@@ -15,6 +15,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
@@ -420,6 +421,20 @@ export function DiagnosticQueueEntryDetailPanel({
                     ? blockedReasonLabel(entry.blockedReason)
                     : entry.ineligibleReason}
                 </span>
+                {entry.orderStatus?.trim().toUpperCase() === 'ORDERED' ? (
+                  <div className="mt-2">
+                    <Link
+                      to={
+                        entry.orderCode
+                          ? `/diagnostic/orders/${encodeURIComponent(entry.orderCode)}/review`
+                          : '/diagnostic/orders/review'
+                      }
+                      className="inline-flex items-center rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100"
+                    >
+                      Mở trang xác nhận chỉ định
+                    </Link>
+                  </div>
+                ) : null}
               </div>
             </div>
           )}

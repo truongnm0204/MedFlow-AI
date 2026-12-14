@@ -1,4 +1,5 @@
-import { CheckCircle2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import { NextActionButton } from '@/shared/components/journey';
 import { Card, CardContent } from '@/shared/ui/card';
@@ -112,6 +113,21 @@ export function WorkbenchStepper({
                 onClick={onPrimary}
                 size="lg"
               />
+              {entry?.orderStatus?.trim().toUpperCase() === 'ORDERED' ? (
+                <div className="mt-2">
+                  <Link
+                    to={
+                      entry.orderCode
+                        ? `/diagnostic/orders/${encodeURIComponent(entry.orderCode)}/review`
+                        : '/diagnostic/orders/review'
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-sky-100"
+                  >
+                    <span>Mở trang xác nhận chỉ định</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              ) : null}
             </div>
           ) : (
             <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
