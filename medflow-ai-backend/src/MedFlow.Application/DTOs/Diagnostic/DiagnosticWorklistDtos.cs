@@ -121,7 +121,8 @@ public sealed record DiagnosticWorklistItemDto(
     IReadOnlyList<DiagnosticWorklistActionDto> AllowedActions,
     DateOnly? DeferredUntilDate = null,
     bool IsCrossDayOrder = false,
-    bool IsExpiredForReview = false);
+    bool IsExpiredForReview = false,
+    IReadOnlyList<DiagnosticResultFileDto>? ResultFiles = null);
 
 public sealed record DiagnosticServicePointWorklistDto(
     long? ServicePointId,

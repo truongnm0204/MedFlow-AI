@@ -512,6 +512,11 @@ public sealed class DiagnosticResultFileService : IDiagnosticResultFileService
 
             if (self.Id == visitPatientId)
             {
+                if (!await IsOrderResultPublishedForPatientAsync(order.Id, ct))
+                {
+                    throw new ForbiddenException("Kết quả cận lâm sàng chưa được công bố cho bệnh nhân.");
+                }
+
                 return;
             }
 
@@ -522,6 +527,11 @@ public sealed class DiagnosticResultFileService : IDiagnosticResultFileService
             if (!canViewRelative)
             {
                 throw new ForbiddenException("Bạn không có quyền xem tệp kết quả cận lâm sàng của hồ sơ khác.");
+            }
+
+            if (!await IsOrderResultPublishedForPatientAsync(order.Id, ct))
+            {
+                throw new ForbiddenException("Kết quả cận lâm sàng chưa được công bố cho bệnh nhân.");
             }
 
             return;
@@ -671,20 +681,29 @@ public sealed class DiagnosticResultFileService : IDiagnosticResultFileService
            ?? queueEntry?.ServicePointId
            ?? order.AssignedServicePointId;
 
+    private async Task<bool> IsOrderResultPublishedForPatientAsync(long orderId, CancellationToken ct)
+    {
+        var result = await _db.DiagnosticResults.AsNoTracking()
+            .Where(r => r.DiagnosticOrderId == orderId)
+            .OrderByDescending(r => r.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (result is null)
+        {
+            return false;
+        }
+
+        var latestVersion = await _db.DiagnosticResultVersions.AsNoTracking()
+            .Where(v => v.DiagnosticResultId == result.Id)
+            .OrderByDescending(v => v.VersionNo ?? 0)
+            .ThenByDescending(v => v.Id)
+            .FirstOrDefaultAsync(ct);
+
+        return DiagnosticOrderLifecycleHelper.IsResultRowFinalized(result, latestVersion);
+    }
+
     private static DiagnosticResultFileDto Map(DiagnosticResultFile file, string? orderCode)
-        => new(
-            file.Id,
-            file.DiagnosticOrderId,
-            orderCode,
-            file.DiagnosticResultId,
-            file.FileName,
-            file.MimeType,
-            file.SizeBytes,
-            file.ChecksumSha256,
-            file.UploadedByUserId,
-            file.UploadedAt,
-            file.Status,
-            file.Note);
+        => DiagnosticOrderLifecycleHelper.MapResultFileDto(file, orderCode);
 
     private async Task TryDeleteStoredFileAsync(string storageKey, CancellationToken ct)
     {

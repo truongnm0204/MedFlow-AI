@@ -113,17 +113,20 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
     private readonly TimeProvider _timeProvider;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
     private readonly IReturnAutoEnrollmentService? _returnAutoEnrollmentService;
+    private readonly IDiagnosticResultFileStorage? _fileStorage;
 
     public DiagnosticResultEntryService(
         IApplicationDbContext dbContext,
         TimeProvider? timeProvider = null,
         IRealtimeNotificationPublisher? realtimePublisher = null,
-        IReturnAutoEnrollmentService? returnAutoEnrollmentService = null)
+        IReturnAutoEnrollmentService? returnAutoEnrollmentService = null,
+        IDiagnosticResultFileStorage? fileStorage = null)
     {
         _db = dbContext;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _realtimePublisher = realtimePublisher ?? MedFlow.Application.Services.Realtime.NullRealtimeNotificationPublisher.Instance;
         _returnAutoEnrollmentService = returnAutoEnrollmentService;
+        _fileStorage = fileStorage;
     }
 
     public async Task<DiagnosticResultEntryListResponseDto> GetOrdersForResultEntryAsync(
@@ -721,13 +724,27 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             nextVersionNo = (postLockExistingVersions.Count > 0 ? postLockExistingVersions.Max(v => v.VersionNo ?? 0) : 0) + 1;
             var isTwoPersonVerifyStep = isFinalized && requiresResultVerification && postLockLatestVersion is not null;
 
+            await DiagnosticOrderLifecycleHelper.AttachPendingResultFilesToResultAsync(
+                _db,
+                trackedOrder.Id,
+                trackedResult.Id,
+                ct);
+            var activeFilesMap = await DiagnosticOrderLifecycleHelper.LoadActiveResultFilesByOrderIdAsync(
+                _db,
+                [trackedOrder.Id],
+                ct);
+            activeFilesMap.TryGetValue(trackedOrder.Id, out var activeOrderFiles);
+            var (resolvedVersionFileUrl, _) = DiagnosticOrderLifecycleHelper.ResolveEffectiveReportFile(
+                validated.ReportFileUrl ?? postLockLatestVersion?.ReportFileUrl,
+                activeOrderFiles);
+
             newVersion = new DiagnosticResultVersion
             {
                 DiagnosticResultId = trackedResult.Id,
                 VersionNo = nextVersionNo,
                 ResultText = validated.ResultText,
                 Conclusion = validated.Conclusion,
-                ReportFileUrl = validated.ReportFileUrl ?? postLockLatestVersion?.ReportFileUrl,
+                ReportFileUrl = resolvedVersionFileUrl,
                 EnteredByStaffId = isTwoPersonVerifyStep
                     ? (postLockLatestVersion!.EnteredByStaffId ?? staffAccess.Staff.Id)
                     : staffAccess.Staff.Id,
@@ -1779,6 +1796,65 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             throw new ForbiddenException("Kết quả cận lâm sàng đang chờ thẩm định/hoàn tất, chưa phát hành cho bệnh nhân.");
         }
 
+        var activeFilesByOrder = await DiagnosticOrderLifecycleHelper.LoadActiveResultFilesByOrderIdAsync(
+            _db,
+            [order.Id],
+            ct);
+        activeFilesByOrder.TryGetValue(order.Id, out var activeFiles);
+
+        var (effectiveReportUrl, effectiveFileName) = DiagnosticOrderLifecycleHelper.ResolveEffectiveReportFile(
+            latestVersion.ReportFileUrl,
+            activeFiles);
+        var referencedFileId = DiagnosticOrderLifecycleHelper.TryParseResultFileId(effectiveReportUrl);
+        var matchedUploadedFile = referencedFileId.HasValue
+            ? activeFiles?.FirstOrDefault(f => f.Id == referencedFileId.Value)
+            : activeFiles?.FirstOrDefault();
+
+        if (matchedUploadedFile is not null &&
+            _fileStorage is not null &&
+            await _fileStorage.ExistsAsync(matchedUploadedFile.StorageKey, ct))
+        {
+            var orderCodeForFile = FormatOrderCode(order, referenceDate);
+            var visitCodeForFile = visit is not null ? FormatVisitCode(visit, referenceDate) : string.Empty;
+            var versionNoForFile = latestVersion.VersionNo ?? 1;
+
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = auditHospitalId,
+                Action = DiagnosticReportFileViewedAction,
+                EntityType = DiagnosticResultEntityType,
+                EntityId = result.Id.ToString(CultureInfo.InvariantCulture),
+                Reason = $"Truy xuất tệp báo cáo cận lâm sàng có xác thực cho phiếu {orderCodeForFile} (v{versionNoForFile}).",
+                ChangeData = JsonSerializer.Serialize(new
+                {
+                    orderId = order.Id,
+                    orderCode = orderCodeForFile,
+                    visitId = visit?.Id,
+                    visitCode = visitCodeForFile,
+                    resultId = result.Id,
+                    versionNo = versionNoForFile,
+                    fileId = matchedUploadedFile.Id,
+                    reportFileUrl = effectiveReportUrl,
+                    fileName = matchedUploadedFile.FileName,
+                }, AuditJsonOptions),
+                IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+                OccurredAt = nowUtc,
+            });
+            await SaveChangesWithConcurrencyGuardAsync(ct);
+
+            await using var fileStream = await _fileStorage.OpenReadAsync(matchedUploadedFile.StorageKey, ct);
+            using var buffer = new MemoryStream();
+            await fileStream.CopyToAsync(buffer, ct);
+            return new DiagnosticReportFileDownloadDto(
+                Content: buffer.ToArray(),
+                ContentType: matchedUploadedFile.MimeType,
+                FileName: matchedUploadedFile.FileName,
+                ResultId: result.Id,
+                OrderId: order.Id,
+                OrderCode: orderCodeForFile);
+        }
+
         var validatedUrl = DiagnosticOrderLifecycleHelper.ValidateInternalReportFileUrl(latestVersion.ReportFileUrl);
         if (string.IsNullOrWhiteSpace(validatedUrl))
         {
@@ -2146,6 +2222,24 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                 ct);
             isAmendFinalized = !isAmendFinalizedByApprovalReset;
 
+            await DiagnosticOrderLifecycleHelper.AttachPendingResultFilesToResultAsync(
+                _db,
+                trackedOrder.Id,
+                trackedResult.Id,
+                ct);
+            if (!validated.ReportFileUrlSpecified || !string.IsNullOrWhiteSpace(effectiveReportFileUrl))
+            {
+                var amendFilesMap = await DiagnosticOrderLifecycleHelper.LoadActiveResultFilesByOrderIdAsync(
+                    _db,
+                    [trackedOrder.Id],
+                    ct);
+                amendFilesMap.TryGetValue(trackedOrder.Id, out var amendActiveFiles);
+                var (resolvedAmendUrl, _) = DiagnosticOrderLifecycleHelper.ResolveEffectiveReportFile(
+                    effectiveReportFileUrl,
+                    amendActiveFiles);
+                effectiveReportFileUrl = resolvedAmendUrl;
+            }
+
             nextVersionNo = (postLockExistingVersions.Count > 0 ? postLockExistingVersions.Max(v => v.VersionNo ?? 0) : 0) + 1;
             newVersion = new DiagnosticResultVersion
             {
@@ -2476,6 +2570,12 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
                         !resultState.IsResultFinalized &&
                         staffAccess.HasResultWritePermission);
 
+        lookupBundle.ResultFilesByOrderId.TryGetValue(order.Id, out var activeOrderFiles);
+        var (effectiveReportFileUrl, _) = DiagnosticOrderLifecycleHelper.ResolveEffectiveReportFile(
+            latestVersion?.ReportFileUrl,
+            activeOrderFiles);
+        var resultFileDtos = DiagnosticOrderLifecycleHelper.MapResultFileDtos(activeOrderFiles, orderCode);
+
         return new DiagnosticResultEntryItemDto(
             OrderId: order.Id,
             OrderCode: orderCode,
@@ -2536,7 +2636,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             LatestVersionNo: latestVersion?.VersionNo,
             ResultText: latestVersion?.ResultText,
             Conclusion: latestVersion?.Conclusion,
-            ReportFileUrl: latestVersion?.ReportFileUrl,
+            ReportFileUrl: effectiveReportFileUrl,
             EnteredByStaffId: enteredStaffId,
             EnteredByStaffCode: enteredStaff?.StaffCode,
             EnteredByStaffName: enteredStaff?.FullName,
@@ -2559,7 +2659,8 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             CanAmendResult: eligibility.CanAmendResult,
             AmendDisabledReason: eligibility.AmendDisabledReason,
             ApprovalProgress: approvalProgress,
-            RequiresTwoPersonApproval: false);
+            RequiresTwoPersonApproval: false,
+            ResultFiles: resultFileDtos);
     }
 
     private static DiagnosticResultVersionItemDto MapVersionItemDto(
@@ -4681,6 +4782,10 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             .ToDictionaryAsync(r => r.Id, ct);
 
         var (resultsByOrderId, versionsByResultId) = await TryLoadResultsAndVersionsAsync(orders, ct);
+        var resultFilesByOrderId = await DiagnosticOrderLifecycleHelper.LoadActiveResultFilesByOrderIdAsync(
+            _db,
+            orders.Select(o => o.Id).ToList(),
+            ct);
 
         var orderIdStrings = orders
             .Select(o => o.Id.ToString(CultureInfo.InvariantCulture))
@@ -4746,7 +4851,8 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             MedicalRecordsByVisitId: medicalRecordsByVisitId,
             LatestRevisionByVisitId: latestRevisionByVisitId,
             SequenceByOrderId: sequenceByOrderId,
-            AuditMetadataByOrderId: auditMetadataByOrderId);
+            AuditMetadataByOrderId: auditMetadataByOrderId,
+            ResultFilesByOrderId: resultFilesByOrderId);
     }
 
     private async Task<List<DiagnosticOrder>> TryLoadAllDiagnosticOrdersAsync(CancellationToken ct)
@@ -5408,7 +5514,7 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             LatestVersionNo: item.LatestVersionNo,
             ResultText: item.ResultText,
             Conclusion: item.Conclusion,
-            Document: BuildDocument(item.ReportFileUrl),
+            Document: BuildDocument(item.ReportFileUrl, item.ResultFiles),
             EnteredByStaffId: item.EnteredByStaffId,
             EnteredByStaffCode: item.EnteredByStaffCode,
             EnteredByStaffName: item.EnteredByStaffName,
@@ -5417,18 +5523,36 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             VerifiedByStaffCode: item.VerifiedByStaffCode,
             VerifiedByStaffName: item.VerifiedByStaffName,
             VerifiedAt: item.VerifiedAt,
-            CorrectionReason: item.CorrectionReason);
+            CorrectionReason: item.CorrectionReason,
+            ResultFiles: item.ResultFiles);
 
-    private static DiagnosticResultDocumentDto BuildDocument(string? reportFileUrl)
+    private static DiagnosticResultDocumentDto BuildDocument(
+        string? reportFileUrl,
+        IReadOnlyList<DiagnosticResultFileDto>? resultFiles = null)
     {
         if (string.IsNullOrWhiteSpace(reportFileUrl))
         {
+            if (resultFiles is { Count: > 0 })
+            {
+                var first = resultFiles[0];
+                return new DiagnosticResultDocumentDto(
+                    DiagnosticOrderLifecycleHelper.BuildResultFileContentUrl(first.FileId),
+                    true,
+                    first.FileName);
+            }
+
             return new DiagnosticResultDocumentDto(null, false, null);
         }
 
         var trimmed = reportFileUrl.Trim();
         string? fileName = null;
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+        var referencedFileId = DiagnosticOrderLifecycleHelper.TryParseResultFileId(trimmed);
+        if (referencedFileId.HasValue && resultFiles is { Count: > 0 })
+        {
+            fileName = resultFiles.FirstOrDefault(f => f.FileId == referencedFileId.Value)?.FileName
+                ?? resultFiles[0].FileName;
+        }
+        else if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
             (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
         {
             var name = Path.GetFileName(uri.AbsolutePath);
@@ -5442,7 +5566,9 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
             var qIdx = trimmed.IndexOf('?');
             var cleanPath = qIdx >= 0 ? trimmed[..qIdx] : trimmed;
             var name = Path.GetFileName(cleanPath);
-            if (!string.IsNullOrEmpty(name) && !string.Equals(name, "report-file", StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(name) &&
+                !string.Equals(name, "report-file", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(name, "content", StringComparison.OrdinalIgnoreCase))
             {
                 fileName = Uri.UnescapeDataString(name);
             }
@@ -5650,5 +5776,6 @@ public sealed class DiagnosticResultEntryService : IDiagnosticResultEntryService
         Dictionary<long, MedicalRecord> MedicalRecordsByVisitId,
         Dictionary<long, MedicalRecordRevision> LatestRevisionByVisitId,
         Dictionary<long, int> SequenceByOrderId,
-        Dictionary<long, DiagnosticOrderAuditMetadata> AuditMetadataByOrderId);
+        Dictionary<long, DiagnosticOrderAuditMetadata> AuditMetadataByOrderId,
+        Dictionary<long, IReadOnlyList<DiagnosticResultFile>> ResultFilesByOrderId);
 }

@@ -242,7 +242,79 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
         }
     }
 
-    private async Task<Seed> SeedOrderAsync(long patientId, long assignedDoctorId)
+    [Fact]
+    public async Task UploadBeforeResultEntry_SyncsAcrossEntry_PatientResult_AndReportFileEndpoint()
+    {
+        var seed = await SeedOrderAsync(patientId: 1, assignedDoctorId: 1, createResult: false, orderStatus: "IN_PROGRESS");
+        try
+        {
+            var staff = await LoginAsync(StaffEmail, Password);
+            var patient = await LoginAsync(PatientEmail, Password);
+
+            var upload = await UploadAsync(staff.AccessToken, seed.OrderId, ("ketqua-upload.pdf", "application/pdf", PdfBytes));
+            Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
+            var uploaded = await upload.Content.ReadFromJsonAsync<DiagnosticResultFileListResponseDto>();
+            Assert.NotNull(uploaded);
+            var uploadedFile = Assert.Single(uploaded!.Files);
+            Assert.Null(uploadedFile.DiagnosticResultId);
+
+            // Patient cannot download or list unpublished attachments before finalization.
+            Assert.Equal(HttpStatusCode.Forbidden, (await DownloadAsync(patient.AccessToken, uploadedFile.FileId)).StatusCode);
+
+            // Staff submits finalized result WITHOUT manually providing ReportFileUrl.
+            var enterRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/diagnostic/orders/{seed.OrderCode}/result")
+            {
+                Content = JsonContent.Create(new
+                {
+                    resultText = "Kết quả công thức máu bình thường.",
+                    conclusion = "Bình thường",
+                    status = "FINALIZED",
+                    isFinalized = true,
+                }),
+            };
+            enterRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", staff.AccessToken);
+            var enterResponse = await Client.SendAsync(enterRequest);
+            Assert.Equal(HttpStatusCode.OK, enterResponse.StatusCode);
+
+            var expectedContentUrl = $"/api/v1/diagnostic/result-files/{uploadedFile.FileId}/content";
+
+            // 1. Diagnostic result detail returns synced ReportFileUrl and ResultFiles
+            var entryDetail = await GetAsync($"/api/v1/diagnostic/results/{seed.OrderCode}", staff.AccessToken);
+            Assert.Equal(HttpStatusCode.OK, entryDetail.StatusCode);
+            var entryBody = await entryDetail.Content.ReadFromJsonAsync<DiagnosticResultEntryDetailResponseDto>();
+            Assert.Equal(expectedContentUrl, entryBody!.Order.ReportFileUrl);
+            Assert.Single(entryBody.Order.ResultFiles!);
+
+            // 2. Patient result detail returns synced ReportFileUrl, real FileName, and ResultFiles
+            var patientDetail = await GetAsync($"/api/v1/patients/me/diagnostic-results/{seed.OrderCode}", patient.AccessToken);
+            Assert.Equal(HttpStatusCode.OK, patientDetail.StatusCode);
+            var patientBody = await patientDetail.Content.ReadFromJsonAsync<MedFlow.Application.DTOs.Patients.PatientDiagnosticResultDetailDto>();
+            Assert.True(patientBody!.IsPublishedToPatient);
+            Assert.Equal(expectedContentUrl, patientBody.ReportFileUrl);
+            Assert.Equal("ketqua-upload.pdf", patientBody.FileName);
+            Assert.Single(patientBody.ResultFiles!);
+
+            // 3. Report-file endpoint streams the uploaded PDF bytes
+            var reportFileResp = await GetAsync($"/api/v1/diagnostic/orders/{seed.OrderCode}/report-file", patient.AccessToken);
+            Assert.Equal(HttpStatusCode.OK, reportFileResp.StatusCode);
+            Assert.Equal(PdfBytes, await reportFileResp.Content.ReadAsByteArrayAsync());
+
+            // 4. Direct content endpoint now allows Patient download after finalization
+            var directResp = await DownloadAsync(patient.AccessToken, uploadedFile.FileId);
+            Assert.Equal(HttpStatusCode.OK, directResp.StatusCode);
+            Assert.Equal(PdfBytes, await directResp.Content.ReadAsByteArrayAsync());
+        }
+        finally
+        {
+            await CleanupAsync(seed);
+        }
+    }
+
+    private async Task<Seed> SeedOrderAsync(
+        long patientId,
+        long assignedDoctorId,
+        bool createResult = true,
+        string orderStatus = "COMPLETED")
     {
         var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
         var servicePointId = await Db.QueueServicePoints.AsNoTracking()
@@ -267,7 +339,7 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
             VisitId = visit.Id,
             OrderingDoctorId = assignedDoctorId,
             ServiceId = CbcServiceId,
-            Status = "COMPLETED",
+            Status = orderStatus,
             SelectionStatus = DiagnosticSelectionStatuses.Accepted,
             AssignedServicePointId = servicePointId,
             OrderedAt = DateTime.Now,
@@ -275,13 +347,16 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
         Db.DiagnosticOrders.Add(order);
         await Db.SaveChangesAsync();
 
-        Db.DiagnosticResults.Add(new DiagnosticResult
+        if (createResult)
         {
-            DiagnosticOrderId = order.Id,
-            Status = "FINALIZED",
-            FinalizedAt = DateTime.Now,
-        });
-        await Db.SaveChangesAsync();
+            Db.DiagnosticResults.Add(new DiagnosticResult
+            {
+                DiagnosticOrderId = order.Id,
+                Status = "FINALIZED",
+                FinalizedAt = DateTime.Now,
+            });
+            await Db.SaveChangesAsync();
+        }
 
         return new Seed(order.Id, order.OrderCode!, visit.Id);
     }
@@ -353,6 +428,18 @@ public sealed class DiagnosticResultFileEndpointTests : AuthTestBase
         }
 
         await Db.DiagnosticResultFiles.Where(file => file.DiagnosticOrderId == seed.OrderId).ExecuteDeleteAsync();
+        var resultIds = await Db.DiagnosticResults.AsNoTracking()
+            .Where(result => result.DiagnosticOrderId == seed.OrderId)
+            .Select(result => result.Id)
+            .ToListAsync();
+        if (resultIds.Count > 0)
+        {
+            await Db.DiagnosticResultVersions.Where(v => v.DiagnosticResultId != null && resultIds.Contains(v.DiagnosticResultId.Value)).ExecuteDeleteAsync();
+            var resultIdStrings = resultIds.Select(id => id.ToString()).ToList();
+            await Db.AuditLogs.Where(log => log.EntityType == "DIAGNOSTIC_RESULT" && resultIdStrings.Contains(log.EntityId!)).ExecuteDeleteAsync();
+        }
+        await Db.AuditLogs.Where(log => log.EntityType == "DIAGNOSTIC_ORDER" && log.EntityId == seed.OrderId.ToString()).ExecuteDeleteAsync();
+        await Db.Notifications.Where(n => n.VisitId == seed.VisitId).ExecuteDeleteAsync();
         await Db.DiagnosticResults.Where(result => result.DiagnosticOrderId == seed.OrderId).ExecuteDeleteAsync();
         await Db.DiagnosticOrders.Where(order => order.Id == seed.OrderId).ExecuteDeleteAsync();
         await Db.Visits.Where(visit => visit.Id == seed.VisitId).ExecuteDeleteAsync();

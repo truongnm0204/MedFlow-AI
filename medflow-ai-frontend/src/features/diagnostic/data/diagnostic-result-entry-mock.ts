@@ -1322,10 +1322,11 @@ export function enterMockDiagnosticResult(
       url.includes('\\') ||
       url.includes('://') ||
       (!url.toLowerCase().startsWith('/storage/diagnostic-reports/') &&
-        !url.toLowerCase().startsWith('/api/v1/diagnostic/results/'))
+        !url.toLowerCase().startsWith('/api/v1/diagnostic/results/') &&
+        !url.toLowerCase().startsWith('/api/v1/diagnostic/result-files/'))
     ) {
       throw new Error(
-        'Đường dẫn tệp báo cáo chỉ chấp nhận đường dẫn nội bộ được bảo vệ (/storage/diagnostic-reports/... hoặc /api/v1/diagnostic/results/...).',
+        'Đường dẫn tệp báo cáo chỉ chấp nhận đường dẫn nội bộ được bảo vệ (/storage/diagnostic-reports/..., /api/v1/diagnostic/results/... hoặc /api/v1/diagnostic/result-files/...).',
       );
     }
   }
@@ -1562,10 +1563,11 @@ export function amendMockDiagnosticResult(
       url.includes('\\') ||
       url.includes('://') ||
       (!url.toLowerCase().startsWith('/storage/diagnostic-reports/') &&
-        !url.toLowerCase().startsWith('/api/v1/diagnostic/results/'))
+        !url.toLowerCase().startsWith('/api/v1/diagnostic/results/') &&
+        !url.toLowerCase().startsWith('/api/v1/diagnostic/result-files/'))
     ) {
       throw new Error(
-        'Đường dẫn tệp báo cáo cận lâm sàng (ReportFileUrl) chỉ chấp nhận đường dẫn nội bộ được bảo vệ (/storage/diagnostic-reports/... hoặc /api/v1/diagnostic/results/...).',
+        'Đường dẫn tệp báo cáo cận lâm sàng (ReportFileUrl) chỉ chấp nhận đường dẫn nội bộ được bảo vệ (/storage/diagnostic-reports/..., /api/v1/diagnostic/results/... hoặc /api/v1/diagnostic/result-files/...).',
       );
     }
     reportFileUrl = url;

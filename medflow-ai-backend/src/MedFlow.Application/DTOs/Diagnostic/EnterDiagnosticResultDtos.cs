@@ -205,7 +205,8 @@ public sealed record DiagnosticResultEntryItemDto(
     bool CanAmendResult,
     string? AmendDisabledReason,
     DiagnosticResultApprovalProgressDto? ApprovalProgress = null,
-    bool RequiresTwoPersonApproval = false);
+    bool RequiresTwoPersonApproval = false,
+    IReadOnlyList<DiagnosticResultFileDto>? ResultFiles = null);
 
 public sealed record DiagnosticResultEntrySummaryStatsDto(
     int TotalOrders,

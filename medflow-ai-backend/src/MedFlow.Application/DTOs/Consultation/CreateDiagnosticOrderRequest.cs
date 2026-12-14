@@ -1,3 +1,5 @@
+using MedFlow.Application.DTOs.Diagnostic;
+
 namespace MedFlow.Application.DTOs.Consultation;
 
 public sealed record CreateDiagnosticOrderRequest(
@@ -100,7 +102,8 @@ public sealed record ConsultationDiagnosticOrderDto(
     DateTime? ValidityExpiresAt = null,
     DateTime? ValidityExtendedUntil = null,
     DateTime? RevalidatedAt = null,
-    string? RevalidationNote = null);
+    string? RevalidationNote = null,
+    IReadOnlyList<DiagnosticResultFileDto>? ResultFiles = null);
 
 public sealed record DiagnosticServiceCatalogItemDto(
     long ServiceId,

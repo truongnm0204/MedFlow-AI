@@ -7,6 +7,8 @@ import type {
   DiagnosticServiceCategory,
 } from './consultation-workspace.types';
 
+import type { DiagnosticResultFileItem } from '@/shared/lib/protected-file';
+
 export type DiagnosticResultStatus =
   | 'PENDING'
   | 'PERFORMED_AWAITING_RESULT'
@@ -99,6 +101,7 @@ export interface ConsultationDiagnosticResultItemDto {
   verifiedAt: string | null;
   correctionReason: string | null;
   versions: ConsultationDiagnosticResultVersionDto[];
+  resultFiles?: DiagnosticResultFileItem[] | null;
 }
 
 export interface DiagnosticResultsReviewResponseDto {

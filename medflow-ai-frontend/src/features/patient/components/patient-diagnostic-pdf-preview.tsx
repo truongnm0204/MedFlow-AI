@@ -1,4 +1,15 @@
-import { CheckCircle2, ExternalLink, QrCode, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, ExternalLink, FileDown, QrCode, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+
+import { getErrorMessage } from '@/shared/lib/get-error-message';
+import {
+  buildDiagnosticResultFileContentUrl,
+  downloadProtectedFile,
+  formatFileSizeBytes,
+  isProtectedBackendFileUrl,
+  openProtectedFile,
+} from '@/shared/lib/protected-file';
+import { Alert } from '@/shared/ui/alert';
 
 import type { PatientDiagnosticResultDetail } from '../types/patient-diagnostic-result.types';
 
@@ -7,10 +18,29 @@ interface PatientDiagnosticPdfPreviewProps {
 }
 
 export function PatientDiagnosticPdfPreview({ sheet }: PatientDiagnosticPdfPreviewProps) {
+  const [fileError, setFileError] = useState<string | null>(null);
   const findingLines = (sheet.resultText ?? '')
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
+  const attachedFiles = sheet.resultFiles ?? [];
+
+  const handleOpenOrDownload = async (
+    url: string,
+    fileName: string | null | undefined,
+    mode: 'open' | 'download',
+  ) => {
+    setFileError(null);
+    try {
+      if (mode === 'open') {
+        await openProtectedFile(url, fileName);
+      } else {
+        await downloadProtectedFile(url, fileName);
+      }
+    } catch (error) {
+      setFileError(getErrorMessage(error, 'Không thể mở tệp báo cáo kết quả.'));
+    }
+  };
 
   return (
     <article
@@ -92,20 +122,75 @@ export function PatientDiagnosticPdfPreview({ sheet }: PatientDiagnosticPdfPrevi
           </div>
         </section>
 
-        {sheet.reportFileUrl && (
+        {(attachedFiles.length > 0 || sheet.reportFileUrl) && (
           <section aria-label="Tài liệu gốc đính kèm" className="space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-navy">
               3. Tài liệu Báo cáo Đính kèm
             </h3>
-            <a
-              href={sheet.reportFileUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-canvas px-4 py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-sky-50"
-            >
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              <span>Mở tệp báo cáo gốc ({sheet.fileName})</span>
-            </a>
+            {fileError ? <Alert tone="error">{fileError}</Alert> : null}
+            {attachedFiles.length > 0 ? (
+              <ul className="space-y-2">
+                {attachedFiles.map((file) => {
+                  const contentUrl = buildDiagnosticResultFileContentUrl(file.fileId);
+                  return (
+                    <li
+                      key={file.fileId}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas px-4 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-navy">{file.fileName}</p>
+                        <p className="text-[10px] text-sub">
+                          {formatFileSizeBytes(file.sizeBytes)} • {file.mimeType}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 print:hidden">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleOpenOrDownload(contentUrl, file.fileName, 'open')
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 font-semibold text-primary transition-colors hover:bg-sky-50"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Mở tệp</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleOpenOrDownload(contentUrl, file.fileName, 'download')
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 font-semibold text-navy transition-colors hover:bg-slate-100"
+                        >
+                          <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Tải xuống</span>
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : sheet.reportFileUrl && isProtectedBackendFileUrl(sheet.reportFileUrl) ? (
+              <button
+                type="button"
+                onClick={() =>
+                  void handleOpenOrDownload(sheet.reportFileUrl!, sheet.fileName, 'open')
+                }
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-canvas px-4 py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-sky-50"
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <span>Mở tệp báo cáo gốc ({sheet.fileName})</span>
+              </button>
+            ) : sheet.reportFileUrl ? (
+              <a
+                href={sheet.reportFileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-canvas px-4 py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-sky-50"
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <span>Mở tệp báo cáo gốc ({sheet.fileName})</span>
+              </a>
+            ) : null}
           </section>
         )}
 

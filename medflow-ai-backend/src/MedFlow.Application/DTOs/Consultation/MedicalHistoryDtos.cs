@@ -1,3 +1,5 @@
+using MedFlow.Application.DTOs.Diagnostic;
+
 namespace MedFlow.Application.DTOs.Consultation;
 
 public sealed record GetPatientMedicalHistoryRequest(
@@ -156,7 +158,8 @@ public sealed record MedicalHistoryDiagnosticOrderDto(
     string? ResultText,
     string? Conclusion,
     string? ReportFileUrl,
-    bool IsResultFinalized);
+    bool IsResultFinalized,
+    IReadOnlyList<DiagnosticResultFileDto>? ResultFiles = null);
 
 public sealed record MedicalHistoryPrescriptionDto(
     long PrescriptionId,

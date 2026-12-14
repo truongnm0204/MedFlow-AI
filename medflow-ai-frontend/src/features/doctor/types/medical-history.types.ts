@@ -1,3 +1,5 @@
+import type { DiagnosticResultFileItem } from '@/shared/lib/protected-file';
+
 export type MedicalHistoryFilterStatus =
   | 'ALL'
   | 'COMPLETED'
@@ -145,6 +147,7 @@ export interface MedicalHistoryDiagnosticOrderDto {
   conclusion: string | null;
   reportFileUrl: string | null;
   isResultFinalized: boolean;
+  resultFiles?: DiagnosticResultFileItem[] | null;
 }
 
 export interface MedicalHistoryPrescriptionItemDto {

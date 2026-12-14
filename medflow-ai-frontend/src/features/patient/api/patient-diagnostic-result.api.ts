@@ -1,4 +1,5 @@
 import { apiClient } from '@/shared/lib/axios';
+import type { DiagnosticResultFileItem } from '@/shared/lib/protected-file';
 
 import type {
   PatientDiagnosticResultDetail,
@@ -28,6 +29,7 @@ interface PatientDiagnosticResultDetailDto {
   conclusion: string | null;
   reportFileUrl: string | null;
   fileName: string | null;
+  resultFiles?: DiagnosticResultFileItem[] | null;
 }
 
 interface PatientDiagnosticResultListItemDto {
@@ -101,6 +103,7 @@ export async function fetchPatientDiagnosticResultDetail(
     conclusion: data.conclusion,
     reportFileUrl: data.reportFileUrl,
     fileName: data.fileName || `KQ-CLS-${resolvedCode}.pdf`,
+    resultFiles: data.resultFiles ?? null,
   };
 }
 
