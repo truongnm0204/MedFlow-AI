@@ -890,14 +890,14 @@ public sealed class Phase07FullOutpatientPayBeforeServiceE2ETests
             {
                 Assert.Equal(HttpStatusCode.OK, scrPha04Resp.StatusCode);
                 var receipt = (await scrPha04Resp.Content.ReadFromJsonAsync<DispensingResultDetailDto>(WebJson))!;
-                Assert.Null(receipt.TotalAmount);
-                Assert.Equal("Chưa có dữ liệu", receipt.TotalAmountFormatted);
+                Assert.Equal(25_000m, receipt.TotalAmount);
+                Assert.Equal("25.000 đ", receipt.TotalAmountFormatted);
                 Assert.All(receipt.Items, item =>
                 {
-                    Assert.Null(item.UnitPrice);
-                    Assert.Null(item.LineTotal);
-                    Assert.Equal("Chưa có dữ liệu", item.UnitPriceFormatted);
-                    Assert.Equal("Chưa có dữ liệu", item.LineTotalFormatted);
+                    Assert.Equal(2_500m, item.UnitPrice);
+                    Assert.Equal(item.QtyDispensed * 2_500m, item.LineTotal);
+                    Assert.Equal("2.500 đ", item.UnitPriceFormatted);
+                    Assert.Equal(item.QtyDispensed == 6m ? "15.000 đ" : "10.000 đ", item.LineTotalFormatted);
                 });
             }
 

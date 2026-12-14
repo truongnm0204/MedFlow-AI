@@ -126,6 +126,9 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
                 .Select(md => md.Status)
                 .FirstOrDefault(),
             ItemCount = _db.PrescriptionItems.Count(pi => pi.PrescriptionId == x.Prescription.Id),
+            TotalUnits = _db.PrescriptionItems
+                .Where(pi => pi.PrescriptionId == x.Prescription.Id)
+                .Sum(pi => (decimal?)pi.PrescribedQuantity) ?? 0m,
         });
 
         var candidateQuery = dispenseQuery.Select(x => new
@@ -135,6 +138,7 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
             x.Patient,
             x.LatestDispenseStatus,
             x.ItemCount,
+            x.TotalUnits,
             IsDispensed =
                 x.Prescription.Status != null && x.Prescription.Status.ToUpper() == "DISPENSED" ||
                 x.LatestDispenseStatus != null &&
@@ -203,7 +207,8 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
                 doctor,
                 ResolveEffectiveStatus(x.Prescription.Status, x.LatestDispenseStatus),
                 x.ItemCount,
-                paymentSummaries.GetValueOrDefault(x.Prescription.Id));
+                paymentSummaries.GetValueOrDefault(x.Prescription.Id),
+                x.TotalUnits);
         }).ToList();
 
         var response = new PrescriptionSearchResponseDto(
@@ -337,6 +342,7 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
 
         var detailPaymentSummaries = await _paymentReader.LoadAsync([pEntity.Id], ct);
 
+        var totalUnits = medicineDtos.Sum(m => m.PrescribedQuantity ?? 0m);
         var itemDto = MapPrescriptionItem(
             pEntity,
             vEntity,
@@ -344,7 +350,8 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
             doctor,
             effectiveStatus,
             medicineDtos.Count,
-            detailPaymentSummaries.GetValueOrDefault(pEntity.Id));
+            detailPaymentSummaries.GetValueOrDefault(pEntity.Id),
+            totalUnits);
         var detailDto = new PrescriptionSearchDetailDto(itemDto, medicineDtos);
 
         var changeData = JsonSerializer.Serialize(new
@@ -501,7 +508,8 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
         Doctor? doctor,
         string status,
         int itemCount,
-        PharmacyPaymentSummaryDto? payment = null) =>
+        PharmacyPaymentSummaryDto? payment = null,
+        decimal? totalUnits = null) =>
         new(
             prescription.Id,
             prescription.PrescriptionCode ?? string.Empty,
@@ -510,13 +518,14 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
             patient.FullName,
             patient.Gender,
             patient.DateOfBirth,
-            FormatDoctorDisplayName(doctor),
+            PharmacyDisplayHelper.FormatDoctorName(doctor, fallback: null),
             status,
             prescription.IssuedAt ?? prescription.CreatedAt,
             itemCount,
             visit.Id,
             patient.Id,
-            payment);
+            payment,
+            totalUnits);
 
     private static string ResolveEffectiveStatus(string? rxStatus, string? dispStatus)
     {
@@ -539,35 +548,5 @@ public sealed class PrescriptionSearchService : IPrescriptionSearchService
         }
 
         return "PENDING";
-    }
-
-    private static string? FormatDoctorDisplayName(Doctor? doctor)
-    {
-        if (doctor is null)
-        {
-            return null;
-        }
-
-        var fullName = doctor.Staff?.FullName?.Trim();
-        var title = doctor.ProfessionalTitle?.Trim();
-
-        if (!string.IsNullOrWhiteSpace(fullName) && !string.IsNullOrWhiteSpace(title))
-        {
-            if (fullName.StartsWith(title, StringComparison.OrdinalIgnoreCase))
-            {
-                return fullName;
-            }
-
-            return $"{title} {fullName}";
-        }
-
-        if (!string.IsNullOrWhiteSpace(fullName))
-        {
-            return fullName.StartsWith("BS", StringComparison.OrdinalIgnoreCase)
-                ? fullName
-                : $"BS. {fullName}";
-        }
-
-        return !string.IsNullOrWhiteSpace(doctor.DoctorCode) ? doctor.DoctorCode : null;
     }
 }

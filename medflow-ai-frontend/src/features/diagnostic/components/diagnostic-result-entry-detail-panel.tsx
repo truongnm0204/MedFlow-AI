@@ -26,6 +26,7 @@ import {
   updateDiagnosticResultSchema,
 } from '../schemas/diagnostic-result-entry.schema';
 import { DiagnosticResultApprovalBlock } from './diagnostic-result-approval-block';
+import { DiagnosticResultFileUploader } from './diagnostic-result-file-uploader';
 import type {
   DiagnosticOrderClinicalSummaryDto,
   DiagnosticResultEntryItemDto,
@@ -429,21 +430,13 @@ function DiagnosticResultEntryForm({
         />
       </div>
 
-      <div>
-        <label htmlFor="result-file-url" className="block text-[11px] font-semibold text-navy">
-          Đường dẫn tệp kết quả đính kèm nội bộ (ReportFileUrl — tùy chọn)
-        </label>
-        <input
-          id="result-file-url"
-          type="text"
-          aria-label="Đường dẫn tệp kết quả đính kèm"
-          value={reportFileUrl}
-          disabled={!canSubmitResult || isSubmitting}
-          onChange={(e) => setReportFileUrl(e.target.value)}
-          placeholder="/storage/diagnostic-reports/ten-tep-ket-qua.pdf"
-          className="mt-1 h-9 w-full rounded-lg border border-border bg-white px-2.5 font-mono text-xs text-ink placeholder:text-sub focus:border-primary focus:outline-none disabled:opacity-60"
-        />
-      </div>
+      <DiagnosticResultFileUploader
+        orderCode={order.orderCode}
+        initialFiles={order.resultFiles}
+        legacyReportFileUrl={reportFileUrl}
+        disabled={!canSubmitResult || isSubmitting}
+        onSyncReportFileUrl={(nextUrl) => setReportFileUrl(nextUrl)}
+      />
 
       <fieldset className="space-y-1.5">
         <legend className="text-[11px] font-semibold text-navy">
@@ -752,28 +745,18 @@ function DiagnosticResultAmendForm({
         />
       </div>
 
-      <div>
-        <label
-          htmlFor="amend-result-file-url"
-          className="block text-[11px] font-semibold text-navy"
-        >
-          Đường dẫn tệp kết quả đính kèm nội bộ
-          <span className="font-normal text-sub"> (để nguyên = giữ file; xóa trắng = gỡ file)</span>
-        </label>
-        <input
-          id="amend-result-file-url"
-          type="text"
-          aria-label="Đường dẫn tệp kết quả đính kèm"
-          value={reportFileUrl}
-          disabled={isSubmitting}
-          onChange={(event) => {
-            setReportFileUrlTouched(true);
-            setReportFileUrl(event.target.value);
-          }}
-          placeholder="/storage/diagnostic-reports/ten-tep-ket-qua.pdf"
-          className="mt-1 h-9 w-full rounded-lg border border-border bg-white px-2.5 font-mono text-xs text-ink placeholder:text-sub focus:border-primary focus:outline-none disabled:opacity-60"
-        />
-      </div>
+      <DiagnosticResultFileUploader
+        orderCode={order.orderCode}
+        initialFiles={order.resultFiles}
+        legacyReportFileUrl={reportFileUrl}
+        disabled={isSubmitting}
+        label="Tệp kết quả đính kèm (PDF/JPG/PNG)"
+        helperText="(giữ nguyên nếu không thay đổi; tải thêm hoặc xóa tệp nếu cần)"
+        onSyncReportFileUrl={(nextUrl) => {
+          setReportFileUrlTouched(true);
+          setReportFileUrl(nextUrl);
+        }}
+      />
 
       <div>
         <label

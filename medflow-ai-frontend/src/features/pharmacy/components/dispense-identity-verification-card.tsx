@@ -117,14 +117,22 @@ export function DispenseIdentityVerificationCard({
             </div>
           )}
 
-          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs font-bold text-emerald-800">
+          <label
+            className={`flex cursor-pointer items-center gap-2.5 rounded-xl border p-3 text-xs font-bold transition-colors ${
+              isIdentityVerified
+                ? 'border-emerald-200 bg-emerald-50/70 text-emerald-800'
+                : 'border-border bg-canvas text-navy hover:bg-slate-50'
+            }`}
+          >
             <input
               type="checkbox"
               checked={isIdentityVerified}
               onChange={onToggleIdentityVerified}
               className="h-4 w-4 rounded border-emerald-400 text-emerald-600 focus:ring-emerald-500"
             />
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+            {isIdentityVerified && (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+            )}
             <span>
               {scanMode ? 'ĐÃ ĐỐI CHIẾU MÃ ĐƠN KHỚP NGƯỜI NHẬN' : 'ĐÃ ĐỐI CHIẾU TRÙNG KHỚP 100%'}
             </span>

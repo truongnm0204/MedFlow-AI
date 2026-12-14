@@ -1,5 +1,14 @@
-import { FileDown } from 'lucide-react';
+import { Eye, FileDown } from 'lucide-react';
+import { useState } from 'react';
 
+import { getErrorMessage } from '@/shared/lib/get-error-message';
+import {
+  buildDiagnosticResultFileContentUrl,
+  downloadProtectedFile,
+  formatFileSizeBytes,
+  isProtectedBackendFileUrl,
+  openProtectedFile,
+} from '@/shared/lib/protected-file';
 import { resultStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 
@@ -18,6 +27,25 @@ export function DiagnosticResultDetailPanel({ result }: DiagnosticResultDetailPa
   const signedAt = result.verifiedAt ?? result.resultFinalizedAt;
   const descriptionLines = splitResultText(result.resultText);
   const reportUrl = result.reportFileUrl;
+  const attachedFiles = result.resultFiles ?? [];
+  const [fileError, setFileError] = useState<string | null>(null);
+
+  const handleOpenOrDownload = async (
+    url: string,
+    fileName: string | null | undefined,
+    mode: 'open' | 'download',
+  ) => {
+    setFileError(null);
+    try {
+      if (mode === 'open') {
+        await openProtectedFile(url, fileName);
+      } else {
+        await downloadProtectedFile(url, fileName);
+      }
+    } catch (error) {
+      setFileError(getErrorMessage(error, 'Không thể tải tệp kết quả cận lâm sàng.'));
+    }
+  };
 
   return (
     <section
@@ -96,16 +124,81 @@ export function DiagnosticResultDetailPanel({ result }: DiagnosticResultDetailPa
               </div>
             ) : null}
 
-            {isSafeReportUrl(reportUrl) ? (
-              <a
-                href={reportUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
-              >
-                <FileDown className="h-4 w-4" aria-hidden="true" />
-                <span>Tải file PDF kết quả gốc</span>
-              </a>
+            {fileError ? <Alert tone="error">{fileError}</Alert> : null}
+
+            {attachedFiles.length > 0 ? (
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wide text-navy">
+                  TỆP KẾT QUẢ ĐÍNH KÈM ({attachedFiles.length})
+                </h4>
+                <ul className="space-y-1.5">
+                  {attachedFiles.map((file) => {
+                    const contentUrl = buildDiagnosticResultFileContentUrl(file.fileId);
+                    return (
+                      <li
+                        key={file.fileId}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-navy">{file.fileName}</p>
+                          <p className="text-[10px] text-sub">
+                            {formatFileSizeBytes(file.sizeBytes)} • {file.mimeType}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleOpenOrDownload(contentUrl, file.fileName, 'open')
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                          >
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Xem</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void handleOpenOrDownload(contentUrl, file.fileName, 'download')
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-border bg-white px-2.5 py-1.5 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                          >
+                            <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Tải xuống</span>
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : isSafeReportUrl(reportUrl) ? (
+              isProtectedBackendFileUrl(reportUrl) ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleOpenOrDownload(
+                      reportUrl,
+                      `${result.orderCode}-ket-qua.pdf`,
+                      'download',
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                >
+                  <FileDown className="h-4 w-4" aria-hidden="true" />
+                  <span>Tải file kết quả gốc</span>
+                </button>
+              ) : (
+                <a
+                  href={reportUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                >
+                  <FileDown className="h-4 w-4" aria-hidden="true" />
+                  <span>Tải file PDF kết quả gốc</span>
+                </a>
+              )
             ) : null}
           </>
         )}

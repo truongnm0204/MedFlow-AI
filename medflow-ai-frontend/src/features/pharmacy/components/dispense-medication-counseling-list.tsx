@@ -52,7 +52,7 @@ export function DispenseMedicationCounselingList({
             <div className="flex items-center gap-2">
               <Pill className="h-4 w-4 text-primary" aria-hidden="true" />
               <h2 className="text-sm font-bold text-navy">
-                3. Tư vấn &amp; Hướng dẫn Sử dụng Thuốc Trực tiếp (Chuẩn GPP)
+                Tư vấn &amp; Hướng dẫn Sử dụng Thuốc Trực tiếp (Chuẩn GPP)
               </h2>
             </div>
             <Badge tone="sky">{medications.length} khoản thuốc</Badge>

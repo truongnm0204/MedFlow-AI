@@ -7968,6 +7968,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 ? auditMeta.IsAdditionalOrder
                 : orderSequenceNo > 1;
 
+            resultsBundle.ResultFilesByOrderId.TryGetValue(order.Id, out var activeOrderFiles);
+            var (effectiveOrderReportFileUrl, _) = DiagnosticOrderLifecycleHelper.ResolveEffectiveReportFile(
+                latestVersion?.ReportFileUrl,
+                activeOrderFiles);
+            var orderResultFileDtos = DiagnosticOrderLifecycleHelper.MapResultFileDtos(activeOrderFiles, orderCode);
+
             dtos.Add(new ConsultationDiagnosticOrderDto(
                 OrderId: order.Id,
                 OrderCode: orderCode,
@@ -8005,7 +8011,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 ResultVersionNo: latestVersion?.VersionNo ?? (resultState.IsResultFinalized ? 1 : null),
                 ResultText: latestVersion?.ResultText,
                 Conclusion: latestVersion?.Conclusion,
-                ReportFileUrl: latestVersion?.ReportFileUrl,
+                ReportFileUrl: effectiveOrderReportFileUrl,
                 PerformedByStaffName: enteredStaff?.FullName ?? confirmedStaff?.FullName,
                 VerifiedByStaffName: verifiedStaff?.FullName ?? finalizedStaff?.FullName,
                 IsAdditionalOrder: isAdditionalOrder,
@@ -8029,7 +8035,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                     MedFlow.Application.Services.Policies.CrossDayVisitPolicySnapshot.Defaults.DiagnosticOrderValidityDays),
                 ValidityExtendedUntil: order.ValidityExtendedUntil,
                 RevalidatedAt: order.RevalidatedAt,
-                RevalidationNote: order.RevalidationNote));
+                RevalidationNote: order.RevalidationNote,
+                ResultFiles: orderResultFileDtos));
         }
 
         return dtos;
@@ -8648,6 +8655,12 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 })
                 .ToList();
 
+            resultsBundle.ResultFilesByOrderId.TryGetValue(order.Id, out var activeReviewFiles);
+            var (effectiveReviewReportFileUrl, _) = DiagnosticOrderLifecycleHelper.ResolveEffectiveReportFile(
+                latestVersion?.ReportFileUrl,
+                activeReviewFiles);
+            var reviewResultFileDtos = DiagnosticOrderLifecycleHelper.MapResultFileDtos(activeReviewFiles, orderCode);
+
             items.Add(new ConsultationDiagnosticResultItemDto(
                 OrderId: order.Id,
                 OrderCode: orderCode,
@@ -8701,7 +8714,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 LatestVersionNo: latestVersion?.VersionNo ?? (resultState.IsResultFinalized ? 1 : null),
                 ResultText: latestVersion?.ResultText,
                 Conclusion: latestVersion?.Conclusion,
-                ReportFileUrl: latestVersion?.ReportFileUrl,
+                ReportFileUrl: effectiveReviewReportFileUrl,
                 EnteredByStaffId: latestVersion?.EnteredByStaffId,
                 EnteredByStaffCode: enteredStaff?.StaffCode,
                 EnteredByStaffName: enteredStaff?.FullName,
@@ -8711,7 +8724,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 VerifiedByStaffName: verifiedStaff?.FullName ?? finalizedStaff?.FullName,
                 VerifiedAt: latestVersion?.VerifiedAt ?? result?.FinalizedAt,
                 CorrectionReason: latestVersion?.CorrectionReason,
-                Versions: versionDtos));
+                Versions: versionDtos,
+                ResultFiles: reviewResultFileDtos));
         }
 
         return items;
@@ -8728,7 +8742,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 VersionsByResultId: new Dictionary<long, IReadOnlyList<DiagnosticResultVersion>>(),
                 StaffById: new Dictionary<long, Staff>(),
                 FinalizedOrderIds: new HashSet<long>(),
-                UnfinalizedResultOrderIds: new HashSet<long>());
+                UnfinalizedResultOrderIds: new HashSet<long>(),
+                ResultFilesByOrderId: new Dictionary<long, IReadOnlyList<DiagnosticResultFile>>());
         }
 
         var orderIds = orders.Select(o => o.Id).Distinct().ToList();
@@ -8842,12 +8857,18 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             }
         }
 
+        var resultFilesByOrderId = await DiagnosticOrderLifecycleHelper.LoadActiveResultFilesByOrderIdAsync(
+            _db,
+            orderIds,
+            ct);
+
         return new DiagnosticResultsBundle(
             ResultsByOrderId: resultsByOrderId,
             VersionsByResultId: versionsByResultId,
             StaffById: staffById,
             FinalizedOrderIds: finalizedOrderIds,
-            UnfinalizedResultOrderIds: unfinalizedResultOrderIds);
+            UnfinalizedResultOrderIds: unfinalizedResultOrderIds,
+            ResultFilesByOrderId: resultFilesByOrderId);
     }
 
     private static DiagnosticOrderResultState ResolveDiagnosticOrderResultState(
@@ -9555,7 +9576,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         IReadOnlyDictionary<long, IReadOnlyList<DiagnosticResultVersion>> VersionsByResultId,
         IReadOnlyDictionary<long, Staff> StaffById,
         IReadOnlySet<long> FinalizedOrderIds,
-        IReadOnlySet<long> UnfinalizedResultOrderIds);
+        IReadOnlySet<long> UnfinalizedResultOrderIds,
+        IReadOnlyDictionary<long, IReadOnlyList<DiagnosticResultFile>> ResultFilesByOrderId);
 
     private sealed record DiagnosticOrderResultState(
         bool HasResult,

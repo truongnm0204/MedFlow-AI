@@ -4,6 +4,7 @@ using MedFlow.Application.DTOs.Consultation;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -551,6 +552,11 @@ public sealed class MedicalHistoryService : IMedicalHistoryService
                       .ThenBy(o => o.Id)
                       .ToList());
 
+        var resultFilesByOrderId = await DiagnosticOrderLifecycleHelper.LoadActiveResultFilesByOrderIdAsync(
+            _db,
+            orderIds,
+            ct);
+
         var prescriptions = scopedVisitIds.Count == 0
             ? []
             : await TryQueryAsync(() => _db.Prescriptions
@@ -770,9 +776,16 @@ public sealed class MedicalHistoryService : IMedicalHistoryService
                     var isResultFinalized = version?.IsFinalized == true ||
                                             string.Equals(resultStatus, "FINALIZED", StringComparison.OrdinalIgnoreCase);
 
+                    var orderCode = o.OrderCode ?? $"DIA-{o.Id}";
+                    resultFilesByOrderId.TryGetValue(o.Id, out var activeOrderFiles);
+                    var (effectiveReportFileUrl, _) = DiagnosticOrderLifecycleHelper.ResolveEffectiveReportFile(
+                        version?.ReportFileUrl,
+                        activeOrderFiles);
+                    var orderResultFileDtos = DiagnosticOrderLifecycleHelper.MapResultFileDtos(activeOrderFiles, orderCode);
+
                     return new MedicalHistoryDiagnosticOrderDto(
                         OrderId: o.Id,
-                        OrderCode: o.OrderCode ?? $"DIA-{o.Id}",
+                        OrderCode: orderCode,
                         ServiceId: o.ServiceId,
                         ServiceCode: svc?.ServiceCode,
                         ServiceName: svc?.Name ?? "Chỉ định cận lâm sàng",
@@ -791,8 +804,9 @@ public sealed class MedicalHistoryService : IMedicalHistoryService
                         ResultVersionNo: version?.VersionNo,
                         ResultText: version?.ResultText,
                         Conclusion: version?.Conclusion,
-                        ReportFileUrl: version?.ReportFileUrl,
-                        IsResultFinalized: isResultFinalized);
+                        ReportFileUrl: effectiveReportFileUrl,
+                        IsResultFinalized: isResultFinalized,
+                        ResultFiles: orderResultFileDtos);
                 })
                 .ToList();
 

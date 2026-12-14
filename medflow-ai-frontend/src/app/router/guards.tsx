@@ -6,6 +6,7 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { hasAnyRole, hasPermission, normalizeRoleCodes } from '@/features/auth/utils/rbac';
 import {
   getRoleLandingRoute,
+  isAdminRole,
   isStaffRole,
   resolvePostLoginRedirect,
 } from '@/features/auth/utils/role-landing';
@@ -106,6 +107,19 @@ export function RequirePatientPortal({ children }: { children: ReactNode }) {
   const roles = normalizeRoleCodes(useAuthStore((state) => state.user?.roles));
 
   if (isStaffRole(roles)) {
+    return <Navigate to={getRoleLandingRoute(roles)} replace />;
+  }
+  return children;
+}
+
+/**
+ * Chặn tài khoản quản trị (HOSPITAL_ADMIN / SYSTEM_ADMIN) vào màn công khai / đặt khám
+ * (Trang chủ, Bác sĩ, Dịch vụ khám) — luôn chuyển thẳng về màn hình làm việc quản trị.
+ */
+export function RedirectAdminToWorkspace({ children }: { children: ReactNode }) {
+  const roles = normalizeRoleCodes(useAuthStore((state) => state.user?.roles));
+
+  if (isAdminRole(roles)) {
     return <Navigate to={getRoleLandingRoute(roles)} replace />;
   }
   return children;

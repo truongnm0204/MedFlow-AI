@@ -339,7 +339,7 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
                 Gender: row.Gender,
                 DateOfBirth: row.DateOfBirth,
                 Age: age,
-                PrescribingDoctor: FormatDoctorDisplayName(doctor),
+                PrescribingDoctor: PharmacyDisplayHelper.FormatDoctorName(doctor),
                 DepartmentRoom: FormatDepartmentRoom(room, row.VisitCode),
                 QueueEntryId: row.QueueEntryId,
                 QueueNumber: row.QueueNumber,
@@ -965,26 +965,6 @@ public sealed class PharmacyDispenseQueueService : IPharmacyDispenseQueueService
             "PREPARING" => TabPreparing,
             _ => TabReady,
         };
-    }
-
-    private static string FormatDoctorDisplayName(Doctor? doctor)
-    {
-        var fullName = doctor?.Staff?.FullName?.Trim();
-        if (string.IsNullOrWhiteSpace(fullName))
-        {
-            return "Bác sĩ điều trị";
-        }
-
-        var title = doctor?.ProfessionalTitle?.Trim();
-        if (!string.IsNullOrWhiteSpace(title) &&
-            !fullName.StartsWith(title, StringComparison.OrdinalIgnoreCase))
-        {
-            return $"{title} {fullName}";
-        }
-
-        return fullName.StartsWith("BS", StringComparison.OrdinalIgnoreCase)
-            ? fullName
-            : $"BS. {fullName}";
     }
 
     private static string? FormatDepartmentRoom(HospitalRoom? room, string? visitCode)

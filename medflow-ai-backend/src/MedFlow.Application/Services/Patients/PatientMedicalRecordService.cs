@@ -4,6 +4,7 @@ using MedFlow.Application.DTOs.Patients;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Doctors;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -377,6 +378,10 @@ public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
             .Where(v => v.DiagnosticResultId.HasValue)
             .GroupBy(v => v.DiagnosticResultId!.Value)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<DiagnosticResultVersion>)g.ToList());
+        var resultFilesByOrderId = await DiagnosticOrderLifecycleHelper.LoadActiveResultFilesByOrderIdAsync(
+            _db,
+            orderIds,
+            ct);
 
         var ordersByVisitId = nonCancelledOrders
             .Where(o => o.VisitId.HasValue)
@@ -580,7 +585,8 @@ public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
             staffById,
             departmentsById,
             specialtiesById,
-            hospitalsById);
+            hospitalsById,
+            resultFilesByOrderId);
     }
 
     private static ProjectedListEntry ProjectListEntry(
@@ -767,9 +773,15 @@ public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
         var isPublished = result is not null && (isRowFinalized || publishedVersion is not null);
         var content = isPublished ? publishedVersion ?? latestVersion : null;
         var signedAt = isPublished ? content?.VerifiedAt ?? result?.FinalizedAt : null;
-        var hasReportFile = isPublished && !string.IsNullOrWhiteSpace(content?.ReportFileUrl);
+        lookups.ResultFilesByOrderId.TryGetValue(order.Id, out var activeFiles);
+        var (effectiveReportUrl, _) = isPublished
+            ? DiagnosticOrderLifecycleHelper.ResolveEffectiveReportFile(content?.ReportFileUrl, activeFiles)
+            : (null, null);
+        var hasReportFile = isPublished && !string.IsNullOrWhiteSpace(effectiveReportUrl);
         var reportDownloadUrl = hasReportFile && result is not null
-            ? $"/api/v1/diagnostic/results/{result.Id.ToString(CultureInfo.InvariantCulture)}/report-file"
+            ? (DiagnosticOrderLifecycleHelper.TryParseResultFileId(effectiveReportUrl).HasValue
+                ? effectiveReportUrl
+                : $"/api/v1/diagnostic/results/{result.Id.ToString(CultureInfo.InvariantCulture)}/report-file")
             : null;
         var rawOrderStatus = NormalizeOrDefault(order.Status, "ORDERED");
         var displayStatus = isPublished
@@ -1342,5 +1354,6 @@ public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
         IReadOnlyDictionary<long, Staff> StaffById,
         IReadOnlyDictionary<long, Department> DepartmentsById,
         IReadOnlyDictionary<long, Specialty> SpecialtiesById,
-        IReadOnlyDictionary<long, Hospital> HospitalsById);
+        IReadOnlyDictionary<long, Hospital> HospitalsById,
+        IReadOnlyDictionary<long, IReadOnlyList<DiagnosticResultFile>> ResultFilesByOrderId);
 }

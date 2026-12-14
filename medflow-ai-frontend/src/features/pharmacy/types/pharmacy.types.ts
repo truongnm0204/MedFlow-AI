@@ -3,7 +3,7 @@
 
 export type PrescriptionQueueStatus = 'PENDING' | 'PREPARING' | 'READY' | 'DISPENSED';
 
-export type PaymentVerificationStatus = 'PAID_QR' | 'PENDING_PAYMENT';
+export type PaymentVerificationStatus = 'PAID_QR' | 'PAID_CASH' | 'PENDING_PAYMENT' | 'UNPRICED';
 
 export type FefoBatchAlertStatus = 'FEFO_PRIORITY' | 'LOW_STOCK' | 'EXPIRED_LOCKED';
 

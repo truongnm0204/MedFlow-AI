@@ -40,12 +40,13 @@ export function isValidInternalDiagnosticReportUrl(rawUrl: string): boolean {
   const lower = trimmed.toLowerCase();
   return (
     lower.startsWith('/storage/diagnostic-reports/') ||
-    lower.startsWith('/api/v1/diagnostic/results/')
+    lower.startsWith('/api/v1/diagnostic/results/') ||
+    lower.startsWith('/api/v1/diagnostic/result-files/')
   );
 }
 
 const INTERNAL_REPORT_URL_ERROR =
-  'Đường dẫn tệp báo cáo chỉ chấp nhận đường dẫn nội bộ được bảo vệ (/storage/diagnostic-reports/... hoặc /api/v1/diagnostic/results/...), không chấp nhận URL ngoài.';
+  'Đường dẫn tệp báo cáo chỉ chấp nhận tệp đã tải lên hệ thống hoặc đường dẫn nội bộ được bảo vệ.';
 
 export const enterDiagnosticResultSchema = z
   .object({

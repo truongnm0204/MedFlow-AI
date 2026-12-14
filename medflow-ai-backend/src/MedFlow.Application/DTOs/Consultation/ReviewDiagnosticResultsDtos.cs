@@ -1,3 +1,5 @@
+using MedFlow.Application.DTOs.Diagnostic;
+
 namespace MedFlow.Application.DTOs.Consultation;
 
 public sealed record GetDiagnosticResultsRequest(
@@ -98,7 +100,8 @@ public sealed record ConsultationDiagnosticResultItemDto(
     string? VerifiedByStaffName,
     DateTime? VerifiedAt,
     string? CorrectionReason,
-    IReadOnlyList<ConsultationDiagnosticResultVersionDto> Versions);
+    IReadOnlyList<ConsultationDiagnosticResultVersionDto> Versions,
+    IReadOnlyList<DiagnosticResultFileDto>? ResultFiles = null);
 
 public sealed record DiagnosticResultsReviewResponseDto(
     long VisitId,

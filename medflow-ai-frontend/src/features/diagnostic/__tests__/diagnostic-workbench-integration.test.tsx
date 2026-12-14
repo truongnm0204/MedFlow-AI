@@ -93,6 +93,9 @@ function mockBoardGet() {
     if (url === '/diagnostic/results') {
       return { data: { items: [], summary: { pendingVerificationCount: 0 } } };
     }
+    if (typeof url === 'string' && url.endsWith('/result-files')) {
+      return { data: { files: [] } };
+    }
     throw new Error(`Unexpected GET ${url}`);
   });
 }

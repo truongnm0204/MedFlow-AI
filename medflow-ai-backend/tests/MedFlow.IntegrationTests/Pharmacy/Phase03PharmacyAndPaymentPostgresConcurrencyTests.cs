@@ -293,8 +293,8 @@ public sealed class Phase03PharmacyAndPaymentPostgresConcurrencyTests : AuthTest
             }
 
             Assert.Equal(2, confirmResult.Items.Count);
-            Assert.Null(confirmResult.TotalAmount);
-            Assert.Equal("Chưa có dữ liệu", confirmResult.TotalAmountFormatted);
+            Assert.Equal(100_000m, confirmResult.TotalAmount);
+            Assert.Equal("100.000 đ", confirmResult.TotalAmountFormatted);
             Assert.StartsWith("DISP-", confirmResult.DispenseCode, StringComparison.Ordinal);
 
             Db.ChangeTracker.Clear();

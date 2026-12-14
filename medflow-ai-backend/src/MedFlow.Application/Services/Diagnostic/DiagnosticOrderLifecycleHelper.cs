@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using MedFlow.Application.DTOs.Diagnostic;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Policies;
@@ -57,12 +58,13 @@ internal static class DiagnosticOrderLifecycleHelper
 
         var isAllowedInternalPath =
             trimmed.StartsWith("/api/v1/diagnostic/results/", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("/api/v1/diagnostic/result-files/", StringComparison.OrdinalIgnoreCase) ||
             trimmed.StartsWith("/storage/diagnostic-reports/", StringComparison.OrdinalIgnoreCase);
 
         if (!isAllowedInternalPath)
         {
             throw new ValidationException(
-                "Đường dẫn tệp báo cáo kết quả phải nằm trong phân vùng lưu trữ nội bộ được bảo vệ (/storage/diagnostic-reports/... hoặc /api/v1/diagnostic/results/...).");
+                "Đường dẫn tệp báo cáo kết quả phải nằm trong phân vùng lưu trữ nội bộ được bảo vệ (/storage/diagnostic-reports/..., /api/v1/diagnostic/results/... hoặc /api/v1/diagnostic/result-files/...).");
         }
 
         return trimmed;
@@ -1413,6 +1415,191 @@ internal static class DiagnosticOrderLifecycleHelper
         catch (NotSupportedException)
         {
             // Minimal unit-test DbContext without DiagnosticOrderRoutingHistories.
+        }
+    }
+
+    public static string BuildResultFileContentUrl(long fileId)
+        => $"/api/v1/diagnostic/result-files/{fileId.ToString(CultureInfo.InvariantCulture)}/content";
+
+    public static long? TryParseResultFileId(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return null;
+        }
+
+        var trimmed = url.Trim();
+        const string prefix = "/api/v1/diagnostic/result-files/";
+        const string suffix = "/content";
+        if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+            !trimmed.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var idSpan = trimmed.AsSpan(prefix.Length, trimmed.Length - prefix.Length - suffix.Length);
+        return long.TryParse(idSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var fileId) && fileId > 0
+            ? fileId
+            : null;
+    }
+
+    public static async Task<Dictionary<long, IReadOnlyList<DiagnosticResultFile>>> LoadActiveResultFilesByOrderIdAsync(
+        IApplicationDbContext db,
+        IReadOnlyCollection<long> orderIds,
+        CancellationToken ct)
+    {
+        if (orderIds.Count == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            var distinctIds = orderIds.Where(id => id > 0).Distinct().ToList();
+            if (distinctIds.Count == 0)
+            {
+                return [];
+            }
+
+            var files = await db.DiagnosticResultFiles
+                .AsNoTracking()
+                .Where(f => distinctIds.Contains(f.DiagnosticOrderId) &&
+                            f.Status == DiagnosticResultFileStatuses.Active)
+                .OrderByDescending(f => f.UploadedAt)
+                .ThenByDescending(f => f.Id)
+                .ToListAsync(ct);
+
+            return files
+                .GroupBy(f => f.DiagnosticOrderId)
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<DiagnosticResultFile>)g.ToList());
+        }
+        catch (NotSupportedException)
+        {
+            return [];
+        }
+    }
+
+    public static DiagnosticResultFileDto MapResultFileDto(DiagnosticResultFile file, string? orderCode)
+        => new(
+            file.Id,
+            file.DiagnosticOrderId,
+            orderCode,
+            file.DiagnosticResultId,
+            file.FileName,
+            file.MimeType,
+            file.SizeBytes,
+            file.ChecksumSha256,
+            file.UploadedByUserId,
+            file.UploadedAt,
+            file.Status,
+            file.Note);
+
+    public static IReadOnlyList<DiagnosticResultFileDto>? MapResultFileDtos(
+        IReadOnlyList<DiagnosticResultFile>? files,
+        string? orderCode)
+    {
+        if (files is null || files.Count == 0)
+        {
+            return null;
+        }
+
+        return files.Select(f => MapResultFileDto(f, orderCode)).ToList();
+    }
+
+    public static (string? ReportFileUrl, string? FileName) ResolveEffectiveReportFile(
+        string? storedReportFileUrl,
+        IReadOnlyList<DiagnosticResultFile>? activeFiles)
+    {
+        var trimmed = string.IsNullOrWhiteSpace(storedReportFileUrl) ? null : storedReportFileUrl.Trim();
+        var referencedFileId = TryParseResultFileId(trimmed);
+
+        if (referencedFileId.HasValue)
+        {
+            var matched = activeFiles?.FirstOrDefault(f => f.Id == referencedFileId.Value);
+            if (matched is not null)
+            {
+                return (trimmed, matched.FileName);
+            }
+
+            // Referenced uploaded file was deleted; fall back to newest remaining active file if any.
+            if (activeFiles is { Count: > 0 })
+            {
+                return (BuildResultFileContentUrl(activeFiles[0].Id), activeFiles[0].FileName);
+            }
+
+            return (null, null);
+        }
+
+        if (trimmed is not null)
+        {
+            var fallbackName = activeFiles is { Count: > 0 }
+                ? activeFiles[0].FileName
+                : ExtractFileNameFromUrl(trimmed);
+            return (trimmed, fallbackName);
+        }
+
+        if (activeFiles is { Count: > 0 })
+        {
+            return (BuildResultFileContentUrl(activeFiles[0].Id), activeFiles[0].FileName);
+        }
+
+        return (null, null);
+    }
+
+    public static string? ExtractFileNameFromUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return null;
+        }
+
+        var trimmed = url.Trim();
+        var cut = trimmed.IndexOfAny(['?', '#']);
+        var path = cut >= 0 ? trimmed[..cut] : trimmed;
+        var slash = path.LastIndexOf('/');
+        if (slash < 0 || slash == path.Length - 1)
+        {
+            return null;
+        }
+
+        var name = Uri.UnescapeDataString(path[(slash + 1)..]);
+        if (string.IsNullOrWhiteSpace(name) ||
+            string.Equals(name, "report-file", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, "content", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return name;
+    }
+
+    public static async Task AttachPendingResultFilesToResultAsync(
+        IApplicationDbContext db,
+        long orderId,
+        long resultId,
+        CancellationToken ct)
+    {
+        if (orderId <= 0 || resultId <= 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var unlinked = await db.DiagnosticResultFiles
+                .Where(f => f.DiagnosticOrderId == orderId &&
+                            f.Status == DiagnosticResultFileStatuses.Active &&
+                            f.DiagnosticResultId == null)
+                .ToListAsync(ct);
+
+            foreach (var file in unlinked)
+            {
+                file.DiagnosticResultId = resultId;
+            }
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit-test DbContext without DiagnosticResultFiles.
         }
     }
 }

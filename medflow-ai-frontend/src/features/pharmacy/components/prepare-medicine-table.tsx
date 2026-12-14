@@ -52,31 +52,31 @@ export function PrepareMedicineTable({
           <table className="w-full border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-border bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-sub">
-                <th scope="col" className="px-4 py-3">
+                <th scope="col" className="px-2.5 py-3 xl:px-3">
                   STT
                 </th>
-                <th scope="col" className="px-4 py-3">
+                <th scope="col" className="px-2.5 py-3 xl:px-3">
                   TÊN THUỐC &amp; DẠNG BÀO CHẾ
                 </th>
-                <th scope="col" className="px-4 py-3 text-center">
+                <th scope="col" className="px-2.5 py-3 text-center xl:px-3">
                   SL KÊ
                 </th>
-                <th scope="col" className="px-4 py-3 text-center">
+                <th scope="col" className="px-2.5 py-3 text-center xl:px-3">
                   SL THỰC SOẠN
                 </th>
-                <th scope="col" className="px-4 py-3 text-center">
+                <th scope="col" className="px-2.5 py-3 text-center xl:px-3">
                   TỒN KHO KHẢ DỤNG
                 </th>
-                <th scope="col" className="px-4 py-3">
+                <th scope="col" className="px-2.5 py-3 xl:px-3">
                   LÔ &amp; HẠN DÙNG (BATCH &amp; EXPIRY)
                 </th>
-                <th scope="col" className="px-4 py-3">
+                <th scope="col" className="px-2.5 py-3 xl:px-3">
                   VỊ TRÍ KHO KỆ
                 </th>
-                <th scope="col" className="px-4 py-3">
+                <th scope="col" className="px-2.5 py-3 xl:px-3">
                   TRẠNG THÁI
                 </th>
-                <th scope="col" className="px-4 py-3 text-right">
+                <th scope="col" className="px-2.5 py-3 text-right xl:px-3">
                   THAO TÁC
                 </th>
               </tr>
@@ -96,9 +96,11 @@ export function PrepareMedicineTable({
                       item.isPrepared ? 'bg-emerald-50/30' : 'hover:bg-slate-50/60'
                     }`}
                   >
-                    <td className="px-4 py-4 font-mono font-bold text-navy">0{item.orderIndex}</td>
+                    <td className="px-2.5 py-3.5 font-mono font-bold text-navy xl:px-3">
+                      0{item.orderIndex}
+                    </td>
 
-                    <td className="px-4 py-4 max-w-[260px]">
+                    <td className="px-2.5 py-3.5 max-w-[220px] xl:px-3">
                       <div className="font-bold text-navy">{item.drugName}</div>
                       <div className="mt-0.5 text-[11px] text-sub">{item.dosageForm}</div>
                       <div className="mt-1 text-[11px] text-sky-700 font-medium">
@@ -106,11 +108,11 @@ export function PrepareMedicineTable({
                       </div>
                     </td>
 
-                    <td className="px-4 py-4 text-center font-mono font-bold text-navy whitespace-nowrap">
+                    <td className="px-2.5 py-3.5 text-center font-mono font-bold text-navy whitespace-nowrap xl:px-3">
                       {item.prescribedQty} {item.unit}
                     </td>
 
-                    <td className="px-4 py-4 text-center">
+                    <td className="px-2.5 py-3.5 text-center xl:px-3">
                       <input
                         type="number"
                         min={0}
@@ -126,20 +128,20 @@ export function PrepareMedicineTable({
                       />
                     </td>
 
-                    <td className="px-4 py-4 text-center font-mono text-ink whitespace-nowrap">
+                    <td className="px-2.5 py-3.5 text-center font-mono text-ink whitespace-nowrap xl:px-3">
                       {selectedBatch
                         ? `${selectedBatch.availableStock} ${item.unit}`
                         : 'Hết tồn kho'}
                     </td>
 
-                    <td className="px-4 py-4">
+                    <td className="px-2.5 py-3.5 xl:px-3">
                       {item.availableBatches.length > 0 ? (
                         <>
                           <select
                             value={selectedBatch?.batchCode ?? ''}
                             aria-label={`Chọn lô thuốc ${item.drugName}`}
                             onChange={(e) => onBatchChange(item.id, e.target.value)}
-                            className="w-full min-w-[180px] rounded-lg border border-border bg-white px-2.5 py-1.5 font-mono text-[11px] text-navy focus:outline-hidden focus:ring-2 focus:ring-primary"
+                            className="w-full min-w-[140px] rounded-lg border border-border bg-white px-2.5 py-1.5 font-mono text-[11px] text-navy focus:outline-hidden focus:ring-2 focus:ring-primary"
                           >
                             {item.availableBatches.map((b) => (
                               <option
@@ -192,14 +194,14 @@ export function PrepareMedicineTable({
                       )}
                     </td>
 
-                    <td className="px-4 py-4 whitespace-nowrap text-sub">
+                    <td className="px-2.5 py-3.5 whitespace-nowrap text-sub xl:px-3">
                       <span className="inline-flex items-center gap-1 font-medium text-ink">
                         <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                         {selectedBatch?.shelfLocation ?? 'Chưa cập nhật kệ'}
                       </span>
                     </td>
 
-                    <td className="px-4 py-4 whitespace-nowrap">
+                    <td className="px-2.5 py-3.5 whitespace-nowrap xl:px-3">
                       {item.isPrepared ? (
                         <Badge tone="emerald">Đã soạn đủ</Badge>
                       ) : (
@@ -207,7 +209,7 @@ export function PrepareMedicineTable({
                       )}
                     </td>
 
-                    <td className="px-4 py-4 text-right whitespace-nowrap">
+                    <td className="px-2.5 py-3.5 text-right whitespace-nowrap xl:px-3">
                       <button
                         type="button"
                         onClick={() => onTogglePrepared(item.id)}

@@ -2,11 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import {
   approveResultApi,
+  deleteDiagnosticResultFile,
   enterDiagnosticResult,
   fetchDiagnosticOrdersForResultEntry,
   fetchDiagnosticResultEntryDetail,
+  fetchDiagnosticResultFiles,
   fetchResultApprovalsApi,
   updateDiagnosticResult,
+  uploadDiagnosticResultFiles,
 } from '../api/diagnostic.api';
 import type {
   ApproveDiagnosticResultRequest,
@@ -112,6 +115,58 @@ export function useApproveDiagnosticResult() {
       void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'queue'] });
       void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'dashboard'] });
       void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'my-room-queue'] });
+    },
+  });
+}
+
+export function useDiagnosticResultFiles(idOrCode?: string | null, enabled = true) {
+  const normalized = idOrCode?.trim() ?? '';
+  return useQuery({
+    queryKey: ['diagnostic', 'results', 'files', normalized],
+    queryFn: () => fetchDiagnosticResultFiles(normalized),
+    enabled: enabled && Boolean(normalized),
+    staleTime: 15_000,
+  });
+}
+
+export function useUploadDiagnosticResultFiles() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ idOrCode, files }: { idOrCode: string; files: File[] }) =>
+      uploadDiagnosticResultFiles(idOrCode, files),
+    onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({
+        queryKey: ['diagnostic', 'results', 'files', variables.idOrCode.trim()],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'results'] });
+      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'worklist'] });
+      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'consultation'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'diagnostic-results'] });
+      void queryClient.invalidateQueries({ queryKey: ['patient', 'diagnostic-results'] });
+    },
+  });
+}
+
+export function useDeleteDiagnosticResultFile() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ fileId }: { fileId: number; orderCode?: string }) =>
+      deleteDiagnosticResultFile(fileId),
+    onSuccess: (_data, variables) => {
+      if (variables.orderCode) {
+        void queryClient.invalidateQueries({
+          queryKey: ['diagnostic', 'results', 'files', variables.orderCode.trim()],
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'results'] });
+      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'worklist'] });
+      void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'consultation'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'diagnostic-results'] });
+      void queryClient.invalidateQueries({ queryKey: ['patient', 'diagnostic-results'] });
     },
   });
 }

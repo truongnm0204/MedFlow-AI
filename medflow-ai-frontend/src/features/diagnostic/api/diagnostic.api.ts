@@ -25,6 +25,8 @@ import type {
   DiagnosticResultApprovalStatusDto,
   DiagnosticResultEntryDetailResponseDto,
   DiagnosticResultEntryListResponseDto,
+  DiagnosticResultFileDto,
+  DiagnosticResultFileListResponseDto,
   DiagnosticServiceExecutionDetailResponseDto,
   DiagnosticServiceExecutionListResponseDto,
   EnterDiagnosticResultRequest,
@@ -564,6 +566,53 @@ export async function reassignDiagnosticOrderApi(
   const { data } = await apiClient.post<ReassignDiagnosticOrderResponseDto>(
     `/reception/diagnostic-orders/${encoded}/reassign`,
     payload,
+  );
+  return data;
+}
+
+/**
+ * Lấy danh sách tệp kết quả CLS đã tải lên cho phiếu chỉ định (`GET /diagnostic/orders/{idOrCode}/result-files`).
+ */
+export async function fetchDiagnosticResultFiles(
+  idOrCode: string,
+): Promise<DiagnosticResultFileListResponseDto> {
+  const encoded = encodeURIComponent(idOrCode.trim());
+  const { data } = await apiClient.get<DiagnosticResultFileListResponseDto>(
+    `/diagnostic/orders/${encoded}/result-files`,
+  );
+  return data;
+}
+
+/**
+ * KTV CLS tải tệp kết quả PDF/JPG/PNG lên cho phiếu chỉ định (`POST /diagnostic/orders/{idOrCode}/result-files`).
+ */
+export async function uploadDiagnosticResultFiles(
+  idOrCode: string,
+  files: File[],
+): Promise<DiagnosticResultFileListResponseDto> {
+  const encoded = encodeURIComponent(idOrCode.trim());
+  const formData = new FormData();
+  for (const file of files) {
+    formData.append('files', file);
+  }
+  const { data } = await apiClient.post<DiagnosticResultFileListResponseDto>(
+    `/diagnostic/orders/${encoded}/result-files`,
+    formData,
+    {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    },
+  );
+  return data;
+}
+
+/**
+ * Xoá mềm tệp kết quả CLS đã tải lên (`DELETE /diagnostic/result-files/{id}`).
+ */
+export async function deleteDiagnosticResultFile(fileId: number): Promise<DiagnosticResultFileDto> {
+  const { data } = await apiClient.delete<DiagnosticResultFileDto>(
+    `/diagnostic/result-files/${fileId}`,
   );
   return data;
 }
