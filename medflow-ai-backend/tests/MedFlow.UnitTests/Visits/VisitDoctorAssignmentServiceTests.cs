@@ -795,4 +795,63 @@ public sealed class VisitDoctorAssignmentServiceTests : IDisposable
                 _service.GetAssignableDoctorsAsync(actorId, "VIS-202610-0100"));
         }
     }
+
+    [Fact]
+    public async Task AssignDoctorAsync_UnroutedWalkInQueue_ReallocatesQueueNumberForTargetServicePoint()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        _db.Visits.Add(new Visit
+        {
+            Id = 300,
+            VisitCode = "VIS-WALKIN-300",
+            PatientId = 2,
+            AppointmentId = null,
+            AssignedDoctorId = null,
+            ExaminationRoomId = null,
+            CheckedInByStaffId = 3,
+            Status = "CHECKED_IN",
+            CheckedInAt = DateTime.UtcNow.AddHours(7),
+        });
+        _db.QueueEntries.AddRange(
+            new QueueEntry
+            {
+                Id = 600,
+                VisitId = 101,
+                ServicePointId = 1,
+                CurrentServicePointId = 1,
+                QueueDate = today,
+                QueueNumber = 1,
+                QueueType = "EXAMINATION",
+                Status = "COMPLETED",
+                PresenceStatus = "PRESENT",
+            },
+            new QueueEntry
+            {
+                Id = 601,
+                VisitId = 300,
+                ServicePointId = null,
+                CurrentServicePointId = null,
+                QueueDate = today,
+                QueueNumber = 1,
+                QueueType = "EXAMINATION",
+                Status = "WAITING",
+                PresenceStatus = "PRESENT",
+            });
+        await _db.SaveChangesAsync();
+
+        var response = await _service.AssignDoctorAsync(
+            5L,
+            "VIS-WALKIN-300",
+            new AssignDoctorToVisitRequest(DoctorId: 1L));
+
+        Assert.Equal(1L, response.AssignedDoctorId);
+        Assert.Equal(1L, response.ServicePointId);
+        Assert.Equal(2, response.QueueNumber);
+
+        var updatedQueue = await _db.QueueEntries.FindAsync(601L);
+        Assert.NotNull(updatedQueue);
+        Assert.Equal(1L, updatedQueue.ServicePointId);
+        Assert.Equal(1L, updatedQueue.CurrentServicePointId);
+        Assert.Equal(2, updatedQueue.QueueNumber);
+    }
 }

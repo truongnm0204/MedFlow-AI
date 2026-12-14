@@ -1173,17 +1173,6 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
                 queueEntry.QueueType = ClinicalQueueRules.QueueTypeExamination;
             }
 
-            if (servicePoint is not null)
-            {
-                if (queueEntry.CurrentServicePointId != servicePoint.Id)
-                {
-                    versionBump = true;
-                }
-
-                queueEntry.ServicePointId ??= servicePoint.Id;
-                queueEntry.CurrentServicePointId = servicePoint.Id;
-            }
-
             if (string.IsNullOrWhiteSpace(queueEntry.Status) ||
                 string.Equals(queueEntry.Status, "RESERVED", StringComparison.OrdinalIgnoreCase) ||
                 (roomChanged && string.Equals(queueEntry.Status, "CALLED", StringComparison.OrdinalIgnoreCase)))
@@ -1193,6 +1182,17 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
                 {
                     queueEntry.CalledAt = null;
                 }
+            }
+
+            if (await ExaminationQueueNumberAllocator.ApplyServicePointAndEnsureQueueNumberAsync(
+                    _db,
+                    queueEntry,
+                    servicePoint,
+                    today,
+                    ensureQueueNumber: true,
+                    ct))
+            {
+                versionBump = true;
             }
 
             if (string.IsNullOrWhiteSpace(queueEntry.PresenceStatus) ||
@@ -1233,24 +1233,11 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
             return queueEntry;
         }
 
-        var nextQueueNumber = 1;
-        var existingMaxNumber = await _db.QueueEntries
-            .AsNoTracking()
-            .Where(q =>
-                q.QueueDate == today &&
-                (q.QueueType == null ||
-                 q.QueueType.ToUpper() == "EXAMINATION" ||
-                 q.QueueType.ToUpper() == "RETURN_CONSULTATION") &&
-                (servicePoint == null ||
-                 q.ServicePointId == servicePoint.Id ||
-                 q.CurrentServicePointId == servicePoint.Id))
-            .Select(q => q.QueueNumber)
-            .MaxAsync(ct);
-
-        if (existingMaxNumber.HasValue && existingMaxNumber.Value > 0)
-        {
-            nextQueueNumber = existingMaxNumber.Value + 1;
-        }
+        var nextQueueNumber = await ExaminationQueueNumberAllocator.AllocateNextAsync(
+            _db,
+            servicePoint?.Id,
+            today,
+            ct);
 
         queueEntry = new QueueEntry
         {

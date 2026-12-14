@@ -942,7 +942,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
                 queueEntry.StateVersion = (queueEntry.StateVersion is > 0 ? queueEntry.StateVersion.Value : 1) + 1;
             }
         }
-        else if (visit.ExaminationRoomId.HasValue &&
+        else if ((visit.ExaminationRoomId.HasValue || existingQueueEntry is not null) &&
                  examFeeSettlement.HasActiveCharge &&
                  !examFeeSettlement.IsSettled)
         {
@@ -997,15 +997,16 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             {
                 var bumped = false;
                 queueEntry.VisitId = visit.Id;
-                if (servicePoint is not null)
+                var isReserved = string.Equals(queueEntry.Status, "RESERVED", StringComparison.OrdinalIgnoreCase);
+                if (await ExaminationQueueNumberAllocator.ApplyServicePointAndEnsureQueueNumberAsync(
+                        _db,
+                        queueEntry,
+                        servicePoint,
+                        today,
+                        ensureQueueNumber: !isReserved,
+                        ct))
                 {
-                    if (queueEntry.CurrentServicePointId != servicePoint.Id)
-                    {
-                        bumped = true;
-                    }
-
-                    queueEntry.ServicePointId ??= servicePoint.Id;
-                    queueEntry.CurrentServicePointId = servicePoint.Id;
+                    bumped = true;
                 }
 
                 if (doctorChanged &&
@@ -2524,17 +2525,6 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
                 queueEntry.QueueType = ClinicalQueueRules.QueueTypeExamination;
             }
 
-            if (servicePoint is not null)
-            {
-                if (queueEntry.CurrentServicePointId != servicePoint.Id)
-                {
-                    versionBump = true;
-                }
-
-                queueEntry.ServicePointId ??= servicePoint.Id;
-                queueEntry.CurrentServicePointId = servicePoint.Id;
-            }
-
             if (string.IsNullOrWhiteSpace(queueEntry.Status) ||
                 string.Equals(queueEntry.Status, "RESERVED", StringComparison.OrdinalIgnoreCase) ||
                 (doctorChanged && string.Equals(queueEntry.Status, "CALLED", StringComparison.OrdinalIgnoreCase)))
@@ -2544,6 +2534,17 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
                 {
                     queueEntry.CalledAt = null;
                 }
+            }
+
+            if (await ExaminationQueueNumberAllocator.ApplyServicePointAndEnsureQueueNumberAsync(
+                    _db,
+                    queueEntry,
+                    servicePoint,
+                    today,
+                    ensureQueueNumber: true,
+                    ct))
+            {
+                versionBump = true;
             }
 
             if (string.IsNullOrWhiteSpace(queueEntry.PresenceStatus) ||
@@ -2584,24 +2585,11 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             return queueEntry;
         }
 
-        var nextQueueNumber = 1;
-        var existingMaxNumber = await _db.QueueEntries
-            .AsNoTracking()
-            .Where(q =>
-                q.QueueDate == today &&
-                (q.QueueType == null ||
-                 q.QueueType.ToUpper() == "EXAMINATION" ||
-                 q.QueueType.ToUpper() == "RETURN_CONSULTATION") &&
-                (servicePoint == null ||
-                 q.ServicePointId == servicePoint.Id ||
-                 q.CurrentServicePointId == servicePoint.Id))
-            .Select(q => q.QueueNumber)
-            .MaxAsync(ct);
-
-        if (existingMaxNumber.HasValue && existingMaxNumber.Value > 0)
-        {
-            nextQueueNumber = existingMaxNumber.Value + 1;
-        }
+        var nextQueueNumber = await ExaminationQueueNumberAllocator.AllocateNextAsync(
+            _db,
+            servicePoint?.Id,
+            today,
+            ct);
 
         queueEntry = new QueueEntry
         {
