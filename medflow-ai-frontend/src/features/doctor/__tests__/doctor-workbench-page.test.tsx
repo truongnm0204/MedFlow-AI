@@ -300,4 +300,96 @@ describe('DoctorWorkbenchPage (U1)', () => {
       'Chưa thể hoàn tất lượt khám khi chưa xác nhận lại chẩn đoán cuối cùng sau chỉ định cận lâm sàng bắt buộc mới.',
     );
   });
+
+  it('refetches consultation workspace stateVersion after calling a patient so Bắt đầu khám never sends stale expectedStateVersion (#1042)', async () => {
+    let calledState = false;
+    const waitingWorkspace = structuredClone(CONSULTATION_WORKSPACE_CALLED_MOCK);
+    waitingWorkspace.workspaceState = 'WAITING';
+    if (!waitingWorkspace.queue) throw new Error('mock must have queue');
+    waitingWorkspace.queue = { ...waitingWorkspace.queue, status: 'WAITING', stateVersion: 1 };
+
+    const calledWorkspace = structuredClone(CONSULTATION_WORKSPACE_CALLED_MOCK);
+    if (!calledWorkspace.queue) throw new Error('mock must have queue');
+    calledWorkspace.queue = { ...calledWorkspace.queue, status: 'CALLED', stateVersion: 2 };
+
+    const openWorkspace = structuredClone(
+      resolveMockConsultationWorkspace(waitingWorkspace.visit.visitCode),
+    );
+
+    const queueSnapshot = structuredClone(DOCTOR_ASSIGNED_QUEUE_MOCK);
+    const firstSp = queueSnapshot.servicePoints[0];
+    if (!firstSp) throw new Error('mock must have servicePoint');
+    const waitingEntry = firstSp.entries.find(
+      (e) => e.visitCode === waitingWorkspace.visit.visitCode,
+    );
+    if (!waitingEntry) throw new Error('mock must have matching entry');
+    waitingEntry.status = 'READY';
+    waitingEntry.queueGroup = 'ELIGIBLE';
+    waitingEntry.isExaminationFeePaid = true;
+
+    mockWorkbenchApi((url) => {
+      if (url === '/doctor/assigned-queue') {
+        if (calledState) {
+          const updated = structuredClone(queueSnapshot);
+          const entry = updated.servicePoints[0]?.entries.find(
+            (e) => e.visitCode === waitingWorkspace.visit.visitCode,
+          );
+          if (entry) {
+            entry.status = 'CALLED';
+            entry.queueGroup = 'CALLED';
+          }
+          return updated;
+        }
+        return queueSnapshot;
+      }
+      if (url === `/doctor/consultation/${waitingWorkspace.visit.visitCode}`) {
+        return calledState ? calledWorkspace : waitingWorkspace;
+      }
+      return undefined;
+    });
+
+    const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url) => {
+      if (url === `/queue-entries/${waitingEntry.id}/call`) {
+        calledState = true;
+        return {
+          data: {
+            ticketNo: waitingEntry.ticketNo,
+            room: { id: 1, code: waitingEntry.roomCode, name: waitingEntry.roomName },
+            calledEntry: { ...waitingEntry, status: 'CALLED', queueGroup: 'CALLED' },
+          },
+        };
+      }
+      if (url === `/doctor/consultation/${waitingWorkspace.visit.visitCode}/open`) {
+        return { data: openWorkspace };
+      }
+      throw new AxiosError('Unmocked POST', 'ERR_NETWORK');
+    });
+
+    renderWorkbench();
+
+    await screen.findByRole('heading', { name: 'Nguyễn Văn An' });
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn ca A013 của Trần Thị Bích' }));
+    await screen.findByRole('heading', { name: waitingWorkspace.patient.fullName });
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: `Gọi bệnh nhân ${waitingEntry.patientName} (phiếu ${waitingEntry.ticketNo})`,
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận gọi' }));
+
+    const startBtn = await screen.findByRole('button', { name: 'Bắt đầu khám' });
+    await waitFor(() => {
+      expect(startBtn).toBeEnabled();
+    });
+
+    fireEvent.click(startBtn);
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        `/doctor/consultation/${waitingWorkspace.visit.visitCode}/open`,
+        expect.objectContaining({ expectedStateVersion: 2 }),
+      );
+    });
+  });
 });
