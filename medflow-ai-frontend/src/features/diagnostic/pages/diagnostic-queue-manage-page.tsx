@@ -378,7 +378,13 @@ export function DiagnosticQueueManagePage() {
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
-      <DiagnosticSidebar staffName={staffDisplayName} departmentName={departmentName} />
+      <DiagnosticSidebar
+        staffName={staffDisplayName}
+        departmentName={departmentName}
+        defaultCollapsed={
+          typeof window !== 'undefined' && window.innerWidth > 0 && window.innerWidth < 1440
+        }
+      />
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
@@ -574,8 +580,8 @@ export function DiagnosticQueueManagePage() {
 
           {/* Main 12-column Clinical Workbench Grid */}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-            {/* Left 7 columns: Filter Bar + Queue Entries Table */}
-            <div className="xl:col-span-7">
+            {/* Left 8 columns: Filter Bar + Queue Entries Table */}
+            <div className="xl:col-span-8">
               <Card>
                 <CardHeader className="space-y-3 border-b border-border pb-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -645,6 +651,7 @@ export function DiagnosticQueueManagePage() {
                       <option value="CALLED">Đã gọi vào phòng</option>
                       <option value="IN_PROGRESS">Đang thực hiện</option>
                       <option value="SKIPPED">Qua lượt / Vắng mặt</option>
+                      <option value="DEFERRED">Tạm hoãn qua ngày</option>
                       <option value="COMPLETED">Đã hoàn tất</option>
                       <option value="CANCELLED">Đã hủy lượt</option>
                     </select>
@@ -732,9 +739,10 @@ export function DiagnosticQueueManagePage() {
               </Card>
             </div>
 
-            {/* Right 5 columns: Queue Entry Detail & Action Panel */}
-            <div className="xl:col-span-5">
+            {/* Right 4 columns: Queue Entry Detail & Action Panel */}
+            <div className="xl:col-span-4">
               <DiagnosticQueueEntryDetailPanel
+                key={activeEntry?.formattedQueueEntryId ?? 'empty'}
                 entry={activeEntry}
                 clinicalContext={detailQuery.data?.clinicalContext ?? null}
                 availableServicePoints={

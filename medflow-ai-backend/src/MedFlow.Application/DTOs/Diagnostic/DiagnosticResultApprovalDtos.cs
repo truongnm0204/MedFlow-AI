@@ -2,7 +2,8 @@ namespace MedFlow.Application.DTOs.Diagnostic;
 
 public sealed record ApproveDiagnosticResultRequest(
     string? Role = null,
-    string? Note = null);
+    string? Note = null,
+    int? ExpectedStateVersion = null);
 
 public sealed record DiagnosticResultApprovalItemDto(
     long ApprovalId,

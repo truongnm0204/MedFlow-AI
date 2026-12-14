@@ -38,7 +38,7 @@ export function DiagnosticQueueStatCards({ stats }: DiagnosticQueueStatCardsProp
     {
       id: 'completed-skipped',
       label: 'Hoàn tất / Qua lượt / Hủy',
-      value: stats.completedCount,
+      value: stats.completedCount + stats.skippedCount + stats.cancelledCount,
       hint: `${stats.completedCount} hoàn tất • ${stats.skippedCount} qua lượt • ${stats.cancelledCount} đã hủy`,
       tone: 'border-emerald-200 bg-emerald-50/80 text-emerald-800',
       icon: CheckCircle2,

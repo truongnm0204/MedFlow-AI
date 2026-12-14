@@ -78,7 +78,16 @@ function formatTimeDisplay(iso?: string | null): string {
   return parsed.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 }
 
-export function DiagnosticQueueEntryDetailPanel({
+export function DiagnosticQueueEntryDetailPanel(props: DiagnosticQueueEntryDetailPanelProps) {
+  return (
+    <DiagnosticQueueEntryDetailPanelContent
+      key={props.entry?.formattedQueueEntryId ?? 'empty'}
+      {...props}
+    />
+  );
+}
+
+function DiagnosticQueueEntryDetailPanelContent({
   entry,
   clinicalContext,
   availableServicePoints,

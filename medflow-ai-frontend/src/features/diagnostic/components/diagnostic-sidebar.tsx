@@ -1,5 +1,12 @@
 import type { LucideIcon } from 'lucide-react';
-import { ChevronsLeft, ChevronsRight, ClipboardList, FileCheck2, Layers } from 'lucide-react';
+import {
+  CalendarClock,
+  ChevronsLeft,
+  ChevronsRight,
+  ClipboardList,
+  FileCheck2,
+  Layers,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -14,6 +21,7 @@ interface DiagnosticSidebarProps {
   activeItem?: string;
   staffName?: string;
   departmentName?: string;
+  defaultCollapsed?: boolean;
 }
 
 type DiagnosticNavBadgeKey = 'myRoomQueue' | 'orderReview';
@@ -23,6 +31,7 @@ interface DiagnosticNavItem {
   label: string;
   href: string;
   badgeKey?: DiagnosticNavBadgeKey;
+  requiredPermissions?: readonly string[];
   icon: LucideIcon;
 }
 
@@ -53,6 +62,13 @@ const NAV_GROUPS: DiagnosticNavGroup[] = [
         badgeKey: 'orderReview',
         icon: FileCheck2,
       },
+      {
+        id: 'return-schedules',
+        label: 'Phiếu hẹn trả KQ',
+        href: '/diagnostic/return-schedules',
+        requiredPermissions: ['VISIT_RETURN_SCHEDULE'],
+        icon: CalendarClock,
+      },
     ],
   },
   {
@@ -76,8 +92,9 @@ export function DiagnosticSidebar({
   activeItem,
   staffName,
   departmentName,
+  defaultCollapsed = false,
 }: DiagnosticSidebarProps) {
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
   const navigate = useNavigate();
   const location = useLocation();
   const user = useAuthStore((s) => s.user);
@@ -93,7 +110,14 @@ export function DiagnosticSidebar({
   });
   const visibleGroups = NAV_GROUPS.filter(
     (group) => !group.requiredPermissions || hasAnyPermission(group.requiredPermissions),
-  );
+  )
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) => !item.requiredPermissions || hasAnyPermission(item.requiredPermissions),
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
 
   return (
     <aside

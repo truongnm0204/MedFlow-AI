@@ -232,4 +232,5 @@ export interface ConfirmDiagnosticOrderResponseDto {
   confirmedByStaff: DiagnosticStaffProfile;
   order: DiagnosticOrderReviewItemDto;
   confirmedOrders: DiagnosticOrderReviewItemDto[];
+  notice?: string | null;
 }

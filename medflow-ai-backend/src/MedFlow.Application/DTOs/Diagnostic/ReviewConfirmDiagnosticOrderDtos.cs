@@ -183,4 +183,5 @@ public sealed record ConfirmDiagnosticOrderResponseDto(
     DateTime ConfirmedAt,
     DiagnosticStaffProfileDto ConfirmedByStaff,
     DiagnosticOrderReviewItemDto Order,
-    IReadOnlyList<DiagnosticOrderReviewItemDto> ConfirmedOrders);
+    IReadOnlyList<DiagnosticOrderReviewItemDto> ConfirmedOrders,
+    string? Notice = null);

@@ -45,6 +45,7 @@ const QUEUE_STATUS_META: Record<
   IN_PROGRESS: { label: 'Đang làm KT', tone: 'emerald' },
   COMPLETED: { label: 'Hoàn tất HQ', tone: 'slate' },
   SKIPPED: { label: 'Qua lượt', tone: 'rose' },
+  DEFERRED: { label: 'Tạm hoãn qua ngày', tone: 'slate' },
   CANCELLED: { label: 'Đã hủy HQ', tone: 'rose' },
 };
 

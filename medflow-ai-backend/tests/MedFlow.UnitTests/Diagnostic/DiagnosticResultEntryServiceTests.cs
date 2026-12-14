@@ -1769,4 +1769,47 @@ public sealed class DiagnosticResultEntryServiceTests : IDisposable
         Assert.Equal(versionCountBefore + 1,
             await _dbContext.DiagnosticResultVersions.CountAsync(v => v.DiagnosticResultId == 1));
     }
+
+    [Fact]
+    public async Task ApproveDiagnosticResultAsync_GuardsCancelledOrderClosedVisitAndStateVersionMismatch()
+    {
+        // Order 3: started execution, create draft result first
+        var order = await _dbContext.DiagnosticOrders.FirstAsync(o => o.Id == 3);
+        order.Status = "IN_PROGRESS";
+        var queue = await _dbContext.QueueEntries.FirstAsync(q => q.Id == 15);
+        queue.Status = "IN_PROGRESS";
+        queue.StartedAt = new DateTime(2026, 10, 20, 8, 10, 0);
+        queue.StateVersion = 2;
+        await _dbContext.SaveChangesAsync();
+
+        await _service.EnterDiagnosticResultAsync(
+            7,
+            "DIA-202610-0003",
+            new EnterDiagnosticResultRequest(
+                ResultText: "Kết quả nháp chờ duyệt.",
+                Conclusion: "Chưa chốt.",
+                IsFinalized: false));
+
+        // 1) State version mismatch throws ConflictException
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.ApproveDiagnosticResultAsync(
+                7,
+                "DIA-202610-0003",
+                new ApproveDiagnosticResultRequest(Note: "Duyệt sai version", ExpectedStateVersion: 99)));
+
+        // 2) Cancelled order throws ConflictException
+        order.Status = "CANCELLED";
+        await _dbContext.SaveChangesAsync();
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.ApproveDiagnosticResultAsync(7, "DIA-202610-0003"));
+
+        // 3) Closed medical record throws ConflictException even when order & queue active
+        order.Status = "IN_PROGRESS";
+        queue.Status = "IN_PROGRESS";
+        var visit = await _dbContext.Visits.FirstAsync(v => v.Id == order.VisitId);
+        visit.Status = "COMPLETED";
+        await _dbContext.SaveChangesAsync();
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.ApproveDiagnosticResultAsync(7, "DIA-202610-0003"));
+    }
 }

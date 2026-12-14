@@ -16,6 +16,7 @@ export type DiagnosticQueueStatus =
   | 'IN_PROGRESS'
   | 'COMPLETED'
   | 'SKIPPED'
+  | 'DEFERRED'
   | 'CANCELLED';
 
 export type DiagnosticQueueTargetStatus =

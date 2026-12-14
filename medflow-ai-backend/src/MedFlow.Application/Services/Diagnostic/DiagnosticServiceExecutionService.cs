@@ -18,6 +18,7 @@ using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Logging;
 
 namespace MedFlow.Application.Services.Diagnostic;
 
@@ -106,17 +107,23 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
     private readonly TimeProvider _timeProvider;
     private readonly IVisitChargeSettlementReader _settlementReader;
     private readonly IRealtimeNotificationPublisher _realtimePublisher;
+    private readonly IReturnAutoEnrollmentService? _returnAutoEnrollmentService;
+    private readonly ILogger<DiagnosticServiceExecutionService>? _logger;
 
     public DiagnosticServiceExecutionService(
         IApplicationDbContext dbContext,
         TimeProvider? timeProvider = null,
         IVisitChargeSettlementReader? settlementReader = null,
-        IRealtimeNotificationPublisher? realtimePublisher = null)
+        IRealtimeNotificationPublisher? realtimePublisher = null,
+        IReturnAutoEnrollmentService? returnAutoEnrollmentService = null,
+        ILogger<DiagnosticServiceExecutionService>? logger = null)
     {
         _db = dbContext;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _settlementReader = settlementReader ?? new VisitChargeSettlementReader(_db, _timeProvider);
         _realtimePublisher = realtimePublisher ?? NullRealtimeNotificationPublisher.Instance;
+        _returnAutoEnrollmentService = returnAutoEnrollmentService;
+        _logger = logger;
     }
 
     // ======================= PUBLIC API =======================
@@ -474,6 +481,7 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
         int firstStateVersion = 1;
 
         var notifySpIds = new HashSet<long>();
+        var autoEnrollReturnVisitIds = new HashSet<long>();
         try
         {
             var requiresActiveRoutingGate = targetStatus is "IN_PROGRESS" or "READY" or "CONFIRMED";
@@ -773,6 +781,11 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
                     {
                         notifySpIds.Add(cancelOutcome.ReturnQueueEntry.ServicePointId.Value);
                     }
+
+                    if (AppointmentBookingRules.NormalizeStatusKey(visit.Status) is "AWAITING_RESULTS" or "AWAITING_DIAGNOSTIC" or "RETURN_CONSULTATION")
+                    {
+                        autoEnrollReturnVisitIds.Add(visit.Id);
+                    }
                 }
                 else
                 {
@@ -1014,6 +1027,26 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
             }
         }
 
+        if (autoEnrollReturnVisitIds.Count > 0)
+        {
+            foreach (var returnVisitId in autoEnrollReturnVisitIds)
+            {
+                if (!await DiagnosticOrderLifecycleHelper.HasAnyFinalizedResultForVisitAsync(_db, returnVisitId, ct))
+                {
+                    continue;
+                }
+
+                var enrolled = await TryAutoEnrollReturnSafeAsync(returnVisitId, ipAddress, ct);
+                if (enrolled is not null &&
+                    (enrolled.OutcomeCode == ReturnAutoEnrollmentService.OutcomeCreated ||
+                     enrolled.OutcomeCode == ReturnAutoEnrollmentService.OutcomeAlreadyEnqueued) &&
+                    enrolled.ServicePointId.HasValue)
+                {
+                    notifySpIds.Add(enrolled.ServicePointId.Value);
+                }
+            }
+        }
+
         if (notifySpIds.Count == 0)
         {
             await _realtimePublisher.TryPublishQueueChangedSafeAsync(
@@ -1072,6 +1105,28 @@ public sealed class DiagnosticServiceExecutionService : IDiagnosticServiceExecut
             UpdatedByStaff: staffAccess.Profile,
             Order: updatedItems[0],
             UpdatedOrders: updatedItems);
+    }
+
+    private async Task<MedFlow.Application.DTOs.Visits.ReturnAutoEnrollmentOutcomeDto?> TryAutoEnrollReturnSafeAsync(
+        long visitId,
+        string? ipAddress,
+        CancellationToken ct)
+    {
+        try
+        {
+            var service = _returnAutoEnrollmentService ??
+                          new ReturnAutoEnrollmentService(_db, _timeProvider, _realtimePublisher);
+            return await service.TryAutoEnrollAsync(visitId, ipAddress, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Post-commit ReturnAutoEnrollment failed after execution cancel for VisitId={VisitId}.", visitId);
+            return null;
+        }
     }
 
     // ======================= VALIDATION =======================

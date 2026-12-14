@@ -9,6 +9,7 @@ using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Options;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Payments;
+using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Realtime;
 using MedFlow.Application.Services.Scan;
 using MedFlow.Domain.Constants;
@@ -168,6 +169,17 @@ public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingServi
                     : throw new ConflictException("Chỉ định cận lâm sàng không còn dịch vụ hợp lệ để điều phối.");
 
                 EnsureOrderCanBeRerouted(order);
+                EnsureVisitNotTerminalForReroute(visit);
+
+                var crossDayPolicy = await CrossDayVisitPolicyReader.LoadAsync(_db, hospitalId, nowUtc, ct);
+                if (CrossDayVisitPolicyReader.IsOrderExpiredForExecution(
+                    order,
+                    crossDayPolicy.DiagnosticOrderValidityDays,
+                    nowLocal))
+                {
+                    throw new ConflictException(CrossDayVisitPolicyReader.ExpiredOrderDoctorApprovalRequiredMessage);
+                }
+
                 queueEntry = order.QueueEntryId.HasValue
                     ? await _db.QueueEntries.FirstOrDefaultAsync(q => q.Id == order.QueueEntryId.Value, ct)
                     : null;
@@ -573,6 +585,22 @@ public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingServi
         }
 
         return target;
+    }
+
+    private static void EnsureVisitNotTerminalForReroute(Visit visit)
+    {
+        var visitStatus = NormalizeStatusKey(visit.Status);
+        if (visitStatus is "CANCELLED" or "NO_SHOW")
+        {
+            throw new ConflictException(
+                "Không thể điều phối lại chỉ định cận lâm sàng của lượt khám đã hủy hoặc vắng mặt.");
+        }
+
+        if (visitStatus is "COMPLETED" or "DONE")
+        {
+            throw new ConflictException(
+                "Lượt khám đã hoàn tất, không thể điều phối lại điểm phục vụ cận lâm sàng.");
+        }
     }
 
     private static void EnsureOrderCanBeRerouted(DiagnosticOrder order)

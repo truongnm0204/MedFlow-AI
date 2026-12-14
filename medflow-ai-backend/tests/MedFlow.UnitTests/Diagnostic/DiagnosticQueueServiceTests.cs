@@ -1532,4 +1532,93 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
                 7,
                 new GetDiagnosticQueueRequest(Page: page, PageSize: pageSize)));
     }
+
+    [Theory]
+    [InlineData("CHILD_UNDER_6", "Trẻ em dưới 6 tuổi")]
+    [InlineData("DISABLED_SEVERE", "Người khuyết tật nặng")]
+    [InlineData("DISABLED_VERY_SEVERE", "Người khuyết tật đặc biệt nặng")]
+    [InlineData("MERITORIOUS", "Người có công với cách mạng")]
+    [InlineData("ELDERLY", "Người cao tuổi")]
+    [InlineData("PREGNANT", "Phụ nữ có thai")]
+    public async Task GetDiagnosticQueueAsync_FiltersExtendedClinicalPriorities_AndReturnsVietnamesePriorityLabel(
+        string priorityCode,
+        string expectedLabel)
+    {
+        var visitId = Math.Abs(priorityCode.GetHashCode()) % 10000 + 9100;
+        var orderId = visitId + 10000;
+        var queueId = visitId + 20000;
+
+        _dbContext.Patients.Add(new Patient
+        {
+            Id = visitId,
+            PatientCode = $"PAT-{visitId}",
+            FullName = $"Bệnh nhân {priorityCode}",
+            Status = "ACTIVE",
+        });
+        _dbContext.Visits.Add(new Visit
+        {
+            Id = visitId,
+            VisitCode = $"VIS-{visitId}",
+            PatientId = visitId,
+            Status = "AWAITING_DIAGNOSTIC",
+            ExaminationRoomId = 104,
+            CheckedInAt = FixedNowUtc.AddMinutes(-20),
+        });
+        _dbContext.QueueEntries.Add(new QueueEntry
+        {
+            Id = queueId,
+            VisitId = visitId,
+            DiagnosticOrderId = orderId,
+            ServicePointId = 502,
+            CurrentServicePointId = 502,
+            QueueDate = new DateOnly(2026, 10, 20),
+            QueueNumber = 99,
+            QueueType = "DIAGNOSTIC",
+            Status = "DEFERRED",
+            PresenceStatus = "LEFT",
+            ManualPriority = priorityCode,
+            StateVersion = 1,
+        });
+        _dbContext.DiagnosticOrders.Add(new DiagnosticOrder
+        {
+            Id = orderId,
+            OrderCode = $"ORD-{orderId}",
+            VisitId = visitId,
+            OrderingDoctorId = 1,
+            ServiceId = 6,
+            AssignedServicePointId = 502,
+            QueueEntryId = queueId,
+            Priority = "NORMAL",
+            Status = "CONFIRMED",
+            ConfirmedAt = FixedNowUtc.AddMinutes(-15),
+            OrderedAt = FixedNowUtc.AddMinutes(-16),
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var filtered = await _service.GetDiagnosticQueueAsync(
+            7,
+            new GetDiagnosticQueueRequest(Priority: priorityCode));
+
+        var entry = Assert.Single(filtered.Entries, e => e.OrderId == orderId);
+        Assert.Equal(expectedLabel, entry.PriorityLabel);
+        Assert.Equal("Tạm hoãn qua ngày", entry.StatusLabel);
+    }
+
+    [Fact]
+    public async Task CallNextDiagnosticPatientAsync_OnNullTicketCandidate_DoesNotLeaveEmptyParensInAuditOrMessage()
+    {
+        AddConfirmedOrderWithoutQueueEntry(visitId: 9801, orderId: 9801);
+        await _dbContext.SaveChangesAsync();
+
+        var response = await _service.CallNextDiagnosticPatientAsync(
+            7,
+            "sp-502",
+            new CallNextDiagnosticPatientRequest());
+
+        Assert.DoesNotContain("()", response.Message);
+        var audit = await _dbContext.AuditLogs
+            .OrderByDescending(a => a.Id)
+            .FirstAsync(a => a.Action == DiagnosticQueueService.DiagnosticQueueCallNextAction);
+        Assert.DoesNotContain("()", audit.Reason);
+    }
 }

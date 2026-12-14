@@ -149,9 +149,32 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
                         "Phiếu chỉ định CLS không thuộc lượt khám đang lập phiếu hẹn.");
                 }
 
-                if (AppointmentBookingRules.NormalizeStatusKey(order.Status) == "CANCELLED")
+                var normalizedOrderStatus = AppointmentBookingRules.NormalizeStatusKey(order.Status);
+                if (normalizedOrderStatus == "CANCELLED")
                 {
                     throw new ConflictException("Phiếu chỉ định CLS đã hủy, không thể lập phiếu hẹn trả kết quả.");
+                }
+
+                var existingResult = await _db.DiagnosticResults
+                    .AsNoTracking()
+                    .Where(r => r.DiagnosticOrderId == order.Id)
+                    .OrderByDescending(r => r.Id)
+                    .FirstOrDefaultAsync(ct);
+                if (existingResult is not null)
+                {
+                    var latestResultVersion = await _db.DiagnosticResultVersions
+                        .AsNoTracking()
+                        .Where(v => v.DiagnosticResultId == existingResult.Id)
+                        .OrderByDescending(v => v.VersionNo ?? 0)
+                        .ThenByDescending(v => v.Id)
+                        .FirstOrDefaultAsync(ct);
+                    if (MedFlow.Application.Services.Diagnostic.DiagnosticOrderLifecycleHelper.IsResultRowFinalized(
+                        existingResult,
+                        latestResultVersion))
+                    {
+                        throw new ConflictException(
+                            "Phiếu chỉ định CLS đã có kết quả cuối được duyệt, không thể lập phiếu hẹn chờ kết quả.");
+                    }
                 }
             }
 

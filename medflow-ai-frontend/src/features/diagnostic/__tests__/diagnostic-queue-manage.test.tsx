@@ -610,4 +610,87 @@ describe('DiagnosticQueueManagePage (UC41 — Manage Diagnostic Queue)', () => {
     );
     expect(screen.getByTestId('detail-btn-call-entry')).toBeDisabled();
   });
+
+  it('reset tab/form panel chi tiết khi đổi bệnh nhân, ẩn [CODE] trên lockedReason, map DEFERRED và thu gọn khi > 6 phòng (#1055)', async () => {
+    localStorage.setItem(ACCESS_TOKEN_KEY, 'tok-diag');
+
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url === '/diagnostic/queue') {
+        const board = resolveMockDiagnosticQueueBoard(
+          config?.params as GetDiagnosticQueueParams | undefined,
+        );
+        const extraBuckets = Array.from({ length: 8 }, (_, idx) => ({
+          ...board.servicePoints[0],
+          servicePointId: 300 + idx,
+          formattedServicePointId: `sp-${300 + idx}`,
+          servicePointName: `Hàng đợi dịch vụ ${idx + 1}`,
+          roomCode: `RM-${300 + idx}`,
+          currentServingEntry:
+            idx === 0
+              ? {
+                  ...(board.servicePoints[0].currentServingEntry ?? board.entries[0]),
+                  ticketNo: null,
+                }
+              : null,
+          nextWaitingEntry: null,
+          waitingCount: 0,
+          readyCount: 0,
+          calledCount: 0,
+          inProgressCount: 0,
+          skippedCount: 0,
+        }));
+        return {
+          data: {
+            ...board,
+            servicePoints: [...board.servicePoints, ...extraBuckets],
+            entries: board.entries.map((entry, idx) =>
+              idx === 0
+                ? {
+                    ...entry,
+                    status: 'DEFERRED',
+                    statusLabel: 'DEFERRED',
+                    ineligibleReason:
+                      '[DIAGNOSTIC_ORDER_EXPIRED_DOCTOR_APPROVAL_REQUIRED] Phiếu chỉ định cận lâm sàng đã quá thời hạn hiệu lực.',
+                  }
+                : entry,
+            ),
+          },
+        };
+      }
+      const match = String(url).match(/^\/diagnostic\/queue\/([^/]+)$/);
+      if (match) {
+        return {
+          data: resolveMockDiagnosticQueueEntryDetail(decodeURIComponent(match[1])),
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    renderPage();
+
+    // 1. Toolbar collapses > 6 buckets cleanly & renders Chưa xếp số fallback on bucket card with null ticketNo
+    expect(await screen.findByTestId('diagnostic-service-points-toolbar')).toBeInTheDocument();
+    expect(screen.getByTestId('service-point-bucket-sp-300')).toHaveTextContent('Chưa xếp số');
+
+    // 2. DEFERRED badge translated & [CODE] prefix stripped
+    expect(screen.getAllByText('Tạm hoãn qua ngày').length).toBeGreaterThan(0);
+    expect(
+      screen.queryByText(/\[DIAGNOSTIC_ORDER_EXPIRED_DOCTOR_APPROVAL_REQUIRED\]/),
+    ).not.toBeInTheDocument();
+
+    // 3. Switch patient resets cancel tab/input/checkbox state
+    const firstRow = await screen.findByTestId('queue-entry-row-QE-00009041');
+    const secondRow = await screen.findByTestId('queue-entry-row-QE-00009042');
+    fireEvent.click(firstRow);
+
+    const cancelTab = await screen.findByTestId('tab-action-cancel');
+    fireEvent.click(cancelTab);
+    const reasonInput = screen.getByLabelText(/Lý do hủy lượt xếp hàng cận lâm sàng/i);
+    fireEvent.change(reasonInput, { target: { value: 'Bệnh nhân hoãn khám' } });
+    expect(reasonInput).toHaveValue('Bệnh nhân hoãn khám');
+
+    fireEvent.click(secondRow);
+    // Detail panel resets back to Quick action tab & cleared form
+    expect(screen.queryByDisplayValue('Bệnh nhân hoãn khám')).not.toBeInTheDocument();
+  });
 });

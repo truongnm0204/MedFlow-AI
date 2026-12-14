@@ -19,6 +19,7 @@ export const DIAGNOSTIC_QUEUE_STATUS_FILTERS = [
   'IN_PROGRESS',
   'COMPLETED',
   'SKIPPED',
+  'DEFERRED',
   'CANCELLED',
 ] as const;
 
