@@ -60,6 +60,12 @@ export function useOpenConsultationWorkspace() {
           queryClient.setQueryData(['doctor', 'consultation', data.visit.visitCode], data);
         }
         void queryClient.invalidateQueries({
+          queryKey: ['doctor', 'consultation'],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ['visits', 'timeline'],
+        });
+        void queryClient.invalidateQueries({
           queryKey: ['doctor', 'assigned-queue'],
         });
         void queryClient.invalidateQueries({
