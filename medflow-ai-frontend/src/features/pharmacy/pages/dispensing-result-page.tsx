@@ -143,7 +143,15 @@ export function DispensingResultPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => setNotice(`Đã xuất biên nhận PDF ${detail.dispenseCode}.pdf`)}
+                onClick={() => {
+                  const prevTitle = document.title;
+                  document.title = `${detail.dispenseCode} - Biên nhận cấp phát thuốc`;
+                  setNotice(
+                    `Đang mở hộp thoại in / lưu PDF cho biên nhận ${detail.dispenseCode}.pdf...`,
+                  );
+                  window.print();
+                  document.title = prevTitle;
+                }}
                 className="gap-1.5"
               >
                 <FileDown className="h-4 w-4" aria-hidden="true" />

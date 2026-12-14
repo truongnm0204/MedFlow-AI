@@ -1358,6 +1358,16 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/pharmacy/workbench"
+        element={
+          <RequireAuth>
+            <RequirePharmacy>
+              <PharmacyWorkbenchRedirect />
+            </RequirePharmacy>
+          </RequireAuth>
+        }
+      />
+      <Route
         path="/pharmacy/overview"
         element={
           <RequireAuth>

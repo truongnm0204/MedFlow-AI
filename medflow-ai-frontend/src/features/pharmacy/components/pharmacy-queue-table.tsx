@@ -25,10 +25,12 @@ const STATUS_META: Record<
 
 const PAYMENT_META: Record<
   PaymentVerificationStatus,
-  { label: string; tone: 'emerald' | 'amber' }
+  { label: string; tone: 'emerald' | 'amber' | 'rose' }
 > = {
-  PAID_QR: { label: 'Đã thanh toán', tone: 'emerald' },
+  PAID_QR: { label: 'Đã thanh toán QR', tone: 'emerald' },
+  PAID_CASH: { label: 'Đã thu tiền mặt', tone: 'emerald' },
   PENDING_PAYMENT: { label: 'Chờ thanh toán', tone: 'amber' },
+  UNPRICED: { label: 'Chưa có giá', tone: 'rose' },
 };
 
 export function PharmacyQueueTable({

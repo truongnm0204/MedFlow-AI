@@ -197,6 +197,9 @@ export function useDispenseWorkbenchController() {
         checksConfirmed: gppComplete ? true : undefined,
         gppChecks: gppChecks.filter((check) => check.checked).map((check) => check.id),
       });
+      if (queue.tab === 'CHO_SOAN' || queue.tab === 'DANG_SOAN') {
+        queue.changeTab('SAN_SANG_PHAT');
+      }
       await Promise.all([
         contextQuery.refetch(),
         prepareQuery.refetch(),
@@ -299,6 +302,14 @@ export function useDispenseWorkbenchController() {
     handleToggleGppCheck: draftState.handleToggleGppCheck,
     handlePrepareNext,
     handleConfirmDispense,
+    handlePaymentSettled: () => {
+      if (queue.tab === 'CHO_THANH_TOAN') {
+        queue.changeTab('CHO_SOAN');
+      }
+      void queue.queueQuery.refetch();
+      void contextQuery.refetch();
+      void prepareQuery.refetch();
+    },
     refresh: () => {
       void queue.queueQuery.refetch();
       void contextQuery.refetch();

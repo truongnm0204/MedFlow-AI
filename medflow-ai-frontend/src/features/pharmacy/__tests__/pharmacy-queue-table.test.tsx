@@ -45,4 +45,18 @@ describe('PharmacyQueueTable status meta', () => {
     expect(screen.getByText('FUTURE_STATUS')).toBeInTheDocument();
     expect(screen.getByText('FUTURE_PAYMENT')).toBeInTheDocument();
   });
+
+  it('renders PAID_CASH and PAID_QR badges cleanly', () => {
+    render(
+      <PharmacyQueueTable
+        entries={[
+          buildEntry({ id: 'rx-cash', prescriptionCode: 'RX-CASH', paymentStatus: 'PAID_CASH' }),
+          buildEntry({ id: 'rx-qr', prescriptionCode: 'RX-QR', paymentStatus: 'PAID_QR' }),
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('Đã thu tiền mặt')).toBeInTheDocument();
+    expect(screen.getByText('Đã thanh toán QR')).toBeInTheDocument();
+  });
 });

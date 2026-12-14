@@ -1136,5 +1136,6 @@ public sealed class PrescriptionSearchServiceTests : IDisposable
         Assert.True(doc.RootElement.TryGetProperty("prescriptionId", out var idProp) && idProp.GetInt64() == 102);
         Assert.False(doc.RootElement.TryGetProperty("prescriptionCode", out _));
         Assert.True(doc.RootElement.TryGetProperty("itemCount", out var countProp) && countProp.GetInt32() == 1);
+        Assert.Equal(10m, result.Prescription.TotalUnits);
     }
 }

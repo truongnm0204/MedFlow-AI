@@ -26,8 +26,16 @@ const TAB_ORDER: DispenseQueueTab[] = [
   'DA_PHAT',
 ];
 
-function tabCount(tab: DispenseQueueTab, counts: DispenseQueueCounts, total: number): number {
-  if (tab === 'ALL') return total;
+function tabCount(tab: DispenseQueueTab, counts: DispenseQueueCounts, _total: number): number {
+  if (tab === 'ALL') {
+    return (
+      counts.byTab.CHO_THANH_TOAN +
+      counts.byTab.CHO_SOAN +
+      counts.byTab.DANG_SOAN +
+      counts.byTab.SAN_SANG_PHAT +
+      counts.byTab.DA_PHAT
+    );
+  }
   return counts.byTab[tab];
 }
 

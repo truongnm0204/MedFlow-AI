@@ -94,6 +94,8 @@ public sealed class PrescriptionPaymentSummaryReader : IPrescriptionPaymentSumma
             var total = activeCharges.Sum(c => c.UnitPrice ?? 0m);
             decimal paid = 0m;
             var paidChargeCount = 0;
+            var activeChargeIds = activeCharges.Select(c => c.Id).ToHashSet();
+            var prescriptionAllocatedPaymentIds = new HashSet<long>();
 
             foreach (var charge in activeCharges)
             {
@@ -114,6 +116,7 @@ public sealed class PrescriptionPaymentSummaryReader : IPrescriptionPaymentSumma
                             continue;
                         }
 
+                        prescriptionAllocatedPaymentIds.Add(allocation.PaymentId);
                         chargePaid += allocation.AllocatedAmount;
                     }
                 }
@@ -132,14 +135,16 @@ public sealed class PrescriptionPaymentSummaryReader : IPrescriptionPaymentSumma
                 paid = total;
             }
 
-            var latestPaidPayment = payments
-                .Where(p =>
-                    IsPaidStatus(p.Status) &&
-                    (p.VisitChargeId.HasValue && chargeIds.Contains(p.VisitChargeId.Value) ||
-                     allocatedPaymentIds.Contains(p.Id)))
-                .OrderByDescending(p => p.PaidAt ?? p.CreatedAt)
-                .ThenByDescending(p => p.Id)
-                .FirstOrDefault();
+            var latestPaidPayment = paid > 0m
+                ? payments
+                    .Where(p =>
+                        IsPaidStatus(p.Status) &&
+                        ((p.VisitChargeId.HasValue && activeChargeIds.Contains(p.VisitChargeId.Value)) ||
+                         prescriptionAllocatedPaymentIds.Contains(p.Id)))
+                    .OrderByDescending(p => p.PaidAt ?? p.CreatedAt)
+                    .ThenByDescending(p => p.Id)
+                    .FirstOrDefault()
+                : null;
 
             var status = hasUnpriced
                 ? StatusUnpriced
