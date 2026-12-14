@@ -60,10 +60,48 @@ function renderPage(initialEntry = '/diagnostic/results') {
 }
 
 describe('DiagnosticResultEntryPage (UC43)', () => {
+  let uploadedFilesByOrder: Record<
+    string,
+    Array<{
+      fileId: number;
+      diagnosticOrderId: number;
+      orderCode: string;
+      diagnosticResultId: number | null;
+      fileName: string;
+      mimeType: string;
+      sizeBytes: number;
+      checksumSha256: string;
+      uploadedByUserId: number;
+      uploadedAt: string;
+      status: string;
+      note: string | null;
+    }>
+  > = {};
+  let nextFileId = 700;
+
   beforeEach(() => {
     vi.restoreAllMocks();
     localStorage.clear();
     resetDiagnosticResultEntryMockState();
+    nextFileId = 700;
+    uploadedFilesByOrder = {
+      'DIA-202610-0041': [
+        {
+          fileId: 601,
+          diagnosticOrderId: 41,
+          orderCode: 'DIA-202610-0041',
+          diagnosticResultId: 901,
+          fileName: 'cbc-DIA-202610-0041.pdf',
+          mimeType: 'application/pdf',
+          sizeBytes: 24576,
+          checksumSha256: 'abc',
+          uploadedByUserId: 304,
+          uploadedAt: '2026-10-15T10:00:00',
+          status: 'ACTIVE',
+          note: null,
+        },
+      ],
+    };
 
     vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
       if (url === '/diagnostic/results') {
@@ -73,6 +111,13 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
           ),
         };
       }
+      if (typeof url === 'string' && url.endsWith('/result-files')) {
+        const code = decodeURIComponent(url.split('/')[3]);
+        return { data: { files: uploadedFilesByOrder[code] ?? [] } };
+      }
+      if (typeof url === 'string' && url.endsWith('/result-files')) {
+        return { data: { files: [] } };
+      }
       if (typeof url === 'string' && url.startsWith('/diagnostic/results/')) {
         const code = decodeURIComponent(url.split('/')[3]);
         return { data: resolveMockDiagnosticResultEntryDetail(code) };
@@ -81,6 +126,27 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
     });
 
     vi.spyOn(apiClient, 'post').mockImplementation(async (url, body) => {
+      if (typeof url === 'string' && url.endsWith('/result-files')) {
+        const code = decodeURIComponent(url.split('/')[3]);
+        const formData = body as FormData;
+        const files = formData.getAll('files') as File[];
+        const created = files.map((file) => ({
+          fileId: nextFileId++,
+          diagnosticOrderId: 48,
+          orderCode: code,
+          diagnosticResultId: null,
+          fileName: file.name,
+          mimeType: file.type || 'application/pdf',
+          sizeBytes: file.size || 1024,
+          checksumSha256: 'sha256',
+          uploadedByUserId: 304,
+          uploadedAt: '2026-10-15T10:05:00',
+          status: 'ACTIVE',
+          note: null,
+        }));
+        uploadedFilesByOrder[code] = [...created, ...(uploadedFilesByOrder[code] ?? [])];
+        return { data: { files: created } };
+      }
       if (typeof url === 'string' && url.endsWith('/result')) {
         const code = decodeURIComponent(url.split('/')[3]);
         return {
@@ -94,6 +160,23 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
         };
       }
       throw new Error(`Unexpected POST ${url}`);
+    });
+
+    vi.spyOn(apiClient, 'delete').mockImplementation(async (url) => {
+      if (typeof url === 'string' && url.startsWith('/diagnostic/result-files/')) {
+        const fileId = Number(url.split('/').pop());
+        let deletedItem = null;
+        for (const [code, list] of Object.entries(uploadedFilesByOrder)) {
+          const found = list.find((item) => item.fileId === fileId);
+          if (found) {
+            deletedItem = { ...found, status: 'DELETED' };
+            uploadedFilesByOrder[code] = list.filter((item) => item.fileId !== fileId);
+            break;
+          }
+        }
+        return { data: deletedItem };
+      }
+      throw new Error(`Unexpected DELETE ${url}`);
     });
 
     useAuthStore.setState({
@@ -197,29 +280,31 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
     expect(postSpy).not.toHaveBeenCalled();
   });
 
-  it('cho phep luu nhap khi conclusion trong, chan external URL tren reportFileUrl (BUG-P6-04 / BUG-P6-06)', async () => {
+  it('cho phep luu nhap khi conclusion trong, chan tep sai dinh dang va upload PDF hop le (#1053)', async () => {
     renderPage();
 
     fireEvent.click(await screen.findByTestId('result-entry-order-row-DIA-202610-0048'));
     await screen.findByTestId('result-entry-form');
 
-    // 1. External https:// reportFileUrl is rejected client-side
     fireEvent.change(screen.getByLabelText('Nội dung kết quả cận lâm sàng'), {
       target: { value: 'MRI L4-L5 ghi nhận phồng đĩa đệm nhẹ, chưa chèn ép rễ.' },
     });
-    fireEvent.change(screen.getByLabelText('Đường dẫn tệp kết quả đính kèm'), {
-      target: { value: 'https://evil.example.com/report.pdf' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Lưu kết quả/i }));
 
-    expect(await screen.findByTestId('result-form-validation-error')).toHaveTextContent(
-      'Đường dẫn tệp báo cáo chỉ chấp nhận đường dẫn nội bộ được bảo vệ',
+    const fileInput = screen.getByLabelText('Tải tệp kết quả đính kèm');
+    // 1. Invalid file format is rejected client-side
+    const invalidFile = new File(['bad'], 'report.txt', { type: 'text/plain' });
+    fireEvent.change(fileInput, { target: { files: [invalidFile] } });
+    expect(
+      await screen.findByText('Tệp "report.txt" không phải định dạng PDF, JPG hoặc PNG hợp lệ.'),
+    ).toBeInTheDocument();
+
+    // 2. Valid PDF upload attaches file + empty conclusion saves DRAFT cleanly
+    const validPdf = new File(['%PDF-1.7 test'], 'mri-0048.pdf', { type: 'application/pdf' });
+    fireEvent.change(fileInput, { target: { files: [validPdf] } });
+    expect(await screen.findByTestId('uploaded-result-files-list')).toHaveTextContent(
+      'mri-0048.pdf',
     );
 
-    // 2. Valid internal storage path + empty conclusion saves DRAFT cleanly
-    fireEvent.change(screen.getByLabelText('Đường dẫn tệp kết quả đính kèm'), {
-      target: { value: '/storage/diagnostic-reports/mri-0048.pdf' },
-    });
     fireEvent.click(screen.getByRole('button', { name: /Lưu kết quả/i }));
 
     const successBanner = await screen.findByTestId('result-entry-success');
@@ -309,6 +394,9 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
             config?.params as GetDiagnosticOrdersForResultEntryParams | undefined,
           ),
         };
+      }
+      if (typeof url === 'string' && url.endsWith('/result-files')) {
+        return { data: { files: [] } };
       }
       if (typeof url === 'string' && url.startsWith('/diagnostic/results/')) {
         const code = decodeURIComponent(url.split('/')[3]);
@@ -428,17 +516,22 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
     expect(screen.queryByTestId('result-version-2')).not.toBeInTheDocument();
   });
 
-  it('xoa trang duong dan tep thi version moi khong con file cu', async () => {
+  it('xoa tep dinh kem da upload thi version moi khong con file cu (#1053)', async () => {
     renderPage();
 
     fireEvent.click(await screen.findByTestId('result-entry-order-row-DIA-202610-0041'));
     await screen.findByTestId('result-amend-form');
 
+    const deleteFileBtn = await screen.findByRole('button', {
+      name: 'Xóa tệp cbc-DIA-202610-0041.pdf',
+    });
+    fireEvent.click(deleteFileBtn);
+    await waitFor(() => {
+      expect(screen.queryByText('cbc-DIA-202610-0041.pdf')).not.toBeInTheDocument();
+    });
+
     fireEvent.change(screen.getByLabelText('Kết luận chẩn đoán cận lâm sàng'), {
       target: { value: 'Giảm tiểu cầu nhẹ, theo dõi thêm sau 24 giờ.' },
-    });
-    fireEvent.change(screen.getByLabelText('Đường dẫn tệp kết quả đính kèm'), {
-      target: { value: '' },
     });
     fireEvent.change(screen.getByLabelText('Lý do sửa kết quả đã khóa'), {
       target: { value: 'Gỡ file PDF đính kèm sai phiếu.' },
@@ -460,6 +553,9 @@ describe('DiagnosticResultEntryPage (UC43)', () => {
             config?.params as GetDiagnosticOrdersForResultEntryParams | undefined,
           ),
         };
+      }
+      if (typeof url === 'string' && url.endsWith('/result-files')) {
+        return { data: { files: [] } };
       }
       if (typeof url === 'string' && url.startsWith('/diagnostic/results/')) {
         const code = decodeURIComponent(url.split('/')[3]);

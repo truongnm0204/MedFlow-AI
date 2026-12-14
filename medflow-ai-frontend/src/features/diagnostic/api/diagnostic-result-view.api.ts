@@ -1,6 +1,7 @@
 import axios from 'axios';
 
 import { apiClient } from '@/shared/lib/axios';
+import type { DiagnosticResultFileItem } from '@/shared/lib/protected-file';
 
 export interface DiagnosticResultViewDocumentDto {
   reportFileUrl: string | null;
@@ -45,6 +46,7 @@ export interface DiagnosticResultViewVersionDto {
   verifiedByStaffName: string | null;
   verifiedAt: string | null;
   correctionReason: string | null;
+  resultFiles?: DiagnosticResultFileItem[] | null;
 }
 
 export interface DiagnosticResultViewItemDto {
@@ -83,6 +85,7 @@ export interface DiagnosticResultViewItemDto {
   verifiedByStaffName: string | null;
   verifiedAt: string | null;
   correctionReason: string | null;
+  resultFiles?: DiagnosticResultFileItem[] | null;
 }
 
 export type DiagnosticResultDocumentDtoCompat = DiagnosticResultViewDocumentDto;

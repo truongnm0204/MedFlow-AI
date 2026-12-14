@@ -1,3 +1,5 @@
+using MedFlow.Application.DTOs.Diagnostic;
+
 namespace MedFlow.Application.DTOs.Patients;
 
 public sealed record GetPatientDiagnosticResultsRequest(
@@ -52,4 +54,5 @@ public sealed record PatientDiagnosticResultDetailDto(
     string? ResultText,
     string? Conclusion,
     string? ReportFileUrl,
-    string? FileName);
+    string? FileName,
+    IReadOnlyList<DiagnosticResultFileDto>? ResultFiles = null);

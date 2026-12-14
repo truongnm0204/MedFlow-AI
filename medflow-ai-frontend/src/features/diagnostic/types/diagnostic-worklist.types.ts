@@ -1,3 +1,5 @@
+import type { DiagnosticResultFileItem } from '@/shared/lib/protected-file';
+
 import type {
   DiagnosticCategory,
   DiagnosticOrderStatus,
@@ -125,6 +127,7 @@ export interface DiagnosticWorklistItemDto {
   deferredUntilDate?: string | null;
   isCrossDayOrder?: boolean;
   isExpiredForReview?: boolean;
+  resultFiles?: DiagnosticResultFileItem[] | null;
 }
 
 export interface DiagnosticServicePointWorklistDto {

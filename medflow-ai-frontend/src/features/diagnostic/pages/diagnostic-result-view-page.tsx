@@ -15,6 +15,12 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { getErrorMessage } from '@/shared/lib/get-error-message';
+import {
+  buildDiagnosticResultFileContentUrl,
+  formatFileSizeBytes,
+  openProtectedFile,
+} from '@/shared/lib/protected-file';
 import { resultStatusLabel } from '@/shared/lib/status-label';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
@@ -72,9 +78,18 @@ export function DiagnosticResultViewPage() {
   const item = response?.item;
   const clinical = response?.clinicalContext;
 
-  const handleOpenDocument = () => {
-    if (item?.document.hasDocument && item.document.reportFileUrl) {
-      window.open(item.document.reportFileUrl, '_blank', 'noopener,noreferrer');
+  const handleOpenDocument = async () => {
+    const firstUploaded = item?.resultFiles?.[0];
+    const targetUrl = firstUploaded
+      ? buildDiagnosticResultFileContentUrl(firstUploaded.fileId)
+      : item?.document.reportFileUrl;
+    if ((item?.document.hasDocument || firstUploaded) && targetUrl) {
+      setNotice(null);
+      try {
+        await openProtectedFile(targetUrl, firstUploaded?.fileName ?? item?.document.fileName);
+      } catch (err) {
+        setNotice(getErrorMessage(err, 'Không thể mở tệp tài liệu đính kèm.'));
+      }
       return;
     }
     setNotice('Chỉ định này chưa có tệp tài liệu / hình ảnh đính kèm trên hệ thống.');
@@ -331,7 +346,38 @@ export function DiagnosticResultViewPage() {
 
                       <div className="rounded-xl border border-border bg-white p-3.5 space-y-2">
                         <p className="font-bold text-navy">Tệp báo cáo / Hình ảnh lưu trữ</p>
-                        {item.document.hasDocument && item.document.reportFileUrl ? (
+                        {(item.resultFiles?.length ?? 0) > 0 ? (
+                          <ul className="space-y-1.5">
+                            {item.resultFiles?.map((file) => (
+                              <li
+                                key={file.fileId}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-canvas px-2.5 py-2"
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate font-mono text-ink">{file.fileName}</p>
+                                  <p className="text-[10px] text-sub">
+                                    {formatFileSizeBytes(file.sizeBytes)} • {file.mimeType}
+                                  </p>
+                                </div>
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() =>
+                                    void openProtectedFile(
+                                      buildDiagnosticResultFileContentUrl(file.fileId),
+                                      file.fileName,
+                                    )
+                                  }
+                                  className="gap-1.5"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Mở tài liệu</span>
+                                </Button>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : item.document.hasDocument && item.document.reportFileUrl ? (
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="truncate font-mono text-ink">
                               {item.document.fileName || item.document.reportFileUrl}
@@ -340,7 +386,7 @@ export function DiagnosticResultViewPage() {
                               type="button"
                               variant="secondary"
                               size="sm"
-                              onClick={handleOpenDocument}
+                              onClick={() => void handleOpenDocument()}
                               className="gap-1.5"
                             >
                               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -462,18 +508,19 @@ export function DiagnosticResultViewPage() {
             </Button>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {item.document.hasDocument && item.document.reportFileUrl && (
+              {(item.document.hasDocument && item.document.reportFileUrl) ||
+              (item.resultFiles?.length ?? 0) > 0 ? (
                 <Button
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={handleOpenDocument}
+                  onClick={() => void handleOpenDocument()}
                   className="gap-1.5"
                 >
                   <FileDown className="h-4 w-4" aria-hidden="true" />
                   <span>Tải tài liệu đính kèm</span>
                 </Button>
-              )}
+              ) : null}
 
               <Button
                 type="button"

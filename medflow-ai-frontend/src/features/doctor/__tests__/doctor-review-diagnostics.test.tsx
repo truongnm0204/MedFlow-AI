@@ -383,4 +383,64 @@ describe('DoctorReviewDiagnosticsPage (UC35)', () => {
       expect(getSpy).not.toHaveBeenCalled();
     });
   });
+
+  it('renders uploaded resultFiles and downloads via authenticated blob request (#1053)', async () => {
+    localStorage.setItem(ACCESS_TOKEN_KEY, 'tok-doctor');
+    const fixtureWithFile: DiagnosticResultsReviewResponseDto = {
+      ...API_FIXTURE,
+      items: [
+        buildResultItem({
+          orderId: 7001,
+          orderCode: 'CLS-202611-0011',
+          serviceName: 'Chụp X-Quang ngực thẳng',
+          hasResult: true,
+          isResultReady: true,
+          isResultFinalized: true,
+          resultStatus: 'FINALIZED',
+          resultText: 'Phổi sáng đều.',
+          conclusion: 'Không thấy tổn thương cấp.',
+          reportFileUrl: '/api/v1/diagnostic/result-files/55/content',
+          resultFiles: [
+            {
+              fileId: 55,
+              diagnosticOrderId: 7001,
+              orderCode: 'CLS-202611-0011',
+              diagnosticResultId: 800,
+              fileName: 'xq-nguc-0011.pdf',
+              mimeType: 'application/pdf',
+              sizeBytes: 12345,
+              uploadedAt: '2026-11-09T03:00:00',
+              status: 'ACTIVE',
+            },
+          ],
+        }),
+      ],
+    };
+
+    const createObjectUrlSpy = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValue('blob:mock-doctor-pdf');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url: string) => {
+      if (url === '/doctor/consultation/VIS-202611-0001/diagnostic-results') {
+        return { data: fixtureWithFile };
+      }
+      if (url === '/diagnostic/result-files/55/content') {
+        return { data: new Blob(['%PDF-1.7'], { type: 'application/pdf' }) };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    renderReviewPage();
+
+    expect(await screen.findByText('xq-nguc-0011.pdf')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tải xuống' }));
+
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('/diagnostic/result-files/55/content', {
+        responseType: 'blob',
+      });
+    });
+    expect(createObjectUrlSpy).toHaveBeenCalled();
+  });
 });

@@ -56,7 +56,8 @@ public sealed record DiagnosticResultViewItemDto(
     string? VerifiedByStaffCode,
     string? VerifiedByStaffName,
     DateTime? VerifiedAt,
-    string? CorrectionReason);
+    string? CorrectionReason,
+    IReadOnlyList<DiagnosticResultFileDto>? ResultFiles = null);
 
 public sealed record DiagnosticResultViewSummaryDto(
     int TotalWithResult,

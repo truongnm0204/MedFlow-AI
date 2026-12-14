@@ -3,6 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
+import {
+  buildDiagnosticResultFileContentUrl,
+  downloadProtectedFile,
+} from '@/shared/lib/protected-file';
 
 import { PatientDiagnosticPdfPreview } from '../components/patient-diagnostic-pdf-preview';
 import {
@@ -21,8 +25,12 @@ export function PatientDiagnosticResultPage() {
   const sheet = detailQuery.data ?? null;
 
   const handleOpenReportFile = () => {
-    if (sheet?.reportFileUrl) {
-      window.open(sheet.reportFileUrl, '_blank', 'noopener,noreferrer');
+    const firstFile = sheet?.resultFiles?.[0];
+    const targetUrl = firstFile
+      ? buildDiagnosticResultFileContentUrl(firstFile.fileId)
+      : sheet?.reportFileUrl;
+    if (targetUrl) {
+      void downloadProtectedFile(targetUrl, firstFile?.fileName ?? sheet?.fileName);
     }
   };
 
@@ -57,7 +65,7 @@ export function PatientDiagnosticResultPage() {
 
             {sheet?.isPublishedToPatient && (
               <div className="flex flex-wrap items-center gap-2">
-                {sheet.reportFileUrl && (
+                {(sheet.reportFileUrl || (sheet.resultFiles?.length ?? 0) > 0) && (
                   <button
                     type="button"
                     onClick={handleOpenReportFile}

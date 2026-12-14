@@ -18,6 +18,8 @@ export type ConsultationActionOutcome =
   | 'PRESCRIPTION_UPDATED'
   | 'VISIT_COMPLETED';
 
+import type { DiagnosticResultFileItem } from '@/shared/lib/protected-file';
+
 export type ConsultationWorkspaceState =
   'WAITING' | 'CALLED' | 'IN_PROGRESS' | 'AWAITING_RESULTS' | 'RETURN_CONSULTATION' | 'COMPLETED';
 
@@ -249,6 +251,7 @@ export interface ConsultationDiagnosticOrderDto {
   validityExtendedUntil?: string | null;
   revalidatedAt?: string | null;
   revalidationNote?: string | null;
+  resultFiles?: DiagnosticResultFileItem[] | null;
 }
 
 export interface DiagnosticServiceCatalogItemDto {

@@ -1,3 +1,5 @@
+import type { DiagnosticResultFileItem } from '@/shared/lib/protected-file';
+
 export interface PatientDiagnosticResultDetail {
   orderId: number;
   orderCode: string;
@@ -21,6 +23,7 @@ export interface PatientDiagnosticResultDetail {
   conclusion: string | null;
   reportFileUrl: string | null;
   fileName: string;
+  resultFiles?: DiagnosticResultFileItem[] | null;
 }
 
 export interface PatientDiagnosticResultListItem {

@@ -2,6 +2,8 @@
 // Đồng bộ với DTO response của endpoint GET/POST /api/v1/diagnostic/results
 // (`EnterDiagnosticResultDtos.cs` — BE #134).
 
+import type { DiagnosticResultFileItem } from '@/shared/lib/protected-file';
+
 import type {
   DiagnosticOrderClinicalSummaryDto,
   DiagnosticOrderPatientSummaryDto,
@@ -14,6 +16,12 @@ import type {
   DiagnosticPriority,
   DiagnosticStaffProfile,
 } from './diagnostic.types';
+
+export type DiagnosticResultFileDto = DiagnosticResultFileItem;
+
+export interface DiagnosticResultFileListResponseDto {
+  files: DiagnosticResultFileDto[];
+}
 
 export type DiagnosticResultStatus =
   | 'NONE'
@@ -90,6 +98,7 @@ export interface DiagnosticResultEntryEligibilityDto {
   hasResultWritePermission: boolean;
   canAmendResult: boolean;
   amendDisabledReason?: string | null;
+  resultFiles?: DiagnosticResultFileDto[] | null;
 }
 
 export interface DiagnosticResultVersionItemDto {
@@ -254,6 +263,7 @@ export interface DiagnosticResultEntryItemDto {
   /** Additive BE P2-E: tiến độ duyệt 2 người (có thể vắng với BE cũ). */
   approvalProgress?: DiagnosticResultApprovalProgressDto | null;
   requiresTwoPersonApproval?: boolean;
+  resultFiles?: DiagnosticResultFileDto[] | null;
 }
 
 export interface DiagnosticResultEntrySummaryStatsDto {

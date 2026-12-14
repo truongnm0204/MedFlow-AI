@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
+using MedFlow.Application.DTOs.Diagnostic;
 using MedFlow.Application.DTOs.Patients;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Doctors;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
@@ -539,7 +541,12 @@ public sealed class PatientDiagnosticResultService : IPatientDiagnosticResultSer
                 .Where(s => staffIds.Contains(s.Id))
                 .ToDictionaryAsync(s => s.Id, ct);
 
-        return new DisplayLookups(services, hospitals, doctors, staff, points, rooms);
+        var resultFilesByOrderId = await DiagnosticOrderLifecycleHelper.LoadActiveResultFilesByOrderIdAsync(
+            _db,
+            items.Select(item => item.Bundle.Order.Id).Distinct().ToList(),
+            ct);
+
+        return new DisplayLookups(services, hospitals, doctors, staff, points, rooms, resultFilesByOrderId);
     }
 
     private static PatientDiagnosticResultListItemDto MapListItem(VisibleResult item, DisplayLookups lookups)
@@ -574,13 +581,19 @@ public sealed class PatientDiagnosticResultService : IPatientDiagnosticResultSer
         string? reportFileUrl = null;
         string? fileName = null;
         string? performingStaffName = null;
+        IReadOnlyList<DiagnosticResultFileDto>? resultFiles = null;
 
         if (item.IsPublished && item.Content is not null)
         {
             resultText = item.Content.ResultText;
             conclusion = item.Content.Conclusion;
-            reportFileUrl = item.Content.ReportFileUrl;
-            fileName = ExtractFileName(reportFileUrl);
+            lookups.ResultFilesByOrderId.TryGetValue(item.Bundle.Order.Id, out var activeFiles);
+            var (effectiveUrl, effectiveName) = DiagnosticOrderLifecycleHelper.ResolveEffectiveReportFile(
+                item.Content.ReportFileUrl,
+                activeFiles);
+            reportFileUrl = effectiveUrl;
+            fileName = effectiveName ?? ExtractFileName(reportFileUrl);
+            resultFiles = DiagnosticOrderLifecycleHelper.MapResultFileDtos(activeFiles, item.Bundle.Order.OrderCode);
             performingStaffName = ResolveStaffName(
                 item.Content.VerifiedByStaffId ?? item.Content.EnteredByStaffId,
                 lookups);
@@ -608,7 +621,8 @@ public sealed class PatientDiagnosticResultService : IPatientDiagnosticResultSer
             resultText,
             conclusion,
             reportFileUrl,
-            fileName);
+            fileName,
+            resultFiles);
     }
 
     private static VisibleResult? TryRead(OrderBundle bundle)
@@ -891,5 +905,6 @@ public sealed class PatientDiagnosticResultService : IPatientDiagnosticResultSer
         IReadOnlyDictionary<long, Doctor> Doctors,
         IReadOnlyDictionary<long, Staff> Staff,
         IReadOnlyDictionary<long, QueueServicePoint> Points,
-        IReadOnlyDictionary<long, HospitalRoom> Rooms);
+        IReadOnlyDictionary<long, HospitalRoom> Rooms,
+        IReadOnlyDictionary<long, IReadOnlyList<DiagnosticResultFile>> ResultFilesByOrderId);
 }

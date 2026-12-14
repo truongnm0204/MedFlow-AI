@@ -1205,6 +1205,12 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
                 canEnterResult,
                 canViewResult);
 
+            resultsBundle.ResultFilesByOrderId.TryGetValue(order.Id, out var activeFiles);
+            var (effectiveReportFileUrl, _) = DiagnosticOrderLifecycleHelper.ResolveEffectiveReportFile(
+                latestVersion?.ReportFileUrl,
+                activeFiles);
+            var resultFileDtos = DiagnosticOrderLifecycleHelper.MapResultFileDtos(activeFiles, orderCode);
+
             items.Add(new DiagnosticWorklistItemDto(
                 Id: $"do-{order.Id:D4}",
                 OrderId: order.Id,
@@ -1281,7 +1287,7 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
                 ResultVersionNo: latestVersion?.VersionNo ?? (resultState.IsResultFinalized ? 1 : null),
                 ResultText: latestVersion?.ResultText,
                 Conclusion: latestVersion?.Conclusion,
-                ReportFileUrl: latestVersion?.ReportFileUrl,
+                ReportFileUrl: effectiveReportFileUrl,
                 PerformedByStaffName: enteredStaff?.FullName ?? auditMeta?.PerformedByStaffName ?? confirmedStaff?.FullName,
                 VerifiedByStaffName: verifiedStaff?.FullName ?? finalizedStaff?.FullName,
                 IsAdditionalOrder: isAdditionalOrder,
@@ -1301,7 +1307,8 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
                 IsExpiredForReview: MedFlow.Application.Services.Policies.CrossDayVisitPolicyReader.IsOrderExpiredForExecution(
                     order,
                     crossDayPolicy.DiagnosticOrderValidityDays,
-                    nowLocal)));
+                    nowLocal),
+                ResultFiles: resultFileDtos));
         }
 
         return new HospitalWorklistDataset(
@@ -1422,7 +1429,8 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
             return new DiagnosticResultsBundle(
                 ResultsByOrderId: new Dictionary<long, DiagnosticResult>(),
                 VersionsByResultId: new Dictionary<long, IReadOnlyList<DiagnosticResultVersion>>(),
-                StaffById: existingStaffById);
+                StaffById: existingStaffById,
+                ResultFilesByOrderId: new Dictionary<long, IReadOnlyList<DiagnosticResultFile>>());
         }
 
         var orderIds = orders.Select(o => o.Id).Distinct().ToList();
@@ -1483,10 +1491,16 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
                     .ThenByDescending(v => v.Id)
                     .ToList());
 
+        var resultFilesByOrderId = await DiagnosticOrderLifecycleHelper.LoadActiveResultFilesByOrderIdAsync(
+            _db,
+            orderIds,
+            ct);
+
         return new DiagnosticResultsBundle(
             ResultsByOrderId: resultsByOrderId,
             VersionsByResultId: versionsByResultId,
-            StaffById: existingStaffById);
+            StaffById: existingStaffById,
+            ResultFilesByOrderId: resultFilesByOrderId);
     }
 
     private async Task<Dictionary<long, DiagnosticOrderAuditMetadata>> TryLoadDiagnosticOrderAuditMetadataAsync(
@@ -2539,7 +2553,8 @@ public sealed class DiagnosticWorklistService : IDiagnosticWorklistService
     private sealed record DiagnosticResultsBundle(
         IReadOnlyDictionary<long, DiagnosticResult> ResultsByOrderId,
         IReadOnlyDictionary<long, IReadOnlyList<DiagnosticResultVersion>> VersionsByResultId,
-        IReadOnlyDictionary<long, Staff> StaffById);
+        IReadOnlyDictionary<long, Staff> StaffById,
+        IReadOnlyDictionary<long, IReadOnlyList<DiagnosticResultFile>> ResultFilesByOrderId);
 
     private sealed record DiagnosticOrderResultState(
         bool HasResult,
