@@ -80,7 +80,17 @@ export function classifyWalkInAppointment(input: AppointmentStatusInput): WalkIn
   return 'NOT_CHECKED_IN';
 }
 
-/** Lượt khám đang hoạt động trong hàng đợi khám hôm nay của đúng bệnh nhân. */
+function isActiveMatchingEntry(
+  entry: ExaminationQueueEntryDto,
+  normalizedPatientCode: string,
+): boolean {
+  if (upper(entry.patientCode) !== normalizedPatientCode) return false;
+  if (ACTIVE_QUEUE_STATUSES[upper(entry.status)] !== true) return false;
+  if (upper(entry.presenceStatus) === 'LEFT') return false;
+  return true;
+}
+
+/** Lượt khám đang hoạt động trong hàng đợi khám hôm nay (kể cả chưa phân buồng) của đúng bệnh nhân. */
 export function findActiveQueueEntry(
   data: ExaminationQueueResponseDto | undefined,
   patientCode: string,
@@ -90,9 +100,14 @@ export function findActiveQueueEntry(
 
   for (const servicePoint of data?.servicePoints ?? []) {
     for (const entry of servicePoint.entries ?? []) {
-      if (upper(entry.patientCode) !== normalizedPatientCode) continue;
-      if (ACTIVE_QUEUE_STATUSES[upper(entry.status)] !== true) continue;
-      if (upper(entry.presenceStatus) === 'LEFT') continue;
+      if (isActiveMatchingEntry(entry, normalizedPatientCode)) {
+        return entry;
+      }
+    }
+  }
+
+  for (const entry of data?.unroutedEntries ?? []) {
+    if (isActiveMatchingEntry(entry, normalizedPatientCode)) {
       return entry;
     }
   }

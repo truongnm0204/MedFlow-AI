@@ -291,6 +291,83 @@ public sealed class ExaminationQueueEndpointTests : AuthTestBase
         }
     }
 
+    [Fact]
+    public async Task GetExaminationQueue_UnroutedWalkIn_AppearsInUnroutedEntriesAndNotInServicePoints()
+    {
+        if (!await Db.Database.CanConnectAsync())
+        {
+            return;
+        }
+
+        long createdVisitId = 0;
+        var testVisitCode = $"VIS-UNR-{Guid.NewGuid():N}"[..20].ToUpperInvariant();
+        var queueDate = new DateOnly(2026, 12, 3);
+
+        try
+        {
+            using (var setupScope = Factory.Services.CreateScope())
+            {
+                var db = setupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+                var testVisit = new Visit
+                {
+                    VisitCode = testVisitCode,
+                    PatientId = 9,
+                    AppointmentId = null,
+                    AssignedDoctorId = null,
+                    ExaminationRoomId = null,
+                    CheckedInByStaffId = 3,
+                    ReasonForVisit = "Vãng lai chưa phân buồng #1073",
+                    Status = "CHECKED_IN",
+                    CheckedInAt = new DateTime(2026, 12, 3, 8, 30, 0),
+                };
+                db.Visits.Add(testVisit);
+                await db.SaveChangesAsync();
+                createdVisitId = testVisit.Id;
+
+                db.QueueEntries.Add(new QueueEntry
+                {
+                    VisitId = createdVisitId,
+                    ServicePointId = null,
+                    CurrentServicePointId = null,
+                    QueueDate = queueDate,
+                    QueueNumber = 88,
+                    QueueType = "EXAMINATION",
+                    Status = "WAITING",
+                    PresenceStatus = "PRESENT",
+                    ArrivalClass = "WALK_IN",
+                    ManualPriority = "NORMAL",
+                    StateVersion = 1,
+                    ArrivedAt = new DateTime(2026, 12, 3, 8, 30, 0),
+                });
+                await db.SaveChangesAsync();
+            }
+
+            using var queueReq = AuthedGetQueue($"queueDate=2026-12-03&keyword={testVisitCode}");
+            var queueResp = await Client.SendAsync(queueReq);
+            Assert.Equal(HttpStatusCode.OK, queueResp.StatusCode);
+
+            var queueDto = await queueResp.Content.ReadFromJsonAsync<ExaminationQueueResponseDto>();
+            Assert.NotNull(queueDto);
+            Assert.DoesNotContain(
+                queueDto.ServicePoints.SelectMany(sp => sp.Entries),
+                e => e.VisitCode == testVisitCode);
+            var unroutedEntry = Assert.Single(queueDto.UnroutedEntries ?? [], e => e.VisitCode == testVisitCode);
+            Assert.Equal("WALK_IN", unroutedEntry.VisitType);
+            Assert.Equal("A088", unroutedEntry.TicketNo);
+            Assert.Equal("Chưa phân buồng", unroutedEntry.RoomName);
+        }
+        finally
+        {
+            if (createdVisitId > 0)
+            {
+                using var cleanupScope = Factory.Services.CreateScope();
+                var db = cleanupScope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+                await db.QueueEntries.Where(q => q.VisitId == createdVisitId).ExecuteDeleteAsync();
+                await db.Visits.Where(v => v.Id == createdVisitId).ExecuteDeleteAsync();
+            }
+        }
+    }
+
     private sealed class StubExaminationQueueService : IExaminationQueueService
     {
         public Task<ExaminationQueueResponseDto> GetExaminationQueueAsync(

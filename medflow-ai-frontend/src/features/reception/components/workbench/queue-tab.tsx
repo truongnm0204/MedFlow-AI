@@ -26,7 +26,7 @@ interface QueueTabProps {
   roomOptions: Array<{ id: string; label: string }>;
   onFilterChange: (patch: Partial<QueueFilterState>) => void;
   onPageChange: (page: number) => void;
-  onOpen: (entry: ExaminationQueueEntryDto, servicePoint: ServicePointQueueDto) => void;
+  onOpen: (entry: ExaminationQueueEntryDto, servicePoint: ServicePointQueueDto | null) => void;
 }
 
 const STATUS_META: Record<
@@ -53,9 +53,16 @@ export function QueueTab({
   onPageChange,
   onOpen,
 }: QueueTabProps) {
-  const entries = (data?.servicePoints ?? []).flatMap((point) =>
-    point.entries.map((entry) => ({ entry, servicePoint: point })),
-  );
+  const unroutedEntries =
+    filters.servicePointId === 'ALL'
+      ? (data?.unroutedEntries ?? []).map((entry) => ({ entry, servicePoint: null }))
+      : [];
+  const entries = [
+    ...unroutedEntries,
+    ...(data?.servicePoints ?? []).flatMap((point) =>
+      point.entries.map((entry) => ({ entry, servicePoint: point })),
+    ),
+  ];
 
   return (
     <div className="space-y-3">
@@ -171,7 +178,9 @@ export function QueueTab({
                   </div>
                   <div className="min-w-0 text-[11px] text-sub">
                     <div className="truncate text-ink">
-                      {entry.roomCode} • {entry.roomName}
+                      {entry.servicePointId
+                        ? `${entry.roomCode} • ${entry.roomName}`
+                        : `${entry.departmentName} • Chưa phân buồng`}
                     </div>
                     <div className="truncate">{entry.doctorName}</div>
                   </div>
@@ -182,6 +191,7 @@ export function QueueTab({
                     <Badge tone={STATUS_META[entry.status].tone}>
                       {STATUS_META[entry.status].label}
                     </Badge>
+                    {!entry.servicePointId ? <Badge tone="amber">Chưa phân buồng</Badge> : null}
                     {entry.unpaidCount && entry.unpaidCount > 0 ? (
                       <Badge tone="rose">{entry.unpaidCount} khoản chưa thu</Badge>
                     ) : null}

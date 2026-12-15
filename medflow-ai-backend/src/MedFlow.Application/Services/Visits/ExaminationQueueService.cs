@@ -135,7 +135,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
 
         var board = await BuildQueueBoardAsync(actorUserId, explicitQueueDate, ct);
 
-        if (board.Buckets.Count == 0)
+        if (board.Buckets.Count == 0 && board.UnroutedEntries.Count == 0)
         {
             return new ExaminationQueueResponseDto(
                 QueueDate: board.EffectiveQueueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -146,7 +146,8 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                 ServicePoints: [],
                 Total: 0,
                 Page: page,
-                PageSize: pageSize);
+                PageSize: pageSize,
+                UnroutedEntries: []);
         }
 
         var hasEntryLevelFilters =
@@ -299,6 +300,34 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             })
             .ToList();
 
+        var filteredUnrouted = normalizedServicePointFilter is not null
+            ? []
+            : board.UnroutedEntries
+                .Where(u =>
+                    (!normalizedDepartmentFilter.HasValue || u.DepartmentId == normalizedDepartmentFilter.Value) &&
+                    MatchesEntryFilters(
+                        u.Entry.Dto,
+                        normalizedStatusFilter,
+                        normalizedPriorityFilter,
+                        normalizedQueueTypeFilter,
+                        normalizedVisitTypeFilter,
+                        normalizedKeyword,
+                        activeOnly))
+                .ToList();
+
+        if (sortByCheckIn)
+        {
+            filteredUnrouted = filteredUnrouted
+                .OrderBy(u => u.Entry.CheckedInSortTime ?? DateTime.MaxValue)
+                .ThenBy(u => u.Entry.Dto.QueueNumber)
+                .ThenBy(u => u.Entry.Dto.Id, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        var unroutedDtos = filteredUnrouted
+            .Select((u, index) => u.Entry.Dto with { ServingOrder = index + 1 })
+            .ToList();
+
         return new ExaminationQueueResponseDto(
             QueueDate: board.EffectiveQueueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             FacilityName: board.Hospital.Name,
@@ -308,7 +337,8 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             ServicePoints: pagedServicePoints,
             Total: allReturnedEntries.Count,
             Page: page,
-            PageSize: pageSize);
+            PageSize: pageSize,
+            UnroutedEntries: unroutedDtos);
     }
 
     private async Task<QueueBoard> BuildQueueBoardAsync(
@@ -406,7 +436,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
 
         if (buckets.Count == 0)
         {
-            return new QueueBoard(hospital, nowUtc, nowLocal, targetDate, []);
+            return new QueueBoard(hospital, nowUtc, nowLocal, targetDate, [], []);
         }
 
         var allRoomHospitalMap = await _db.HospitalRooms
@@ -595,18 +625,25 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                 .ToDictionaryAsync(p => p.Id, ct);
 
         var bucketEntriesMap = buckets.ToDictionary(b => b.ServicePointId, _ => new List<ResolvedCandidateEntry>());
+        var unroutedCandidates = new List<QueueCandidate>();
 
         foreach (var candidate in dateCandidates)
         {
             var targetBucket = ResolveCandidateBucket(candidate, buckets);
             if (targetBucket is null)
             {
+                unroutedCandidates.Add(candidate);
                 continue;
             }
 
             bucketEntriesMap[targetBucket.ServicePointId].Add(
                 new ResolvedCandidateEntry(candidate, targetBucket));
         }
+
+        var unroutedDepartmentByVisitId = await LoadUnroutedDepartmentByVisitIdAsync(
+            unroutedCandidates,
+            departmentsById,
+            ct);
 
         var policySet = await QueueOrderingPolicyLoader.LoadAsync(_db, hospital.Id, nowUtc, ct);
         Dictionary<long, QueueFairnessState> fairnessByServicePoint;
@@ -644,143 +681,31 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                          .ThenBy(x => x.Candidate.QueueEntry?.Id ?? x.Candidate.Visit?.Id ?? 0))
             {
                 var q = item.Candidate.QueueEntry;
-                var v = item.Candidate.Visit;
-                var appt = item.Candidate.Appointment;
-                var slot = item.Candidate.Slot;
-
-                var patientId = v?.PatientId ?? appt?.PatientId;
-                patientsById.TryGetValue(patientId ?? 0, out var patient);
-
                 var queueNumber = q?.QueueNumber is > 0
                     ? q.QueueNumber.Value
                     : nextFallbackNumber++;
 
-                var ticketPrefix = ResolveTicketPrefixForEntry(
-                    q,
-                    v,
+                var built = BuildRawCandidateEntry(
+                    item.Candidate,
                     bucket,
+                    unroutedDepartment: null,
+                    queueNumber,
+                    effectiveQueueDate,
+                    patientsById,
+                    doctorsById,
+                    roomsById,
+                    departmentsById,
                     bucketsByRawSpId,
                     bucketsByRoomId,
-                    firstTransferFromRoomByVisitId);
-                var ticketNo = $"{ticketPrefix}{queueNumber:D3}";
-                var visitCode = ResolveVisitCode(v, appt, q, effectiveQueueDate);
-                var patientName = !string.IsNullOrWhiteSpace(patient?.FullName)
-                    ? patient.FullName.Trim()
-                    : $"Bệnh nhân #{patientId ?? 0}";
-                var patientCode = !string.IsNullOrWhiteSpace(patient?.PatientCode)
-                    ? patient.PatientCode.Trim()
-                    : $"PAT-{(patientId ?? 0):D4}";
-                var visitType = (v?.AppointmentId ?? q?.AppointmentId).HasValue
-                    ? "SCHEDULED"
-                    : "WALK_IN";
+                    firstTransferFromRoomByVisitId,
+                    unpaidExaminationVisitIds,
+                    examinationFeePaidVisitIds,
+                    visitsWithOpenDiagnostics,
+                    journeyByVisitId,
+                    unpaidByVisitId);
 
-                var entryDoctor = ResolveEntryDoctor(v, slot, bucket, doctorsById);
-                var entryRoom = ResolveEntryRoom(v, slot, bucket, roomsById);
-                var entryDepartment = ResolveEntryDepartment(entryRoom, entryDoctor, bucket, departmentsById);
-
-                var roomCode = entryRoom?.RoomCode ?? bucket.RoomCode;
-                var roomName = !string.IsNullOrWhiteSpace(entryRoom?.Name)
-                    ? entryRoom.Name
-                    : bucket.RoomName;
-                var departmentName = entryDepartment?.Name ?? bucket.DepartmentName;
-                var doctorName = entryDoctor is not null
-                    ? FormatDoctorName(entryDoctor)
-                    : bucket.DoctorName;
-
-                var status = NormalizeEntryStatus(q, v);
-                var priority = ClinicalQueueRules.ResolveEffectivePriority(q?.ManualPriority, patient?.DateOfBirth, effectiveQueueDate);
-                var queueType = ClinicalQueueRules.ResolveQueueType(q?.QueueType, v?.Status);
-                var presenceStatus = NormalizePresenceStatus(q, v);
-                var arrivalClass = NormalizeArrivalClass(q, visitType);
-
-                var scheduledDateTime = queueType == ClinicalQueueRules.QueueTypeReturnConsultation && q is not null && !q.ScheduledAt.HasValue
-                    ? null
-                    : (q?.ScheduledAt ?? slot?.StartsAt);
-                var checkedInDateTime = v?.CheckedInAt ?? q?.ArrivedAt ?? q?.ReadyAt ?? q?.ScheduledAt ?? slot?.StartsAt;
-
-                var scheduledAt = scheduledDateTime?.ToString("HH:mm", CultureInfo.InvariantCulture);
-                var checkedInAt = checkedInDateTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "08:00";
-                var calledAt = q?.CalledAt?.ToString("HH:mm", CultureInfo.InvariantCulture);
-                var startedAt = q?.StartedAt?.ToString("HH:mm", CultureInfo.InvariantCulture);
-                var pendingPaymentSettlement = v is not null
-                    && queueType == ClinicalQueueRules.QueueTypeExamination
-                    && status is "WAITING" or "READY"
-                    && unpaidExaminationVisitIds.Contains(v.Id);
-                var blockedReason = !string.IsNullOrWhiteSpace(q?.BlockedReason)
-                    ? q.BlockedReason.Trim()
-                    : (pendingPaymentSettlement ? UnpaidExaminationFeeReason : null);
-                var isClinicalReviewCoordination = string.Equals(
-                    q?.CoordinationPurpose?.Trim(),
-                    QueueCoordinationPurposes.ClinicalReview,
-                    StringComparison.OrdinalIgnoreCase);
-                var pendingRequiredResults = v is not null
-                    && !isClinicalReviewCoordination
-                    && (visitsWithOpenDiagnostics.Contains(v.Id)
-                        || AppointmentBookingRules.NormalizeStatusKey(v.Status) is "AWAITING_DIAGNOSTIC" or "AWAITING_RESULTS");
-
-                var entryId = q is not null
-                    ? $"q-{q.Id:D3}"
-                    : $"vis-{v!.Id:D3}";
-
-                VisitJourneyDto? journey = null;
-                VisitUnpaidSummaryDto? unpaid = null;
-                if (v is not null)
-                {
-                    journeyByVisitId.TryGetValue(v.Id, out journey);
-                    unpaidByVisitId.TryGetValue(v.Id, out unpaid);
-                }
-
-                var dto = new ExaminationQueueEntryDto(
-                    Id: entryId,
-                    Date: effectiveQueueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                    QueueNumber: queueNumber,
-                    TicketNo: ticketNo,
-                    ServingOrder: 0,
-                    VisitCode: visitCode,
-                    PatientName: patientName,
-                    PatientCode: patientCode,
-                    VisitType: visitType,
-                    ServicePointId: bucket.ServicePointId,
-                    RoomCode: roomCode,
-                    RoomName: roomName,
-                    DepartmentName: departmentName,
-                    DoctorName: doctorName,
-                    Status: status,
-                    Priority: priority,
-                    QueueType: queueType,
-                    PresenceStatus: presenceStatus,
-                    ArrivalClass: arrivalClass,
-                    ScheduledAt: scheduledAt,
-                    CheckedInAt: checkedInAt,
-                    CalledAt: calledAt,
-                    StartedAt: startedAt,
-                    BlockedReason: blockedReason,
-                    IsBackfilled: q?.BackfilledAt != null,
-                    BackfillReason: q?.BackfillReason,
-                    BackfillUpdatedAt: q?.BackfilledAt?.ToString("HH:mm", CultureInfo.InvariantCulture),
-                    VisitStatus: journey?.VisitStatus ?? v?.Status?.Trim().ToUpperInvariant(),
-                    CurrentStep: journey?.CurrentStep,
-                    UnpaidAmount: unpaid?.UnpaidAmount ?? 0m,
-                    UnpaidCount: unpaid?.UnpaidCount ?? 0,
-                    IsExaminationFeePaid: v is not null && examinationFeePaidVisitIds.Contains(v.Id),
-                    PresenceConfirmed: q?.PresenceConfirmedAt != null);
-
-                rawEntries.Add((dto, q, checkedInDateTime));
-                orderingItems.Add(new QueueOrderingItem(
-                    Status: status,
-                    Priority: priority,
-                    PresenceStatus: presenceStatus,
-                    IsScheduled: visitType == "SCHEDULED" && scheduledDateTime.HasValue,
-                    StoredArrivalClass: arrivalClass,
-                    ScheduledAt: scheduledDateTime,
-                    ArrivedAt: q?.ArrivedAt ?? v?.CheckedInAt,
-                    ReadySince: q?.ReadyAt ?? checkedInDateTime,
-                    BackfilledAt: q?.BackfilledAt,
-                    QueueNumber: queueNumber,
-                    QueueType: queueType,
-                    BlockedReason: blockedReason,
-                    PendingRequiredResults: pendingRequiredResults,
-                    PendingPaymentSettlement: pendingPaymentSettlement));
+                rawEntries.Add((built.Dto, q, built.CheckedInSortTime));
+                orderingItems.Add(built.OrderingItem);
             }
 
             var bucketPolicy = policySet.ForServicePoint(bucket.RawServicePointId);
@@ -791,30 +716,29 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                         fairnessRow.PolicyVersion,
                         bucketPolicy)
                     : 0;
-            var orderingResult = ExaminationQueueOrderingEngine.Evaluate(orderingItems, bucketPolicy, nowLocal, counter);
-
-            var boardEntries = new List<QueueBoardEntry>(orderingResult.OrderedIndices.Count);
-            foreach (var idx in orderingResult.OrderedIndices)
-            {
-                var eval = orderingResult.Evaluations[idx];
-                var (rawDto, rawQueueEntry, checkedInSortTime) = rawEntries[idx];
-                var evaluatedDto = rawDto with
-                {
-                    ServingOrder = eval.ServingOrder,
-                    ArrivalClass = eval.EffectiveArrivalClass,
-                    IsEligible = eval.IsEligible,
-                    CanSafeBackfill = eval.CanSafeBackfill,
-                    IsAppointmentProtected = eval.IsAppointmentProtected,
-                    HoldReason = eval.HoldReason,
-                    QueueGroup = ResolveQueueGroup(rawDto.Status, eval.IsEligible),
-                    IneligibleReason = eval.IneligibleReason,
-                };
-
-                boardEntries.Add(new QueueBoardEntry(evaluatedDto, rawQueueEntry, eval, checkedInSortTime));
-            }
+            var boardEntries = EvaluateOrderedEntries(rawEntries, orderingItems, bucketPolicy, nowLocal, counter);
 
             boardBuckets.Add(new QueueBoardBucket(bucket, bucketPolicy, boardEntries));
         }
+
+        var unroutedEntries = BuildUnroutedBoardEntries(
+            unroutedCandidates,
+            unroutedDepartmentByVisitId,
+            effectiveQueueDate,
+            patientsById,
+            doctorsById,
+            roomsById,
+            departmentsById,
+            bucketsByRawSpId,
+            bucketsByRoomId,
+            firstTransferFromRoomByVisitId,
+            unpaidExaminationVisitIds,
+            examinationFeePaidVisitIds,
+            visitsWithOpenDiagnostics,
+            journeyByVisitId,
+            unpaidByVisitId,
+            policySet,
+            nowLocal);
 
         var metricVisits = await _db.Visits
             .AsNoTracking()
@@ -868,10 +792,338 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
             nowLocal,
             effectiveQueueDate,
             boardBuckets,
+            unroutedEntries,
             newCheckInsToday,
             resumedVisitsToday,
             awaitingResultsOrReturnCount,
             completedVisitsToday);
+    }
+
+    private async Task<Dictionary<long, Department>> LoadUnroutedDepartmentByVisitIdAsync(
+        IReadOnlyCollection<QueueCandidate> unroutedCandidates,
+        IReadOnlyDictionary<long, Department> departmentsById,
+        CancellationToken ct)
+    {
+        var result = new Dictionary<long, Department>();
+        var visitIds = unroutedCandidates
+            .Where(c => c.Visit is not null)
+            .Select(c => c.Visit!.Id)
+            .Distinct()
+            .ToHashSet();
+        if (visitIds.Count == 0)
+        {
+            return result;
+        }
+
+        try
+        {
+            var chargeServices = await _db.VisitCharges
+                .AsNoTracking()
+                .Where(c => c.VisitId != null && visitIds.Contains(c.VisitId.Value) && c.ServiceId != null)
+                .OrderBy(c => c.Id)
+                .Select(c => new { VisitId = c.VisitId!.Value, ServiceId = c.ServiceId!.Value })
+                .ToListAsync(ct);
+
+            var serviceIds = chargeServices.Select(x => x.ServiceId).Distinct().ToHashSet();
+            if (serviceIds.Count == 0)
+            {
+                return result;
+            }
+
+            var serviceDepts = await _db.Services
+                .AsNoTracking()
+                .Where(s => serviceIds.Contains(s.Id) && s.DepartmentId != null)
+                .Select(s => new { s.Id, DepartmentId = s.DepartmentId!.Value })
+                .ToDictionaryAsync(s => s.Id, s => s.DepartmentId, ct);
+
+            foreach (var cs in chargeServices)
+            {
+                if (result.ContainsKey(cs.VisitId))
+                {
+                    continue;
+                }
+
+                if (serviceDepts.TryGetValue(cs.ServiceId, out var deptId) &&
+                    departmentsById.TryGetValue(deptId, out var dept))
+                {
+                    result[cs.VisitId] = dept;
+                }
+            }
+        }
+        catch (NotSupportedException)
+        {
+            return result;
+        }
+
+        return result;
+    }
+
+    private IReadOnlyList<UnroutedQueueEntry> BuildUnroutedBoardEntries(
+        IReadOnlyCollection<QueueCandidate> unroutedCandidates,
+        IReadOnlyDictionary<long, Department> unroutedDepartmentByVisitId,
+        DateOnly effectiveQueueDate,
+        IReadOnlyDictionary<long, Patient> patientsById,
+        IReadOnlyDictionary<long, Doctor> doctorsById,
+        IReadOnlyDictionary<long, HospitalRoom> roomsById,
+        IReadOnlyDictionary<long, Department> departmentsById,
+        IReadOnlyDictionary<long, ServicePointBucket> bucketsByRawSpId,
+        IReadOnlyDictionary<long, ServicePointBucket> bucketsByRoomId,
+        IReadOnlyDictionary<long, long> firstTransferFromRoomByVisitId,
+        IReadOnlySet<long> unpaidExaminationVisitIds,
+        IReadOnlySet<long> examinationFeePaidVisitIds,
+        IReadOnlySet<long> visitsWithOpenDiagnostics,
+        IReadOnlyDictionary<long, VisitJourneyDto> journeyByVisitId,
+        IReadOnlyDictionary<long, VisitUnpaidSummaryDto> unpaidByVisitId,
+        QueueOrderingPolicySet policySet,
+        DateTime nowLocal)
+    {
+        if (unroutedCandidates.Count == 0)
+        {
+            return [];
+        }
+
+        var nextFallbackNumber = unroutedCandidates
+            .Select(c => c.QueueEntry?.QueueNumber ?? 0)
+            .DefaultIfEmpty(0)
+            .Max() + 1;
+
+        var rawEntries = new List<(ExaminationQueueEntryDto Dto, QueueEntry? QueueEntry, DateTime? CheckedInSortTime)>(unroutedCandidates.Count);
+        var orderingItems = new List<QueueOrderingItem>(unroutedCandidates.Count);
+        var deptIdByEntryId = new Dictionary<string, long?>(StringComparer.Ordinal);
+
+        foreach (var candidate in unroutedCandidates
+                     .OrderBy(c => c.CheckInSortTime)
+                     .ThenBy(c => c.QueueEntry?.Id ?? c.Visit?.Id ?? 0))
+        {
+            var q = candidate.QueueEntry;
+            var queueNumber = q?.QueueNumber is > 0
+                ? q.QueueNumber.Value
+                : nextFallbackNumber++;
+            Department? dept = null;
+            if (candidate.Visit is not null)
+            {
+                unroutedDepartmentByVisitId.TryGetValue(candidate.Visit.Id, out dept);
+            }
+
+            var built = BuildRawCandidateEntry(
+                candidate,
+                bucket: null,
+                unroutedDepartment: dept,
+                queueNumber,
+                effectiveQueueDate,
+                patientsById,
+                doctorsById,
+                roomsById,
+                departmentsById,
+                bucketsByRawSpId,
+                bucketsByRoomId,
+                firstTransferFromRoomByVisitId,
+                unpaidExaminationVisitIds,
+                examinationFeePaidVisitIds,
+                visitsWithOpenDiagnostics,
+                journeyByVisitId,
+                unpaidByVisitId);
+
+            deptIdByEntryId[built.Dto.Id] = dept?.Id;
+            rawEntries.Add((built.Dto, q, built.CheckedInSortTime));
+            orderingItems.Add(built.OrderingItem);
+        }
+
+        var defaultPolicy = policySet.ForServicePoint(null);
+        var evaluated = EvaluateOrderedEntries(rawEntries, orderingItems, defaultPolicy, nowLocal, consecutivePriorityCounter: 0);
+        return evaluated
+            .Select(entry => new UnroutedQueueEntry(entry, deptIdByEntryId.GetValueOrDefault(entry.Dto.Id)))
+            .ToList();
+    }
+
+    private static (ExaminationQueueEntryDto Dto, QueueOrderingItem OrderingItem, DateTime? CheckedInSortTime) BuildRawCandidateEntry(
+        QueueCandidate candidate,
+        ServicePointBucket? bucket,
+        Department? unroutedDepartment,
+        int queueNumber,
+        DateOnly effectiveQueueDate,
+        IReadOnlyDictionary<long, Patient> patientsById,
+        IReadOnlyDictionary<long, Doctor> doctorsById,
+        IReadOnlyDictionary<long, HospitalRoom> roomsById,
+        IReadOnlyDictionary<long, Department> departmentsById,
+        IReadOnlyDictionary<long, ServicePointBucket> bucketsByRawSpId,
+        IReadOnlyDictionary<long, ServicePointBucket> bucketsByRoomId,
+        IReadOnlyDictionary<long, long> firstTransferFromRoomByVisitId,
+        IReadOnlySet<long> unpaidExaminationVisitIds,
+        IReadOnlySet<long> examinationFeePaidVisitIds,
+        IReadOnlySet<long> visitsWithOpenDiagnostics,
+        IReadOnlyDictionary<long, VisitJourneyDto> journeyByVisitId,
+        IReadOnlyDictionary<long, VisitUnpaidSummaryDto> unpaidByVisitId)
+    {
+        var q = candidate.QueueEntry;
+        var v = candidate.Visit;
+        var appt = candidate.Appointment;
+        var slot = candidate.Slot;
+
+        var patientId = v?.PatientId ?? appt?.PatientId;
+        patientsById.TryGetValue(patientId ?? 0, out var patient);
+
+        var ticketPrefix = bucket is not null
+            ? ResolveTicketPrefixForEntry(q, v, bucket, bucketsByRawSpId, bucketsByRoomId, firstTransferFromRoomByVisitId)
+            : 'A';
+        var ticketNo = $"{ticketPrefix}{queueNumber:D3}";
+        var visitCode = ResolveVisitCode(v, appt, q, effectiveQueueDate);
+        var patientName = !string.IsNullOrWhiteSpace(patient?.FullName)
+            ? patient.FullName.Trim()
+            : $"Bệnh nhân #{patientId ?? 0}";
+        var patientCode = !string.IsNullOrWhiteSpace(patient?.PatientCode)
+            ? patient.PatientCode.Trim()
+            : $"PAT-{(patientId ?? 0):D4}";
+        var visitType = (v?.AppointmentId ?? q?.AppointmentId).HasValue
+            ? "SCHEDULED"
+            : "WALK_IN";
+
+        var entryDoctor = bucket is not null
+            ? ResolveEntryDoctor(v, slot, bucket, doctorsById)
+            : (v?.AssignedDoctorId is long vDocId && doctorsById.TryGetValue(vDocId, out var vd) ? vd : null);
+        var entryRoom = bucket is not null
+            ? ResolveEntryRoom(v, slot, bucket, roomsById)
+            : (v?.ExaminationRoomId is long vRoomId && roomsById.TryGetValue(vRoomId, out var vr) ? vr : null);
+        var entryDepartment = bucket is not null
+            ? ResolveEntryDepartment(entryRoom, entryDoctor, bucket, departmentsById)
+            : unroutedDepartment;
+
+        var servicePointId = bucket?.ServicePointId ?? string.Empty;
+        var roomCode = entryRoom?.RoomCode ?? bucket?.RoomCode ?? string.Empty;
+        var roomName = !string.IsNullOrWhiteSpace(entryRoom?.Name)
+            ? entryRoom.Name
+            : (bucket?.RoomName ?? "Chưa phân buồng");
+        var departmentName = entryDepartment?.Name ?? bucket?.DepartmentName ?? "Chưa phân khoa";
+        var doctorName = entryDoctor is not null
+            ? FormatDoctorName(entryDoctor)
+            : (bucket?.DoctorName ?? "Chưa phân bác sĩ");
+
+        var status = NormalizeEntryStatus(q, v);
+        var priority = ClinicalQueueRules.ResolveEffectivePriority(q?.ManualPriority, patient?.DateOfBirth, effectiveQueueDate);
+        var queueType = ClinicalQueueRules.ResolveQueueType(q?.QueueType, v?.Status);
+        var presenceStatus = NormalizePresenceStatus(q, v);
+        var arrivalClass = NormalizeArrivalClass(q, visitType);
+
+        var scheduledDateTime = queueType == ClinicalQueueRules.QueueTypeReturnConsultation && q is not null && !q.ScheduledAt.HasValue
+            ? null
+            : (q?.ScheduledAt ?? slot?.StartsAt);
+        var checkedInDateTime = v?.CheckedInAt ?? q?.ArrivedAt ?? q?.ReadyAt ?? q?.ScheduledAt ?? slot?.StartsAt;
+
+        var scheduledAt = scheduledDateTime?.ToString("HH:mm", CultureInfo.InvariantCulture);
+        var checkedInAt = checkedInDateTime?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "08:00";
+        var calledAt = q?.CalledAt?.ToString("HH:mm", CultureInfo.InvariantCulture);
+        var startedAt = q?.StartedAt?.ToString("HH:mm", CultureInfo.InvariantCulture);
+        var pendingPaymentSettlement = v is not null
+            && queueType == ClinicalQueueRules.QueueTypeExamination
+            && status is "WAITING" or "READY"
+            && unpaidExaminationVisitIds.Contains(v.Id);
+        var blockedReason = !string.IsNullOrWhiteSpace(q?.BlockedReason)
+            ? q.BlockedReason.Trim()
+            : (pendingPaymentSettlement ? UnpaidExaminationFeeReason : null);
+        var isClinicalReviewCoordination = string.Equals(
+            q?.CoordinationPurpose?.Trim(),
+            QueueCoordinationPurposes.ClinicalReview,
+            StringComparison.OrdinalIgnoreCase);
+        var pendingRequiredResults = v is not null
+            && !isClinicalReviewCoordination
+            && (visitsWithOpenDiagnostics.Contains(v.Id)
+                || AppointmentBookingRules.NormalizeStatusKey(v.Status) is "AWAITING_DIAGNOSTIC" or "AWAITING_RESULTS");
+
+        var entryId = q is not null
+            ? $"q-{q.Id:D3}"
+            : $"vis-{v!.Id:D3}";
+
+        VisitJourneyDto? journey = null;
+        VisitUnpaidSummaryDto? unpaid = null;
+        if (v is not null)
+        {
+            journeyByVisitId.TryGetValue(v.Id, out journey);
+            unpaidByVisitId.TryGetValue(v.Id, out unpaid);
+        }
+
+        var dto = new ExaminationQueueEntryDto(
+            Id: entryId,
+            Date: effectiveQueueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            QueueNumber: queueNumber,
+            TicketNo: ticketNo,
+            ServingOrder: 0,
+            VisitCode: visitCode,
+            PatientName: patientName,
+            PatientCode: patientCode,
+            VisitType: visitType,
+            ServicePointId: servicePointId,
+            RoomCode: roomCode,
+            RoomName: roomName,
+            DepartmentName: departmentName,
+            DoctorName: doctorName,
+            Status: status,
+            Priority: priority,
+            QueueType: queueType,
+            PresenceStatus: presenceStatus,
+            ArrivalClass: arrivalClass,
+            ScheduledAt: scheduledAt,
+            CheckedInAt: checkedInAt,
+            CalledAt: calledAt,
+            StartedAt: startedAt,
+            BlockedReason: blockedReason,
+            IsBackfilled: q?.BackfilledAt != null,
+            BackfillReason: q?.BackfillReason,
+            BackfillUpdatedAt: q?.BackfilledAt?.ToString("HH:mm", CultureInfo.InvariantCulture),
+            VisitStatus: journey?.VisitStatus ?? v?.Status?.Trim().ToUpperInvariant(),
+            CurrentStep: journey?.CurrentStep,
+            UnpaidAmount: unpaid?.UnpaidAmount ?? 0m,
+            UnpaidCount: unpaid?.UnpaidCount ?? 0,
+            IsExaminationFeePaid: v is not null && examinationFeePaidVisitIds.Contains(v.Id),
+            PresenceConfirmed: q?.PresenceConfirmedAt != null);
+
+        var orderingItem = new QueueOrderingItem(
+            Status: status,
+            Priority: priority,
+            PresenceStatus: presenceStatus,
+            IsScheduled: visitType == "SCHEDULED" && scheduledDateTime.HasValue,
+            StoredArrivalClass: arrivalClass,
+            ScheduledAt: scheduledDateTime,
+            ArrivedAt: q?.ArrivedAt ?? v?.CheckedInAt,
+            ReadySince: q?.ReadyAt ?? checkedInDateTime,
+            BackfilledAt: q?.BackfilledAt,
+            QueueNumber: queueNumber,
+            QueueType: queueType,
+            BlockedReason: blockedReason,
+            PendingRequiredResults: pendingRequiredResults,
+            PendingPaymentSettlement: pendingPaymentSettlement);
+
+        return (dto, orderingItem, checkedInDateTime);
+    }
+
+    private static List<QueueBoardEntry> EvaluateOrderedEntries(
+        IReadOnlyList<(ExaminationQueueEntryDto Dto, QueueEntry? QueueEntry, DateTime? CheckedInSortTime)> rawEntries,
+        IReadOnlyList<QueueOrderingItem> orderingItems,
+        QueueOrderingPolicy policy,
+        DateTime nowLocal,
+        int consecutivePriorityCounter)
+    {
+        var orderingResult = ExaminationQueueOrderingEngine.Evaluate(orderingItems, policy, nowLocal, consecutivePriorityCounter);
+        var boardEntries = new List<QueueBoardEntry>(orderingResult.OrderedIndices.Count);
+        foreach (var idx in orderingResult.OrderedIndices)
+        {
+            var eval = orderingResult.Evaluations[idx];
+            var (rawDto, rawQueueEntry, checkedInSortTime) = rawEntries[idx];
+            var evaluatedDto = rawDto with
+            {
+                ServingOrder = eval.ServingOrder,
+                ArrivalClass = eval.EffectiveArrivalClass,
+                IsEligible = eval.IsEligible,
+                CanSafeBackfill = eval.CanSafeBackfill,
+                IsAppointmentProtected = eval.IsAppointmentProtected,
+                HoldReason = eval.HoldReason,
+                QueueGroup = ResolveQueueGroup(rawDto.Status, eval.IsEligible),
+                IneligibleReason = eval.IneligibleReason,
+            };
+
+            boardEntries.Add(new QueueBoardEntry(evaluatedDto, rawQueueEntry, eval, checkedInSortTime));
+        }
+
+        return boardEntries;
     }
 
     private static string ResolveQueueGroup(string status, bool isEligible) => status switch
@@ -2492,12 +2744,17 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         QueueCandidate Candidate,
         ServicePointBucket Bucket);
 
+    private sealed record UnroutedQueueEntry(
+        QueueBoardEntry Entry,
+        long? DepartmentId);
+
     private sealed record QueueBoard(
         Hospital Hospital,
         DateTime NowUtc,
         DateTime NowLocal,
         DateOnly EffectiveQueueDate,
         IReadOnlyList<QueueBoardBucket> Buckets,
+        IReadOnlyList<UnroutedQueueEntry> UnroutedEntries,
         int NewCheckInsToday = 0,
         int ResumedVisitsToday = 0,
         int AwaitingResultsOrReturnCount = 0,

@@ -9,7 +9,8 @@ public sealed record ExaminationQueueResponseDto(
     IReadOnlyList<ServicePointQueueDto> ServicePoints,
     int Total,
     int Page,
-    int PageSize);
+    int PageSize,
+    IReadOnlyList<ExaminationQueueEntryDto>? UnroutedEntries = null);
 
 public sealed record ExaminationQueueStatsDto(
     int TotalEntries,

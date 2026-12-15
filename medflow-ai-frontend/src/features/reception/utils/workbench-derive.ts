@@ -14,9 +14,14 @@ import {
 export function flattenQueueEntries(
   data: ExaminationQueueResponseDto | undefined,
 ): WorkbenchEntry[] {
-  return (data?.servicePoints ?? []).flatMap((servicePoint) =>
+  const routed = (data?.servicePoints ?? []).flatMap((servicePoint) =>
     (servicePoint.entries ?? []).map((entry) => ({ entry, servicePoint })),
   );
+  const unrouted = (data?.unroutedEntries ?? []).map((entry) => ({
+    entry,
+    servicePoint: null,
+  }));
+  return [...routed, ...unrouted];
 }
 
 export function buildWorkbenchAppointments(

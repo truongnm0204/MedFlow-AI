@@ -40,7 +40,7 @@ interface WorkbenchTabsPanelProps {
   onPageChange: (page: number) => void;
   onOpenAppointment: (row: WorkbenchAppointment) => void;
   onOpenPayment: (row: WorkbenchEntry) => void;
-  onOpenQueue: (entry: ExaminationQueueEntryDto, servicePoint: ServicePointQueueDto) => void;
+  onOpenQueue: (entry: ExaminationQueueEntryDto, servicePoint: ServicePointQueueDto | null) => void;
   onOpenException: (row: WorkbenchException) => void;
 }
 

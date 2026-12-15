@@ -344,4 +344,58 @@ describe('ReceptionWorkbenchPage', () => {
     expect((await screen.findAllByText('Lịch hẹn hôm nay')).length).toBeGreaterThanOrEqual(1);
     expect((await screen.findAllByText('Đỗ Gia Huy')).length).toBeGreaterThanOrEqual(1);
   });
+
+  it('displays unrouted walk-in entries on Reception QueueTab (#1073)', async () => {
+    mockApi();
+    const getSpy = vi.mocked(apiClient.get);
+    const originalImpl = getSpy.getMockImplementation();
+    getSpy.mockImplementation(async (url, config) => {
+      if (url === '/reception/examination-queue' || url === '/examination-queue') {
+        const res = (await originalImpl!(url, config)) as { data: Record<string, unknown> };
+        return {
+          ...res,
+          data: {
+            ...res.data,
+            unroutedEntries: [
+              {
+                id: 'q-999',
+                queueNumber: 9,
+                ticketNo: 'A009',
+                servingOrder: 1,
+                visitCode: 'VIS-202612-2235',
+                patientName: 'Nguyen Manh Cuong',
+                patientCode: 'BN-2026-0002',
+                visitType: 'WALK_IN',
+                servicePointId: '',
+                roomCode: '',
+                roomName: 'Chưa phân buồng',
+                departmentName: 'Khoa Tiêu hóa',
+                doctorName: 'Chưa phân bác sĩ',
+                status: 'WAITING',
+                priority: 'NORMAL',
+                queueType: 'EXAMINATION',
+                presenceStatus: 'PRESENT',
+                arrivalClass: 'WALK_IN',
+                scheduledAt: null,
+                checkedInAt: '09:50',
+                calledAt: null,
+                startedAt: null,
+                blockedReason: null,
+                unpaidCount: 1,
+                unpaidAmount: 200000,
+                isExaminationFeePaid: false,
+              },
+            ],
+          },
+        };
+      }
+      return originalImpl!(url, config);
+    });
+
+    renderRouter('/reception?tab=queue');
+
+    expect(await screen.findByText('Nguyen Manh Cuong')).toBeInTheDocument();
+    expect(screen.getByText('A009')).toBeInTheDocument();
+    expect(screen.getAllByText(/Chưa phân buồng/).length).toBeGreaterThanOrEqual(1);
+  });
 });

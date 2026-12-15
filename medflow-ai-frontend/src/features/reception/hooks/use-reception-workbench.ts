@@ -113,7 +113,10 @@ export function useReceptionWorkbench(filters: QueueFilterState, enabled = true)
   const counts = {
     checkin: summaryQuery.data?.waitingCheckIn,
     payments: payableDataAvailable ? paymentRows.length : undefined,
-    queue: queueQuery.data?.total,
+    queue:
+      queueQuery.data != null
+        ? queueQuery.data.total + (queueQuery.data.unroutedEntries?.length ?? 0)
+        : undefined,
     exceptions:
       appointmentsQuery.isSuccess && overviewQuery.isSuccess ? exceptionRows.length : undefined,
   };
