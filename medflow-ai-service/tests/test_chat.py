@@ -62,3 +62,15 @@ def test_guardrail_rejects_medicine_and_invented_price():
 def test_department_match_is_whole_word():
     ids = [d["id"] for d in CATALOG.retrieve("Khám tim mạch bao nhiêu tiền?")]
     assert "department:CARD" in ids and "department:PED" not in ids
+
+
+def test_env_file_does_not_override_environment(tmp_path, monkeypatch):
+    from app.gemini_client import load_env_file
+
+    monkeypatch.setenv("MEDFLOW_A", "from-env")
+    monkeypatch.delenv("MEDFLOW_B", raising=False)
+    (tmp_path / ".env").write_text("MEDFLOW_A=file\nMEDFLOW_B='x'\n# c\nEMPTY=\n", encoding="utf-8")
+    load_env_file(tmp_path / ".env")
+    import os
+    assert os.environ["MEDFLOW_A"] == "from-env" and os.environ["MEDFLOW_B"] == "x"
+    monkeypatch.delenv("MEDFLOW_B")

@@ -1,6 +1,21 @@
 """Gọi Gemini. API key chỉ đọc từ biến môi trường, không log nội dung câu hỏi."""
 import os
 import re
+from pathlib import Path
+
+
+def load_env_file(path=Path(__file__).resolve().parents[1] / ".env"):
+    """Đọc TÊN=giá trị từ .env; biến môi trường đã có thì được ưu tiên."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        name, found, value = line.strip().partition("=")
+        value = value.strip().strip("\"'")
+        if found and value and not name.startswith("#"):
+            os.environ.setdefault(name.strip(), value)
+
+
+load_env_file()
 
 MODEL = os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
 TIMEOUT_MS = 30_000
