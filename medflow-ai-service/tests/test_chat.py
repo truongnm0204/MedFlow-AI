@@ -9,6 +9,13 @@ from tests.test_pipeline import StubMl, stub_nlp
 CATALOG = Catalog(ROOT / "knowledge/hospital_catalog.json")
 
 
+class NamedStubMl(StubMl):
+    """ML stub có name_vi như model thật."""
+
+    def predict(self, vector):
+        return [{"specialty_code": "PULMONOLOGY", "name_vi": "Hô hấp", "score": 0.6}]
+
+
 class StubLlm:
     def __init__(self, answer="Mời bạn tham khảo khoa trên.", fail=False):
         self.answer, self.fail, self.prompts = answer, fail, []
@@ -22,7 +29,7 @@ class StubLlm:
 
 def chat(text, *entities, llm=None, **kw):
     llm = llm or StubLlm()
-    return ChatService(AnalysisPipeline(stub_nlp(*entities, **kw), StubMl()), CATALOG, llm).chat(text), llm
+    return ChatService(AnalysisPipeline(stub_nlp(*entities, **kw), NamedStubMl()), CATALOG, llm).chat(text), llm
 
 
 def test_emergency_never_calls_llm():
