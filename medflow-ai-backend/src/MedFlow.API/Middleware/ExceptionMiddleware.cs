@@ -40,6 +40,13 @@ public class ExceptionMiddleware
                 new ProblemDetails { Status = 404, Title = "Không tìm thấy", Detail = nf.Message }),
             UnauthorizedAccessException ua => (HttpStatusCode.Unauthorized,
                 new ProblemDetails { Status = 401, Title = "Không được phép", Detail = ua.Message }),
+            AiServiceUnavailableException ai => (HttpStatusCode.ServiceUnavailable,
+                new ProblemDetails
+                {
+                    Status = 503,
+                    Title = "Dịch vụ trợ lý AI tạm thời không khả dụng",
+                    Detail = ai.Message,
+                }),
             ForbiddenException fe => (HttpStatusCode.Forbidden,
                 new ProblemDetails { Status = 403, Title = "Không có quyền truy cập", Detail = fe.Message }),
             EkycServiceException ekyc => ((HttpStatusCode)ekyc.StatusCode,

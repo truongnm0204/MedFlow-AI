@@ -161,6 +161,14 @@ builder.Services.AddOptions<MedFlow.Application.Options.RealtimeOptions>()
              o.PublishTimeoutSeconds > 0,
         "Realtime options must specify positive bounds and MaxReceiveMessageSizeBytes >= 1024.")
     .ValidateOnStart();
+builder.Services.AddOptions<MedFlow.Application.Options.AiServiceOptions>()
+    .Bind(builder.Configuration.GetSection(MedFlow.Application.Options.AiServiceOptions.SectionName))
+    .Validate(
+        o => o.TimeoutSeconds > 0 &&
+             Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out var uri) &&
+             (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps),
+        "AiService options must specify an absolute http(s) BaseUrl and positive TimeoutSeconds.")
+    .ValidateOnStart();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 var realtimeReceiveSize = Math.Max(
@@ -368,6 +376,11 @@ builder.Services.AddRateLimiter(options =>
         RateLimitPartition.GetFixedWindowLimiter(
             ResolveUserOrClientIpPartitionKey(httpContext, "ai-recommend"),
             _ => BuildFixedWindowOptions(httpContext, "AiRecommendPermitLimit", 15)));
+
+    options.AddPolicy("ai-chat", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            ResolveUserOrClientIpPartitionKey(httpContext, "ai-chat"),
+            _ => BuildFixedWindowOptions(httpContext, "AiChatPermitLimit", 10)));
 
     options.AddPolicy("ekyc-session-create", httpContext =>
         RateLimitPartition.GetFixedWindowLimiter(
