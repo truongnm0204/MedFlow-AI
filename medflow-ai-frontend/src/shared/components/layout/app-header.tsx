@@ -1,3 +1,4 @@
+import { AiChatWidget } from '@/features/ai/components/ai-chat-widget';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { useLogout, useMe } from '@/features/auth/hooks/use-auth';
 
@@ -13,6 +14,15 @@ export function AppHeader() {
   // Làm tươi profile khi đã đăng nhập (silent refresh cũng cập nhật user).
   useMe();
 
-  if (!isAuthenticated) return <PublicNavbar />;
-  return <PatientNavbar user={user} onLogout={() => logout.mutate()} />;
+  return (
+    <>
+      {isAuthenticated ? (
+        <PatientNavbar user={user} onLogout={() => logout.mutate()} />
+      ) : (
+        <PublicNavbar />
+      )}
+      {/* Trợ lý AI chỉ hiện với tài khoản bệnh nhân thuần (widget tự chặn staff/guest). */}
+      <AiChatWidget />
+    </>
+  );
 }

@@ -92,11 +92,39 @@ export function ServiceSlotBookingPage() {
     }
   }, [payload, selectedDate, selectedDateIso, selectDate]);
 
+  // Prefill từ trợ lý AI/deep-link: `date`/`shiftId` trong query chỉ áp dụng khi trùng ngày
+  // hợp lệ của payload hiện tại — tránh kẹt ngày OFF/FULL hoặc ca không tồn tại.
+  const queryDateIso = searchParams.get('date')?.trim() ?? '';
+  const queryShiftId = searchParams.get('shiftId')?.trim() ?? '';
+
+  useEffect(() => {
+    if (!payload) return;
+    if (
+      /^\d{4}-\d{2}-\d{2}$/.test(queryDateIso) &&
+      queryDateIso !== selectedDateIso &&
+      payload.dates.some(
+        (d) => d.dateIso === queryDateIso && d.status !== 'FULL' && d.status !== 'OFF',
+      )
+    ) {
+      selectDate(queryDateIso);
+    }
+  }, [payload, queryDateIso, selectedDateIso, selectDate]);
+
+  useEffect(() => {
+    if (!payload || queryShiftId === '' || queryDateIso === '') return;
+    if (selectedDate?.dateIso !== queryDateIso) return;
+    if (
+      selectedShiftId !== queryShiftId &&
+      (payload.shifts ?? []).some((sh) => sh.id === queryShiftId && sh.status !== 'FULL')
+    ) {
+      selectShift(queryShiftId);
+    }
+  }, [payload, queryDateIso, queryShiftId, selectedDate?.dateIso, selectedShiftId, selectShift]);
+
   const morningSlots = useMemo(() => payload?.morningSlots ?? [], [payload?.morningSlots]);
   const afternoonSlots = useMemo(() => payload?.afternoonSlots ?? [], [payload?.afternoonSlots]);
   const shifts = useMemo(() => payload?.shifts ?? [], [payload?.shifts]);
   const activeDayShift = payload?.activeDayShift;
-
   const allSlots = useMemo(
     () => [...morningSlots, ...afternoonSlots],
     [morningSlots, afternoonSlots],
