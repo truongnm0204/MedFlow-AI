@@ -4,6 +4,5 @@ pydantic
 torch
 transformers
 safetensors
-scikit-learn
-joblib
+numpy
 pytest

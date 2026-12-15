@@ -1,26 +1,31 @@
-"""Nạp model ML gợi ý chuyên khoa. Chưa có artifact thì báo MODEL_UNAVAILABLE, không bịa kết quả."""
+"""Nạp model ML gợi ý chuyên khoa (logistic regression, trọng số JSON; không dùng pickle)."""
 import hashlib
 import json
 from pathlib import Path
+
+import numpy as np
 
 
 class MlPredictor:
     def __init__(self, model_dir):
         folder = Path(model_dir)
-        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        read = lambda name: json.loads((folder / name).read_text(encoding="utf-8"))
+        manifest = read("manifest.json")
         for name, digest in manifest["files"].items():
             if hashlib.sha256((folder / name).read_bytes()).hexdigest() != digest:
                 raise ValueError(f"sai hash: {name}")
-        import joblib  # chỉ cần khi có artifact
-
+        weights = read("model.json")
         self.version = manifest["version"]
-        self.feature_index = json.loads((folder / "feature_index.json").read_text(encoding="utf-8"))
-        self.labels = json.loads((folder / "labels.json").read_text(encoding="utf-8"))
-        self.model = joblib.load(folder / "model.joblib")  # an toàn nhờ kiểm hash ở trên
+        self.feature_index, self.labels = read("feature_index.json"), read("labels.json")
+        self.coef, self.intercept = np.array(weights["coef"]), np.array(weights["intercept"])
+        self.threshold = weights["threshold"]
+        if self.coef.shape != (len(self.labels), len(self.feature_index)):
+            raise ValueError("kích thước trọng số không khớp feature/label")
 
     def predict(self, vector, top_k=3):
-        if len(vector) != len(self.feature_index):
+        if len(vector) != self.coef.shape[1]:
             raise ValueError("sai kích thước feature vector")
-        scores = self.model.predict_proba([vector])[0]
-        order = sorted(range(len(scores)), key=lambda i: -scores[i])[:top_k]
-        return [{**self.labels[i], "score": round(float(scores[i]), 4)} for i in order]
+        scores = 1 / (1 + np.exp(-(self.coef @ np.array(vector) + self.intercept)))
+        return [{**self.labels[i], "score": round(float(scores[i]), 4),
+                 "above_threshold": bool(scores[i] >= self.threshold)}
+                for i in np.argsort(-scores)[:top_k]]

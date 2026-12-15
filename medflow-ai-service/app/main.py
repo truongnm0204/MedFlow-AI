@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
+from app.accent_linker import AccentLinker
 from app.ml_predictor import MlPredictor
 from app.pipeline import AnalysisPipeline
 
@@ -35,6 +36,11 @@ def load_nlp(model_dir):
     return lambda text: model.predict([text])[0]
 
 
+def load_linker(model_dir):
+    dictionary = json.loads((Path(model_dir) / "symptom_dictionary_v2.json").read_text(encoding="utf-8"))
+    return AccentLinker(dictionary["entries"])
+
+
 def _try_load(name, loader, path):
     try:
         return loader(path)
@@ -45,9 +51,11 @@ def _try_load(name, loader, path):
 
 @asynccontextmanager
 async def lifespan(app):
-    nlp = _try_load("nlp", load_nlp, os.getenv("NLP_MODEL_DIR", ROOT / "models/nlp/v2"))
+    nlp_dir = os.getenv("NLP_MODEL_DIR", ROOT / "models/nlp/v2")
+    nlp = _try_load("nlp", load_nlp, nlp_dir)
+    linker = _try_load("linker", load_linker, nlp_dir)
     ml = _try_load("ml", MlPredictor, os.getenv("ML_MODEL_DIR", ROOT / "models/ml"))
-    app.state.pipeline = AnalysisPipeline(nlp, ml)
+    app.state.pipeline = AnalysisPipeline(nlp, ml, linker)
     yield
 
 

@@ -22,8 +22,8 @@ def is_urgent(text):
 
 
 class AnalysisPipeline:
-    def __init__(self, nlp, ml=None):
-        self.nlp, self.ml = nlp, ml  # nlp: callable(text) -> dict | None
+    def __init__(self, nlp, ml=None, linker=None):
+        self.nlp, self.ml, self.linker = nlp, ml, linker  # nlp: callable(text) -> dict | None
 
     def analyze(self, text):
         started = time.perf_counter()
@@ -38,6 +38,8 @@ class AnalysisPipeline:
             raw = self.nlp(text)
             response["nlp_raw"] = raw
             response["nlp"] = postprocess(text, raw)
+            if self.linker:
+                self.linker.link(response["nlp"]["entities"])
         except Exception as error:  # không log nội dung câu (thông tin sức khỏe)
             log.error("nlp failed: %s", type(error).__name__)
             response["ml"]["status"] = "NLP_FAILED"

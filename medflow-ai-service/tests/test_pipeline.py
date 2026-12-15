@@ -117,3 +117,12 @@ def test_14_ml_failure_keeps_nlp():
 def test_bad_feature_index_rejected():
     with pytest.raises(ValueError):
         build_features([], {"S1": 1})
+
+
+def test_accent_linker_only_links_unique_unaccented():
+    from app.accent_linker import AccentLinker
+
+    linker = AccentLinker([{"phrase": "đau đầu", "symptom_id": "S2"}, {"phrase": "sốt", "symptom_id": "S3"},
+                           {"phrase": "đau lưng", "symptom_id": "S4"}, {"phrase": "đau lửng", "symptom_id": "S5"}])
+    rows = [{"text": t, "symptom_id": "UNKNOWN_SYMPTOM"} for t in ("dau dau", "sot", "dau lung", "đau đàu")]
+    assert [r["symptom_id"] for r in linker.link(rows)] == ["S2"] + ["UNKNOWN_SYMPTOM"] * 3
