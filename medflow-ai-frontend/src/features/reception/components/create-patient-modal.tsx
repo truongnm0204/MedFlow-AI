@@ -5,6 +5,7 @@ import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { DateOfBirthInput } from '@/shared/ui/date-of-birth-input';
 import { Modal } from '@/shared/ui/modal';
+import { DOB_FORMAT_ERROR_MESSAGE } from '@/shared/lib/dob';
 
 import type { FinalizeEkycSessionResponse } from '@/features/ekyc/types/ekyc.types';
 
@@ -68,6 +69,7 @@ export function CreatePatientModal({
   onEkycVerified,
 }: CreatePatientModalProps) {
   const [form, setForm] = useState<CreatePatientFormData>(INITIAL_FORM);
+  const [dobText, setDobText] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -83,11 +85,15 @@ export function CreatePatientModal({
   const setField = <K extends keyof CreatePatientFormData>(
     key: K,
     value: CreatePatientFormData[K],
-  ) => setForm((prev) => ({ ...prev, [key]: value }));
+  ) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setErrors((prev) => ({ ...prev, [key]: undefined }));
+  };
 
   const handleClose = () => {
     if (submitting) return;
     setForm(INITIAL_FORM);
+    setDobText('');
     setErrors({});
     setSubmitError(null);
     setCreated(null);
@@ -119,12 +125,18 @@ export function CreatePatientModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    const hasInvalidDobText = dobText.trim() !== '' && form.dateOfBirth === '';
     const parsed = createPatientSchema.safeParse(form);
-    if (!parsed.success) {
+    if (!parsed.success || hasInvalidDobText) {
       const next: FieldErrors = {};
-      for (const issue of parsed.error.issues) {
-        const key = issue.path[0] as keyof CreatePatientFormData;
-        next[key] ??= issue.message;
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+          const key = issue.path[0] as keyof CreatePatientFormData;
+          next[key] ??= issue.message;
+        }
+      }
+      if (hasInvalidDobText) {
+        next.dateOfBirth = DOB_FORMAT_ERROR_MESSAGE;
       }
       setErrors(next);
       return;
@@ -207,9 +219,11 @@ export function CreatePatientModal({
                   <DateOfBirthInput
                     id="create-patient-dateOfBirth"
                     label="Ngày sinh"
+                    required
                     value={form.dateOfBirth}
                     error={errors.dateOfBirth}
                     onChange={(iso) => setField('dateOfBirth', iso)}
+                    onTextChange={setDobText}
                   />
                   <div className="flex flex-col gap-2">
                     <label
