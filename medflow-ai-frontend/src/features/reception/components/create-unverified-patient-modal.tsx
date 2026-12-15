@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 
 import { Badge, Button, DateOfBirthInput, Input } from '@/shared/ui';
 import { Modal } from '@/shared/ui/modal';
+import { DOB_FORMAT_ERROR_MESSAGE } from '@/shared/lib/dob';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 
 import { createUnverifiedPatientProfile } from '@/features/ekyc/api/ekyc.api';
@@ -63,6 +64,7 @@ export function CreateUnverifiedPatientModal({
   onStartEkyc,
 }: CreateUnverifiedPatientModalProps) {
   const [form, setForm] = useState<CreateUnverifiedPatientFormData>(INITIAL_FORM);
+  const [dobText, setDobText] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -82,6 +84,7 @@ export function CreateUnverifiedPatientModal({
   const handleClose = () => {
     if (submitting) return;
     setForm(INITIAL_FORM);
+    setDobText('');
     setErrors({});
     setSubmitError(null);
     setCreated(null);
@@ -90,12 +93,18 @@ export function CreateUnverifiedPatientModal({
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    const hasInvalidDobText = dobText.trim() !== '' && form.dateOfBirth === '';
     const parsed = createUnverifiedPatientSchema.safeParse(form);
-    if (!parsed.success) {
+    if (!parsed.success || hasInvalidDobText) {
       const next: FieldErrors = {};
-      for (const issue of parsed.error.issues) {
-        const key = issue.path[0] as keyof CreateUnverifiedPatientFormData;
-        next[key] ??= issue.message;
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+          const key = issue.path[0] as keyof CreateUnverifiedPatientFormData;
+          next[key] ??= issue.message;
+        }
+      }
+      if (hasInvalidDobText) {
+        next.dateOfBirth = DOB_FORMAT_ERROR_MESSAGE;
       }
       setErrors(next);
       return;
@@ -184,6 +193,7 @@ export function CreateUnverifiedPatientModal({
                     value={form.dateOfBirth}
                     error={errors.dateOfBirth}
                     onChange={(iso) => setField('dateOfBirth', iso)}
+                    onTextChange={setDobText}
                   />
                   <div className="flex flex-col gap-2">
                     <label

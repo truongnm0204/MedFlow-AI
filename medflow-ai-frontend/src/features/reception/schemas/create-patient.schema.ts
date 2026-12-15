@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+import {
+  DOB_FORMAT_ERROR_MESSAGE,
+  DOB_MIN_YEAR_ERROR_MESSAGE,
+  MIN_DOB_YEAR,
+  isValidIsoDate,
+} from '@/shared/lib/dob';
 import { getNow } from '@/shared/lib/server-clock';
 
 const PHONE_REGEX = /^0[35789]\d{8}$/;
@@ -21,6 +27,8 @@ export const createPatientSchema = z.object({
   dateOfBirth: z
     .string()
     .min(1, 'Vui lòng nhập ngày sinh')
+    .refine((v) => isValidIsoDate(v), DOB_FORMAT_ERROR_MESSAGE)
+    .refine((v) => Number(v.slice(0, 4)) >= MIN_DOB_YEAR, DOB_MIN_YEAR_ERROR_MESSAGE)
     .refine((v) => v <= todayIso(), 'Ngày sinh không được lớn hơn ngày hiện tại'),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER']),
   ethnicity: optionalText.default('Kinh'),

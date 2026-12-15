@@ -5,6 +5,7 @@ import {
   usePatientDetail,
   useUpdatePatientMutation,
 } from '../../hooks/use-reception-api';
+import { parseVnToIso } from '@/shared/lib/dob';
 import type { PatientDetail } from '../../types/patient-detail.types';
 import type { UpdatePatientFormData } from '../../types/update-patient.types';
 import type { WorkbenchDialog } from '../../types/workbench.types';
@@ -21,7 +22,7 @@ function toEditPatientForm(detail: PatientDetail): UpdatePatientFormData {
   return {
     patientCode: detail.patientCode,
     fullName: detail.fullName,
-    dateOfBirth: detail.dateOfBirth,
+    dateOfBirth: detail.dateOfBirthIso ?? (parseVnToIso(detail.dateOfBirth) || detail.dateOfBirth),
     gender: detail.gender,
     ethnicity: '',
     nationalId: detail.cccd,

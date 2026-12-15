@@ -51,6 +51,7 @@ export interface PatientDetail {
   gender: PatientGender;
   age: number;
   dateOfBirth: string;
+  dateOfBirthIso?: string | null;
   cccd: string;
   phone: string;
   bhytNumber: string | null;

@@ -650,4 +650,151 @@ describe('DoctorWorkbenchPage (U1)', () => {
       expect(timelineCallsAfter).toBeGreaterThan(timelineCallsBefore);
     });
   });
+
+  it('immediately syncs revision, vitals, and primary CTA after clicking Lưu khám lâm sàng with ?visit=vis-xxxx (#1066)', async () => {
+    let savedCount = 0;
+    const initial = structuredClone(CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK);
+    initial.visit = {
+      ...initial.visit,
+      visitId: 2227,
+      visitCode: 'VIS-202612-2227',
+      status: 'IN_PROGRESS',
+      statusLabel: 'Đang khám',
+    };
+    initial.clinicalContext = {
+      ...initial.clinicalContext,
+      currentRevisionNo: 1,
+      vitalSigns: {
+        bpSystolicMmhg: null,
+        bpDiastolicMmhg: null,
+        bloodPressureLabel: null,
+        pulseBpm: null,
+        temperatureC: null,
+        spo2Percent: null,
+        heightCm: null,
+        weightKg: null,
+        bmi: null,
+      },
+      diagnosticOrders: [],
+    };
+    initial.allowedActions = initial.allowedActions.map((action) =>
+      action.id === 'create-diagnostic-order'
+        ? {
+            ...action,
+            enabled: false,
+            disabledReason: 'Vui lòng ghi nhận số liệu sinh hiệu trước khi chỉ định CLS.',
+          }
+        : action,
+    );
+
+    const afterFirstSave = structuredClone(initial);
+    afterFirstSave.clinicalContext = {
+      ...initial.clinicalContext,
+      currentRevisionNo: 2,
+      vitalSigns: {
+        bpSystolicMmhg: 120,
+        bpDiastolicMmhg: 80,
+        bloodPressureLabel: '120/80 mmHg',
+        pulseBpm: 72,
+        temperatureC: 36.6,
+        spo2Percent: 98,
+        heightCm: 170,
+        weightKg: 65,
+        bmi: 22.5,
+      },
+    };
+    afterFirstSave.allowedActions = initial.allowedActions.map((action) =>
+      action.id === 'create-diagnostic-order'
+        ? { ...action, enabled: true, disabledReason: null }
+        : action,
+    );
+
+    const afterSecondSave = structuredClone(afterFirstSave);
+    afterSecondSave.clinicalContext = {
+      ...afterFirstSave.clinicalContext,
+      currentRevisionNo: 3,
+      vitalSigns: {
+        ...afterFirstSave.clinicalContext.vitalSigns,
+        pulseBpm: 75,
+      },
+    };
+
+    mockWorkbenchApi((url) => {
+      if (url === '/doctor/assigned-queue') {
+        const snapshot = structuredClone(DOCTOR_ASSIGNED_QUEUE_MOCK);
+        const firstEntry = snapshot.servicePoints[0]?.entries[0];
+        if (snapshot.servicePoints[0] && firstEntry) {
+          snapshot.servicePoints[0].entries = [
+            {
+              ...firstEntry,
+              visitCode: 'VIS-202612-2227',
+              status: 'IN_PROGRESS',
+              queueGroup: 'IN_PROGRESS',
+            },
+          ];
+        }
+        return snapshot;
+      }
+      if (
+        url === '/doctor/consultation/vis-2227' ||
+        url === '/doctor/consultation/VIS-202612-2227'
+      ) {
+        if (savedCount === 0) return initial;
+        return savedCount === 1 ? afterFirstSave : afterSecondSave;
+      }
+      if (url.startsWith('/doctor/visits/') && url.endsWith('/timeline')) {
+        return { ...TIMELINE_MOCK, visitCode: 'VIS-202612-2227' };
+      }
+      return undefined;
+    });
+
+    const postSpy = vi.spyOn(apiClient, 'post').mockImplementation(async (url) => {
+      if (url === '/doctor/consultation/VIS-202612-2227/clinical-examination') {
+        savedCount += 1;
+        return { data: savedCount === 1 ? afterFirstSave : afterSecondSave };
+      }
+      throw new AxiosError('Unmocked POST', 'ERR_NETWORK');
+    });
+
+    renderWorkbench('/doctor/workbench?visit=vis-2227');
+
+    expect(await screen.findByText(/Phiên bản #1/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chỉ định cận lâm sàng' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng/ }));
+    fireEvent.change(screen.getByLabelText('Huyết áp tâm thu (mmHg)'), {
+      target: { value: '120' },
+    });
+    fireEvent.change(screen.getByLabelText('Huyết áp tâm trương (mmHg)'), {
+      target: { value: '80' },
+    });
+    fireEvent.change(screen.getByLabelText('Mạch (lần/phút)'), { target: { value: '72' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu khám lâm sàng/ }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenNthCalledWith(
+        1,
+        '/doctor/consultation/VIS-202612-2227/clinical-examination',
+        expect.objectContaining({ expectedRevisionNo: 1 }),
+      );
+    });
+
+    expect(await screen.findByText(/Phiên bản #2/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Chỉ định cận lâm sàng' })).toBeEnabled();
+    });
+
+    // Lưu lần 2 phải gửi expectedRevisionNo: 2 (không gửi stale 1 gây revision_no mismatch)
+    fireEvent.change(screen.getByLabelText('Mạch (lần/phút)'), { target: { value: '75' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu khám lâm sàng/ }));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenNthCalledWith(
+        2,
+        '/doctor/consultation/VIS-202612-2227/clinical-examination',
+        expect.objectContaining({ expectedRevisionNo: 2 }),
+      );
+    });
+    expect(await screen.findByText(/Phiên bản #3/)).toBeInTheDocument();
+  });
 });
