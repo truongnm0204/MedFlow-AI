@@ -457,6 +457,148 @@ public sealed class ExaminationFeeGatePostgresTests : AuthTestBase
         }
     }
 
+    [Fact]
+    public async Task AssignDoctor_UnroutedWalkInWhenTargetServicePointAlreadyHasSameQueueNumber_DoesNotCollide()
+    {
+        if (!await CanConnectAsync())
+        {
+            return;
+        }
+
+        var today = DateOnly.FromDateTime(PinnedLocal);
+        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+
+        var existingPatient = new Patient
+        {
+            PatientCode = $"EXG1-{suffix}",
+            FullName = $"Existing SP1 {suffix}",
+            DateOfBirth = new DateOnly(1990, 1, 1),
+            Gender = "MALE",
+            Status = "ACTIVE",
+        };
+        var walkInPatient = new Patient
+        {
+            PatientCode = $"EXG2-{suffix}",
+            FullName = $"WalkIn Unrouted {suffix}",
+            DateOfBirth = new DateOnly(1992, 2, 2),
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        };
+        Db.Patients.AddRange(existingPatient, walkInPatient);
+        await Db.SaveChangesAsync();
+
+        var existingVisit = new Visit
+        {
+            VisitCode = $"VIS-EXG1-{suffix}",
+            PatientId = existingPatient.Id,
+            AssignedDoctorId = 1,
+            ExaminationRoomId = 1,
+            CheckedInByStaffId = 3,
+            Status = "COMPLETED",
+            CheckedInAt = PinnedLocal.AddMinutes(-30),
+            CompletedAt = PinnedLocal.AddMinutes(-10),
+        };
+        var walkInVisit = new Visit
+        {
+            VisitCode = $"VIS-EXG2-{suffix}",
+            PatientId = walkInPatient.Id,
+            AssignedDoctorId = null,
+            ExaminationRoomId = null,
+            CheckedInByStaffId = 3,
+            Status = "CHECKED_IN",
+            CheckedInAt = PinnedLocal,
+            ConfirmedPriceAmount = 200_000m,
+            ConfirmedPriceSource = "SERVICE_DEFAULT",
+            ConfirmedPriceVersion = "SVC:1",
+            ConfirmedPriceAt = PinnedLocal,
+        };
+        Db.Visits.AddRange(existingVisit, walkInVisit);
+        await Db.SaveChangesAsync();
+
+        var existingMaxAtSp1 = await Db.QueueEntries.AsNoTracking()
+            .Where(q => q.ServicePointId == 1 && q.QueueDate == today)
+            .Select(q => q.QueueNumber)
+            .MaxAsync() ?? 0;
+        var sharedNumber = existingMaxAtSp1 + 1;
+
+        var existingSp1Queue = new QueueEntry
+        {
+            VisitId = existingVisit.Id,
+            ServicePointId = 1,
+            CurrentServicePointId = 1,
+            QueueDate = today,
+            QueueNumber = sharedNumber,
+            QueueType = "EXAMINATION",
+            Status = "COMPLETED",
+            PresenceStatus = "PRESENT",
+            ArrivedAt = PinnedLocal.AddMinutes(-30),
+            ManualPriority = "NORMAL",
+            StateVersion = 1,
+        };
+        var unroutedWalkInQueue = new QueueEntry
+        {
+            VisitId = walkInVisit.Id,
+            ServicePointId = null,
+            CurrentServicePointId = null,
+            QueueDate = today,
+            QueueNumber = sharedNumber,
+            QueueType = "EXAMINATION",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            ArrivedAt = PinnedLocal,
+            ManualPriority = "NORMAL",
+            StateVersion = 1,
+        };
+        Db.QueueEntries.AddRange(existingSp1Queue, unroutedWalkInQueue);
+        Db.VisitCharges.Add(new VisitCharge
+        {
+            VisitId = walkInVisit.Id,
+            ServiceId = 1,
+            UnitPrice = 200_000m,
+            PaymentRequirement = "REQUIRED",
+            ChargeType = VisitChargeTypes.Examination,
+            Status = VisitChargeStatuses.Active,
+            CreatedAt = PinnedLocal,
+            PriceSource = "SERVICE_DEFAULT",
+            PriceVersion = "SVC:1",
+            PriceConfirmedAt = PinnedLocal,
+        });
+        await Db.SaveChangesAsync();
+
+        try
+        {
+            using var scope = Factory.Services.CreateScope();
+            var assignService = scope.ServiceProvider.GetRequiredService<IVisitDoctorAssignmentService>();
+            var assigned = await assignService.AssignDoctorAsync(
+                5,
+                walkInVisit.VisitCode!,
+                new AssignDoctorToVisitRequest(DoctorId: 1));
+
+            Assert.Equal(1L, assigned.AssignedDoctorId);
+            Assert.Equal("RESERVED", assigned.QueueStatus);
+            Assert.Null(assigned.QueueNumber);
+
+            Db.ChangeTracker.Clear();
+            var updatedQueue = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == unroutedWalkInQueue.Id);
+            Assert.Equal(1L, updatedQueue.ServicePointId);
+            Assert.Equal("RESERVED", updatedQueue.Status);
+            Assert.Null(updatedQueue.QueueNumber);
+        }
+        finally
+        {
+            Db.ChangeTracker.Clear();
+            var vIds = new[] { existingVisit.Id, walkInVisit.Id };
+            var qIds = new[] { existingSp1Queue.Id, unroutedWalkInQueue.Id };
+            await Db.AuditLogs.Where(a => a.EntityId != null &&
+                (a.EntityId == walkInVisit.Id.ToString() || a.EntityId == existingVisit.Id.ToString()))
+                .ExecuteDeleteAsync();
+            await Db.VisitCharges.Where(c => c.VisitId.HasValue && vIds.Contains(c.VisitId.Value)).ExecuteDeleteAsync();
+            await Db.QueueEntries.Where(q => qIds.Contains(q.Id)).ExecuteDeleteAsync();
+            await Db.Visits.Where(v => vIds.Contains(v.Id)).ExecuteDeleteAsync();
+            await Db.Patients.Where(p => p.Id == existingPatient.Id || p.Id == walkInPatient.Id).ExecuteDeleteAsync();
+        }
+    }
+
     private async Task<Seed> SeedAppointmentAsync(
         bool withReservedQueue,
         decimal? quotedPriceAmount = null)
