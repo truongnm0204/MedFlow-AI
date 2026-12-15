@@ -12,7 +12,8 @@ pytestmark = pytest.mark.skipif(
 @pytest.fixture(scope="module")
 def client():
     with TestClient(app) as test_client:
-        assert test_client.get("/health").json() == {"status": "ok", "nlp_loaded": True, "ml_loaded": True}
+        health = test_client.get("/health").json()
+        assert health["status"] == "ok" and health["nlp_loaded"] and health["ml_loaded"]
         yield test_client
 
 

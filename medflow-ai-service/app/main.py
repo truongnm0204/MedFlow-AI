@@ -11,6 +11,9 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
 from app.accent_linker import AccentLinker
+from app.chat import ChatService
+from app.gemini_client import MODEL, GeminiClient
+from app.knowledge import Catalog
 from app.ml_predictor import MlPredictor
 from app.pipeline import AnalysisPipeline
 
@@ -56,6 +59,8 @@ async def lifespan(app):
     linker = _try_load("linker", load_linker, nlp_dir)
     ml = _try_load("ml", MlPredictor, os.getenv("ML_MODEL_DIR", ROOT / "models/ml"))
     app.state.pipeline = AnalysisPipeline(nlp, ml, linker)
+    llm = _try_load("llm", lambda _: GeminiClient(), MODEL)
+    app.state.chat = ChatService(app.state.pipeline, Catalog(ROOT / "knowledge/hospital_catalog.json"), llm)
     yield
 
 
@@ -70,7 +75,12 @@ class AnalyzeRequest(BaseModel):
 def health():
     pipeline = app.state.pipeline
     return {"status": "ok" if pipeline.nlp else "degraded",
-            "nlp_loaded": pipeline.nlp is not None, "ml_loaded": pipeline.ml is not None}
+            "nlp_loaded": pipeline.nlp is not None, "ml_loaded": pipeline.ml is not None, "llm_configured": app.state.chat.llm is not None}
+
+
+@app.post("/chat")
+def chat(request: AnalyzeRequest):
+    return app.state.chat.chat(request.text)
 
 
 @app.post("/analyze")

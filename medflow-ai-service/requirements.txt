@@ -6,3 +6,4 @@ transformers
 safetensors
 numpy
 pytest
+google-genai
