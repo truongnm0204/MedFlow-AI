@@ -5,6 +5,7 @@ const AI_UNAVAILABLE_MESSAGE = 'Trợ lý tạm thời không khả dụng, vui 
 const AI_RATE_LIMITED_MESSAGE = 'Bạn đang hỏi quá nhanh, vui lòng thử lại sau.';
 const AI_UNAUTHORIZED_MESSAGE = 'Bạn cần đăng nhập tài khoản bệnh nhân để sử dụng trợ lý AI.';
 const AI_NETWORK_MESSAGE = 'Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.';
+const AI_TIMEOUT_MESSAGE = 'Trợ lý đang trả lời chậm, vui lòng thử lại.';
 
 const aiProblemDetailsSchema = z.object({
   code: z.string().optional(),
@@ -35,6 +36,14 @@ export function resolveAiChatErrorMessage(error: unknown): string {
   const code = details?.code?.trim() ?? '';
   const detail =
     details?.detail?.trim() || details?.message?.trim() || details?.error?.trim() || '';
+
+  // Hết giờ (client-side abort, không có response): nhận diện trước các nhánh chung.
+  if (
+    error.code === 'ECONNABORTED' ||
+    (typeof error.message === 'string' && error.message.toLowerCase().includes('timeout'))
+  ) {
+    return AI_TIMEOUT_MESSAGE;
+  }
 
   if (status === 429 || code === 'AI_RATE_LIMITED' || code === 'RATE_LIMITED') {
     return AI_RATE_LIMITED_MESSAGE;

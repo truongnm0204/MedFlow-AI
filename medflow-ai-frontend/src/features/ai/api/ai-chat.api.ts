@@ -16,8 +16,11 @@ export function composeAiChatMessage(previousUserMessage: string, newMessage: st
   return `${keptPrevious}${separator}${newMessage}`;
 }
 
-/** POST /api/v1/ai/chat — response parse defensive, field lạ/sai shape không crash UI. */
+/**
+ * POST /api/v1/ai/chat — response parse defensive, field lạ/sai shape không crash UI.
+ * Timeout riêng 40s: backend chờ ai-service tới ~35s nên không dùng default 15s của apiClient.
+ */
 export async function postAiChatMessageApi(message: string): Promise<AiChatResponse> {
-  const { data } = await apiClient.post('/ai/chat', { message });
+  const { data } = await apiClient.post('/ai/chat', { message }, { timeout: 40000 });
   return parseAiChatResponse(data);
 }
