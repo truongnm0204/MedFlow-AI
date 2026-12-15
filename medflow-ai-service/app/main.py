@@ -33,7 +33,7 @@ def load_nlp(model_dir):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     model = module.Pipeline.load(folder)
-    return lambda text: model.predict([text])[0]
+    return lambda text, spans=None: model.predict([text], gold_spans=None if spans is None else [spans])[0]
 
 
 def load_linker(model_dir):

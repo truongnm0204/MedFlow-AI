@@ -119,10 +119,22 @@ def test_bad_feature_index_rejected():
         build_features([], {"S1": 1})
 
 
-def test_accent_linker_only_links_unique_unaccented():
+def test_accent_linker_never_guesses():
     from app.accent_linker import AccentLinker
 
-    linker = AccentLinker([{"phrase": "đau đầu", "symptom_id": "S2"}, {"phrase": "sốt", "symptom_id": "S3"},
-                           {"phrase": "đau lưng", "symptom_id": "S4"}, {"phrase": "đau lửng", "symptom_id": "S5"}])
-    rows = [{"text": t, "symptom_id": "UNKNOWN_SYMPTOM"} for t in ("dau dau", "sot", "dau lung", "đau đàu")]
-    assert [r["symptom_id"] for r in linker.link(rows)] == ["S2"] + ["UNKNOWN_SYMPTOM"] * 3
+    linker = AccentLinker([{"phrase": "ho", "symptom_id": "S1"}, {"phrase": "đau hông", "symptom_id": "S2"},
+                           {"phrase": "đau họng", "symptom_id": "S3"}, {"phrase": "ợ", "symptom_id": "S4"}])
+    assert linker.find("toi bi ho va dau hong") == [(7, 9, "S1"), (13, 21, None)]
+    assert linker.find("khoa nhi o tang may") == []
+    assert linker.applies("toi bi ho") and not linker.applies("tôi bị ho")
+
+
+@pytest.mark.parametrize("text,expected", [("dau nguc va kho tho du doi", True), ("toi khong bi co giat", False),
+                                           ("uong tu tu thoi", False)])
+def test_emergency_without_accents(text, expected):
+    assert is_urgent(text) is expected
+
+
+def test_urgent_suppresses_specialties():
+    r = analyze("Tôi bị co giật và ho", ("ho", {}))
+    assert r["ml"]["status"] == "SUPPRESSED_URGENT" and r["ml"]["predictions"] == [] and r["safety"]["message"]

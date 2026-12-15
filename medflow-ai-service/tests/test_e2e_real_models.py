@@ -34,7 +34,7 @@ def test_negation_subjects_and_vector(client):
 
 def test_emergency_and_latency(client):
     body = client.post("/analyze", json={"text": "Tôi đang đau ngực và khó thở dữ dội"}).json()
-    assert body["safety"]["urgent_warning"]
+    assert body["safety"]["urgent_warning"] and body["ml"]["status"] == "SUPPRESSED_URGENT"
     times = [client.post("/analyze", json={"text": "Tôi bị ho và đau họng"}).json()["latency_ms"] for _ in range(20)]
     print(f"latency_ms median CPU: {sorted(times)[10]}")
 
@@ -44,3 +44,23 @@ def test_predictor_order_and_size(client):
     assert ml.coef.shape == (27, 306) and sorted(ml.feature_index.values()) == list(range(306))
     with pytest.raises(ValueError):
         ml.predict([0] * 305)
+
+
+# (câu, ID vào ML, {(mention, lý do loại)})
+@pytest.mark.parametrize("text,used,excluded", [
+    ("me toi bi ho va sot", ["S0057", "S0188"], set()),
+    ("toi bi ho va dau hong", ["S0057"], {("dau hong", "unlinked")}),  # "đau họng" hay "đau hông": hỏi lại
+    ("toi bi ho nhung khong sot", ["S0057"], {("sot", "absent")}),
+    ("me toi bi ho, toi bi sot", ["S0057", "S0188"], set()),
+    ("toi het ho roi nhung van sot", ["S0188"], {("ho", "resolved")}),
+    ("dau nguc va kho tho du doi", [], {("dau nguc", "unknown_experiencer"), ("kho tho", "unknown_experiencer")}),
+])
+def test_unaccented_regression(client, text, used, excluded):
+    body = client.post("/analyze", json={"text": text}).json()
+    assert sorted(body["ml"]["used_symptom_ids"]) == used
+    assert {(e["text"], e["reason"]) for e in body["ml"]["excluded_symptoms"]} == excluded
+    assert all(text[e["start"]:e["end"]] == e["text"] for e in body["nlp"]["entities"])
+    if text.startswith("me toi bi ho, toi"):
+        assert [p["subject"] for p in body["ml"]["predictions"]] == ["me", "self"]
+    if "nguc" in text:
+        assert body["safety"]["urgent_warning"] and body["safety"]["requires_clarification"]

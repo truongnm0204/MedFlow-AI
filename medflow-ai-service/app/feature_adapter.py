@@ -1,7 +1,12 @@
 """Chuyển entity NLP thành vector multi-hot cho ML, mỗi người bệnh một vector riêng."""
 
 
+_INTENSITY_WORDS = {"dội", "dữ dội", "du doi"}  # từ chỉ mức độ, NER đôi khi nhận nhầm là triệu chứng
+
+
 def _exclusion_reason(entity):
+    if entity["text"].casefold() in _INTENSITY_WORDS:
+        return "intensity_modifier"
     if entity["assertion"] != "PRESENT":
         return "absent" if entity["assertion"] == "ABSENT" else "uncertain"
     if entity["resolved"] is True:
@@ -41,6 +46,6 @@ def build_features(entities, feature_index):
         for symptom in group["symptom_ids"]:
             vector[feature_index[symptom]] = 1
         group["vector"] = vector
-    needs_clarification = any(e["reason"] in ("unknown_experiencer", "multiple_subjects") for e in excluded)
+    needs_clarification = any(e["reason"] in ("unknown_experiencer", "multiple_subjects", "unlinked") for e in excluded)
     return {"subjects": subjects, "excluded": excluded, "unsupported": sorted(set(unsupported)),
             "requires_clarification": needs_clarification}

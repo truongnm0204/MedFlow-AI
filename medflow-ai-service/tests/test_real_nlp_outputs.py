@@ -31,7 +31,7 @@ EXPECTED = {  # câu: (ML status, {chủ thể: symptom_ids})
     "toi bi dau dau": ("NO_VALID_FEATURES", {}),  # hạn chế: chưa linking được câu không dấu
     "Tôi đau bụng, nên khám khoa nào?": ("SUCCESS", {"self": ["S0249"]}),
     "Khoa nhi ở tầng mấy?": ("SKIPPED", {}),
-    "Tôi đang đau ngực và khó thở dữ dội": ("SUCCESS", {"self": ["S0074", "S0264"]}),
+    "Tôi đang đau ngực và khó thở dữ dội": ("SUPPRESSED_URGENT", {"self": ["S0074", "S0264"]}),
     "Đau đầu quá": ("NO_VALID_FEATURES", {}),
     "Cả nhà tôi đều bị đau bụng": ("NO_VALID_FEATURES", {}),
 }
@@ -57,7 +57,7 @@ def test_real_output(text):
     response = AnalysisPipeline(nlp, StubMl()).analyze(text)
     status, subjects = EXPECTED[text]
     assert response["ml"]["status"] == status
-    assert {p["subject"] for p in response["ml"]["predictions"]} == set(subjects)
+    assert {p["subject"] for p in response["ml"]["predictions"]} == (set() if status == "SUPPRESSED_URGENT" else set(subjects))
     assert sorted(response["ml"]["used_symptom_ids"]) == sorted(i for ids in subjects.values() for i in ids)
     assert all(text[e["start"]:e["end"]] == e["text"] for e in response["nlp"]["entities"])
     assert response["safety"]["urgent_warning"] is ("khó thở dữ dội" in text)
