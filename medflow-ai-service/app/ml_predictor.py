@@ -5,6 +5,9 @@ from pathlib import Path
 
 import numpy as np
 
+# Ngưỡng hiển thị chọn trên Validation: 96% ca có ít nhất một gợi ý. Điểm số không phải mức chắc chắn y khoa.
+MIN_SCORE = 0.5
+
 
 class MlPredictor:
     def __init__(self, model_dir):
@@ -18,7 +21,6 @@ class MlPredictor:
         self.version = manifest["version"]
         self.feature_index, self.labels = read("feature_index.json"), read("labels.json")
         self.coef, self.intercept = np.array(weights["coef"]), np.array(weights["intercept"])
-        self.threshold = weights["threshold"]
         if self.coef.shape != (len(self.labels), len(self.feature_index)):
             raise ValueError("kích thước trọng số không khớp feature/label")
 
@@ -26,6 +28,5 @@ class MlPredictor:
         if len(vector) != self.coef.shape[1]:
             raise ValueError("sai kích thước feature vector")
         scores = 1 / (1 + np.exp(-(self.coef @ np.array(vector) + self.intercept)))
-        return [{**self.labels[i], "score": round(float(scores[i]), 4),
-                 "above_threshold": bool(scores[i] >= self.threshold)}
-                for i in np.argsort(-scores)[:top_k]]
+        return [{**self.labels[i], "score": round(float(scores[i]), 4)}
+                for i in np.argsort(-scores)[:top_k] if scores[i] >= MIN_SCORE]

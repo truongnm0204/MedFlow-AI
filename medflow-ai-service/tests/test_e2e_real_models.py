@@ -21,3 +21,26 @@ def client():
                                          ("Khoa nhi ở tầng mấy?", "SKIPPED")])
 def test_end_to_end(client, text, status):
     assert client.post("/analyze", json={"text": text}).json()["ml"]["status"] == status
+
+
+def test_negation_subjects_and_vector(client):
+    body = client.post("/analyze", json={"text": "Tôi bị ho nhưng không sốt"}).json()
+    assert body["ml"]["used_symptom_ids"] == ["S0057"]
+    assert [e["reason"] for e in body["ml"]["excluded_symptoms"]] == ["absent"]
+    body = client.post("/analyze", json={"text": "Mẹ tôi đau bụng, tôi đau đầu"}).json()
+    assert [p["subject"] for p in body["ml"]["predictions"]] == ["mẹ", "self"]
+    assert all(len(p["specialties"]) <= 3 for p in body["ml"]["predictions"])
+
+
+def test_emergency_and_latency(client):
+    body = client.post("/analyze", json={"text": "Tôi đang đau ngực và khó thở dữ dội"}).json()
+    assert body["safety"]["urgent_warning"]
+    times = [client.post("/analyze", json={"text": "Tôi bị ho và đau họng"}).json()["latency_ms"] for _ in range(20)]
+    print(f"latency_ms median CPU: {sorted(times)[10]}")
+
+
+def test_predictor_order_and_size(client):
+    ml = client.app.state.pipeline.ml
+    assert ml.coef.shape == (27, 306) and sorted(ml.feature_index.values()) == list(range(306))
+    with pytest.raises(ValueError):
+        ml.predict([0] * 305)
