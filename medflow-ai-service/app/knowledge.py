@@ -1,5 +1,6 @@
 """Truy xuất catalog bệnh viện theo khoa ML gợi ý và từ khóa trong câu hỏi."""
 import json
+import re
 
 from app.accent_linker import strip_accents
 
@@ -12,6 +13,11 @@ SPECIALTY_TO_DEPARTMENT = {
     "RHEUMATOLOGY": "MSK", "TRAUMA_ORTHOPEDICS": "ORTHO",
 }
 _PRICE_WORDS = ("gia", "tien", "chi phi", "phi kham")
+
+
+def _has(text, phrase):
+    """Khớp nguyên từ: "nhi" không được khớp trong "nhieu"."""
+    return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
 
 
 class Catalog:
@@ -44,14 +50,14 @@ class Catalog:
         asked = f" {strip_accents(question)} "
         for code, name in self.departments.items():
             key = strip_accents(name).removeprefix("khoa ").removeprefix("phong ")
-            if f" {key}" in asked:
+            if _has(asked, key):
                 codes.append(code)
-        matched = [s for s in self.data["services"] if f" {strip_accents(s['name'])}" in asked]
+        matched = [s for s in self.data["services"] if _has(asked, strip_accents(s["name"]))]
         docs += [{"id": f"service:{s['code']}", "text": self._service_line(s)} for s in matched]
         docs += [self._department_doc(c) for c in dict.fromkeys(codes)]
-        if not codes and not matched and any(w in asked for w in _PRICE_WORDS):
+        if not codes and not matched and any(_has(asked, w) for w in _PRICE_WORDS):
             exams = [self._service_line(s) for s in self.data["services"] if s["code"].endswith("-01")]
             docs.append({"id": "price:first-visit", "text": "Giá khám lần đầu: " + "; ".join(exams)})
-        if not codes and "khoa" in asked:
+        if not codes and _has(asked, "khoa"):
             docs.append({"id": "departments", "text": "Các khoa: " + ", ".join(self.departments.values())})
         return docs[:limit]

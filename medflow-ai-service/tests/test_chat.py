@@ -57,3 +57,8 @@ def test_guardrail_rejects_medicine_and_invented_price():
     assert is_safe("Giá 220,000 đ", "Khám: 220.000 đ")
     reply, _ = chat("Khoa nhi có khám không?", llm=StubLlm("Uống thuốc đi"), intent="GENERAL_QUERY")
     assert reply["answer_source"] == "fallback"
+
+
+def test_department_match_is_whole_word():
+    ids = [d["id"] for d in CATALOG.retrieve("Khám tim mạch bao nhiêu tiền?")]
+    assert "department:CARD" in ids and "department:PED" not in ids
