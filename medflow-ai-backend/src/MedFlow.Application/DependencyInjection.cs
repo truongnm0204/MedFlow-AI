@@ -80,6 +80,16 @@ public static class DependencyInjection
         services.AddScoped<IAppointmentStatusTrackingService, AppointmentStatusTrackingService>();
         services.AddScoped<IAppointmentQueueTrackingService, AppointmentQueueTrackingService>();
         services.AddScoped<IAppointmentQuickSlotService, AppointmentQuickSlotService>();
+        // Trợ lý AI patient-facing: typed HttpClient, BaseUrl/timeout từ section AiService
+        // (mặc định http://127.0.0.1:8000, 35s). Không retry — câu trả lời LLM không idempotent rẻ.
+        services.AddHttpClient<Services.Ai.IAiChatService, Services.Ai.AiChatService>((sp, client) =>
+        {
+            var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Options.AiServiceOptions>>().Value;
+            client.BaseAddress = new Uri(
+                string.IsNullOrWhiteSpace(options.BaseUrl) ? Options.AiServiceOptions.DefaultBaseUrl : options.BaseUrl,
+                UriKind.Absolute);
+            client.Timeout = TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds));
+        });
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<ISystemAdminDashboardService, SystemAdminDashboardService>();
         services.AddScoped<IStaffAccountListService, StaffAccountListService>();
