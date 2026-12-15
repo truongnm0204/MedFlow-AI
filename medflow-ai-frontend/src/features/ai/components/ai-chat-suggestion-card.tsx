@@ -18,6 +18,20 @@ function buildBookingQuery(shift?: AiChatShiftSuggestion): string {
   return query === '' ? '' : `?${query}`;
 }
 
+/**
+ * Nhãn nút đặt lịch: tránh lặp chữ "khoa" khi tên khoa đã bắt đầu bằng
+ * "Khoa"/"Phòng khám" (không phân biệt hoa/thường).
+ */
+function bookingButtonLabel(departmentName: string): string {
+  const name = departmentName.trim();
+  if (name === '') return 'Đặt lịch khoa Chuyên khoa';
+  const normalized = name.toLocaleLowerCase('vi');
+  if (normalized.startsWith('khoa') || normalized.startsWith('phòng khám')) {
+    return `Đặt lịch ${name}`;
+  }
+  return `Đặt lịch khoa ${name}`;
+}
+
 interface AiChatSuggestionCardProps {
   suggestion: AiChatServiceSuggestion;
 }
@@ -66,7 +80,7 @@ export function AiChatSuggestionCard({ suggestion }: AiChatSuggestionCardProps) 
         className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
       >
         <CalendarClock className="h-4 w-4" aria-hidden="true" />
-        <span>Đặt lịch khoa {departmentLabel}</span>
+        <span>{bookingButtonLabel(departmentLabel)}</span>
         <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>
     </div>
