@@ -74,3 +74,8 @@ def test_env_file_does_not_override_environment(tmp_path, monkeypatch):
     import os
     assert os.environ["MEDFLOW_A"] == "from-env" and os.environ["MEDFLOW_B"] == "x"
     monkeypatch.delenv("MEDFLOW_B")
+
+
+def test_medicine_question_fallback_refuses_clearly():
+    reply, _ = chat("Tôi bị ho, uống thuốc gì?", ("ho", {}), llm=StubLlm("Không kê đơn được"))
+    assert reply["answer_source"] == "fallback" and "không tư vấn thuốc" in reply["answer"]

@@ -9,6 +9,8 @@ log = logging.getLogger("medflow.ai")
 DISCLAIMER = "Thông tin chỉ để tham khảo, không thay thế ý kiến bác sĩ."
 _CLARIFY = "Bạn cho mình hỏi rõ hơn: ai đang gặp triệu chứng này, và đó là những triệu chứng nào?"
 _FORBIDDEN = re.compile(r"\d\s?mg\b|liều (?:dùng|lượng)|uống thuốc|kê đơn|bạn (?:bị|mắc) bệnh", re.I)
+_MEDICINE = re.compile(r"thuốc|thuoc", re.I)
+_NO_MEDICINE = "Mình không tư vấn thuốc hay cách điều trị; bạn hãy hỏi bác sĩ hoặc dược sĩ."
 _MONEY = re.compile(r"\d{1,3}(?:[.,]\d{3})+")
 
 
@@ -45,6 +47,8 @@ class ChatService:
         answer, source = self._generate(text, analysis, context), "llm"
         if answer is None:
             answer, source = fallback_answer(docs, specialties), "fallback"
+            if _MEDICINE.search(text):
+                answer = f"{_NO_MEDICINE}\n{answer}"
         if safety["requires_clarification"] or any(p["needs_more_info"] for p in ml["predictions"]):
             answer += "\nBạn còn triệu chứng nào khác, và bắt đầu từ khi nào?"
         return self._reply(answer, source, [d["id"] for d in docs], analysis)
