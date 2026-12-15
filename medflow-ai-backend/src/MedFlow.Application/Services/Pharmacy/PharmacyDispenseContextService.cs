@@ -488,20 +488,22 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
     {
         var unpricedLabel = string.Join(", ", unpricedNames);
 
-        (string? Code, string? Message) reviewReason = isUnpriced
-            ? (ReasonUnpricedMedicine, $"Đơn thuốc chưa có đủ giá thuốc cho: {unpricedLabel}. Không thể thu tiền.")
-            : isPaid
-                ? (null, null)
-                : (ReasonPaymentRequired, "Chưa thanh toán đủ tiền thuốc của đơn tại quầy thuốc.");
+        (string? Code, string? Message) reviewReason = isPaid
+            ? (null, null)
+            : dispensed
+                ? (ReasonAlreadyDispensed, "Đơn thuốc đã được phát đủ.")
+                : isUnpriced
+                    ? (ReasonUnpricedMedicine, $"Đơn thuốc chưa có đủ giá thuốc cho: {unpricedLabel}. Không thể thu tiền.")
+                    : (ReasonPaymentRequired, "Chưa thanh toán đủ tiền thuốc của đơn tại quầy thuốc.");
 
-        (string? Code, string? Message) prepareReason = !isPaid
-            ? (isUnpriced ? ReasonUnpricedMedicine : ReasonPaymentRequired,
-                isUnpriced ? $"Chưa thể soạn vì thuốc chưa có giá: {unpricedLabel}." : "Phải thu đủ tiền thuốc trước khi soạn.")
-            : !stockSufficient
+        (string? Code, string? Message) prepareReason = (isPaid || dispensed)
+            ? (!stockSufficient
                 ? (ReasonStockShortage, "Không đủ tồn kho khả dụng để soạn đủ đơn.")
                 : !preparedComplete
                     ? (ReasonNotPrepared, "Chưa xác nhận soạn đủ thuốc và chọn lô FEFO.")
-                    : (null, null);
+                    : (null, null))
+            : (isUnpriced ? ReasonUnpricedMedicine : ReasonPaymentRequired,
+                isUnpriced ? $"Chưa thể soạn vì thuốc chưa có giá: {unpricedLabel}." : "Phải thu đủ tiền thuốc trước khi soạn.");
 
         (string? Code, string? Message) verifyReason = !preparedComplete
             ? (ReasonNotPrepared, "Đơn chưa được soạn đủ 100% số lượng.")
@@ -528,17 +530,17 @@ public sealed class PharmacyDispenseContextService : IPharmacyDispenseContextSer
             new PharmacyDispenseStepDto(
                 StepReviewPayment,
                 "Xác nhận thanh toán tiền thuốc",
-                isPaid ? "COMPLETED" : "CURRENT",
+                dispensed || isPaid ? "COMPLETED" : "CURRENT",
                 CanEnter: true,
-                CanProceed: isPaid,
+                CanProceed: isPaid || dispensed,
                 reviewReason.Item2,
                 reviewReason.Item1),
             new PharmacyDispenseStepDto(
                 StepPrepareFefo,
                 "Soạn thuốc & chọn lô FEFO",
                 preparedComplete ? "COMPLETED" : isPaid ? "CURRENT" : "PENDING",
-                CanEnter: isPaid,
-                CanProceed: isPaid && stockSufficient && preparedComplete,
+                CanEnter: dispensed || isPaid,
+                CanProceed: (dispensed || isPaid) && stockSufficient && preparedComplete,
                 prepareReason.Item2,
                 prepareReason.Item1),
             new PharmacyDispenseStepDto(

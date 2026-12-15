@@ -562,4 +562,55 @@ public sealed class PharmacyDisplayAndRegressionTests : IDisposable
         Assert.Equal("2.000 đ", line.UnitPriceFormatted);
         Assert.Equal("28.000 đ", line.LineTotalFormatted);
     }
+
+    [Fact]
+    public async Task PharmacyDispenseContextService_DispensedOrderWithoutCharges_DoesNotEmitUnpricedStepConflict()
+    {
+        _db.Prescriptions.Add(new Prescription
+        {
+            Id = 91,
+            PrescriptionCode = "RX-202610-0001",
+            VisitId = 1,
+            PrescribingDoctorId = 1,
+            Status = "DISPENSED",
+            FulfillmentChoice = "HOSPITAL",
+            IssuedAt = FixedNowUtc.AddDays(-1),
+        });
+        _db.PrescriptionItems.Add(new PrescriptionItem
+        {
+            Id = 911,
+            PrescriptionId = 91,
+            MedicineId = 1,
+            PrescribedQuantity = 14m,
+            SingleDoseUnit = "Viên",
+        });
+        _db.MedicationDispenses.Add(new MedicationDispense
+        {
+            Id = 91,
+            PrescriptionId = 91,
+            PreparedByStaffId = 9,
+            DispensedByStaffId = 9,
+            Status = "COMPLETED",
+            PreparedAt = FixedNowUtc.AddDays(-1),
+            DispensedAt = FixedNowUtc.AddDays(-1),
+        });
+        _db.DispenseItems.Add(new DispenseItem
+        {
+            Id = 910,
+            DispenseId = 91,
+            PrescriptionItemId = 911,
+            MedicineBatchId = 1,
+            PlannedQuantity = 14m,
+            DispensedQuantity = 14m,
+        });
+        await _db.SaveChangesAsync();
+
+        var contextService = new PharmacyDispenseContextService(_db, new FixedTimeProvider(FixedNowUtc));
+        var ctx = await contextService.GetContextAsync(9, "RX-202610-0001");
+
+        Assert.Equal("DISPENSED", ctx.Status);
+        Assert.DoesNotContain(ctx.Steps, s => s.DisabledReasonCode == PharmacyDispenseContextService.ReasonUnpricedMedicine);
+        var review = Assert.Single(ctx.Steps, s => s.Code == PharmacyDispenseContextService.StepReviewPayment);
+        Assert.Equal("COMPLETED", review.State);
+    }
 }
