@@ -1,0 +1,627 @@
+{
+ "note": "Dữ liệu demo của project, không phải bệnh viện thật.",
+ "hospital": {
+  "name": "Bệnh viện MedFlow (giả lập)",
+  "address": "Số 1 Đường Demo, Hà Nội (địa chỉ giả lập)"
+ },
+ "departments": [
+  {
+   "code": "OPD",
+   "name": "Khoa Khám bệnh"
+  },
+  {
+   "code": "GI",
+   "name": "Khoa Tiêu hóa"
+  },
+  {
+   "code": "CARD",
+   "name": "Khoa Tim mạch"
+  },
+  {
+   "code": "DIA",
+   "name": "Khoa Cận lâm sàng"
+  },
+  {
+   "code": "PHA",
+   "name": "Khoa Dược"
+  },
+  {
+   "code": "ADM",
+   "name": "Phòng Hành chính"
+  },
+  {
+   "code": "NOI",
+   "name": "Khoa Nội tổng quát"
+  },
+  {
+   "code": "HO",
+   "name": "Khoa Hô hấp"
+  },
+  {
+   "code": "NEU",
+   "name": "Khoa Thần kinh"
+  },
+  {
+   "code": "MSK",
+   "name": "Khoa Cơ xương khớp"
+  },
+  {
+   "code": "ENDO",
+   "name": "Khoa Nội tiết"
+  },
+  {
+   "code": "RENAL",
+   "name": "Khoa Thận - Tiết niệu"
+  },
+  {
+   "code": "DERM",
+   "name": "Khoa Da liễu"
+  },
+  {
+   "code": "ENT",
+   "name": "Khoa Tai Mũi Họng"
+  },
+  {
+   "code": "EYE",
+   "name": "Khoa Mắt"
+  },
+  {
+   "code": "DENT",
+   "name": "Khoa Răng Hàm Mặt"
+  },
+  {
+   "code": "OBGYN",
+   "name": "Khoa Sản Phụ khoa"
+  },
+  {
+   "code": "PED",
+   "name": "Khoa Nhi"
+  },
+  {
+   "code": "SURG",
+   "name": "Khoa Ngoại tổng quát"
+  },
+  {
+   "code": "ORTHO",
+   "name": "Khoa Chấn thương chỉnh hình"
+  },
+  {
+   "code": "ID",
+   "name": "Khoa Truyền nhiễm"
+  },
+  {
+   "code": "ONCO",
+   "name": "Khoa Ung bướu"
+  }
+ ],
+ "services": [
+  {
+   "code": "EX-GI-01",
+   "name": "Khám Tiêu hóa lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "GI",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-CARD-01",
+   "name": "Khám Tim mạch lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "CARD",
+   "price_vnd": 220000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-GI-02",
+   "name": "Khám Tiêu hóa tái khám",
+   "type": "EXAMINATION",
+   "department_code": "GI",
+   "price_vnd": 170000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-CARD-02",
+   "name": "Khám Tim mạch tái khám",
+   "type": "EXAMINATION",
+   "department_code": "CARD",
+   "price_vnd": 180000,
+   "online_booking": true
+  },
+  {
+   "code": "DIA-CBC",
+   "name": "Công thức máu",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 90000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-US",
+   "name": "Siêu âm bụng",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 180000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-ECG",
+   "name": "Điện tâm đồ",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 120000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-HP",
+   "name": "Test H. pylori",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 250000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-GLU",
+   "name": "Định lượng glucose",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 70000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-XRAY",
+   "name": "X-quang ngực",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 160000,
+   "online_booking": false
+  },
+  {
+   "code": "EX-NOI-01",
+   "name": "Khám Nội tổng quát lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "NOI",
+   "price_vnd": 150000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-NOI-02",
+   "name": "Khám Nội tổng quát tái khám",
+   "type": "EXAMINATION",
+   "department_code": "NOI",
+   "price_vnd": 100000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-HO-01",
+   "name": "Khám Hô hấp lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "HO",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-HO-02",
+   "name": "Khám Hô hấp tái khám",
+   "type": "EXAMINATION",
+   "department_code": "HO",
+   "price_vnd": 140000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-NEU-01",
+   "name": "Khám Thần kinh lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "NEU",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-NEU-02",
+   "name": "Khám Thần kinh tái khám",
+   "type": "EXAMINATION",
+   "department_code": "NEU",
+   "price_vnd": 140000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-MSK-01",
+   "name": "Khám Cơ xương khớp lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "MSK",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-MSK-02",
+   "name": "Khám Cơ xương khớp tái khám",
+   "type": "EXAMINATION",
+   "department_code": "MSK",
+   "price_vnd": 140000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-ENDO-01",
+   "name": "Khám Nội tiết lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "ENDO",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-ENDO-02",
+   "name": "Khám Nội tiết tái khám",
+   "type": "EXAMINATION",
+   "department_code": "ENDO",
+   "price_vnd": 140000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-RENAL-01",
+   "name": "Khám Thận - Tiết niệu lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "RENAL",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-RENAL-02",
+   "name": "Khám Thận - Tiết niệu tái khám",
+   "type": "EXAMINATION",
+   "department_code": "RENAL",
+   "price_vnd": 140000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-DERM-01",
+   "name": "Khám Da liễu lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "DERM",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-DERM-02",
+   "name": "Khám Da liễu tái khám",
+   "type": "EXAMINATION",
+   "department_code": "DERM",
+   "price_vnd": 140000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-ENT-01",
+   "name": "Khám Tai Mũi Họng lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "ENT",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-ENT-02",
+   "name": "Khám Tai Mũi Họng tái khám",
+   "type": "EXAMINATION",
+   "department_code": "ENT",
+   "price_vnd": 140000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-EYE-01",
+   "name": "Khám Mắt lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "EYE",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-EYE-02",
+   "name": "Khám Mắt tái khám",
+   "type": "EXAMINATION",
+   "department_code": "EYE",
+   "price_vnd": 140000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-DENT-01",
+   "name": "Khám Răng Hàm Mặt lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "DENT",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-DENT-02",
+   "name": "Khám Răng Hàm Mặt tái khám",
+   "type": "EXAMINATION",
+   "department_code": "DENT",
+   "price_vnd": 140000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-OBGYN-01",
+   "name": "Khám Sản Phụ khoa lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "OBGYN",
+   "price_vnd": 250000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-OBGYN-02",
+   "name": "Khám Sản Phụ khoa tái khám",
+   "type": "EXAMINATION",
+   "department_code": "OBGYN",
+   "price_vnd": 170000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-PED-01",
+   "name": "Khám Nhi lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "PED",
+   "price_vnd": 150000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-PED-02",
+   "name": "Khám Nhi tái khám",
+   "type": "EXAMINATION",
+   "department_code": "PED",
+   "price_vnd": 100000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-SURG-01",
+   "name": "Khám Ngoại tổng quát lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "SURG",
+   "price_vnd": 250000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-SURG-02",
+   "name": "Khám Ngoại tổng quát tái khám",
+   "type": "EXAMINATION",
+   "department_code": "SURG",
+   "price_vnd": 170000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-ORTHO-01",
+   "name": "Khám Chấn thương chỉnh hình lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "ORTHO",
+   "price_vnd": 250000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-ORTHO-02",
+   "name": "Khám Chấn thương chỉnh hình tái khám",
+   "type": "EXAMINATION",
+   "department_code": "ORTHO",
+   "price_vnd": 170000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-ID-01",
+   "name": "Khám Truyền nhiễm lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "ID",
+   "price_vnd": 250000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-ID-02",
+   "name": "Khám Truyền nhiễm tái khám",
+   "type": "EXAMINATION",
+   "department_code": "ID",
+   "price_vnd": 170000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-ONCO-01",
+   "name": "Khám Ung bướu lần đầu",
+   "type": "EXAMINATION",
+   "department_code": "ONCO",
+   "price_vnd": 300000,
+   "online_booking": true
+  },
+  {
+   "code": "EX-ONCO-02",
+   "name": "Khám Ung bướu tái khám",
+   "type": "EXAMINATION",
+   "department_code": "ONCO",
+   "price_vnd": 200000,
+   "online_booking": true
+  },
+  {
+   "code": "DIA-CBC2",
+   "name": "Công thức máu (máy 2)",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 80000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-GLU2",
+   "name": "Định lượng glucose",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 30000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-HBA1C",
+   "name": "HbA1c",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 120000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-LIPID",
+   "name": "Bộ lipid máu",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 100000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-CREA",
+   "name": "Creatinin máu",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 40000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-UREA",
+   "name": "Urea máu",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 30000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-ALT",
+   "name": "ALT (GPT)",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 35000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-AST",
+   "name": "AST (GOT)",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 35000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-ELECT",
+   "name": "Điện giải đồ",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 90000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-CRP",
+   "name": "CRP",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 80000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-TSH",
+   "name": "TSH",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 120000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-US-AB",
+   "name": "Siêu âm ổ bụng",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 220000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-XRAY-CH",
+   "name": "X-quang ngực thẳng",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 150000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-CT-BRAIN",
+   "name": "CT sọ não",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 900000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-MRI-LSP",
+   "name": "MRI cột sống thắt lưng",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 1400000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-US-THY",
+   "name": "Siêu âm tuyến giáp",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 200000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-US-BREAST",
+   "name": "Siêu âm tuyến vú",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 250000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-XRAY-BONE",
+   "name": "X-quang xương khớp",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 120000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-ECG2",
+   "name": "Điện tâm đồ (máy 2)",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 80000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-EEG",
+   "name": "Điện não đồ",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 250000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-SPIRO",
+   "name": "Đo chức năng hô hấp",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 150000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-HOLTER",
+   "name": "Holter ECG 24 giờ",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 350000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-ENDO",
+   "name": "Nội soi dạ dày",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 900000,
+   "online_booking": false
+  },
+  {
+   "code": "DIA-STRESS",
+   "name": "Nghiệm pháp gắng sức",
+   "type": "DIAGNOSTIC",
+   "department_code": "DIA",
+   "price_vnd": 400000,
+   "online_booking": false
+  }
+ ]
+}

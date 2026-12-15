@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pydantic
+torch
+transformers
+safetensors
+numpy
+pytest
+google-genai
