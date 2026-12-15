@@ -157,11 +157,10 @@ export function useRecordDiagnosis() {
   return useMutation<ConsultationWorkspaceResponseDto, unknown, RecordDiagnosisVariables>({
     mutationFn: ({ idOrCode, payload }) => recordDiagnosis(idOrCode, payload),
     onSuccess: (data, variables) => {
-      const normalized = variables.idOrCode.trim();
-      queryClient.setQueryData(['doctor', 'consultation', normalized], data);
-      if (data.visit?.visitCode) {
-        queryClient.setQueryData(['doctor', 'consultation', data.visit.visitCode], data);
-      }
+      syncConsultationWorkspaceCache(queryClient, variables.idOrCode, data);
+      void queryClient.invalidateQueries({
+        queryKey: ['visits', 'timeline'],
+      });
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'medical-history'],
       });
@@ -186,11 +185,10 @@ export function useSavePrescription() {
   return useMutation<ConsultationWorkspaceResponseDto, unknown, SavePrescriptionVariables>({
     mutationFn: ({ idOrCode, payload }) => savePrescription(idOrCode, payload),
     onSuccess: (data, variables) => {
-      const normalized = variables.idOrCode.trim();
-      queryClient.setQueryData(['doctor', 'consultation', normalized], data);
-      if (data.visit?.visitCode) {
-        queryClient.setQueryData(['doctor', 'consultation', data.visit.visitCode], data);
-      }
+      syncConsultationWorkspaceCache(queryClient, variables.idOrCode, data);
+      void queryClient.invalidateQueries({
+        queryKey: ['visits', 'timeline'],
+      });
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'medical-history'],
       });
