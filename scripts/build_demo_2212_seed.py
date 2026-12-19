@@ -144,6 +144,7 @@ REV_ID = 16000
 RETURN_ID = 19000
 NOTIF_ID = 20000
 AUDIT_ID = 30000
+SCAN_ID = 100          # scan_codes ids start above the handful of v2 rows (1..5)
 
 QUEUE_NUM: dict[tuple[int, str], int] = {}
 ROWS: dict[str, list[dict]] = {k: [] for k in (
@@ -151,7 +152,9 @@ ROWS: dict[str, list[dict]] = {k: [] for k in (
     "queue_entries", "visit_diagnoses", "medical_records", "medical_record_revisions",
     "prescriptions", "prescription_items", "diagnostic_orders", "diagnostic_results",
     "diagnostic_result_versions", "visit_charges", "payments", "payment_allocations",
-    "visit_return_schedules", "notifications", "audit_logs", "queue_fairness_states")}
+    "visit_return_schedules", "notifications", "audit_logs", "queue_fairness_states",
+    "scan_codes")}
+SCAN_CODES: list[tuple[str, str, int]] = []   # (letter, scan_code, appointment_id) for output
 ORDER_QUEUE_LINKS: list[tuple[int, int]] = []
 FOLLOW_LINKS: list[tuple[int, int]] = []
 FAIRNESS: set[tuple[int, str]] = set()
@@ -275,6 +278,25 @@ def add_appointment(pid: int, slot_id: int, status: str, booked_at: str, channel
                quoted_price_at=booked_at if quoted else None)
     ROWS["appointments"].append(rec)
     return rec
+
+
+# Scan-code alphabet mirrors ScanCodePrefixes.Alphabet (no vowels/D/W/0O1IL) so the
+# seeded codes pass backend validation. Format AP-XXXXXXXXXX, target_type APPOINTMENT.
+SCAN_ALPHABET = "23456789BCFGHJKMNPQRSTVXZ"
+
+
+def add_scan_code(appt: dict, letter: str, created_by: int) -> str:
+    """Issue an APPOINTMENT scan code for a seeded scenario appointment, mirroring
+    ScanCodeIssuer (idempotent per target). Records it for the printed output list."""
+    global SCAN_ID
+    SCAN_ID += 1
+    code = "AP-" + "".join(random.choice(SCAN_ALPHABET) for _ in range(10))
+    ROWS["scan_codes"].append(dict(
+        id=SCAN_ID, code=code, target_type="APPOINTMENT", target_id=appt["id"],
+        hospital_id=1, created_at=appt["booked_at"], created_by_user_id=created_by,
+        revoked_at=None, revoked_by_user_id=None))
+    SCAN_CODES.append((letter, code, appt["id"]))
+    return code
 
 
 def add_visit(pid: int, doctor: int, room: int, appt: dict | None, status: str,
@@ -612,6 +634,7 @@ def wipe_own_rows(conn) -> None:
         n += del_where("visit_diagnoses", "visit_id = ANY(%s)", (vid_arr,))
         n += del_where("notifications", "idempotency_key LIKE '2212-%%' OR recipient LIKE '%%@demo2212.medflow.vn'")
         n += del_where("audit_logs", "change_data::text LIKE '%%demo2212%%' OR id >= 30000")
+        n += del_where("scan_codes", "target_type = 'APPOINTMENT' AND target_id = ANY(%s)", (aid_arr,))
         n += del_where("visits", "id = ANY(%s)", (vid_arr,))
         n += del_where("appointments", "id = ANY(%s)", (aid_arr,))
         cur.execute('DELETE FROM "examination_slots" WHERE id >= 60000 AND NOT EXISTS ('
@@ -717,6 +740,8 @@ INSERT_COLS = {
                    "reason", "change_data", "occurred_at", "ip_address"],
     "queue_fairness_states": ["service_point_id", "queue_date", "consecutive_priority_started",
                               "last_started_queue_entry_id", "policy_version"],
+    "scan_codes": ["id", "code", "target_type", "target_id", "hospital_id", "created_at",
+                   "created_by_user_id", "revoked_at", "revoked_by_user_id"],
 }
 
 INSERT_ORDER = [
@@ -725,6 +750,7 @@ INSERT_ORDER = [
     "prescription_items", "diagnostic_orders", "diagnostic_results",
     "diagnostic_result_versions", "queue_entries", "queue_fairness_states", "visit_charges",
     "payments", "payment_allocations", "visit_return_schedules", "notifications", "audit_logs",
+    "scan_codes",
 ]
 
 
@@ -752,7 +778,7 @@ def insert_rows(conn) -> None:
                   "prescriptions", "prescription_items", "diagnostic_orders",
                   "diagnostic_results", "diagnostic_result_versions", "visit_diagnoses",
                   "medical_records", "medical_record_revisions", "visit_return_schedules",
-                  "notifications", "audit_logs"):
+                  "notifications", "audit_logs", "scan_codes"):
         cur.execute(
             f'SELECT setval(pg_get_serial_sequence(%s, \'id\'), '
             f'GREATEST(COALESCE((SELECT MAX("id") FROM "{table}"), 0), 1), true)',
@@ -1144,6 +1170,7 @@ def build_scenario_data(conn) -> None:
                      "Xác nhận đặt lịch khám Tiêu hóa 15:00 ngày 22/12/2026",
                      "Bạn đã đặt lịch thành công. Vui lòng đến trước 15 phút và thanh toán phí khám khi check-in.",
                      "APPOINTMENT_BOOKED", patient_a["email"])
+    add_scan_code(appt_a, "A", patient_a["_uid"])
 
     # ====================================================================
     # 5) PATIENT B — hẹn 14:30 GI DOC-004, sẽ đến muộn trong ân hạn.
@@ -1158,6 +1185,7 @@ def build_scenario_data(conn) -> None:
                      "Xác nhận đặt lịch khám Tiêu hóa 14:55 ngày 22/12/2026",
                      "Lịch hẹn của bạn đã được xác nhận. Ân hạn đến muộn 15 phút.",
                      "APPOINTMENT_BOOKED", patient_b["email"])
+    add_scan_code(appt_b, "B", patient_b["_uid"])
 
     # ====================================================================
     # 6) PATIENT C — hẹn GI 13:30, KHÔNG đến → NO_SHOW (hết hạn/đã huỷ).
@@ -1176,6 +1204,7 @@ def build_scenario_data(conn) -> None:
                      "Lịch khám 13:30 đã hết hiệu lực do không đến",
                      "Lịch hẹn của bạn đã bị huỷ do quá giờ ân hạn. Vui lòng đăng ký lại tại quầy.",
                      "APPOINTMENT_NO_SHOW", patient_c["email"])
+    add_scan_code(appt_c, "C", patient_c["_uid"])
 
     # ====================================================================
     # 7) PATIENT D — walk-in ưu tiên (76 tuổi tại 22/12/2026).
@@ -1647,6 +1676,11 @@ UNION ALL SELECT 'payments', count(*) FROM payments WHERE payment_code LIKE 'PAY
 
 
 def write_readme(verify_text: str) -> None:
+    scan_lines = ["| # | Mã quét | Lịch hẹn |", "|---|---|---|"]
+    letter_name = {"A": "PAT-2001 hẹn GI 15:00", "B": "PAT-2002 hẹn GI 14:55", "C": "PAT-2003 hẹn GI 13:30 (NO_SHOW)"}
+    for letter, code, appt_id in SCAN_CODES:
+        scan_lines.append(f"| {letter} | `{code}` | {letter_name.get(letter, 'appointment ' + str(appt_id))} |")
+    scan_table = "\n".join(scan_lines) if SCAN_CODES else "(không có)"
     readme = f"""# medflow_demo_2212 — seed demo 22/12/2026 (~15:00)
 
 Database: `medflow_demo_2212` trên container `medflow-postgres` (localhost:5433).
@@ -1704,6 +1738,10 @@ và bị xoá trước khi insert lại. Dữ liệu gốc v2 (PAT-0001..0160, q
 - GI: K29.7, K30, K21.0, K25.9, R10.1
 - NOI: I10 (D), E11.9, E78.5, J06.9, R05, M54.5 (D, phụ)
 
+## Mã quét lịch hẹn kịch bản (quét ở ô lễ tân)
+
+{scan_table}
+
 ## Verify
 
 ```powershell
@@ -1750,6 +1788,8 @@ def main() -> None:
         insert_rows(conn)
         verify_text = run_verify(conn)
     write_readme(verify_text)
+    for letter, code, appt_id in SCAN_CODES:
+        print(f"[scan] {letter}: {code}  (appointment {appt_id})")
     print("[done] medflow_demo_2212 seed applied")
 
 

@@ -55,6 +55,14 @@ và bị xoá trước khi insert lại. Dữ liệu gốc v2 (PAT-0001..0160, q
 - GI: K29.7, K30, K21.0, K25.9, R10.1
 - NOI: I10 (D), E11.9, E78.5, J06.9, R05, M54.5 (D, phụ)
 
+## Mã quét lịch hẹn kịch bản (quét ở ô lễ tân)
+
+| # | Mã quét | Lịch hẹn |
+|---|---|---|
+| A | `AP-KPHTBTQGZG` | PAT-2001 hẹn GI 15:00 |
+| B | `AP-FPRNC249B5` | PAT-2002 hẹn GI 14:55 |
+| C | `AP-2V8GRCPPP9` | PAT-2003 hẹn GI 13:30 (NO_SHOW) |
+
 ## Verify
 
 ```powershell
@@ -68,51 +76,55 @@ docker exec medflow-postgres psql -U postgres -d medflow_demo_2212 -f /tmp/v2212
 
 ```
 
+=== schema matches newest migrations (all must be 1) ===
+qhold_expires_068 | qorig_called_068 | vrs_cancelled_066
+1 | 1 | 1
+
 === queue entries on 2026-12-22 by point/status ===
 service_point_id | point_type | queue_type | status | count
 11 | PHARMACY | PHARMACY | COMPLETED | 1
-11 | PHARMACY | PHARMACY | READY | 2
-11 | PHARMACY | PHARMACY | WAITING | 6
-101 | DOCTOR | EXAMINATION | CALLED | 1
-101 | DOCTOR | EXAMINATION | COMPLETED | 13
+11 | PHARMACY | PHARMACY | READY | 4
+11 | PHARMACY | PHARMACY | WAITING | 4
+101 | DOCTOR | EXAMINATION | COMPLETED | 20
 101 | DOCTOR | EXAMINATION | DEFERRED | 1
-101 | DOCTOR | EXAMINATION | IN_PROGRESS | 1
 101 | DOCTOR | EXAMINATION | SKIPPED | 1
 101 | DOCTOR | EXAMINATION | WAITING | 4
 101 | DOCTOR | RETURN_CONSULTATION | WAITING | 1
-102 | DOCTOR | EXAMINATION | COMPLETED | 10
-102 | DOCTOR | EXAMINATION | IN_PROGRESS | 1
+102 | DOCTOR | EXAMINATION | COMPLETED | 16
 102 | DOCTOR | EXAMINATION | SKIPPED | 1
 102 | DOCTOR | EXAMINATION | WAITING | 3
-106 | DOCTOR | EXAMINATION | COMPLETED | 11
-106 | DOCTOR | EXAMINATION | IN_PROGRESS | 1
+106 | DOCTOR | EXAMINATION | COMPLETED | 17
 106 | DOCTOR | EXAMINATION | SKIPPED | 1
 106 | DOCTOR | EXAMINATION | WAITING | 2
 106 | DOCTOR | RETURN_CONSULTATION | WAITING | 1
-107 | DOCTOR | EXAMINATION | CALLED | 1
-107 | DOCTOR | EXAMINATION | COMPLETED | 9
+107 | DOCTOR | EXAMINATION | COMPLETED | 15
 107 | DOCTOR | EXAMINATION | DEFERRED | 1
 107 | DOCTOR | EXAMINATION | WAITING | 3
-201 | DIAGNOSTIC | DIAGNOSTIC | COMPLETED | 1
+201 | DIAGNOSTIC | DIAGNOSTIC | COMPLETED | 2
 201 | DIAGNOSTIC | DIAGNOSTIC | DEFERRED | 1
-201 | DIAGNOSTIC | DIAGNOSTIC | IN_PROGRESS | 1
 201 | DIAGNOSTIC | DIAGNOSTIC | READY | 1
 201 | DIAGNOSTIC | DIAGNOSTIC | SKIPPED | 1
 201 | DIAGNOSTIC | DIAGNOSTIC | WAITING | 3
-202 | DIAGNOSTIC | DIAGNOSTIC | COMPLETED | 1
+202 | DIAGNOSTIC | DIAGNOSTIC | COMPLETED | 3
 202 | DIAGNOSTIC | DIAGNOSTIC | DEFERRED | 2
-202 | DIAGNOSTIC | DIAGNOSTIC | IN_PROGRESS | 2
 202 | DIAGNOSTIC | DIAGNOSTIC | READY | 1
 202 | DIAGNOSTIC | DIAGNOSTIC | SKIPPED | 1
 202 | DIAGNOSTIC | DIAGNOSTIC | WAITING | 1
 203 | DIAGNOSTIC | DIAGNOSTIC | COMPLETED | 1
-203 | DIAGNOSTIC | DIAGNOSTIC | IN_PROGRESS | 2
-209 | DIAGNOSTIC | DIAGNOSTIC | COMPLETED | 2
+203 | DIAGNOSTIC | DIAGNOSTIC | WAITING | 2
+209 | DIAGNOSTIC | DIAGNOSTIC | COMPLETED | 4
 209 | DIAGNOSTIC | DIAGNOSTIC | DEFERRED | 1
-209 | DIAGNOSTIC | DIAGNOSTIC | IN_PROGRESS | 1
 209 | DIAGNOSTIC | DIAGNOSTIC | READY | 1
 209 | DIAGNOSTIC | DIAGNOSTIC | SKIPPED | 1
-209 | DIAGNOSTIC | DIAGNOSTIC | WAITING | 2
+209 | DIAGNOSTIC | DIAGNOSTIC | WAITING | 1
+213 | DIAGNOSTIC | DIAGNOSTIC | READY | 2
+213 | DIAGNOSTIC | DIAGNOSTIC | WAITING | 3
+215 | DIAGNOSTIC | DIAGNOSTIC | READY | 2
+215 | DIAGNOSTIC | DIAGNOSTIC | WAITING | 3
+216 | DIAGNOSTIC | DIAGNOSTIC | READY | 2
+216 | DIAGNOSTIC | DIAGNOSTIC | WAITING | 3
+217 | DIAGNOSTIC | DIAGNOSTIC | READY | 2
+217 | DIAGNOSTIC | DIAGNOSTIC | WAITING | 3
 
 === patients A-E starting state ===
 patient_code | full_name | visits_today | appts_today
@@ -135,11 +147,13 @@ id | visit_code | checked_in_at | code_snapshot | name_snapshot
 === ICD-10 existence for all seeded diagnosis codes ===
 code_snapshot | in_catalog
 E11.9 | True
+E78.5 | True
 I10 | True
 J06.9 | True
 K21.0 | True
 K25.9 | True
 K29.7 | True
+K30 | True
 M54.5 | True
 R05 | True
 R10.1 | True
@@ -155,19 +169,20 @@ slot | capacity | booked
 15:30:00 | 3 | 3
 16:00:00 | 3 | 3
 16:30:00 | 3 | 2
+17:00:00 | 3 | 0
 
 === seed row counts (2212-owned) ===
 tbl | count
-patients | 121
-visits | 67
-appointments | 117
-queue_entries 22/12 | 103
-diagnostic_orders | 29
-payments | 67
+patients | 141
+visits | 87
+appointments | 137
+queue_entries 22/12 | 143
+diagnostic_orders | 49
+payments | 87
 
 === original v2 data intact ===
 tbl | count
 patients v2 | 160
 queue_entries other dates | 455
-users total | 354
+users total | 374
 ```
