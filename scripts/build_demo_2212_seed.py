@@ -807,13 +807,16 @@ def gi_exam_state_machine(pid_row: dict, doctor: int, room: int, point: int, sta
         add_queue(visit, point, "EXAMINATION", "COMPLETED", DAY, sched, checked_in,
                   ready=checked_in, called=plus(checked_in, 8), started=plus(checked_in, 10),
                   completed=completed_exam)
-        order = add_order(visit, doctor, dsid, rng.choice(["ORDERED", "IN_PROGRESS"]),
+        # Diagnostic points used by scenarios (E/F/G) must stay busy-but-not-blocked:
+        # seed backlog orders ORDERED + queue WAITING, never IN_PROGRESS occupying the
+        # CLS room at demo start (same capacity rule as the exam rooms above).
+        order = add_order(visit, doctor, dsid, "ORDERED",
                           plus(completed_exam, 2))
         add_queue(visit, CLS_POINT[dsid], "DIAGNOSTIC",
-                  "IN_PROGRESS" if order["status"] == "IN_PROGRESS" else "WAITING", DAY,
+                  "WAITING", DAY,
                   plus(completed_exam, 2), plus(completed_exam, 4), order=order,
                   ready=plus(completed_exam, 4),
-                  started=plus(completed_exam, 9) if order["status"] == "IN_PROGRESS" else None)
+                  started=None)
         ch1 = add_charge(visit, "EXAMINATION", service, EXAM_PRICE[service])
         ch2 = add_charge(visit, "DIAGNOSTIC", dsid, CLS_PRICE[dsid], order=order)
         add_payment(visit, [ch1, ch2], checked_in, "VIETQR")
@@ -1178,11 +1181,17 @@ def build_scenario_data(conn) -> None:
     # ====================================================================
     # 9) CROWD — bối cảnh đông trên các phòng chính của demo.
     # ====================================================================
+    # NOTE: scenario rooms (A-E doctors, CLS points, return-to-doctor queue) must be
+    # BUSY with WAITING/backlog patients but must NOT hold capacity-occupying
+    # IN_CONSULTATION/CALLED entries at demo start — otherwise the doctor cannot make
+    # the first live call of the scenario (room capacity is consumed). Non-blocking
+    # states (COMPLETED/PHARMACY_*/AWAITING_RESULTS/RETURN_WAITING/WAITING/SKIPPED/
+    # DEFERRED) keep the room crowded without occupying the single consultation slot.
     # --- GI DOC-004: busy all afternoon. Mix of states. ---------------------
     gi_states = [
         ("COMPLETED", 8, 0), ("COMPLETED", 8, 30), ("PHARMACY_DONE", 8, 0),
         ("AWAITING_RESULTS", 13, 0), ("RETURN_WAITING", 8, 30), ("PHARMACY_WAITING", 13, 30),
-        ("IN_CONSULTATION", 13, 0), ("CALLED", 13, 30), ("WAITING", 12, 0),
+        ("COMPLETED", 13, 0), ("COMPLETED", 13, 30), ("WAITING", 12, 0),
         ("PHARMACY_WAITING", 9, 0), ("SKIPPED", 8, 0), ("DEFERRED", 8, 30),
     ]
     for state, hh, mm in gi_states:
@@ -1190,13 +1199,13 @@ def build_scenario_data(conn) -> None:
 
     # --- GI DOC-005 (phòng GI thứ hai, ít đông hơn nhưng vẫn có) ------------
     for state, hh, mm in [("COMPLETED", 8, 0), ("AWAITING_RESULTS", 13, 0),
-                          ("IN_CONSULTATION", 13, 0), ("WAITING", 13, 30), ("WAITING", 12, 0),
+                          ("COMPLETED", 13, 0), ("WAITING", 13, 30), ("WAITING", 12, 0),
                           ("PHARMACY_WAITING", 8, 30), ("PHARMACY_WAITING", 9, 0),
                           ("SKIPPED", 8, 0), ("COMPLETED", 8, 30)]:
         gi_exam_state_machine(crowd_patient(), DOC_GI_ALT, ROOM_GI_ALT, POINT_DOC5_GI, state, hh, mm)
 
     # --- NOI DOC-009 ---------------------------------------------------------
-    for state, hh, mm in [("COMPLETED", 8, 0), ("COMPLETED", 8, 30), ("IN_CONSULTATION", 13, 30),
+    for state, hh, mm in [("COMPLETED", 8, 0), ("COMPLETED", 8, 30), ("COMPLETED", 13, 30),
                           ("WAITING", 13, 0), ("AWAITING_RESULTS", 13, 0),
                           ("PHARMACY_WAITING", 8, 0), ("PHARMACY_WAITING", 9, 30),
                           ("RETURN_WAITING", 8, 30),
@@ -1205,7 +1214,7 @@ def build_scenario_data(conn) -> None:
                               service=SVC_NOI_FIRST, diag_service=13)
     # --- NOI DOC-010 ---------------------------------------------------------
     for state, hh, mm in [("COMPLETED", 8, 0), ("WAITING", 13, 0),
-                          ("CALLED", 13, 30), ("AWAITING_RESULTS", 13, 0), ("DEFERRED", 8, 0),
+                          ("COMPLETED", 13, 30), ("AWAITING_RESULTS", 13, 0), ("DEFERRED", 8, 0),
                           ("PHARMACY_WAITING", 8, 30), ("PHARMACY_WAITING", 9, 0)]:
         gi_exam_state_machine(crowd_patient(), DOC_NOI2, ROOM_NOI, POINT_DOC10_NOI, state, hh, mm,
                               service=SVC_NOI_FIRST, diag_service=13)
@@ -1246,10 +1255,13 @@ def build_scenario_data(conn) -> None:
     #     couple of standalone entries to reach 8–15 per busy point.
     #     Counted below in verify; if short, top up with DEFERRED/SKIPPED.
     # ====================================================================
+    # No IN_PROGRESS here: these CLS points are where scenario E/F/G run, so the room
+    # must be free to accept the live order. READY/WAITING/DEFERRED/SKIPPED/COMPLETED
+    # keep the queue crowded (8+/point) without occupying the single in-progress slot.
     CLS_STATE_ROTATION = {
-        201: ["IN_PROGRESS", "READY", "WAITING", "DEFERRED", "SKIPPED", "COMPLETED"],
-        202: ["DEFERRED", "IN_PROGRESS", "READY", "WAITING", "SKIPPED", "COMPLETED"],
-        209: ["WAITING", "READY", "IN_PROGRESS", "DEFERRED", "SKIPPED", "COMPLETED"],
+        201: ["READY", "READY", "WAITING", "DEFERRED", "SKIPPED", "COMPLETED"],
+        202: ["DEFERRED", "READY", "READY", "WAITING", "SKIPPED", "COMPLETED"],
+        209: ["WAITING", "READY", "READY", "DEFERRED", "SKIPPED", "COMPLETED"],
     }
     cls_rotation_idx: dict[int, int] = {201: 0, 202: 0, 209: 0}
     cls_counts: dict[int, int] = {}
