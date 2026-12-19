@@ -5,12 +5,14 @@ import type {
   ExaminationQueueStatus,
 } from '../types/examination-queue.types';
 import type { WorkbenchAppointment, WorkbenchException } from '../types/workbench.types';
+import { isReturnQueuePresencePending } from './examination-queue-presence';
 import { formatScheduledClock } from './queue-datetime';
 
 export type PrimaryIntent =
   | { kind: 'checkin' }
   | { kind: 'checkin-result' }
   | { kind: 'queue-status'; targetStatus: ExaminationQueueStatus }
+  | { kind: 'confirm-presence' }
   | { kind: 'cash' }
   | { kind: 'transfer' }
   | { kind: 'reassign' }
@@ -54,6 +56,17 @@ export function resolveQueuePrimaryAction(entry: ExaminationQueueEntryDto): Reso
   switch (entry.status) {
     case 'WAITING':
     case 'READY':
+      // Lượt quay lại chưa xác nhận có mặt: BE chặn gọi (409 PATIENT_NOT_PRESENT) nên nút
+      // "Gọi bệnh nhân" bấm không tác dụng — nút chính phải là bước mở khoá tiếp theo của
+      // quy trình: xác nhận có mặt. Sau khi xác nhận, presenceConfirmed=true -> không còn
+      // rơi vào nhánh này, nút chính tự trở lại "Gọi bệnh nhân".
+      if (isReturnQueuePresencePending(entry)) {
+        return {
+          label: 'Xác nhận có mặt',
+          disabledReason: null,
+          intent: { kind: 'confirm-presence' },
+        };
+      }
       return {
         label: 'Gọi bệnh nhân',
         disabledReason: blocked,

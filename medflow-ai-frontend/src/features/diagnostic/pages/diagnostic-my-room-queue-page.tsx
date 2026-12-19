@@ -10,6 +10,7 @@ import {
   Megaphone,
   Play,
   RefreshCw,
+  Search,
   Stethoscope,
   UserCheck,
 } from 'lucide-react';
@@ -43,10 +44,12 @@ import {
   MY_ROOM_QUEUE_ACTION_SUCCESS,
   MY_ROOM_QUEUE_ALL_POINTS,
   MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE,
+  MY_ROOM_QUEUE_TAB_ORDER,
   MY_ROOM_QUEUE_TAB_QUERY,
   POINT_REQUIRED_REASON,
   buildMyRoomQueueActions,
   formatQueueTime,
+  isMyRoomQueueServingEntry,
   pickPrimaryMyRoomQueueAction,
   queueStatusTone,
   readMyRoomQueuePointPreference,
@@ -67,6 +70,7 @@ import type {
 const MISSED_TURN_REASON = 'Bệnh nhân vắng mặt khi gọi tên 3 lần tại điểm phục vụ cận lâm sàng.';
 
 const TAB_TEST_IDS: Record<MyRoomQueueTab, string> = {
+  serving: 'my-room-tab-serving',
   ready: 'my-room-tab-ready',
   waiting: 'my-room-tab-waiting',
   history: 'my-room-tab-history',
@@ -226,7 +230,9 @@ export function DiagnosticMyRoomQueuePage() {
   const [selectedPointId, setSelectedPointId] = useState<string>(
     () => readMyRoomQueuePointPreference() ?? MY_ROOM_QUEUE_ALL_POINTS,
   );
-  const [activeTab, setActiveTab] = useState<MyRoomQueueTab>('ready');
+  // KTV vừa bấm Gọi/Bắt đầu -> lượt chuyển CALLED/IN_PROGRESS: phải giữ ở tab Đang phục vụ.
+  // Tab này do user tự chọn hoặc do thao tác/hàng đợi tự chuyển (xem selection effect bên dưới).
+  const [activeTab, setActiveTabState] = useState<MyRoomQueueTab>('ready');
   const [pageState, setPageState] = useState<{ page: number; date: string }>({
     page: 1,
     date: queueDate,
@@ -234,6 +240,9 @@ export function DiagnosticMyRoomQueuePage() {
   const [drawerEntryKey, setDrawerEntryKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  // Tìm theo mã phiếu/ticket/tên — filter client-side trên entries đang tải để bắt được
+  // cả lượt COMPLETED-chờ-KQ đã gộp từ 3 request của tab Đang phục vụ.
+  const [keyword, setKeyword] = useState('');
   const pageSize = MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE;
 
   // Ngày phục vụ đổi (qua nửa đêm) -> dẫn xuất trang 1 cho ngày mới, không cần effect.
@@ -282,6 +291,48 @@ export function DiagnosticMyRoomQueuePage() {
 
   const boardQuery = useMyRoomQueueBoard({ ...boardScope, enabled: isAssigned });
 
+  // Tab Đang phục vụ tải song song CALLED + IN_PROGRESS từ cùng scope (ngày/điểm).
+  // Luôn bật kể cả khi đang là tab active: gộp 2 key trong cùng query cache không hại,
+  // và cần dữ liệu này để biết có lượt đang phục vụ hay không trước khi tự chuyển tab.
+  const servingBoardQuery = useMyRoomQueueBoard({
+    servicePointId: effectivePointId,
+    tab: 'serving',
+    date: queueDate,
+    page: 1,
+    pageSize,
+    enabled: isAssigned,
+  });
+  const servingTabEntries = useMemo(
+    () => servingBoardQuery.data?.entries ?? servingBoardQuery.data?.items ?? [],
+    [servingBoardQuery.data?.entries, servingBoardQuery.data?.items],
+  );
+  const hasServingEntries = servingTabEntries.length > 0;
+
+  // Tự chọn tab Đang phục vụ khi có lượt CALLED/IN_PROGRESS/COMPLETED-chờ-KQ trong phạm
+  // vi điểm: lượt không bao giờ "biến mất" khỏi tầm nhìn KTV sau khi gọi/bắt đầu hoặc
+  // realtime refetch. Nudge chỉ chạy cho trạng thái mặc định ban đầu của phiên — ngay khi
+  // KTV tự bấm một tab (`manualTabChosen`), trang tôn trọng lựa chọn đó, kể cả khi đổi
+  // điểm phục vụ (KTV thường so sánh cùng nhóm trạng thái giữa các điểm). Lượt đang phục
+  // vụ vẫn luôn hiện ở thẻ "Đang phục vụ" phía trên nên không thể bị mất dấu.
+  // Điều chỉnh state trong render theo pattern derive-state của React: set không điều
+  // kiện ở đây là an toàn vì sau khi chuyển `activeTab === 'serving'` nhánh không chạy lại.
+  const [manualTabChosen, setManualTabChosen] = useState(false);
+  if (
+    hasServingEntries &&
+    activeTab !== 'serving' &&
+    !manualTabChosen &&
+    !boardQuery.isPending &&
+    !boardQuery.isError &&
+    !servingBoardQuery.isPending
+  ) {
+    setActiveTabState('serving');
+  }
+  const setActiveTab = (tab: MyRoomQueueTab) => {
+    setManualTabChosen(true);
+    setActiveTabState(tab);
+    setPageState({ page: 1, date: queueDate });
+  };
+
   const markReadyMutation = useMarkDiagnosticQueueReady({ invalidateRelatedQueries: false });
   const callEntryMutation = useCallDiagnosticQueueEntry({ invalidateRelatedQueries: false });
   const startExecutionMutation = useStartDiagnosticQueueExecution({
@@ -305,21 +356,44 @@ export function DiagnosticMyRoomQueuePage() {
     () => boardQuery.data?.servicePoints ?? [],
     [boardQuery.data?.servicePoints],
   );
-  const entries = useMemo(
+  const rawEntries = useMemo(
     () => boardQuery.data?.entries ?? boardQuery.data?.items ?? [],
     [boardQuery.data?.entries, boardQuery.data?.items],
   );
-  const totalEntries = boardQuery.data?.total ?? entries.length;
+  const entries = useMemo(() => {
+    const needle = keyword.trim().toLowerCase();
+    if (!needle) return rawEntries;
+    return rawEntries.filter((entry) =>
+      [
+        entry.formattedQueueEntryId,
+        entry.ticketNo ?? '',
+        entry.orderCode ?? '',
+        entry.visitCode ?? '',
+        entry.patientCode ?? '',
+        entry.patientName ?? '',
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(needle),
+    );
+  }, [rawEntries, keyword]);
+  const totalEntries = keyword.trim() ? entries.length : (boardQuery.data?.total ?? entries.length);
   const activePageSize = boardQuery.data?.pageSize ?? pageSize;
 
   /**
    * "Tất cả phòng của tôi" gộp nhiều điểm: lấy entries của từng bucket để có cả lượt
-   * đang phục vụ / đang chiếm điểm nằm ngoài trang hiện tại.
+   * đang phục vụ / đang chiếm điểm nằm ngoài trang hiện tại. Luôn gộp thêm entries của
+   * tab Đang phục vụ (dedupe theo lượt) — lượt CALLED/IN_PROGRESS phải luôn nhìn thấy
+   * được cho nghiệp vụ khóa điểm bận và giữ selection sau khi Gọi/Bắt đầu.
    */
   const allBoardEntries = useMemo(() => {
     const bucketed = servicePointBuckets.flatMap((bucket) => bucket.entries ?? []);
-    return bucketed.length > 0 ? bucketed : entries;
-  }, [servicePointBuckets, entries]);
+    const base = bucketed.length > 0 ? bucketed : entries;
+    if (servingTabEntries.length === 0) return base;
+    const seen = new Set(base.map((entry) => entry.formattedQueueEntryId));
+    const extra = servingTabEntries.filter((entry) => !seen.has(entry.formattedQueueEntryId));
+    return extra.length > 0 ? [...base, ...extra] : base;
+  }, [servicePointBuckets, entries, servingTabEntries]);
 
   // Ưu tiên dòng thuộc tab/trang đang hiển thị (entries) trước bucket đầy đủ, vì bucket
   // có thể chứa bản ghi cũ của cùng lượt ở điểm khác.
@@ -376,13 +450,15 @@ export function DiagnosticMyRoomQueuePage() {
     servicePointBuckets.length > 0
       ? servicePointBuckets.reduce(
           (counts, bucket) => ({
+            serving: counts.serving + bucket.calledCount + bucket.inProgressCount,
             ready: counts.ready + bucket.readyCount,
             waiting: counts.waiting + bucket.waitingCount,
             history: counts.history + bucket.completedCount,
           }),
-          { ready: 0, waiting: 0, history: 0 },
+          { serving: 0, ready: 0, waiting: 0, history: 0 },
         )
       : {
+          serving: allBoardEntries.filter((entry) => isMyRoomQueueServingEntry(entry)).length,
           ready: entries.filter((entry) => entry.status === 'READY').length,
           waiting: entries.filter(
             (entry) => entry.status === 'WAITING' || entry.status === 'RESERVED',
@@ -391,6 +467,7 @@ export function DiagnosticMyRoomQueuePage() {
         };
 
   const tabCountForBucket = (bucket: DiagnosticServicePointQueueBucketDto): number => {
+    if (activeTab === 'serving') return bucket.calledCount + bucket.inProgressCount;
     if (activeTab === 'ready') return bucket.readyCount;
     if (activeTab === 'waiting') return bucket.waitingCount;
     return bucket.completedCount;
@@ -444,13 +521,16 @@ export function DiagnosticMyRoomQueuePage() {
     '';
 
   const applyActionToCurrentBoard = (result: ManageDiagnosticQueueActionResponseDto) => {
-    const tabStatus = MY_ROOM_QUEUE_TAB_QUERY[activeTab].queueStatus;
+    const belongsInTab =
+      activeTab === 'serving'
+        ? isMyRoomQueueServingEntry(result.entry)
+        : MY_ROOM_QUEUE_TAB_QUERY[activeTab].queueStatuses.includes(result.entry.status);
     queryClient.setQueryData<DiagnosticQueueBoardResponseDto>(currentBoardQueryKey, (previous) => {
       if (!previous) return previous;
 
       const entryKey = result.entry.formattedQueueEntryId;
       const previousEntries = previous.entries ?? previous.items ?? [];
-      const belongsToTab = result.entry.status === tabStatus;
+      const belongsToTab = belongsInTab;
       const wasOnPage = previousEntries.some((entry) => entry.formattedQueueEntryId === entryKey);
       const previousTotal = previous.total ?? previousEntries.length;
       const nextTotal =
@@ -502,8 +582,15 @@ export function DiagnosticMyRoomQueuePage() {
       };
     });
 
-    // Chỉ refetch đúng (điểm, tab, ngày) đang mở; cache các tab/điểm khác giữ nguyên.
+    // Refetch đúng tab đang mở + tab Đang phục vụ (lượt vừa chuyển CALLED/IN_PROGRESS/
+    // COMPLETED đều chảy vào đó); cache các tab/điểm khác giữ nguyên.
     void queryClient.invalidateQueries({ queryKey: currentBoardQueryKey, exact: true });
+    if (activeTab !== 'serving') {
+      void queryClient.invalidateQueries({
+        queryKey: myRoomQueueBoardQueryKey({ ...boardScope, tab: 'serving', page: 1 }),
+        exact: true,
+      });
+    }
   };
 
   const runAction = async (entry: DiagnosticQueueEntryItemDto, actionId: MyRoomQueueActionId) => {
@@ -558,6 +645,17 @@ export function DiagnosticMyRoomQueuePage() {
 
       applyActionToCurrentBoard(result);
       setActionNotice(MY_ROOM_QUEUE_ACTION_SUCCESS[actionId]);
+
+      // Sau Gọi/Bắt đầu/Hoàn tất: giữ lượt đang chọn + đưa KTV tới tab Đang phục vụ —
+      // lượt CALLED/IN_PROGRESS/COMPLETED-chờ-KQ luôn ở đó nên không bao giờ biến mất,
+      // KTV đi tiếp các bước Bắt đầu → Hoàn tất → Nhập KQ + PDF trên cùng màn hình.
+      if (actionId === 'call' || actionId === 'start' || actionId === 'complete') {
+        setDrawerEntryKey(result.entry.formattedQueueEntryId);
+        if (activeTab !== 'serving') {
+          setActiveTabState('serving');
+          setPageState({ page: 1, date: queueDate });
+        }
+      }
     } catch (error) {
       if (error instanceof AxiosError && error.response?.status === 409) {
         setActionError(
@@ -988,31 +1086,52 @@ export function DiagnosticMyRoomQueuePage() {
                   </span>
                 </div>
 
-                <div
-                  role="tablist"
-                  aria-label="Lọc hàng đợi theo nhóm trạng thái"
-                  className="flex flex-wrap gap-1 border-b border-border pb-2"
-                >
-                  {(['ready', 'waiting', 'history'] as const).map((tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      role="tab"
-                      aria-selected={activeTab === tab}
-                      onClick={() => {
-                        setActiveTab(tab);
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="tablist"
+                    aria-label="Lọc hàng đợi theo nhóm trạng thái"
+                    className="flex flex-wrap gap-1 border-b border-border pb-2"
+                  >
+                    {MY_ROOM_QUEUE_TAB_ORDER.map((tab) => (
+                      <button
+                        key={tab}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === tab}
+                        onClick={() => {
+                          setActiveTab(tab);
+                          setPage(1);
+                        }}
+                        data-testid={TAB_TEST_IDS[tab]}
+                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          activeTab === tab
+                            ? 'bg-primary text-white'
+                            : 'bg-white text-sub hover:text-navy'
+                        }`}
+                      >
+                        {MY_ROOM_QUEUE_TAB_QUERY[tab].label} ({tabCounts[tab]})
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative ml-auto min-w-44 flex-1 sm:max-w-72">
+                    <Search
+                      className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sub"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      value={keyword}
+                      onChange={(event) => {
+                        setKeyword(event.target.value);
                         setPage(1);
                       }}
-                      data-testid={TAB_TEST_IDS[tab]}
-                      className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                        activeTab === tab
-                          ? 'bg-primary text-white'
-                          : 'bg-white text-sub hover:text-navy'
-                      }`}
-                    >
-                      {MY_ROOM_QUEUE_TAB_QUERY[tab].label} ({tabCounts[tab]})
-                    </button>
-                  ))}
+                      placeholder="Tìm mã phiếu / số TT / tên bệnh nhân"
+                      aria-label="Tìm kiếm lượt hàng đợi theo mã phiếu, số thứ tự hoặc tên bệnh nhân"
+                      data-testid="my-room-queue-search"
+                      className="h-8 w-full rounded-lg border border-border bg-canvas pl-8 pr-2 text-xs font-semibold text-navy placeholder:font-normal placeholder:text-sub focus:border-primary focus:bg-white focus:outline-none"
+                    />
+                  </div>
                 </div>
               </CardHeader>
               <CardContent className="p-0 px-5 pb-4 pt-2">
@@ -1063,6 +1182,7 @@ export function DiagnosticMyRoomQueuePage() {
           onClose={() => setDrawerEntryKey(null)}
           onAction={(actionId) => void runAction(selectedEntry, actionId)}
           onOpenBlockingEntry={openDrawerByKey}
+          onEnterResult={(target) => navigate(target)}
         />
       )}
     </div>

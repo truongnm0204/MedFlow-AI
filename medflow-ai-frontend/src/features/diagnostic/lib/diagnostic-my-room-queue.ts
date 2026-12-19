@@ -4,7 +4,7 @@ import type { DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
 
 export type MyRoomQueueActionId = 'ready' | 'call' | 'start' | 'complete' | 'missed-turn';
 
-export type MyRoomQueueTab = 'ready' | 'waiting' | 'history';
+export type MyRoomQueueTab = 'serving' | 'ready' | 'waiting' | 'history';
 
 export const MY_ROOM_QUEUE_DEFAULT_PAGE_SIZE = 20;
 
@@ -44,19 +44,82 @@ export function resolveQueueEntryServicePointId(entry: DiagnosticQueueEntryItemD
 
 export interface MyRoomQueueTabQueryConfig {
   label: string;
-  queueStatus: string;
+  /**
+   * Các QueueStatus thuộc tab. Backend chỉ nhận một status/request nên tab có nhiều
+   * status (Đang phục vụ = CALLED + IN_PROGRESS) phải gọi song song rồi gộp client-side.
+   */
+  queueStatuses: readonly string[];
   activeOnly: boolean;
+  /** true = lấy đủ entries active trong một lần tải, không phân trang server. */
+  fetchAll?: boolean;
 }
 
 /**
- * Mỗi tab tải đúng một QueueStatus để tránh kéo cả bảng hàng đợi. Backend hiện nhận một
- * status/request; lịch sử dùng COMPLETED (CANCELLED/SKIPPED sẽ bổ sung khi BE hỗ trợ list).
+ * Tab "Đang phục vụ" gom CALLED + IN_PROGRESS + COMPLETED chưa nhập kết quả — cả quy
+ * trình phục vụ một lượt trên cùng màn hình: Gọi → Bắt đầu → Hoàn tất → Nhập KQ + PDF.
+ * Backend chỉ nhận một status/request nên tab này gọi song song 3 request rồi gộp;
+ * COMPLETED đã nhập KQ (DRAFT trở lên) lọc client-side. Lịch sử dùng COMPLETED
+ * (CANCELLED/SKIPPED sẽ bổ sung khi BE hỗ trợ list).
  */
 export const MY_ROOM_QUEUE_TAB_QUERY: Record<MyRoomQueueTab, MyRoomQueueTabQueryConfig> = {
-  ready: { label: 'Sẵn sàng', queueStatus: 'READY', activeOnly: true },
-  waiting: { label: 'Chờ tiếp nhận', queueStatus: 'WAITING', activeOnly: true },
-  history: { label: 'Lịch sử', queueStatus: 'COMPLETED', activeOnly: false },
+  serving: {
+    label: 'Đang phục vụ',
+    queueStatuses: ['CALLED', 'IN_PROGRESS', 'COMPLETED'],
+    activeOnly: true,
+    fetchAll: true,
+  },
+  ready: { label: 'Sẵn sàng', queueStatuses: ['READY'], activeOnly: true },
+  waiting: { label: 'Chờ tiếp nhận', queueStatuses: ['WAITING'], activeOnly: true },
+  history: { label: 'Lịch sử', queueStatuses: ['COMPLETED'], activeOnly: false },
 };
+
+export const MY_ROOM_QUEUE_TAB_ORDER: readonly MyRoomQueueTab[] = [
+  'serving',
+  'ready',
+  'waiting',
+  'history',
+];
+
+export function isMyRoomQueueServingStatus(status: string): boolean {
+  return status === 'CALLED' || status === 'IN_PROGRESS';
+}
+
+/** Kết quả chưa từng được nhập — BE dùng NONE/PENDING/'' hoặc PERFORMED_AWAITING_RESULT. */
+const RESULT_STATUS_NOT_ENTERED: Record<string, true> = {
+  '': true,
+  NONE: true,
+  PENDING: true,
+  PERFORMED_AWAITING_RESULT: true,
+};
+
+/**
+ * Lượt COMPLETED còn nằm trong quy trình phục vụ = chưa có kết quả hoặc kết quả mới ở
+ * trạng thái chờ nhập. Khi KTV đã nhập KQ (DRAFT/PRELIMINARY/PENDING_VERIFY) hoặc đã
+ * duyệt (FINALIZED/VERIFIED), lượt ra khỏi tab Đang phục vụ.
+ */
+export function isMyRoomQueueEntryAwaitingResult(
+  entry: Pick<DiagnosticQueueEntryItemDto, 'resultStatus' | 'isResultFinalized' | 'hasResult'>,
+): boolean {
+  if (entry.isResultFinalized) return false;
+  const normalized = entry.resultStatus?.trim().toUpperCase() ?? '';
+  if (RESULT_STATUS_NOT_ENTERED[normalized]) return true;
+  if (entry.hasResult === false && normalized === '') return true;
+  return false;
+}
+
+/**
+ * Một lượt thuộc tab Đang phục vụ: đang gọi/đang thực hiện, hoặc đã hoàn tất kỹ thuật
+ * nhưng chưa nhập kết quả.
+ */
+export function isMyRoomQueueServingEntry(
+  entry: Pick<
+    DiagnosticQueueEntryItemDto,
+    'status' | 'resultStatus' | 'isResultFinalized' | 'hasResult'
+  >,
+): boolean {
+  if (isMyRoomQueueServingStatus(entry.status)) return true;
+  return entry.status === 'COMPLETED' && isMyRoomQueueEntryAwaitingResult(entry);
+}
 
 export interface MyRoomQueueActionView {
   id: MyRoomQueueActionId;
@@ -186,6 +249,8 @@ export function buildMyRoomQueueActions(
 /**
  * Một nút chính theo trạng thái: Gọi → Xác nhận có mặt (nếu cần) → Bắt đầu → Hoàn tất.
  * Không tự suy diễn trạng thái mới; chỉ chọn trong các thao tác DTO đã cho phép.
+ * COMPLETED không có thao tác điều phối — bước tiếp theo là Nhập KQ + PDF (điều hướng
+ * riêng, xem `myRoomQueueResultEntryTarget`).
  */
 export function pickPrimaryMyRoomQueueAction(
   entry: DiagnosticQueueEntryItemDto,
@@ -200,6 +265,22 @@ export function pickPrimaryMyRoomQueueAction(
   if (entry.status === 'WAITING' || entry.status === 'RESERVED') return byId('ready');
 
   return actions.find((action) => action.enabled) ?? byId('complete');
+}
+
+/**
+ * Đích điều hướng mở panel Nhập KQ + PDF (workbench) cho lượt COMPLETED chưa nhập
+ * kết quả. Trả null khi lượt không còn chờ nhập KQ hoặc thiếu mã phiếu để định danh ca.
+ */
+export function myRoomQueueResultEntryTarget(
+  entry: Pick<
+    DiagnosticQueueEntryItemDto,
+    'status' | 'resultStatus' | 'isResultFinalized' | 'hasResult' | 'orderCode'
+  >,
+): string | null {
+  if (!isMyRoomQueueServingEntry(entry) || entry.status !== 'COMPLETED') return null;
+  const orderCode = entry.orderCode?.trim();
+  if (!orderCode) return null;
+  return `/diagnostic/workbench?order=${encodeURIComponent(orderCode)}`;
 }
 
 export function formatQueueTime(iso?: string | null): string {

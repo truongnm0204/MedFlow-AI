@@ -5,6 +5,7 @@ import type {
   ServicePointQueueDto,
 } from '../types/examination-queue.types';
 import type { SecondaryActionContext } from '../types/workbench.types';
+import { resolveQueuePrimaryAction } from '../utils/workbench-actions';
 import { entryActions } from '../utils/workbench-secondary-queue';
 
 const SERVICE_POINT: ServicePointQueueDto = {
@@ -123,5 +124,52 @@ describe('workbench entryActions — xác nhận có mặt lượt quay lại', 
     delete entry.presenceConfirmed;
     const actions = entryActions(entry, SERVICE_POINT, context);
     expect(actions.find((item) => item.label === 'Xác nhận có mặt')).toBeUndefined();
+  });
+
+  it('lượt WAITING/READY presence pending → menu có "Gọi bệnh nhân" khoá kèm lý do', () => {
+    const context = buildContext();
+    const actions = entryActions(buildEntry({ presenceConfirmed: false }), SERVICE_POINT, context);
+    const callAction = actions.find((item) => item.label === 'Gọi bệnh nhân');
+    expect(callAction).toBeDefined();
+    expect(callAction?.disabledReason).toBe('Cần xác nhận có mặt trước khi gọi.');
+  });
+
+  it('lượt đã xác nhận có mặt → menu không còn "Gọi bệnh nhân" khoá', () => {
+    const context = buildContext();
+    const actions = entryActions(buildEntry({ presenceConfirmed: true }), SERVICE_POINT, context);
+    expect(actions.find((item) => item.label === 'Gọi bệnh nhân')).toBeUndefined();
+  });
+});
+
+describe('resolveQueuePrimaryAction — nút chính ngăn lượt quay lại', () => {
+  it('presence pending + WAITING → nút chính là "Xác nhận có mặt" mở được, không phải Gọi', () => {
+    const action = resolveQueuePrimaryAction(buildEntry({ presenceConfirmed: false }));
+    expect(action.label).toBe('Xác nhận có mặt');
+    expect(action.disabledReason ?? null).toBeNull();
+    expect(action.intent.kind).toBe('confirm-presence');
+  });
+
+  it('presence pending + READY → nút chính vẫn là "Xác nhận có mặt"', () => {
+    const action = resolveQueuePrimaryAction(
+      buildEntry({ presenceConfirmed: false, status: 'READY' }),
+    );
+    expect(action.label).toBe('Xác nhận có mặt');
+    expect(action.intent.kind).toBe('confirm-presence');
+  });
+
+  it('đã xác nhận có mặt → nút chính trở lại "Gọi bệnh nhân"', () => {
+    const action = resolveQueuePrimaryAction(
+      buildEntry({ presenceConfirmed: true, presenceStatus: 'PRESENT' }),
+    );
+    expect(action.label).toBe('Gọi bệnh nhân');
+    expect(action.intent).toEqual({ kind: 'queue-status', targetStatus: 'CALLED' });
+  });
+
+  it('lượt khám thường (EXAMINATION) chưa đến → giữ nguyên nút Gọi khoá theo lý do hiện diện', () => {
+    const action = resolveQueuePrimaryAction(
+      buildEntry({ queueType: 'EXAMINATION', presenceStatus: 'NOT_ARRIVED' }),
+    );
+    expect(action.label).toBe('Gọi bệnh nhân');
+    expect(action.intent.kind).toBe('queue-status');
   });
 });
