@@ -13,10 +13,19 @@ public static class QueuePolicyKeys
     public const string PublicNumberImmutable = "public_number_immutable";
     public const string ManualPriorityRequiresVerification = "manual_priority_requires_verification";
 
+    /// <summary>
+    /// Position-hold policy for DIAGNOSTIC + RETURN_CONSULTATION queues (migration 068):
+    /// JSON {"enabled": bool, "minutes": int} — default enabled with 15 minutes grace.
+    /// </summary>
+    public const string ClsReturnHold = "cls_return_hold";
+
     public const string PropMinutes = "minutes";
     public const string PropPriority = "priority";
     public const string PropNormal = "normal";
     public const string PropEnabled = "enabled";
+
+    public const int DefaultHoldGraceMinutes = 15;
+    public const bool DefaultHoldEnabled = true;
 
     public const int DefaultGraceMinutes = 15;
     public const int DefaultExpectedDurationMinutes = 20;

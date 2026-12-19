@@ -429,6 +429,53 @@ public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingServi
             }
         }
 
+        // Giờ dự kiến được gọi (migration 068): đếm số lượt CLS hoạt động phía trước trong cùng điểm phục vụ
+        // (xếp theo thứ tự ưu tiên rồi FIFO ReadyAt như hàng thực tế) × thời lượng dịch vụ ước tính.
+        var nowLocalForEstimate = HospitalClock.GetNow(_timeProvider);
+        var todayForEstimate = DateOnly.FromDateTime(nowLocalForEstimate);
+        var estimateDurationMinutes = await ResolveEstimateDurationMinutesAsync(hospitalId, ct);
+
+        var involvedSpIds = queuesById.Values
+            .Select(q => q.CurrentServicePointId ?? q.ServicePointId)
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
+        var activeEntriesBySpId = new Dictionary<long, List<QueueEntry>>();
+        if (involvedSpIds.Count > 0)
+        {
+            List<QueueEntry> activeEntries;
+            try
+            {
+                activeEntries = await _db.QueueEntries.AsNoTracking()
+                    .Where(q =>
+                        q.QueueDate == todayForEstimate &&
+                        !q.CompletedAt.HasValue &&
+                        q.QueueType != null && q.QueueType.ToUpper() == "DIAGNOSTIC" &&
+                        q.Status != null &&
+                        (q.Status.ToUpper() == "WAITING" || q.Status.ToUpper() == "READY" ||
+                         q.Status.ToUpper() == "CALLED" || q.Status.ToUpper() == "IN_PROGRESS") &&
+                        involvedSpIds.Contains(q.CurrentServicePointId ?? q.ServicePointId ?? -1))
+                    .ToListAsync(ct);
+            }
+            catch (NotSupportedException)
+            {
+                activeEntries = [];
+            }
+
+            foreach (var entry in activeEntries)
+            {
+                var spId = entry.CurrentServicePointId ?? entry.ServicePointId ?? 0;
+                if (!activeEntriesBySpId.TryGetValue(spId, out var list))
+                {
+                    list = [];
+                    activeEntriesBySpId[spId] = list;
+                }
+
+                list.Add(entry);
+            }
+        }
+
         var items = orders.Select(order =>
         {
             servicesById.TryGetValue(order.ServiceId ?? 0, out var service);
@@ -437,6 +484,21 @@ public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingServi
             queuesById.TryGetValue(order.QueueEntryId ?? 0, out var queue);
             latestDeclineByOrderId.TryGetValue(order.Id, out var decline);
             var orderStatus = NormalizeStatusKey(order.Status);
+
+            string? estimatedCallAt = null;
+            if (queue is not null &&
+                NormalizeStatusKey(queue.Status) is "WAITING" or "READY" or "RESERVED" &&
+                !string.Equals(queue.PresenceStatus?.Trim(), "LEFT", StringComparison.OrdinalIgnoreCase))
+            {
+                var spId = queue.CurrentServicePointId ?? queue.ServicePointId ?? 0;
+                if (activeEntriesBySpId.TryGetValue(spId, out var spEntries))
+                {
+                    var aheadCount = CountDiagnosticQueueAhead(spEntries, queue);
+                    estimatedCallAt = MedFlow.Application.Services.Visits.Queueing.QueueHoldClock.ToIso8601(
+                        nowLocalForEstimate.AddMinutes(aheadCount * estimateDurationMinutes));
+                }
+            }
+
             return new DiagnosticOrderAssignmentItemDto(
                 OrderId: order.Id,
                 OrderCode: order.OrderCode,
@@ -469,7 +531,9 @@ public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingServi
                 IsExecuted: orderStatus is "IN_PROGRESS" or "COMPLETED" or "PERFORMED_AWAITING_RESULT",
                 IsDeclined: decline is not null,
                 DeclineReason: decline?.Reason,
-                DeclinedAt: decline?.CreatedAt);
+                DeclinedAt: decline?.CreatedAt,
+                EstimatedCallAt: estimatedCallAt,
+                HoldExpiresAt: MedFlow.Application.Services.Visits.Queueing.QueueHoldClock.ToIso8601(queue?.HoldExpiresAt));
         }).ToList();
 
         // Phiếu #871 gộp nhiều chỉ định theo lượt khám: đầu phiếu in một QR VS- (một mã cho cả lượt khám,
@@ -663,4 +727,79 @@ public sealed class DiagnosticOrderRoutingService : IDiagnosticOrderRoutingServi
         "CANCELLED" => "Đã hủy",
         _ => status,
     };
+
+    /// <summary>
+    /// Thời lượng dịch vụ ước tính (phút) cho giờ dự kiến được gọi — policy expected_duration_minutes
+    /// dùng chung của hàng đợi, mặc định 20 khi chưa cấu hình.
+    /// </summary>
+    private async Task<int> ResolveEstimateDurationMinutesAsync(long hospitalId, CancellationToken ct)
+    {
+        try
+        {
+            var policies = await MedFlow.Application.Services.Visits.Queueing.QueueOrderingPolicyLoader.LoadAsync(
+                _db,
+                hospitalId,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                ct);
+            return policies.ForServicePoint(null).ExpectedDurationMinutes
+                ?? MedFlow.Application.Services.Policies.QueuePolicyKeys.DefaultExpectedDurationMinutes;
+        }
+        catch (NotSupportedException)
+        {
+            return MedFlow.Application.Services.Policies.QueuePolicyKeys.DefaultExpectedDurationMinutes;
+        }
+    }
+
+    /// <summary>
+    /// Đếm số lượt CLS hoạt động xếp trước <paramref name="self"/> trong cùng điểm phục vụ,
+    /// theo đúng thứ tự hàng thực tế: lượt đang gọi/thực hiện trước, rồi FIFO theo ReadyAt/ArrivedAt;
+    /// ca khẩn STAT/URGENT luôn vượt lên trước nên người thường không bao giờ bị tính là trước ca khẩn.
+    /// </summary>
+    private static int CountDiagnosticQueueAhead(IReadOnlyList<QueueEntry> servicePointEntries, QueueEntry self)
+    {
+        static int PriorityRank(string? priority) => priority?.Trim().ToUpperInvariant() switch
+        {
+            "STAT" => 0,
+            "URGENT" => 1,
+            _ => 2,
+        };
+
+        var selfTime = self.ReadyAt ?? self.ArrivedAt ?? DateTime.MaxValue;
+        var count = 0;
+        foreach (var other in servicePointEntries)
+        {
+            if (other.Id == self.Id)
+            {
+                continue;
+            }
+
+            var otherStatus = other.Status?.Trim().ToUpperInvariant();
+            if (otherStatus is "CALLED" or "IN_PROGRESS")
+            {
+                count++;
+                continue;
+            }
+
+            var otherPriority = other.ManualPriority;
+            var selfPriorityRank = PriorityRank(self.ManualPriority);
+            var otherPriorityRank = PriorityRank(otherPriority);
+            if (otherPriorityRank < selfPriorityRank)
+            {
+                count++;
+                continue;
+            }
+
+            if (otherPriorityRank == selfPriorityRank)
+            {
+                var otherTime = other.ReadyAt ?? other.ArrivedAt ?? DateTime.MaxValue;
+                if (otherTime < selfTime ||
+                    (otherTime == selfTime && (other.QueueNumber ?? int.MaxValue) < (self.QueueNumber ?? int.MaxValue)))
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
 }

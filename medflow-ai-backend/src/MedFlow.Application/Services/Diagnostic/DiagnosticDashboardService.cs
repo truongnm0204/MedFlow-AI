@@ -576,12 +576,15 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
             var orderCode = $"CLS-{timestamp:yyyy}-{encounterId:D4}";
 
             var queueNumber = index + 1;
+            QueueEntry? linkedQueueEntry = null;
             if (appointment is not null &&
-                diagnosticQueueByAppointmentId.TryGetValue(appointment.Id, out var queueEntry) &&
-                queueEntry.QueueNumber.HasValue &&
-                queueEntry.QueueNumber.Value > 0)
+                diagnosticQueueByAppointmentId.TryGetValue(appointment.Id, out var queueEntry))
             {
-                queueNumber = queueEntry.QueueNumber.Value;
+                linkedQueueEntry = queueEntry;
+                if (queueEntry.QueueNumber.HasValue && queueEntry.QueueNumber.Value > 0)
+                {
+                    queueNumber = queueEntry.QueueNumber.Value;
+                }
             }
 
             var ticketNo = $"C{queueNumber:D3}";
@@ -601,7 +604,8 @@ public sealed class DiagnosticDashboardService : IDiagnosticDashboardService
                 OrderingDoctor: orderingDoctor,
                 OrderedAt: orderedAt,
                 Priority: priority,
-                Status: status);
+                Status: status,
+                HoldExpiresAt: MedFlow.Application.Services.Visits.Queueing.QueueHoldClock.ToIso8601(linkedQueueEntry?.HoldExpiresAt));
 
             queue.Add(queueItem);
 

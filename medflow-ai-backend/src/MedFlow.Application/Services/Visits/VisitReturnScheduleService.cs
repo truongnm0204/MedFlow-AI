@@ -1615,12 +1615,111 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         var hospitalIds = schedules.Select(s => s.HospitalId).Distinct().ToList();
         var windowByHospital = await LoadReturnWindowsAsync(hospitalIds, nowUtc, ct);
 
+        // Giữ chỗ hàng quay lại (migration 068): nạp lượt RETURN_CONSULTATION đang hoạt động của các visit
+        // để phiếu hẹn hiển thị giờ dự kiến được gọi + mốc hết ân hạn giữ chỗ.
+        var nowLocal = HospitalClock.GetNow(_timeProvider);
+        var todayLocal = DateOnly.FromDateTime(nowLocal);
+        var estimateDurationMinutes = MedFlow.Application.Services.Policies.QueuePolicyKeys.DefaultExpectedDurationMinutes;
+        var activeReturnsByVisitId = new Dictionary<long, QueueEntry>();
+        var aheadCountByQueueEntryId = new Dictionary<long, int>();
+
+        if (visitIds.Count > 0)
+        {
+            List<QueueEntry> todayEntries;
+            try
+            {
+                todayEntries = await _db.QueueEntries.AsNoTracking()
+                    .Where(q =>
+                        q.QueueDate == todayLocal &&
+                        q.QueueType != null &&
+                        q.QueueType.ToUpper() == "RETURN_CONSULTATION" &&
+                        q.VisitId.HasValue &&
+                        visitIds.Contains(q.VisitId.Value) &&
+                        q.Status != null &&
+                        (q.Status.ToUpper() == "WAITING" || q.Status.ToUpper() == "READY" ||
+                         q.Status.ToUpper() == "CALLED" || q.Status.ToUpper() == "IN_PROGRESS"))
+                    .ToListAsync(ct);
+            }
+            catch (NotSupportedException)
+            {
+                todayEntries = [];
+            }
+
+            foreach (var entry in todayEntries.OrderByDescending(e => e.Id))
+            {
+                if (entry.VisitId.HasValue && !activeReturnsByVisitId.ContainsKey(entry.VisitId.Value))
+                {
+                    activeReturnsByVisitId[entry.VisitId.Value] = entry;
+                }
+            }
+
+            var firstHospitalId = hospitalIds.Count > 0 ? hospitalIds[0] : 0;
+            if (firstHospitalId > 0)
+            {
+                try
+                {
+                    var orderingPolicies = await MedFlow.Application.Services.Visits.Queueing.QueueOrderingPolicyLoader.LoadAsync(
+                        _db, firstHospitalId, nowUtc, ct);
+                    estimateDurationMinutes = orderingPolicies.ForServicePoint(null).ExpectedDurationMinutes
+                        ?? estimateDurationMinutes;
+                }
+                catch (NotSupportedException)
+                {
+                    // Giữ mặc định.
+                }
+            }
+
+            // Ước tính số lượt phía trước tại cùng điểm phục vụ: cùng ngày, còn hoạt động, FIFO theo ReadyAt.
+            var spIds = activeReturnsByVisitId.Values
+                .Select(e => e.CurrentServicePointId ?? e.ServicePointId)
+                .Where(id => id.HasValue)
+                .Select(id => id!.Value)
+                .Distinct()
+                .ToList();
+            if (spIds.Count > 0)
+            {
+                List<QueueEntry> spEntries;
+                try
+                {
+                    spEntries = await _db.QueueEntries.AsNoTracking()
+                        .Where(q =>
+                            q.QueueDate == todayLocal &&
+                            !q.CompletedAt.HasValue &&
+                            q.Status != null &&
+                            (q.Status.ToUpper() == "WAITING" || q.Status.ToUpper() == "READY" ||
+                             q.Status.ToUpper() == "CALLED" || q.Status.ToUpper() == "IN_PROGRESS") &&
+                            spIds.Contains(q.CurrentServicePointId ?? q.ServicePointId ?? -1))
+                        .ToListAsync(ct);
+                }
+                catch (NotSupportedException)
+                {
+                    spEntries = [];
+                }
+
+                foreach (var entry in activeReturnsByVisitId.Values)
+                {
+                    var spId = entry.CurrentServicePointId ?? entry.ServicePointId ?? 0;
+                    var selfTime = entry.ReadyAt ?? entry.ArrivedAt ?? DateTime.MaxValue;
+                    var ahead = spEntries.Count(other =>
+                        other.Id != entry.Id &&
+                        (other.CurrentServicePointId ?? other.ServicePointId ?? 0) == spId &&
+                        (other.Status?.Trim().ToUpperInvariant() is "CALLED" or "IN_PROGRESS" ||
+                         (other.ReadyAt ?? other.ArrivedAt ?? DateTime.MaxValue) < selfTime));
+                    aheadCountByQueueEntryId[entry.Id] = ahead;
+                }
+            }
+        }
+
         return new DtoContext(
             visitsById,
             patientsById,
             ordersById,
             creatorsByUserId,
-            windowByHospital);
+            windowByHospital,
+            activeReturnsByVisitId,
+            aheadCountByQueueEntryId,
+            estimateDurationMinutes,
+            nowLocal);
     }
 
     private static VisitReturnScheduleDto MapDto(
@@ -1642,6 +1741,25 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         var deadline = VisitReturnScheduleRules.GetIncompleteDeadline(
             schedule.ScheduledReturnAt,
             windowDays);
+
+        // Giữ chỗ hàng quay lại (migration 068): phiếu hẹn phản ánh lượt quay lại đang hoạt động (nếu đã cấp).
+        string? estimatedCallAt = null;
+        string? holdExpiresAt = null;
+        if (context.ActiveReturnEntriesByVisitId is not null &&
+            context.ActiveReturnEntriesByVisitId.TryGetValue(schedule.VisitId, out var returnEntry))
+        {
+            holdExpiresAt = MedFlow.Application.Services.Visits.Queueing.QueueHoldClock.ToIso8601(returnEntry.HoldExpiresAt);
+
+            var entryStatus = returnEntry.Status?.Trim().ToUpperInvariant();
+            if (entryStatus is "WAITING" or "READY" &&
+                context.EstimateNowLocal != default &&
+                context.ReturnAheadCountsByQueueEntryId is not null &&
+                context.ReturnAheadCountsByQueueEntryId.TryGetValue(returnEntry.Id, out var aheadCount))
+            {
+                estimatedCallAt = MedFlow.Application.Services.Visits.Queueing.QueueHoldClock.ToIso8601(
+                    context.EstimateNowLocal.AddMinutes(aheadCount * context.EstimateDurationMinutes));
+            }
+        }
 
         return new VisitReturnScheduleDto(
             Id: schedule.Id,
@@ -1672,7 +1790,9 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
             LastStatusChangedAt: schedule.LastStatusChangedAt,
             Version: schedule.Version,
             IncompleteDeadline: deadline,
-            IsIncompleteDue: nowLocal > deadline);
+            IsIncompleteDue: nowLocal > deadline,
+            EstimatedCallAt: estimatedCallAt,
+            HoldExpiresAt: holdExpiresAt);
     }
 
     private async Task<VisitReturnScheduleTicketDto> BuildTicketAsync(
@@ -1878,5 +1998,9 @@ public sealed class VisitReturnScheduleService : IVisitReturnScheduleService
         IReadOnlyDictionary<long, Patient> PatientsById,
         IReadOnlyDictionary<long, DiagnosticOrder> OrdersById,
         IReadOnlyDictionary<long, Staff> CreatorsByUserId,
-        IReadOnlyDictionary<long, int> WindowByHospital);
+        IReadOnlyDictionary<long, int> WindowByHospital,
+        IReadOnlyDictionary<long, QueueEntry>? ActiveReturnEntriesByVisitId = null,
+        IReadOnlyDictionary<long, int>? ReturnAheadCountsByQueueEntryId = null,
+        int EstimateDurationMinutes = 20,
+        DateTime EstimateNowLocal = default);
 }

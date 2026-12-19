@@ -290,6 +290,26 @@ public sealed class ReturnAutoEnrollmentService : IReturnAutoEnrollmentService
                     .OrderByDescending(q => q.Id)
                     .FirstOrDefault(q => AppointmentBookingRules.NormalizeStatusKey(q.Status) != "CANCELLED");
 
+                // Giữ chỗ hàng quay lại (migration 068): neo cửa sổ ân hạn từ giờ dự kiến được gọi.
+                // Ước tính: số lượt hoạt động phía trước tại cùng điểm phục vụ × thời lượng khám dự kiến.
+                var holdPolicy = await MedFlow.Application.Services.Policies.QueueHoldPolicyReader.LoadAsync(
+                    _db,
+                    hospitalId,
+                    servicePoint?.Id,
+                    nowUtc,
+                    ct);
+                DateTime? holdExpiresAt = null;
+                if (holdPolicy.Enabled)
+                {
+                    var orderingPolicies = await MedFlow.Application.Services.Visits.Queueing.QueueOrderingPolicyLoader.LoadAsync(
+                        _db, hospitalId, nowUtc, ct);
+                    var durationMinutes = orderingPolicies.ForServicePoint(servicePoint?.Id).ExpectedDurationMinutes
+                        ?? MedFlow.Application.Services.Policies.QueuePolicyKeys.DefaultExpectedDurationMinutes;
+
+                    var aheadCount = await CountActiveAheadAtServicePointAsync(servicePoint?.Id, todayLocal, ct);
+                    holdExpiresAt = nowLocal.AddMinutes((aheadCount * durationMinutes) + holdPolicy.GraceMinutes);
+                }
+
                 var ticket = new QueueEntry
                 {
                     VisitId = visit.Id,
@@ -307,6 +327,7 @@ public sealed class ReturnAutoEnrollmentService : IReturnAutoEnrollmentService
                     PresenceConfirmedAt = null,
                     ArrivalClass = visit.AppointmentId.HasValue ? "ON_TIME_OR_GRACE" : "WALK_IN",
                     ReadyAt = nowLocal,
+                    HoldExpiresAt = holdExpiresAt,
                     ManualPriority = ClinicalQueueRules.NormalizeStoredPriority(referenceClinical?.ManualPriority),
                     Source = QueueEntrySources.AutoReturn,
                     IdempotencyKey = BuildIdempotencyKey(visit.Id, todayLocal),
@@ -518,6 +539,38 @@ public sealed class ReturnAutoEnrollmentService : IReturnAutoEnrollmentService
         }
 
         return ActiveQueueStatuses.Contains(AppointmentBookingRules.NormalizeStatusKey(entry.Status));
+    }
+
+    /// <summary>
+    /// Số lượt khám/quay lại đang hoạt động tại điểm phục vụ trong ngày — dùng ước tính
+    /// giờ dự kiến được gọi cho lượt quay lại mới (migration 068).
+    /// </summary>
+    private async Task<int> CountActiveAheadAtServicePointAsync(
+        long? servicePointId,
+        DateOnly todayLocal,
+        CancellationToken ct)
+    {
+        try
+        {
+            return await _db.QueueEntries
+                .AsNoTracking()
+                .Where(q =>
+                    q.QueueDate == todayLocal &&
+                    !q.CompletedAt.HasValue &&
+                    (servicePointId.HasValue
+                        ? (q.ServicePointId == servicePointId.Value || q.CurrentServicePointId == servicePointId.Value)
+                        : (q.ServicePointId == null && q.CurrentServicePointId == null)) &&
+                    q.Status != null &&
+                    (q.Status.ToUpper() == "WAITING" ||
+                     q.Status.ToUpper() == "READY" ||
+                     q.Status.ToUpper() == "CALLED" ||
+                     q.Status.ToUpper() == "IN_PROGRESS"))
+                .CountAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            return 0;
+        }
     }
 
     private async Task<QueueServicePoint?> ResolveClinicalServicePointAsync(
