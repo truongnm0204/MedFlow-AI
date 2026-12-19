@@ -37,4 +37,18 @@ public class QueueEntry
     /// AUTO_RETURN entries are not callable before this timestamp (migration 061).
     /// </summary>
     public DateTime? PresenceConfirmedAt { get; set; }
+
+    /// <summary>
+    /// First time this entry actually reached CALLED (the real "turn" anchor for CLS/return hold).
+    /// Used to re-seat the patient at their original position when they return inside the grace
+    /// window (migration 068).
+    /// </summary>
+    public DateTime? OriginalCalledAt { get; set; }
+
+    /// <summary>
+    /// End of the position-hold grace window. While set and in the future, an absent patient keeps
+    /// their original queue position; once past, the entry converts to SKIPPED as before and a
+    /// restore goes to the back of the normal group (migration 068).
+    /// </summary>
+    public DateTime? HoldExpiresAt { get; set; }
 }

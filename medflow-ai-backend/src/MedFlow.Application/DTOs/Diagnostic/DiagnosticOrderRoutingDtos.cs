@@ -58,7 +58,9 @@ public sealed record DiagnosticOrderAssignmentItemDto(
     bool IsExecuted,
     bool IsDeclined,
     string? DeclineReason,
-    DateTime? DeclinedAt);
+    DateTime? DeclinedAt,
+    string? EstimatedCallAt = null,
+    string? HoldExpiresAt = null);
 
 public sealed record DiagnosticOrderAssignmentSlipDto(
     long VisitId,

@@ -1104,10 +1104,30 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
     {
         var orderingResult = ExaminationQueueOrderingEngine.Evaluate(orderingItems, policy, nowLocal, consecutivePriorityCounter);
         var boardEntries = new List<QueueBoardEntry>(orderingResult.OrderedIndices.Count);
+
+        // Giờ dự kiến được gọi (migration 068): với các lượt đang chờ, ước tính từ số lượt phía trước
+        // trong cùng nhóm xếp hàng × thời lượng khám dự kiến (policy expected_duration_minutes).
+        var durationMinutes = policy.ExpectedDurationMinutes
+            ?? MedFlow.Application.Services.Policies.QueuePolicyKeys.DefaultExpectedDurationMinutes;
+        var activeServingOrders = orderingResult.OrderedIndices
+            .Select(i => orderingResult.Evaluations[i].ServingOrder)
+            .Where(o => o > 0)
+            .ToList();
+        var minActiveServingOrder = activeServingOrders.Count > 0 ? activeServingOrders.Min() : 0;
+
         foreach (var idx in orderingResult.OrderedIndices)
         {
             var eval = orderingResult.Evaluations[idx];
             var (rawDto, rawQueueEntry, checkedInSortTime) = rawEntries[idx];
+
+            string? estimatedCallAt = null;
+            if (rawDto.Status is "WAITING" or "READY" && eval.ServingOrder > 0)
+            {
+                var aheadCount = Math.Max(0, eval.ServingOrder - Math.Max(1, minActiveServingOrder));
+                estimatedCallAt = Queueing.QueueHoldClock.ToIso8601(
+                    nowLocal.AddMinutes(aheadCount * durationMinutes));
+            }
+
             var evaluatedDto = rawDto with
             {
                 ServingOrder = eval.ServingOrder,
@@ -1118,6 +1138,8 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
                 HoldReason = eval.HoldReason,
                 QueueGroup = ResolveQueueGroup(rawDto.Status, eval.IsEligible),
                 IneligibleReason = eval.IneligibleReason,
+                EstimatedCallAt = estimatedCallAt,
+                HoldExpiresAt = Queueing.QueueHoldClock.ToIso8601(rawQueueEntry?.HoldExpiresAt),
             };
 
             boardEntries.Add(new QueueBoardEntry(evaluatedDto, rawQueueEntry, eval, checkedInSortTime));

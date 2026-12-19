@@ -1157,13 +1157,40 @@ public sealed class DiagnosticQueueServiceTests : IDisposable
             new UpdateDiagnosticQueueStatusRequest(TargetStatus: "CALLED"));
         Assert.Equal("CALLED", called.CurrentStatus);
 
-        // Mark missed turn (CALLED -> SKIPPED)
-        var skipped = await _service.MarkDiagnosticMissedTurnAsync(
+        // First miss inside the hold grace window (migration 068, default on): the entry is held
+        // (WAITING + LEFT) instead of skipped, keeping its original position for the grace period.
+        var held = await _service.MarkDiagnosticMissedTurnAsync(
             actorUserId: 7,
             idOrCode: "q-012",
             request: new DiagnosticQueueTurnActionRequest(
                 Reason: "Gọi 3 lần qua loa bệnh nhân chưa có mặt tại phòng X-quang",
                 ExpectedStateVersion: called.StateVersion));
+
+        Assert.Equal("HOLD_GRANTED", held.ActionOutcome);
+        Assert.Equal("WAITING", held.CurrentStatus);
+        Assert.Equal("LEFT", held.PresenceStatus);
+
+        // Re-marking while the hold window is still open is rejected with a hold-active conflict.
+        var holdActiveEx = await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.MarkDiagnosticMissedTurnAsync(
+                actorUserId: 7,
+                idOrCode: "q-012",
+                request: new DiagnosticQueueTurnActionRequest(
+                    Reason: "Gọi tiếp nhưng bệnh nhân vẫn chưa có mặt tại phòng X-quang",
+                    ExpectedStateVersion: held.StateVersion)));
+        Assert.Contains("DIAGNOSTIC_HOLD_ACTIVE", holdActiveEx.Message);
+
+        // Fast-forward past the grace window: the next missed-turn mark converts to SKIPPED as before.
+        var entryForExpiry = await _dbContext.QueueEntries.FindAsync(12L);
+        entryForExpiry!.HoldExpiresAt = entryForExpiry.HoldExpiresAt!.Value.AddMinutes(-30);
+        await _dbContext.SaveChangesAsync();
+
+        var skipped = await _service.MarkDiagnosticMissedTurnAsync(
+            actorUserId: 7,
+            idOrCode: "q-012",
+            request: new DiagnosticQueueTurnActionRequest(
+                Reason: "Gọi 3 lần qua loa bệnh nhân chưa có mặt tại phòng X-quang",
+                ExpectedStateVersion: held.StateVersion));
 
         Assert.Equal("MISSED_TURN", skipped.ActionOutcome);
         Assert.Equal("SKIPPED", skipped.CurrentStatus);

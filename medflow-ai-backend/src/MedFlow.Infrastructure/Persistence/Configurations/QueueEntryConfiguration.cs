@@ -115,8 +115,20 @@ public class QueueEntryConfiguration : IEntityTypeConfiguration<QueueEntry>
             .HasColumnName("presence_confirmed_at")
             .HasColumnType("timestamp without time zone");
 
+        builder.Property(q => q.OriginalCalledAt)
+            .HasColumnName("original_called_at")
+            .HasColumnType("timestamp without time zone");
+
+        builder.Property(q => q.HoldExpiresAt)
+            .HasColumnName("hold_expires_at")
+            .HasColumnType("timestamp without time zone");
+
         builder.HasIndex(q => new { q.QueueType, q.Status, q.PresenceConfirmedAt })
             .HasDatabaseName("ix_queue_entries_type_status_presence_confirmed");
+
+        builder.HasIndex(q => new { q.QueueType, q.Status, q.HoldExpiresAt })
+            .HasDatabaseName("ix_queue_entries_active_hold_expiry")
+            .HasFilter("\"hold_expires_at\" IS NOT NULL");
 
         builder.HasIndex(q => q.DiagnosticOrderId)
             .HasDatabaseName("ix_queue_entries_diagnostic_order_id");

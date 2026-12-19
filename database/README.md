@@ -53,6 +53,7 @@ database/
 │   ├── 052_checkin_early_window_policy.sql        # reception scheduled check-in early window: APPOINTMENT/checkin_early_minutes default 120 minutes
 │   ├── 053_examination_price_frame_and_doctor_prices.sql # B3 #98: examination_price_ranges (per service min/max), doctor_service_prices, confirmed-price snapshots on appointments/visits/visit_charges + seeded frame/doctor prices by academic title
 │   └── 062_doctor_default_room_and_phone.sql      # Issues #954/#958: doctors.default_room_id (FK -> hospital_rooms) and doctors.work_phone (varchar 30)
+│       068_queue_hold_cls_return.sql              # CLS/return queue position hold: queue_entries.original_called_at + hold_expires_at (nullable) + partial expiry index
 ├── scripts/
 │   ├── preflight_023_audit.sql                    # read-only preflight audit for Migration 023
 │   ├── preflight_024_audit.sql                    # read-only preflight audit for Migration 024

@@ -14,6 +14,97 @@ namespace MedFlow.Application.Services.Visits;
 public sealed partial class ExaminationQueueService
 {
     public const string CallNextAction = "QUEUE_CALL_NEXT";
+    public const string ReturnHoldExpiredAction = "QUEUE_RETURN_HOLD_EXPIRED";
+
+    /// <summary>
+    /// Sweep các lượt RETURN_CONSULTATION đã hết ân hạn giữ chỗ (bệnh nhân vẫn vắng) sang SKIPPED.
+    /// Chỉ chạy khi policy cls_return_hold bật; tuyệt đối không đụng lượt EXAMINATION (kịch bản B giữ nguyên).
+    /// </summary>
+    private async Task SweepExpiredReturnHoldsAsync(
+        long actorUserId,
+        QueueBoard board,
+        QueueBoardBucket boardBucket,
+        DateTime nowUtc,
+        string? ipAddress,
+        CancellationToken ct)
+    {
+        var rawServicePointId = boardBucket.Bucket.RawServicePointId;
+        if (rawServicePointId is null)
+        {
+            return;
+        }
+
+        var holdPolicy = await MedFlow.Application.Services.Policies.QueueHoldPolicyReader.LoadAsync(
+            _db,
+            board.Hospital.Id,
+            rawServicePointId.Value,
+            nowUtc,
+            ct);
+        if (!holdPolicy.Enabled)
+        {
+            return;
+        }
+
+        List<QueueEntry> expired;
+        try
+        {
+            expired = await _db.QueueEntries
+                .Where(q =>
+                    q.QueueDate == board.EffectiveQueueDate &&
+                    q.QueueType != null &&
+                    q.QueueType.ToUpper() == ClinicalQueueRules.QueueTypeReturnConsultation &&
+                    (q.CurrentServicePointId == rawServicePointId.Value || q.ServicePointId == rawServicePointId.Value) &&
+                    q.HoldExpiresAt != null &&
+                    q.HoldExpiresAt <= board.NowLocal &&
+                    q.Status != null &&
+                    (q.Status.ToUpper() == "WAITING" || q.Status.ToUpper() == "READY" || q.Status.ToUpper() == "CALLED") &&
+                    q.PresenceStatus != null &&
+                    (q.PresenceStatus.ToUpper() == "LEFT" || q.PresenceStatus.ToUpper() == "NOT_ARRIVED"))
+                .ToListAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            return;
+        }
+
+        foreach (var entry in expired)
+        {
+            var previousStatus = entry.Status?.Trim().ToUpperInvariant() ?? "WAITING";
+            var previousVersion = entry.StateVersion is > 0 ? entry.StateVersion.Value : 1;
+            entry.Status = "SKIPPED";
+            entry.StartedAt = null;
+            entry.BlockedReason = "Hết thời gian giữ chỗ; bệnh nhân không quay lại phòng khám trong ân hạn.";
+            entry.HoldExpiresAt = null;
+            entry.StateVersion = previousVersion + 1;
+
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = board.Hospital.Id,
+                Action = ReturnHoldExpiredAction,
+                EntityType = QueueStatusService.QueueEntryEntityType,
+                EntityId = entry.Id.ToString(CultureInfo.InvariantCulture),
+                Reason = "Hết ân hạn giữ chỗ lượt quay lại bác sĩ; lượt chuyển bỏ lượt.",
+                ChangeData = JsonSerializer.Serialize(new
+                {
+                    queueEntryId = entry.Id,
+                    visitId = entry.VisitId,
+                    previousStatus,
+                    currentStatus = "SKIPPED",
+                    stateVersion = entry.StateVersion,
+                    servicePointId = rawServicePointId.Value,
+                    queueNumber = entry.QueueNumber,
+                }, JsonOptions),
+                IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+                OccurredAt = nowUtc,
+            });
+        }
+
+        if (expired.Count > 0)
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+    }
 
     public async Task<CallNextPatientResponseDto> CallNextPatientAsync(
         long actorUserId,
@@ -127,6 +218,10 @@ public sealed partial class ExaminationQueueService
         {
             await EnsureRoomHasAvailableCallCapacityAsync(board, physicalRoomId, ct);
         }
+
+        // Giữ chỗ hàng quay lại (migration 068): sweep các lượt RETURN_CONSULTATION quá ân hạn
+        // mà bệnh nhân vẫn chưa có mặt → SKIPPED + audit. KHÔNG đụng lượt khám thường (kịch bản B).
+        await SweepExpiredReturnHoldsAsync(actorUserId, board, boardBucket, nowUtc, ipAddress, ct);
 
         var selected = await SelectVerifiedCallNextCandidateAsync(boardBucket, ct);
         if (selected is null)
@@ -264,6 +359,12 @@ public sealed partial class ExaminationQueueService
         target.PresenceStatus = "PRESENT";
         target.ArrivalClass = selected.Evaluation.EffectiveArrivalClass;
         target.StateVersion = nextVersion;
+        if (selected.Dto.QueueType == ClinicalQueueRules.QueueTypeReturnConsultation)
+        {
+            // Lượt quay lại được gọi tới lượt: đóng cửa sổ giữ chỗ + neo mốc gọi gốc (migration 068).
+            target.HoldExpiresAt = null;
+            target.OriginalCalledAt ??= nowLocal;
+        }
 
         if (visit is not null && selected.Dto.QueueType == ClinicalQueueRules.QueueTypeExamination)
         {
