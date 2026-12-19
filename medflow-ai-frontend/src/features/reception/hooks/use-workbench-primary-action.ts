@@ -104,6 +104,22 @@ export function useWorkbenchPrimaryAction({
       return;
     }
 
+    if (selection.kind === 'queue' && primary.intent.kind === 'assign-room') {
+      openDialog({
+        kind: 'assign-room',
+        target: {
+          visitIdOrCode: selection.entry.visitCode,
+          patientCode: selection.entry.patientCode,
+          patientName: selection.entry.patientName,
+          currentRoomCode: selection.entry.roomCode,
+          priority: selection.entry.priority,
+          assignedDoctorName: selection.entry.doctorName,
+          departmentName: selection.entry.departmentName,
+        },
+      });
+      return;
+    }
+
     if (selection.kind === 'exception') {
       if (primary.intent.kind === 'reassign' && selection.row.appointment) {
         openDialog({

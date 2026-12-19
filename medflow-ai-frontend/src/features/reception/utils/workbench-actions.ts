@@ -16,6 +16,7 @@ export type PrimaryIntent =
   | { kind: 'cash' }
   | { kind: 'transfer' }
   | { kind: 'reassign' }
+  | { kind: 'assign-room' }
   | { kind: 'none' };
 
 export interface ResolvedPrimaryAction {
@@ -52,6 +53,17 @@ function queueEntryDisabledReason(entry: ExaminationQueueEntryDto): string | nul
 }
 
 export function resolveQueuePrimaryAction(entry: ExaminationQueueEntryDto): ResolvedPrimaryAction {
+  // Lượt chưa phân buồng (servicePointId null): mọi intent queue-status đều bị khoá vô dụng
+  // vì không có phòng để gọi vào — nút chính phải là bước mở khoá duy nhất của quy trình:
+  // phân buồng khám. Sau khi phân buồng, entry có servicePointId -> nhánh này không còn
+  // chạy, nút chính tự trở lại Gọi/Xác nhận theo status như thường.
+  if (!entry.servicePointId && entry.status !== 'COMPLETED') {
+    return {
+      label: 'Phân buồng khám',
+      disabledReason: null,
+      intent: { kind: 'assign-room' },
+    };
+  }
   const blocked = queueEntryDisabledReason(entry);
   switch (entry.status) {
     case 'WAITING':
