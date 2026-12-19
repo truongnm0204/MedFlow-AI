@@ -159,6 +159,59 @@ interface ErrorWithResponse {
 export const QUEUE_NOT_CALLABLE_CODE = 'QUEUE_NOT_CALLABLE';
 export const QUEUE_EXAM_FEE_UNPAID_CODE = 'QUEUE_EXAM_FEE_UNPAID';
 export const QUEUE_PRESENCE_REQUIRED_CODE = 'QUEUE_PRESENCE_REQUIRED';
+export const DOCTOR_DAILY_CAPACITY_REACHED_CODE = 'DOCTOR_DAILY_CAPACITY_REACHED';
+export const DOCTOR_SHIFT_CAPACITY_REACHED_CODE = 'DOCTOR_SHIFT_CAPACITY_REACHED';
+
+/** Fallback tiếng Việt khi 409 capacity không kèm detail đọc được (detail BE vẫn được ưu tiên). */
+export const DOCTOR_CAPACITY_REACHED_FALLBACK_MESSAGE =
+  'Phòng/bác sĩ đã đạt sức chứa tối đa — không thể gọi thêm.';
+
+const CAPACITY_ERROR_CODES: Record<string, true> = {
+  [DOCTOR_DAILY_CAPACITY_REACHED_CODE]: true,
+  [DOCTOR_SHIFT_CAPACITY_REACHED_CODE]: true,
+};
+
+function readProblemDetailsParts(error: unknown): {
+  status: number | null;
+  code: string | null;
+  detail: string;
+} {
+  const errorRecord =
+    error !== null && typeof error === 'object' ? (error as ErrorWithResponse) : null;
+  const response = errorRecord?.response;
+  const data = response?.data;
+  const problem =
+    data !== null && typeof data === 'object' ? (data as ProblemDetailsWithCode) : null;
+  const code = typeof problem?.code === 'string' ? problem.code.trim() : null;
+  const detailRaw = problem ? (problem.detail ?? problem.error ?? problem.message) : null;
+  return {
+    status: typeof response?.status === 'number' ? response.status : null,
+    code,
+    detail: typeof detailRaw === 'string' ? detailRaw : '',
+  };
+}
+
+/**
+ * Thông điệp capacity cho luồng gọi số: ưu tiên `detail` tiếng Việt của BE
+ * (đã kèm số đã dùng/giới hạn, bỏ tiền tố `[CODE]`); fallback câu chung khi detail rỗng.
+ * Trả `null` khi lỗi không phải 409 capacity (mã `code` hoặc detail không khớp).
+ */
+export function resolveCapacityCallErrorMessage(error: unknown): string | null {
+  const { status, code, detail } = readProblemDetailsParts(error);
+  if (status !== 409) return null;
+
+  const isCapacityCode = code !== null && CAPACITY_ERROR_CODES[code] === true;
+  const isCapacityDetail = /sức chứa tối đa/i.test(detail);
+  if (!isCapacityCode && !isCapacityDetail) return null;
+
+  if (detail.trim()) {
+    const prefix = code ? `[${code}]` : null;
+    const stripped =
+      prefix && detail.startsWith(prefix) ? detail.slice(prefix.length).trim() : detail.trim();
+    if (stripped) return stripped;
+  }
+  return DOCTOR_CAPACITY_REACHED_FALLBACK_MESSAGE;
+}
 
 export const MANUAL_CALL_QUEUE_NOT_CALLABLE_MESSAGE =
   'Lượt này không thể gọi (đã gọi/đang khám/đã xong).';
@@ -240,6 +293,8 @@ export function resolveManualCallErrorMessage(error: unknown): string {
   if (response?.status === 409) {
     if (code === QUEUE_NOT_CALLABLE_CODE) return MANUAL_CALL_QUEUE_NOT_CALLABLE_MESSAGE;
     if (code === QUEUE_EXAM_FEE_UNPAID_CODE) return MANUAL_CALL_EXAM_FEE_UNPAID_MESSAGE;
+    const capacityMessage = resolveCapacityCallErrorMessage(error);
+    if (capacityMessage) return capacityMessage;
   }
   if (response?.status === 403) return MANUAL_CALL_FORBIDDEN_MESSAGE;
   return getErrorMessage(error, 'Không thể gọi bệnh nhân.');
@@ -262,5 +317,7 @@ export function resolveQueueActionErrorMessage(error: unknown, fallback: string)
   ) {
     return MANUAL_CALL_PRESENCE_REQUIRED_MESSAGE;
   }
+  const capacityMessage = resolveCapacityCallErrorMessage(error);
+  if (capacityMessage) return capacityMessage;
   return getErrorMessage(error, fallback);
 }

@@ -22,7 +22,7 @@ function renderPage() {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  return render(
+  const result = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/doctor/assigned-queue']}>
         <DoctorAssignedQueuePage />
@@ -31,6 +31,7 @@ function renderPage() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return Object.assign(result, { queryClient: qc });
 }
 
 function extractTicketNos(table: HTMLElement): string[] {
@@ -721,5 +722,124 @@ describe('DoctorAssignedQueuePage', () => {
         'Bác sĩ chỉ được gọi bệnh nhân thuộc phòng khám hoặc điểm phục vụ được phân công.',
       ),
     ).not.toBeInTheDocument();
+  });
+
+  it('keeps the manual call dialog open with a visible error on 409 room capacity, and toasts the error so it survives a realtime row removal', async () => {
+    const capacityDetail =
+      'Phòng khám đang có bệnh nhân được gọi hoặc đang khám đạt sức chứa tối đa. Hoàn tất hoặc đánh dấu qua lượt trước khi gọi bệnh nhân tiếp theo.';
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      makeHttpError(409, {
+        status: 409,
+        title: 'Xung đột dữ liệu',
+        detail: capacityDetail,
+      }),
+    );
+
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    fireEvent.click(findManualCallButton(table, 'A015'));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gọi' }));
+
+    // Dialog KHÔNG đóng khi thất bại + hiện đúng detail capacity của BE trong vùng alert.
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((el) => el.textContent?.includes(capacityDetail))).toBe(true);
+    expect(screen.queryByText(/^Đã gọi A015/)).not.toBeInTheDocument();
+
+    // Lỗi đồng thời được toast (role alert) để không bị nuốt mất khi realtime refetch unmount dialog.
+    expect(
+      screen.getAllByTestId('toast-error').some((el) => el.textContent?.includes(capacityDetail)),
+    ).toBe(true);
+  });
+
+  it('maps 409 DOCTOR_DAILY_CAPACITY_REACHED code, stripping the [CODE] prefix from BE detail', async () => {
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      makeHttpError(409, {
+        status: 409,
+        title: 'Xung đột dữ liệu',
+        code: 'DOCTOR_DAILY_CAPACITY_REACHED',
+        detail:
+          '[DOCTOR_DAILY_CAPACITY_REACHED] Bác sĩ đã đạt giới hạn 40 bệnh nhân/ngày (40/40). Vui lòng chọn ngày hoặc bác sĩ khác.',
+      }),
+    );
+
+    renderPage();
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    fireEvent.click(findManualCallButton(table, 'A015'));
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gọi' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+    expect(
+      await screen.findByText(
+        'Bác sĩ đã đạt giới hạn 40 bệnh nhân/ngày (40/40). Vui lòng chọn ngày hoặc bác sĩ khác.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/\[DOCTOR_DAILY_CAPACITY_REACHED\]/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the capacity error visible as toast even when a realtime refetch removes the entry row and unmounts the dialog', async () => {
+    // E2E 22/12: refetch từ realtime QueueChanged thay đổi entries (generatedAtUtc mới)
+    // → dòng entry bị unmount cùng dialog; lỗi phải còn đọc được qua toast.
+    const capacityDetail =
+      'Phòng khám đang có bệnh nhân được gọi hoặc đang khám đạt sức chứa tối đa. Hoàn tất hoặc đánh dấu qua lượt trước khi gọi bệnh nhân tiếp theo.';
+
+    let assignedQueueCalls = 0;
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (url === '/doctor/assigned-queue') {
+        assignedQueueCalls += 1;
+        if (assignedQueueCalls === 1) return { data: DOCTOR_ASSIGNED_QUEUE_MOCK };
+        return {
+          data: {
+            ...DOCTOR_ASSIGNED_QUEUE_MOCK,
+            generatedAtUtc: '2026-11-07T01:05:00Z',
+            servicePoints: DOCTOR_ASSIGNED_QUEUE_MOCK.servicePoints.map((sp) => ({
+              ...sp,
+              entries: sp.entries.filter((e) => e.ticketNo !== 'A015'),
+            })),
+          },
+        };
+      }
+      if (url === '/doctor/me/duty-room') return { data: null };
+      throw new AxiosError('Unmocked endpoint', 'ERR_NETWORK');
+    });
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      makeHttpError(409, { status: 409, title: 'Xung đột dữ liệu', detail: capacityDetail }),
+    );
+
+    const { queryClient } = renderPage();
+    const table = await screen.findByRole('table', { name: 'Hàng đợi P.102' });
+    fireEvent.click(findManualCallButton(table, 'A015'));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xác nhận gọi' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+    expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
+
+    // Realtime broadcast (QueueChanged) tới sau khi mutation lỗi → invalidate + refetch.
+    await queryClient.invalidateQueries({ queryKey: ['doctor', 'assigned-queue'] });
+
+    // Refetch xóa dòng A015 — dialog unmount theo, nhưng lỗi vẫn còn trong toast.
+    await waitFor(() => {
+      expect(assignedQueueCalls).toBeGreaterThanOrEqual(2);
+    });
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      },
+      { timeout: 3000 },
+    );
+    expect(
+      screen.getAllByTestId('toast-error').some((el) => el.textContent?.includes(capacityDetail)),
+    ).toBe(true);
   });
 });

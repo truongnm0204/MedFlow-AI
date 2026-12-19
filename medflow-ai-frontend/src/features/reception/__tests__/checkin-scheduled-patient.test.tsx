@@ -101,25 +101,41 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
   });
 
   describe('CheckInModal', () => {
-    it('shows validation errors if required fields are missing', async () => {
+    it('keeps submit disabled with a hint until identity verified, then shows validation errors for missing fields', async () => {
+      const onSubmit = vi.fn();
       render(
         <CheckInModal
           isOpen={true}
           onClose={vi.fn()}
           appointment={mockAppointment}
-          onSubmit={vi.fn()}
+          onSubmit={onSubmit}
         />,
       );
 
+      // Chưa tick đối chiếu giấy tờ: nút bị khoá, hiện hint, bấm không tác dụng.
       const submitBtn = screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i });
+      expect(submitBtn).toBeDisabled();
+      expect(screen.getByTestId('checkin-identity-required-hint')).toHaveTextContent(
+        'Cần đối chiếu giấy tờ tùy thân (CCCD/VNeID) trước khi cấp STT.',
+      );
+      fireEvent.click(submitBtn);
+      expect(onSubmit).not.toHaveBeenCalled();
+
+      // Tick đối chiếu xong: nút mở, hint biến mất; submit lúc này mới validate các trường còn thiếu.
+      fireEvent.click(
+        screen.getByRole('checkbox', {
+          name: /Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/i,
+        }),
+      );
+      expect(submitBtn).not.toBeDisabled();
+      expect(screen.queryByTestId('checkin-identity-required-hint')).not.toBeInTheDocument();
+
       fireEvent.click(submitBtn);
 
       await waitFor(() => {
         expect(screen.getByText(/Lý do khám sơ bộ phải có ít nhất 3 ký tự/i)).toBeInTheDocument();
-        expect(
-          screen.getByText(/Bắt buộc xác nhận đã đối chiếu giấy tờ tùy thân của bệnh nhân/i),
-        ).toBeInTheDocument();
       });
+      expect(onSubmit).not.toHaveBeenCalled();
     });
 
     it('requires verification for DISABLED_SEVERE and submits the 7-value priority code', async () => {
@@ -407,6 +423,12 @@ describe('Check-in Scheduled Patient Components (Issue #71)', () => {
       );
 
       expect(screen.getByText('Check-in đóng lúc 10:00')).toBeInTheDocument();
+      // Nút chỉ bị khoá bởi điều kiện giấy tờ (chưa tick), không phải cửa sổ check-in.
+      fireEvent.click(
+        screen.getByRole('checkbox', {
+          name: /Đã đối chiếu thông tin CCCD \/ VNeID trùng khớp/i,
+        }),
+      );
       expect(
         screen.getByRole('button', { name: /Xác nhận Check-in & Cấp STT/i }),
       ).not.toBeDisabled();
