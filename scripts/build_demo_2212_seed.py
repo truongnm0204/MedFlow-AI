@@ -1256,12 +1256,16 @@ def build_scenario_data(conn) -> None:
     #     Counted below in verify; if short, top up with DEFERRED/SKIPPED.
     # ====================================================================
     # No IN_PROGRESS here: these CLS points are where scenario E/F/G run, so the room
-    # must be free to accept the live order. READY/WAITING/DEFERRED/SKIPPED/COMPLETED
-    # keep the queue crowded (8+/point) without occupying the single in-progress slot.
+    # must be free to accept the live order. Keep each dedicated point's ACTIVE backlog
+    # (WAITING/READY, the count ResolveForAssignment sorts on) deliberately LOW — the
+    # shared rooms below are seeded busier, so a live order always load-balances onto
+    # its dedicated point (ultrasound -> 209, blood work -> 201/202) with no manual move.
+    # COMPLETED/DEFERRED/SKIPPED still give the queue a crowded look without adding to
+    # the active backlog the router measures.
     CLS_STATE_ROTATION = {
-        201: ["READY", "READY", "WAITING", "DEFERRED", "SKIPPED", "COMPLETED"],
-        202: ["DEFERRED", "READY", "READY", "WAITING", "SKIPPED", "COMPLETED"],
-        209: ["WAITING", "READY", "READY", "DEFERRED", "SKIPPED", "COMPLETED"],
+        201: ["COMPLETED", "DEFERRED", "WAITING", "SKIPPED", "COMPLETED", "READY"],
+        202: ["DEFERRED", "COMPLETED", "WAITING", "SKIPPED", "COMPLETED", "READY"],
+        209: ["COMPLETED", "DEFERRED", "WAITING", "SKIPPED", "COMPLETED", "READY"],
     }
     cls_rotation_idx: dict[int, int] = {201: 0, 202: 0, 209: 0}
     cls_counts: dict[int, int] = {}
@@ -1319,6 +1323,49 @@ def build_scenario_data(conn) -> None:
             ch2 = add_charge(visit, "DIAGNOSTIC", svc, CLS_PRICE[svc], order=order)
             add_payment(visit, [ch1, ch2], cin, "VIETQR")
             cls_counts[point] = cls_counts.get(point, 0) + 1
+
+    # 12a) Baseline ACTIVE backlog in the SHARED diagnostic rooms (213/215/216/217).
+    #   ResolveForAssignment sorts compatible points by least WAITING+READY first and
+    #   only then prefers the service-dedicated point. Because these shared rooms are
+    #   service-agnostic they compete for every CLS service, so they must carry a
+    #   HIGHER active backlog than any dedicated point (which we keep at <=2 active).
+    #   5 active each keeps the shared rooms busy yet always above the dedicated ones
+    #   (dedicated active backlog stays <=4: at most 2 rotation WAITING/READY + the few
+    #   AWAITING_RESULTS overflow orders), so a fresh order never spills here. Each entry
+    #   is a real dept-4 service whose own dedicated point was momentarily full — exactly
+    #   how a shared room legitimately accumulates overflow in production. svc choices
+    #   match the room modality:
+    SHARED_CLS_BACKLOG = {213: 20, 215: 21, 216: 20, 217: 20}  # X-ray overflow=20, EKG overflow=21
+    for spoint, ssvc in SHARED_CLS_BACKLOG.items():
+        for k in range(5):
+            p = crowd_patient()
+            doctor, room, dpoint = cls_src_doctors[cls_src_idx % len(cls_src_doctors)]
+            cls_src_idx += 1
+            service = SVC_GI_FIRST if doctor in (DOC_GI, DOC_GI_ALT) else SVC_NOI_FIRST
+            reason = REASON_GI if doctor in (DOC_GI, DOC_GI_ALT) else REASON_NOI
+            hh, mm = (10, 0) if k % 2 == 0 else (10, 30)
+            slot = add_slot(doctor, service, room, DAY, hh, mm)
+            sched = slot_start_time(slot)
+            appt = add_appointment(p["id"], slot, "CHECKED_IN", ts(DAY, 7, 30), "COUNTER",
+                                   reason, doctor, service, p["_uid"], quoted=True)
+            cin = sched
+            cout = plus(sched, 25)
+            visit = add_visit(p["id"], doctor, room, appt, "AWAITING_RESULTS", cin, None,
+                              "FIRST_VISIT", reason, service=service)
+            add_record(visit, cout, False)
+            icode = ICD["GI" if doctor in (DOC_GI, DOC_GI_ALT) else "NOI"][0][0]
+            add_diagnosis(visit, icode, "Chờ kết quả cận lâm sàng.", cout, status="PROVISIONAL")
+            add_queue(visit, dpoint, "EXAMINATION", "COMPLETED", DAY, sched, cin,
+                      ready=cin, called=plus(cin, 5), started=plus(cin, 7), completed=cout)
+            order = add_order(visit, doctor, ssvc if ssvc in CLS_POINT else 20, "ORDERED", cout)
+            order["assigned_service_point_id"] = spoint  # overflow landed in the shared room
+            qstate = "WAITING" if k % 2 == 0 else "READY"
+            add_queue(visit, spoint, "DIAGNOSTIC", qstate, DAY, cout, plus(cout, 5), order=order,
+                      ready=plus(cout, 5), source="AUTO_CLS")
+            eff_svc = order["service_id"]
+            ch1 = add_charge(visit, "EXAMINATION", service, EXAM_PRICE[service])
+            ch2 = add_charge(visit, "DIAGNOSTIC", eff_svc, CLS_PRICE[eff_svc], order=order)
+            add_payment(visit, [ch1, ch2], cin, "VIETQR")
 
     # 12b) Staff coverage for the SHARED diagnostic rooms (service_id IS NULL):
     #   213 X-quang 2, 215 Thăm dò tim mạch, 216 X-quang 1, 217 Thăm dò hô hấp.
