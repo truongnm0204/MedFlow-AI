@@ -22,6 +22,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 import { Spinner } from '@/shared/ui/spinner';
 
 import {
@@ -101,6 +102,10 @@ export function ReceptionCashCollectionModal({
       void queryClient.invalidateQueries({ queryKey: ['reception-visit-charges', visitIdOrCode] });
       onCollected?.(res);
     },
+    onError: (error) => {
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(getErrorMessage(error), 'Không thể thu tiền mặt');
+    },
   });
 
   const qrMutation = useMutation({
@@ -113,6 +118,9 @@ export function ReceptionCashCollectionModal({
       setQr(created);
       setQrExpiresAt(getNowMs() + PAYMENT_QR_TTL_MS);
       void queryClient.invalidateQueries({ queryKey: ['reception-visit-charges', visitIdOrCode] });
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error), 'Không thể tạo mã QR thanh toán');
     },
   });
 
@@ -134,6 +142,9 @@ export function ReceptionCashCollectionModal({
       setSkipConfirmOrderId(null);
       setSkipReason('');
       void queryClient.invalidateQueries({ queryKey: ['reception-visit-charges', visitIdOrCode] });
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error), 'Không thể ghi nhận từ chối chỉ định');
     },
   });
 

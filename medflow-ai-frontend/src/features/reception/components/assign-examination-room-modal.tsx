@@ -6,6 +6,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import { COMPATIBLE_EXAMINATION_ROOMS_MOCK } from '../data/reception-mock-data';
 import {
@@ -137,7 +138,10 @@ export function AssignExaminationRoomModal({
         response,
       });
     } catch (error) {
-      setApiError(getErrorMessage(error, 'Không thể phân buồng khám cho lượt khám này.'));
+      const message = getErrorMessage(error, 'Không thể phân buồng khám cho lượt khám này.');
+      setApiError(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }

@@ -11,6 +11,7 @@ import { resolveArrivalTiming } from '@/shared/lib/appointment-timing';
 import { useServerToday } from '@/shared/hooks/use-server-today';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
+import { toast } from '@/shared/ui/toast';
 
 import { fetchCheckInResult } from '../api/reception.api';
 import { checkInSchema } from '../schemas/checkin.schema';
@@ -189,6 +190,9 @@ export function CheckInModal({
       const message = resolveCheckInErrorMessage(error, activeAppointment);
       setErrors({ form: message });
       setConflictMessage(isReassignableCheckInConflict(error) ? message : null);
+      // Toast sống ngoài vòng đời modal: realtime refetch (SignalR) thay/xoá dòng có thể
+      // unmount modal trước khi lễ tân đọc lỗi — toast giữ thông báo không bị nuốt.
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -323,7 +327,11 @@ export function CheckInModal({
           ) : (
             /* Form screen */
             <>
-              {errors.form ? <Alert tone="error">{errors.form}</Alert> : null}
+              {errors.form ? (
+                <div role="alert">
+                  <Alert tone="error">{errors.form}</Alert>
+                </div>
+              ) : null}
               {windowClosed && !conflictMessage ? (
                 <Alert tone="warning">
                   {closesClock

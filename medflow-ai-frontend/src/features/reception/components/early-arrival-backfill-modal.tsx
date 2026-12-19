@@ -6,6 +6,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import { useApplyEarlyArrivalBackfill } from '../hooks/use-examination-queue';
 import {
@@ -135,9 +136,13 @@ export function EarlyArrivalBackfillModal({
 
       onApplied(response);
     } catch (error) {
-      setApiError(
-        getErrorMessage(error, 'Không thể xử lý điều phối đến sớm / Safe Backfill cho lượt khám.'),
+      const message = getErrorMessage(
+        error,
+        'Không thể xử lý điều phối đến sớm / Safe Backfill cho lượt khám.',
       );
+      setApiError(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }

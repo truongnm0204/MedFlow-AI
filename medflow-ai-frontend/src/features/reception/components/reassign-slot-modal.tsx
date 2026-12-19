@@ -7,6 +7,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 import { Spinner } from '@/shared/ui/spinner';
+import { toast } from '@/shared/ui/toast';
 
 import { resolveReassignRequestError } from '../api/reassign-slot.api';
 import { useAlternativeSlots, useReassignSlotMutation } from '../hooks/use-reassign-slot';
@@ -108,8 +109,12 @@ export function ReassignSlotModal({
           onReassigned?.(result);
           onClose();
         },
-        onError: (error) =>
-          setSubmitError(resolveDoctorCapacityError(error) ?? resolveReassignRequestError(error)),
+        onError: (error) => {
+          const message = resolveDoctorCapacityError(error) ?? resolveReassignRequestError(error);
+          setSubmitError(message);
+          // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+          toast.error(message);
+        },
       },
     );
   };

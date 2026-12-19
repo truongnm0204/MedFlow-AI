@@ -4,6 +4,7 @@ import { TriangleAlert } from 'lucide-react';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import { resolveCancelRequestError } from '../api/reassign-slot.api';
 import { useCancelAppointmentMutation } from '../hooks/use-reassign-slot';
@@ -55,7 +56,12 @@ export function CancelConfirmModal({
           setStep('success');
           onCancelled?.(result);
         },
-        onError: (error) => setSubmitError(resolveCancelRequestError(error)),
+        onError: (error) => {
+          const message = resolveCancelRequestError(error);
+          setSubmitError(message);
+          // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+          toast.error(message);
+        },
       },
     );
   };

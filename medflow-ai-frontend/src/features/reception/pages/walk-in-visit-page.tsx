@@ -12,6 +12,7 @@ import { isChildUnderSix } from '@/shared/lib/priority';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
+import { toast } from '@/shared/ui/toast';
 
 import { fetchCheckInResult, fetchReceptionAppointmentDetailApi } from '../api/reception.api';
 import { CheckInModal } from '../components/checkin-modal';
@@ -343,7 +344,10 @@ export function WalkInVisitPage() {
       });
       setSuccessResult(result);
     } catch (error) {
-      setErrors({ form: resolveDoctorCapacityError(error) ?? getErrorMessage(error) });
+      const message = resolveDoctorCapacityError(error) ?? getErrorMessage(error);
+      setErrors({ form: message });
+      // Toast sống ngoài vòng đời trang/modal — realtime refetch có thể render lại cây.
+      toast.error(message);
     }
   };
 
@@ -392,7 +396,11 @@ export function WalkInVisitPage() {
         </header>
 
         <main className="p-6 space-y-6 flex-1 max-w-5xl w-full mx-auto pb-28">
-          {errors.form ? <Alert tone="error">{errors.form}</Alert> : null}
+          {errors.form ? (
+            <div role="alert">
+              <Alert tone="error">{errors.form}</Alert>
+            </div>
+          ) : null}
 
           {catalogQuery.isError ? (
             <div className="space-y-3">

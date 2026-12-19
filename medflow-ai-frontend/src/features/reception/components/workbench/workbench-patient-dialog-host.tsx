@@ -1,3 +1,7 @@
+import { parseVnToIso } from '@/shared/lib/dob';
+import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { toast } from '@/shared/ui/toast';
+
 import { CreatePatientModal } from '../create-patient-modal';
 import { UpdatePatientModal } from '../update-patient-modal';
 import {
@@ -5,7 +9,6 @@ import {
   usePatientDetail,
   useUpdatePatientMutation,
 } from '../../hooks/use-reception-api';
-import { parseVnToIso } from '@/shared/lib/dob';
 import type { PatientDetail } from '../../types/patient-detail.types';
 import type { UpdatePatientFormData } from '../../types/update-patient.types';
 import type { WorkbenchDialog } from '../../types/workbench.types';
@@ -59,7 +62,10 @@ export function WorkbenchPatientDialogHost({
           try {
             return await createPatientMutation.mutateAsync(form);
           } catch (error) {
-            onError(error instanceof Error ? error.message : 'Không tạo được hồ sơ bệnh nhân.');
+            const message = getErrorMessage(error, 'Không tạo được hồ sơ bệnh nhân.');
+            onError(message);
+            // Toast sống ngoài vòng đời dialog — realtime refetch unmount không nuốt lỗi.
+            toast.error(message);
             throw error;
           }
         }}
@@ -85,7 +91,10 @@ export function WorkbenchPatientDialogHost({
             onRefresh();
             onClose();
           } catch (error) {
-            onError(error instanceof Error ? error.message : 'Không cập nhật được hồ sơ.');
+            const message = getErrorMessage(error, 'Không cập nhật được hồ sơ.');
+            onError(message);
+            // Toast sống ngoài vòng đời dialog — realtime refetch unmount không nuốt lỗi.
+            toast.error(message);
           }
         }}
       />
