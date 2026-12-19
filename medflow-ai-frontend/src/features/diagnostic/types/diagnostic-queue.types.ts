@@ -200,6 +200,10 @@ export interface DiagnosticQueueEntryItemDto {
   allowedActions: DiagnosticQueueItemActionDto[];
   paymentStatus?: string | null;
   isPaymentSettled?: boolean;
+  /** ISO nullable — giờ dự kiến được gọi (null khi chưa vào hàng); BE giữ chỗ. */
+  estimatedCallAt?: string | null;
+  /** ISO nullable — hết hạn giữ chỗ; đang giữ chỗ khi còn hạn. */
+  holdExpiresAt?: string | null;
 }
 
 export interface DiagnosticServicePointQueueBucketDto {

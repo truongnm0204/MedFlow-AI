@@ -2,6 +2,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { Building2, MapPin, QrCode, Stethoscope } from 'lucide-react';
 
 import { Badge } from '@/shared/ui/badge';
+import { HoldBadges } from '@/shared/ui/hold-badges';
 
 import type { VisitReturnScheduleTicketDto } from '../types/return-schedule.types';
 
@@ -212,6 +213,13 @@ export function ReturnSchedulePrintSlip({ ticket }: ReturnSchedulePrintSlipProps
             >
               {formatDateTimeLabel(ticket.scheduledReturnAt)}
             </p>
+            <div className="mt-1.5 flex flex-wrap gap-1">
+              <HoldBadges
+                compact
+                estimatedCallAt={ticket.estimatedCallAt}
+                holdExpiresAt={ticket.holdExpiresAt}
+              />
+            </div>
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-sky-200 pt-2 text-[11px] text-sub">

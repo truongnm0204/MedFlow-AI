@@ -13,6 +13,7 @@ import {
 import { PRIORITY_LABELS } from '@/shared/lib/priority';
 import { blockedReasonLabel, queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
+import { HoldBadges } from '@/shared/ui/hold-badges';
 
 import type { DiagnosticCategory, DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
 
@@ -244,6 +245,10 @@ export function DiagnosticQueueManageTable({
                   <div className="flex flex-wrap items-center gap-1">
                     <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
                     <Badge tone={presenceMeta.tone}>{presenceMeta.label}</Badge>
+                    <HoldBadges
+                      estimatedCallAt={entry.estimatedCallAt}
+                      holdExpiresAt={entry.holdExpiresAt}
+                    />
                   </div>
                   <div className="mt-1 flex items-center gap-2 text-[10px] text-sub">
                     <span>{entry.estimatedWaitLabel}</span>

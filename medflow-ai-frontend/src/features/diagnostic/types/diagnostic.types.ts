@@ -21,6 +21,10 @@ export interface DiagnosticQueueEntry {
   orderedAt: string; // gio chi dinh, vd "08:10"
   priority: DiagnosticPriority;
   status: DiagnosticOrderStatus;
+  /** ISO nullable — giờ dự kiến được gọi (BE giữ chỗ, đọc defensive). */
+  estimatedCallAt?: string | null;
+  /** ISO nullable — hết hạn giữ chỗ; đang giữ chỗ khi còn hạn. */
+  holdExpiresAt?: string | null;
 }
 
 export interface DiagnosticStats {
