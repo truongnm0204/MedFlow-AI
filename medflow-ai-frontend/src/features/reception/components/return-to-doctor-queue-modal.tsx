@@ -10,6 +10,7 @@ import { Button } from '@/shared/ui/button';
 import { HoldBadges } from '@/shared/ui/hold-badges';
 import { Input } from '@/shared/ui/input';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import { useCreateReturnToDoctorQueueEntry } from '../hooks/use-examination-queue';
 import { useQueueEntryStatusDetail } from '../hooks/use-queue-status-update';
@@ -133,14 +134,15 @@ export function ReturnToDoctorQueueModal({
       });
       onApplied(response);
     } catch (error) {
-      setApiError(
-        getCoordinationErrorMessage(
-          error,
-          isActivateMode
-            ? 'Không thể kích hoạt lượt khám lại đọc kết quả CLS.'
-            : 'Không thể tạo lượt khám lại đọc kết quả CLS.',
-        ),
+      const message = getCoordinationErrorMessage(
+        error,
+        isActivateMode
+          ? 'Không thể kích hoạt lượt khám lại đọc kết quả CLS.'
+          : 'Không thể tạo lượt khám lại đọc kết quả CLS.',
       );
+      setApiError(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         void statusDetailQuery.refetch();
       }

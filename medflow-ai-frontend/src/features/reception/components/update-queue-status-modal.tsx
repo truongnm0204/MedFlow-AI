@@ -13,6 +13,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import { getAllowedNextQueueStatuses } from '../data/examination-queue-mock';
 import { useQueueEntryStatusDetail, useUpdateQueueStatus } from '../hooks/use-queue-status-update';
@@ -263,9 +264,13 @@ export function UpdateQueueStatusModal({
         response,
       });
     } catch (error) {
-      setApiError(
-        resolveQueuePresenceErrorMessage(error, 'Không thể cập nhật trạng thái hàng đợi khám.'),
+      const message = resolveQueuePresenceErrorMessage(
+        error,
+        'Không thể cập nhật trạng thái hàng đợi khám.',
       );
+      setApiError(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }

@@ -38,7 +38,15 @@ export function getErrorDetail(error: unknown): string | null {
   return error instanceof Error && error.message ? error.message : null;
 }
 
-/** Rút message hiển thị từ axios error (backend trả ProblemDetails). */
+/** Thông điệp mặc định cho lỗi hệ thống 5xx — lễ tân/người dùng đọc được, không lộ nội bộ axios. */
+export const SERVER_ERROR_FALLBACK_MESSAGE = 'Lỗi hệ thống, vui lòng thử lại.';
+
+/**
+ * Rút message hiển thị từ axios error (backend trả ProblemDetails).
+ * 5xx: ưu tiên `detail/error/message/title` trong body nếu có; body rỗng/HTML/ngắn không
+ * hợp lệ → thông điệp hệ thống tiếng Việt, TUYỆT ĐỐI không trả chuỗi rỗng hay message kỹ thuật
+ * của axios ("server error", "Request failed with status code 500") vì modal sẽ không hiện gì.
+ */
 export function getErrorMessage(
   error: unknown,
   fallback = 'Đã có lỗi xảy ra. Vui lòng thử lại.',
@@ -51,8 +59,9 @@ export function getErrorMessage(
       }
     }
 
+    const status = error.response?.status ?? 0;
     const data = error.response?.data as ProblemDetails | string | undefined;
-    if (typeof data === 'string' && data.length < 200) return data;
+    if (typeof data === 'string' && data.trim().length > 0 && data.length < 200) return data;
     if (data && typeof data === 'object') {
       if (data.detail) return data.detail;
       if (data.error) return data.error;
@@ -63,10 +72,14 @@ export function getErrorMessage(
     }
     if (error.code === 'ERR_NETWORK')
       return 'Không kết nối được máy chủ. Kiểm tra backend đã chạy chưa.';
-    if (error.response?.status === 429)
-      return 'Bạn đã thực hiện quá nhiều yêu cầu. Vui lòng thử lại sau.';
+    if (status === 429) return 'Bạn đã thực hiện quá nhiều yêu cầu. Vui lòng thử lại sau.';
+    // 5xx không có detail đọc được: không bao giờ trả axios message hay chuỗi rỗng.
+    if (status >= 500) return SERVER_ERROR_FALLBACK_MESSAGE;
+    // Các lỗi khác (4xx không body): message axios thường vô nghĩa với người dùng → fallback.
+    if (error.response) return fallback;
   }
   if (error instanceof AggregateError)
     return 'Không kết nối được máy chủ. Kiểm tra backend đã chạy chưa.';
-  return error instanceof Error ? error.message : fallback;
+  if (error instanceof AxiosError) return fallback;
+  return error instanceof Error && error.message ? error.message : fallback;
 }

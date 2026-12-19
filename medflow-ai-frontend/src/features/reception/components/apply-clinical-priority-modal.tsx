@@ -7,6 +7,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import {
   useQueueEntryStatusDetail,
@@ -121,7 +122,10 @@ export function ApplyClinicalPriorityModal({
       });
       onApplied(response);
     } catch (error) {
-      setApiError(getErrorMessage(error, 'Không thể áp dụng mức ưu tiên cho lượt xếp hàng.'));
+      const message = getErrorMessage(error, 'Không thể áp dụng mức ưu tiên cho lượt xếp hàng.');
+      setApiError(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         void statusDetailQuery.refetch();
       }

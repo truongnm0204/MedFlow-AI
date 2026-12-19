@@ -80,6 +80,13 @@ export function ConfirmVisitPresenceModal({
       );
       onConfirmed(ticket);
     },
+    onError: (error) => {
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(
+        getErrorMessage(error, 'Không thể xác nhận có mặt. Vui lòng thử lại.'),
+        'Xác nhận có mặt thất bại',
+      );
+    },
   });
 
   const noteTooLong = note.length > NOTE_MAX_LENGTH;
@@ -118,7 +125,11 @@ export function ConfirmVisitPresenceModal({
           </p>
         </header>
 
-        {apiError ? <Alert tone="error">{apiError}</Alert> : null}
+        {apiError ? (
+          <div role="alert">
+            <Alert tone="error">{apiError}</Alert>
+          </div>
+        ) : null}
 
         <fieldset>
           <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-navy">

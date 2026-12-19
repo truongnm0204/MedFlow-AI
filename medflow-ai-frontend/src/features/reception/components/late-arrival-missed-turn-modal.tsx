@@ -9,6 +9,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import { useMarkMissedTurn, useRestoreSkippedTurn } from '../hooks/use-examination-queue';
 import { useQueueEntryStatusDetail } from '../hooks/use-queue-status-update';
@@ -147,14 +148,15 @@ export function LateArrivalMissedTurnModal({
         onApplied(response);
       }
     } catch (error) {
-      setApiError(
-        getErrorMessage(
-          error,
-          isRestoreMode
-            ? 'Không thể khôi phục lượt khám cho bệnh nhân qua lượt.'
-            : 'Không thể đánh dấu qua lượt cho bệnh nhân vắng mặt.',
-        ),
+      const message = getErrorMessage(
+        error,
+        isRestoreMode
+          ? 'Không thể khôi phục lượt khám cho bệnh nhân qua lượt.'
+          : 'Không thể đánh dấu qua lượt cho bệnh nhân vắng mặt.',
       );
+      setApiError(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         void statusDetailQuery.refetch();
       }

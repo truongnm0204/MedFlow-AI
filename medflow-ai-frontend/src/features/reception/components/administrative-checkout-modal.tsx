@@ -21,6 +21,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 import { Spinner } from '@/shared/ui/spinner';
 
 import {
@@ -89,7 +90,9 @@ export function AdministrativeCheckoutModal({
       });
     },
     onError: (error) => {
-      setTransferError(getErrorMessage(error, 'Không thể chuyển khoản phí sang ngoại lệ.'));
+      const message = getErrorMessage(error, 'Không thể chuyển khoản phí sang ngoại lệ.');
+      setTransferError(message);
+      toast.error(message);
     },
   });
 
@@ -180,7 +183,10 @@ export function AdministrativeCheckoutModal({
       );
       onCheckedOut?.(updated);
     } catch (error) {
-      setCheckoutError(getErrorMessage(error, 'Không thể thực hiện check-out hành chính.'));
+      const message = getErrorMessage(error, 'Không thể thực hiện check-out hành chính.');
+      setCheckoutError(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
     }
   };
 
