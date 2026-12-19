@@ -1,5 +1,6 @@
 import { priorityLabelOrRaw } from '@/shared/lib/priority';
 import { Badge } from '@/shared/ui/badge';
+import { HoldBadges } from '@/shared/ui/hold-badges';
 
 import type {
   DiagnosticCategory,
@@ -116,7 +117,14 @@ export function DiagnosticQueueTable({ entries }: DiagnosticQueueTableProps) {
                   <Badge tone={priorityMeta.tone}>{priorityMeta.label}</Badge>
                 </td>
                 <td className="py-2.5">
-                  <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
+                    <HoldBadges
+                      compact
+                      estimatedCallAt={entry.estimatedCallAt}
+                      holdExpiresAt={entry.holdExpiresAt}
+                    />
+                  </div>
                 </td>
               </tr>
             );

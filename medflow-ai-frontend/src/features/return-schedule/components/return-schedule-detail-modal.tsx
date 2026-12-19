@@ -6,6 +6,7 @@ import { Alert } from '@/shared/ui/alert';
 import { returnScheduleStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { HoldBadges } from '@/shared/ui/hold-badges';
 import { Modal } from '@/shared/ui/modal';
 import { toast } from '@/shared/ui/toast';
 
@@ -371,6 +372,19 @@ export function ReturnScheduleDetailModal({
                   {formatDateTimeLabel(schedule.scheduledReturnAt)}
                 </dd>
               </div>
+              {(schedule.estimatedCallAt || schedule.holdExpiresAt) && (
+                <div className="sm:col-span-2">
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-sub">
+                    Lượt quay lại bác sĩ
+                  </dt>
+                  <dd className="mt-1 flex flex-wrap gap-1.5">
+                    <HoldBadges
+                      estimatedCallAt={schedule.estimatedCallAt}
+                      holdExpiresAt={schedule.holdExpiresAt}
+                    />
+                  </dd>
+                </div>
+              )}
               <div>
                 <dt className="text-[10px] font-bold uppercase tracking-wider text-sub">
                   Hạn quay lại tối đa

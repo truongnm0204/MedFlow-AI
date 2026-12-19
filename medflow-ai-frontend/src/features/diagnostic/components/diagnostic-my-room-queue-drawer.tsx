@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { HoldBadges } from '@/shared/ui/hold-badges';
 
 import type { DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
 import {
@@ -170,6 +171,15 @@ export function DiagnosticMyRoomQueueDrawer({
             <DetailRow label="Thanh toán" value={queuePaymentLabel(entry)} />
             <DetailRow label="Chờ dự kiến" value={entry.estimatedWaitLabel || 'Chưa có'} />
           </dl>
+
+          {(entry.estimatedCallAt || entry.holdExpiresAt) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <HoldBadges
+                estimatedCallAt={entry.estimatedCallAt}
+                holdExpiresAt={entry.holdExpiresAt}
+              />
+            </div>
+          )}
 
           <div className="rounded-xl border border-border p-4 text-xs">
             <div className="mb-2 font-bold text-navy">Thời gian</div>

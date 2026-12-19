@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { HoldBadges } from '@/shared/ui/hold-badges';
 import { Pagination } from '@/shared/ui/pagination';
 import { Spinner } from '@/shared/ui/spinner';
 
@@ -203,6 +204,11 @@ export function QueueTab({
                     {isReturnQueuePresencePending(entry) ? (
                       <Badge tone="rose">Chưa xác nhận có mặt</Badge>
                     ) : null}
+                    <HoldBadges
+                      compact
+                      estimatedCallAt={entry.estimatedCallAt}
+                      holdExpiresAt={entry.holdExpiresAt}
+                    />
                   </div>
                 </button>
               </li>

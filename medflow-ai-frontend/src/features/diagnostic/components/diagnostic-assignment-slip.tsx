@@ -3,6 +3,7 @@ import { QRCodeSVG } from 'qrcode.react';
 
 import { queueStatusLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
+import { HoldBadges } from '@/shared/ui/hold-badges';
 
 import { diagnosticOrderTicketLabel } from '../lib/diagnostic-order-ticket';
 import type {
@@ -135,6 +136,13 @@ export function DiagnosticAssignmentSlip({ slip }: DiagnosticAssignmentSlipProps
                   <div className="font-mono text-sm font-bold text-navy">#{order.sequenceNo}</div>
                   <div className="font-mono text-[10px] text-sub">
                     {diagnosticOrderTicketLabel(order.ticketNo, order.queueNumber)}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <HoldBadges
+                      compact
+                      estimatedCallAt={order.estimatedCallAt}
+                      holdExpiresAt={order.holdExpiresAt}
+                    />
                   </div>
                 </td>
                 <td className="py-2.5 pr-2">
