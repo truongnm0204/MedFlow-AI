@@ -9,6 +9,7 @@ import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import { useReceptionDeclineDiagnosticOrder } from '../hooks/use-diagnostic-decline';
 import type { DeclineDiagnosticOrderByReceptionResponse } from '../types/diagnostic-decline.types';
@@ -80,9 +81,13 @@ export function DiagnosticDeclineRecordModal({
       setReason('');
       onRecorded?.(response);
     } catch (error) {
-      setValidationError(
-        getErrorMessage(error, 'Không thể ghi nhận từ chối chỉ định. Vui lòng thử lại.'),
+      const message = getErrorMessage(
+        error,
+        'Không thể ghi nhận từ chối chỉ định. Vui lòng thử lại.',
       );
+      setValidationError(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
     }
   };
 

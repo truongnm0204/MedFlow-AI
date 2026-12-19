@@ -1183,9 +1183,11 @@ public sealed class VisitCrossDayLifecycleService : IVisitCrossDayLifecycleServi
                         ? visitQueues.FirstOrDefault(q => q.Id == order.QueueEntryId.Value)
                         : null;
 
-                    // Stage E2 / QE-07..08: enforce one active serving queue per patient per
-                    // hospital before minting the DIAGNOSTIC ticket (post patient+visit locks).
-                    await PatientSingleActiveQueueGuard.EnsureNoOtherActiveServingQueueAsync(
+                    // Stage E2 / QE-07..08: enforce no direct simultaneous service at two points
+                    // before minting the DIAGNOSTIC ticket (post patient+visit locks).
+                    // QĐ5 multi-CLS: multiple WAITING diagnostic tickets may coexist — the strict
+                    // active-serving variant would false-positive on the second order's ticket.
+                    await PatientSingleActiveQueueGuard.EnsureNoOtherInServiceQueueAsync(
                         _db,
                         visit.PatientId,
                         effectiveHospitalId > 0 ? effectiveHospitalId : null,

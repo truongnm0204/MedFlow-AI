@@ -14,6 +14,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import { useTransferVisitRoom, useVisitCompatibleRooms } from '../hooks/use-visit-room-transfer';
 import {
@@ -148,9 +149,13 @@ export function TransferVisitRoomModal({
         response,
       });
     } catch (error) {
-      setApiError(
-        getErrorMessage(error, 'Không thể điều chuyển bệnh nhân sang phòng khám đã chọn.'),
+      const message = getErrorMessage(
+        error,
+        'Không thể điều chuyển bệnh nhân sang phòng khám đã chọn.',
       );
+      setApiError(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }

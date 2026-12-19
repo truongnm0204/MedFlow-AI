@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import { collectReceptionCashPaymentApi } from '../api/reception-cash-payment.api';
 
@@ -55,7 +56,12 @@ export function CheckInExamFeeCashModal({
       onPaid();
       onClose();
     },
-    onError: (error) => setErrorText(getErrorMessage(error, 'Không thu được tiền mặt.')),
+    onError: (error) => {
+      const message = getErrorMessage(error, 'Không thu được tiền mặt.');
+      setErrorText(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
+    },
   });
 
   return (

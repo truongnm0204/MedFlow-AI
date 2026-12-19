@@ -34,6 +34,11 @@ export function useAssignExaminationRoom() {
       void queryClient.invalidateQueries({
         queryKey: ['visit-compatible-rooms', variables.visitIdOrCode.trim()],
       });
+      // Phân buồng xong lượt có servicePointId — hàng đợi lễ tân phải refetch để lượt
+      // rời nhóm "Chưa phân buồng" vào đúng phòng (kể cả khi modal mở ngoài workbench).
+      void queryClient.invalidateQueries({
+        queryKey: ['reception', 'examination-queue'],
+      });
     },
   });
 }

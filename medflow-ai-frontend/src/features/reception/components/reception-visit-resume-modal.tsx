@@ -203,6 +203,13 @@ export function ReceptionVisitResumeModal({
       });
       onResumed?.(res);
     },
+    onError: (error) => {
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(
+        resolveDoctorCapacityError(error) ?? getErrorMessage(error),
+        'Không thể tiếp tục lượt khám',
+      );
+    },
   });
 
   // #1002 — xếp lại lượt khám lần đầu: endpoint queue-enrollments target EXAMINATION
@@ -238,6 +245,12 @@ export function ReceptionVisitResumeModal({
       );
       onClose();
     },
+    onError: (error) => {
+      toast.error(
+        resolveDoctorCapacityError(error) ?? getErrorMessage(error),
+        'Không thể xếp lại lượt khám',
+      );
+    },
   });
 
   const deferMutation = useMutation({
@@ -255,6 +268,12 @@ export function ReceptionVisitResumeModal({
         queryKey: ['reception-visit-resume-context', activeVisitKey],
       });
       onDeferred?.(res);
+    },
+    onError: (error) => {
+      toast.error(
+        resolveDoctorCapacityError(error) ?? getErrorMessage(error),
+        'Không thể tạm hoãn lượt khám',
+      );
     },
   });
 

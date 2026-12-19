@@ -23,6 +23,7 @@ import { ArrivalStatusPanel } from '@/shared/ui/arrival-status-panel';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 
 import {
   SCAN_PRESENCE_STATE_LABELS,
@@ -197,9 +198,13 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
           setSuccessMessage(`Đã ghi nhận bệnh nhân quay lại theo hẹn (${target.scheduleCode}).`);
         },
         onError: (error) => {
-          setActionError(
-            getErrorMessage(error, 'Không thể ghi nhận bệnh nhân đến. Vui lòng thử lại.'),
+          const message = getErrorMessage(
+            error,
+            'Không thể ghi nhận bệnh nhân đến. Vui lòng thử lại.',
           );
+          setActionError(message);
+          // Toast sống ngoài vòng đời modal — quét tiếp/đóng modal không nuốt mất lỗi.
+          toast.error(message);
         },
       },
     );
@@ -218,9 +223,12 @@ function ScanResultModalContent({ open, result, onClose }: ScanResultModalConten
       const detail = await fetchReceptionAppointmentDetailApi(idOrCode);
       setCheckInAppointment(buildScheduledCheckInAppointment(detail, target));
     } catch (error) {
-      setActionError(
-        getErrorMessage(error, 'Không thể tải thông tin lịch hẹn để check-in. Vui lòng thử lại.'),
+      const message = getErrorMessage(
+        error,
+        'Không thể tải thông tin lịch hẹn để check-in. Vui lòng thử lại.',
       );
+      setActionError(message);
+      toast.error(message);
     } finally {
       setDetailLoading(false);
     }

@@ -12,6 +12,7 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 import { Spinner } from '@/shared/ui/spinner';
+import { toast } from '@/shared/ui/toast';
 
 import {
   enrollReturnConsultationApi,
@@ -123,6 +124,10 @@ export function ReturnCoordinationModal({
       void queryClient.invalidateQueries({ queryKey: ['return-coordination-context'] });
       void queryClient.invalidateQueries({ queryKey: ['reception-examination-queue'] });
       onEnrolled?.(result);
+    },
+    onError: (error) => {
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(getCoordinationErrorMessage(error), 'Điều phối khám kết luận thất bại');
     },
   });
 

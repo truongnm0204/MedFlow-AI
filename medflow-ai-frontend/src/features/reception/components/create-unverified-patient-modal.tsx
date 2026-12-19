@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 
 import { Badge, Button, DateOfBirthInput, Input } from '@/shared/ui';
 import { Modal } from '@/shared/ui/modal';
+import { toast } from '@/shared/ui/toast';
 import { DOB_FORMAT_ERROR_MESSAGE } from '@/shared/lib/dob';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 
@@ -120,9 +121,13 @@ export function CreateUnverifiedPatientModal({
       setCreated(result);
       onCreated?.(result);
     } catch (error) {
-      setSubmitError(
-        getErrorMessage(error, 'Không thể tạo hồ sơ không xác minh. Vui lòng thử lại.'),
+      const message = getErrorMessage(
+        error,
+        'Không thể tạo hồ sơ không xác minh. Vui lòng thử lại.',
       );
+      setSubmitError(message);
+      // Toast sống ngoài vòng đời modal — realtime refetch unmount không nuốt lỗi.
+      toast.error(message);
     } finally {
       setSubmitting(false);
     }
