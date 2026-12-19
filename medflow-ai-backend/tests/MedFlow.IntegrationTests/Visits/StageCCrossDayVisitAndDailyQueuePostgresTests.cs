@@ -885,6 +885,124 @@ public sealed class StageCCrossDayVisitAndDailyQueuePostgresTests : IClassFixtur
     }
 
     // =========================================================================
+    // CD-T08B (regression, QĐ5 multi-CLS):
+    // Resume DIAGNOSTIC với HAI chỉ định đã thanh toán trong MỘT request (DiagnosticOrderIds)
+    // phải mint đủ 2 vé WAITING — không được 409 ACTIVE_QUEUE_ALREADY_EXISTS ở chỉ định thứ hai.
+    // Trước fix: ExecuteResumeCoreAsync dùng EnsureNoOtherActiveServingQueueAsync trong vòng lặp,
+    // vé WAITING của order #1 chặn order #2. Theo QĐ5 nhiều vé CLS WAITING được phép cùng tồn tại;
+    // chỉ cấm phục vụ trực tiếp đồng thời tại hai điểm.
+    // =========================================================================
+
+    [Fact]
+    public async Task CdT08B_ResumeDiagnosticWithTwoPaidOrdersInOneRequest_MintsTwoWaitingTickets_NoActiveQueueConflict()
+    {
+        var fx = await CreateIsolatedFixtureAsync();
+        try
+        {
+            _clock.SetVietnamLocalTime(new DateTime(2026, 11, 10, 9, 45, 0, DateTimeKind.Unspecified));
+            var visit = await CreateCheckedInVisitAsync(fx, "CD8B", examPrice: 150_000m, payExamNow: true);
+
+            long labOrderId;
+            long imgOrderId;
+            await using (var scope = _app.Services.CreateAsyncScope())
+            {
+                var consultSvc = scope.ServiceProvider.GetRequiredService<IConsultationWorkspaceService>();
+                await consultSvc.OpenWorkspaceAsync(fx.Doctor1UserId, visit.VisitCode!);
+                await consultSvc.RecordClinicalExaminationAsync(
+                    fx.Doctor1UserId,
+                    visit.VisitCode!,
+                    new RecordClinicalExaminationRequest(
+                        ClinicalFindings: "Khám lâm sàng ban đầu ổn định.",
+                        TreatmentPlan: "Theo dõi kết quả cận lâm sàng.",
+                        BpSystolicMmhg: 120,
+                        BpDiastolicMmhg: 80,
+                        PulseBpm: 76,
+                        TemperatureC: 36.7m));
+                var created = await consultSvc.CreateDiagnosticOrderAsync(
+                    fx.Doctor1UserId,
+                    visit.VisitCode!,
+                    new CreateDiagnosticOrderRequest(
+                        Items:
+                        [
+                            new CreateDiagnosticOrderItemRequest(
+                                ServiceId: fx.LabServiceId,
+                                Instruction: "Xét nghiệm máu nhịn đói",
+                                RequiredForConclusion: true),
+                            new CreateDiagnosticOrderItemRequest(
+                                ServiceId: fx.ImagingServiceId,
+                                Instruction: "Siêu âm tổng quát",
+                                RequiredForConclusion: false),
+                        ],
+                        TransitionToAwaitingResults: true));
+                labOrderId = created.CreatedDiagnosticOrders!.Single(o => o.ServiceId == fx.LabServiceId).OrderId;
+                imgOrderId = created.CreatedDiagnosticOrders!.Single(o => o.ServiceId == fx.ImagingServiceId).OrderId;
+            }
+
+            await PayDiagnosticOrderByCashAsync(fx, visit.VisitCode!, labOrderId);
+            await PayDiagnosticOrderByCashAsync(fx, visit.VisitCode!, imgOrderId);
+
+            // Bệnh nhân defer cả hai chỉ định sang D+1 và ra về
+            var deferRes = await _client.SendAsync(AuthedPostJson(
+                $"/api/v1/reception/visits/{visit.VisitCode}/defer",
+                new DeferVisitOrOrdersRequestDto(
+                    Reason: "Hẹn sáng mai nhịn đói làm cả hai CLS",
+                    DeferredUntilDate: new DateOnly(2026, 11, 11),
+                    DiagnosticOrderIds: [labOrderId, imgOrderId],
+                    PatientLeftHospital: true),
+                fx.Reception1UserId,
+                RoleNames.Reception));
+            Assert.Equal(HttpStatusCode.OK, deferRes.StatusCode);
+
+            _clock.SetVietnamLocalTime(new DateTime(2026, 11, 11, 8, 15, 0, DateTimeKind.Unspecified));
+
+            // MỘT request resume với cả hai chỉ định — trước fix ném 409 ACTIVE_QUEUE_ALREADY_EXISTS
+            var resumeRes = await _client.SendAsync(AuthedPostJson(
+                $"/api/v1/reception/visits/{visit.VisitCode}/resume",
+                new ResumeCrossDayVisitRequestDto(
+                    Target: "DIAGNOSTIC",
+                    DiagnosticOrderIds: [labOrderId, imgOrderId],
+                    IdempotencyKey: $"resume-cd8b-{visit.Id}"),
+                fx.Reception1UserId,
+                RoleNames.Reception));
+            var resumeBody = await resumeRes.Content.ReadAsStringAsync();
+            Assert.True(resumeRes.StatusCode == HttpStatusCode.OK, resumeBody);
+            Assert.DoesNotContain("ACTIVE_QUEUE_ALREADY_EXISTS", resumeBody, StringComparison.Ordinal);
+
+            var resumeDto = JsonSerializer.Deserialize<ResumeCrossDayVisitResponseDto>(resumeBody, WebJson)!;
+            Assert.Equal(2, resumeDto.ResumedQueues.Count);
+            Assert.All(resumeDto.ResumedQueues, q =>
+            {
+                Assert.Equal("DIAGNOSTIC", q.QueueType);
+                Assert.Equal("WAITING", q.Status);
+                Assert.Equal(new DateOnly(2026, 11, 11), q.QueueDate);
+            });
+            Assert.Equal(2, resumeDto.ResumedQueues.Select(q => q.QueueEntryId).Distinct().Count());
+
+            Db.ChangeTracker.Clear();
+            Assert.Equal(
+                2,
+                await Db.QueueEntries.AsNoTracking().CountAsync(q =>
+                    q.VisitId == visit.Id &&
+                    q.QueueType == "DIAGNOSTIC" &&
+                    q.Status == "WAITING" &&
+                    q.QueueDate == new DateOnly(2026, 11, 11) &&
+                    q.CompletedAt == null));
+
+            foreach (var orderId in new[] { labOrderId, imgOrderId })
+            {
+                var order = await Db.DiagnosticOrders.AsNoTracking().SingleAsync(o => o.Id == orderId);
+                Assert.NotNull(order.QueueEntryId);
+                Assert.Null(order.DeferredUntilDate);
+                Assert.Contains(resumeDto.ResumedQueues, q => q.QueueEntryId == order.QueueEntryId);
+            }
+        }
+        finally
+        {
+            await CleanupIsolatedFixtureAsync(fx);
+        }
+    }
+
+    // =========================================================================
     // CD-T09:
     // Original doctor is off-duty/inactive on Day D+2 -> Resume without ReassignDoctorId returns 409;
     // Resume with ReassignDoctorId = Doctor2 reassigns Visit & room, blocks Doctor1 with 403,
