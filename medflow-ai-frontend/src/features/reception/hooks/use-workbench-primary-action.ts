@@ -90,6 +90,20 @@ export function useWorkbenchPrimaryAction({
       return;
     }
 
+    if (selection.kind === 'queue' && primary.intent.kind === 'confirm-presence') {
+      openDialog({
+        kind: 'confirm-presence',
+        entryId: selection.entry.id,
+        target: {
+          visitCode: selection.entry.visitCode,
+          patientName: selection.entry.patientName,
+          ticketNo: selection.entry.ticketNo,
+          roomCode: selection.entry.roomCode,
+        },
+      });
+      return;
+    }
+
     if (selection.kind === 'exception') {
       if (primary.intent.kind === 'reassign' && selection.row.appointment) {
         openDialog({
