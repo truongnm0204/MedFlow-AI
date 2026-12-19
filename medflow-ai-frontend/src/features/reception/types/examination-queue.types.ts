@@ -90,6 +90,13 @@ export interface ExaminationQueueEntryDto {
   unpaidAmount?: number | null;
   /** Contract fix/exam-fee-gate: false = chưa trả phí khám, chặn chuyển Chờ khám. */
   isExaminationFeePaid?: boolean | null;
+  /** ISO nullable — giờ dự kiến được gọi (BE giữ chỗ, đọc defensive). */
+  estimatedCallAt?: string | null;
+  /**
+   * ISO nullable — hết hạn giữ chỗ; đang giữ chỗ khi còn hạn.
+   * Entry status CALLED trong cửa sổ ân hạn cũng trả field này (countdown từ lúc gọi).
+   */
+  holdExpiresAt?: string | null;
 }
 
 export interface ServicePointQueueDto {
