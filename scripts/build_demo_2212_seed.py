@@ -527,6 +527,40 @@ def rebuild_database() -> None:
             print(f"[db] created {DST_DB} from template {SRC_DB}")
 
 
+# Schema migrations newer than the medflow_demo_v2 baseline that the clone must
+# receive. v2 is frozen (owner's real demo DB) and deliberately does NOT carry the
+# newest migrations, so every fresh clone of it starts behind. Only idempotent,
+# schema-only migrations (every statement uses IF NOT EXISTS / IF EXISTS) belong
+# here — they are safe to re-run on a clone that somehow already has them. Data
+# backfills (064/065/067) are NOT listed: their effect is already baked into the
+# v2 baseline data and re-running them would duplicate or corrupt rows.
+POST_BASELINE_MIGRATIONS = [
+    "066_visit_return_schedule_cancellation.sql",
+    "068_queue_hold_cls_return.sql",
+]
+
+
+def apply_pending_migrations() -> None:
+    """Apply post-baseline schema migrations missing from the v2 clone. Idempotent:
+    every listed migration uses IF NOT EXISTS, so re-running on --seed-only (where the
+    clone is kept) is a no-op. Skips a file silently if absent so the script still works
+    if a migration is later squashed into the baseline."""
+    mig_dir = ROOT / "database" / "migrations"
+    with psycopg.connect(conn_str(DST_DB), autocommit=True) as conn:
+        with conn.cursor() as cur:
+            for fname in POST_BASELINE_MIGRATIONS:
+                path = mig_dir / fname
+                if not path.exists():
+                    print(f"[migrations] skip missing {fname}")
+                    continue
+                sql = path.read_text(encoding="utf-8")
+                # Strip psql-style comments-only noise is unnecessary; execute the whole
+                # file. BEGIN/COMMIT inside the file are fine under autocommit because
+                # psycopg3 runs them as plain statements.
+                cur.execute(sql)
+                print(f"[migrations] applied {fname}")
+
+
 def wipe_own_rows(conn) -> None:
     """Delete everything the 2212 seed owns, in FK-safe order. Original v2 rows untouched."""
     cur = conn.cursor()
@@ -1451,6 +1485,22 @@ def run_verify(conn) -> str:
         for row in cur.fetchall():
             out.append(" | ".join(str(x) for x in row))
 
+    # Schema gate: the clone must carry the newest migrations the running backend code
+    # expects. If any of these columns is missing the API throws 500 (e.g. check-in reads
+    # q.hold_expires_at). Fail loudly so a broken clone never reaches a demo run.
+    section("schema matches newest migrations (all must be 1)",
+            """SELECT
+                     (SELECT count(*) FROM information_schema.columns
+                       WHERE table_name='queue_entries' AND column_name='hold_expires_at') AS qhold_expires_068,
+                     (SELECT count(*) FROM information_schema.columns
+                       WHERE table_name='queue_entries' AND column_name='original_called_at') AS qorig_called_068,
+                     (SELECT count(*) FROM information_schema.columns
+                       WHERE table_name='visit_return_schedules' AND column_name='cancelled_at') AS vrs_cancelled_066""")
+    cur.execute("""SELECT count(*) FROM information_schema.columns
+                    WHERE table_name='queue_entries' AND column_name='hold_expires_at'""")
+    if cur.fetchone()[0] != 1:
+        raise RuntimeError("schema gap: queue_entries.hold_expires_at missing — migration 068 not applied to the clone")
+
     section("queue entries on 2026-12-22 by point/status",
             """SELECT q.service_point_id, sp.point_type, q.queue_type, q.status, count(*)
                  FROM queue_entries q
@@ -1689,6 +1739,10 @@ def main() -> None:
 
     if not args.seed_only:
         rebuild_database()
+
+    # Always run (even on --seed-only): idempotent, closes the schema gap whenever the
+    # v2 baseline falls further behind the newest migrations.
+    apply_pending_migrations()
 
     with psycopg.connect(conn_str(DST_DB)) as conn:
         wipe_own_rows(conn)
