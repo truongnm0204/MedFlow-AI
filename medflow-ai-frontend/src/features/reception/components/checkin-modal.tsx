@@ -404,13 +404,27 @@ export function CheckInModal({
                   variant="primary"
                   size="sm"
                   loading={isSubmitting}
-                  disabled={checkInLocked || windowClosed}
+                  disabled={checkInLocked || windowClosed || !formData.isIdentityVerified}
+                  title={
+                    !formData.isIdentityVerified
+                      ? 'Cần đối chiếu giấy tờ tùy thân trước khi check-in'
+                      : undefined
+                  }
                   onClick={handleSubmit}
                   className="gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                   Xác nhận Check-in & Cấp STT
                 </Button>
+                {!formData.isIdentityVerified && !windowClosed && !checkInLocked ? (
+                  <p
+                    data-testid="checkin-identity-required-hint"
+                    role="status"
+                    className="text-[11px] font-semibold text-amber-700"
+                  >
+                    Cần đối chiếu giấy tờ tùy thân (CCCD/VNeID) trước khi cấp STT.
+                  </p>
+                ) : null}
                 {windowClosed ? (
                   <p
                     data-testid="checkin-window-closed-reason"

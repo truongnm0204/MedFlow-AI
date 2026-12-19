@@ -57,7 +57,11 @@ export function ManualCallQueueEntryControl({ entry }: ManualCallQueueEntryContr
       setNote('');
       setOpen(false);
     } catch (error) {
-      setErrorText(resolveManualCallErrorMessage(error));
+      const message = resolveManualCallErrorMessage(error);
+      setErrorText(message);
+      // Hàng đợi realtime có thể thay thế/xóa dòng entry (QueueChanged refetch) làm unmount
+      // cả dialog trước khi bác sĩ đọc lỗi — toast đảm bảo lỗi không bao giờ bị nuốt mất.
+      toast.error(message);
     }
   };
 
@@ -118,7 +122,11 @@ export function ManualCallQueueEntryControl({ entry }: ManualCallQueueEntryContr
             </p>
           )}
 
-          {errorText && <Alert tone="error">{errorText}</Alert>}
+          {errorText && (
+            <div role="alert">
+              <Alert tone="error">{errorText}</Alert>
+            </div>
+          )}
 
           <div className="flex justify-end gap-2">
             <Button
