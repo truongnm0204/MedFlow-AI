@@ -1320,6 +1320,28 @@ def build_scenario_data(conn) -> None:
             add_payment(visit, [ch1, ch2], cin, "VIETQR")
             cls_counts[point] = cls_counts.get(point, 0) + 1
 
+    # 12b) Staff coverage for the SHARED diagnostic rooms (service_id IS NULL):
+    #   213 X-quang 2, 215 Thăm dò tim mạch, 216 X-quang 1, 217 Thăm dò hô hấp.
+    #   These rooms are legitimate load-balancing targets in ResolveForAssignment
+    #   (ordered by least waiting count first), so an order CAN land here when the
+    #   dedicated service point is busy. They must therefore have an active KTV or
+    #   the technician flow dead-ends. The base v2 data staffs only 201-212, so the
+    #   seed tops up the shared rooms idempotently. cls.v2.01 (staff 151) covers 213
+    #   so the demo account can serve X-ray overflow too.
+    conn.cursor().execute(
+        """
+        INSERT INTO diagnostic_staff_assignments
+            (staff_id, service_point_id, hospital_id, effective_from, effective_to,
+             is_active, reason, created_at, created_by_user_id)
+        SELECT s.staff_id, s.point, 1, DATE '2026-11-01', NULL, true,
+               'Phân công phòng cận lâm sàng', NOW(), 1067
+        FROM (VALUES (151,213),(152,215),(153,216),(154,217)) AS s(staff_id,point)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM diagnostic_staff_assignments d
+            WHERE d.staff_id = s.staff_id AND d.service_point_id = s.point AND d.is_active)
+        """
+    )
+
     # 13) NO_SHOW / CANCELLED appointments for realism (no visits).
     for i in range(4):
         p = crowd_patient()
