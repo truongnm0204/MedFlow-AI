@@ -21,6 +21,7 @@ import { blockedReasonLabel } from '@/shared/lib/status-label';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
+import { HoldBadges } from '@/shared/ui/hold-badges';
 
 import {
   CANCEL_QUEUE_REASON_PRESETS,
@@ -476,6 +477,13 @@ function DiagnosticQueueEntryDetailPanelContent({
               {entry.instruction}
             </div>
           )}
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <HoldBadges
+              estimatedCallAt={entry.estimatedCallAt}
+              holdExpiresAt={entry.holdExpiresAt}
+            />
+          </div>
 
           <div className="grid grid-cols-2 gap-2 border-t border-border pt-2 text-[11px] sm:grid-cols-4">
             <div>

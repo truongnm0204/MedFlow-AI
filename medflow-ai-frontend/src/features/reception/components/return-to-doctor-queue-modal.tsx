@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { HoldBadges } from '@/shared/ui/hold-badges';
 import { Input } from '@/shared/ui/input';
 import { Modal } from '@/shared/ui/modal';
 
@@ -242,6 +243,11 @@ export function ReturnToDoctorQueueModal({
             <div className="mt-1 flex flex-wrap items-center gap-1">
               <Badge tone={statusMeta.tone}>{statusMeta.label}</Badge>
               <Badge tone={presenceMeta.tone}>{presenceMeta.label}</Badge>
+              <HoldBadges
+                compact
+                estimatedCallAt={entry.estimatedCallAt}
+                holdExpiresAt={entry.holdExpiresAt}
+              />
               {entry.ineligibleReason === 'AWAITING_RESULTS' && (
                 <Badge tone="rose">Chờ kết quả CLS</Badge>
               )}

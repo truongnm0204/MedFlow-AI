@@ -15,6 +15,7 @@ import { blockedReasonLabel, visitStatusLabel } from '@/shared/lib/status-label'
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
+import { HoldBadges } from '@/shared/ui/hold-badges';
 
 import { PRIORITY_LABELS, priorityLabelOrRaw } from '@/shared/lib/priority';
 import type {
@@ -405,6 +406,11 @@ export function ExaminationQueueServicePointCard({
                           {entry.visitType === 'SCHEDULED' ? 'Hẹn trước' : 'Walk-in'}
                         </Badge>
                         <Badge tone={presenceMeta.tone}>{presenceMeta.label}</Badge>
+                        <HoldBadges
+                          compact
+                          estimatedCallAt={entry.estimatedCallAt}
+                          holdExpiresAt={entry.holdExpiresAt}
+                        />
                         {isReturnPresencePending && (
                           <Badge tone="amber">Chưa xác nhận có mặt</Badge>
                         )}

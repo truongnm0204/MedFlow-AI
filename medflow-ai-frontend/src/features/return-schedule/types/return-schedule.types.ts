@@ -35,6 +35,10 @@ export interface VisitReturnScheduleDto {
   cancelledAt?: string | null;
   /** #1007: lý do huỷ phiếu — audit bắt buộc khi huỷ. */
   cancelReason?: string | null;
+  /** ISO nullable — giờ dự kiến được gọi vào bác sĩ (BE giữ chỗ, đọc defensive). */
+  estimatedCallAt?: string | null;
+  /** ISO nullable — hết hạn giữ chỗ quay lại; đang giữ chỗ khi còn hạn. */
+  holdExpiresAt?: string | null;
 }
 
 export interface VisitReturnScheduleListResponseDto {
@@ -74,6 +78,10 @@ export interface VisitReturnScheduleTicketDto {
   createdAt: string;
   printedAt: string;
   copies: number;
+  /** ISO nullable — giờ dự kiến được gọi vào bác sĩ (BE giữ chỗ, đọc defensive). */
+  estimatedCallAt?: string | null;
+  /** ISO nullable — hết hạn giữ chỗ quay lại; đang giữ chỗ khi còn hạn. */
+  holdExpiresAt?: string | null;
 }
 
 export interface CreateVisitReturnScheduleRequest {
