@@ -30,6 +30,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
     public const string DiagnosticQueueTurnRestoredAction = "DIAGNOSTIC_QUEUE_TURN_RESTORED";
     public const string DiagnosticQueueEntryCancelledAction = "DIAGNOSTIC_QUEUE_ENTRY_CANCELLED";
     public const string DiagnosticQueueAdminReleasedAction = "DIAGNOSTIC_QUEUE_ADMIN_RELEASED";
+    public const string DiagnosticQueueHoldExpiredAction = "DIAGNOSTIC_QUEUE_HOLD_EXPIRED";
     public const string QueueEntryEntityType = "QUEUE_ENTRY";
     public const string DiagnosticOrderEntityType = "DIAGNOSTIC_ORDER";
 
@@ -667,21 +668,50 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 $"Không thể đánh dấu qua lượt khi lượt xếp hàng cận lâm sàng đang ở trạng thái '{FormatQueueStatusLabel(targetCandidate.Status)}'.");
         }
 
+        // Giữ chỗ CLS (migration 068): lượt đã từng được gọi và còn trong cửa sổ ân hạn thì KHÔNG bỏ lượt —
+        // đưa về WAITING (vắng mặt), hàng gọi người kế tiếp nhưng bệnh nhân giữ vị trí gốc tới khi hết ân hạn.
+        // Lượt đang trong nhịp giữ chỗ sẵn (WAITING + vắng + còn ân hạn) không đánh dấu lặp lại.
+        var liveEntryForHold = targetCandidate.QueueEntryId > 0
+            ? await _db.QueueEntries.AsNoTracking()
+                .FirstOrDefaultAsync(q => q.Id == targetCandidate.QueueEntryId, ct)
+            : null;
+        var holdPolicyForMiss = await MedFlow.Application.Services.Policies.QueueHoldPolicyReader.LoadAsync(
+            _db,
+            staffAccess.Hospital.Id,
+            targetCandidate.ServicePointId,
+            nowUtc,
+            ct);
+
+        var withinHoldGrace = holdPolicyForMiss.Enabled
+            && liveEntryForHold?.OriginalCalledAt != null
+            && MedFlow.Application.Services.Visits.Queueing.QueueHoldClock.IsHoldActive(
+                liveEntryForHold.HoldExpiresAt, nowLocal);
+
+        if (withinHoldGrace &&
+            targetCandidate.Status == "WAITING" &&
+            targetCandidate.PresenceStatus is "LEFT" or "NOT_ARRIVED")
+        {
+            throw new ConflictException(
+                $"[DIAGNOSTIC_HOLD_ACTIVE] Bệnh nhân đang trong thời gian giữ chỗ đến {liveEntryForHold!.HoldExpiresAt!.Value:HH:mm}; không thể đánh dấu qua lượt lúc này.");
+        }
+
+        var routeToHold = withinHoldGrace;
+
         return await ExecuteDiagnosticQueueMutationAsync(
             actorUserId: actorUserId,
             staffAccess: staffAccess,
             targetCandidate: targetCandidate,
-            targetStatus: "SKIPPED",
+            targetStatus: routeToHold ? "WAITING" : "SKIPPED",
             requestedPresence: requestedPresence ?? "LEFT",
             overrideServicePointId: null,
             overrideRoomId: null,
             reason: rawReason,
-            blockedReason: rawReason,
+            blockedReason: routeToHold ? null : rawReason,
             notes: sanitizedNotes,
             cancelLinkedOrder: false,
             expectedStateVersion: request?.ExpectedStateVersion,
             auditAction: DiagnosticQueueMissedTurnAction,
-            actionOutcomeCode: "MISSED_TURN",
+            actionOutcomeCode: routeToHold ? "HOLD_GRANTED" : "MISSED_TURN",
             ipAddress: ipAddress,
             nowUtc: nowUtc,
             nowLocal: nowLocal,
@@ -1097,6 +1127,13 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         var isTechnicalAbort = technicalAbort ||
             string.Equals(cancelDisposition?.Trim(), QueueCancelDispositions.TechnicalError, StringComparison.OrdinalIgnoreCase);
 
+        var holdPolicy = await MedFlow.Application.Services.Policies.QueueHoldPolicyReader.LoadAsync(
+            _db,
+            staffAccess.Hospital.Id,
+            targetCandidate.ServicePointId,
+            nowUtc,
+            ct);
+
         if (expectedStateVersion.HasValue && expectedStateVersion.Value != previousStateVersion)
         {
             throw new ConflictException(
@@ -1391,6 +1428,23 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     .FirstOrDefaultAsync(q => q.Id == targetCandidate.QueueEntryId, ct);
             }
 
+            // Sweep hết hạn giữ chỗ (migration 068): các lượt CLS cùng điểm phục vụ đã quá ân hạn
+            // mà bệnh nhân vẫn vắng → chuyển SKIPPED + audit DIAGNOSTIC_QUEUE_HOLD_EXPIRED.
+            // Chạy sau khi đã khóa queue_entries nên an toàn với các thao tác đồng thời.
+            if (holdPolicy.Enabled && effectiveSpId.HasValue)
+            {
+                await SweepExpiredDiagnosticHoldsAsync(
+                    actorUserId,
+                    staffAccess,
+                    effectiveSpId.Value,
+                    entryQueueDate,
+                    excludeQueueEntryId: trackedQueueEntry?.Id ?? targetCandidate.QueueEntryId,
+                    ipAddress,
+                    nowUtc,
+                    nowLocal,
+                    ct);
+            }
+
             if (trackedQueueEntry is null)
             {
                 if (trackedOrder is null)
@@ -1641,12 +1695,34 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 trackedQueueEntry.CurrentServicePointId = effectiveSpId.Value;
             }
 
+            var holdReinserted = false;
             switch (targetStatus)
             {
                 case "READY":
+                    var effectiveRequestedPresence = string.IsNullOrWhiteSpace(requestedPresence)
+                        ? "PRESENT"
+                        : requestedPresence!.Trim();
+                    var returningWithinHold = holdPolicy.Enabled
+                        && MedFlow.Application.Services.Visits.Queueing.QueueHoldClock.IsHoldActive(
+                            trackedQueueEntry.HoldExpiresAt, nowLocal)
+                        && string.Equals(effectiveRequestedPresence, "PRESENT", StringComparison.OrdinalIgnoreCase);
+
                     trackedQueueEntry.ArrivedAt ??= nowLocal;
-                    trackedQueueEntry.ReadyAt = nowLocal;
-                    trackedQueueEntry.CalledAt = null;
+                    if (returningWithinHold)
+                    {
+                        // Giữ chỗ CLS: bệnh nhân quay lại trong ân hạn — giữ nguyên ReadyAt/CalledAt gốc
+                        // để sắp xếp FIFO đưa họ về đúng vị trí cũ (trước người vào hàng sau), và đóng cửa sổ giữ chỗ.
+                        holdReinserted = true;
+                        trackedQueueEntry.HoldExpiresAt = null;
+                        trackedQueueEntry.CalledAt = null;
+                    }
+                    else
+                    {
+                        trackedQueueEntry.ReadyAt = nowLocal;
+                        trackedQueueEntry.CalledAt = null;
+                        trackedQueueEntry.HoldExpiresAt = null;
+                    }
+
                     trackedQueueEntry.StartedAt = null;
                     trackedQueueEntry.CompletedAt = null;
                     trackedQueueEntry.BlockedReason = null;
@@ -1658,6 +1734,17 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     break;
 
                 case "WAITING":
+                    // Nhịp "vắng khi tới lượt" đi qua CALLED → WAITING (presence LEFT): cửa sổ giữ chỗ
+                    // phải sống tới khi hết hạn (sweep xử lý) hoặc bệnh nhân quay lại (READY/IN_PROGRESS đóng).
+                    // Chuyển WAITING với presence PRESENT nghĩa là bệnh nhân đang có mặt — không còn nhu cầu giữ chỗ.
+                    var waitingPresence = string.IsNullOrWhiteSpace(requestedPresence)
+                        ? "PRESENT"
+                        : requestedPresence!.Trim();
+                    if (string.Equals(waitingPresence, "PRESENT", StringComparison.OrdinalIgnoreCase))
+                    {
+                        trackedQueueEntry.HoldExpiresAt = null;
+                    }
+
                     trackedQueueEntry.ArrivedAt ??= nowLocal;
                     trackedQueueEntry.CalledAt = null;
                     trackedQueueEntry.StartedAt = null;
@@ -1674,6 +1761,14 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     trackedQueueEntry.ArrivedAt ??= nowLocal;
                     trackedQueueEntry.ReadyAt ??= nowLocal;
                     trackedQueueEntry.CalledAt = nowLocal;
+                    if (holdPolicy.Enabled)
+                    {
+                        // Mỗi lần tới lượt được gọi là một chu kỳ giữ chỗ mới: neo mốc gọi gốc
+                        // và mở cửa sổ ân hạn (vị trí gốc trong hàng được bảo toàn nhờ không reset ReadyAt).
+                        trackedQueueEntry.OriginalCalledAt = nowLocal;
+                        trackedQueueEntry.HoldExpiresAt = nowLocal.AddMinutes(holdPolicy.GraceMinutes);
+                    }
+
                     trackedQueueEntry.StartedAt = null;
                     trackedQueueEntry.BlockedReason = null;
                     trackedQueueEntry.PresenceStatus = requestedPresence ?? "PRESENT";
@@ -1690,6 +1785,8 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     trackedQueueEntry.StartedAt = nowLocal;
                     trackedQueueEntry.BlockedReason = null;
                     trackedQueueEntry.PresenceStatus = "PRESENT";
+                    // Bệnh nhân đã vào thực hiện: chu kỳ giữ chỗ kết thúc.
+                    trackedQueueEntry.HoldExpiresAt = null;
                     if (trackedOrder is not null && NormalizeOrderStatus(trackedOrder.Status) is "CONFIRMED" or "ORDERED")
                     {
                         trackedOrder.Status = "IN_PROGRESS";
@@ -1703,6 +1800,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     trackedQueueEntry.StartedAt ??= nowLocal;
                     trackedQueueEntry.CompletedAt = nowLocal;
                     trackedQueueEntry.BlockedReason = null;
+                    trackedQueueEntry.HoldExpiresAt = null;
                     trackedQueueEntry.PresenceStatus = requestedPresence ?? "PRESENT";
                     if (trackedOrder is not null && NormalizeOrderStatus(trackedOrder.Status) != "CANCELLED")
                     {
@@ -1713,6 +1811,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 case "SKIPPED":
                     trackedQueueEntry.StartedAt = null;
                     trackedQueueEntry.BlockedReason = blockedReason ?? reason;
+                    trackedQueueEntry.HoldExpiresAt = null;
                     trackedQueueEntry.PresenceStatus = requestedPresence ?? "LEFT";
                     if (trackedOrder is not null && NormalizeOrderStatus(trackedOrder.Status) == "IN_PROGRESS")
                     {
@@ -1725,6 +1824,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                     trackedQueueEntry.StartedAt = null;
                     trackedQueueEntry.CompletedAt = nowLocal;
                     trackedQueueEntry.BlockedReason = blockedReason ?? reason;
+                    trackedQueueEntry.HoldExpiresAt = null;
                     trackedQueueEntry.PresenceStatus = requestedPresence ?? "LEFT";
                     break;
 
@@ -1751,6 +1851,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                             ct: ct);
                         trackedQueueEntry.StateVersion = newStateVersion;
                         trackedQueueEntry.BlockedReason = blockedReason ?? reason;
+                        trackedQueueEntry.HoldExpiresAt = null;
                         trackedQueueEntry.PresenceStatus = requestedPresence ?? "LEFT";
                         if (cancelOutcome.TransitionedToReturnConsultation && cancelOutcome.ReturnQueueEntry?.ServicePointId.HasValue == true)
                         {
@@ -1768,6 +1869,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                         trackedQueueEntry.StartedAt = null;
                         trackedQueueEntry.CompletedAt = nowLocal;
                         trackedQueueEntry.BlockedReason = blockedReason ?? reason;
+                        trackedQueueEntry.HoldExpiresAt = null;
                         trackedQueueEntry.PresenceStatus = requestedPresence ?? "LEFT";
                     }
                     break;
@@ -1811,7 +1913,10 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 UpdatedByUserId: actorUserId,
                 UpdatedByStaffCode: staffAccess.Staff.StaffCode,
                 UpdatedByName: staffAccess.Profile.FullName,
-                UpdatedAtUtc: nowUtc);
+                UpdatedAtUtc: nowUtc,
+                OriginalCalledAt: trackedQueueEntry.OriginalCalledAt,
+                HoldExpiresAt: trackedQueueEntry.HoldExpiresAt,
+                HoldReinserted: holdReinserted ? true : null);
 
             _db.AuditLogs.Add(new AuditLog
             {
@@ -1916,6 +2021,109 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             UpdatedByStaff: staffAccess.Profile,
             Entry: updatedEntry,
             ServicePointBucket: updatedBucket);
+    }
+
+    /// <summary>
+    /// Thời lượng dịch vụ ước tính (phút) cho giờ dự kiến được gọi — dùng chung policy
+    /// expected_duration_minutes của hàng đợi (mặc định 20 khi chưa cấu hình).
+    /// </summary>
+    private async Task<int> ResolveEstimateDurationMinutesAsync(long hospitalId, CancellationToken ct)
+    {
+        try
+        {
+            var policies = await MedFlow.Application.Services.Visits.Queueing.QueueOrderingPolicyLoader.LoadAsync(
+                _db,
+                hospitalId,
+                _timeProvider.GetUtcNow().UtcDateTime,
+                ct);
+            return policies.ForServicePoint(null).ExpectedDurationMinutes
+                ?? MedFlow.Application.Services.Policies.QueuePolicyKeys.DefaultExpectedDurationMinutes;
+        }
+        catch (NotSupportedException)
+        {
+            return MedFlow.Application.Services.Policies.QueuePolicyKeys.DefaultExpectedDurationMinutes;
+        }
+    }
+
+    /// <summary>
+    /// Chuyển các lượt CLS đã hết ân hạn giữ chỗ (bệnh nhân vẫn vắng) sang SKIPPED.
+    /// Audit theo từng lượt với action DIAGNOSTIC_QUEUE_HOLD_EXPIRED; không đụng lượt đang được thao tác.
+    /// </summary>
+    private async Task SweepExpiredDiagnosticHoldsAsync(
+        long actorUserId,
+        DiagnosticStaffAccessContext staffAccess,
+        long servicePointId,
+        DateOnly queueDate,
+        long excludeQueueEntryId,
+        string? ipAddress,
+        DateTime nowUtc,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        List<QueueEntry> expired;
+        try
+        {
+            expired = await _db.QueueEntries
+                .Where(q =>
+                    q.Id != excludeQueueEntryId &&
+                    q.QueueDate == queueDate &&
+                    q.QueueType != null && q.QueueType.ToUpper() == "DIAGNOSTIC" &&
+                    (q.CurrentServicePointId == servicePointId || q.ServicePointId == servicePointId) &&
+                    q.HoldExpiresAt != null &&
+                    q.HoldExpiresAt <= nowLocal &&
+                    q.Status != null &&
+                    (q.Status.ToUpper() == "WAITING" || q.Status.ToUpper() == "READY" || q.Status.ToUpper() == "CALLED") &&
+                    q.PresenceStatus != null &&
+                    (q.PresenceStatus.ToUpper() == "LEFT" || q.PresenceStatus.ToUpper() == "NOT_ARRIVED"))
+                .ToListAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            return;
+        }
+
+        foreach (var entry in expired)
+        {
+            var previousStatus = entry.Status?.Trim().ToUpperInvariant() ?? "WAITING";
+            var previousVersion = entry.StateVersion is > 0 ? entry.StateVersion.Value : 1;
+            var nextVersion = previousVersion + 1;
+
+            entry.Status = "SKIPPED";
+            entry.StartedAt = null;
+            entry.BlockedReason = "Hết thời gian giữ chỗ; bệnh nhân không quay lại trong ân hạn.";
+            entry.HoldExpiresAt = null;
+            entry.StateVersion = nextVersion;
+
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                HospitalId = staffAccess.Hospital.Id,
+                Action = DiagnosticQueueHoldExpiredAction,
+                EntityType = QueueEntryEntityType,
+                EntityId = entry.Id.ToString(CultureInfo.InvariantCulture),
+                Reason = "Hết ân hạn giữ chỗ hàng cận lâm sàng; lượt chuyển bỏ lượt.",
+                ChangeData = JsonSerializer.Serialize(new
+                {
+                    queueEntryId = entry.Id,
+                    visitId = entry.VisitId,
+                    diagnosticOrderId = entry.DiagnosticOrderId,
+                    previousStatus,
+                    currentStatus = "SKIPPED",
+                    originalCalledAt = entry.OriginalCalledAt,
+                    previousStateVersion = previousVersion,
+                    stateVersion = nextVersion,
+                    servicePointId,
+                    queueNumber = entry.QueueNumber,
+                }, AuditJsonOptions),
+                IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+                OccurredAt = nowUtc,
+            });
+        }
+
+        if (expired.Count > 0)
+        {
+            await SaveChangesWithConcurrencyGuardAsync(ct);
+        }
     }
 
     private async Task<ReturnAutoEnrollmentOutcomeDto?> TryAutoEnrollReturnSafeAsync(
@@ -2241,6 +2449,8 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             preliminaryItems.Add(item);
         }
 
+        var estimateDurationMinutes = await ResolveEstimateDurationMinutesAsync(hospitalId, ct);
+
         var buckets = BuildServicePointQueueBuckets(
             diagnosticServicePoints,
             roomsById,
@@ -2248,7 +2458,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             servicesById,
             specialtiesById,
             preliminaryItems,
-            out var allSortedEntries);
+            out var allSortedEntries,
+            estimateNowLocal: nowLocal,
+            estimateDurationMinutes: estimateDurationMinutes);
 
         return new DiagnosticQueueReadDataset(
             RoomScope: roomScope,
@@ -2725,6 +2937,8 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         }
 
         // Group by service point, sort deterministically, assign ServingOrder & EstimatedWaitMinutes
+        var estimateDurationMinutes = await ResolveEstimateDurationMinutesAsync(staffAccess.Hospital.Id, ct);
+
         var buckets = BuildServicePointQueueBuckets(
             hospitalDiagServicePoints,
             roomsById,
@@ -2732,7 +2946,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             servicesById,
             specialtiesById,
             preliminaryItems,
-            out var allSortedEntries);
+            out var allSortedEntries,
+            estimateNowLocal: nowLocal,
+            estimateDurationMinutes: estimateDurationMinutes);
 
         return new HospitalDiagnosticQueueDataset(
             RoomScope: roomScope,
@@ -3115,7 +3331,8 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
             CanCancel: canCancel,
             AllowedActions: allowedActions,
             PaymentStatus: paymentStatus,
-            IsPaymentSettled: isPaymentSettled);
+            IsPaymentSettled: isPaymentSettled,
+            HoldExpiresAt: MedFlow.Application.Services.Visits.Queueing.QueueHoldClock.ToIso8601(qe?.HoldExpiresAt));
     }
 
     private static IReadOnlyList<DiagnosticServicePointQueueBucketDto> BuildServicePointQueueBuckets(
@@ -3125,7 +3342,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         IReadOnlyDictionary<long, Service> servicesById,
         IReadOnlyDictionary<long, Specialty> specialtiesById,
         IReadOnlyList<DiagnosticQueueEntryItemDto> preliminaryItems,
-        out List<DiagnosticQueueEntryItemDto> allSortedEntries)
+        out List<DiagnosticQueueEntryItemDto> allSortedEntries,
+        DateTime? estimateNowLocal = null,
+        int estimateDurationMinutes = 10)
     {
         var buckets = new List<DiagnosticServicePointQueueBucketDto>();
         allSortedEntries = new List<DiagnosticQueueEntryItemDto>(preliminaryItems.Count);
@@ -3136,7 +3355,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 .Where(e => e.ServicePointId == sp.Id)
                 .ToList();
 
-            var sortedSpEntries = SortAndRankBucketEntries(rawSpEntries);
+            var sortedSpEntries = SortAndRankBucketEntries(rawSpEntries, estimateNowLocal, estimateDurationMinutes);
             allSortedEntries.AddRange(sortedSpEntries);
 
             buckets.Add(CreateServicePointBucketDto(
@@ -3237,7 +3456,9 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
     }
 
     private static List<DiagnosticQueueEntryItemDto> SortAndRankBucketEntries(
-        IReadOnlyList<DiagnosticQueueEntryItemDto> entries)
+        IReadOnlyList<DiagnosticQueueEntryItemDto> entries,
+        DateTime? estimateNowLocal = null,
+        int estimateDurationMinutes = 10)
     {
         var sorted = entries
             .OrderBy(e => GetQueueStatusRank(e.Status))
@@ -3262,9 +3483,18 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 (item.Status is "READY" or "WAITING" or "RESERVED" && item.PresenceStatus != "LEFT");
 
             var servingOrder = isActiveQueueCandidate ? nextServingOrder++ : 0;
-            var waitMinutes = item.Status is "READY" or "WAITING" or "RESERVED" && item.PresenceStatus != "LEFT"
+            var isWaitingForCall = item.Status is "READY" or "WAITING" or "RESERVED" && item.PresenceStatus != "LEFT";
+            var waitMinutes = isWaitingForCall
                 ? activeAheadCount * 10
                 : 0;
+
+            // Giờ dự kiến được gọi (migration 068): số lượt hoạt động phía trước × thời lượng dịch vụ ước tính.
+            string? estimatedCallAt = null;
+            if (estimateNowLocal.HasValue && isWaitingForCall)
+            {
+                estimatedCallAt = MedFlow.Application.Services.Visits.Queueing.QueueHoldClock.ToIso8601(
+                    estimateNowLocal.Value.AddMinutes(activeAheadCount * estimateDurationMinutes));
+            }
 
             if (item.Status is "IN_PROGRESS" or "CALLED" ||
                 (item.Status is "READY" or "WAITING" && item.PresenceStatus == "PRESENT"))
@@ -3277,6 +3507,7 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 ServingOrder = servingOrder,
                 EstimatedWaitMinutes = waitMinutes,
                 EstimatedWaitLabel = waitMinutes <= 0 ? "Đến lượt / 0 phút" : $"~{waitMinutes} phút",
+                EstimatedCallAt = estimatedCallAt,
             });
         }
 
@@ -5077,5 +5308,8 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         long? UpdatedByUserId,
         string? UpdatedByStaffCode,
         string? UpdatedByName,
-        DateTime UpdatedAtUtc);
+        DateTime UpdatedAtUtc,
+        DateTime? OriginalCalledAt = null,
+        DateTime? HoldExpiresAt = null,
+        bool? HoldReinserted = null);
 }

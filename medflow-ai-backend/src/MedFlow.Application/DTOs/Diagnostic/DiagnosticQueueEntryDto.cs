@@ -12,5 +12,7 @@ public sealed record DiagnosticQueueEntryDto(
     string OrderingDoctor,
     string OrderedAt,
     string Priority,
-    string Status
+    string Status,
+    string? EstimatedCallAt = null,
+    string? HoldExpiresAt = null
 );

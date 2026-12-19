@@ -64,7 +64,9 @@ public sealed record VisitReturnScheduleDto(
     DateTime? LastStatusChangedAt,
     int Version,
     DateTime IncompleteDeadline,
-    bool IsIncompleteDue);
+    bool IsIncompleteDue,
+    string? EstimatedCallAt = null,
+    string? HoldExpiresAt = null);
 
 public sealed record VisitReturnScheduleListResponseDto(
     IReadOnlyList<VisitReturnScheduleDto> Items,

@@ -33,6 +33,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
     public const string HospitalAdminExceptionAuditAction = "HOSPITAL_ADMIN_RETURN_COORDINATION_EXCEPTION";
     public const string ClinicalReviewCoordinatedAuditAction = "VISIT_CLINICAL_REVIEW_COORDINATED";
     public const string QueuePresenceConfirmedAuditAction = "QUEUE_PRESENCE_CONFIRMED";
+    public const string ReturnHoldExpiredAuditAction = "QUEUE_RETURN_HOLD_EXPIRED";
 
     public const string ReturnReceptionRequiredMessage =
         "[RETURN_ENROLLMENT_RECEPTION_REQUIRED] Chỉ Quầy Tiếp Đón (Reception) mới được phép điều phối bác sĩ và cấp số khám kết luận.";
@@ -707,6 +708,8 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
 
                     ticket.PresenceStatus = "PRESENT";
                     ticket.PresenceConfirmedAt ??= nowLocal;
+                    // Lễ tân điều phối lại sau ân hạn (kịch bản E): đóng cửa sổ giữ chỗ, lượt xếp cuối nhóm thường.
+                    ticket.HoldExpiresAt = null;
                     ticket.CoordinationPurpose = purpose;
 
                     if (scopedKey is not null)
@@ -1089,10 +1092,60 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
 
             await _db.TryLockQueueEntryForUpdateAsync(entry.Id, ct);
 
+            // Giữ chỗ hàng quay lại (migration 068): quá ân hạn mà bệnh nhân mới tới thì lượt chuyển
+            // bỏ lượt (audit QUEUE_RETURN_HOLD_EXPIRED) — lễ tân khôi phục/thêm lại bằng thao tác có sẵn (kịch bản E).
+            var holdPolicy = await MedFlow.Application.Services.Policies.QueueHoldPolicyReader.LoadAsync(
+                _db,
+                hospitalId,
+                entry.CurrentServicePointId ?? entry.ServicePointId,
+                nowUtc,
+                ct);
+            var hadExpiredHold = holdPolicy.Enabled
+                && entry.HoldExpiresAt.HasValue
+                && nowLocal >= entry.HoldExpiresAt.Value;
+            if (hadExpiredHold)
+            {
+                var expiredPrevVersion = entry.StateVersion is > 0 ? entry.StateVersion.Value : 1;
+                entry.Status = "SKIPPED";
+                entry.StartedAt = null;
+                entry.BlockedReason = "Hết thời gian giữ chỗ; bệnh nhân không quay lại phòng khám trong ân hạn.";
+                entry.HoldExpiresAt = null;
+                entry.StateVersion = expiredPrevVersion + 1;
+
+                _db.AuditLogs.Add(new AuditLog
+                {
+                    ActorUserId = actorUserId,
+                    HospitalId = hospitalId,
+                    Action = ReturnHoldExpiredAuditAction,
+                    EntityType = "QUEUE_ENTRY",
+                    EntityId = entry.Id.ToString(CultureInfo.InvariantCulture),
+                    Reason = "Hết ân hạn giữ chỗ lượt quay lại bác sĩ; lượt chuyển bỏ lượt.",
+                    ChangeData = JsonSerializer.Serialize(new
+                    {
+                        queueEntryId = entry.Id,
+                        visitId = visit.Id,
+                        visitCode = visit.VisitCode,
+                        previousStatus = "WAITING",
+                        currentStatus = "SKIPPED",
+                        stateVersion = entry.StateVersion,
+                    }, AuditJsonOptions),
+                    IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
+                    OccurredAt = nowUtc,
+                });
+
+                await _db.SaveChangesAsync(ct);
+                throw new ConflictException(
+                    "[RETURN_HOLD_EXPIRED] Bệnh nhân quay lại sau thời gian ân hạn giữ chỗ; lượt đã chuyển bỏ lượt. Vui lòng khôi phục hoặc thêm lại lượt chờ theo quy trình hiện có.");
+            }
+
+            var hadActiveHold = holdPolicy.Enabled && entry.HoldExpiresAt.HasValue;
+
             VisitPresenceEvaluator.StampPresentToday(visit, todayLocal, nowLocal);
             entry.PresenceStatus = "PRESENT";
             entry.PresenceConfirmedAt = nowLocal;
             entry.ArrivedAt ??= nowLocal;
+            // Có mặt trong ân hạn: đóng cửa sổ giữ chỗ; vị trí gốc được giữ nguyên vì ReadyAt không đổi.
+            entry.HoldExpiresAt = null;
             entry.StateVersion = (entry.StateVersion is > 0 ? entry.StateVersion.Value : 1) + 1;
 
             _db.AuditLogs.Add(new AuditLog
@@ -1114,6 +1167,7 @@ public sealed class ReturnCoordinationService : IReturnCoordinationService
                     presenceConfirmedAt = entry.PresenceConfirmedAt,
                     presenceSessionNo = visit.PresenceSessionNo,
                     stateVersion = entry.StateVersion,
+                    holdReinserted = hadActiveHold ? true : (bool?)null,
                 }, AuditJsonOptions),
                 IpAddress = QueueEntryRequestParsing.ParseIpAddress(ipAddress),
                 OccurredAt = nowUtc,

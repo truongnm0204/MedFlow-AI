@@ -152,7 +152,9 @@ public sealed record DiagnosticQueueEntryItemDto(
     bool CanCancel,
     IReadOnlyList<DiagnosticQueueItemActionDto> AllowedActions,
     string? PaymentStatus = null,
-    bool IsPaymentSettled = true);
+    bool IsPaymentSettled = true,
+    string? EstimatedCallAt = null,
+    string? HoldExpiresAt = null);
 
 public sealed record DiagnosticServicePointQueueBucketDto(
     long? ServicePointId,

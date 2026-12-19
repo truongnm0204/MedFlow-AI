@@ -79,4 +79,6 @@ public sealed record ExaminationQueueEntryDto(
     decimal UnpaidAmount = 0m,
     int UnpaidCount = 0,
     bool IsExaminationFeePaid = false,
-    bool PresenceConfirmed = false);
+    bool PresenceConfirmed = false,
+    string? EstimatedCallAt = null,
+    string? HoldExpiresAt = null);
