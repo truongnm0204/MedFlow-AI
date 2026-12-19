@@ -131,6 +131,16 @@ function renderPage(existingQueryClient?: QueryClient) {
   };
 }
 
+/**
+ * Mock mặc định có sẵn lượt CALLED + IN_PROGRESS nên trang tự chuyển sang tab
+ * "Đang phục vụ". Hầu hết test vẫn kiểm nghiệp vụ tab Sẵn sàng — helper này chờ dữ liệu
+ * tải xong rồi bấm sang tab tương ứng như KTV thật.
+ */
+async function switchToTab(testId: string) {
+  await waitFor(() => expect(screen.getByTestId(testId)).toBeInTheDocument());
+  fireEvent.click(screen.getByTestId(testId));
+}
+
 describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -161,6 +171,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     expect(screen.getByRole('heading', { name: 'Hàng đợi phòng tôi' })).toBeInTheDocument();
     expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
 
+    await switchToTab('my-room-tab-ready');
     await screen.findByTestId('my-room-row-QE-00009041');
 
     expect(
@@ -191,6 +202,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     const postSpy = mockQueuePost();
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     await screen.findByTestId('my-room-row-QE-00009041');
     expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
 
@@ -212,6 +224,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     const getSpy = mockBoardGet();
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     await screen.findByTestId('my-room-row-QE-00009041');
 
     fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
@@ -233,6 +246,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     const postSpy = mockQueuePost();
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     await screen.findByTestId('my-room-row-QE-00009041');
 
     fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
@@ -267,6 +281,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     const getSpy = mockBoardGet();
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
       target: { value: '201' },
@@ -344,6 +359,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
 
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('my-room-tab-waiting'));
 
@@ -393,6 +409,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     });
 
     renderPage();
+    await switchToTab('my-room-tab-ready');
     expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Trang 2' }));
@@ -450,6 +467,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     });
 
     renderPage();
+    await switchToTab('my-room-tab-ready');
     expect(await screen.findByTestId('my-room-row-QE-TAB-P1')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Trang 2' }));
@@ -471,6 +489,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     mockBoardGet(45);
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Trang 3' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Trang 4' })).not.toBeInTheDocument();
@@ -499,6 +518,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     const { queryClient } = renderPage();
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
+    await switchToTab('my-room-tab-ready');
     await screen.findByTestId('my-room-row-QE-00009041');
     fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
       target: { value: '201' },
@@ -539,6 +559,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     const postSpy = mockQueuePost();
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     await screen.findByTestId('my-room-row-QE-00009041');
     fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
       target: { value: '201' },
@@ -569,6 +590,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     const postSpy = mockQueuePost();
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     await screen.findByTestId('my-room-row-QE-00009041');
     fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
       target: { value: '201' },
@@ -606,6 +628,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
 
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     await screen.findByTestId('my-room-row-QE-00009041');
     fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
       target: { value: '201' },
@@ -773,6 +796,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     mockBoardGet();
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
     expect(
       screen.getByRole('option', { name: /Điểm lấy mẫu & Sinh hóa huyết học 01 • 1 chờ/ }),
@@ -796,6 +820,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     mockBoardGet();
     const first = renderPage();
 
+    await switchToTab('my-room-tab-ready');
     await screen.findByTestId('my-room-row-QE-00009041');
     fireEvent.change(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ'), {
       target: { value: '204' },
@@ -814,6 +839,7 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     mockBoardGet();
     renderPage();
 
+    await switchToTab('my-room-tab-ready');
     expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
     expect(localStorage.getItem(MY_ROOM_QUEUE_POINT_STORAGE_KEY)).toBeNull();
     expect(screen.getByLabelText('Chọn phòng hoặc điểm phục vụ')).toHaveValue('ALL');
@@ -855,28 +881,28 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
   });
 
   it('lỗi mạng khi tải hàng đợi hiện Alert và cho phép thử lại', async () => {
-    let pageBoardAttempts = 0;
+    // Trang mở đồng thời query tab đang active (READY — tab mặc định đầu phiên khi chưa
+    // có dữ liệu) + 3 nhánh của tab Đang phục vụ. Chỉ cần nhánh READY lỗi một lần là tab
+    // active hiện Alert; các nhánh serving lỗi hay không không ảnh hưởng nghiệp vụ test.
+    let readyFailed = false;
     vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
       if (url === '/diagnostic/queue') {
         const params = config?.params as GetDiagnosticQueueParams | undefined;
-        // Chỉ lỗi request board (có queueDate); các query khác của trang vẫn chạy.
-        if (params?.queueDate) {
-          pageBoardAttempts += 1;
-          if (pageBoardAttempts === 1) {
-            throw new AxiosError(
-              'Internal Server Error',
-              '500',
-              undefined,
-              {},
-              {
-                status: 500,
-                statusText: 'Internal Server Error',
-                headers: {},
-                config: {} as never,
-                data: { detail: 'Lỗi kết nối dịch vụ hàng đợi cận lâm sàng.' },
-              },
-            );
-          }
+        if (params?.queueDate && params?.queueStatus === 'READY' && !readyFailed) {
+          readyFailed = true;
+          throw new AxiosError(
+            'Internal Server Error',
+            '500',
+            undefined,
+            {},
+            {
+              status: 500,
+              statusText: 'Internal Server Error',
+              headers: {},
+              config: {} as never,
+              data: { detail: 'Lỗi kết nối dịch vụ hàng đợi cận lâm sàng.' },
+            },
+          );
         }
         return { data: resolveMockDiagnosticQueueBoard(params) };
       }
@@ -889,7 +915,101 @@ describe('DiagnosticMyRoomQueuePage — Hàng đợi phòng tôi', () => {
     );
 
     fireEvent.click(screen.getByTestId('my-room-queue-retry'));
+    // Bấm sang tab Sẵn sàng ngay (trước khi dữ liệu về) để đánh dấu lựa chọn thủ công —
+    // nếu không, khi retry thành công trang tự nudge sang tab Đang phục vụ theo nghiệp vụ.
+    fireEvent.click(screen.getByTestId('my-room-tab-ready'));
     expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+  });
+
+  it('tab Đang phục vụ hiện lượt CALLED + IN_PROGRESS và tự active khi có lượt', async () => {
+    const getSpy = mockBoardGet();
+    renderPage();
+
+    // Không cần bấm gì: mock có sẵn C020 (CALLED) + C021 (IN_PROGRESS) nên trang tự
+    // chuyển sang tab Đang phục vụ — đây là fix chính cho bug "lượt biến mất sau khi Gọi".
+    expect(await screen.findByTestId('my-room-row-QE-00009043')).toBeInTheDocument();
+    expect(screen.getByTestId('my-room-row-QE-00009044')).toBeInTheDocument();
+    expect(screen.getByTestId('my-room-tab-serving')).toHaveAttribute('aria-selected', 'true');
+
+    // Tab serving gọi song song 3 request (CALLED + IN_PROGRESS + COMPLETED) vì BE chỉ
+    // nhận một queueStatus/request.
+    await waitFor(() => {
+      for (const status of ['CALLED', 'IN_PROGRESS', 'COMPLETED']) {
+        expect(getSpy).toHaveBeenCalledWith(
+          '/diagnostic/queue',
+          expect.objectContaining({
+            params: expect.objectContaining({ queueStatus: status }),
+          }),
+        );
+      }
+    });
+  });
+
+  it('sau khi Gọi thành công giữ lượt đã chọn và tự chuyển sang tab Đang phục vụ', async () => {
+    mockBoardGet();
+    const postSpy = mockQueuePost();
+    renderPage();
+
+    // KTV tự chọn tab Sẵn sàng để gọi lượt C018.
+    await switchToTab('my-room-tab-ready');
+    fireEvent.click(await screen.findByTestId('my-room-row-QE-00009041'));
+    const drawer = await screen.findByTestId('my-room-queue-drawer');
+    fireEvent.click(within(drawer).getByTestId('drawer-action-call'));
+
+    await waitFor(() => {
+      expect(postSpy).toHaveBeenCalledWith(
+        '/diagnostic/queue/QE-00009041/call',
+        expect.objectContaining({ servicePointId: '201' }),
+      );
+    });
+
+    // Lượt vừa gọi (nay đã CALLED) phải hiện trong tab Đang phục vụ — không biến mất —
+    // và drawer vẫn mở đúng lượt đó để KTV bấm Bắt đầu tiếp.
+    await waitFor(() => {
+      expect(screen.getByTestId('my-room-tab-serving')).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+    expect(screen.getByTestId('my-room-queue-drawer')).toHaveTextContent('Phạm Thu Dung');
+  });
+
+  it('lượt COMPLETED chưa nhập KQ hiện ở tab Đang phục vụ với nút Nhập kết quả', async () => {
+    // Đưa C018 qua toàn bộ vòng đời: READY → CALLED → IN_PROGRESS → COMPLETED.
+    updateMockDiagnosticQueueStatus('QE-00009041', { targetStatus: 'CALLED' });
+    updateMockDiagnosticQueueStatus('QE-00009041', { targetStatus: 'IN_PROGRESS' });
+    updateMockDiagnosticQueueStatus('QE-00009041', { targetStatus: 'COMPLETED' });
+    mockBoardGet();
+    renderPage();
+
+    // COMPLETED chưa nhập KQ (resultStatus NONE/PENDING) vẫn thuộc quy trình phục vụ.
+    expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+    expect(screen.getByTestId('my-room-tab-serving')).toHaveAttribute('aria-selected', 'true');
+
+    // Lượt COMPLETED đã có KQ (C017 FINALIZED) thì KHÔNG còn ở tab này.
+    expect(screen.queryByTestId('my-room-row-QE-00009046')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('my-room-row-QE-00009041'));
+    const drawer = await screen.findByTestId('my-room-queue-drawer');
+    expect(within(drawer).getByTestId('drawer-action-enter-result')).toHaveTextContent(
+      'Nhập kết quả',
+    );
+  });
+
+  it('ô tìm kiếm lọc lượt theo mã phiếu / số thứ tự / tên bệnh nhân', async () => {
+    mockBoardGet();
+    renderPage();
+
+    await switchToTab('my-room-tab-ready');
+    expect(await screen.findByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+
+    // Tìm theo fragment mã phiếu "0041" — khớp orderCode DIA-202610-0041 của C018.
+    fireEvent.change(screen.getByTestId('my-room-queue-search'), { target: { value: '0041' } });
+    expect(screen.getByTestId('my-room-row-QE-00009041')).toBeInTheDocument();
+
+    // Tìm chuỗi không khớp — bảng rỗng.
+    fireEvent.change(screen.getByTestId('my-room-queue-search'), {
+      target: { value: 'KHONG-TON-TAI' },
+    });
+    expect(screen.queryByTestId('my-room-row-QE-00009041')).not.toBeInTheDocument();
   });
 
   it('route /diagnostic/my-room-queue render trang Hàng đợi phòng tôi (không 404)', async () => {

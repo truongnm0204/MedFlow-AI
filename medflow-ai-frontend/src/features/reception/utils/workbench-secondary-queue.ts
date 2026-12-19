@@ -32,6 +32,17 @@ export function entryActions(
           },
         }),
     });
+    // Nút chính của ngăn lúc này là "Xác nhận có mặt" (resolveQueuePrimaryAction); "Gọi
+    // bệnh nhân" giữ trong menu ở trạng thái khoá kèm lý do — nhất quán pattern
+    // disable+reason: KTV vẫn nhìn thấy bước cuối nhưng hiểu vì sao chưa bấm được, thay
+    // vì bấm nút gọi rồi nhận lỗi 409 PATIENT_NOT_PRESENT.
+    if (entry.status === 'WAITING' || entry.status === 'READY') {
+      actions.push({
+        label: 'Gọi bệnh nhân',
+        disabledReason: 'Cần xác nhận có mặt trước khi gọi.',
+        onSelect: () => undefined,
+      });
+    }
   }
 
   if (context.canManageQueue) {

@@ -110,11 +110,13 @@ export function useDiagnosticWorkbenchQueue() {
     return scoped.reduce(
       (sum, bucket) =>
         sum +
-        (tab === 'ready'
-          ? bucket.readyCount
-          : tab === 'waiting'
-            ? bucket.waitingCount
-            : bucket.completedCount),
+        (tab === 'serving'
+          ? bucket.calledCount + bucket.inProgressCount
+          : tab === 'ready'
+            ? bucket.readyCount
+            : tab === 'waiting'
+              ? bucket.waitingCount
+              : bucket.completedCount),
       0,
     );
   };
@@ -138,6 +140,7 @@ export function useDiagnosticWorkbenchQueue() {
   };
 
   const tabs: WorkbenchQueueTabView[] = [
+    { id: 'serving', label: MY_ROOM_QUEUE_TAB_QUERY.serving.label, count: countForTab('serving') },
     { id: 'ready', label: MY_ROOM_QUEUE_TAB_QUERY.ready.label, count: countForTab('ready') },
     { id: 'waiting', label: MY_ROOM_QUEUE_TAB_QUERY.waiting.label, count: countForTab('waiting') },
     { id: 'history', label: MY_ROOM_QUEUE_TAB_QUERY.history.label, count: countForTab('history') },

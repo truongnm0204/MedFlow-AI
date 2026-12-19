@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  FileEdit,
   Megaphone,
   Play,
   ShieldAlert,
@@ -18,6 +19,7 @@ import { HoldBadges } from '@/shared/ui/hold-badges';
 import type { DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
 import {
   formatQueueTime,
+  myRoomQueueResultEntryTarget,
   queuePaymentLabel,
   queueStatusTone,
   type MyRoomQueueActionId,
@@ -31,6 +33,7 @@ interface DiagnosticMyRoomQueueDrawerProps {
   onClose: () => void;
   onAction: (actionId: MyRoomQueueActionId) => void;
   onOpenBlockingEntry: (entryKey: string) => void;
+  onEnterResult: (target: string) => void;
 }
 
 const ACTION_ICONS = {
@@ -57,6 +60,7 @@ export function DiagnosticMyRoomQueueDrawer({
   onClose,
   onAction,
   onOpenBlockingEntry,
+  onEnterResult,
 }: DiagnosticMyRoomQueueDrawerProps) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -201,6 +205,19 @@ export function DiagnosticMyRoomQueueDrawer({
 
           <div className="space-y-2.5 rounded-xl border border-border bg-canvas/70 p-3">
             <div className="text-xs font-bold text-navy">Thao tác điều phối</div>
+            {myRoomQueueResultEntryTarget(entry) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                className="mb-2 w-full"
+                onClick={() => onEnterResult(myRoomQueueResultEntryTarget(entry)!)}
+                data-testid="drawer-action-enter-result"
+              >
+                <FileEdit className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Nhập kết quả + PDF</span>
+              </Button>
+            )}
             <div className="grid grid-cols-2 gap-2">
               {actions.map((action) => {
                 const Icon = ACTION_ICONS[action.id];
