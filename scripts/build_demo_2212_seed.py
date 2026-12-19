@@ -1023,6 +1023,38 @@ def build_scenario_data(conn) -> None:
             sid = add_slot(doctor, service, room, DAY, hh, mm)
             slot_grid[key] = sid
 
+    # ------------------------------------------------------------------
+    # 2b) Evening on-call slots 17:00–21:00 for the scenario doctors, so the demo
+    #     (which can run past 17:00 once the clock advances) never hits "Ngoài ca
+    #     trực" mid-scenario. The doctor duty-room resolver just needs ONE active
+    #     examination_slots row covering the current time. Room uniqueness
+    #     (uq_examination_slots_active_room_start) means two doctors sharing the
+    #     NOI room 16 cannot both start at 17:00 — DOC-010 already holds 17:00–17:30,
+    #     so DOC-009 (the named NOI scenario doctor for D) takes the evening room
+    #     from 17:30. Idempotent: skipped when an equivalent evening row already
+    #     exists in the cloned DB.
+    # ------------------------------------------------------------------
+    def add_evening_slot(doctor: int, service: int, room: int, start_hh: int, start_mm: int) -> None:
+        global SLOT_ID
+        start_dt = datetime(DAY.year, DAY.month, DAY.day, start_hh, start_mm)
+        end_dt = datetime(DAY.year, DAY.month, DAY.day, 21, 0)
+        start_s = start_dt.strftime("%Y-%m-%d %H:%M:%S")
+        end_s = end_dt.strftime("%Y-%m-%d %H:%M:%S")
+        if (doctor, start_s) in existing_slot_ids:
+            return
+        if (room, start_s) in room_start_used:
+            return  # another doctor already on-call in this room at this start
+        SLOT_ID += 1
+        ROWS["examination_slots"].append(dict(
+            id=SLOT_ID, service_id=service, doctor_id=doctor, room_id=room,
+            starts_at=start_s, ends_at=end_s, capacity=3, status="OPEN"))
+        existing_slot_ids[(doctor, start_s)] = SLOT_ID
+        room_start_used.add((room, start_s))
+
+    add_evening_slot(DOC_GI, SVC_GI_FIRST, ROOM_GI, 17, 0)        # DOC-004 rm12 17:00-21:00
+    add_evening_slot(DOC_GI_ALT, SVC_GI_FIRST, ROOM_GI_ALT, 17, 0)  # DOC-005 rm13 17:00-21:00
+    add_evening_slot(DOC_NOI, SVC_NOI_FIRST, ROOM_NOI, 17, 30)      # DOC-009 rm16 17:30-21:00 (after DOC-010)
+
     # ====================================================================
     # 3) BOOKED appointments filling 14:00–16:30 (crowd, not yet arrived).
     #    3 of them are patients whose slot is 15:30/16:00 but who arrive
