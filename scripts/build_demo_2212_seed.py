@@ -334,21 +334,35 @@ def add_queue(visit: dict, point: int, qtype: str, status: str, day: date,
               started: str | None = None, completed: str | None = None,
               arrival_class: str = "ON_TIME_OR_GRACE", presence: str = "PRESENT",
               manual_priority: str | None = None, blocked: str | None = None,
-              source: str = "MANUAL") -> dict:
+              source: str = "MANUAL", coordination_purpose: str | None = None,
+              original_called: str | None = None, hold_expires: str | None = None,
+              presence_confirmed: str | None | bool = None,
+              queue_number: int | None = None) -> dict:
     global QUEUE_ID
     QUEUE_ID += 1
+    # presence_confirmed: pass a timestamp string to override; default mirrors the
+    # pre-068 behaviour (confirmed at arrival). Pass explicit False to force NULL —
+    # required for AUTO_RETURN entries awaiting presence confirmation (migration 061).
+    if presence_confirmed is False:
+        confirmed_at = None
+    elif isinstance(presence_confirmed, str):
+        confirmed_at = presence_confirmed
+    else:
+        confirmed_at = arrived
     rec = dict(id=QUEUE_ID, visit_id=visit["id"], appointment_id=visit["appointment_id"],
                service_point_id=point, current_service_point_id=point,
-               queue_date=day.isoformat(), queue_number=next_qnum(point, day.isoformat()),
+               queue_date=day.isoformat(),
+               queue_number=queue_number if queue_number else next_qnum(point, day.isoformat()),
                queue_type=qtype, status=status, scheduled_at=scheduled,
                presence_status=presence, arrived_at=arrived, arrival_class=arrival_class,
                manual_priority=manual_priority, state_version=1,
                ready_at=ready, called_at=called, started_at=started, completed_at=completed,
                blocked_reason=blocked, backfilled_at=None, backfill_reason=None,
-               idempotency_key=None, coordination_purpose=None,
+               idempotency_key=None, coordination_purpose=coordination_purpose,
                diagnostic_order_id=order["id"] if order else None,
                prescription_id=rx["id"] if rx else None, source=source,
-               presence_confirmed_at=arrived)
+               presence_confirmed_at=confirmed_at,
+               original_called_at=original_called, hold_expires_at=hold_expires)
     ROWS["queue_entries"].append(rec)
     key = (point, day.isoformat())
     if key not in FAIRNESS:
@@ -726,7 +740,8 @@ INSERT_COLS = {
                       "manual_priority", "state_version", "ready_at", "called_at", "started_at",
                       "completed_at", "blocked_reason", "backfilled_at", "backfill_reason",
                       "idempotency_key", "coordination_purpose", "diagnostic_order_id",
-                      "prescription_id", "source", "presence_confirmed_at"],
+                      "prescription_id", "source", "presence_confirmed_at",
+                      "original_called_at", "hold_expires_at"],
     "visit_diagnoses": ["id", "visit_id", "icd10_code_id", "is_primary", "code_snapshot",
                         "name_snapshot", "catalog_version", "clinical_diagnosis", "status",
                         "confirmed_at", "recorded_by_doctor_id", "recorded_at"],
@@ -1539,6 +1554,88 @@ def build_scenario_data(conn) -> None:
                         p["_uid"], quoted=True,
                         cancelled_at=ts(DAY, 8, 0) if status == "CANCELLED" else None,
                         cancel_reason="Bệnh nhân bận việc gia đình" if status == "CANCELLED" else None)
+
+    # ====================================================================
+    # 14) SCENARIO G — queue-hold (migration 068) at DOC-006 / room 15 / point 103,
+    #     isolated from scenarios A–F. G (PAT-2006) is a RETURN_CONSULTATION patient
+    #     who was called at 19:38, is absent but inside the hold grace window, and
+    #     must keep his held position ahead of normal waiting walk-ins H1/H2.
+    #
+    #     hold_expires_at choice: the seed is static, so the wall-clock anchor is the
+    #     intended demo start (15:00) — useless for an evening run because the sweep
+    #     would have expired it long before 19:40. Instead we anchor on the LIVE run's
+    #     observed demo window: the acceptance session runs the clock past 19:40, so
+    #     the seed stages G pre-called at 19:38 with hold_expires_at = 21:55 (start of
+    #     the demo evening window + the 40-minute pre-staged margin the PM asked for,
+    #     NOT the default 15). Documented in plans; the live patch runner recomputes
+    #     the exact value as demo-now + 40 at build time. A future reseed that starts
+    #     the clock at 15:00 must PUT the dev clock forward (or re-run the live patch)
+    #     before scenario G — same operational constraint as every time-sensitive row.
+    # ====================================================================
+    DOC_CARD = 6                 # DOC-006, cardiology, room 15
+    ROOM_CARD = 15
+    POINT_DOC6_CARD = 103        # doctor 6 exam point — NOT 105 (that is doctor 8, same room)
+    SVC_CARD_FIRST = 2
+    CARD_EXAM_PRICE = 220000
+
+    # evening on-call slot so DOC-006 is never "Ngoài ca trực" 17:00-21:00.
+    # Room 15's only other occupant is doctor 8 (point 105), whose evening slot —
+    # if any — does not start at 17:00 in the v2 baseline, so no room_start conflict.
+    add_evening_slot(DOC_CARD, SVC_CARD_FIRST, ROOM_CARD, 17, 0)
+
+    # --- G: completed morning consult chain at DOC-006 ----------------------
+    patient_g = add_patient(6, "Đoàn Văn Giang (G)", date(1988, 3, 14), "MALE", letter="G", blood="O+")
+    g_in, g_out = ts(DAY, 8, 0), ts(DAY, 8, 30)
+    visit_g = add_visit(patient_g["id"], DOC_CARD, ROOM_CARD, None, "RETURN_CONSULTATION",
+                        g_in, None, "FIRST_VISIT",
+                        "Đau thượng vị, ợ hơi kéo dài — khám sáng, làm xét nghiệm rồi quay lại đọc kết quả",
+                        ready_return=ts(DAY, 19, 30), service=SVC_CARD_FIRST)
+    # correct the price fields add_visit filled from the wrong map (EXAM_PRICE has no svc 2)
+    visit_g["confirmed_price_amount"] = CARD_EXAM_PRICE
+    add_record(visit_g, g_out, True)
+    add_diagnosis(visit_g, "K29.7", "Nghi viêm dạ dày, đã có kết quả xét nghiệm — chờ bác sĩ kết luận.",
+                  g_out, status="PROVISIONAL")
+    # morning exam queue COMPLETED (queue_number 1 at point 103 today)
+    add_queue(visit_g, POINT_DOC6_CARD, "EXAMINATION", "COMPLETED", DAY, None, g_in,
+              ready=g_in, called=ts(DAY, 8, 5), started=ts(DAY, 8, 7), completed=g_out,
+              arrival_class="WALK_IN", queue_number=1)
+    # required diagnostic order COMPLETED with FINALIZED result — mandatory for
+    # RESULT_CONCLUSION (otherwise the ordering engine flags PendingRequiredResults).
+    order_g = add_order(visit_g, DOC_CARD, 11, "COMPLETED", plus(g_out, 2))
+    add_result(order_g, "FINALIZED", ts(DAY, 9, 5), ts(DAY, 9, 10))
+    ch_g1 = add_charge(visit_g, "EXAMINATION", SVC_CARD_FIRST, CARD_EXAM_PRICE)
+    ch_g2 = add_charge(visit_g, "DIAGNOSTIC", 11, CLS_PRICE[11], order=order_g)
+    add_payment(visit_g, [ch_g1, ch_g2], ts(DAY, 8, 35), "CASH")
+
+    # --- G's HELD return ticket (queue_number 2, ahead of H1/H2) ------------
+    # state mirrors ReturnAutoEnrollmentService exactly: WAITING + NOT_ARRIVED +
+    # presence_confirmed NULL + source AUTO_RETURN + coordination RESULT_CONCLUSION.
+    # original_called_at anchors the original turn; hold_expires_at keeps the sweep
+    # (SweepExpiredReturnHolds) away until 21:55 so the demo window 19:40-21:30 is safe.
+    add_queue(visit_g, POINT_DOC6_CARD, "RETURN_CONSULTATION", "WAITING", DAY, None,
+              ts(DAY, 19, 30), ready=ts(DAY, 19, 30), called=ts(DAY, 19, 38),
+              arrival_class="WALK_IN", presence="NOT_ARRIVED",
+              source="AUTO_RETURN", coordination_purpose="RESULT_CONCLUSION",
+              original_called=ts(DAY, 19, 38), hold_expires=ts(DAY, 21, 55),
+              presence_confirmed=False, queue_number=2)
+    # undo the fairness double-insert ordering quirk: add_queue already mints it.
+
+    # --- H1 / H2: normal walk-in exam patients, PRESENT, already paid --------
+    patient_h1 = add_patient(7, "Bùi Thị Hà (H1)", date(1995, 6, 21), "FEMALE", letter="H1", blood="A+")
+    patient_h2 = add_patient(8, "Ngô Văn Hùng (H2)", date(1990, 11, 2), "MALE", letter="H2", blood="B+")
+    for patient_h, qnum, arr, reason in (
+        (patient_h1, 3, ts(DAY, 19, 20), "Mệt mỏi, đau đầu nhẹ — khám sức khỏe định kỳ"),
+        (patient_h2, 4, ts(DAY, 19, 25), "Ho, ngứa họng — khám bệnh trực tiếp"),
+    ):
+        visit_h = add_visit(patient_h["id"], DOC_CARD, ROOM_CARD, None, "WAITING",
+                            arr, None, "FIRST_VISIT", reason, service=SVC_CARD_FIRST)
+        visit_h["confirmed_price_amount"] = CARD_EXAM_PRICE
+        add_queue(visit_h, POINT_DOC6_CARD, "EXAMINATION", "WAITING", DAY, None, arr,
+                  ready=arr, arrival_class="WALK_IN", queue_number=qnum)
+        ch_h = add_charge(visit_h, "EXAMINATION", SVC_CARD_FIRST, CARD_EXAM_PRICE)
+        add_payment(visit_h, [ch_h], arr, "CASH")
+        add_audit("WALK_IN_VISIT_CREATED", "VISIT", visit_h["id"], CASHIER_USER, arr,
+                  '{"source":"demo2212","note":"Scenario G walk-in crowd"}')
 
 
 # ---------------------------------------------------------------------------
