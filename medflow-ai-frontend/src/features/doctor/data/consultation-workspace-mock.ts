@@ -161,6 +161,7 @@ const COMMON_HOSPITAL = {
 } as const;
 
 const READY_DIAGNOSTIC_SUMMARY: ConsultationDiagnosticSummaryDto = {
+  totalDiagnosticOrders: 0,
   totalQueueEntries: 0,
   openQueueEntries: 0,
   completedQueueEntries: 0,
@@ -169,6 +170,7 @@ const READY_DIAGNOSTIC_SUMMARY: ConsultationDiagnosticSummaryDto = {
 };
 
 const PENDING_DIAGNOSTIC_SUMMARY: ConsultationDiagnosticSummaryDto = {
+  totalDiagnosticOrders: 2,
   totalQueueEntries: 2,
   openQueueEntries: 1,
   completedQueueEntries: 1,
@@ -177,6 +179,7 @@ const PENDING_DIAGNOSTIC_SUMMARY: ConsultationDiagnosticSummaryDto = {
 };
 
 const COMPLETED_DIAGNOSTIC_SUMMARY: ConsultationDiagnosticSummaryDto = {
+  totalDiagnosticOrders: 1,
   totalQueueEntries: 1,
   openQueueEntries: 0,
   completedQueueEntries: 1,
@@ -1560,6 +1563,7 @@ export function createMockDiagnosticOrder(
   );
 
   const nextDiagnosticSummary: ConsultationDiagnosticSummaryDto = {
+    totalDiagnosticOrders: mergedOrders.length,
     totalQueueEntries: mergedOrders.length,
     openQueueEntries: openCount,
     completedQueueEntries: completedCount,

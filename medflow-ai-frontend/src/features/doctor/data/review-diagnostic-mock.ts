@@ -133,6 +133,7 @@ export const REVIEW_DIAGNOSTIC_RESULTS_MOCK: DiagnosticResultsReviewResponseDto 
     allergiesSummary: 'Penicillin, NSAIDs',
   },
   diagnosticSummary: {
+    totalDiagnosticOrders: 3,
     totalQueueEntries: 3,
     openQueueEntries: 1,
     completedQueueEntries: 2,

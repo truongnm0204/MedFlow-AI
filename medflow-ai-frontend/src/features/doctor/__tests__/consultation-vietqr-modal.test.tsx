@@ -317,6 +317,7 @@ describe('ConsultationVietQrModal', () => {
         },
       ],
       diagnosticSummary: {
+        totalDiagnosticOrders: 1,
         totalQueueEntries: 1,
         openQueueEntries: 0,
         completedQueueEntries: 1,

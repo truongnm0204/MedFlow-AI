@@ -169,6 +169,8 @@ export interface ConsultationDiagnosisItemDto {
 }
 
 export interface ConsultationDiagnosticSummaryDto {
+  /** Tổng số phiếu CLS thật của lượt (mọi đơn diagnostic không bị CANCELLED), độc lập presence/ngày. */
+  totalDiagnosticOrders: number;
   totalQueueEntries: number;
   openQueueEntries: number;
   completedQueueEntries: number;
