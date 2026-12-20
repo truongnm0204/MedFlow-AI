@@ -4108,6 +4108,73 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
         Assert.True(summary.AllOrdersResolvedForCompletion);
     }
 
+    [Fact]
+    public async Task DiagnosticSummary_PriorDayQueue_TotalDiagnosticOrders_CountsRealOrder()
+    {
+        await SeedDiagnosticOrderWithQueueAsync(
+            orderId: 710,
+            queueId: 710,
+            orderStatus: "ORDERED",
+            queueStatus: "WAITING",
+            queueDate: new DateOnly(2026, 10, 21));
+
+        var response = await _service.GetDiagnosticResultsAsync(3, "VIS-202610-0011");
+        var summary = response.DiagnosticSummary;
+
+        Assert.Equal(0, summary.TotalQueueEntries);
+        Assert.Equal(1, summary.TotalDiagnosticOrders);
+    }
+
+    [Fact]
+    public async Task DiagnosticSummary_PatientPresenceLeft_TotalDiagnosticOrders_CountsRealOrder()
+    {
+        var visit = await _db.Visits.SingleAsync(v => v.Id == 11);
+        visit.PresenceState = VisitPresenceStates.Left;
+        visit.LastPresentDate = new DateOnly(2026, 10, 22);
+
+        await SeedDiagnosticOrderWithQueueAsync(
+            orderId: 711,
+            queueId: 711,
+            orderStatus: "ORDERED",
+            queueStatus: "WAITING",
+            queueDate: new DateOnly(2026, 10, 22));
+
+        var response = await _service.GetDiagnosticResultsAsync(3, "VIS-202610-0011");
+        var summary = response.DiagnosticSummary;
+
+        Assert.Equal(0, summary.TotalQueueEntries);
+        Assert.Equal(1, summary.TotalDiagnosticOrders);
+    }
+
+    [Fact]
+    public async Task DiagnosticSummary_TotalDiagnosticOrders_ExcludesCancelledOrders()
+    {
+        await SeedDiagnosticOrderWithQueueAsync(
+            orderId: 712,
+            queueId: 712,
+            orderStatus: "ORDERED",
+            queueStatus: "WAITING",
+            queueDate: new DateOnly(2026, 10, 21));
+
+        _db.DiagnosticOrders.Add(new DiagnosticOrder
+        {
+            Id = 713,
+            OrderCode = "DIA-00713",
+            VisitId = 11,
+            ServiceId = 5,
+            Status = "CANCELLED",
+            RequiredForConclusion = false,
+            SelectionStatus = DiagnosticSelectionStatuses.Declined,
+            OrderedAt = new DateTime(2026, 10, 22, 8, 51, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var response = await _service.GetDiagnosticResultsAsync(3, "VIS-202610-0011");
+        var summary = response.DiagnosticSummary;
+
+        Assert.Equal(1, summary.TotalDiagnosticOrders);
+    }
+
     private async Task SeedRecordedVitalSignsAsync(long visitId)
     {
         const string vitalsJson = """{"bp_systolic_mmhg":120,"bp_diastolic_mmhg":80,"pulse_bpm":76,"temperature_c":36.7,"spo2_percent":98,"height_cm":168,"weight_kg":62,"bmi":22.0}""";

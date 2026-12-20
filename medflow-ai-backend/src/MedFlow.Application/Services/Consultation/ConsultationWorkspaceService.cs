@@ -7282,8 +7282,15 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         var allOrdersResolved = open == 0 && mandatoryPendingCount == 0 && optionalPendingCount == 0;
         var requiresDiagnosisReconfirmation = DoesVisitRequireDiagnosisReconfirmation(visitDiagnosticOrders, activeDiagnoses);
 
+        // Tổng chỉ định CLS thực của lượt khám — độc lập với presence/ngày hiệu lực vé,
+        // khác với TotalQueueEntries (queue semantics: chỉ vé DIAGNOSTIC còn hiệu lực hôm nay,
+        // presence PRESENT, != LEFT). Không đếm chỉ định CANCELLED (đã huỷ = không còn là chỉ định thực).
+        var totalDiagnosticOrders = visitDiagnosticOrders.Count(o =>
+            AppointmentBookingRules.NormalizeStatusKey(o.Status) != "CANCELLED");
+
         return new ConsultationDiagnosticSummaryDto(
             TotalQueueEntries: total,
+            TotalDiagnosticOrders: totalDiagnosticOrders,
             OpenQueueEntries: open,
             CompletedQueueEntries: completed,
             AllMandatoryResultsReady: allReady,
