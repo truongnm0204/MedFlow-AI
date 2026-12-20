@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+import { useScrollIntoViewOnOpen } from '@/shared/hooks/use-scroll-into-view-on-open';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Spinner } from '@/shared/ui/spinner';
 
@@ -40,6 +41,7 @@ export function DiagnosisIcd10Selector({
   const listId = `${id}-listbox`;
   const errorId = `${id}-error`;
   const options = search.data ?? [];
+  const listboxRef = useScrollIntoViewOnOpen<HTMLUListElement>(open, options);
 
   return (
     <div className="relative">
@@ -76,10 +78,11 @@ export function DiagnosisIcd10Selector({
       </div>
       {open && (
         <ul
+          ref={listboxRef}
           id={listId}
           role="listbox"
           aria-label={`Kết quả ${label}`}
-          className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-white py-1 shadow-lg"
+          className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-white py-1 shadow-lg"
         >
           {search.isError ? (
             <li role="alert" className="px-3 py-2 text-xs text-rose-600">

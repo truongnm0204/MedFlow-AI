@@ -164,3 +164,36 @@ describe('Medicine picker combobox trong form kê đơn', () => {
     expect(searchInput).toHaveValue('xyz');
   });
 });
+
+describe('Dropdown thuốc — scrollIntoView + z-index', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    useAuthStore.setState({
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      isAuthenticated: false,
+    });
+  });
+
+  it('cuộn <ul> vào vùng nhìn thấy khi mở và khi gợi ý tải xong; z-index đã nâng', async () => {
+    authenticateAsDoctor();
+    mockWorkspaceAndMedicines([PARA_MEDICINE]);
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+    renderPage();
+    const searchInput = await screen.findByLabelText('Mã thuốc dòng 1');
+    fireEvent.change(searchInput, { target: { value: 'para' } });
+
+    await screen.findByRole('option', { name: /Paracetamol 500mg/i });
+    await waitFor(() => expect(scrollSpy).toHaveBeenCalled());
+
+    const listbox = screen.getByRole('listbox');
+    const lastCall = scrollSpy.mock.calls.at(-1);
+    expect(lastCall?.[0]).toMatchObject({ block: 'nearest' });
+    expect(scrollSpy.mock.instances.at(-1)).toBe(listbox);
+    expect(listbox.className).toContain('z-50');
+    expect(listbox.className).not.toContain('z-20');
+  });
+});

@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { useState } from 'react';
 
+import { useScrollIntoViewOnOpen } from '@/shared/hooks/use-scroll-into-view-on-open';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { Spinner } from '@/shared/ui/spinner';
 
@@ -47,6 +48,8 @@ export function MedicinePickerCombobox({
   const options = search.data?.items ?? [];
   const showLoading =
     hasQuery && (search.isLoading || (search.isDebouncing && options.length === 0));
+  const listboxOpen = open && !disabled;
+  const listboxRef = useScrollIntoViewOnOpen<HTMLUListElement>(listboxOpen, options);
 
   const handleSelect = (medicine: DoctorMedicineItemDto) => {
     onSelect(medicine);
@@ -86,12 +89,13 @@ export function MedicinePickerCombobox({
           className="w-full rounded-lg border border-border bg-white py-2 pr-3 pl-9 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
         />
       </div>
-      {open && !disabled && (
+      {listboxOpen && (
         <ul
+          ref={listboxRef}
           id={listId}
           role="listbox"
           aria-label={`Gợi ý thuốc cho ${label}`}
-          className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-white py-1 shadow-lg"
+          className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-border bg-white py-1 shadow-lg"
         >
           {search.isError ? (
             <li role="alert" className="px-3 py-2 text-xs text-rose-600">
