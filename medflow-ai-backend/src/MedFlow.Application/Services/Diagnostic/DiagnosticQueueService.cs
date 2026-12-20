@@ -363,6 +363,58 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
                 "Điểm phục vụ cận lâm sàng đang có bệnh nhân được gọi hoặc đang thực hiện kỹ thuật. Hoàn tất hoặc đánh dấu qua lượt trước khi gọi bệnh nhân tiếp theo.");
         }
 
+        // Sweep các lượt hết ân hạn giữ chỗ tại điểm này NGAY TRƯỚC khi chọn ứng viên:
+        // nếu chỉ chạy trong ExecuteDiagnosticQueueMutationAsync thì khi không còn bệnh nhân nào
+        // đủ điều kiện gọi (nhánh NO_ELIGIBLE_PATIENT return sớm) sweep sẽ không bao giờ chạy,
+        // khiến lượt hết hạn giữ chỗ kẹt mãi ở WAITING/READY và không thể khôi phục.
+        var holdEntriesInSnapshot = bucket.Entries
+            .Where(e =>
+                e.QueueEntryId > 0 &&
+                e.HoldExpiresAt is not null &&
+                e.PresenceStatus is "LEFT" or "NOT_ARRIVED" &&
+                e.Status is "WAITING" or "READY" or "CALLED")
+            .Select(e => e.QueueEntryId)
+            .ToHashSet();
+        var sweptAny = await SweepExpiredDiagnosticHoldsForCallNextAsync(
+            actorUserId,
+            staffAccess,
+            resolvedServicePoint,
+            todayLocal,
+            ipAddress,
+            nowUtc,
+            nowLocal,
+            ct);
+        // nowLocal cố định từ đầu request nên "đã hết ân hạn" trong DB chắc chắn cũng đã hết hạn
+        // trong snapshot đọc vài trăm ms trước: nếu sweep xác nhận có lượt hết hạn và snapshot có
+        // lượt giữ chỗ tại điểm này thì snapshot đã cũ — bắt buộc đọc lại trước khi chọn ứng viên.
+        var sweepChangedDatabase = sweptAny && holdEntriesInSnapshot.Count > 0;
+        if (sweepChangedDatabase)
+        {
+            dataset = await LoadHospitalDiagnosticQueueDatasetAsync(
+                staffAccess,
+                nowLocal,
+                todayLocal,
+                explicitDate: todayLocal,
+                ct);
+            bucket = dataset.ServicePointBuckets
+                .FirstOrDefault(b => b.ServicePointId == resolvedServicePoint.Id)
+                ?? BuildEmptyServicePointBucket(
+                    resolvedServicePoint,
+                    dataset.RoomsById,
+                    dataset.DepartmentsById,
+                    dataset.ServicesById,
+                    dataset.SpecialtiesById);
+
+            // Các lượt vừa bị sweep sang SKIPPED vẫn có thể đang chiếm cửa gọi (CALLED)
+            // trong snapshot cũ — kiểm tra lại sau khi đọc snapshot mới.
+            busyEntry = bucket.Entries.FirstOrDefault(e => e.Status is "CALLED" or "IN_PROGRESS");
+            if (busyEntry is not null)
+            {
+                throw new ConflictException(
+                    "Điểm phục vụ cận lâm sàng đang có bệnh nhân được gọi hoặc đang thực hiện kỹ thuật. Hoàn tất hoặc đánh dấu qua lượt trước khi gọi bệnh nhân tiếp theo.");
+            }
+        }
+
         var candidateDto = bucket.Entries
             .Where(e => e.IsEligible && e.IsPaymentSettled && e.OrderId.HasValue && e.Status is "READY" or "WAITING")
             .Where(e => normalizedCategory is null || string.Equals(e.Category, normalizedCategory, StringComparison.OrdinalIgnoreCase))
@@ -2043,6 +2095,123 @@ public sealed class DiagnosticQueueService : IDiagnosticQueueService
         {
             return MedFlow.Application.Services.Policies.QueuePolicyKeys.DefaultExpectedDurationMinutes;
         }
+    }
+
+    /// <summary>
+    /// Sweep các lượt CLS hết ân hạn giữ chỗ tại đúng điểm phục vụ sắp gọi, chạy TRƯỚC khi chọn
+    /// ứng viên trong <see cref="CallNextDiagnosticPatientAsync"/> — bảo đảm sweep vẫn chạy kể cả
+    /// khi không còn bệnh nhân đủ điều kiện (nhánh NO_ELIGIBLE_PATIENT return sớm, không bao giờ
+    /// đi vào <see cref="ExecuteDiagnosticQueueMutationAsync"/>).
+    /// Khóa queue_service_points + queue_entries theo thứ tự ADR-0059 trong cùng một transaction,
+    /// nên hai call-next đồng thời tuần tự hóa: sweep thứ hai không còn lượt nào khớp (đã SKIPPED)
+    /// — không double-audit. excludeQueueEntryId = 0 vì call-next chưa thao tác trên lượt cụ thể nào.
+    /// Trả về true khi ít nhất một lượt vừa chuyển SKIPPED (snapshot hàng đợi trước đó đã cũ,
+    /// caller cần đọc lại trước khi chọn ứng viên).
+    /// </summary>
+    private async Task<bool> SweepExpiredDiagnosticHoldsForCallNextAsync(
+        long actorUserId,
+        DiagnosticStaffAccessContext staffAccess,
+        QueueServicePoint resolvedServicePoint,
+        DateOnly todayLocal,
+        string? ipAddress,
+        DateTime nowUtc,
+        DateTime nowLocal,
+        CancellationToken ct)
+    {
+        var holdPolicy = await MedFlow.Application.Services.Policies.QueueHoldPolicyReader.LoadAsync(
+            _db,
+            staffAccess.Hospital.Id,
+            resolvedServicePoint.Id,
+            nowUtc,
+            ct);
+        if (!holdPolicy.Enabled)
+        {
+            return false;
+        }
+
+        IDbContextTransaction? tx = null;
+        try
+        {
+            tx = await _db.BeginTransactionAsync(ct);
+        }
+        catch (NotSupportedException)
+        {
+            tx = null;
+        }
+        catch (InvalidOperationException)
+        {
+            tx = null;
+        }
+
+        bool sweptAny;
+        try
+        {
+            // FOR UPDATE theo thứ tự khóa ADR-0059: queue_service_points (10) trước queue_entries (11).
+            // Gom đủ mọi lượt hết hạn của điểm vào tập khóa để không phụ thuộc ngữ nghĩa "lock rows
+            // không nằm trong tập id" của nhà cung cấp database.
+            var expiredIds = await _db.QueueEntries
+                .Where(q =>
+                    q.QueueDate == todayLocal &&
+                    q.QueueType != null && q.QueueType.ToUpper() == "DIAGNOSTIC" &&
+                    (q.CurrentServicePointId == resolvedServicePoint.Id || q.ServicePointId == resolvedServicePoint.Id) &&
+                    q.HoldExpiresAt != null &&
+                    q.HoldExpiresAt <= nowLocal &&
+                    q.Status != null &&
+                    (q.Status.ToUpper() == "WAITING" || q.Status.ToUpper() == "READY" || q.Status.ToUpper() == "CALLED") &&
+                    q.PresenceStatus != null &&
+                    (q.PresenceStatus.ToUpper() == "LEFT" || q.PresenceStatus.ToUpper() == "NOT_ARRIVED"))
+                .Select(q => q.Id)
+                .ToListAsync(ct);
+            if (expiredIds.Count == 0)
+            {
+                return false;
+            }
+
+            await _db.TryLockServicePointsForUpdateAsync([resolvedServicePoint.Id], ct);
+            await _db.TryLockQueueEntriesForUpdateAsync(expiredIds, ct);
+
+            await SweepExpiredDiagnosticHoldsAsync(
+                actorUserId,
+                staffAccess,
+                resolvedServicePoint.Id,
+                todayLocal,
+                excludeQueueEntryId: 0,
+                ipAddress,
+                nowUtc,
+                nowLocal,
+                ct);
+
+            // Transaction này vừa xác nhận trong DB các lượt hết hạn còn ở WAITING/READY/CALLED —
+            // snapshot mà caller đọc trước khi gọi vẫn thể hiện trạng thái cũ nên đã cũ chắc chắn,
+            // kể cả khi sweep không phải ghi gì thêm (lượt đã SKIPPED bởi thao tác đồng thời khác).
+            sweptAny = true;
+
+            if (tx is not null)
+            {
+                await tx.CommitAsync(ct);
+            }
+        }
+        finally
+        {
+            if (tx is not null)
+            {
+                await tx.DisposeAsync();
+            }
+        }
+
+        if (!sweptAny)
+        {
+            return false;
+        }
+
+        await _realtimePublisher.TryPublishQueueChangedSafeAsync(
+            new QueueChangedNotification(
+                HospitalId: staffAccess.Hospital.Id,
+                ServicePointId: resolvedServicePoint.Id,
+                RoomId: resolvedServicePoint.RoomId),
+            ct);
+
+        return true;
     }
 
     /// <summary>
