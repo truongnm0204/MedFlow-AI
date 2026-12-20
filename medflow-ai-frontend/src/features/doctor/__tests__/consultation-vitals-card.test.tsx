@@ -38,6 +38,7 @@ function buildClinicalContext(
     amendmentReason: null,
     diagnoses: [],
     diagnosticSummary: {
+      totalDiagnosticOrders: 0,
       totalQueueEntries: 0,
       openQueueEntries: 0,
       completedQueueEntries: 0,

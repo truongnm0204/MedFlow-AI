@@ -87,6 +87,28 @@ describe('ConsultationDiagnosticOrderPrintModal', () => {
     vi.restoreAllMocks();
   });
 
+  it('renders totalDiagnosticOrders in the "Tổng phiếu" cell, independent of queue entries', () => {
+    const queueZeroOrderPreservedSummary = {
+      ...workspace.clinicalContext.diagnosticSummary,
+      totalDiagnosticOrders: 2,
+      totalQueueEntries: 0,
+    };
+
+    render(
+      <ConsultationDiagnosisAndOrdersCard
+        diagnoses={workspace.clinicalContext.diagnoses}
+        diagnosticSummary={queueZeroOrderPreservedSummary}
+        prescriptionSummary={workspace.clinicalContext.prescriptionSummary}
+        diagnosticOrders={diagnosticOrders}
+      />,
+    );
+
+    const totalLabel = screen.getByText('Tổng phiếu');
+    const cell = totalLabel.parentElement;
+    expect(cell).not.toBeNull();
+    expect(cell?.querySelector('.font-mono')?.textContent).toBe('2');
+  });
+
   it('opens the print action from existing diagnostic orders', () => {
     const onPrintDiagnosticOrders = vi.fn();
 

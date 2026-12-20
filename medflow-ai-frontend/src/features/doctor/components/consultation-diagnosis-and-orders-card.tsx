@@ -162,7 +162,7 @@ export function ConsultationDiagnosisAndOrdersCard({
               <div className="rounded-lg bg-white border border-border p-2">
                 <div className="text-[10px] text-sub">Tổng phiếu</div>
                 <div className="font-mono text-sm font-extrabold text-navy">
-                  {diagnosticSummary.totalQueueEntries}
+                  {diagnosticSummary.totalDiagnosticOrders}
                 </div>
               </div>
               <div className="rounded-lg bg-white border border-border p-2">

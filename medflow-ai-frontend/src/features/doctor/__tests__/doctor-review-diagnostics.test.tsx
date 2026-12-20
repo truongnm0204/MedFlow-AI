@@ -138,6 +138,7 @@ const API_FIXTURE: DiagnosticResultsReviewResponseDto = {
     allergiesSummary: null,
   },
   diagnosticSummary: {
+    totalDiagnosticOrders: 2,
     totalQueueEntries: 2,
     openQueueEntries: 1,
     completedQueueEntries: 1,
