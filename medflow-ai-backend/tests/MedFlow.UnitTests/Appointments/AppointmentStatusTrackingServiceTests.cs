@@ -56,7 +56,7 @@ public sealed class AppointmentStatusTrackingServiceTests : IDisposable
 
         Assert.Equal("102", dto.AppointmentId);
         Assert.Equal("Con", dto.PatientRelationshipLabel);
-        Assert.Equal("007", dto.QueueNumber);
+        Assert.Equal("A007", dto.QueueNumber);
         Assert.Equal("CHECK_IN", dto.NextStep.Code);
     }
 
@@ -143,7 +143,7 @@ public sealed class AppointmentStatusTrackingServiceTests : IDisposable
             ["done", "done", "current", "upcoming"],
             waiting.Steps.Select(s => s.State).ToArray());
         Assert.Equal("WAIT_FOR_CALL", waiting.NextStep.Code);
-        Assert.Contains("gọi số 003", waiting.NextStep.Description);
+        Assert.Contains("gọi số A003", waiting.NextStep.Description);
 
         queue.CalledAt = new DateTime(2026, 11, 4, 14, 2, 0);
         await _db.SaveChangesAsync();

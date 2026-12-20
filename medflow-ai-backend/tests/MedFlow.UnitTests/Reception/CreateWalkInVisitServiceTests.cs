@@ -538,7 +538,7 @@ public sealed class CreateWalkInVisitServiceTests : IDisposable
         Assert.Equal($"TKT-{result.VisitCode}", result.TicketCode);
         Assert.Equal("A001", result.TicketNo);
         Assert.Equal(1, result.QueueNumber);
-        Assert.Equal("001", result.QueueNumberFormatted);
+        Assert.Equal("A001", result.QueueNumberFormatted);
         Assert.Equal("WAITING", result.QueueStatus);
         Assert.Equal("PRESENT", result.PresenceStatus);
         Assert.Equal("WALK_IN", result.ArrivalClass);

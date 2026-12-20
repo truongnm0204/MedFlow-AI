@@ -2193,7 +2193,7 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
                         q.PresenceStatus));
 
             var currentTicket = currentEntry?.QueueNumber is > 0
-                ? $"{currentEntry.QueueNumber.Value:D3}"
+                ? $"A{currentEntry.QueueNumber.Value:D3}"
                 : "---";
 
             var workloadLevel = ClassifyWorkloadLevel(waitingCount);

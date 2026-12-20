@@ -124,7 +124,7 @@ public sealed class AppointmentListServiceTests : IDisposable
 
         Assert.Equal(2, fullUpcoming.Items.Count);
         Assert.Equal("APT-202611-0102", fullUpcoming.Items[0].AppointmentCode);
-        Assert.Equal("007", fullUpcoming.Items[0].QueueNumber);
+        Assert.Equal("A007", fullUpcoming.Items[0].QueueNumber);
         Assert.Equal("08:45", fullUpcoming.Items[0].CheckInDeadlineTime);
         Assert.Equal("Ngày mai, 03/11/2026", fullUpcoming.Items[0].ScheduledDateBadge);
         Assert.Equal("APT-202611-0103", fullUpcoming.Items[1].AppointmentCode);

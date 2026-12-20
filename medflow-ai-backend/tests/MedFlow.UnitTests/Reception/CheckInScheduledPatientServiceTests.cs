@@ -604,7 +604,7 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
         Assert.Equal("A001", result.TicketNo);
         Assert.Equal(500L, result.QueueEntryId);
         Assert.Equal(1, result.QueueNumber);
-        Assert.Equal("001", result.QueueNumberFormatted);
+        Assert.Equal("A001", result.QueueNumberFormatted);
         Assert.Equal("WAITING", result.QueueStatus);
         Assert.Equal("PRESENT", result.PresenceStatus);
         Assert.Equal("ON_TIME_OR_GRACE", result.ArrivalClass);
@@ -726,7 +726,7 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
             request: new CheckInScheduledPatientRequest(IsIdentityVerified: true));
 
         Assert.Equal(2, result.QueueNumber);
-        Assert.Equal("002", result.QueueNumberFormatted);
+        Assert.Equal("A002", result.QueueNumberFormatted);
         Assert.Equal("A002", result.TicketNo);
         Assert.Equal(1, result.WaitingCountBefore);
         Assert.Equal(1, result.WaitingAheadCount);
@@ -1376,7 +1376,7 @@ public sealed class CheckInScheduledPatientServiceTests : IDisposable
         Assert.Equal("A001", byApptCode.TicketNo);
         Assert.Equal(500L, byApptCode.QueueEntryId);
         Assert.Equal(1, byApptCode.QueueNumber);
-        Assert.Equal("001", byApptCode.QueueNumberFormatted);
+        Assert.Equal("A001", byApptCode.QueueNumberFormatted);
         Assert.Equal("WAITING", byApptCode.QueueStatus);
         Assert.Equal("PRESENT", byApptCode.PresenceStatus);
         Assert.Equal("ON_TIME_OR_GRACE", byApptCode.ArrivalClass);

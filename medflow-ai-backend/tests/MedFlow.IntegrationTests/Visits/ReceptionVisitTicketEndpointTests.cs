@@ -203,7 +203,7 @@ public sealed class ReceptionVisitTicketEndpointTests : AuthTestBase
         Assert.Equal("TKT-VIS-202610-0001", dto.TicketCode);
         Assert.Equal("A001", dto.TicketNo);
         Assert.Equal(1, dto.QueueNumber);
-        Assert.Equal("001", dto.QueueNumberFormatted);
+        Assert.Equal("A001", dto.QueueNumberFormatted);
         Assert.Equal("SCHEDULED", dto.VisitType);
         Assert.Equal("APT-202610-0001", dto.AppointmentCode);
         Assert.Equal("PAT-0001", dto.PatientCode);
@@ -547,7 +547,7 @@ public sealed class ReceptionVisitTicketEndpointTests : AuthTestBase
                 TicketCode: "TKT-VIS-202610-0001",
                 TicketNo: "A001",
                 QueueNumber: 1,
-                QueueNumberFormatted: "001",
+                QueueNumberFormatted: "A001",
                 QueueEntryId: 1,
                 QueueDate: "2026-10-15",
                 QueueStatus: "WAITING",

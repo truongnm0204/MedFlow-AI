@@ -447,7 +447,7 @@ internal static class AppointmentReadModel
             ? start.AddMinutes(-15).ToString("HH:mm", vi)
             : null;
 
-        var queueNumber = queue?.QueueNumber?.ToString("D3", vi);
+        var queueNumber = queue?.QueueNumber is int displayQueueNum && displayQueueNum > 0 ? $"A{displayQueueNum:D3}" : null;
         var bookingChannel = string.Equals(a.BookingChannel?.Trim(), "COUNTER", StringComparison.OrdinalIgnoreCase)
             ? "COUNTER"
             : "ONLINE";

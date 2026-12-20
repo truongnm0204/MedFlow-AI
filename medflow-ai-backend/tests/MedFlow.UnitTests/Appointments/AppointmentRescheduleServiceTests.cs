@@ -172,7 +172,7 @@ public sealed class AppointmentRescheduleServiceTests : IDisposable
 
         Assert.Equal(newAppt.Id.ToString(CultureInfo.InvariantCulture), dto.Id);
         Assert.Equal("BOOKED", dto.Status);
-        Assert.Equal("001", dto.QueueNumber);
+        Assert.Equal("A001", dto.QueueNumber);
         Assert.Equal(new DateTime(2026, 11, 2, 8, 0, 0), old.CancelledAt);
         Assert.Equal(1L, old.CancelledByUserId);
         Assert.Equal(103L, newAppt.RootAppointmentId);

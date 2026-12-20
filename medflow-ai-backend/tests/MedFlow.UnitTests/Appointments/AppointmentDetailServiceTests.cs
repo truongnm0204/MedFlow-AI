@@ -75,7 +75,7 @@ public sealed class AppointmentDetailServiceTests : IDisposable
         Assert.Equal("APT-202611-0103", detail.AppointmentCode);
         Assert.Equal("CONFIRMED", detail.Status);
         Assert.Null(detail.Journey);
-        Assert.Equal("001", detail.QueueNumber);
+        Assert.Equal("A001", detail.QueueNumber);
         Assert.Equal("Bản thân", detail.PatientRelationshipLabel);
         Assert.Equal("0912345678", detail.PatientPhone);
         Assert.Equal("Hà Nội", detail.PatientAddress);
@@ -97,7 +97,7 @@ public sealed class AppointmentDetailServiceTests : IDisposable
         Assert.Equal("102", detail.Id);
         Assert.Equal("APT-202611-0102", detail.AppointmentCode);
         Assert.Equal("Con", detail.PatientRelationshipLabel);
-        Assert.Equal("007", detail.QueueNumber);
+        Assert.Equal("A007", detail.QueueNumber);
         Assert.Equal(
             ["CANCEL", "UPDATE_REASON", "PRINT_SLIP", "TRACK_QUEUE"],
             detail.AvailableActions);

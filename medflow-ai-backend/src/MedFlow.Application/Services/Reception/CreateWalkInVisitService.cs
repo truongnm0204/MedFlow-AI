@@ -2146,7 +2146,7 @@ public sealed class CreateWalkInVisitService : ICreateWalkInVisitService
             TicketNo: ticketNo,
             QueueEntryId: queueEntry.Id,
             QueueNumber: queueNumber,
-            QueueNumberFormatted: queueNumber.ToString("D3", CultureInfo.InvariantCulture),
+            QueueNumberFormatted: $"A{queueNumber:D3}",
             QueueStatus: queueEntry.Status ?? "WAITING",
             PresenceStatus: queueEntry.PresenceStatus ?? "PRESENT",
             ArrivalClass: queueEntry.ArrivalClass ?? "WALK_IN",

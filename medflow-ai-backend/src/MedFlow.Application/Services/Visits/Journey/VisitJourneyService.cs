@@ -1158,7 +1158,7 @@ public sealed partial class VisitJourneyService : IVisitJourneyService
         var room = point?.RoomId is long roomId ? batch.RoomsById.GetValueOrDefault(roomId) : null;
         return new VisitJourneyQueuePositionDto(
             TicketNo: entry.QueueNumber is int queueNumber
-                ? queueNumber.ToString("D3", CultureInfo.InvariantCulture)
+                ? $"A{queueNumber:D3}"
                 : null,
             Status: VisitBillingReadModel.Normalize(entry.Status),
             RoomName: room?.Name ?? point?.Name,

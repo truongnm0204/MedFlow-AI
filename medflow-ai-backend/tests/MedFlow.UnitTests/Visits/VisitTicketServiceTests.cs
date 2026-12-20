@@ -449,7 +449,7 @@ public sealed class VisitTicketServiceTests : IDisposable
         Assert.Equal("TKT-VIS-202610-0001", dto.TicketCode);
         Assert.Equal("A001", dto.TicketNo);
         Assert.Equal(1, dto.QueueNumber);
-        Assert.Equal("001", dto.QueueNumberFormatted);
+        Assert.Equal("A001", dto.QueueNumberFormatted);
         Assert.Equal(1L, dto.QueueEntryId);
         Assert.Equal("2026-10-15", dto.QueueDate);
         Assert.Equal("WAITING", dto.QueueStatus);
@@ -528,7 +528,7 @@ public sealed class VisitTicketServiceTests : IDisposable
         Assert.Null(dto.ScheduledTimeRange);
         Assert.Equal("A009", dto.TicketNo);
         Assert.Equal(9, dto.QueueNumber);
-        Assert.Equal("009", dto.QueueNumberFormatted);
+        Assert.Equal("A009", dto.QueueNumberFormatted);
         Assert.Equal(2, dto.WaitingAheadCount);
         Assert.Equal(30, dto.EstimatedWaitMinutes);
         Assert.Equal("PAT-0009", dto.PatientCode);
@@ -606,7 +606,7 @@ public sealed class VisitTicketServiceTests : IDisposable
 
         Assert.Null(dto.QueueEntryId);
         Assert.Equal(2, dto.QueueNumber);
-        Assert.Equal("002", dto.QueueNumberFormatted);
+        Assert.Equal("A002", dto.QueueNumberFormatted);
         Assert.Equal("A002", dto.TicketNo);
     }
 

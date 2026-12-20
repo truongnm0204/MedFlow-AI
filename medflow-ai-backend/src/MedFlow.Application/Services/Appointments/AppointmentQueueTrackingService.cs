@@ -144,7 +144,7 @@ public sealed class AppointmentQueueTrackingService : IAppointmentQueueTrackingS
         string queueNumber;
         if (effectiveQueue?.QueueNumber is > 0)
         {
-            queueNumber = effectiveQueue.QueueNumber.Value.ToString("D3", CultureInfo.InvariantCulture);
+            queueNumber = $"A{effectiveQueue.QueueNumber.Value:D3}";
         }
         else
         {
@@ -525,13 +525,13 @@ public sealed class AppointmentQueueTrackingService : IAppointmentQueueTrackingS
         var servingEntry = ordered.FirstOrDefault(e => e.Item.Status == "IN_PROGRESS")
             ?? ordered.FirstOrDefault(e => e.Item.Status == "CALLED");
         var servingQueueNumber = servingEntry is not null
-            ? servingEntry.Item.QueueNumber.ToString("D3", CultureInfo.InvariantCulture)
+            ? $"A{servingEntry.Item.QueueNumber:D3}"
             : null;
 
         var nextEntry = ordered.FirstOrDefault(e => e.Eval.IsEligible)
             ?? ordered.FirstOrDefault(e => e.Item.Status is "READY" or "WAITING" && e.Item.PresenceStatus != "LEFT");
         var nextQueueNumber = nextEntry is not null
-            ? nextEntry.Item.QueueNumber.ToString("D3", CultureInfo.InvariantCulture)
+            ? $"A{nextEntry.Item.QueueNumber:D3}"
             : null;
 
         var patientPendingRequiredResults = view.Visit is not null
