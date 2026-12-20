@@ -60,4 +60,6 @@ public sealed record AppointmentDetailDto(
     DateTime? SlotEndsAt = null,
     DateTime? CheckInOpensAt = null,
     string? PriceSource = null,
-    VisitJourneyDto? Journey = null);
+    VisitJourneyDto? Journey = null,
+    string? PaymentMethod = null,
+    string? PaymentMethodLabel = null);

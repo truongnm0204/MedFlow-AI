@@ -6,6 +6,7 @@ using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Services;
 using MedFlow.Application.Services.Visits.Queueing;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
@@ -482,11 +483,20 @@ internal static class AppointmentReadModel
         string paymentStatus;
         string paymentStatusLabel;
         string? paymentSubNote;
+        string? paymentMethod = null;
+        string? paymentMethodLabel = null;
 
         if (paid is not null)
         {
+            // paymentStatus giữ key legacy "PAID_VIETQR" cho backward-compat với FE hiện tại
+            // (FE dùng key này để nhận diện trạng thái đã thanh toán); method thật nằm ở
+            // paymentMethod/paymentMethodLabel. TODO(fe-contract): đổi thành "PAID" chung sau khi FE migrate.
             paymentStatus = "PAID_VIETQR";
-            paymentStatusLabel = $"Đã thanh toán {ExaminationServiceCatalogService.FormatVndPrice(paid.Amount ?? 0m)} qua VietQR";
+            paymentMethod = ResolvePaymentMethodKey(paid.PaymentMethod);
+            paymentMethodLabel = ResolvePaymentMethodLabel(paymentMethod);
+            paymentStatusLabel = paymentMethod is null
+                ? $"Đã thanh toán {ExaminationServiceCatalogService.FormatVndPrice(paid.Amount ?? 0m)}"
+                : $"Đã thanh toán {ExaminationServiceCatalogService.FormatVndPrice(paid.Amount ?? 0m)} qua {paymentMethodLabel}";
             paymentSubNote = null;
         }
         else if (IsCancelledStatus(status))
@@ -562,8 +572,31 @@ internal static class AppointmentReadModel
             LateAfter: timeline.LateAfter,
             SlotEndsAt: timeline.SlotEndsAt,
             CheckInOpensAt: checkInOpensAt,
-            PriceSource: a.QuotedPriceSource);
+            PriceSource: a.QuotedPriceSource,
+            PaymentMethod: paymentMethod,
+            PaymentMethodLabel: paymentMethodLabel);
     }
+
+    /// <summary>
+    /// Key phương thức thanh toán dạng uppercase chuẩn contract ("VIETQR", "CASH"),
+    /// null khi payment chưa ghi nhận method (row legacy trước migration 024).
+    /// </summary>
+    public static string? ResolvePaymentMethodKey(string? paymentMethod)
+        => string.IsNullOrWhiteSpace(paymentMethod) ? null : paymentMethod.Trim().ToUpperInvariant();
+
+    /// <summary>
+    /// Nhãn tiếng Việt cho phương thức thanh toán. Mặc định "Khác" cho giá trị chưa biết
+    /// để không bao giờ hiển thị sai "VietQR" cho một method không phải VietQR.
+    /// </summary>
+    public static string? ResolvePaymentMethodLabel(string? paymentMethodKey) => paymentMethodKey switch
+    {
+        null => null,
+        PaymentMethods.VietQr => "VietQR",
+        PaymentMethods.Cash => "tiền mặt",
+        "BANK_TRANSFER" => "chuyển khoản",
+        "CARD" or "POS" => "thẻ",
+        _ => "Khác",
+    };
 
     public static string ResolveEffectiveStatus(Appointment appointment, Visit? visit)
     {

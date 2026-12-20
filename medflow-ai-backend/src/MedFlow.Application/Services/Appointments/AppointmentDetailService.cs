@@ -359,5 +359,7 @@ public sealed class AppointmentDetailService : IAppointmentDetailService
             SlotEndsAt: item.SlotEndsAt,
             CheckInOpensAt: item.CheckInOpensAt,
             PriceSource: item.PriceSource,
-            Journey: journey);
+            Journey: journey,
+            PaymentMethod: item.PaymentMethod,
+            PaymentMethodLabel: item.PaymentMethodLabel);
 }

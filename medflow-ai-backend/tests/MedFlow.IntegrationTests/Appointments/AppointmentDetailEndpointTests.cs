@@ -59,6 +59,11 @@ public sealed class AppointmentDetailEndpointTests : AuthTestBase
         Assert.Equal("APT-202610-0001", dto.AppointmentCode);
         Assert.Equal("COMPLETED", dto.Status);
         Assert.Equal("PAID_VIETQR", dto.PaymentStatus);
+        // Payment mới nhất của visit 1 là PAY-RX-0001 (CASH, migration 067 backfill) →
+        // label phải nói "tiền mặt", không còn hardcode "VietQR" như trước.
+        Assert.Equal("CASH", dto.PaymentMethod);
+        Assert.Equal("tiền mặt", dto.PaymentMethodLabel);
+        Assert.Equal("Đã thanh toán 210.000 VNĐ qua tiền mặt", dto.PaymentStatusLabel);
         Assert.Equal(1, dto.VisitId);
         Assert.Equal("VIS-202610-0001", dto.VisitCode);
         Assert.Equal("001", dto.QueueNumber);

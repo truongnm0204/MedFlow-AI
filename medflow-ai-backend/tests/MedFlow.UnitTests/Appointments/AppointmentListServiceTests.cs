@@ -95,6 +95,8 @@ public sealed class AppointmentListServiceTests : IDisposable
         var completed = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202610-0101");
         Assert.Equal("PAID_VIETQR", completed.PaymentStatus);
         Assert.Equal("Đã thanh toán 290.000 VNĐ qua VietQR", completed.PaymentStatusLabel);
+        Assert.Equal("VIETQR", completed.PaymentMethod);
+        Assert.Equal("VietQR", completed.PaymentMethodLabel);
         Assert.Null(completed.PaymentSubNote);
         Assert.NotNull(completed.Journey);
         Assert.Equal(VisitJourneySteps.Completed, completed.Journey!.CurrentStep);
@@ -103,13 +105,55 @@ public sealed class AppointmentListServiceTests : IDisposable
         var cancelled = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202610-0104");
         Assert.Equal("REFUNDED_OR_FREE", cancelled.PaymentStatus);
         Assert.Equal("Không phát sinh chi phí", cancelled.PaymentStatusLabel);
+        Assert.Null(cancelled.PaymentMethod);
+        Assert.Null(cancelled.PaymentMethodLabel);
         Assert.Null(cancelled.PaymentSubNote);
 
         var upcoming = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202611-0102");
         Assert.Null(upcoming.Journey);
         Assert.Equal("UNPAID_AT_COUNTER", upcoming.PaymentStatus);
         Assert.Equal("Chờ thanh toán tại quầy", upcoming.PaymentStatusLabel);
+        Assert.Null(upcoming.PaymentMethod);
+        Assert.Null(upcoming.PaymentMethodLabel);
         Assert.Equal("Hoặc quét VietQR tự động khi check-in tại viện.", upcoming.PaymentSubNote);
+    }
+
+    [Fact]
+    public async Task GetMyAppointmentsAsync_CashPayment_LabelsTienMatNotVietQr()
+    {
+        var payment = _db.Payments.Single(p => p.Id == 701);
+        payment.PaymentMethod = "CASH";
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var sut = CreateSut();
+
+        var result = await sut.GetMyAppointmentsAsync(1, new GetMyAppointmentsRequest());
+
+        var completed = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202610-0101");
+        Assert.Equal("PAID_VIETQR", completed.PaymentStatus); // legacy key, xem TODO(fe-contract)
+        Assert.Equal("Đã thanh toán 290.000 VNĐ qua tiền mặt", completed.PaymentStatusLabel);
+        Assert.Equal("CASH", completed.PaymentMethod);
+        Assert.Equal("tiền mặt", completed.PaymentMethodLabel);
+    }
+
+    [Fact]
+    public async Task GetMyAppointmentsAsync_LegacyPaymentWithoutMethod_LabelsWithoutMethodSuffix()
+    {
+        var payment = _db.Payments.Single(p => p.Id == 701);
+        payment.PaymentMethod = null;
+        await _db.SaveChangesAsync();
+        _db.ChangeTracker.Clear();
+
+        var sut = CreateSut();
+
+        var result = await sut.GetMyAppointmentsAsync(1, new GetMyAppointmentsRequest());
+
+        var completed = Assert.Single(result.Items, i => i.AppointmentCode == "APT-202610-0101");
+        Assert.Equal("PAID_VIETQR", completed.PaymentStatus);
+        Assert.Equal("Đã thanh toán 290.000 VNĐ", completed.PaymentStatusLabel);
+        Assert.Null(completed.PaymentMethod);
+        Assert.Null(completed.PaymentMethodLabel);
     }
 
     [Fact]
