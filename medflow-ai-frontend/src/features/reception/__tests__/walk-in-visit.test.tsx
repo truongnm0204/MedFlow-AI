@@ -333,7 +333,9 @@ describe('WalkInVisitPage (Issue #75)', () => {
     );
 
     expect(
-      await screen.findByText(/Bắt buộc xác nhận giấy tờ đối tượng ưu tiên/i),
+      await screen.findByText(/Bắt buộc xác nhận giấy tờ đối tượng ưu tiên/i, {
+        selector: '#priorityVerificationConfirmed-error',
+      }),
     ).toBeInTheDocument();
 
     const confirmCheckbox = screen.getByRole('checkbox', {
@@ -357,7 +359,9 @@ describe('WalkInVisitPage (Issue #75)', () => {
     );
 
     expect(
-      await screen.findByText(/Bắt buộc xác nhận giấy tờ đối tượng ưu tiên/i),
+      await screen.findByText(/Bắt buộc xác nhận giấy tờ đối tượng ưu tiên/i, {
+        selector: '#priorityVerificationConfirmed-error',
+      }),
     ).toBeInTheDocument();
     expect(apiClient.post).not.toHaveBeenCalled();
 
@@ -407,7 +411,9 @@ describe('WalkInVisitPage (Issue #75)', () => {
     );
 
     expect(
-      await screen.findByText(/Bắt buộc xác nhận giấy tờ đối tượng ưu tiên/i),
+      await screen.findByText(/Bắt buộc xác nhận giấy tờ đối tượng ưu tiên/i, {
+        selector: '#priorityVerificationConfirmed-error',
+      }),
     ).toBeInTheDocument();
     expect(apiClient.post).not.toHaveBeenCalled();
 
@@ -467,8 +473,84 @@ describe('WalkInVisitPage (Issue #75)', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Lý do đến khám phải có ít nhất 5 ký tự/i)).toBeInTheDocument();
+      // Lỗi inline phải hiện tại ô lý do (selector #reasonForVisit-error), không chỉ cạnh nút.
+      expect(
+        screen.getByText(/Lý do đến khám phải có ít nhất 5 ký tự/i, {
+          selector: '#reasonForVisit-error',
+        }),
+      ).toBeInTheDocument();
     });
+  });
+
+  it('hiện lỗi ngay tại ô lý do khi submit để trống — không gọi API, không im lặng', async () => {
+    renderPage();
+
+    // Không nhập gì vào reasonForVisit. Nút phải click được (user input invalid, không disable)
+    // để validation zod chạy và hiện lỗi inline.
+    const submitBtn = await screen.findByRole('button', {
+      name: /Tạo lượt khám & Chuyển sang phân buồng/i,
+    });
+    expect(submitBtn).not.toBeDisabled();
+
+    // Lý do chặn hiển thị cạnh nút ngay cả trước khi bấm — user không bị "im lặng".
+    expect(screen.getByTestId('walk-in-submit-blocked-reason')).toHaveTextContent(
+      /Vui lòng nhập lý do đến khám/i,
+    );
+
+    fireEvent.click(submitBtn);
+
+    // Lỗi field-level xuất hiện ngay tại ô lý do với role=alert (a11y).
+    const reasonError = await screen.findByText(/Vui lòng nhập lý do đến khám/i, {
+      selector: '#reasonForVisit-error',
+    });
+    expect(reasonError).toBeInTheDocument();
+    expect(reasonError).toHaveAttribute('role', 'alert');
+
+    // Textarea liên kết với lỗi qua aria-invalid/aria-describedby.
+    const reasonInput = screen.getByLabelText(/Lý do đến khám/i);
+    expect(reasonInput).toHaveAttribute('aria-invalid', 'true');
+    expect(reasonInput).toHaveAttribute('aria-describedby', 'reasonForVisit-error');
+
+    // API không được gọi.
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  it('ưu tiên khác Bình thường chưa tick xác nhận → hiện lỗi kèm lý do, không gọi API', async () => {
+    renderPage();
+
+    // Nhập lý do hợp lệ, nhưng chọn ưu tiên cao mà không tick xác nhận giấy tờ.
+    fireEvent.change(await screen.findByLabelText(/Lý do đến khám/i), {
+      target: { value: 'Đau quặn vùng thượng vị 2 ngày nay.' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Người cao tuổi/i }));
+
+    // Lý do chặn hiển thị cạnh nút.
+    expect(screen.getByTestId('walk-in-submit-blocked-reason')).toHaveTextContent(
+      /Bắt buộc xác nhận giấy tờ đối tượng ưu tiên/i,
+    );
+
+    const submitBtn = screen.getByRole('button', {
+      name: /Tạo lượt khám & Chuyển sang phân buồng/i,
+    });
+    expect(submitBtn).not.toBeDisabled();
+    fireEvent.click(submitBtn);
+
+    // Lỗi field-level với role=alert gắn vào checkbox xác nhận.
+    const priorityError = await screen.findByText(/Bắt buộc xác nhận giấy tờ đối tượng ưu tiên/i, {
+      selector: '#priorityVerificationConfirmed-error',
+    });
+    expect(priorityError).toHaveAttribute('role', 'alert');
+
+    const confirmCheckbox = screen.getByRole('checkbox', {
+      name: /Đã đối chiếu giấy tờ xác nhận đối tượng ưu tiên/i,
+    });
+    expect(confirmCheckbox).toHaveAttribute('aria-invalid', 'true');
+    expect(confirmCheckbox).toHaveAttribute(
+      'aria-describedby',
+      'priorityVerificationConfirmed-error',
+    );
+
+    expect(apiClient.post).not.toHaveBeenCalled();
   });
 
   it('submits the walk-in visit through the API and shows the ticket', async () => {

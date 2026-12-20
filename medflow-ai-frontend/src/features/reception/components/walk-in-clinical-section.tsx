@@ -171,6 +171,12 @@ export function WalkInClinicalSection({
                 type="checkbox"
                 checked={priorityVerificationConfirmed}
                 onChange={(e) => onPriorityVerificationChange?.(e.target.checked)}
+                aria-invalid={Boolean(errors.priorityVerificationConfirmed)}
+                aria-describedby={
+                  errors.priorityVerificationConfirmed
+                    ? 'priorityVerificationConfirmed-error'
+                    : undefined
+                }
                 className="w-4 h-4 rounded text-primary border-border focus:ring-primary mt-0.5"
               />
               <div className="text-xs">
@@ -185,7 +191,11 @@ export function WalkInClinicalSection({
               </div>
             </label>
             {errors.priorityVerificationConfirmed && (
-              <p className="text-[11px] text-rose-600 font-semibold pl-6 mt-1 flex items-center gap-1">
+              <p
+                id="priorityVerificationConfirmed-error"
+                role="alert"
+                className="text-[11px] text-rose-600 font-semibold pl-6 mt-1 flex items-center gap-1"
+              >
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 {errors.priorityVerificationConfirmed}
               </p>
@@ -292,12 +302,20 @@ export function WalkInClinicalSection({
             value={reasonForVisit}
             onChange={(e) => onReasonChange(e.target.value)}
             placeholder="Ví dụ: Bệnh nhân đau quặn vùng thượng vị sau ăn khoảng 1-2 tiếng, ợ chua nhiều kèm cồn cào buồn nôn 2 ngày nay..."
+            aria-invalid={Boolean(errors.reasonForVisit)}
+            aria-describedby={errors.reasonForVisit ? 'reasonForVisit-error' : undefined}
             className={`w-full p-3.5 rounded-xl border bg-white text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-primary ${
               errors.reasonForVisit ? 'border-rose-400' : 'border-slate-200'
             }`}
           />
           {errors.reasonForVisit && (
-            <p className="text-[11px] text-rose-600 font-medium">{errors.reasonForVisit}</p>
+            <p
+              id="reasonForVisit-error"
+              role="alert"
+              className="text-[11px] text-rose-600 font-medium"
+            >
+              {errors.reasonForVisit}
+            </p>
           )}
         </div>
 

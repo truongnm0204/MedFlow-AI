@@ -11,6 +11,8 @@ export const walkInVisitSchema = z
     serviceId: z.string().min(1, 'Vui lòng chọn dịch vụ khám yêu cầu'),
     reasonForVisit: z
       .string()
+      .trim()
+      .min(1, 'Vui lòng nhập lý do đến khám')
       .min(5, 'Lý do đến khám phải có ít nhất 5 ký tự')
       .max(500, 'Lý do đến khám không được vượt quá 500 ký tự'),
     symptoms: z.array(z.string()).default([]),
