@@ -414,6 +414,6 @@ public static class AppointmentBookingRules
         }
 
         var rank = await query.CountAsync(ct);
-        return rank.ToString("D3", CultureInfo.InvariantCulture);
+        return $"A{rank:D3}";
     }
 }

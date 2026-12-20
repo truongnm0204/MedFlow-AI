@@ -585,7 +585,7 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.NotNull(journey);
         Assert.NotNull(journey!.QueuePosition);
         Assert.Equal(1, journey.QueuePosition!.WaitingAhead);
-        Assert.Equal("002", journey.QueuePosition.TicketNo);
+        Assert.Equal("A002", journey.QueuePosition.TicketNo);
         Assert.Equal("WAITING", journey.QueuePosition.Status);
         Assert.Equal(point.Id, journey.QueuePosition.ServicePointId);
         Assert.Equal("Phòng Cận lâm sàng 205", journey.QueuePosition.RoomName);

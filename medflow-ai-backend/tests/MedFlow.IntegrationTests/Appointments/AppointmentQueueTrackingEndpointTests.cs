@@ -277,11 +277,11 @@ public sealed class AppointmentQueueTrackingEndpointTests : AuthTestBase
 
             Assert.Equal(appt3.Id.ToString(), dto.AppointmentId);
             Assert.Equal(visit3.VisitCode, dto.VisitCode);
-            Assert.Equal("003", dto.QueueNumber);
+            Assert.Equal("A003", dto.QueueNumber);
             Assert.Equal("WAITING", dto.Status);
             Assert.Equal("ĐANG CHỜ KHÁM", dto.StatusLabel);
-            Assert.Equal("001", dto.ServingQueueNumber);
-            Assert.Equal("002", dto.NextQueueNumber);
+            Assert.Equal("A001", dto.ServingQueueNumber);
+            Assert.Equal("A002", dto.NextQueueNumber);
             Assert.Equal("Ước tính chờ ~30 phút", dto.EstimatedWaitLabel);
             Assert.Equal(
                 ["done", "current", "upcoming"],

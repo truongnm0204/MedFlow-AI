@@ -249,7 +249,7 @@ public sealed partial class VisitJourneyService
                 CompletedAt: waitingCompletedAt,
                 Location: examLocation,
                 Note: examQueue?.QueueNumber is int queueNumber
-                    ? $"Số thứ tự {queueNumber.ToString("D3", System.Globalization.CultureInfo.InvariantCulture)}."
+                    ? $"Số thứ tự A{queueNumber:D3}."
                     : null,
                 Diagnostics: []),
             new(
@@ -313,7 +313,7 @@ public sealed partial class VisitJourneyService
                 CompletedAt: returnCompletedAt,
                 Location: examLocation,
                 Note: returnQueue?.QueueNumber is int returnNumber
-                    ? $"Số thứ tự {returnNumber.ToString("D3", System.Globalization.CultureInfo.InvariantCulture)}."
+                    ? $"Số thứ tự A{returnNumber:D3}."
                     : null,
                 Diagnostics: []),
             new(

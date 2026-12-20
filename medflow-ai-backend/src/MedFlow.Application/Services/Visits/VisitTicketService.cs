@@ -364,8 +364,8 @@ public sealed class VisitTicketService : IVisitTicketService
                 : Math.Max(1, sameDayVisits.Count(v => v.Id <= visit.Id));
         }
 
-        var queueNumberFormatted = queueNumber.ToString("D3", CultureInfo.InvariantCulture);
         var ticketNo = $"A{queueNumber:D3}";
+        var queueNumberFormatted = ticketNo;
 
         var queueStatus = AppointmentBookingRules.NormalizeStatusKey(examQueue?.Status);
         if (string.IsNullOrEmpty(queueStatus))

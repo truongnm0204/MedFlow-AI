@@ -264,7 +264,7 @@ public sealed class VisitDoctorAssignmentEndpointTests : AuthTestBase
                 ServicePointName: "Hàng đợi bác sĩ 1",
                 WaitingCount: 2,
                 ActiveVisitCount: 2,
-                CurrentTicket: "007",
+                CurrentTicket: "A007",
                 EstimatedWaitMinutes: 30,
                 EstimatedWait: "~25-30 phút",
                 WorkloadLevel: "LOW",

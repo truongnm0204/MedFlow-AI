@@ -399,7 +399,7 @@ public sealed class VisitDoctorAssignmentServiceTests : IDisposable
         Assert.True(second.IsAvailable);
         Assert.Equal(5, second.WaitingCount);
         Assert.Equal("MEDIUM", second.WorkloadLevel);
-        Assert.Equal("001", second.CurrentTicket);
+        Assert.Equal("A001", second.CurrentTicket);
 
         // DOC-002 (Cardiology) is incompatible with GI service
         var cardDoc = Assert.Single(result.Doctors, d => d.DoctorCode == "DOC-002");

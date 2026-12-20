@@ -698,7 +698,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             TicketNo: ticketNo,
             QueueEntryId: queueEntry?.Id ?? preExistingQueueEntry?.Id ?? 0L,
             QueueNumber: queueNumber,
-            QueueNumberFormatted: queueNumber?.ToString("D3", CultureInfo.InvariantCulture),
+            QueueNumberFormatted: queueNumber is int formattedNum && formattedNum > 0 ? $"A{formattedNum:D3}" : null,
             QueueStatus: queueEntry?.Status?.Trim().ToUpperInvariant()
                 ?? preExistingQueueEntry?.Status?.Trim().ToUpperInvariant()
                 ?? "PENDING_PAYMENT",
@@ -1869,7 +1869,7 @@ public sealed class CheckInScheduledPatientService : ICheckInScheduledPatientSer
             TicketNo: ticketNo,
             QueueEntryId: queueEntry?.Id ?? 0L,
             QueueNumber: queueNumber,
-            QueueNumberFormatted: queueNumber?.ToString("D3", CultureInfo.InvariantCulture),
+            QueueNumberFormatted: queueNumber is int formattedNum && formattedNum > 0 ? $"A{formattedNum:D3}" : null,
             QueueStatus: queueStatus,
             PresenceStatus: presenceStatus,
             ArrivalClass: arrivalClass,

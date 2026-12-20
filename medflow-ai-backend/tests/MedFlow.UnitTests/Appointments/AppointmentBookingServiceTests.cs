@@ -438,7 +438,7 @@ public sealed class AppointmentBookingServiceTests : IDisposable
 
         var apptId = long.Parse(result.AppointmentId, CultureInfo.InvariantCulture);
         Assert.Equal($"APT-202611-{apptId:D4}", result.AppointmentCode);
-        Assert.Equal("001", result.QueueNumber);
+        Assert.Equal("A001", result.QueueNumber);
         Assert.Equal("BOOKED", result.Status);
 
         var persisted = await _db.Appointments.SingleAsync(a => a.Id == apptId);
@@ -1016,7 +1016,7 @@ public sealed class AppointmentBookingServiceTests : IDisposable
             DateIso = "2026-11-03",
             SlotOrShiftId = "501",
         }, null);
-        Assert.Equal("001", first.QueueNumber);
+        Assert.Equal("A001", first.QueueNumber);
 
         var second = await sut.CreateAsync(1, new CreateAppointmentRequest
         {
@@ -1027,7 +1027,7 @@ public sealed class AppointmentBookingServiceTests : IDisposable
             DateIso = "2026-11-03",
             SlotOrShiftId = "502",
         }, null);
-        Assert.Equal("002", second.QueueNumber);
+        Assert.Equal("A002", second.QueueNumber);
 
         var firstEntity = await _db.Appointments.SingleAsync(a => a.Id == long.Parse(first.AppointmentId, CultureInfo.InvariantCulture));
         firstEntity.Status = "CANCELLED";
@@ -1042,7 +1042,7 @@ public sealed class AppointmentBookingServiceTests : IDisposable
             DateIso = "2026-11-03",
             SlotOrShiftId = "503",
         }, null);
-        Assert.Equal("003", third.QueueNumber);
+        Assert.Equal("A003", third.QueueNumber);
     }
 
     [Fact]

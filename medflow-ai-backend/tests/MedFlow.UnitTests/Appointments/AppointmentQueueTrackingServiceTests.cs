@@ -30,7 +30,7 @@ public sealed class AppointmentQueueTrackingServiceTests : IDisposable
         Assert.Equal("103", dto.AppointmentId);
         Assert.Equal("APT-202611-0103", dto.AppointmentCode);
         Assert.Equal("VIS-202611-0103", dto.VisitCode);
-        Assert.Equal("001", dto.QueueNumber);
+        Assert.Equal("A001", dto.QueueNumber);
         Assert.Equal("AWAITING_CHECK_IN", dto.Status);
         Assert.Equal("CHỜ CHECK-IN", dto.StatusLabel);
         Assert.Equal("Khám Tiêu hóa 101", dto.RoomName);
@@ -50,7 +50,7 @@ public sealed class AppointmentQueueTrackingServiceTests : IDisposable
         Assert.Contains("13:45", dto.VisitSteps[0].Note);
         Assert.Null(dto.VisitSteps[1].StatusLabel);
         Assert.Null(dto.VisitSteps[2].StatusLabel);
-        Assert.Contains("001", dto.GuidanceNote);
+        Assert.Contains("A001", dto.GuidanceNote);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public sealed class AppointmentQueueTrackingServiceTests : IDisposable
         Assert.Equal("102", dto.AppointmentId);
         Assert.Equal("APT-202611-0102", dto.AppointmentCode);
         Assert.Equal("VIS-202611-0102", dto.VisitCode);
-        Assert.Equal("007", dto.QueueNumber);
+        Assert.Equal("A007", dto.QueueNumber);
         Assert.Equal("AWAITING_CHECK_IN", dto.Status);
         Assert.Equal("CHỜ CHECK-IN", dto.StatusLabel);
     }
@@ -171,11 +171,11 @@ public sealed class AppointmentQueueTrackingServiceTests : IDisposable
         var dto = await sut.GetMyAppointmentQueueStatusAsync(1, "103");
 
         Assert.Equal("VIS-202611-0513", dto.VisitCode);
-        Assert.Equal("003", dto.QueueNumber);
+        Assert.Equal("A003", dto.QueueNumber);
         Assert.Equal("WAITING", dto.Status);
         Assert.Equal("ĐANG CHỜ KHÁM", dto.StatusLabel);
-        Assert.Equal("001", dto.ServingQueueNumber);
-        Assert.Equal("002", dto.NextQueueNumber);
+        Assert.Equal("A001", dto.ServingQueueNumber);
+        Assert.Equal("A002", dto.NextQueueNumber);
         Assert.Equal("Ước tính chờ ~30 phút", dto.EstimatedWaitLabel);
         Assert.Equal(
             ["done", "current", "upcoming"],
@@ -223,7 +223,7 @@ public sealed class AppointmentQueueTrackingServiceTests : IDisposable
         var readyNext = await sut.GetMyAppointmentQueueStatusAsync(1, "103");
         Assert.Equal("WAITING", readyNext.Status);
         Assert.Null(readyNext.ServingQueueNumber);
-        Assert.Equal("005", readyNext.NextQueueNumber);
+        Assert.Equal("A005", readyNext.NextQueueNumber);
         Assert.Equal("Chuẩn bị đến lượt khám", readyNext.EstimatedWaitLabel);
 
         // 2. CALLED
@@ -234,7 +234,7 @@ public sealed class AppointmentQueueTrackingServiceTests : IDisposable
         var called = await sut.GetMyAppointmentQueueStatusAsync(1, "103");
         Assert.Equal("WAITING", called.Status);
         Assert.Equal("ĐÃ GỌI SỐ - MỜI VÀO PHÒNG", called.StatusLabel);
-        Assert.Equal("005", called.ServingQueueNumber);
+        Assert.Equal("A005", called.ServingQueueNumber);
         Assert.Equal("Đã đến lượt vào khám", called.EstimatedWaitLabel);
         Assert.Equal("ĐÃ GỌI SỐ", called.VisitSteps[1].StatusLabel);
 
@@ -247,7 +247,7 @@ public sealed class AppointmentQueueTrackingServiceTests : IDisposable
         var inProgress = await sut.GetMyAppointmentQueueStatusAsync(1, "103");
         Assert.Equal("WAITING", inProgress.Status);
         Assert.Equal("ĐANG KHÁM", inProgress.StatusLabel);
-        Assert.Equal("005", inProgress.ServingQueueNumber);
+        Assert.Equal("A005", inProgress.ServingQueueNumber);
         Assert.Equal("Đang trong phòng khám", inProgress.EstimatedWaitLabel);
         Assert.Equal("ĐANG KHÁM", inProgress.VisitSteps[1].StatusLabel);
 

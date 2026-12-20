@@ -6760,7 +6760,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         return new ConsultationQueueContextDto(
             QueueEntryId: entry.Id,
             FormattedQueueEntryId: $"q-{entry.Id:D3}",
-            TicketNo: $"#{queueNumber:D3}",
+            TicketNo: $"A{queueNumber:D3}",
             QueueNumber: queueNumber,
             QueueDate: queueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             QueueType: queueType,
