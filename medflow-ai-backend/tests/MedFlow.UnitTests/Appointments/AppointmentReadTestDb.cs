@@ -493,6 +493,7 @@ internal static class AppointmentReadTestDb
             VisitId = 501,
             Amount = 290_000m,
             Status = "PAID",
+            PaymentMethod = "VIETQR",
             PaidAt = new DateTime(2026, 10, 20, 7, 50, 0),
         });
 
