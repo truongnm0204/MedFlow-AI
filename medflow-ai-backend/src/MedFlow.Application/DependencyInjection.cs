@@ -98,6 +98,7 @@ public static class DependencyInjection
         services.AddScoped<IHospitalAdminDashboardService, HospitalAdminDashboardService>();
         services.AddScoped<IOperationalReportService, OperationalReportService>();
         services.AddScoped<IDoctorDashboardService, DoctorDashboardService>();
+        services.AddScoped<IDoctorMedicineCatalogService, DoctorMedicineCatalogService>();
         services.AddScoped<IDoctorScheduleService, DoctorScheduleService>();
         services.AddScoped<IDoctorDutyRoomService, DoctorDutyRoomService>();
         services.AddScoped<IKpiDashboardService, KpiDashboardService>();
