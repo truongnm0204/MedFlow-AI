@@ -119,6 +119,11 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   const contextService =
     visitContext?.patient.serviceId != null ? String(visitContext.patient.serviceId) : '';
 
+  // Phiếu khám chỉ tồn tại sau khi lượt đã có cả bác sĩ lẫn buồng (BE chặn in/xem vé khi thiếu),
+  // nên không thể dùng vé làm nguồn để biết "đã có buồng" — trạng thái buồng lấy từ
+  // `currentExaminationRoom*` của ngữ cảnh available-doctors. Vé chỉ nạp khi thiếu bối cảnh điều
+  // phối (lượt dịch vụ chưa điều phối: vé 404/409 → fallback chuỗi rỗng như trước) để không
+  // spam request lỗi trên mọi lượt chưa đủ điều kiện in vé.
   const missingForMode = Boolean(
     !(applied.serviceIdOrCode || contextService) ||
     (mode === 'DOCTOR' && !(applied.doctorIdOrCode || contextDoctor)),
@@ -244,9 +249,19 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   }, [queryClient, visitId]);
 
   const hasAssignedDoctor = Boolean(currentDoctorId || ticketDoctor);
+  // "Chưa có buồng" xác định từ sự thật của lượt: `currentExaminationRoomId` BE trả trong
+  // ngữ cảnh available-doctors (phiếu khám không dùng được vì vé chỉ tồn tại sau khi đã có
+  // buồng). Lượt vừa gán buồng trong phiên hiện tại (assignRoom.data) cũng tính là đã có buồng.
+  const hasAssignedRoom = Boolean(assignRoom.data || visitContext?.currentExaminationRoomId);
   // Service bookings start with doctor_id NULL: the visit needs doctor + room before a queue exists.
+  // Lượt ĐÃ có bác sĩ nhưng chưa có buồng: không bắt chọn phòng ngay khi đổi bác sĩ (đổi bác sĩ
+  // vốn không yêu cầu buồng), nhưng vẫn hiện bước chọn phòng SAU KHI đổi thành công để hoàn tất
+  // đưa lượt vào hàng đợi — `assigned` khi đó đã có nên điều kiện `!hasAssignedDoctor` không còn
+  // chặn được nữa.
   const roomAssignmentRequired =
-    mode === 'SERVICE' && !assignRoom.data && (roomFlowStarted || !hasAssignedDoctor);
+    !assignRoom.data &&
+    !hasAssignedRoom &&
+    (roomFlowStarted || !hasAssignedDoctor || Boolean(assigned));
 
   const roomsQuery = useAvailableRooms(roomAssignmentRequired ? visitId : '');
   const readyRooms = useMemo(
@@ -490,6 +505,21 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
                 {visitContext.currentDoctorName ?? 'Chưa phân công'}
               </strong>
             </span>
+            <span>
+              Buồng khám:{' '}
+              <strong className="text-ink">
+                {visitContext.currentExaminationRoomName ?? 'Chưa phân buồng'}
+              </strong>
+            </span>
+            {assignedRoom ? (
+              <span>
+                Đã gán buồng:{' '}
+                <strong className="text-emerald-700">
+                  {assignedRoom.roomName}
+                  {assignedRoom.queueNumber != null ? ` — STT ${assignedRoom.queueNumber}` : ''}
+                </strong>
+              </span>
+            ) : null}
             {currentConfirmedPrice != null ? (
               <span>
                 Giá hiện tại:{' '}
@@ -562,8 +592,9 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
           <div>
             <h3 className="text-sm font-bold text-navy">Buồng khám bắt buộc</h3>
             <p className="text-[11px] text-sub">
-              Lượt khám dịch vụ chưa có bác sĩ: chọn bác sĩ và buồng khám trước khi xác nhận để cấp
-              số thứ tự.
+              {hasAssignedDoctor
+                ? 'Lượt khám đã có bác sĩ nhưng chưa có buồng khám: chọn buồng để cấp số thứ tự vào hàng đợi.'
+                : 'Lượt khám dịch vụ chưa có bác sĩ: chọn bác sĩ và buồng khám trước khi xác nhận để cấp số thứ tự.'}
             </p>
           </div>
 
@@ -614,6 +645,39 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
             <p className="text-xs font-semibold text-emerald-700" aria-live="polite">
               Đã chọn buồng: {selectedRoom.name} ({selectedRoom.location})
             </p>
+          ) : null}
+
+          {assigned ? (
+            <div className="flex items-center gap-3">
+              <Button
+                size="sm"
+                disabled={!selectedRoom || assignRoom.isPending}
+                loading={assignRoom.isPending}
+                onClick={() => {
+                  if (!selectedRoom) return;
+                  void assignRoom
+                    .mutateAsync(selectedRoom.id)
+                    .then(() => {
+                      setRoomFlowStarted(false);
+                      void queryClient.invalidateQueries({
+                        queryKey: ['reception', 'visit-ticket'],
+                      });
+                      void queryClient.invalidateQueries({
+                        queryKey: ['reception', 'visit', visitId, 'rooms'],
+                      });
+                      void queryClient.invalidateQueries({ queryKey: ['reception'] });
+                    })
+                    .catch(() => {
+                      // Mutation state renders the BE error above.
+                    });
+                }}
+              >
+                Gán buồng khám
+              </Button>
+              <span className="text-[11px] text-sub">
+                Bác sĩ đã được phân công — chỉ còn bước gán buồng để cấp số thứ tự.
+              </span>
+            </div>
           ) : null}
         </section>
       ) : null}
@@ -864,7 +928,7 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
             disabled={!canConfirm}
             loading={assignDoctor.isPending || assignRoom.isPending}
           >
-            {isReassign ? 'Xác nhận đổi bác sĩ' : 'Xác nhận phân/đổi bác sĩ'}
+            {isReassign ? 'Xác nhận đổi bác sĩ' : 'Xác nhận gán bác sĩ'}
           </Button>
         </div>
       </div>

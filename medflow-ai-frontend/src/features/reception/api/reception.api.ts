@@ -492,6 +492,9 @@ interface AssignableDoctorListDto {
   assignedDoctorId?: number | null;
   assignedDoctorCode?: string | null;
   assignedDoctorName?: string | null;
+  currentExaminationRoomId?: number | null;
+  currentExaminationRoomCode?: string | null;
+  currentExaminationRoomName?: string | null;
   patient: PatientSummaryDto;
   doctors: AssignableDoctorDto[];
 }
@@ -501,6 +504,9 @@ export interface AssignableDoctorsResult {
   visitStatus: string | null;
   currentDoctorId: string | null;
   currentDoctorName: string | null;
+  /** Buồng khám hiện tại của lượt (BE trả `currentExaminationRoom*`); null = chưa gán buồng. */
+  currentExaminationRoomId: string | null;
+  currentExaminationRoomName: string | null;
   patient: VisitPatientSummary;
   doctors: DoctorWorkloadItem[];
 }
@@ -519,6 +525,9 @@ export async function fetchAssignableDoctors(
     visitStatus: data.visitStatus ?? null,
     currentDoctorId: data.assignedDoctorId != null ? String(data.assignedDoctorId) : null,
     currentDoctorName: data.assignedDoctorName ?? null,
+    currentExaminationRoomId:
+      data.currentExaminationRoomId != null ? String(data.currentExaminationRoomId) : null,
+    currentExaminationRoomName: data.currentExaminationRoomName ?? null,
     patient: {
       visitId: String(data.patient?.visitNumericId ?? data.visitId),
       fullName: data.patient?.fullName ?? '',
