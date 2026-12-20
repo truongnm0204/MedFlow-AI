@@ -8,7 +8,7 @@ import { useServerToday } from '@/shared/hooks/use-server-today';
 import { resolveDoctorCapacityError } from '@/shared/lib/doctor-capacity-error';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { getHospitalTodayIso } from '@/shared/lib/hospital-date';
-import { isChildUnderSix } from '@/shared/lib/priority';
+import { isChildUnderSix, isElevatedPriority } from '@/shared/lib/priority';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
@@ -284,6 +284,44 @@ export function WalkInVisitPage() {
     if (!appointmentIdOrCode) throw new Error('Không xác định được lịch hẹn cần tiếp nhận.');
     return checkIn.mutateAsync({ appointmentIdOrCode, form });
   };
+
+  // Hai loại lý do chặn submit:
+  // 1. systemBlockReason — trạng thái hệ thống (chưa chọn BN, đang check eligibility, đã có lượt khám,
+  //    thiếu khoa/dịch vụ). Khi đó nút bị disable hoàn toàn, kèm tooltip + text lý do (pattern #1088).
+  // 2. Input người dùng thiếu/không hợp lệ (lý do khám trống/quá ngắn, ưu tiên chưa xác nhận giấy tờ)
+  //    — nút VẪN click được để validation zod chạy và hiện lỗi inline ngay tại trường bị thiếu.
+  //    Nếu disable nút trong trường hợp này, user không bao giờ thấy lỗi vì không submit được.
+  const systemBlockReason = useMemo<string | null>(() => {
+    if (!patient) return 'Vui lòng chọn bệnh nhân trước khi tạo lượt khám.';
+    if (blockKind) return WALK_IN_BLOCK_MESSAGES[blockKind];
+    if (eligibilityPending) return 'Đang kiểm tra lịch hẹn và lượt khám hôm nay. Vui lòng chờ.';
+    if (eligibilityUnknown && !confirmUnknownWalkIn) return UNKNOWN_ELIGIBILITY_MESSAGE;
+    if (!selectedDept) return 'Vui lòng chọn khoa tiếp nhận.';
+    if (!currentService) return 'Vui lòng chọn dịch vụ khám yêu cầu.';
+    return null;
+  }, [
+    patient,
+    blockKind,
+    eligibilityPending,
+    eligibilityUnknown,
+    confirmUnknownWalkIn,
+    selectedDept,
+    currentService,
+  ]);
+
+  // Lý do thiếu ở input người dùng — hiển thị cạnh nút để user biết trước khi bấm, đồng thời
+  // handleSubmit vẫn chạy zod và gắn lỗi inline vào đúng trường (a11y: role=alert + aria-invalid).
+  const inputBlockReason = useMemo<string | null>(() => {
+    if (!reasonForVisit.trim()) return 'Vui lòng nhập lý do đến khám.';
+    if (reasonForVisit.trim().length < 5) return 'Lý do đến khám phải có ít nhất 5 ký tự.';
+    if (isElevatedPriority(priority) && priorityVerificationConfirmed !== true) {
+      return 'Bắt buộc xác nhận giấy tờ đối tượng ưu tiên.';
+    }
+    return null;
+  }, [reasonForVisit, priority, priorityVerificationConfirmed]);
+
+  const submitLocked = systemBlockReason !== null;
+  const submitBlockReason = systemBlockReason ?? inputBlockReason;
 
   const handleSubmit = async () => {
     if (!patient) {
@@ -602,24 +640,30 @@ export function WalkInVisitPage() {
           </Button>
 
           {formVisible ? (
-            <Button
-              variant="primary"
-              size="md"
-              loading={createWalkIn.isPending}
-              disabled={
-                !patient ||
-                !currentService ||
-                Boolean(blockKind) ||
-                eligibilityPending ||
-                (eligibilityUnknown && !confirmUnknownWalkIn)
-              }
-              onClick={() => void handleSubmit()}
-              className="gap-2 shadow-xs px-6"
-            >
-              <UserPlus className="w-4 h-4" aria-hidden="true" />
-              <span>Tạo lượt khám &amp; Chuyển sang phân buồng</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </Button>
+            <div className="flex flex-col items-end gap-1">
+              <Button
+                variant="primary"
+                size="md"
+                loading={createWalkIn.isPending}
+                disabled={submitLocked}
+                title={submitBlockReason ?? undefined}
+                onClick={() => void handleSubmit()}
+                className="gap-2 shadow-xs px-6"
+              >
+                <UserPlus className="w-4 h-4" aria-hidden="true" />
+                <span>Tạo lượt khám &amp; Chuyển sang phân buồng</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Button>
+              {submitBlockReason ? (
+                <p
+                  data-testid="walk-in-submit-blocked-reason"
+                  role="status"
+                  className="text-[11px] font-semibold text-amber-700"
+                >
+                  {submitBlockReason}
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </div>
