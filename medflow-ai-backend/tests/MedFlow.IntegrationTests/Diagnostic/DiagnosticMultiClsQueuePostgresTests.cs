@@ -355,6 +355,174 @@ public sealed class DiagnosticMultiClsQueuePostgresTests : AuthTestBase
             .CountAsync(q => q.VisitId == fx.VisitId && q.QueueType == "DIAGNOSTIC"));
     }
 
+    [Fact]
+    public async Task CallNext_WithNoEligiblePatient_StillSweepsExpiredHoldToSkipped()
+    {
+        // Regression: điểm A chỉ còn một lượt đã trả đang giữ chỗ hết ân hạn (WAITING + LEFT)
+        // và một lượt chưa xác nhận (ORDERED, không đủ điều kiện gọi) — call-next trả
+        // NO_ELIGIBLE_PATIENT nhưng vẫn phải sweep lượt hết hạn sang SKIPPED.
+        // Trước khi sửa, nhánh return sớm NO_ELIGIBLE_PATIENT không bao giờ chạy sweep nên
+        // lượt kẹt WAITING vĩnh viễn và không khôi phục được (restore yêu cầu SKIPPED).
+        var fx = await CreateFixtureAsync(orderCount: 1);
+        var staff = await AddDiagnosticStaffAsync(fx);
+        var now = HospitalClock.GetNow(TimeProvider.System);
+        var today = DateOnly.FromDateTime(now);
+
+        var paidRow = fx.OrderCharges[0];
+        var payment = await AddPaidPaymentAsync(fx.VisitId, [paidRow.ChargeId]);
+        _ = payment;
+
+        // Lượt giữ chỗ hết hạn tại điểm A: CONFIRMED + đã trả nhưng bệnh nhân LEFT quá ân hạn.
+        var expiredEntry = new QueueEntry
+        {
+            VisitId = fx.VisitId,
+            DiagnosticOrderId = paidRow.OrderId,
+            ServicePointId = fx.ServicePointAId,
+            CurrentServicePointId = fx.ServicePointAId,
+            QueueDate = today,
+            QueueNumber = 1,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            PresenceStatus = "LEFT",
+            ArrivedAt = now.AddHours(-2),
+            ReadyAt = now.AddHours(-2),
+            CalledAt = now.AddHours(-1),
+            OriginalCalledAt = now.AddHours(-1),
+            HoldExpiresAt = now.AddMinutes(-5),
+            ArrivalClass = "WALK_IN",
+            ManualPriority = "NORMAL",
+            StateVersion = 2,
+        };
+        Db.QueueEntries.Add(expiredEntry);
+        await Db.SaveChangesAsync();
+
+        // Neo order -> queue entry: bảng xếp hàng nhận diện lượt này qua order.QueueEntryId,
+        // nếu thiếu liên kết hệ thống sẽ sinh thêm ứng viên synthetic (do-XXXX) cho chỉ định đã trả
+        // và call-next sẽ gọi synthetic đó thay vì trả NO_ELIGIBLE_PATIENT.
+        var paidOrder = await Db.DiagnosticOrders.FirstAsync(o => o.Id == paidRow.OrderId);
+        paidOrder.QueueEntryId = expiredEntry.Id;
+        await Db.SaveChangesAsync();
+
+        // Bệnh nhân + lượt khám thứ hai cho lượt chưa xác nhận, tránh đụng invariant một lượt khám
+        // một hàng đợi của bệnh nhân chính; entry này PRESENT nhưng chỉ định chưa xác nhận
+        // (ORDERED) nên không đủ điều kiện gọi.
+        var suffix2 = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+        var patient2 = new Patient
+        {
+            PatientCode = $"PCU{suffix2}",
+            FullName = $"Bệnh nhân chưa trả {suffix2}",
+            Gender = "FEMALE",
+            Status = "ACTIVE",
+        };
+        Db.Patients.Add(patient2);
+        await Db.SaveChangesAsync();
+
+        var roomA = await Db.HospitalRooms.AsNoTracking()
+            .FirstAsync(r => r.Id == Db.QueueServicePoints.AsNoTracking()
+                .First(sp => sp.Id == fx.ServicePointAId).RoomId!.Value);
+        var visit2 = new Visit
+        {
+            VisitCode = $"VIS-MC-U-{suffix2}",
+            PatientId = patient2.Id,
+            ExaminationRoomId = roomA.Id,
+            Status = "AWAITING_RESULTS",
+            CheckedInAt = now,
+            LastPresentDate = today,
+            LastResumedAt = now,
+            PresenceState = VisitPresenceStates.Present,
+            PresenceSessionNo = 1,
+        };
+        Db.Visits.Add(visit2);
+        await Db.SaveChangesAsync();
+
+        // Chỉ định chưa xác nhận (ORDERED) + charge treo của riêng lượt khám thứ hai tại cùng
+        // điểm A — IsEligible = false ngay từ eligibility nên không bao giờ được gọi, đồng thời
+        // không kích hoạt nhánh conflict thanh toán (IsPaymentSettled chỉ xét trên lượt CONFIRMED).
+        var serviceA = await Db.Services.AsNoTracking().FirstAsync(s => s.Id == fx.ServiceAId);
+        var unconfirmedOrder2 = new DiagnosticOrder
+        {
+            OrderCode = $"DIA-MCU-{suffix2}",
+            VisitId = visit2.Id,
+            ServiceId = serviceA.Id,
+            Status = "ORDERED",
+            SelectionStatus = DiagnosticSelectionStatuses.Accepted,
+            AssignedServicePointId = fx.ServicePointAId,
+            OrderedAt = now,
+            RequiredForConclusion = false,
+            Priority = "NORMAL",
+            SequenceNo = 1,
+        };
+        Db.DiagnosticOrders.Add(unconfirmedOrder2);
+        await Db.SaveChangesAsync();
+
+        Db.VisitCharges.Add(VisitCharge.CreateDiagnostic(
+            visitId: visit2.Id,
+            diagnosticOrderId: unconfirmedOrder2.Id,
+            serviceId: serviceA.Id,
+            unitPrice: Price,
+            createdAtLocal: now));
+        await Db.SaveChangesAsync();
+
+        // Lượt chưa xác nhận tại cùng điểm A: ORDERED nên không đủ điều kiện gọi
+        // (IsEligible = false vì "Phiếu chỉ định cận lâm sàng chưa được xác nhận.").
+        var unconfirmedEntry = new QueueEntry
+        {
+            VisitId = visit2.Id,
+            DiagnosticOrderId = unconfirmedOrder2.Id,
+            ServicePointId = fx.ServicePointAId,
+            CurrentServicePointId = fx.ServicePointAId,
+            QueueDate = today,
+            QueueNumber = 2,
+            QueueType = "DIAGNOSTIC",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            ArrivedAt = now.AddMinutes(-30),
+            ReadyAt = now.AddMinutes(-30),
+            ArrivalClass = "WALK_IN",
+            ManualPriority = "NORMAL",
+            StateVersion = 1,
+        };
+        Db.QueueEntries.Add(unconfirmedEntry);
+        await Db.SaveChangesAsync();
+
+        var trackedUnpaidOrder = await Db.DiagnosticOrders.FirstAsync(o => o.Id == unconfirmedOrder2.Id);
+        trackedUnpaidOrder.QueueEntryId = unconfirmedEntry.Id;
+        await Db.SaveChangesAsync();
+
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var queueService = scope.ServiceProvider.GetRequiredService<IDiagnosticQueueService>();
+
+        var result = await queueService.CallNextDiagnosticPatientAsync(
+            staff.UserId,
+            $"sp-{fx.ServicePointAId}");
+
+        Assert.Equal("NO_ELIGIBLE_PATIENT", result.Outcome);
+        Assert.Null(result.CalledEntry);
+
+        // Snapshot trả về (đọc lại sau khi sweep) phải phản ánh lượt vừa bị sweep.
+        var sweptDto = result.Entries.FirstOrDefault(e => e.QueueEntryId == expiredEntry.Id);
+        Assert.NotNull(sweptDto);
+        Assert.Equal("SKIPPED", sweptDto!.Status);
+
+        Db.ChangeTracker.Clear();
+        var swept = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == expiredEntry.Id);
+        Assert.Equal("SKIPPED", swept.Status);
+        Assert.Null(swept.HoldExpiresAt);
+        Assert.Equal(3, swept.StateVersion);
+        Assert.Contains("giữ chỗ", swept.BlockedReason);
+
+        var holdAudit = await Db.AuditLogs.AsNoTracking()
+            .Where(a => a.Action == DiagnosticQueueService.DiagnosticQueueHoldExpiredAction
+                && a.EntityId == expiredEntry.Id.ToString())
+            .ToListAsync();
+        Assert.Single(holdAudit);
+
+        // Lượt chưa xác nhận không bị sweep đụng vào.
+        var untouched = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == unconfirmedEntry.Id);
+        Assert.Equal("WAITING", untouched.Status);
+        Assert.Equal("PRESENT", untouched.PresenceStatus);
+    }
+
     private async Task<DiagnosticAutoEnrollmentResultDto?> AutoEnrollAsync(long paymentId)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
