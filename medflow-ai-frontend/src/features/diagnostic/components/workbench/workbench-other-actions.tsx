@@ -11,6 +11,7 @@ import { useId, useState } from 'react';
 
 import { blockedReasonLabel } from '@/shared/lib/status-label';
 
+import { orderConfirmationGateReason } from '../../lib/diagnostic-queue-action-gating';
 import { WORKBENCH_NO_DATA_REASON } from '../../lib/diagnostic-workbench';
 import type { DiagnosticQueueEntryItemDto } from '../../types/diagnostic.types';
 import { WorkbenchMenuItem } from './workbench-menu-item';
@@ -53,7 +54,12 @@ export function WorkbenchOtherActions({
   const [open, setOpen] = useState(false);
   const menuId = useId();
   const close = () => setOpen(false);
-  const skipReason = entry?.canSkip ? null : disabledReasonFor(entry, 'missed-turn');
+  // Phiếu chưa xác nhận: khoá Qua lượt kèm lý do giống nút Gọi — một số phiên bản BE
+  // chỉ gate canCall/canStart mà bỏ sót canSkip → nút bật nhưng server từ chối khi bấm.
+  const skipReason = entry
+    ? (orderConfirmationGateReason(entry) ??
+      (entry.canSkip ? null : disabledReasonFor(entry, 'missed-turn')))
+    : WORKBENCH_NO_DATA_REASON;
   const cancelReason = entry?.canCancel ? null : disabledReasonFor(entry, 'cancel');
 
   return (

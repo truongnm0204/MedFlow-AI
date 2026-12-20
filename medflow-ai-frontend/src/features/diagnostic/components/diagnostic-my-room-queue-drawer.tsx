@@ -30,6 +30,9 @@ interface DiagnosticMyRoomQueueDrawerProps {
   entry: DiagnosticQueueEntryItemDto;
   actions: MyRoomQueueActionView[];
   isSubmitting: boolean;
+  /** Lỗi thao tác gần nhất (server từ chối…) — hiển thị ngay trong drawer vì banner
+   * trang chính bị drawer che khuất, tránh nuốt lỗi im lặng. */
+  actionError?: string | null;
   onClose: () => void;
   onAction: (actionId: MyRoomQueueActionId) => void;
   onOpenBlockingEntry: (entryKey: string) => void;
@@ -57,6 +60,7 @@ export function DiagnosticMyRoomQueueDrawer({
   entry,
   actions,
   isSubmitting,
+  actionError = null,
   onClose,
   onAction,
   onOpenBlockingEntry,
@@ -205,6 +209,15 @@ export function DiagnosticMyRoomQueueDrawer({
 
           <div className="space-y-2.5 rounded-xl border border-border bg-canvas/70 p-3">
             <div className="text-xs font-bold text-navy">Thao tác điều phối</div>
+            {actionError && (
+              <div
+                role="alert"
+                data-testid="drawer-action-error"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"
+              >
+                {actionError}
+              </div>
+            )}
             {myRoomQueueResultEntryTarget(entry) && (
               <Button
                 type="button"

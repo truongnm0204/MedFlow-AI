@@ -15,6 +15,7 @@ import { blockedReasonLabel, queueStatusLabel } from '@/shared/lib/status-label'
 import { Badge } from '@/shared/ui/badge';
 import { HoldBadges } from '@/shared/ui/hold-badges';
 
+import { orderConfirmationGateReason } from '../lib/diagnostic-queue-action-gating';
 import type { DiagnosticCategory, DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
 
 export type QuickQueueRowAction =
@@ -158,6 +159,7 @@ export function DiagnosticQueueManageTable({
               (action) => action.id === 'call' && !action.enabled,
             )?.disabledReason;
             const lockedReason =
+              orderConfirmationGateReason(entry) ||
               sanitizeTechnicalReason(callDisabledReason) ||
               (entry.blockedReason ? blockedReasonLabel(entry.blockedReason) : null) ||
               sanitizeTechnicalReason(entry.ineligibleReason) ||
@@ -332,18 +334,21 @@ export function DiagnosticQueueManageTable({
                       </button>
                     )}
 
-                    {hasManagePermission && entry.canSkip && entry.status === 'CALLED' && (
-                      <button
-                        type="button"
-                        disabled={isMutating}
-                        onClick={() => onQuickAction(entry, 'missed-turn')}
-                        data-testid={`row-action-skip-${entry.formattedQueueEntryId}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-50"
-                      >
-                        <SkipForward className="h-3 w-3" aria-hidden="true" />
-                        <span>Qua lượt</span>
-                      </button>
-                    )}
+                    {hasManagePermission &&
+                      entry.canSkip &&
+                      !orderConfirmationGateReason(entry) &&
+                      entry.status === 'CALLED' && (
+                        <button
+                          type="button"
+                          disabled={isMutating}
+                          onClick={() => onQuickAction(entry, 'missed-turn')}
+                          data-testid={`row-action-skip-${entry.formattedQueueEntryId}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-50"
+                        >
+                          <SkipForward className="h-3 w-3" aria-hidden="true" />
+                          <span>Qua lượt</span>
+                        </button>
+                      )}
 
                     <button
                       type="button"

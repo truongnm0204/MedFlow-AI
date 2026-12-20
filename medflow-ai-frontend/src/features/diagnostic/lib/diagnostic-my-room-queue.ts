@@ -2,6 +2,8 @@ import { blockedReasonLabel } from '@/shared/lib/status-label';
 
 import type { DiagnosticQueueEntryItemDto } from '../types/diagnostic.types';
 
+import { orderConfirmationGateReason } from './diagnostic-queue-action-gating';
+
 export type MyRoomQueueActionId = 'ready' | 'call' | 'start' | 'complete' | 'missed-turn';
 
 export type MyRoomQueueTab = 'serving' | 'ready' | 'waiting' | 'history';
@@ -227,22 +229,30 @@ export function buildMyRoomQueueActions(
     };
   };
 
+  // Phiếu chưa xác nhận: khoá mọi thao tác thực hiện kỹ thuật kèm lý do giống nút Gọi.
+  // BE có phiên bản chỉ gate canCall/canStart mà bỏ sót canSkip → nút Qua lượt bật nhưng
+  // server từ chối khi bấm (nuốt lỗi im lặng) — client gate lại cho nhất quán.
+  const confirmationReason = orderConfirmationGateReason(entry);
   return [
     resolve('ready', entry.canReceive, null),
     resolve(
       'call',
       entry.canCall && !paymentBlocked && !blockingEntry,
-      paymentReason,
+      paymentReason ?? confirmationReason,
       Boolean(blockingEntry),
     ),
     resolve(
       'start',
       entry.canStart && !paymentBlocked && !blockingEntry,
-      paymentReason,
+      paymentReason ?? confirmationReason,
       Boolean(blockingEntry),
     ),
-    resolve('complete', entry.canComplete && !paymentBlocked, paymentReason),
-    resolve('missed-turn', entry.canSkip, null),
+    resolve(
+      'complete',
+      entry.canComplete && !paymentBlocked && !confirmationReason,
+      paymentReason ?? confirmationReason,
+    ),
+    resolve('missed-turn', entry.canSkip && !confirmationReason, confirmationReason),
   ];
 }
 

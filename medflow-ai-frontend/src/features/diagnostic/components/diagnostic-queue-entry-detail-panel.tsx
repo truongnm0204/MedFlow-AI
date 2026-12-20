@@ -23,6 +23,7 @@ import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { HoldBadges } from '@/shared/ui/hold-badges';
 
+import { orderConfirmationGateReason } from '../lib/diagnostic-queue-action-gating';
 import {
   CANCEL_QUEUE_REASON_PRESETS,
   MISSED_TURN_REASON_PRESETS,
@@ -288,6 +289,7 @@ function DiagnosticQueueEntryDetailPanelContent({
 
   const paymentBlocked =
     entry.isPaymentSettled === false || entry.blockedReason === 'UNPAID_DIAGNOSTIC_FEE';
+  const confirmationGateReason = orderConfirmationGateReason(entry);
   const actionDisabledReason = (actionId: string): string | null =>
     entry.allowedActions
       ?.find((action) => action.id === actionId && !action.enabled)
@@ -329,6 +331,16 @@ function DiagnosticQueueEntryDetailPanelContent({
     { id: 'start', label: 'Bắt đầu thực hiện', reason: startDisabledReason },
     { id: 'complete', label: 'Hoàn tất kỹ thuật', reason: completeDisabledReason },
   ].filter((item): item is { id: string; label: string; reason: string } => Boolean(item.reason));
+
+  // Phiếu chưa xác nhận: khoá Qua lượt kèm lý do giống nút Gọi — một số phiên bản BE
+  // chỉ gate canCall/canStart mà bỏ sót canSkip, khiến nút bật nhưng server từ chối
+  // khi bấm (nuốt lỗi im lặng).
+  const missedTurnDisabledReason =
+    confirmationGateReason ??
+    (!entry.canSkip
+      ? actionDisabledReason('missed-turn') ||
+        'Chỉ đánh dấu qua lượt khi bệnh nhân đang chờ hoặc đã được gọi.'
+      : null);
 
   return (
     <Card data-testid="diagnostic-queue-detail-panel">
@@ -848,14 +860,23 @@ function DiagnosticQueueEntryDetailPanelContent({
                 <Button
                   type="button"
                   size="sm"
-                  disabled={isSubmitting || !entry.canSkip}
+                  disabled={isSubmitting || Boolean(missedTurnDisabledReason)}
                   loading={isSubmitting}
                   onClick={handleSubmitMissedTurn}
+                  title={missedTurnDisabledReason ?? undefined}
                   data-testid="submit-missed-turn-btn"
                 >
                   <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Xác nhận đánh dấu qua lượt</span>
                 </Button>
+                {missedTurnDisabledReason && !isSubmitting && (
+                  <p
+                    data-testid="missed-turn-disabled-reason"
+                    className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-[11px] text-rose-700"
+                  >
+                    {missedTurnDisabledReason}
+                  </p>
+                )}
               </div>
             )}
 
