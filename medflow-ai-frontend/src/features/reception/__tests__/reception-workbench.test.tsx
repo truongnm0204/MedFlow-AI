@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -397,5 +397,73 @@ describe('ReceptionWorkbenchPage', () => {
     expect(await screen.findByText('Nguyen Manh Cuong')).toBeInTheDocument();
     expect(screen.getByText('A009')).toBeInTheDocument();
     expect(screen.getAllByText(/Chưa phân buồng/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('lượt walk-in chưa có bác sĩ: bấm dòng → nút chính "Điều phối bác sĩ" điều hướng sang /reception/routing?visitId=<code>', async () => {
+    mockApi();
+    const getSpy = vi.mocked(apiClient.get);
+    const originalImpl = getSpy.getMockImplementation();
+    getSpy.mockImplementation(async (url, config) => {
+      if (url === '/reception/examination-queue' || url === '/examination-queue') {
+        const res = (await originalImpl!(url, config)) as { data: Record<string, unknown> };
+        return {
+          ...res,
+          data: {
+            ...res.data,
+            unroutedEntries: [
+              {
+                id: 'q-999',
+                queueNumber: 9,
+                ticketNo: 'W009',
+                servingOrder: 1,
+                visitCode: 'VIS-202612-2235',
+                patientName: 'Nguyen Manh Cuong',
+                patientCode: 'BN-2026-0002',
+                visitType: 'WALK_IN',
+                servicePointId: '',
+                roomCode: '',
+                roomName: 'Chưa phân buồng',
+                departmentName: 'Khoa Tiêu hóa',
+                doctorName: 'Chưa phân bác sĩ',
+                status: 'WAITING',
+                priority: 'NORMAL',
+                queueType: 'EXAMINATION',
+                presenceStatus: 'PRESENT',
+                arrivalClass: 'WALK_IN',
+                scheduledAt: null,
+                checkedInAt: '09:50',
+                calledAt: null,
+                startedAt: null,
+                blockedReason: null,
+                unpaidCount: 0,
+                unpaidAmount: 0,
+                isExaminationFeePaid: true,
+              },
+            ],
+          },
+        };
+      }
+      return originalImpl!(url, config);
+    });
+
+    renderWorkbench();
+
+    fireEvent.click(await screen.findByTestId('queue-tab-queue'));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Mở lượt W009 của Nguyen Manh Cuong/ }),
+    );
+
+    expect(await screen.findByTestId('patient-drawer')).toBeInTheDocument();
+    // Nút chính KHÔNG được là "Phân buồng khám" (assign-room chắc chắn lỗi BE khi chưa có bác sĩ).
+    expect(screen.queryByRole('button', { name: 'Phân buồng khám' })).not.toBeInTheDocument();
+    const primaryRegion = screen.getByTestId('next-action');
+    expect(primaryRegion).toHaveTextContent('Điều phối bác sĩ');
+    fireEvent.click(within(primaryRegion).getByRole('button', { name: 'Điều phối bác sĩ' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location-probe')).toHaveTextContent(
+        '/reception/routing?visitId=VIS-202612-2235',
+      );
+    });
   });
 });

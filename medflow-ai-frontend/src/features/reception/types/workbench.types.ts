@@ -124,4 +124,6 @@ export interface SecondaryActionContext {
   openDialog: (dialog: WorkbenchDialog) => void;
   onWalkIn: (patientCode: string) => void;
   onCallNext: (servicePoint: ServicePointQueueDto) => void;
+  /** Điều hướng sang màn điều phối bác sĩ / phân buồng (/reception/routing?visitId=...). */
+  onDoctorRoute: (visitCode: string) => void;
 }

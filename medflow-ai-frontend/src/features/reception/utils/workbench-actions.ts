@@ -17,7 +17,21 @@ export type PrimaryIntent =
   | { kind: 'transfer' }
   | { kind: 'reassign' }
   | { kind: 'assign-room' }
+  | { kind: 'doctor-routing' }
   | { kind: 'none' };
+
+/**
+ * DTO hàng đợi không có doctorId — BE chỉ trả `doctorName` dạng chuỗi. Lượt chưa gán
+ * bác sĩ nhận chuỗi sentinel "Chưa phân bác sĩ" / "Chưa phân công bác sĩ"
+ * (ExaminationQueueService.cs:999,1677,1738) hoặc rỗng. Nhận diện cả ba dạng để phân
+ * nhánh nút chính: chưa có bác sĩ thì assign-room chắc chắn lỗi 409 phía BE, phải dẫn
+ * sang màn điều phối (/reception/routing) gán bác sĩ trước.
+ */
+export function queueEntryHasAssignedDoctor(entry: ExaminationQueueEntryDto): boolean {
+  const name = entry.doctorName?.trim();
+  if (!name) return false;
+  return !name.toLowerCase().startsWith('chưa phân');
+}
 
 export interface ResolvedPrimaryAction {
   label: string;
@@ -58,6 +72,15 @@ export function resolveQueuePrimaryAction(entry: ExaminationQueueEntryDto): Reso
   // phân buồng khám. Sau khi phân buồng, entry có servicePointId -> nhánh này không còn
   // chạy, nút chính tự trở lại Gọi/Xác nhận theo status như thường.
   if (!entry.servicePointId && entry.status !== 'COMPLETED') {
+    // Lượt chưa gán bác sĩ: BE từ chối assign-room (409 "chưa được phân công bác sĩ")
+    // nên nút chính không thể là Phân buồng — phải dẫn sang điều phối bác sĩ trước.
+    if (!queueEntryHasAssignedDoctor(entry)) {
+      return {
+        label: 'Điều phối bác sĩ',
+        disabledReason: null,
+        intent: { kind: 'doctor-routing' },
+      };
+    }
     return {
       label: 'Phân buồng khám',
       disabledReason: null,

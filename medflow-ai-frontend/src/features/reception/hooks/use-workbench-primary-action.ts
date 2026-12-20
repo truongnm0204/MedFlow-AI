@@ -1,4 +1,5 @@
 import { useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 
@@ -34,6 +35,7 @@ export function useWorkbenchPrimaryAction({
   openDialog,
   onError,
 }: UseWorkbenchPrimaryActionParams) {
+  const navigate = useNavigate();
   const primary = useMemo<ResolvedPrimaryAction>(() => {
     if (!selection) return EMPTY_PRIMARY;
     if (selection.kind === 'appointment') return resolveAppointmentPrimaryAction(selection.row);
@@ -120,6 +122,11 @@ export function useWorkbenchPrimaryAction({
       return;
     }
 
+    if (selection.kind === 'queue' && primary.intent.kind === 'doctor-routing') {
+      navigate(`/reception/routing?visitId=${encodeURIComponent(selection.entry.visitCode)}`);
+      return;
+    }
+
     if (selection.kind === 'exception') {
       if (primary.intent.kind === 'reassign' && selection.row.appointment) {
         openDialog({
@@ -143,7 +150,7 @@ export function useWorkbenchPrimaryAction({
         });
       }
     }
-  }, [selection, primary, todayLabel, openDialog, onError]);
+  }, [selection, primary, todayLabel, openDialog, onError, navigate]);
 
   return { primary, handlePrimary };
 }
