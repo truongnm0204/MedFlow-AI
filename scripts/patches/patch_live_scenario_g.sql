@@ -169,10 +169,23 @@ SELECT 14075, 3089, (SELECT id FROM icd10_codes WHERE code = 'K29.7' LIMIT 1), t
 WHERE EXISTS (SELECT 1 FROM visits WHERE visit_code = 'VIS-202612-G001')
   AND NOT EXISTS (SELECT 1 FROM visit_diagnoses WHERE id = 14075);
 
+-- CRITICAL (1-visit return structure, matches A/E): the record must be DRAFT, NOT
+-- finalized. It is only FINALIZED when the doctor clicks "Hoan tat luot kham" at the
+-- end of the return session. A FINALIZED record makes ConsultationWorkspaceService
+-- treat the case as closed (canEditClinical=false; record-diagnosis / complete-visit
+-- blocked) — exactly the defect this patch's second iteration fixes.
 INSERT INTO medical_records (id, visit_id, created_by_doctor_id, status, finalized_at)
-SELECT 15074, 3089, 6, 'FINALIZED', '2026-12-22 08:30:00'
+SELECT 15074, 3089, 6, 'DRAFT', NULL
 WHERE EXISTS (SELECT 1 FROM visits WHERE visit_code = 'VIS-202612-G001')
   AND NOT EXISTS (SELECT 1 FROM medical_records WHERE id = 15074);
+
+-- If an earlier (buggy) run already inserted the record as FINALIZED and the return
+-- session has not completed yet, repair it in place to DRAFT. Rows owned by this patch.
+UPDATE medical_records
+SET status = 'DRAFT', finalized_at = NULL
+WHERE id = 15074 AND visit_id = 3089
+  AND finalized_at IS NOT NULL
+  AND EXISTS (SELECT 1 FROM visits v WHERE v.id = 3089 AND v.status <> 'COMPLETED');
 
 INSERT INTO medical_record_revisions (id, medical_record_id, revision_no, presenting_complaint,
                                       symptom_history, relevant_history_allergies, vital_signs,
@@ -187,13 +200,20 @@ SELECT 16083, 15074, 1,
        'Khong ghi nhan di ung thuoc.',
        '{"bp_systolic_mmhg": 118, "bp_diastolic_mmhg": 76, "pulse_bpm": 74, "temperature_c": 36.5, "spo2_percent": 98, "height_cm": 163, "weight_kg": 58}',
        'Tinh tao, niem mac hong, tim phoi khong bat thuong cap.',
-       'Cho ket qua can lam sang de ket luan.',
-       6, '2026-12-22 08:30:00', true, NULL,
-       'Dien tien on dinh trong ngay.', 'Chua ghi nhan dau hieu nguy hiem.',
+       NULL,  -- no clinical_conclusion yet: step 4 produces it during the live return session
+       6, '2026-12-22 08:30:00', false, NULL,  -- is_confirmed=false: matches E mid-return structure
+       'Dien tien on dinh trong ngay.', 'Cho doc ket qua can lam sang.',
        'Dieu tri noi khoa, theo doi trieu chung.', 'Tai kham theo hen, dung thuoc dung lieu.',
        'Tai kham sau 7-14 ngay neu con trieu chung.', NULL, 'Sot cao, dau tang, kho tho.'
 WHERE EXISTS (SELECT 1 FROM medical_records WHERE id = 15074)
   AND NOT EXISTS (SELECT 1 FROM medical_record_revisions WHERE id = 16083);
+
+-- Repair revision 1 confirmation state on re-run (same owner-guard as above).
+UPDATE medical_record_revisions
+SET is_confirmed = false, clinical_conclusion = NULL
+WHERE medical_record_id = 15074 AND revision_no = 1
+  AND is_confirmed = true
+  AND EXISTS (SELECT 1 FROM visits v WHERE v.id = 3089 AND v.status <> 'COMPLETED');
 
 -- G charges: exam + diagnostic, both PAID this morning.
 INSERT INTO visit_charges (id, visit_id, service_id, diagnostic_order_id, unit_price,
@@ -352,13 +372,15 @@ WHERE EXISTS (SELECT 1 FROM visits WHERE visit_code = 'VIS-202612-G001')
   AND NOT EXISTS (SELECT 1 FROM queue_entries WHERE id = 10157);
 
 -- Re-run: re-anchor the hold window forward so the scenario never goes stale.
+-- GUARD: only while the entry is still in its pre-staged hold state (WAITING). Once
+-- the doctor has called/started the return session (CALLED/IN_PROGRESS) the hold is
+-- already consumed (hold_expires_at cleared by CallNext) and resetting presence/status
+-- here would corrupt the live session — so those states are deliberately untouched.
 UPDATE queue_entries
-SET hold_expires_at = (SELECT now_local FROM _g_clock) + interval '40 minutes',
-    presence_status = 'NOT_ARRIVED',
-    presence_confirmed_at = NULL,
-    status = 'WAITING'
+SET hold_expires_at = (SELECT now_local FROM _g_clock) + interval '40 minutes'
 WHERE id = 10157
-  AND status <> 'COMPLETED';
+  AND status = 'WAITING'
+  AND presence_status IN ('NOT_ARRIVED', 'LEFT');
 
 -- Fairness rotation state row for point 103 (mirrors add_queue's fairness insert).
 INSERT INTO queue_fairness_states (service_point_id, queue_date, consecutive_priority_started,

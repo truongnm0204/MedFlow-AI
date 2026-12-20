@@ -1592,7 +1592,18 @@ def build_scenario_data(conn) -> None:
                         ready_return=ts(DAY, 19, 30), service=SVC_CARD_FIRST)
     # correct the price fields add_visit filled from the wrong map (EXAM_PRICE has no svc 2)
     visit_g["confirmed_price_amount"] = CARD_EXAM_PRICE
-    add_record(visit_g, g_out, True)
+    # CRITICAL (1-visit return structure, matches A/E): the medical record must stay
+    # DRAFT with revision 1 is_confirmed=False — it is only FINALIZED when the doctor
+    # clicks "Hoàn tất lượt khám" at the very end of the return session. A morning
+    # FINALIZED record makes the workspace treat the case as closed (canEditClinical
+    # false, record-diagnosis/complete-visit blocked) exactly like the live defect.
+    # add_record(..., finalized=False) writes status=DRAFT + rev is_confirmed=False.
+    add_record(visit_g, g_out, False)
+    # the morning clinical_conclusion written by add_record is a final-sounding string;
+    # a mid-return record must not carry a conclusion yet — clear it so step 4 (ghi
+    # nhận chẩn đoán & kết luận) is what produces it during the live return session.
+    ROWS["medical_record_revisions"][-1]["clinical_conclusion"] = None
+    ROWS["medical_record_revisions"][-1]["clinical_interpretation"] = "Chờ đọc kết quả cận lâm sàng."
     add_diagnosis(visit_g, "K29.7", "Nghi viêm dạ dày, đã có kết quả xét nghiệm — chờ bác sĩ kết luận.",
                   g_out, status="PROVISIONAL")
     # morning exam queue COMPLETED (queue_number 1 at point 103 today)
