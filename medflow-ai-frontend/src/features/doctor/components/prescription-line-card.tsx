@@ -3,7 +3,9 @@ import { Trash2 } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Card, CardContent } from '@/shared/ui/card';
 
+import { MedicinePickerCombobox } from './medicine-picker-combobox';
 import type { PrescriptionLineFormValues } from '../schemas/create-prescription.schema';
+import type { DoctorMedicineItemDto } from '../types/doctor-medicine.types';
 
 export interface PrescriptionLineCardProps {
   line: PrescriptionLineFormValues;
@@ -25,18 +27,28 @@ export function PrescriptionLineCard({
 }: PrescriptionLineCardProps) {
   const fieldClass =
     'rounded-lg border border-border px-3 py-2 text-sm font-normal text-ink disabled:opacity-60';
+
+  /** Chọn thuốc từ danh mục: điền ID (DTO number → string input) + mã vào dòng đơn. */
+  const handleSelectMedicine = (medicine: DoctorMedicineItemDto) => {
+    onChange({
+      medicineId: String(medicine.medicineId),
+      medicineCode: medicine.medicineCode,
+    });
+  };
+
   return (
     <Card>
       <CardContent className="grid gap-3 md:grid-cols-2">
-        <label className="flex flex-col gap-1 text-xs font-semibold text-navy">
-          {`Mã thuốc dòng ${index + 1}`}
-          <input
+        <div className="md:col-span-2">
+          <MedicinePickerCombobox
+            id={`medicine-picker-line-${index + 1}`}
+            label={`Mã thuốc dòng ${index + 1}`}
             value={line.medicineCode}
             disabled={disabled}
-            onChange={(event) => onChange({ medicineCode: event.target.value })}
-            className={fieldClass}
+            onTextChange={(text) => onChange({ medicineCode: text })}
+            onSelect={handleSelectMedicine}
           />
-        </label>
+        </div>
         <label className="flex flex-col gap-1 text-xs font-semibold text-navy">
           {`ID thuốc dòng ${index + 1}`}
           <input

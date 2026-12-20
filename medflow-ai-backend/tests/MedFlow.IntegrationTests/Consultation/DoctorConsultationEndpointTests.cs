@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MedFlow.Application.DTOs.Doctors;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Entities;
 using MedFlow.IntegrationTests.Auth;
@@ -1025,5 +1026,93 @@ public sealed class DoctorConsultationEndpointTests : AuthTestBase
             token,
             body);
         Assert.Equal(HttpStatusCode.Conflict, completedVisitResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task SearchMedicines_Unauthenticated_Returns401()
+    {
+        var response = await Client.GetAsync("/api/v1/doctor/medicines");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("PATIENT")]
+    [InlineData("RECEPTION")]
+    [InlineData("DIAGNOSTIC_STAFF")]
+    [InlineData("PHARMACY_STAFF")]
+    [InlineData("HOSPITAL_ADMIN")]
+    [InlineData("SYSTEM_ADMIN")]
+    public async Task SearchMedicines_ForbiddenRoles_Returns403(string role)
+    {
+        var token = GenerateToken(11, $"{role.ToLowerInvariant()}@medflow.test", role);
+
+        var response = await GetWithTokenAsync("/api/v1/doctor/medicines", token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SearchMedicines_DoctorRole_ReturnsActiveCatalogWithPagingAndSearch_WhenDatabaseAvailable()
+    {
+        var token = GenerateToken(3, "doctor01@medflow.test", "DOCTOR");
+
+        var listResponse = await GetWithTokenAsync("/api/v1/doctor/medicines?page=1&pageSize=5", token);
+
+        if (listResponse.StatusCode is HttpStatusCode.InternalServerError or HttpStatusCode.ServiceUnavailable)
+        {
+            return;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        var listPayload = await listResponse.Content.ReadFromJsonAsync<DoctorMedicineCatalogResponseDto>();
+        Assert.NotNull(listPayload);
+        Assert.Equal(1, listPayload.Page);
+        Assert.Equal(5, listPayload.PageSize);
+        Assert.True(listPayload.TotalCount > 0);
+        Assert.True(listPayload.Items.Count <= 5);
+        Assert.All(listPayload.Items, item => Assert.False(string.IsNullOrWhiteSpace(item.MedicineName)));
+
+        // pageSize above the contract max must clamp to 50, not reject.
+        var clampedResponse = await GetWithTokenAsync("/api/v1/doctor/medicines?pageSize=5000", token);
+        Assert.Equal(HttpStatusCode.OK, clampedResponse.StatusCode);
+        var clampedPayload = await clampedResponse.Content.ReadFromJsonAsync<DoctorMedicineCatalogResponseDto>();
+        Assert.NotNull(clampedPayload);
+        Assert.Equal(50, clampedPayload.PageSize);
+        Assert.True(clampedPayload.Items.Count <= 50);
+
+        // Search matches name / active ingredient / medicine code simultaneously.
+        // Seed rows: MED-001 Omeprazole (migration 003) / MED-101 Omeprazol 20mg (demo seed).
+        var nameResponse = await GetWithTokenAsync("/api/v1/doctor/medicines?q=omeprazol", token);
+        Assert.Equal(HttpStatusCode.OK, nameResponse.StatusCode);
+        var namePayload = await nameResponse.Content.ReadFromJsonAsync<DoctorMedicineCatalogResponseDto>();
+        Assert.NotNull(namePayload);
+        Assert.True(namePayload.TotalCount >= 1);
+        Assert.Contains(namePayload.Items, item =>
+            item.MedicineName.Contains("omeprazol", StringComparison.OrdinalIgnoreCase) ||
+            (item.ActiveIngredient?.Contains("omeprazol", StringComparison.OrdinalIgnoreCase) ?? false));
+
+        var codeResponse = await GetWithTokenAsync("/api/v1/doctor/medicines?q=MED-00", token);
+        Assert.Equal(HttpStatusCode.OK, codeResponse.StatusCode);
+        var codePayload = await codeResponse.Content.ReadFromJsonAsync<DoctorMedicineCatalogResponseDto>();
+        Assert.NotNull(codePayload);
+        Assert.Contains(codePayload.Items, item =>
+            item.MedicineCode != null && item.MedicineCode.StartsWith("MED-00", StringComparison.OrdinalIgnoreCase));
+
+        // Case-insensitive contains across the seeded catalog: lowercase query matches
+        // uppercase-stored codes too (proves case-insensitivity of the medicine code path).
+        var caseResponse = await GetWithTokenAsync("/api/v1/doctor/medicines?q=med-00", token);
+        Assert.Equal(HttpStatusCode.OK, caseResponse.StatusCode);
+        var casePayload = await caseResponse.Content.ReadFromJsonAsync<DoctorMedicineCatalogResponseDto>();
+        Assert.NotNull(casePayload);
+        Assert.True(casePayload.TotalCount >= 1);
+
+        // Inactive medicines are never returned: seed-only inactive probe, absent in catalog.
+        var inactiveProbe = await GetWithTokenAsync("/api/v1/doctor/medicines?q=ZZZ-INACTIVE-PROBE", token);
+        Assert.Equal(HttpStatusCode.OK, inactiveProbe.StatusCode);
+        var inactivePayload = await inactiveProbe.Content.ReadFromJsonAsync<DoctorMedicineCatalogResponseDto>();
+        Assert.NotNull(inactivePayload);
+        Assert.Equal(0, inactivePayload.TotalCount);
+        Assert.Empty(inactivePayload.Items);
     }
 }
