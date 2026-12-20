@@ -152,6 +152,7 @@ public sealed record ConsultationDiagnosisItemDto(
 
 public sealed record ConsultationDiagnosticSummaryDto(
     int TotalQueueEntries,
+    int TotalDiagnosticOrders,
     int OpenQueueEntries,
     int CompletedQueueEntries,
     bool AllMandatoryResultsReady,
