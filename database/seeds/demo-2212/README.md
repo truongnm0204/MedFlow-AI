@@ -59,9 +59,9 @@ và bị xoá trước khi insert lại. Dữ liệu gốc v2 (PAT-0001..0160, q
 
 | # | Mã quét | Lịch hẹn |
 |---|---|---|
-| A | `AP-KPHTBTQGZG` | PAT-2001 hẹn GI 15:00 |
-| B | `AP-FPRNC249B5` | PAT-2002 hẹn GI 14:55 |
-| C | `AP-2V8GRCPPP9` | PAT-2003 hẹn GI 13:30 (NO_SHOW) |
+| A | `AP-PC3Z9CQSPG` | PAT-2001 hẹn GI 15:00 |
+| B | `AP-K778KMMPVT` | PAT-2002 hẹn GI 14:55 |
+| C | `AP-8KVVV9K7TV` | PAT-2003 hẹn GI 13:30 (NO_SHOW) |
 
 ## Verify
 
@@ -79,6 +79,9 @@ docker exec medflow-postgres psql -U postgres -d medflow_demo_2212 -f /tmp/v2212
 === schema matches newest migrations (all must be 1) ===
 qhold_expires_068 | qorig_called_068 | vrs_cancelled_066
 1 | 1 | 1
+
+=== stale pre-demo CALLED/IN_PROGRESS queues (must be 0 rows) ===
+id | queue_date | service_point_id | queue_type | status
 
 === queue entries on 2026-12-22 by point/status ===
 service_point_id | point_type | queue_type | status | count

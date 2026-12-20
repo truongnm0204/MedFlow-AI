@@ -583,6 +583,48 @@ def apply_pending_migrations() -> None:
                 print(f"[migrations] applied {fname}")
 
 
+def close_stale_baseline_active_queues(conn) -> None:
+    """Close CALLED/IN_PROGRESS queue entries left over from baseline v2 on days BEFORE
+    the demo day (2026-12-22). v2 carries stale mid-service rows dated 2026-12-03
+    (e.g. ultrasound point 209 IN_PROGRESS) that still occupy the scenario service points
+    and rooms. They are 19-day-old abandoned consultations/services, unrealistic for a
+    22/12 demo, and they block scenario flows (ultrasound self-routing, room capacity).
+
+    Close semantics (consistent, no fabricated results):
+      - queue entry -> SKIPPED, completed_at set, cleared blocking reason. SKIPPED (not
+        COMPLETED) because the linked diagnostic orders have NO results — a COMPLETED
+        order without a verified result would be inconsistent.
+      - DIAGNOSTIC orders still pointing at such a queue -> back to ORDERED, queue link
+        cleared, so the point is genuinely free and the order is not half-done.
+    Only rows with queue_date < 2026-12-22 are touched; the demo-day rows the seed itself
+    creates are unaffected. Original v2 DB is never modified (we operate on the clone).
+    Idempotent: re-running finds nothing left in CALLED/IN_PROGRESS.
+    """
+    cur = conn.cursor()
+    cur.execute(
+        """SELECT id, queue_type, diagnostic_order_id FROM queue_entries
+             WHERE queue_date < %s AND status IN ('CALLED','IN_PROGRESS')""",
+        (DAY_S,))
+    stale = cur.fetchall()
+    if not stale:
+        print("[baseline] no stale pre-demo CALLED/IN_PROGRESS queues")
+        return
+    qids = [r[0] for r in stale]
+    # free diagnostic orders first (FK-safe), then close the queues
+    cur.execute(
+        """UPDATE diagnostic_orders SET status='ORDERED', queue_entry_id=NULL
+             WHERE queue_entry_id = ANY(%s)""",
+        (qids,))
+    cur.execute(
+        """UPDATE queue_entries
+              SET status='SKIPPED', completed_at = COALESCE(called_at, arrived_at, ready_at),
+                  blocked_reason=NULL, state_version = COALESCE(state_version,1) + 1
+            WHERE id = ANY(%s)""",
+        (qids,))
+    conn.commit()
+    print(f"[baseline] closed {len(qids)} stale pre-demo CALLED/IN_PROGRESS queues (SKIPPED)")
+
+
 def wipe_own_rows(conn) -> None:
     """Delete everything the 2212 seed owns, in FK-safe order. Original v2 rows untouched."""
     cur = conn.cursor()
@@ -1530,6 +1572,22 @@ def run_verify(conn) -> str:
     if cur.fetchone()[0] != 1:
         raise RuntimeError("schema gap: queue_entries.hold_expires_at missing — migration 068 not applied to the clone")
 
+    # No stale active service anywhere: NO queue entry of ANY date may sit in CALLED or
+    # IN_PROGRESS at a scenario point/room. Earlier this only checked the demo day, so
+    # baseline leftovers dated 2026-12-03 (e.g. ultrasound point 209) slipped through and
+    # blocked ultrasound self-routing. Check every date. (The seed legitimately creates
+    # IN_CONSULTATION exam entries for the crowd on 22/12 — those are queue_type EXAMINATION
+    # in IN_PROGRESS only where intended; but CALLED/IN_PROGRESS before 22/12 must be zero.)
+    section("stale pre-demo CALLED/IN_PROGRESS queues (must be 0 rows)",
+            """SELECT q.id, q.queue_date, q.service_point_id, q.queue_type, q.status
+                 FROM queue_entries q
+                WHERE q.queue_date < '2026-12-22' AND q.status IN ('CALLED','IN_PROGRESS')
+                ORDER BY q.service_point_id""")
+    cur.execute("""SELECT count(*) FROM queue_entries
+                    WHERE queue_date < '2026-12-22' AND status IN ('CALLED','IN_PROGRESS')""")
+    if cur.fetchone()[0] != 0:
+        raise RuntimeError("stale baseline queues still CALLED/IN_PROGRESS before demo day — close_stale_baseline_active_queues did not run/clean")
+
     section("queue entries on 2026-12-22 by point/status",
             """SELECT q.service_point_id, sp.point_type, q.queue_type, q.status, count(*)
                  FROM queue_entries q
@@ -1783,6 +1841,7 @@ def main() -> None:
     apply_pending_migrations()
 
     with psycopg.connect(conn_str(DST_DB)) as conn:
+        close_stale_baseline_active_queues(conn)
         wipe_own_rows(conn)
         build_scenario_data(conn)
         insert_rows(conn)
