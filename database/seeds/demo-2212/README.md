@@ -59,9 +59,9 @@ và bị xoá trước khi insert lại. Dữ liệu gốc v2 (PAT-0001..0160, q
 
 | # | Mã quét | Lịch hẹn |
 |---|---|---|
-| A | `AP-PC3Z9CQSPG` | PAT-2001 hẹn GI 15:00 |
-| B | `AP-K778KMMPVT` | PAT-2002 hẹn GI 14:55 |
-| C | `AP-8KVVV9K7TV` | PAT-2003 hẹn GI 13:30 (NO_SHOW) |
+| A | `AP-BXR5VVCBZ8` | PAT-2001 hẹn GI 15:00 |
+| B | `AP-JJX6Z77297` | PAT-2002 hẹn GI 14:55 |
+| C | `AP-X649K8PM7Q` | PAT-2003 hẹn GI 13:30 (NO_SHOW) |
 
 ## Verify
 
@@ -96,6 +96,9 @@ service_point_id | point_type | queue_type | status | count
 102 | DOCTOR | EXAMINATION | COMPLETED | 16
 102 | DOCTOR | EXAMINATION | SKIPPED | 1
 102 | DOCTOR | EXAMINATION | WAITING | 3
+103 | DOCTOR | EXAMINATION | COMPLETED | 1
+103 | DOCTOR | EXAMINATION | WAITING | 2
+103 | DOCTOR | RETURN_CONSULTATION | WAITING | 1
 106 | DOCTOR | EXAMINATION | COMPLETED | 17
 106 | DOCTOR | EXAMINATION | SKIPPED | 1
 106 | DOCTOR | EXAMINATION | WAITING | 2
@@ -139,8 +142,8 @@ PAT-2005 | Hoàng Thị Em (E) | 0 | None
 
 === patient E diagnostic orders (must be ORDERED, pending) ===
 id | order_code | service_id | status | ordered_at
-7001 | DIA-2212-7001 | 11 | ORDERED | 2026-12-21
-7002 | DIA-2212-7002 | 19 | ORDERED | 2026-12-21
+7001 | DIA-2212-7001 | 21 | ORDERED | 2026-12-21
+7002 | DIA-2212-7002 | 14 | ORDERED | 2026-12-21
 
 === patient D past visit + diagnoses ===
 id | visit_code | checked_in_at | code_snapshot | name_snapshot
@@ -152,6 +155,7 @@ code_snapshot | in_catalog
 E11.9 | True
 E78.5 | True
 I10 | True
+I49.9 | True
 J06.9 | True
 K21.0 | True
 K25.9 | True
@@ -176,16 +180,16 @@ slot | capacity | booked
 
 === seed row counts (2212-owned) ===
 tbl | count
-patients | 141
-visits | 87
+patients | 144
+visits | 90
 appointments | 137
-queue_entries 22/12 | 143
-diagnostic_orders | 49
-payments | 87
+queue_entries 22/12 | 147
+diagnostic_orders | 50
+payments | 90
 
 === original v2 data intact ===
 tbl | count
 patients v2 | 160
 queue_entries other dates | 455
-users total | 374
+users total | 377
 ```
