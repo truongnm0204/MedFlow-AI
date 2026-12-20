@@ -380,6 +380,59 @@ describe('AppointmentDetailPage (SCR-APT-09 — Issue #53 & #812)', () => {
     expect(screen.queryByRole('button', { name: /Đổi Lịch Khám/i })).toBeNull();
   });
 
+  it('server từ chối hủy (400 quá hạn 6 tiếng): giữ modal mở + hiện lỗi inline, không đóng như đã hủy', async () => {
+    vi.spyOn(apiClient, 'post').mockImplementation(async (url) => {
+      const cancelMatch = String(url).match(/^\/appointments\/([^/]+)\/cancel$/);
+      if (cancelMatch) {
+        throw new AxiosError(
+          'Bad Request',
+          'ERR_BAD_REQUEST',
+          undefined,
+          {},
+          {
+            status: 400,
+            statusText: 'Bad Request',
+            headers: {},
+            config: {} as never,
+            data: { status: 400, detail: 'Chỉ được hủy lịch hẹn trước giờ khám ít nhất 6 tiếng.' },
+          },
+        );
+      }
+      throw new Error(`Unexpected POST ${url}`);
+    });
+
+    renderAppointmentDetailPage('/appointments/apt-1013-0902');
+
+    const cancelBtn = await screen.findByRole('button', { name: /Hủy lịch hẹn/i });
+    fireEvent.click(cancelBtn);
+
+    expect(screen.getByText('Xác Nhận Hủy Lịch Hẹn Khám')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Người bệnh bận công tác đột xuất, xin chủ động dời sang kíp khám sau/i,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hủy lịch hẹn' }));
+
+    // Modal giữ mở + lỗi inline role=alert hiện message server
+    expect(
+      await screen.findByText('Chỉ được hủy lịch hẹn trước giờ khám ít nhất 6 tiếng.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Xác Nhận Hủy Lịch Hẹn Khám')).toBeInTheDocument();
+    expect(screen.getByText('Không thể hủy lịch hẹn')).toBeInTheDocument();
+
+    const alertEls = screen.getAllByRole('alert');
+    expect(
+      alertEls.some((el) => el.textContent?.includes('Chỉ được hủy lịch hẹn trước giờ khám')),
+    ).toBe(true);
+
+    // Lịch hẹn KHÔNG chuyển sang ĐÃ HỦY — server chưa chấp nhận
+    expect(screen.queryByText('ĐÃ HỦY BỞI NGƯỜI BỆNH')).toBeNull();
+    // Modal vẫn mở: nút xác nhận hủy trong modal vẫn hiện (chưa bị đóng như đã hủy thành công)
+    expect(screen.getByRole('button', { name: 'Xác nhận hủy lịch hẹn' })).toBeInTheDocument();
+  });
+
   it('renders error alert when appointment ID does not exist or is unauthorized', async () => {
     renderAppointmentDetailPage('/appointments/apt-unauthorized');
 

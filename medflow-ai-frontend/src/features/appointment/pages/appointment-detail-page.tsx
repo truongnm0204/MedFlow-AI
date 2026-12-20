@@ -87,6 +87,7 @@ export function AppointmentDetailPage() {
   const [reasonDraft, setReasonDraft] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+  const [cancelErrorMessage, setCancelErrorMessage] = useState<string | null>(null);
 
   const isCompleted = appointment ? COMPLETED_STATUSES.includes(appointment.status) : false;
   const timingSource = appointment ? toAppointmentTimingSource(appointment) : null;
@@ -204,6 +205,7 @@ export function AppointmentDetailPage() {
       },
       {
         onSuccess: () => {
+          setCancelErrorMessage(null);
           setIsCancelModalOpen(false);
           setFeedbackBanner(
             `Lịch hẹn #${appointment.appointmentCode} đã được hủy và giải phóng slot thành công.`,
@@ -211,6 +213,9 @@ export function AppointmentDetailPage() {
           toast.success('Đã hủy lịch hẹn và giải phóng khung giờ khám thành công.');
         },
         onError: (err) => {
+          // Server từ chối (vd 400: chỉ được hủy trước giờ khám 6 tiếng): giữ modal mở,
+          // hiện lỗi inline trong modal; toast bổ sung ngoài vòng đời modal.
+          setCancelErrorMessage(getErrorMessage(err, 'Không thể hủy lịch hẹn lúc này.'));
           toast.error(getErrorMessage(err, 'Không thể hủy lịch hẹn lúc này.'));
         },
       },
@@ -867,7 +872,11 @@ export function AppointmentDetailPage() {
       <AppointmentCancelModal
         appointment={isCancelModalOpen && appointment ? appointment : null}
         isSubmitting={cancelMutation.isPending}
-        onClose={() => setIsCancelModalOpen(false)}
+        serverError={cancelErrorMessage}
+        onClose={() => {
+          setCancelErrorMessage(null);
+          setIsCancelModalOpen(false);
+        }}
         onConfirmCancel={handleConfirmCancel}
       />
     </div>

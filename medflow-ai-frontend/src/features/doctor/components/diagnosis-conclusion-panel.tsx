@@ -8,6 +8,7 @@ import type {
   DiagnosisConclusionFormValues,
   Icd10Option,
 } from '../types/diagnosis-conclusion.types';
+import { hasSignificantAllergy } from '../utils/allergy-warning';
 import { DiagnosisIcd10Selector } from './diagnosis-icd10-selector';
 
 export interface DiagnosisConclusionPanelProps {
@@ -47,7 +48,8 @@ export function DiagnosisConclusionPanel({
     ...(values.primaryIcd10Code ? [values.primaryIcd10Code] : []),
     ...values.secondaryIcd10Codes,
   ];
-  const allergyNote = allergies?.trim() ?? '';
+  // Chỉ cảnh báo khi là dị ứng thật; giá trị phủ định ("Không dị ứng thuốc"...) không cảnh báo.
+  const allergyNote = hasSignificantAllergy(allergies) ? (allergies?.trim() ?? '') : '';
 
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">

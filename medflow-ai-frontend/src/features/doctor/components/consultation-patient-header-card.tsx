@@ -19,6 +19,7 @@ import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
 import { openConsultationWorkspaceSchema } from '../schemas/consultation-workspace.schema';
+import { hasSignificantAllergy } from '../utils/allergy-warning';
 import type {
   ConsultationPatientSummaryDto,
   ConsultationQueueContextDto,
@@ -76,9 +77,9 @@ export function ConsultationPatientHeaderCard({
   };
 
   const canOpenNow = Boolean(openAction?.enabled) || workspaceState === 'CALLED';
-  const hasSignificantAllergy =
-    Boolean(patient.allergiesSummary) &&
-    !patient.allergiesSummary?.toLowerCase().includes('không ghi nhận');
+  // Tên cũ `hasSignificantAllergy` (biến cục bộ) — giờ dùng util chung, nhận diện cả
+  // "Không dị ứng thuốc"/"không có"/"chưa ghi nhận"/"no"/"none" thay vì chỉ 'không ghi nhận'.
+  const hasAllergyWarning = hasSignificantAllergy(patient.allergiesSummary);
 
   const handleOpenSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -217,16 +218,14 @@ export function ConsultationPatientHeaderCard({
 
           <div
             className={`rounded-xl border p-3 space-y-1 ${
-              hasSignificantAllergy ? 'bg-rose-50/70 border-rose-200' : 'bg-canvas border-border'
+              hasAllergyWarning ? 'bg-rose-50/70 border-rose-200' : 'bg-canvas border-border'
             }`}
           >
             <div className="text-[11px] font-semibold flex items-center gap-1.5 text-rose-700">
               <ShieldAlert className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
               <span>Cảnh báo Dị ứng & Tiền sử lưu ý</span>
             </div>
-            <div
-              className={`font-semibold ${hasSignificantAllergy ? 'text-rose-800' : 'text-ink'}`}
-            >
+            <div className={`font-semibold ${hasAllergyWarning ? 'text-rose-800' : 'text-ink'}`}>
               {patient.allergiesSummary ?? 'Chưa ghi nhận tiền sử dị ứng'}
             </div>
             {visit.appointmentCode && (
