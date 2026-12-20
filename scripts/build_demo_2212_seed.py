@@ -287,18 +287,76 @@ def add_appointment(pid: int, slot_id: int, status: str, booked_at: str, channel
 SCAN_ALPHABET = "23456789BCFGHJKMNPQRSTVXZ"
 
 
+def _new_scan_code(prefix: str) -> str:
+    """Generate a unique scan code (prefix + 10 chars from SCAN_ALPHABET), checking
+    collisions against codes already queued in this build."""
+    existing = {r["code"] for r in ROWS["scan_codes"]}
+    while True:
+        code = prefix + "".join(random.choice(SCAN_ALPHABET) for _ in range(10))
+        if code not in existing:
+            return code
+
+
+def issue_scan_code(target_type: str, target_id: int, prefix: str, created_at: str,
+                    created_by: int) -> str:
+    """Issue one scan_codes row mirroring ScanCodeIssuer (idempotent per target within
+    this build: skips if a row for the same target_type+target_id is already queued)."""
+    if any(r["target_type"] == target_type and r["target_id"] == target_id
+           for r in ROWS["scan_codes"]):
+        return next(r["code"] for r in ROWS["scan_codes"]
+                    if r["target_type"] == target_type and r["target_id"] == target_id)
+    global SCAN_ID
+    SCAN_ID += 1
+    code = _new_scan_code(prefix)
+    ROWS["scan_codes"].append(dict(
+        id=SCAN_ID, code=code, target_type=target_type, target_id=target_id,
+        hospital_id=1, created_at=created_at, created_by_user_id=created_by,
+        revoked_at=None, revoked_by_user_id=None))
+    return code
+
+
 def add_scan_code(appt: dict, letter: str, created_by: int) -> str:
     """Issue an APPOINTMENT scan code for a seeded scenario appointment, mirroring
     ScanCodeIssuer (idempotent per target). Records it for the printed output list."""
-    global SCAN_ID
-    SCAN_ID += 1
-    code = "AP-" + "".join(random.choice(SCAN_ALPHABET) for _ in range(10))
-    ROWS["scan_codes"].append(dict(
-        id=SCAN_ID, code=code, target_type="APPOINTMENT", target_id=appt["id"],
-        hospital_id=1, created_at=appt["booked_at"], created_by_user_id=created_by,
-        revoked_at=None, revoked_by_user_id=None))
-    SCAN_CODES.append((letter, code, appt["id"]))
+    code = issue_scan_code("APPOINTMENT", appt["id"], "AP-", appt["booked_at"], created_by)
+    if not any(aid == appt["id"] for _, _, aid in SCAN_CODES):
+        SCAN_CODES.append((letter, code, appt["id"]))
     return code
+
+
+# Appointment statuses that are scannable-active at runtime (ScanResolveStateMapper:
+# BOOKED/CONFIRMED/PENDING -> ACTIVE). CHECKED_IN/COMPLETED/CANCELLED/NO_SHOW are not.
+SCANNABLE_APPT_STATUSES = {"BOOKED", "CONFIRMED", "PENDING"}
+# Visit statuses that mean the patient is physically present / mid-flow (not terminal).
+# Terminal: COMPLETED/CANCELLED/NO_SHOW. These are the checked-in visits a receptionist
+# may pull up by scanning the VS- ticket.
+SCANNABLE_VISIT_STATUSES = {"WAITING", "CHECKED_IN", "CALLED", "IN_CONSULTATION",
+                            "IN_PROGRESS", "AWAITING_RESULTS", "PHARMACY",
+                            "RETURN_CONSULTATION", "RETURN_WAITING"}
+
+
+def issue_all_scan_codes() -> tuple[int, int]:
+    """Pre-create scan codes for EVERY scannable seeded appointment and checked-in visit.
+
+    Runtime mints scan codes lazily (detail view / ticket print / check-in), so without
+    this a background patient can never be pulled up by scan at reception. Mirrors the
+    runtime semantics: only active bookable appointments (BOOKED/CONFIRMED/PENDING) and
+    non-terminal checked-in visits get codes; cancelled/no-show are skipped. Idempotent
+    within the build via issue_scan_code. Returns (ap_count, visit_count) created here.
+    Scan codes are owned by the seed build user (SYSTEM/CASHIER user) — match the A/B/C
+    rows which use the patient's own uid; for the bulk pass we use CASHIER_USER, the same
+    system actor used for walk-in creation."""
+    ap_before = sum(1 for r in ROWS["scan_codes"] if r["target_type"] == "APPOINTMENT")
+    vs_before = sum(1 for r in ROWS["scan_codes"] if r["target_type"] == "VISIT")
+    for appt in ROWS["appointments"]:
+        if appt["status"] in SCANNABLE_APPT_STATUSES:
+            issue_scan_code("APPOINTMENT", appt["id"], "AP-", appt["booked_at"], CASHIER_USER)
+    for visit in ROWS["visits"]:
+        if visit["status"] in SCANNABLE_VISIT_STATUSES:
+            issue_scan_code("VISIT", visit["id"], "VS-", visit["checked_in_at"], CASHIER_USER)
+    ap_after = sum(1 for r in ROWS["scan_codes"] if r["target_type"] == "APPOINTMENT")
+    vs_after = sum(1 for r in ROWS["scan_codes"] if r["target_type"] == "VISIT")
+    return ap_after - ap_before, vs_after - vs_before
 
 
 def add_visit(pid: int, doctor: int, room: int, appt: dict | None, status: str,
@@ -692,7 +750,7 @@ def wipe_own_rows(conn) -> None:
         n += del_where("visit_diagnoses", "visit_id = ANY(%s)", (vid_arr,))
         n += del_where("notifications", "idempotency_key LIKE '2212-%%' OR recipient LIKE '%%@demo2212.medflow.vn'")
         n += del_where("audit_logs", "change_data::text LIKE '%%demo2212%%' OR id >= 30000")
-        n += del_where("scan_codes", "target_type = 'APPOINTMENT' AND target_id = ANY(%s)", (aid_arr,))
+        n += del_where("scan_codes", "(target_type = 'APPOINTMENT' AND target_id = ANY(%s)) OR (target_type = 'VISIT' AND target_id = ANY(%s))", (aid_arr, vid_arr))
         n += del_where("visits", "id = ANY(%s)", (vid_arr,))
         n += del_where("appointments", "id = ANY(%s)", (aid_arr,))
         cur.execute('DELETE FROM "examination_slots" WHERE id >= 60000 AND NOT EXISTS ('
@@ -706,6 +764,8 @@ def wipe_own_rows(conn) -> None:
     conn.commit()
     print(f"[seed] wiped previous 2212 rows ({n} total)")
 
+
+SCAN_COUNT_SUMMARY: dict = {"ap_new": 0, "vs_new": 0}
 
 INSERT_COLS = {
     "users": ["id", "email", "password_hash", "auth_provider", "status", "email_verified_at",
@@ -1678,6 +1738,15 @@ def build_scenario_data(conn) -> None:
         add_audit("WALK_IN_VISIT_CREATED", "VISIT", visit_h["id"], CASHIER_USER, arr,
                   '{"source":"demo2212","note":"Scenario G walk-in crowd"}')
 
+    # ====================================================================
+    # 15) SCAN CODES — pre-create for every scannable seeded appointment and
+    #     checked-in visit so reception can pull ANY patient up by scan (the
+    #     runtime only mints these lazily). See issue_all_scan_codes.
+    # ====================================================================
+    ap_new, vs_new = issue_all_scan_codes()
+    SCAN_COUNT_SUMMARY["ap_new"] = ap_new
+    SCAN_COUNT_SUMMARY["vs_new"] = vs_new
+
 
 # ---------------------------------------------------------------------------
 # Verification + reports
@@ -1938,6 +2007,12 @@ và bị xoá trước khi insert lại. Dữ liệu gốc v2 (PAT-0001..0160, q
 
 {scan_table}
 
+Mã quét được tạo sẵn cho MỌI lịch hẹn còn hiệu lực (AP-) và MỌI lượt khám đã check-in (VS-)
+của cả bệnh nhân nền lẫn kịch bản, nên lễ tân quét được bất kỳ bệnh nhân nào. Runtime chỉ mint
+mã lazily (xem chi tiết/in phiếu/check-in) nên nếu không có bước này bệnh nhân nền không tra
+cứu được bằng quét. Chỉ lịch hẹn BOOKED/CONFIRMED/PENDING và visit chưa kết thúc được cấp mã;
+lịch hẹn NO_SHOW/CANCELLED/COMPLETED và visit đã đóng không có mã.
+
 ## Verify
 
 ```powershell
@@ -1987,6 +2062,7 @@ def main() -> None:
     write_readme(verify_text)
     for letter, code, appt_id in SCAN_CODES:
         print(f"[scan] {letter}: {code}  (appointment {appt_id})")
+    print(f"[scan] pre-created scan codes: +{SCAN_COUNT_SUMMARY['ap_new']} AP-appointments, +{SCAN_COUNT_SUMMARY['vs_new']} VS-visits (in addition to A/B/C above)")
     print("[done] medflow_demo_2212 seed applied")
 
 
