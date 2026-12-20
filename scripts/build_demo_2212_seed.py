@@ -74,6 +74,7 @@ def sha256_hex(text: str) -> str:
 # ---------------------------------------------------------------------------
 POINT_DOC4_GI = 101      # DOC-004 GI, room 12
 POINT_DOC5_GI = 102      # DOC-005 GI, room 13
+POINT_DOC7_CARD = 104    # DOC-007 CARD, room 14 — scenario E clean dedicated point
 POINT_DOC9_NOI = 106     # DOC-009 NOI, room 16
 POINT_DOC10_NOI = 107    # DOC-010 NOI, room 16
 POINT_PHARMACY = 11
@@ -93,7 +94,8 @@ SVC_GI_FOLLOW = 3
 SVC_NOI_FIRST = 23
 SVC_NOI_FOLLOW = 24
 
-EXAM_PRICE = {SVC_GI_FIRST: 200000, SVC_GI_FOLLOW: 170000, SVC_NOI_FIRST: 200000, SVC_NOI_FOLLOW: 140000}
+EXAM_PRICE = {SVC_GI_FIRST: 200000, SVC_GI_FOLLOW: 170000, SVC_NOI_FIRST: 200000, SVC_NOI_FOLLOW: 140000,
+              2: 220000, 4: 170000}   # 2 EX-CARD-01 / 4 EX-CARD-02 (DOC-006/007 cardiology)
 
 # service -> CLS queue point
 CLS_POINT = {11: 201, 12: 202, 13: 203, 14: 204, 15: 205, 16: 206,
@@ -1094,7 +1096,7 @@ def build_scenario_data(conn) -> None:
     codes_needed = sorted({c for grp in ICD.values() for c, _ in grp} |
                           {"J18.9", "R10.1", "K29.5", "K21.9", "Z00.0", "K57.9", "K58.0",
                            "K59.9", "K76.0", "K31.7", "K63.9", "R50.9", "R51", "R53", "R42",
-                           "R55", "D50.9", "M79.7"})
+                           "R55", "D50.9", "M79.7", "I49.9"})   # I49.9: scenario E cardiac dx
     cur.execute("SELECT code, id, name_vi FROM icd10_codes WHERE code = ANY(%s)", (codes_needed,))
     for code, iid, name in cur.fetchall():
         ICD_IDS[code] = (iid, name)
@@ -1296,28 +1298,56 @@ def build_scenario_data(conn) -> None:
     add_payment(visit_d_old, ch, plus(dout, 10), "CASH")
 
     # ====================================================================
-    # 8) PATIENT E — chỉ định CLS 22/12 chưa thực hiện.
-    #    Hôm qua 21/12: khám GI DOC-004, chỉ định Công thức máu (11) +
-    #    Siêu âm ổ bụng (19), đã thanh toán, kết quả chưa có.
+    # 8) PATIENT E — bệnh nhân TIM MẠCH, chỉ định CLS 22/12 chưa thực hiện.
+    #    Hôm qua 21/12: khám tim mạch DOC-007 (phòng 14, điểm 104), chỉ định
+    #    Điện tâm đồ (21) + Bộ lipid máu (14), đã thanh toán, kết quả chưa có.
     #    Starting point: orders ORDERED, no queue entries yet for 22/12.
+    #
+    #    TẠI SAO TIM MẠCH / DOC-007 (PM chọn hướng A): lượt quay lại của E được
+    #    ReturnAutoEnrollmentService mint vào điểm khám của bác sĩ lần 1
+    #    (ResolveClinicalServicePoint theo visit.ExaminationRoomId + AssignedDoctorId).
+    #    Mọi phòng GI (DOC-003/004/005) đều bị các lịch hẹn đặt trước bảo vệ
+    #    (isAppointmentProtected + HasSafeGap) nên RETURN_CONSULTATION không bao giờ
+    #    fast-track — E không gọi vào kết luận được. DOC-007 phòng 14 điểm 104 sạch
+    #    hoàn toàn (không lịch hẹn chiều nào) nên E gọi được như G. E là bệnh nhân
+    #    tim mạch ngay từ lượt khám hôm trước nên khớp lâm sàng.
     # ====================================================================
-    slot_e = add_slot(DOC_GI, SVC_GI_FIRST, ROOM_GI, PREV, 15, 0)
+    DOC_CARD_E = 7                 # DOC-007, cardiology, room 14 — bác sĩ của E
+    ROOM_CARD_E = 14
+    POINT_DOC7_CARD = 104          # doctor 7 exam point — clean dedicated room
+    SVC_CARD_E = 2                 # EX-CARD-01 Khám Tim mạch lần đầu
+    CARD_E_EXAM_PRICE = 220000
+    SVC_ECG = 21                   # Điện tâm đồ -> point 211 (quiet, self-routes)
+    SVC_LIPID = 14                 # Bộ lipid máu -> point 204 (self-routes)
+    REASON_CARD_E = "Đau ngực trái, hồi hộp đánh trống ngực kéo dài"
+
+    # evening on-call slot so DOC-007 is never "Ngoài ca trực" when the demo clock
+    # runs past 17:00 — same pattern as the GI/NOI doctors. Room 14 has no other
+    # doctor evening conflict in the v2 baseline.
+    add_evening_slot(DOC_CARD_E, SVC_CARD_E, ROOM_CARD_E, 17, 0)
+
+    slot_e = add_slot(DOC_CARD_E, SVC_CARD_E, ROOM_CARD_E, PREV, 15, 0)
     appt_e = add_appointment(patient_e["id"], slot_e, "CHECKED_IN", ts(PREV, 8, 15), "ONLINE",
-                             REASON_GI, DOC_GI, SVC_GI_FIRST, patient_e["_uid"], quoted=True)
+                             REASON_CARD_E, DOC_CARD_E, SVC_CARD_E, patient_e["_uid"], quoted=True)
     ein = ts(PREV, 15, 0)
     eout = ts(PREV, 15, 30)
-    visit_e = add_visit(patient_e["id"], DOC_GI, ROOM_GI, appt_e, "AWAITING_RESULTS", ein, None,
-                        "FIRST_VISIT", REASON_GI, service=SVC_GI_FIRST)
+    visit_e = add_visit(patient_e["id"], DOC_CARD_E, ROOM_CARD_E, appt_e, "AWAITING_RESULTS", ein, None,
+                        "FIRST_VISIT", REASON_CARD_E, service=SVC_CARD_E)
+    visit_e["confirmed_price_amount"] = CARD_E_EXAM_PRICE
+    # record stays DRAFT (1-visit return structure, same correction as G): only
+    # finalized when the doctor completes the return session. revision is_confirmed=False.
     add_record(visit_e, eout, False)
-    add_diagnosis(visit_e, "K29.7", "Nghi viêm dạ dày, chờ kết quả xét nghiệm và siêu âm.",
+    ROWS["medical_record_revisions"][-1]["clinical_conclusion"] = None
+    ROWS["medical_record_revisions"][-1]["clinical_interpretation"] = "Chờ đọc kết quả điện tâm đồ và bộ lipid máu."
+    add_diagnosis(visit_e, "I49.9", "Nghi rối loạn nhịp tim, chờ kết quả điện tâm đồ và bộ lipid máu.",
                   eout, status="PROVISIONAL")
-    add_queue(visit_e, POINT_DOC4_GI, "EXAMINATION", "COMPLETED", PREV, ein, ein,
+    add_queue(visit_e, POINT_DOC7_CARD, "EXAMINATION", "COMPLETED", PREV, ein, ein,
               ready=ein, called=plus(ein, 5), started=plus(ein, 7), completed=eout)
-    order_e1 = add_order(visit_e, DOC_GI, 11, "ORDERED", eout, sequence=1)
-    order_e2 = add_order(visit_e, DOC_GI, 19, "ORDERED", plus(eout, 1), sequence=2)
-    ch1 = add_charge(visit_e, "EXAMINATION", SVC_GI_FIRST, EXAM_PRICE[SVC_GI_FIRST])
-    ch2 = add_charge(visit_e, "DIAGNOSTIC", 11, CLS_PRICE[11], order=order_e1)
-    ch3 = add_charge(visit_e, "DIAGNOSTIC", 19, CLS_PRICE[19], order=order_e2)
+    order_e1 = add_order(visit_e, DOC_CARD_E, SVC_ECG, "ORDERED", eout, sequence=1)
+    order_e2 = add_order(visit_e, DOC_CARD_E, SVC_LIPID, "ORDERED", plus(eout, 1), sequence=2)
+    ch1 = add_charge(visit_e, "EXAMINATION", SVC_CARD_E, CARD_E_EXAM_PRICE)
+    ch2 = add_charge(visit_e, "DIAGNOSTIC", SVC_ECG, CLS_PRICE[SVC_ECG], order=order_e1)
+    ch3 = add_charge(visit_e, "DIAGNOSTIC", SVC_LIPID, CLS_PRICE[SVC_LIPID], order=order_e2)
     add_payment(visit_e, [ch1, ch2, ch3], ts(PREV, 15, 35), "VIETQR")
     # return schedule: expected back today when results are done
     RETURN_ID += 1
@@ -1325,7 +1355,7 @@ def build_scenario_data(conn) -> None:
         id=RETURN_ID, hospital_id=1, visit_id=visit_e["id"], diagnostic_order_id=order_e2["id"],
         schedule_code=f"RS-2212-{RETURN_ID:04d}", expected_result_at=ts(DAY, 15, 0),
         scheduled_return_at=ts(DAY, 15, 0), status="SCHEDULED",
-        instructions="Làm xét nghiệm + siêu âm trong ngày 22/12 rồi quay lại phòng khám Tiêu hóa đọc kết quả.",
+        instructions="Làm điện tâm đồ + xét nghiệm bộ lipid máu trong ngày 22/12 rồi quay lại phòng khám Tim mạch đọc kết quả.",
         note=None, arrived_at=None, no_show_at=None, incomplete_at=None, reschedule_count=0,
         created_at=ts(PREV, 15, 32), created_by_user_id=CASHIER_USER, updated_at=None,
         updated_by_user_id=None, last_status_changed_at=ts(PREV, 15, 32), version=1))
