@@ -41,9 +41,14 @@ internal static class ExaminationQueueNumberAllocator
     }
 
     /// <summary>
-    /// Updates <see cref="QueueEntry.CurrentServicePointId"/> and, when <see cref="QueueEntry.ServicePointId"/>
-    /// transitions from <c>null</c> to a concrete service point (or when <see cref="QueueEntry.QueueNumber"/>
-    /// is missing), allocates a fresh queue number for that service point + date.
+    /// Moves the entry to <paramref name="servicePoint"/> by setting BOTH
+    /// <see cref="QueueEntry.ServicePointId"/> and <see cref="QueueEntry.CurrentServicePointId"/> to the
+    /// same target — the invariant every other examination/diagnostic routing writer already follows
+    /// (compare <c>DiagnosticOrderRoutingService</c>). When the point actually changes (or when
+    /// <see cref="QueueEntry.QueueNumber"/> is missing), allocates a fresh queue number for that
+    /// service point + date because <c>uq_queue_entries_service_point_id_queue_date_queue_number</c>
+    /// is scoped by <c>service_point_id</c>: keeping the origin point's number after moving points
+    /// both violates the unique index and double-books the destination sequence.
     /// </summary>
     public static async Task<bool> ApplyServicePointAndEnsureQueueNumberAsync(
         IApplicationDbContext db,
@@ -62,23 +67,23 @@ internal static class ExaminationQueueNumberAllocator
 
         if (servicePoint is not null)
         {
+            if (queueEntry.ServicePointId != servicePoint.Id)
+            {
+                changed = true;
+            }
+
             if (queueEntry.CurrentServicePointId != servicePoint.Id)
             {
                 changed = true;
             }
 
-            if (!queueEntry.ServicePointId.HasValue)
-            {
-                queueEntry.ServicePointId = servicePoint.Id;
-                if (ensureQueueNumber)
-                {
-                    queueEntry.QueueNumber = await AllocateNextAsync(db, servicePoint.Id, queueDate, ct);
-                }
-
-                changed = true;
-            }
-
+            queueEntry.ServicePointId = servicePoint.Id;
             queueEntry.CurrentServicePointId = servicePoint.Id;
+
+            if (changed && ensureQueueNumber)
+            {
+                queueEntry.QueueNumber = await AllocateNextAsync(db, servicePoint.Id, queueDate, ct);
+            }
         }
 
         if (ensureQueueNumber && !queueEntry.QueueNumber.HasValue)

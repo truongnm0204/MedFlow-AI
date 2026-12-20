@@ -15,6 +15,7 @@ interface UseWorkbenchSecondaryActionsParams {
   openDialog: (dialog: WorkbenchDialog) => void;
   onWalkIn: (patientCode: string) => void;
   onCallNext: SecondaryActionContext['onCallNext'];
+  onDoctorRoute: SecondaryActionContext['onDoctorRoute'];
 }
 
 export function useWorkbenchSecondaryActions({
@@ -25,6 +26,7 @@ export function useWorkbenchSecondaryActions({
   openDialog,
   onWalkIn,
   onCallNext,
+  onDoctorRoute,
 }: UseWorkbenchSecondaryActionsParams) {
   return useMemo(
     () =>
@@ -36,8 +38,18 @@ export function useWorkbenchSecondaryActions({
             openDialog,
             onWalkIn,
             onCallNext,
+            onDoctorRoute,
           })
         : [],
-    [selection, canManageQueue, canCollectCash, canAssignVisit, openDialog, onWalkIn, onCallNext],
+    [
+      selection,
+      canManageQueue,
+      canCollectCash,
+      canAssignVisit,
+      openDialog,
+      onWalkIn,
+      onCallNext,
+      onDoctorRoute,
+    ],
   );
 }

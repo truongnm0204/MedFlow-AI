@@ -64,6 +64,8 @@ export function ReceptionWorkbenchPage() {
     onWalkIn: (patientCode) =>
       navigate(`/reception/walk-in?patientCode=${encodeURIComponent(patientCode)}`),
     onCallNext: (servicePoint) => void callNext(servicePoint),
+    onDoctorRoute: (visitCode) =>
+      navigate(`/reception/routing?visitId=${encodeURIComponent(visitCode)}`),
   });
 
   const { primary, handlePrimary } = useWorkbenchPrimaryAction({

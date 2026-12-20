@@ -599,6 +599,172 @@ public sealed class ExaminationFeeGatePostgresTests : AuthTestBase
         }
     }
 
+    /// <summary>
+    /// Regression for the reception routing bug: a walk-in whose initial point is the origin
+    /// room's point must have BOTH <c>service_point_id</c> and <c>current_service_point_id</c>
+    /// retargeted to the doctor's point on assignment. Before the fix only
+    /// <c>service_point_id</c> (or only <c>current_service_point_id</c>) moved, so the doctor
+    /// workbench waiting column never showed the patient. Mirrors live entry 10157.
+    /// </summary>
+    [Fact]
+    public async Task AssignDoctor_WalkInRoutedToOriginPoint_MovesBothServicePointColumnsToDoctorPoint()
+    {
+        if (!await CanConnectAsync())
+        {
+            return;
+        }
+
+        var today = DateOnly.FromDateTime(PinnedLocal);
+        var suffix = Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+
+        var patient = new Patient
+        {
+            PatientCode = $"SPS-{suffix}",
+            FullName = $"WalkIn ServicePoint Sync {suffix}",
+            DateOfBirth = new DateOnly(1988, 3, 12),
+            Gender = "MALE",
+            Status = "ACTIVE",
+        };
+        Db.Patients.Add(patient);
+        await Db.SaveChangesAsync();
+
+        var visit = new Visit
+        {
+            VisitCode = $"VIS-SPS-{suffix}",
+            PatientId = patient.Id,
+            AssignedDoctorId = null,
+            ExaminationRoomId = null,
+            CheckedInByStaffId = 3,
+            Status = "CHECKED_IN",
+            CheckedInAt = PinnedLocal,
+            ConfirmedPriceAmount = 200_000m,
+            ConfirmedPriceSource = "SERVICE_DEFAULT",
+            ConfirmedPriceVersion = "SVC:1",
+            ConfirmedPriceAt = PinnedLocal,
+        };
+        Db.Visits.Add(visit);
+        await Db.SaveChangesAsync();
+
+        // Initial walk-in state: reception desk created the entry at the origin point of
+        // room RM-001 (point 1) before any doctor was chosen — mirrors the live row whose
+        // service_point_id was already concrete when the receptionist assigned the doctor.
+        var originPointId = 1L;
+        var queue = new QueueEntry
+        {
+            VisitId = visit.Id,
+            ServicePointId = originPointId,
+            CurrentServicePointId = originPointId,
+            QueueDate = today,
+            QueueNumber = 900 + (int)(Math.Abs(suffix.GetHashCode()) % 90),
+            QueueType = "EXAMINATION",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            ArrivedAt = PinnedLocal,
+            ManualPriority = "NORMAL",
+            StateVersion = 1,
+        };
+        Db.QueueEntries.Add(queue);
+
+        // Prepaid examination fee so assignment mints a callable WAITING ticket instead of RESERVED.
+        Db.VisitCharges.Add(new VisitCharge
+        {
+            VisitId = visit.Id,
+            ServiceId = 1,
+            UnitPrice = 200_000m,
+            PaymentRequirement = "REQUIRED",
+            ChargeType = VisitChargeTypes.Examination,
+            Status = VisitChargeStatuses.Active,
+            CreatedAt = PinnedLocal,
+            PriceSource = "SERVICE_DEFAULT",
+            PriceVersion = "SVC:1",
+            PriceConfirmedAt = PinnedLocal,
+        });
+        await Db.SaveChangesAsync();
+
+        var payment = Payment.CreateForCharge(
+            visit.Id,
+            await Db.VisitCharges.AsNoTracking()
+                .Where(c => c.VisitId == visit.Id && c.ChargeType == VisitChargeTypes.Examination)
+                .Select(c => c.Id)
+                .SingleAsync(),
+            200_000m,
+            PinnedLocal,
+            PaymentStatuses.Paid);
+        payment.PaidAt = PinnedLocal;
+        Db.Payments.Add(payment);
+        await Db.SaveChangesAsync();
+
+        try
+        {
+            using var scope = Factory.Services.CreateScope();
+            var assignService = scope.ServiceProvider.GetRequiredService<IVisitDoctorAssignmentService>();
+            var assigned = await assignService.AssignDoctorAsync(
+                5,
+                visit.VisitCode!,
+                new AssignDoctorToVisitRequest(DoctorId: 1));
+
+            Assert.Equal(1L, assigned.AssignedDoctorId);
+            Assert.Equal("WAITING", assigned.QueueStatus);
+
+            Db.ChangeTracker.Clear();
+            var updated = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == queue.Id);
+
+            // DOC-001's serving point is queue_service_points id 1 (room 1, doctor 1) — the same
+            // point the walk-in already occupied, so both columns must stay consistent there.
+            Assert.Equal(1L, updated.ServicePointId);
+            Assert.Equal(1L, updated.CurrentServicePointId);
+            Assert.Equal(updated.ServicePointId, updated.CurrentServicePointId);
+            Assert.Equal("WAITING", updated.Status);
+            Assert.NotNull(updated.QueueNumber);
+
+            // Reassigning to DOC-003 (same GI department) must move BOTH columns to DOC-003's
+            // resolved serving point — this is the exact divergence the bug produced.
+            var doc003PointId = await Db.QueueServicePoints.AsNoTracking()
+                .Where(sp => sp.DoctorId == 3 && sp.IsActive != false)
+                .Select(sp => (long?)sp.Id)
+                .FirstOrDefaultAsync();
+
+            using var scope2 = Factory.Services.CreateScope();
+            var reassignService = scope2.ServiceProvider.GetRequiredService<IVisitDoctorAssignmentService>();
+            var reassigned = await reassignService.AssignDoctorAsync(
+                5,
+                visit.VisitCode!,
+                new AssignDoctorToVisitRequest(DoctorId: 3, Reason: "Đổi bác sĩ điều phối"));
+
+            Assert.Equal(3L, reassigned.AssignedDoctorId);
+
+            Db.ChangeTracker.Clear();
+            var afterReassign = await Db.QueueEntries.AsNoTracking().SingleAsync(q => q.Id == queue.Id);
+            Assert.Equal(afterReassign.ServicePointId, afterReassign.CurrentServicePointId);
+            if (doc003PointId.HasValue)
+            {
+                Assert.Equal(doc003PointId.Value, afterReassign.CurrentServicePointId);
+                Assert.Equal(doc003PointId.Value, afterReassign.ServicePointId);
+            }
+        }
+        finally
+        {
+            Db.ChangeTracker.Clear();
+            var paymentIds = await Db.Payments.AsNoTracking()
+                .Where(p => p.VisitId == visit.Id)
+                .Select(p => p.Id)
+                .ToListAsync();
+            await Db.PaymentAllocations.Where(a => a.VisitId == visit.Id).ExecuteDeleteAsync();
+            if (paymentIds.Count > 0)
+            {
+                await Db.PaymentGatewayEvents.Where(e => e.PaymentId.HasValue && paymentIds.Contains(e.PaymentId.Value))
+                    .ExecuteDeleteAsync();
+            }
+
+            await Db.Payments.Where(p => p.VisitId == visit.Id).ExecuteDeleteAsync();
+            await Db.AuditLogs.Where(a => a.EntityId == visit.Id.ToString()).ExecuteDeleteAsync();
+            await Db.VisitCharges.Where(c => c.VisitId == visit.Id).ExecuteDeleteAsync();
+            await Db.QueueEntries.Where(q => q.Id == queue.Id).ExecuteDeleteAsync();
+            await Db.Visits.Where(v => v.Id == visit.Id).ExecuteDeleteAsync();
+            await Db.Patients.Where(p => p.Id == patient.Id).ExecuteDeleteAsync();
+        }
+    }
+
     private async Task<Seed> SeedAppointmentAsync(
         bool withReservedQueue,
         decimal? quotedPriceAmount = null)
