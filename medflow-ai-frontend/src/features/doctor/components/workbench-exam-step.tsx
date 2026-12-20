@@ -24,6 +24,11 @@ export function WorkbenchExamStep({
 }: WorkbenchExamStepProps) {
   const recordMutation = useRecordClinicalExamination();
   const [recordError, setRecordError] = useState<string | null>(null);
+  // Phiên đang mở và được ghi lâm sàng → mở sẵn form: bước Khám giờ là bước riêng của stepper,
+  // bác sĩ vào đây là để ghi/cập nhật, không phải xem tóm tắt rồi bấm thêm một nút nữa.
+  const [formOpen, setFormOpen] = useState<boolean>(
+    workspace.workspaceState === 'IN_PROGRESS' && workspace.canEditClinical,
+  );
 
   const handleRecord = async (payload: RecordClinicalExaminationRequest): Promise<boolean> => {
     setRecordError(null);
@@ -56,6 +61,8 @@ export function WorkbenchExamStep({
         expectedStateVersion={workspace.queue?.stateVersion ?? null}
         isSubmitting={recordMutation.isPending}
         submitError={recordError}
+        isFormOpen={formOpen}
+        onToggleForm={setFormOpen}
         onSubmitExamination={handleRecord}
         onClearSubmitError={() => setRecordError(null)}
         onDirtyChange={onDirtyChange}

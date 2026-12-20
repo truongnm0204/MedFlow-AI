@@ -74,6 +74,7 @@ export function WorkbenchCaseView({
               viewedStep={viewedStep}
               gates={controller.gates}
               examCompleted={hasRecordedVitalSigns(workspace.clinicalContext)}
+              workspace={workspace}
               onSelectStep={controller.setViewedStep}
             />
 

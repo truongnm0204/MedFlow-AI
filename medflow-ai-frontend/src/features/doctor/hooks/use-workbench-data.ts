@@ -109,7 +109,18 @@ export function useWorkbenchData(explicitPermissions?: readonly string[] | null)
     manualStep !== null && manualStep === derivedStep + 1 && gates[manualStep]?.enabled
       ? manualStep
       : null;
-  const viewedStep = oneStepForward ?? Math.min(Math.max(requestedStep, 1), derivedStep);
+  // Đổi ca/đổi trạng thái làm manualStep cũ rớt lại: bước lùi nhưng cổng đã khoá (vd mở kết luận
+  // rồi tạo CLS bắt buộc mới) → không giữ bước đó, quay về bước dẫn thay vì kẹt màn hình mờ.
+  const manualValid =
+    manualStep !== null && manualStep <= derivedStep && gates[manualStep]?.enabled
+      ? manualStep
+      : null;
+  const clampedStep = Math.min(Math.max(requestedStep, 1), derivedStep);
+  // Không giữ bước lùi khi cổng khoá (vd ngược lại bước Khám sau khi đã kết luận): màn đó đọc
+  // trạng thái kết luận và che form ghi — rớt về bước dẫn đúng dữ liệu BE.
+  const backwardsInvalid =
+    clampedStep !== derivedStep && !gates[clampedStep]?.enabled ? derivedStep : clampedStep;
+  const viewedStep = oneStepForward ?? manualValid ?? backwardsInvalid;
 
   const doctorName =
     workspace?.visit.assignedDoctorName?.trim() ||

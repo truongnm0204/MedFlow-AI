@@ -54,6 +54,24 @@ export interface StepGate {
   disabledReason: string | null;
 }
 
+/**
+ * Khám lâm sàng đã lưu ít nhất một lần: BE đã tạo revision, hoặc đã xác nhận,
+ * hoặc BE cho phép ghi chẩn đoán (kết luận) — các tín hiệu độc lập với CLS.
+ */
+export function hasSavedClinicalExamination(
+  workspace: ConsultationWorkspaceResponseDto | null,
+): boolean {
+  if (!workspace) return false;
+  const context = workspace.clinicalContext;
+  return (
+    (context.currentRevisionNo !== null &&
+      context.currentRevisionNo !== undefined &&
+      context.currentRevisionNo > 0) ||
+    context.isConfirmed === true ||
+    workspace.allowedActions.some((action) => action.id === 'record-diagnosis' && action.enabled)
+  );
+}
+
 const TIMELINE_STEP: Record<string, number> = {
   BOOKED: 1,
   CHECKED_IN: 1,
@@ -100,6 +118,8 @@ function workspaceStep(workspace: ConsultationWorkspaceResponseDto | null): numb
   if (!hasClinicalRecord) return 1;
   const allOrders = context.diagnosticOrders ?? [];
   const orders = activeDiagnosticOrders(allOrders);
+  // Không có CLS nào: sau khi lưu khám thì kết luận luôn được, không cần qua chỉ định CLS/chờ KQ.
+  if (allOrders.length === 0) return 4;
   if (allOrders.length > 0 && orders.length === 0) return 2;
   const resultsReady =
     context.diagnosticSummary.allMandatoryResultsReady ||
@@ -111,8 +131,9 @@ function workspaceStep(workspace: ConsultationWorkspaceResponseDto | null): numb
 
 /**
  * Bước hiện tại: journey/timeline BE từ giai đoạn CLS; giai đoạn khám dùng workspace để tách
- * Khám / Chỉ định CLS. Ca vừa mở phiên (IN_PROGRESS) chưa chỉ định CLS vào bước 1 "Khám" vì
- * revision 1 không chứng minh đã sang bước 2, còn journey/queue cũ có thể sót (DEFERRED/quá ngày).
+ * Khám / Chỉ định CLS. Ca vừa mở phiên (IN_PROGRESS) CHƯA LƯU khám lâm sàng và chưa chỉ định CLS
+ * vào bước 1 "Khám". Ca khám không CLS: khi khám đã lưu (hoặc BE cho phép ghi chẩn đoán) thì được
+ * tới bước 4 "Kết luận & kê đơn" — chỉ định CLS chỉ là tuỳ chọn, không bắt buộc đi qua.
  * RETURN_CONSULTATION giữ bước 4/5 vì revision đến từ lần khám trước.
  */
 export function resolveWorkbenchStep(
@@ -124,12 +145,22 @@ export function resolveWorkbenchStep(
   const code = (timelineCode ?? '').trim().toUpperCase();
   const allOrders = workspace?.clinicalContext.diagnosticOrders ?? [];
   const hasActiveOrders = activeDiagnosticOrders(allOrders).length > 0;
+  // Kịch bản visit 3014: khám lâm sàng ĐÃ LƯU đủ sinh hiệu thì được tới kết luận dù không CLS.
+  // Đã lưu khám = revision > 1 (lưu sau mở phiên), hoặc isConfirmed, hoặc revision 1 mà sinh hiệu
+  // đã có số liệu — revision mở phiên tự động chỉ chép lý do đến khám, không có sinh hiệu.
+  // Không xét triệu chứng/kết luận text vì chúng có thể đến từ revision mở phiên.
+  const revisionNo = workspace?.clinicalContext.currentRevisionNo ?? 0;
+  const hasVitalsRecorded = workspace !== null && hasRecordedVitalSigns(workspace.clinicalContext);
+  const examCompleted =
+    hasSavedClinicalExamination(workspace) &&
+    (workspace?.clinicalContext.isConfirmed === true || revisionNo > 1 || hasVitalsRecorded);
   const freshExam =
     workspace !== null &&
     workspace.workspaceState === 'IN_PROGRESS' &&
     ![workspace.visit.status, workspace.queue?.queueType].includes('RETURN_CONSULTATION') &&
     code !== 'RETURN_CONSULTATION' &&
-    allOrders.length === 0;
+    allOrders.length === 0 &&
+    !examCompleted;
   if (freshExam) return 1;
   const journeyStep = TIMELINE_STEP[code];
   // Timeline CLS còn sót không được giữ bước 3 khi không còn chỉ định hoạt động.
