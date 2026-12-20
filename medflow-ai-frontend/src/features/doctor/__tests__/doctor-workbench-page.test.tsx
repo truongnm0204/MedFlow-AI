@@ -758,10 +758,13 @@ describe('DoctorWorkbenchPage (U1)', () => {
 
     renderWorkbench('/doctor/workbench?visit=vis-2227');
 
+    // Ca chưa lưu sinh hiệu → bước hiện tại là Khám, form ghi nhận mở sẵn ở bước này.
+    await waitFor(() => {
+      expect(document.querySelector('[aria-current="step"]')).toHaveTextContent('Khám');
+    });
     expect(await screen.findByText(/Phiên bản #1/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Chỉ định cận lâm sàng' })).toBeDisabled();
+    expect(screen.getByTestId('workbench-step-diagnostic')).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: /Ghi nhận \/ Cập nhật khám lâm sàng/ }));
     fireEvent.change(screen.getByLabelText('Huyết áp tâm thu (mmHg)'), {
       target: { value: '120' },
     });
@@ -779,10 +782,13 @@ describe('DoctorWorkbenchPage (U1)', () => {
       );
     });
 
-    expect(await screen.findByText(/Phiên bản #2/)).toBeInTheDocument();
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Chỉ định cận lâm sàng' })).toBeEnabled();
+      expect(screen.getByTestId('workbench-step-diagnostic')).toBeEnabled();
     });
+
+    // Quay lại bước Khám: form đã mount sẵn nên hiện ngay Phiên bản #2, không cần mở form lại.
+    fireEvent.click(screen.getByTestId('workbench-step-exam'));
+    expect(await screen.findByText(/Phiên bản #2/)).toBeInTheDocument();
 
     // Lưu lần 2 phải gửi expectedRevisionNo: 2 (không gửi stale 1 gây revision_no mismatch)
     fireEvent.change(screen.getByLabelText('Mạch (lần/phút)'), { target: { value: '75' } });
@@ -796,5 +802,129 @@ describe('DoctorWorkbenchPage (U1)', () => {
       );
     });
     expect(await screen.findByText(/Phiên bản #3/)).toBeInTheDocument();
+  });
+
+  it('ca khám không CLS: sau khi lưu khám lâm sàng được tới bước Kết luận, không kẹt bước Khám, không hiện Chờ kết quả', async () => {
+    let savedCount = 0;
+    const unsaved = structuredClone(CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK);
+    unsaved.visit = {
+      ...unsaved.visit,
+      visitId: 3014,
+      visitCode: 'VIS-202612-3014',
+      status: 'IN_PROGRESS',
+      statusLabel: 'Đang khám lâm sàng',
+    };
+    unsaved.clinicalContext = {
+      ...unsaved.clinicalContext,
+      medicalRecordId: 810,
+      currentRevisionNo: 1,
+      isConfirmed: false,
+      vitalSigns: {
+        bpSystolicMmhg: null,
+        bpDiastolicMmhg: null,
+        bloodPressureLabel: null,
+        pulseBpm: null,
+        temperatureC: null,
+        spo2Percent: null,
+        heightCm: null,
+        weightKg: null,
+        bmi: null,
+      },
+      diagnoses: [],
+      clinicalConclusion: null,
+      diagnosticOrders: [],
+    };
+
+    const savedExam = structuredClone(unsaved);
+    savedExam.clinicalContext = {
+      ...unsaved.clinicalContext,
+      currentRevisionNo: 2,
+      isConfirmed: true,
+      vitalSigns: {
+        bpSystolicMmhg: 120,
+        bpDiastolicMmhg: 80,
+        bloodPressureLabel: '120/80 mmHg',
+        pulseBpm: 72,
+        temperatureC: 36.6,
+        spo2Percent: 98,
+        heightCm: 170,
+        weightKg: 65,
+        bmi: 22.5,
+      },
+    };
+
+    mockWorkbenchApi((url) => {
+      if (url === '/doctor/assigned-queue') {
+        const snapshot = structuredClone(DOCTOR_ASSIGNED_QUEUE_MOCK);
+        const firstEntry = snapshot.servicePoints[0]?.entries[0];
+        if (snapshot.servicePoints[0] && firstEntry) {
+          snapshot.servicePoints[0].entries = [
+            {
+              ...firstEntry,
+              visitCode: 'VIS-202612-3014',
+              status: 'IN_PROGRESS',
+              queueGroup: 'IN_PROGRESS',
+            },
+          ];
+        }
+        return snapshot;
+      }
+      if (
+        url === '/doctor/consultation/vis-3014' ||
+        url === '/doctor/consultation/VIS-202612-3014'
+      ) {
+        return savedCount === 0 ? unsaved : savedExam;
+      }
+      if (url.startsWith('/doctor/visits/') && url.endsWith('/timeline')) {
+        return { ...TIMELINE_MOCK, visitCode: 'VIS-202612-3014' };
+      }
+      return undefined;
+    });
+
+    vi.spyOn(apiClient, 'post').mockImplementation(async (url) => {
+      if (url === '/doctor/consultation/VIS-202612-3014/clinical-examination') {
+        savedCount += 1;
+        return { data: savedExam };
+      }
+      throw new AxiosError('Unmocked POST', 'ERR_NETWORK');
+    });
+
+    renderWorkbench('/doctor/workbench?visit=vis-3014');
+
+    // Chưa lưu khám: bước hiện tại là Khám, bước Kết luận khoá.
+    await waitFor(() => {
+      expect(document.querySelector('[aria-current="step"]')).toHaveTextContent('Khám');
+    });
+    expect(screen.getByTestId('workbench-step-conclusion')).toBeDisabled();
+    // Không CLS nào → không hiện bước Chờ kết quả.
+    expect(screen.queryByTestId('workbench-step-results')).toBeNull();
+
+    // Form khám mở sẵn ở bước Khám — điền sinh hiệu rồi lưu.
+    fireEvent.change(await screen.findByLabelText('Huyết áp tâm thu (mmHg)'), {
+      target: { value: '120' },
+    });
+    fireEvent.change(screen.getByLabelText('Huyết áp tâm trương (mmHg)'), {
+      target: { value: '80' },
+    });
+    fireEvent.change(screen.getByLabelText('Mạch (lần/phút)'), { target: { value: '72' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu khám lâm sàng/ }));
+
+    // Sau lưu khám: tiến thẳng bước 4 Kết luận & kê đơn (không kẹt bước 1), ô chẩn đoán hiện.
+    await waitFor(() => {
+      expect(document.querySelector('[aria-current="step"]')).toHaveTextContent(
+        'Kết luận & kê đơn',
+      );
+    });
+    expect(screen.getByTestId('workbench-step-conclusion')).toBeEnabled();
+    expect(screen.getByTestId('workbench-step-exam')).toBeEnabled();
+    expect(screen.getByTestId('workbench-step-diagnostic')).toBeEnabled();
+    expect(screen.queryByTestId('workbench-step-results')).toBeNull();
+    expect(await screen.findByLabelText(/Chọn bệnh chính \(ICD-10\)/i)).toBeInTheDocument();
+
+    // Bác sĩ vẫn quay lại bước Khám xem/cập nhật sinh hiệu (form mở sẵn, hiện Phiên bản #2).
+    fireEvent.click(screen.getByTestId('workbench-step-exam'));
+    expect(await screen.findByText(/Phiên bản #2/)).toBeInTheDocument();
+    expect(screen.getByTestId('workbench-step-exam')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Huyết áp tâm thu (mmHg)')).toHaveValue(120);
   });
 });

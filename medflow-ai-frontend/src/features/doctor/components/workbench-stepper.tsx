@@ -1,5 +1,7 @@
 import { Check } from 'lucide-react';
 
+import type { ConsultationWorkspaceResponseDto } from '../types/consultation-workspace.types';
+import { activeDiagnosticOrders } from '../utils/diagnostic-order-status';
 import type { StepGate, WorkbenchStepDefinition } from '../utils/workbench-step';
 
 export interface WorkbenchStepperProps {
@@ -8,12 +10,15 @@ export interface WorkbenchStepperProps {
   viewedStep: number;
   gates: Record<number, StepGate>;
   examCompleted?: boolean;
+  /** Workspace đang xem — dùng để ẩn bước 3 "Chờ kết quả" khi ca không có CLS nào. */
+  workspace?: ConsultationWorkspaceResponseDto | null;
   onSelectStep: (step: number) => void;
 }
 
 /**
  * Thanh bước của ca đang chọn: đúng MỘT bước current (theo dữ liệu BE).
  * Bước đã qua bấm lại để xem; bước chưa đủ dữ liệu bị khoá kèm lý do.
+ * Bước 3 "Chờ kết quả" ẩn khi ca không có chỉ định CLS nào — khám xong kết luận luôn được.
  */
 export function WorkbenchStepper({
   steps,
@@ -21,12 +26,16 @@ export function WorkbenchStepper({
   viewedStep,
   gates,
   examCompleted = true,
+  workspace,
   onSelectStep,
 }: WorkbenchStepperProps) {
+  const hasAnyOrder =
+    activeDiagnosticOrders(workspace?.clinicalContext.diagnosticOrders ?? []).length > 0;
+  const visibleSteps = steps.filter((step) => step.id !== 'results' || hasAnyOrder);
   return (
     <ol aria-label="Các bước xử lý ca khám" className="flex flex-wrap items-stretch gap-1.5">
-      {steps.map((step, index) => {
-        const stepNo = index + 1;
+      {visibleSteps.map((step) => {
+        const stepNo = steps.indexOf(step) + 1;
         const isCurrent = stepNo === currentStep;
         const isDone = stepNo < currentStep && (stepNo !== 1 || examCompleted);
         const isViewed = stepNo === viewedStep && !isCurrent;
