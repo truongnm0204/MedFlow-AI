@@ -126,7 +126,12 @@ function buildAllowedActions(
   const canCall = isOrderConfirmedOrActive && (status === 'READY' || status === 'WAITING');
   const canStart = isOrderConfirmedOrActive && (status === 'CALLED' || status === 'READY');
   const canComplete = status === 'IN_PROGRESS';
-  const canSkip = status === 'CALLED' || status === 'READY' || status === 'WAITING';
+  // Qua lượt là thao tác điều phối thực hiện kỹ thuật — phiếu phải được xác nhận trước
+  // (cùng gate với Gọi/Bắt đầu). Trước đây canSkip bỏ qua gate này nên nút Qua lượt bật
+  // trên phiếu ORDERED nhưng server từ chối → nuốt lỗi im lặng.
+  // canComplete không cần gate riêng: IN_PROGRESS chỉ đạt được sau khi phiếu đã xác nhận.
+  const canSkip =
+    isOrderConfirmedOrActive && (status === 'CALLED' || status === 'READY' || status === 'WAITING');
   const canRestore = status === 'SKIPPED';
   const canCancel = status !== 'IN_PROGRESS' && status !== 'COMPLETED' && status !== 'CANCELLED';
 

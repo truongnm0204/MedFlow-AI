@@ -1179,6 +1179,7 @@ export function DiagnosticMyRoomQueuePage() {
           entry={selectedEntry}
           actions={drawerActions}
           isSubmitting={isMutating}
+          actionError={actionError}
           onClose={() => setDrawerEntryKey(null)}
           onAction={(actionId) => void runAction(selectedEntry, actionId)}
           onOpenBlockingEntry={openDrawerByKey}
