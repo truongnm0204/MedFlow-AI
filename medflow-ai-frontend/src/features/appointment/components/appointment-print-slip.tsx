@@ -163,6 +163,12 @@ export function AppointmentPrintSlip({ appointment, printedAtLabel }: Appointmen
               <span className="inline-block rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
                 {appointment.paymentStatusLabel}
               </span>
+              <span className="mt-0.5 block text-[11px] text-sub">
+                Phương thức:{' '}
+                <span className="font-semibold text-ink">
+                  {appointment.paymentMethodLabel ?? appointment.paymentMethod ?? '—'}
+                </span>
+              </span>
             </dd>
           </div>
         </dl>

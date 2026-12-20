@@ -823,6 +823,12 @@ export function AppointmentDetailPage() {
                         }`}
                       >
                         {appointment.paymentStatusLabel}
+                        {appointment.paymentStatus === 'PAID_VIETQR' ? (
+                          <span className="ml-1 font-medium text-sub">
+                            • Phương thức:{' '}
+                            {appointment.paymentMethodLabel ?? appointment.paymentMethod ?? '—'}
+                          </span>
+                        ) : null}
                       </span>
                     </div>
 

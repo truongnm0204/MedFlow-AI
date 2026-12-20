@@ -87,6 +87,14 @@ export interface AppointmentListItem {
   feePolicyNote: string; // e.g. 'Khám Tự Nguyện trọn gói • Không áp dụng BHYT'
   paymentStatus: AppointmentPaymentStatus;
   paymentStatusLabel: string; // e.g. 'Chờ thanh toán tại quầy' or 'Đã thanh toán 250.000 VNĐ qua VietQR'
+  /**
+   * BE #1105: key phương thức thanh toán thật (VIETQR/CASH/BANK_TRANSFER/CARD/POS).
+   * null với row legacy chưa ghi nhận method. KHÔNG suy method từ paymentStatus —
+   * paymentStatus luôn là PAID_VIETQR cho mọi trường hợp đã trả (tương thích ngược).
+   */
+  paymentMethod?: string | null;
+  /** Nhãn tiếng Việt của method (VietQR/tiền mặt/chuyển khoản/thẻ/Khác); null với row legacy. */
+  paymentMethodLabel?: string | null;
   paymentSubNote?: string;
   reasonForVisit?: string | null;
   clinicalSummary?: string | null;
