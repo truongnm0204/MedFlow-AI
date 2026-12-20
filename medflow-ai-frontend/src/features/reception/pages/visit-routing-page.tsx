@@ -10,10 +10,14 @@ export function VisitRoutingPage() {
   const navigate = useNavigate();
   const { visitIdOrCode } = useParams<{ visitIdOrCode?: string }>();
   const [searchParams] = useSearchParams();
+  // Dùng `||` thay `??`: path param rỗng/whitespace (ví dụ navigate tới `/reception/routing/`
+  // hoặc segment chỉ có khoảng trắng) không được chặn fallback xuống query `visitId`/`visitCode`,
+  // vốn là đường vào chính của mọi nút "Điều phối bác sĩ" trong workbench.
+  const pathParam = visitIdOrCode?.trim() ?? '';
   const visitId = (
-    visitIdOrCode ??
-    searchParams.get('visitId') ??
-    searchParams.get('visitCode') ??
+    pathParam ||
+    searchParams.get('visitId')?.trim() ||
+    searchParams.get('visitCode')?.trim() ||
     ''
   ).trim();
 

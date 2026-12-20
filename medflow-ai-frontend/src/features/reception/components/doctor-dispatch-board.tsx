@@ -125,10 +125,14 @@ export function DoctorDispatchBoard({ visitId }: { visitId: string }) {
   );
   const ticketQuery = useExaminationTicket(visitId && missingForMode ? visitId : null);
   const ticket = ticketQuery.data;
+  // Lượt chưa gán bác sĩ/dịch vụ (service booking chưa điều phối): BE vẫn trả phiếu nhưng
+  // doctorId/doctorCode/serviceId/serviceCode có thể null hoặc vắng — phải fallback về ''
+  // thay vì undefined, nếu không effectiveFilters.<field>.trim() phía dưới ném TypeError và
+  // trắng toàn trang routing (React unmount cả cây vì không có error boundary).
   const ticketDoctor = ticket
     ? ticket.doctorId
       ? String(ticket.doctorId)
-      : ticket.doctorCode
+      : (ticket.doctorCode ?? '')
     : '';
   const ticketService = ticket
     ? ticket.serviceId
