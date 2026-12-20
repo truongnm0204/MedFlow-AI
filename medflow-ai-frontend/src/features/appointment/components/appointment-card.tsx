@@ -538,7 +538,15 @@ export function AppointmentCard({
               ) : (
                 <Hourglass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               )}
-              <span>{appointment.paymentStatusLabel}</span>
+              <span>
+                {appointment.paymentStatusLabel}
+                {isPaid ? (
+                  <span className="font-semibold text-sub">
+                    {' '}
+                    • {appointment.paymentMethodLabel ?? appointment.paymentMethod ?? '—'}
+                  </span>
+                ) : null}
+              </span>
             </p>
             {appointment.paymentSubNote && (
               <p className="mt-0.5 text-[11px] text-sub">{appointment.paymentSubNote}</p>

@@ -51,14 +51,54 @@ describe('AppointmentCard (SCR-APT-08)', () => {
       ...MOCK_APPOINTMENTS[0],
       paymentStatus: 'PAID_VIETQR' as const,
       paymentStatusLabel: 'Đã thanh toán 290.000 VNĐ qua VietQR',
+      paymentMethod: 'VIETQR',
+      paymentMethodLabel: 'VietQR',
     };
 
     render(<AppointmentCard appointment={appointment} onViewTicketModal={vi.fn()} />);
 
-    const statusRow = screen.getByText('Đã thanh toán 290.000 VNĐ qua VietQR').closest('p');
+    const statusRow = screen.getByText(/Đã thanh toán 290\.000 VNĐ qua VietQR/).closest('p');
     expect(statusRow).toHaveClass('text-emerald-700');
     expect(statusRow).not.toHaveClass('text-amber-700');
     expect(statusRow?.querySelector('svg')).not.toBeNull();
+  });
+
+  it('renders the real payment method label for non-VietQR payments instead of assuming VietQR', () => {
+    // paymentStatus key vẫn là PAID_VIETQR cho backward-compat (#1105) — method thật
+    // phải đọc từ paymentMethodLabel/paymentMethod, không suy từ paymentStatus.
+    const appointment = {
+      ...MOCK_APPOINTMENTS[0],
+      paymentStatus: 'PAID_VIETQR' as const,
+      paymentStatusLabel: 'Đã thanh toán 250.000 VNĐ qua tiền mặt',
+      paymentMethod: 'CASH',
+      paymentMethodLabel: 'tiền mặt',
+    };
+
+    render(<AppointmentCard appointment={appointment} onViewTicketModal={vi.fn()} />);
+
+    expect(screen.getByText(/• tiền mặt/)).toBeInTheDocument();
+    expect(screen.queryByText(/• VietQR/)).toBeNull();
+  });
+
+  it('falls back to — when a legacy paid row has no payment method', () => {
+    const appointment = {
+      ...MOCK_APPOINTMENTS[0],
+      paymentStatus: 'PAID_VIETQR' as const,
+      paymentStatusLabel: 'Đã thanh toán 250.000 VNĐ',
+      paymentMethod: null,
+      paymentMethodLabel: null,
+    };
+
+    render(<AppointmentCard appointment={appointment} onViewTicketModal={vi.fn()} />);
+
+    expect(screen.getByText(/• —/)).toBeInTheDocument();
+  });
+
+  it('does not render a payment method suffix while the appointment is unpaid', () => {
+    render(<AppointmentCard appointment={MOCK_APPOINTMENTS[0]} onViewTicketModal={vi.fn()} />);
+
+    expect(screen.queryByText(/• VietQR/)).toBeNull();
+    expect(screen.queryByText(/• tiền mặt/)).toBeNull();
   });
 
   it('renders the visit journey only when the BE payload includes it', () => {

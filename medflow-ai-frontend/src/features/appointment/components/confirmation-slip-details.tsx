@@ -102,6 +102,12 @@ export function ConfirmationSlipDetails({ appointment }: ConfirmationSlipDetails
             <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" aria-hidden="true" />
             <span>{appointment.paymentStatusLabel}</span>
           </p>
+          <p className="mt-1 text-xs text-sub">
+            Phương thức:{' '}
+            <span className="font-semibold text-ink">
+              {appointment.paymentMethodLabel ?? appointment.paymentMethod ?? '—'}
+            </span>
+          </p>
           {appointment.paymentSubNote && (
             <p className="mt-1 text-xs text-sub">{appointment.paymentSubNote}</p>
           )}

@@ -131,7 +131,16 @@ export function AppointmentQuickViewModal({
             ) : (
               <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
             )}
-            <span>{appointment.paymentStatusLabel}</span>
+            <span>
+              {appointment.paymentStatusLabel}
+              {appointment.paymentStatus === 'PAID_VIETQR' ? (
+                <span>
+                  {' '}
+                  • Phương thức:{' '}
+                  {appointment.paymentMethodLabel ?? appointment.paymentMethod ?? '—'}
+                </span>
+              ) : null}
+            </span>
           </div>
           <div className="font-bold text-ink">
             Giá dịch vụ: {appointment.listedFee.toLocaleString('vi-VN')} VNĐ
