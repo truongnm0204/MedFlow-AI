@@ -135,7 +135,7 @@ export function DiagnosticAssignmentSlip({ slip }: DiagnosticAssignmentSlipProps
                 <td className="py-2.5 pr-2">
                   <div className="font-mono text-sm font-bold text-navy">#{order.sequenceNo}</div>
                   <div className="font-mono text-[10px] text-sub">
-                    {diagnosticOrderTicketLabel(order.ticketNo, order.queueNumber)}
+                    {diagnosticOrderTicketLabel(order.ticketNo)}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     <HoldBadges

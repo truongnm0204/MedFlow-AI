@@ -340,10 +340,7 @@ export function DiagnosticPatientReceivePage() {
                     <span className="font-mono font-bold">{lastReceiveResult.order.orderCode}</span>{' '}
                     • Số thứ tự hàng đợi:{' '}
                     <span className="font-mono font-bold">
-                      {diagnosticOrderTicketLabel(
-                        lastReceiveResult.order.ticketNo,
-                        lastReceiveResult.order.queueNumber,
-                      )}
+                      {diagnosticOrderTicketLabel(lastReceiveResult.order.ticketNo)}
                     </span>{' '}
                     • Trạng thái:{' '}
                     <span className="font-bold">

@@ -130,7 +130,7 @@ export function DiagnosticWorklistTable({
                 <td className="py-3 pr-3 align-top">
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono text-xs font-bold text-navy">
-                      {diagnosticOrderTicketLabel(item.ticketNo, item.queueNumber)}
+                      {diagnosticOrderTicketLabel(item.ticketNo)}
                     </span>
                     {item.requiredForConclusion && (
                       <Badge tone="sky" className="text-[10px]">

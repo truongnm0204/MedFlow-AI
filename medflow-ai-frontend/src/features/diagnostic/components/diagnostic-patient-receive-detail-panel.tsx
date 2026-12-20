@@ -764,7 +764,7 @@ export function DiagnosticPatientReceiveDetailPanel({
             <div>
               Số thứ tự hàng đợi:{' '}
               <span className="font-mono font-bold text-emerald-800">
-                {diagnosticOrderTicketLabel(order.ticketNo, order.queueNumber)}
+                {diagnosticOrderTicketLabel(order.ticketNo)}
               </span>{' '}
               • Phòng: <span className="font-mono font-semibold">{order.roomCode ?? '--'}</span> •
               Trạng thái có mặt:{' '}

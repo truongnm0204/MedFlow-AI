@@ -381,10 +381,7 @@ export function DiagnosticOrderReviewPage() {
                     </span>{' '}
                     • Số thứ tự hàng đợi:{' '}
                     <span className="font-mono font-bold">
-                      {diagnosticOrderTicketLabel(
-                        lastConfirmationResult.order.ticketNo,
-                        lastConfirmationResult.order.queueNumber,
-                      )}
+                      {diagnosticOrderTicketLabel(lastConfirmationResult.order.ticketNo)}
                     </span>
                     {(lastConfirmationResult.notice ||
                       lastConfirmationResult.order.visitStatus === 'IN_PROGRESS' ||
