@@ -103,7 +103,7 @@ export function DiagnosticAssignmentPatientView({
                 <span>
                   <span className="text-sub">Số thứ tự: </span>
                   <span className="font-mono font-semibold text-ink">
-                    {diagnosticOrderTicketLabel(order.ticketNo, order.queueNumber)}
+                    {diagnosticOrderTicketLabel(order.ticketNo)}
                   </span>
                   <span className="ml-2 text-sub">{order.statusLabel}</span>
                 </span>

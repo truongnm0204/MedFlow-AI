@@ -65,28 +65,28 @@ beforeEach(() => {
   resetDiagnosticExecutionMockState();
 });
 
-describe('Ticket CLS null — hiển thị — thay vì --', () => {
-  it('phiếu chỉ định: ticketNo và queueNumber null hiển thị —, không mượn sequenceNo', () => {
+describe('Ticket CLS null — hiển thị "Chưa cấp số" thay vì số trần/dấu gạch', () => {
+  it('phiếu chỉ định: ticketNo và queueNumber null hiển thị "Chưa cấp số", không mượn sequenceNo', () => {
     render(<DiagnosticAssignmentSlip slip={SLIP} />);
 
     const row = screen.getByTestId('assignment-slip-order-CLS-2026-0001');
-    expect(row).toHaveTextContent('—');
+    expect(row).toHaveTextContent('Chưa cấp số');
     expect(row).not.toHaveTextContent('--');
     // sequenceNo vẫn là cột riêng.
     expect(row).toHaveTextContent('#1');
   });
 
-  it('view bệnh nhân: ticketNo và queueNumber null hiển thị —', async () => {
+  it('view bệnh nhân: ticketNo và queueNumber null hiển thị "Chưa cấp số"', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: SLIP } as never);
 
     renderWithClient(<DiagnosticAssignmentPatientView visitIdOrCode={SLIP.visitCode} />);
 
     const row = await screen.findByTestId('patient-assignment-order-CLS-2026-0001');
-    expect(row).toHaveTextContent('—');
+    expect(row).toHaveTextContent('Chưa cấp số');
     expect(row).not.toHaveTextContent('--');
   });
 
-  it('bảng thực hiện: ticketNo và queueNumber null hiển thị —', () => {
+  it('bảng thực hiện: ticketNo và queueNumber null hiển thị "Chưa cấp số"', () => {
     const target = {
       ...resolveMockDiagnosticExecutions().items[0],
       ticketNo: null,
@@ -107,7 +107,7 @@ describe('Ticket CLS null — hiển thị — thay vì --', () => {
     );
 
     const row = screen.getByTestId(`execution-order-row-${target.orderCode}`);
-    expect(within(row).getByText('—')).toBeInTheDocument();
+    expect(within(row).getByText('Chưa cấp số')).toBeInTheDocument();
     expect(row).not.toHaveTextContent('--');
   });
 });

@@ -153,7 +153,7 @@ export function DiagnosticWorklistDetailModal({
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-canvas p-3.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-bold text-navy">
-                  Số thứ tự: {diagnosticOrderTicketLabel(item.ticketNo, item.queueNumber)}
+                  Số thứ tự: {diagnosticOrderTicketLabel(item.ticketNo)}
                 </span>
                 <Badge
                   tone={

@@ -187,7 +187,7 @@ export function DiagnosticResultEntryTable({
                 <td className="py-3 pr-3 align-top">
                   <div className="flex items-center gap-1.5">
                     <span className="font-mono text-xs font-bold text-primary">
-                      {diagnosticOrderTicketLabel(item.ticketNo, item.queueNumber)}
+                      {diagnosticOrderTicketLabel(item.ticketNo)}
                     </span>
                     <span className="text-[10px] text-sub">
                       • {formatOrderTime(item.startedAt ?? item.confirmedAt ?? item.orderedAt)}
