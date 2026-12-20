@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -74,6 +74,9 @@ const VISIT_CONTEXT = {
   visitStatus: 'CHECKED_IN',
   assignedDoctorId: 7,
   assignedDoctorName: 'BS. Trần Văn Cũ',
+  currentExaminationRoomId: 204,
+  currentExaminationRoomCode: 'P204',
+  currentExaminationRoomName: 'Phòng 204',
   patient: {
     visitNumericId: 1,
     fullName: 'Trần Minh Đức',
@@ -93,6 +96,18 @@ const VISIT_CONTEXT_NO_DOCTOR = {
   ...VISIT_CONTEXT,
   assignedDoctorId: null,
   assignedDoctorName: null,
+  currentExaminationRoomId: null,
+  currentExaminationRoomCode: null,
+  currentExaminationRoomName: null,
+};
+
+// Lượt đã có bác sĩ phụ trách nhưng chưa được phân buồng khám (BE: `assignedDoctorId` có,
+// `currentExaminationRoomId` null) — trạng thái của service booking vừa gán bác sĩ xong.
+const VISIT_CONTEXT_DOCTOR_NO_ROOM = {
+  ...VISIT_CONTEXT,
+  currentExaminationRoomId: null,
+  currentExaminationRoomCode: null,
+  currentExaminationRoomName: null,
 };
 
 const VISIT_CHARGES = {
@@ -229,7 +244,8 @@ function serviceModeResponse(
 interface MockRoutingApiOptions {
   dispatch?: DoctorDispatchResponse | Error;
   service?: ServiceDoctorDispatchResponse | Error;
-  visitContext?: typeof VISIT_CONTEXT | typeof VISIT_CONTEXT_NO_DOCTOR;
+  visitContext?:
+    typeof VISIT_CONTEXT | typeof VISIT_CONTEXT_NO_DOCTOR | typeof VISIT_CONTEXT_DOCTOR_NO_ROOM;
   charges?: typeof VISIT_CHARGES | { activePendingQrPaymentId: number | null };
   rooms?: typeof ROOMS_RESPONSE;
 }
@@ -496,7 +512,7 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
     expect(screen.getByTestId('dispatch-selection')).toHaveTextContent('Chưa phân công');
     expect(screen.getByText(/BS hiện tại:/).closest('span')).toHaveTextContent('Chưa phân công');
 
-    const confirm = screen.getByRole('button', { name: 'Xác nhận phân/đổi bác sĩ' });
+    const confirm = screen.getByRole('button', { name: 'Xác nhận gán bác sĩ' });
     expect(confirm).toBeDisabled();
     expect(screen.getByTestId('dispatch-confirm-reason')).toHaveTextContent(
       'Chưa chọn bác sĩ điều phối',
@@ -565,7 +581,7 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
 
     fireEvent.click(await screen.findByRole('radio', { name: 'Chọn Nguyễn Văn Hùng' }));
     fireEvent.click(await screen.findByRole('radio', { name: 'Chọn Phòng 204' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận phân/đổi bác sĩ' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận gán bác sĩ' }));
 
     await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
     expect(await screen.findByTestId('dispatch-exam-fee-reserved')).toHaveTextContent(
@@ -603,17 +619,72 @@ describe('Reception doctor dispatch (B5 real contract)', () => {
     expect(await screen.findByText(/ThS.BS Nguyễn Văn Hùng/)).toBeInTheDocument();
   });
 
-  it('does not require a room for doctor-mode visits that already have an assigned doctor', async () => {
+  it('does not require a room for doctor-mode visits that already have an assigned doctor and room', async () => {
     mockRoutingApi({ visitContext: VISIT_CONTEXT });
     const put = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: ASSIGN_RESPONSE } as never);
 
     renderPage('/reception/routing?visitId=VIS-1');
 
     expect(await screen.findByText(/ThS.BS Nguyễn Văn Hùng/)).toBeInTheDocument();
+    expect(screen.getByText(/Buồng khám:/).closest('span')).toHaveTextContent('Phòng 204');
     expect(
       screen.queryByRole('region', { name: 'Chọn buồng khám điều phối' }),
     ).not.toBeInTheDocument();
     expect(put).not.toHaveBeenCalled();
+  });
+
+  it('lượt đã có bác sĩ nhưng chưa có buồng (service mode): đổi bác sĩ xong hiện bước chọn phòng và gán được buồng', async () => {
+    mockRoutingApi({
+      visitContext: VISIT_CONTEXT_DOCTOR_NO_ROOM,
+      charges: { activePendingQrPaymentId: null },
+      service: serviceModeResponse({
+        items: [
+          doctor(),
+          doctor({ doctorId: 8, doctorCode: 'BS-0008', doctorName: 'Trần Quốc Tuấn' }),
+        ],
+        total: 2,
+      }),
+    });
+    const put = vi.spyOn(apiClient, 'put').mockImplementation(async (url) => {
+      if (String(url).endsWith('/doctor')) return { data: ASSIGN_RESPONSE } as never;
+      if (String(url).endsWith('/examination-room')) {
+        return { data: ROOM_ASSIGN_RESPONSE } as never;
+      }
+      throw new Error(`Unexpected PUT ${url}`);
+    });
+
+    renderPage('/reception/routing?visitId=VIS-1&mode=SERVICE&serviceId=12');
+
+    await screen.findByText(/ThS.BS Nguyễn Văn Hùng/);
+    expect(screen.getByText(/Buồng khám:/).closest('span')).toHaveTextContent('Chưa phân buồng');
+
+    // Chưa đổi bác sĩ: không bắt chọn phòng (đổi bác sĩ vốn không yêu cầu buồng).
+    expect(
+      screen.queryByRole('region', { name: 'Chọn buồng khám điều phối' }),
+    ).not.toBeInTheDocument();
+
+    // Nút mang nghĩa đổi vì lượt đã có bác sĩ phụ trách.
+    fireEvent.click(screen.getByRole('radio', { name: 'Chọn Trần Quốc Tuấn' }));
+    const confirm = screen.getByRole('button', { name: 'Xác nhận đổi bác sĩ' });
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0]?.[0]).toBe('/reception/visits/VIS-1/doctor');
+
+    // Sau khi đổi thành công: bước chọn buồng hiện ra để hoàn tất đưa lượt vào hàng đợi.
+    expect(
+      await screen.findByRole('region', { name: 'Chọn buồng khám điều phối' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByRole('radio', { name: 'Chọn Phòng 204' }));
+    const roomSection = screen.getByRole('region', { name: 'Chọn buồng khám điều phối' });
+    fireEvent.click(within(roomSection).getByRole('button', { name: 'Gán buồng khám' }));
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
+    expect(put.mock.calls[1]?.[0]).toBe('/reception/visits/VIS-1/examination-room');
+    expect(put.mock.calls[1]?.[1]).toEqual({ examinationRoomId: 204 });
+    expect(await screen.findByText(/Đã gán buồng:/)).toHaveTextContent('Phòng 204');
   });
 
   it('does not render a suggestions block when the server returns none', async () => {

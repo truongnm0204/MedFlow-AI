@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient } from '@/shared/lib/axios';
@@ -49,6 +49,11 @@ function mockIdleApi() {
   });
 }
 
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location-probe">{location.pathname + location.search}</div>;
+}
+
 function renderPage(entry: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -57,7 +62,15 @@ function renderPage(entry: string) {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[entry]}>
         <Routes>
-          <Route path="/reception/routing/:visitIdOrCode?" element={<VisitRoutingPage />} />
+          <Route
+            path="/reception/routing/:visitIdOrCode?"
+            element={
+              <>
+                <LocationProbe />
+                <VisitRoutingPage />
+              </>
+            }
+          />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -89,9 +102,36 @@ describe('VisitRoutingPage — đường vào điều phối', () => {
     expect(await screen.findAllByText('VIS-202612-3092')).not.toHaveLength(0);
   });
 
-  it('không có param nào (sidebar link) vẫn báo thiếu đúng như thiết kế', () => {
+  it('không có param nào (sidebar link) vẫn báo thiếu và hiện ô nhập mã lượt', () => {
     mockIdleApi();
     renderPage('/reception/routing');
     expect(screen.getByText(/Thiếu mã lượt khám/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Tra cứu lượt khám điều phối' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Mã lượt khám')).toBeInTheDocument();
+  });
+
+  it('nhập mã lượt rồi bấm Điều phối điều hướng tới /reception/routing?visitId=<mã>', () => {
+    mockIdleApi();
+    renderPage('/reception/routing');
+
+    fireEvent.change(screen.getByLabelText('Mã lượt khám'), {
+      target: { value: '  VIS-202612-3092  ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Điều phối' }));
+
+    expect(screen.getByTestId('location-probe')).toHaveTextContent(
+      '/reception/routing?visitId=VIS-202612-3092',
+    );
+  });
+
+  it('để trống mã lượt thì không điều hướng và báo lỗi ngay tại ô nhập', () => {
+    mockIdleApi();
+    renderPage('/reception/routing');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Điều phối' }));
+
+    expect(screen.getByText('Nhập mã lượt khám trước khi điều phối.')).toBeInTheDocument();
+    expect(screen.getByTestId('location-probe')).toHaveTextContent('/reception/routing');
+    expect(screen.getByTestId('location-probe')).not.toHaveTextContent('visitId=');
   });
 });

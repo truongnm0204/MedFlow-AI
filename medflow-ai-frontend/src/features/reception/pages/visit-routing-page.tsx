@@ -1,10 +1,59 @@
 import { ArrowLeft } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { Alert } from '@/shared/ui/alert';
+import { Button } from '@/shared/ui/button';
+import { Input } from '@/shared/ui/input';
 
 import { DoctorDispatchBoard } from '../components/doctor-dispatch-board';
 import { ReceptionSidebar } from '../components/reception-sidebar';
+
+function VisitLookupForm() {
+  const navigate = useNavigate();
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<string | undefined>(undefined);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const code = value.trim();
+    if (!code) {
+      setError('Nhập mã lượt khám trước khi điều phối.');
+      return;
+    }
+    navigate(`/reception/routing?visitId=${encodeURIComponent(code)}`);
+  };
+
+  return (
+    <section
+      aria-label="Tra cứu lượt khám điều phối"
+      className="max-w-xl space-y-3 rounded-2xl border border-border bg-white p-5"
+    >
+      <div>
+        <h2 className="text-sm font-bold text-navy">Chọn lượt khám cần điều phối</h2>
+        <p className="mt-0.5 text-[11px] text-sub">
+          Nhập mã lượt khám (ví dụ VIS-202612-0001) in trên phiếu hoặc trong danh sách hàng đợi, hồ
+          sơ bệnh nhân.
+        </p>
+      </div>
+      <form onSubmit={handleSubmit} className="flex items-start gap-2">
+        <Input
+          label="Mã lượt khám"
+          placeholder="Ví dụ: VIS-202612-0001"
+          value={value}
+          error={error}
+          onChange={(event) => {
+            setValue(event.target.value);
+            if (error) setError(undefined);
+          }}
+        />
+        <Button type="submit" className="mt-8 shrink-0" size="md">
+          Điều phối
+        </Button>
+      </form>
+    </section>
+  );
+}
 
 export function VisitRoutingPage() {
   const navigate = useNavigate();
@@ -52,9 +101,13 @@ export function VisitRoutingPage() {
 
         <main className="mx-auto w-full max-w-6xl flex-1 space-y-4 p-6">
           {!visitId ? (
-            <Alert tone="warning">
-              Thiếu mã lượt khám. Hãy check-in bệnh nhân hoặc tạo lượt vãng lai trước khi điều phối.
-            </Alert>
+            <>
+              <Alert tone="warning">
+                Thiếu mã lượt khám. Hãy nhập mã lượt bên dưới, hoặc check-in bệnh nhân/tạo lượt vãng
+                lai trước khi điều phối.
+              </Alert>
+              <VisitLookupForm />
+            </>
           ) : (
             <DoctorDispatchBoard key={visitId} visitId={visitId} />
           )}
