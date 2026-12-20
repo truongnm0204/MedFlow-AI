@@ -8,6 +8,7 @@ import type {
 } from '../types/examination-queue.types';
 import type { SecondaryActionContext, WorkbenchSecondaryAction } from '../types/workbench.types';
 import { isReturnQueuePresencePending } from './examination-queue-presence';
+import { queueEntryHasAssignedDoctor } from './workbench-actions';
 
 export function entryActions(
   entry: ExaminationQueueEntryDto,
@@ -16,6 +17,18 @@ export function entryActions(
 ): WorkbenchSecondaryAction[] {
   const actions: WorkbenchSecondaryAction[] = [];
   const needServicePoint = servicePoint ? null : 'Chưa có dữ liệu để thực hiện';
+
+  // Lượt chưa phân buồng (servicePointId rỗng): đường mở khoá quy trình là màn điều phối
+  // (/reception/routing) — gán được cả bác sĩ lẫn phòng. Đặt đầu menu, KHÔNG gắn
+  // needServicePoint vì entry chưa phân buồng vốn không có servicePoint.
+  if (!entry.servicePointId && entry.status !== 'COMPLETED') {
+    actions.push({
+      label: queueEntryHasAssignedDoctor(entry)
+        ? 'Điều phối bác sĩ / phân buồng'
+        : 'Điều phối bác sĩ',
+      onSelect: () => context.onDoctorRoute(entry.visitCode),
+    });
+  }
 
   if (isReturnQueuePresencePending(entry)) {
     actions.push({

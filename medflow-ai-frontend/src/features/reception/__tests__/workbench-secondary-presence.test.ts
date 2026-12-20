@@ -70,6 +70,7 @@ function buildContext(): SecondaryActionContext & {
     },
     onWalkIn: vi.fn(),
     onCallNext: vi.fn(),
+    onDoctorRoute: vi.fn(),
   };
 }
 
