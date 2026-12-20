@@ -22,6 +22,7 @@ import { DiagnosticResultDetailPanel } from '../components/diagnostic-result-det
 import { DiagnosticResultListCard } from '../components/diagnostic-result-list-card';
 import { DiagnosticResultsReviewForm } from '../components/diagnostic-results-review-form';
 import { DoctorSidebar } from '../components/doctor-sidebar';
+import { hasSignificantAllergy } from '../utils/allergy-warning';
 import { DOCTOR_WORKBENCH_META } from '../data/doctor-mock-data';
 import {
   REVIEW_DIAGNOSTIC_ACTIVE_STEP,
@@ -229,7 +230,7 @@ export function DoctorReviewDiagnosticsPage({
                     <span className="font-mono">{data.visitCode}</span>
                   </p>
                 </div>
-                {data.patient.allergiesSummary ? (
+                {hasSignificantAllergy(data.patient.allergiesSummary) ? (
                   <div
                     role="note"
                     className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700"

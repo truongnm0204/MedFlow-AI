@@ -13,6 +13,7 @@ import {
 } from '../schemas/create-prescription.schema';
 import { useConsultationWorkspace, useSavePrescription } from './use-consultation-workspace';
 import type { PrescriptionFulfillmentChoice } from '../types/consultation-workspace.types';
+import { hasSignificantAllergy } from '../utils/allergy-warning';
 import {
   arePrescriptionSnapshotsEqual,
   clonePrescriptionSnapshot,
@@ -97,10 +98,15 @@ export function usePrescriptionCompose(
     data?.clinicalContext.diagnoses[0] ??
     null;
   const summary = data?.clinicalContext.prescriptionSummary;
-  const allergyText =
-    data?.patient.allergiesSummary?.trim() ||
-    data?.clinicalContext.relevantHistoryAllergies?.trim() ||
-    null;
+  // Chỉ giữ nguồn dị ứng là dị ứng thật; nguồn mang giá trị phủ định
+  // ("Không dị ứng thuốc"...) bị loại để không hiện cảnh báo đỏ sai.
+  const patientAllergy = hasSignificantAllergy(data?.patient.allergiesSummary)
+    ? data?.patient.allergiesSummary?.trim()
+    : null;
+  const historyAllergy = hasSignificantAllergy(data?.clinicalContext.relevantHistoryAllergies)
+    ? data?.clinicalContext.relevantHistoryAllergies?.trim()
+    : null;
+  const allergyText = patientAllergy || historyAllergy || null;
 
   const updateLine = (index: number, patch: Partial<PrescriptionLineFormValues>) => {
     setItems((prev) =>

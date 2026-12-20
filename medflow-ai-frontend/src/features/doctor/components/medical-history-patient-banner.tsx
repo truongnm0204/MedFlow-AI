@@ -17,6 +17,7 @@ import type {
   MedicalHistoryCurrentVisitDto,
   MedicalHistoryPatientSummaryDto,
 } from '../types/medical-history.types';
+import { hasSignificantAllergy } from '../utils/allergy-warning';
 import { getGenderLabel, getVisitStatusMeta } from '../utils/medical-history-meta';
 
 export interface MedicalHistoryPatientBannerProps {
@@ -45,9 +46,9 @@ export function MedicalHistoryPatientBanner({
   facilityName,
   generatedAtUtc,
 }: MedicalHistoryPatientBannerProps) {
-  const hasKnownAllergy =
-    Boolean(patient.allergiesSummary?.trim()) &&
-    patient.allergiesSummary.trim() !== 'Chưa ghi nhận tiền sử dị ứng';
+  // BE chỉ trả chuỗi tự do (không có cờ boolean) → nhận diện giá trị phủ định
+  // ("Không dị ứng thuốc", "chưa ghi nhận"...) để không hiện cảnh báo đỏ sai.
+  const hasKnownAllergy = hasSignificantAllergy(patient.allergiesSummary);
 
   const currentVisitStatusMeta = currentVisit ? getVisitStatusMeta(currentVisit.status) : null;
 

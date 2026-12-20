@@ -31,6 +31,7 @@ import {
   type RecordDiagnosisVariables,
 } from '../hooks/use-consultation-workspace';
 import { validateDiagnosisConclusion } from '../schemas/diagnosis-conclusion.schema';
+import { hasSignificantAllergy } from '../utils/allergy-warning';
 import type {
   DiagnosisConclusionFieldErrors,
   DiagnosisConclusionFormValues,
@@ -199,6 +200,8 @@ export function DiagnosisConclusionContent({
     (order) => order.status !== 'CANCELLED',
   );
   const allergies = workspace.patient.allergiesSummary;
+  // Chỉ hiện cảnh báo đỏ khi là dị ứng thật; giá trị phủ định ("Không dị ứng thuốc"...) không cảnh báo.
+  const showAllergyWarning = hasSignificantAllergy(allergies);
   const visitCode = workspace.visit.visitCode;
   const ageLabel = workspace.patient.age != null ? `${workspace.patient.age} tuổi` : null;
   const demographicLabel = [workspace.patient.genderLabel, ageLabel].filter(Boolean).join(', ');
@@ -282,13 +285,13 @@ export function DiagnosisConclusionContent({
             </p>
           </div>
 
-          {allergies?.trim() && (
+          {showAllergyWarning && (
             <div
               role="note"
               className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
             >
               <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Dị ứng thuốc: {allergies.trim()}</span>
+              <span>Dị ứng thuốc: {allergies!.trim()}</span>
             </div>
           )}
         </section>

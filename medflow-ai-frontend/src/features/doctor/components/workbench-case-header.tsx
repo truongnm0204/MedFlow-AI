@@ -3,6 +3,7 @@ import { CalendarClock, MapPin, Route, UserRound } from 'lucide-react';
 import { Badge } from '@/shared/ui/badge';
 
 import type { ConsultationWorkspaceResponseDto } from '../types/consultation-workspace.types';
+import { hasSignificantAllergy } from '../utils/allergy-warning';
 import { resolveExaminationFeeBadge } from '../utils/doctor-assigned-queue-entry';
 import { resolvePriorityMeta } from '../utils/doctor-assigned-queue-meta';
 
@@ -102,12 +103,12 @@ export function WorkbenchCaseHeader({ workspace, onOpenJourney }: WorkbenchCaseH
         </div>
       </dl>
 
-      {patient.allergiesSummary?.trim() ? (
+      {hasSignificantAllergy(patient.allergiesSummary) ? (
         <p
           role="note"
           className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
         >
-          Dị ứng: {patient.allergiesSummary.trim()}
+          Dị ứng: {patient.allergiesSummary!.trim()}
         </p>
       ) : null}
     </section>

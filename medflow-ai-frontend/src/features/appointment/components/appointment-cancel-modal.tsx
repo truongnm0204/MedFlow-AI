@@ -9,6 +9,8 @@ import type { AppointmentListItem } from '../types/appointment-list.types';
 interface AppointmentCancelModalProps {
   appointment: AppointmentListItem | null;
   isSubmitting?: boolean;
+  /** Lỗi server trả về khi hủy bị từ chối (vd quá hạn 6 tiếng) — hiện inline trong modal, modal giữ mở. */
+  serverError?: string | null;
   onClose: () => void;
   onConfirmCancel: (cancellationReason: string) => void;
 }
@@ -22,11 +24,18 @@ const QUICK_CANCEL_REASONS = [
 export function AppointmentCancelModal({
   appointment,
   isSubmitting = false,
+  serverError = null,
   onClose,
   onConfirmCancel,
 }: AppointmentCancelModalProps) {
   const [reason, setReason] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [dismissedServerError, setDismissedServerError] = useState<string | null>(null);
+
+  // Server error chỉ ẩn khi người dùng sửa/ghi đè lý do sau lần submit lỗi đó;
+  // submit lại với nội dung cũ thì lỗi mới (nếu có) sẽ thay thế.
+  const visibleServerError =
+    serverError && serverError !== dismissedServerError ? serverError : null;
 
   if (!appointment) return null;
 
@@ -62,6 +71,19 @@ export function AppointmentCancelModal({
           </div>
         </div>
 
+        {visibleServerError && (
+          <div
+            role="alert"
+            className="mt-4 rounded-xl border border-rose-300 bg-rose-50 p-3.5 text-xs text-rose-800"
+          >
+            <p className="flex items-center gap-1.5 font-bold">
+              <XCircle className="h-4 w-4 shrink-0 text-rose-600" aria-hidden="true" />
+              <span>Không thể hủy lịch hẹn</span>
+            </p>
+            <p className="mt-1 leading-relaxed">{visibleServerError}</p>
+          </div>
+        )}
+
         <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-900">
           <p className="flex items-center gap-1.5 font-bold">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
@@ -85,6 +107,7 @@ export function AppointmentCancelModal({
                 onClick={() => {
                   setReason(preset);
                   setValidationError(null);
+                  if (serverError) setDismissedServerError(serverError);
                 }}
                 className="rounded-lg border border-border bg-canvas px-2.5 py-1.5 text-left text-[11px] font-medium text-ink transition-colors hover:border-primary hover:bg-sky-50"
               >
@@ -105,6 +128,7 @@ export function AppointmentCancelModal({
             onChange={(event) => {
               setReason(event.target.value);
               if (validationError) setValidationError(null);
+              if (serverError) setDismissedServerError(serverError);
             }}
             placeholder="Nhập lý do hủy lịch hẹn (tối thiểu 10 ký tự)..."
             className="mt-1.5 w-full rounded-xl border border-border bg-white p-3 text-xs text-ink placeholder:text-slate-400 focus:border-primary focus:outline-none"
