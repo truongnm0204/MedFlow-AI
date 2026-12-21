@@ -2,7 +2,7 @@ namespace MedFlow.Application.DTOs.Visits;
 
 public sealed record CreateReturnToDoctorQueueEntryResponseDto(
     string QueueEntryId,
-    string TicketNo,
+    string? TicketNo,
     int QueueNumber,
     long VisitId,
     string VisitCode,
