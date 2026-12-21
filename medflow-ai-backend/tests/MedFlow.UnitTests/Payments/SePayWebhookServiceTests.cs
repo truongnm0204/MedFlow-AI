@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Payments;
 using MedFlow.Application.DTOs.Realtime;
 using MedFlow.Application.Interfaces.Persistence;
@@ -99,6 +100,108 @@ public sealed class SePayWebhookServiceTests : IDisposable
 
         Assert.Single(_publisher.PaymentNotifications);
         Assert.All(_publisher.PublishedWhileTransactionActive, active => Assert.False(active));
+    }
+
+    [Fact]
+    public async Task ShiftedDemoClock_PaidAtFollowsHospitalClockAndKeepsBankDateInReference()
+    {
+        // Demo clock dang lech: giao dich ngan hang den theo gio that (transaction_date thuoc mien
+        // thoi gian khac) nen paid_at phai theo dong ho benh vien luc xac nhan, khong theo
+        // transaction_date tho; goc ngan hang duoc giu trong external_reference de doi soat.
+        var demoClock = new DemoTimeProvider();
+        demoClock.SetOffset(TimeSpan.FromDays(2) + TimeSpan.FromHours(7));
+        var service = new SePayWebhookService(_db, _store, demoClock, _publisher);
+        var payment = AddChargePayment("MF100", 120_000m, PaymentStatuses.Pending);
+
+        var result = await service.HandleAsync(Request(content: payment.PaymentCode, amount: 120_000m));
+
+        Assert.Equal(PaymentGatewayOutcomes.Paid, result.Outcome);
+        var stored = await _db.Payments.FindAsync(payment.Id);
+        Assert.Equal(PaymentStatuses.Paid, stored!.Status);
+        var expectedPaidAt = HospitalClock.GetNow(demoClock);
+        Assert.NotNull(stored.PaidAt);
+        Assert.True(
+            Math.Abs((stored.PaidAt!.Value - expectedPaidAt).TotalSeconds) < 2,
+            $"paid_at phai theo dong ho benh vien demo ({expectedPaidAt:O}), thuc te {stored.PaidAt.Value:O}.");
+        Assert.NotEqual(new DateTime(2026, 11, 14, 10, 15, 0), stored.PaidAt);
+        Assert.Equal("FT-1|bank:2026-11-14 10:15:00", stored.ExternalReference);
+    }
+
+    [Fact]
+    public async Task RealClock_PaidAtKeepsBankTransactionDateAndRawReference()
+    {
+        // San xuat (khong demo): giu nguyen hanh vi cu ADR-0042 — paid_at = transaction_date,
+        // external_reference chi la referenceCode tho, khong nhung them gi.
+        var service = new SePayWebhookService(_db, _store, new FixedTime(FixedNow), _publisher);
+        var payment = AddChargePayment("MF100", 120_000m, PaymentStatuses.Pending);
+
+        var result = await service.HandleAsync(Request(content: payment.PaymentCode, amount: 120_000m));
+
+        Assert.Equal(PaymentGatewayOutcomes.Paid, result.Outcome);
+        var stored = await _db.Payments.FindAsync(payment.Id);
+        Assert.Equal(new DateTime(2026, 11, 14, 10, 15, 0), stored!.PaidAt);
+        Assert.Equal("FT-1", stored.ExternalReference);
+    }
+
+    [Fact]
+    public async Task DemoClockRegisteredButNotShifted_KeepsProductionSemantics()
+    {
+        // DemoTimeProvider dang ky nhung offset = 0 (chua ai doi gio demo) => dong ho that dang
+        // chay, xu ly y het production de khong sai lech du lieu doi soat.
+        var demoClock = new DemoTimeProvider();
+        var service = new SePayWebhookService(_db, _store, demoClock, _publisher);
+        var payment = AddChargePayment("MF100", 120_000m, PaymentStatuses.Pending);
+
+        var result = await service.HandleAsync(Request(content: payment.PaymentCode, amount: 120_000m));
+
+        Assert.Equal(PaymentGatewayOutcomes.Paid, result.Outcome);
+        var stored = await _db.Payments.FindAsync(payment.Id);
+        Assert.Equal(new DateTime(2026, 11, 14, 10, 15, 0), stored!.PaidAt);
+        Assert.Equal("FT-1", stored.ExternalReference);
+    }
+
+    [Fact]
+    public async Task ShiftedDemoClock_MissingBankDate_PaidAtHospitalClockWithoutBankSuffix()
+    {
+        // transaction_date khong parse duoc: paid_at van theo dong ho benh vien,
+        // external_reference khong co hau to bank vi khong con gi de giu lai.
+        var demoClock = new DemoTimeProvider();
+        demoClock.SetOffset(TimeSpan.FromDays(2));
+        var service = new SePayWebhookService(_db, _store, demoClock, _publisher);
+        var payment = AddChargePayment("MF100", 120_000m, PaymentStatuses.Pending);
+        var request = Request(content: payment.PaymentCode, amount: 120_000m);
+        request.TransactionDate = "khong-phai-ngay";
+
+        var result = await service.HandleAsync(request);
+
+        Assert.Equal(PaymentGatewayOutcomes.Paid, result.Outcome);
+        var stored = await _db.Payments.FindAsync(payment.Id);
+        var expectedPaidAt = HospitalClock.GetNow(demoClock);
+        Assert.NotNull(stored!.PaidAt);
+        Assert.True(
+            Math.Abs((stored.PaidAt!.Value - expectedPaidAt).TotalSeconds) < 2,
+            $"paid_at phai theo dong ho benh vien demo ({expectedPaidAt:O}), thuc te {stored.PaidAt.Value:O}.");
+        Assert.Equal("FT-1", stored.ExternalReference);
+    }
+
+    [Fact]
+    public async Task ShiftedDemoClock_LongReference_StillFitsMaxLength()
+    {
+        // referenceCode dai cham tran 150 ky tu: hau to bank bi cat theo gioi han cot,
+        // khong bao gio vuot do dai toi da cua external_reference.
+        var demoClock = new DemoTimeProvider();
+        demoClock.SetOffset(TimeSpan.FromDays(2));
+        var service = new SePayWebhookService(_db, _store, demoClock, _publisher);
+        var payment = AddChargePayment("MF100", 120_000m, PaymentStatuses.Pending);
+        var request = Request(content: payment.PaymentCode, amount: 120_000m);
+        request.ReferenceCode = new string('R', 150);
+
+        var result = await service.HandleAsync(request);
+
+        Assert.Equal(PaymentGatewayOutcomes.Paid, result.Outcome);
+        var stored = await _db.Payments.FindAsync(payment.Id);
+        Assert.NotNull(stored!.ExternalReference);
+        Assert.True(stored.ExternalReference!.Length <= 150);
     }
 
     [Theory]

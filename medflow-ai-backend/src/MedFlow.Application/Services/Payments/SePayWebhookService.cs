@@ -471,8 +471,11 @@ public sealed class SePayWebhookService : ISePayWebhookService
                         else if (totalReceived == expected)
                         {
                             payment.Status = PaymentStatuses.Paid;
-                            payment.PaidAt = ResolvePaidAt(request.TransactionDate);
-                            payment.ExternalReference = referenceCode;
+                            payment.PaidAt = ResolvePaidAt(request.TransactionDate, _timeProvider);
+                            payment.ExternalReference = ResolveExternalReference(
+                                referenceCode,
+                                request.TransactionDate,
+                                IsShiftedDemoClock(_timeProvider));
                             outcome = PaymentGatewayOutcomes.Paid;
 
                             AddConfirmedAudit(hospitalId, payment, code!, amount, totalReceived, expected, externalId, outcome, targetChargeIds);
@@ -581,9 +584,12 @@ public sealed class SePayWebhookService : ISePayWebhookService
                             HospitalClock.GetUtcNow(_timeProvider));
 
                         payment.Status = PaymentStatuses.Paid;
-                        payment.PaidAt = ResolvePaidAt(request.TransactionDate);
+                        payment.PaidAt = ResolvePaidAt(request.TransactionDate, _timeProvider);
                         payment.PaymentMethod ??= PaymentMethods.VietQr;
-                        payment.ExternalReference = referenceCode;
+                        payment.ExternalReference = ResolveExternalReference(
+                            referenceCode,
+                            request.TransactionDate,
+                            IsShiftedDemoClock(_timeProvider));
 
                         foreach (var pa in thisPaymentAllocations)
                         {
@@ -1054,7 +1060,53 @@ public sealed class SePayWebhookService : ISePayWebhookService
         });
     }
 
-    private DateTime ResolvePaidAt(string? raw)
+    /// <summary>
+    /// Mốc thanh toán trong miền nghiệp vụ (timestamp without time zone, giờ bệnh viện).
+    /// Khi demo clock đang lệch (<see cref="DemoTimeProvider.IsShifted"/>), giờ ngân hàng thật trong
+    /// transaction_date không còn cùng miền thời gian với created_at/timeline nên paid_at phải theo
+    /// đồng hồ bệnh viện tại lúc xác nhận; transaction_date gốc được giữ trong external_reference
+    /// (<see cref="ResolveExternalReference"/>) để đối soát. Khi không demo (production), giữ nguyên
+    /// hành vi cũ: paid_at = transaction_date theo ADR-0042 §5.
+    /// </summary>
+    private DateTime ResolvePaidAt(string? raw, TimeProvider timeProvider)
+    {
+        if (!IsShiftedDemoClock(timeProvider)
+            && TryParseBankTransactionDate(raw) is { } parsed)
+        {
+            return parsed;
+        }
+
+        return HospitalClock.GetNow(timeProvider);
+    }
+
+    /// <summary>
+    /// External reference cho đối soát ngân hàng. Chỉ dùng chuẩn mới khi demo clock đang lệch:
+    /// nhúng kèm transaction_date gốc của giao dịch ngân hàng (miền giờ thật) vì paid_at lúc này
+    /// là giờ bệnh viện. Production giữ nguyên referenceCode thô vì paid_at đã là transaction_date.
+    /// </summary>
+    internal static string? ResolveExternalReference(
+        string? referenceCode,
+        string? rawTransactionDate,
+        bool embedBankTransactionDate)
+    {
+        var trimmed = TrimTo(referenceCode, MaxReferenceLength);
+        if (!embedBankTransactionDate
+            || TryParseBankTransactionDate(rawTransactionDate) is not { } bankTime)
+        {
+            return trimmed;
+        }
+
+        var bankPart = $"bank:{bankTime:yyyy-MM-dd HH:mm:ss}";
+        if (string.IsNullOrWhiteSpace(trimmed))
+            return TrimTo(bankPart, MaxReferenceLength);
+
+        return TrimTo($"{trimmed}|{bankPart}", MaxReferenceLength);
+    }
+
+    private static bool IsShiftedDemoClock(TimeProvider timeProvider)
+        => timeProvider is DemoTimeProvider { IsShifted: true };
+
+    private static DateTime? TryParseBankTransactionDate(string? raw)
     {
         if (!string.IsNullOrWhiteSpace(raw)
             && DateTime.TryParseExact(
@@ -1067,7 +1119,7 @@ public sealed class SePayWebhookService : ISePayWebhookService
             return DateTime.SpecifyKind(parsed, DateTimeKind.Unspecified);
         }
 
-        return HospitalClock.GetNow(_timeProvider);
+        return null;
     }
 
     private static async Task SafeRollbackAsync(IDbContextTransaction tx, CancellationToken ct)
