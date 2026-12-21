@@ -12,6 +12,7 @@ import { clearAllAdminDrafts } from '@/shared/lib/admin-draft-storage';
 import { notifyAuthSessionInvalidated } from '@/shared/lib/navigation-guard-manager';
 import { queryClient } from '@/shared/lib/query-client';
 
+import { resetAiChatSession } from '@/features/ai/store/ai-chat.store';
 import type { UserDto } from '../types/auth.types';
 
 export {
@@ -190,6 +191,8 @@ export const useAuthStore = create<AuthState>()(
       clearAuth: () => {
         notifyAuthSessionInvalidated();
         clearAllAdminDrafts();
+        // Dọn lịch sử chat AI trong phiên — tin nhắn chứa triệu chứng (PHI).
+        resetAiChatSession();
         clearRefreshCooldownStorage();
         syncTokenStorage(null, null);
         const nextEpoch = get().sessionEpoch + 1;
@@ -287,6 +290,8 @@ export function syncAuthStateFromStorage(): void {
     try {
       notifyAuthSessionInvalidated();
       clearAllAdminDrafts();
+      // Đồng bộ logout từ tab khác: cũng dọn lịch sử chat AI của phiên.
+      resetAiChatSession();
       useAuthStore.setState({
         user: null,
         accessToken: null,

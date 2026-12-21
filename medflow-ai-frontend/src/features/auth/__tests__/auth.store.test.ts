@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useAiChatStore } from '@/features/ai/store/ai-chat.store';
 import { queryClient } from '@/shared/lib/query-client';
 
 import {
@@ -21,6 +22,7 @@ const mockUser: UserDto = {
 describe('auth.store & multi-tab synchronization', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     queryClient.clear();
     useAuthStore.setState({
       user: null,
@@ -29,6 +31,7 @@ describe('auth.store & multi-tab synchronization', () => {
       isAuthenticated: false,
       sessionEpoch: 0,
     });
+    useAiChatStore.setState({ messages: [], ownerUserId: null });
   });
 
   it('setAuth lưu user + tokens + đánh dấu authenticated + tăng sessionEpoch', () => {
@@ -85,6 +88,51 @@ describe('auth.store & multi-tab synchronization', () => {
     expect(s.accessToken).toBe('token-a');
     expect(s.refreshToken).toBe('token-r');
     expect(s.isAuthenticated).toBe(true);
+  });
+
+  it('clearAuth xoá lịch sử chat AI trong phiên (PHI)', () => {
+    useAuthStore.getState().setAuth({
+      user: mockUser,
+      accessToken: 'a',
+      refreshToken: 'r',
+    });
+    useAiChatStore.setState({
+      messages: [{ id: 'm1', role: 'patient', text: 'triệu chứng nhạy cảm' }],
+      ownerUserId: '1',
+    });
+
+    useAuthStore.getState().clearAuth();
+
+    expect(useAiChatStore.getState().messages).toHaveLength(0);
+    expect(useAiChatStore.getState().ownerUserId).toBeNull();
+  });
+
+  it('logout đồng bộ từ tab khác cũng xoá lịch sử chat AI', () => {
+    useAuthStore.getState().setAuth({
+      user: mockUser,
+      accessToken: 'a-live',
+      refreshToken: 'r-live',
+    });
+    useAiChatStore.setState({
+      messages: [{ id: 'm1', role: 'patient', text: 'tin trong phiên' }],
+      ownerUserId: '1',
+    });
+
+    // Giả lập Tab A xoá token trong localStorage.
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    localStorage.setItem(
+      AUTH_STORAGE_KEY,
+      JSON.stringify({
+        state: { user: null, accessToken: null, refreshToken: null, sessionEpoch: 2 },
+        version: 0,
+      }),
+    );
+
+    window.dispatchEvent(new StorageEvent('storage', { key: ACCESS_TOKEN_KEY }));
+
+    expect(useAiChatStore.getState().messages).toHaveLength(0);
+    expect(useAiChatStore.getState().ownerUserId).toBeNull();
   });
 
   it('clearAuth xoá state + localStorage', () => {

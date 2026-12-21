@@ -34,7 +34,10 @@ export interface AiChatResponse {
   suggestions: AiChatServiceSuggestion[];
 }
 
-/** Trạng thái một tin nhắn trong phiên chat (chỉ giữ trong memory, không persist). */
+/**
+ * Trạng thái một tin nhắn trong phiên chat — persist vào sessionStorage qua
+ * `ai-chat.store` (riêng tin `isPending` không persist vì request đã chết khi reload).
+ */
 export interface AiChatMessage {
   id: string;
   role: 'patient' | 'assistant';
