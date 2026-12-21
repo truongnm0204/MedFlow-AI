@@ -7,9 +7,13 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
-import type { QrPaymentIssueKind } from '@/features/payment/types/payment.types';
+import type {
+  QrPaymentIssueKind,
+  VisitChargesResponse,
+} from '@/features/payment/types/payment.types';
 import { formatCountdown, formatVnd } from '@/features/payment/utils/payment-format';
 import { useRemainingMs } from '@/features/payment/hooks/use-remaining-ms';
+import type { VisitPaymentSettlementQuery } from '@/features/payment/hooks/use-visit-payment-settlement';
 
 import { useGeneratePharmacyQrMutation } from '../hooks/use-pharmacy-charges';
 
@@ -18,6 +22,8 @@ interface MedicineChargeQrModalProps {
   rxCode?: string;
   chargeIds: number[];
   totalDue: number;
+  /** Query charges dùng chung của panel (realtime + polling fallback). */
+  chargesQuery: VisitPaymentSettlementQuery | { data?: VisitChargesResponse };
   onClose: () => void;
   /** Tải lại danh sách khoản thu; trả về true khi đã hết khoản phải thu. */
   onCheckPayment: () => Promise<boolean>;
@@ -42,6 +48,7 @@ export function MedicineChargeQrModal({
   rxCode,
   chargeIds,
   totalDue,
+  chargesQuery,
   onClose,
   onCheckPayment,
 }: MedicineChargeQrModalProps) {
@@ -62,7 +69,28 @@ export function MedicineChargeQrModal({
   }, []);
 
   const normalizedStatus = qr?.status?.trim().toUpperCase() ?? '';
-  const isAlreadyPaid = qr?.issueKind === 'ALREADY_PAID' || normalizedStatus === 'PAID';
+
+  // Trạng thái PAID derive từ charges (webhook cập nhật qua realtime/polling),
+  // KHÔNG từ snapshot qr.status — snapshot không bao giờ đổi sau khi tạo mã.
+  const chargesSettlementPaid = useMemo(() => {
+    const data = chargesQuery.data;
+    if (!data) return false;
+    if (data.settlementStatus === 'PAID') return true;
+    const targetIds = new Set(chargeIds);
+    if (targetIds.size === 0) return false;
+    const lines = data.charges.filter((l) => l.chargeId != null && targetIds.has(l.chargeId));
+    if (lines.length === 0) return false;
+    return lines.every((l) => {
+      const settlement = (l.lineSettlementStatus ?? '').toUpperCase();
+      if (['PAID', 'WAIVED', 'CANCELLED', 'PAID_NOT_PERFORMED'].includes(settlement)) {
+        return true;
+      }
+      return (l.paymentStatus ?? '').toUpperCase() === 'PAID';
+    });
+  }, [chargesQuery.data, chargeIds]);
+
+  const isAlreadyPaid =
+    qr?.issueKind === 'ALREADY_PAID' || normalizedStatus === 'PAID' || chargesSettlementPaid;
   const expiresAtMs = useMemo(() => {
     if (!qr?.expiresAtLocal) return null;
     const parsed = new Date(qr.expiresAtLocal).getTime();
@@ -150,7 +178,8 @@ export function MedicineChargeQrModal({
                 <span className="font-semibold">
                   Các khoản tiền thuốc đã được thanh toán {formatVnd(qr.amount)}.
                 </span>{' '}
-                Mã phiếu thu {qr.paymentCode}. Có thể đóng cửa sổ này và bàn giao thuốc.
+                Mã phiếu thu {qr.paymentCode ?? chargesQuery.data?.paymentCode ?? '—'}. Có thể đóng
+                cửa sổ này và bàn giao thuốc.
               </Alert>
             ) : (
               <div className="grid gap-5 sm:grid-cols-[184px_1fr] sm:items-start">

@@ -55,7 +55,7 @@ export function MedicineChargePanel({
   rxCode,
   onPaymentChecked,
 }: MedicineChargePanelProps) {
-  const chargesQuery = usePharmacyVisitCharges(visitIdOrCode);
+  const chargesQuery = usePharmacyVisitCharges(visitIdOrCode, rxCode);
   const [collectMode, setCollectMode] = useState<'cash' | 'qr' | null>(null);
 
   const data = chargesQuery.data;
@@ -205,6 +205,7 @@ export function MedicineChargePanel({
           rxCode={rxCode}
           chargeIds={payableChargeIds}
           totalDue={totalDue}
+          chargesQuery={chargesQuery}
           onClose={() => setCollectMode(null)}
           onCheckPayment={handleCheckPayment}
         />

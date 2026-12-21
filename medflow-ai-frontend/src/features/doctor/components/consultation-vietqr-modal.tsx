@@ -1,9 +1,10 @@
 import { QrCode, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { PaymentQrCard } from '@/features/payment/components/payment-qr-card';
 import { useRemainingMs } from '@/features/payment/hooks/use-remaining-ms';
+import { useVisitPaymentSettlement } from '@/features/payment/hooks/use-visit-payment-settlement';
 import type {
   GenerateQrPaymentResponse,
   VisitChargeLine,
@@ -68,11 +69,12 @@ export function ConsultationVietQrModal({
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const remainingMs = useRemainingMs(expiresAt);
 
-  const chargesQuery = useQuery({
-    queryKey: ['doctor-visit-charges', visitIdOrCode],
-    queryFn: () => fetchDoctorVisitChargesApi(visitIdOrCode),
-    enabled: open && Boolean(visitIdOrCode.trim()),
-  });
+  const chargesQuery = useVisitPaymentSettlement(
+    visitIdOrCode,
+    ['doctor-visit-charges', visitIdOrCode],
+    fetchDoctorVisitChargesApi,
+    { enabled: open },
+  );
 
   const qrMutation = useMutation({
     mutationFn: (chargeIds: number[]) =>
@@ -113,6 +115,24 @@ export function ConsultationVietQrModal({
 
   const isExpired = expiresAt !== null && remainingMs === 0;
 
+  // KHÔNG tin snapshot qr.status lúc tạo — webhook ngân hàng cập nhật qua charges.
+  // PAID khi settlement tổng PAID hoặc mọi khoản trong QR đều không còn UNPAID.
+  const selectedSettlementPaid = useMemo(() => {
+    if (!charges) return false;
+    if (charges.settlementStatus === 'PAID') return true;
+    if (!qr) return false;
+    const allocatedIds = (qr.allocations ?? [])
+      .map((a) => a.visitChargeId)
+      .filter((id): id is number => id != null);
+    const targetIds = allocatedIds.length > 0 ? new Set(allocatedIds) : new Set(selectedIds);
+    if (targetIds.size === 0) return false;
+    const lines = charges.charges.filter((l) => l.chargeId != null && targetIds.has(l.chargeId));
+    if (lines.length === 0) return false;
+    return lines.every((l) => (l.lineSettlementStatus ?? 'UNPAID') !== 'UNPAID');
+  }, [charges, qr, selectedIds]);
+
+  const isQrPaid = qr !== null && selectedSettlementPaid;
+
   return (
     <Modal open={open} onClose={onClose} maxWidth="max-w-2xl">
       <div className="p-6 space-y-4">
@@ -152,47 +172,77 @@ export function ConsultationVietQrModal({
 
             {qr ? (
               <div className="space-y-3">
-                <PaymentQrCard qr={qr} remainingMs={remainingMs} isExpired={isExpired} />
-                <div className="flex items-center justify-between gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setQr(null);
-                      setExpiresAt(null);
-                    }}
-                  >
-                    Chọn lại danh sách dịch vụ
-                  </Button>
-                  <div className="flex items-center gap-2">
-                    {(isExpired ||
-                      (qr.status?.trim().toUpperCase() !== 'PENDING' &&
-                        qr.status?.trim().toUpperCase() !== 'PAID')) &&
-                    selectedIds.length > 0 ? (
+                {isQrPaid ? (
+                  <div className="space-y-3">
+                    <Alert tone="success">
+                      <span className="font-semibold">
+                        Đã thanh toán {formatVnd(qr.amount)} — mã phiếu thu {qr.paymentCode}.
+                      </span>{' '}
+                      Trạng thái cập nhật tự động từ cổng ngân hàng; danh sách dịch vụ phía dưới đã
+                      được làm mới.
+                    </Alert>
+                    <div className="flex items-center justify-end gap-2">
                       <Button
                         type="button"
-                        variant="primary"
+                        variant="secondary"
                         size="sm"
-                        loading={qrMutation.isPending}
-                        onClick={() => void qrMutation.mutateAsync(selectedIds)}
+                        onClick={() => {
+                          setQr(null);
+                          setExpiresAt(null);
+                        }}
                       >
-                        <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Tạo mã VietQR mới</span>
+                        Xem danh sách dịch vụ
                       </Button>
-                    ) : null}
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      loading={chargesQuery.isFetching}
-                      onClick={() => void chargesQuery.refetch()}
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Làm mới trạng thái</span>
-                    </Button>
+                      <Button type="button" variant="primary" size="sm" onClick={onClose}>
+                        Đóng
+                      </Button>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <>
+                    <PaymentQrCard qr={qr} remainingMs={remainingMs} isExpired={isExpired} />
+                    <div className="flex items-center justify-between gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setQr(null);
+                          setExpiresAt(null);
+                        }}
+                      >
+                        Chọn lại danh sách dịch vụ
+                      </Button>
+                      <div className="flex items-center gap-2">
+                        {(isExpired ||
+                          (qr.status?.trim().toUpperCase() !== 'PENDING' &&
+                            qr.status?.trim().toUpperCase() !== 'PAID')) &&
+                        selectedIds.length > 0 ? (
+                          <Button
+                            type="button"
+                            variant="primary"
+                            size="sm"
+                            loading={qrMutation.isPending}
+                            onClick={() => void qrMutation.mutateAsync(selectedIds)}
+                          >
+                            <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Tạo mã VietQR mới</span>
+                          </Button>
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          loading={chargesQuery.isFetching}
+                          onClick={() => void chargesQuery.refetch()}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Làm mới trạng thái</span>
+                        </Button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             ) : (
               <>
