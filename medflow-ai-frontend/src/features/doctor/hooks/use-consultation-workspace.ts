@@ -234,16 +234,24 @@ export function useCreateDiagnosticOrder() {
     mutationFn: ({ idOrCode, payload }) => createDiagnosticOrder(idOrCode, payload),
     onSuccess: (data, variables) => {
       const normalized = variables.idOrCode.trim();
-      queryClient.setQueryData(['doctor', 'consultation', normalized], data);
-      if (data.visit?.visitCode) {
-        queryClient.setQueryData(['doctor', 'consultation', data.visit.visitCode], data);
-      }
+      syncConsultationWorkspaceCache(queryClient, normalized, data);
+      // Refetch đúng query workspace gốc để `clinicalContext.diagnosticSummary.totalDiagnosticOrders`
+      // và `diagnosticOrders` cập nhật ngay cả khi response tạo phiếu thiếu snapshot mới nhất.
+      void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'consultation'],
+        refetchType: 'all',
+      });
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'consultation', normalized, 'diagnostic-orders'],
       });
       if (data.visit?.visitCode) {
         void queryClient.invalidateQueries({
           queryKey: ['doctor', 'consultation', data.visit.visitCode, 'diagnostic-orders'],
+        });
+      }
+      if (data.visit?.visitId) {
+        void queryClient.invalidateQueries({
+          queryKey: ['doctor', 'consultation', `vis-${data.visit.visitId}`, 'diagnostic-orders'],
         });
       }
       void queryClient.invalidateQueries({
@@ -254,6 +262,17 @@ export function useCreateDiagnosticOrder() {
           queryKey: ['doctor', 'consultation', data.visit.visitCode, 'diagnostic-results'],
         });
       }
+      if (data.visit?.visitId) {
+        void queryClient.invalidateQueries({
+          queryKey: ['doctor', 'consultation', `vis-${data.visit.visitId}`, 'diagnostic-results'],
+        });
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ['visits', 'timeline'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['doctor', 'medical-history'],
+      });
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'assigned-queue'],
       });
