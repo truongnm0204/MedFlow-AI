@@ -1,10 +1,13 @@
-import { Bot, Info, X } from 'lucide-react';
+import { Bot, Info, RotateCcw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+
+import { useAuthStore } from '@/features/auth/store/auth.store';
 
 import { composeAiChatMessage } from '../api/ai-chat.api';
 import { resolveAiChatErrorMessage } from '../api/ai-chat-error';
 import { useAiChatMutation } from '../hooks/use-ai-chat';
 import { AI_CHAT_MESSAGE_MAX_LENGTH } from '../schemas/ai-chat.schemas';
+import { ensureAiChatOwner, useAiChatStore } from '../store/ai-chat.store';
 import type { AiChatMessage } from '../types/ai-chat.types';
 import { AiChatComposer } from './ai-chat-composer';
 import { AiChatMessageList } from './ai-chat-message-list';
@@ -42,16 +45,26 @@ function extractPreviousUserMessage(
 }
 
 /**
- * Khung chat trợ lý AI cho bệnh nhân. Tin nhắn chỉ giữ trong state component —
- * panel unmount khi đóng nên lịch sử phiên tự mất, không persist.
+ * Khung chat trợ lý AI cho bệnh nhân. Tin nhắn giữ trong Zustand store persist vào
+ * sessionStorage — đóng/mở panel hay reload trang trong cùng tab vẫn còn lịch sử;
+ * đóng tab, đăng xuất hoặc đổi tài khoản thì xoá sạch (chống lộ PHI).
  */
 export function AiChatPanel({ onClose }: AiChatPanelProps) {
-  const [messages, setMessages] = useState<AiChatMessage[]>([]);
+  const messages = useAiChatStore((s) => s.messages);
+  const addMessage = useAiChatStore((s) => s.addMessage);
+  const replaceMessage = useAiChatStore((s) => s.replaceMessage);
+  const reset = useAiChatStore((s) => s.reset);
+  const currentUserId = useAuthStore((s) => s.user?.id ?? null);
   const [input, setInput] = useState('');
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const mutation = useAiChatMutation();
 
   const isSending = mutation.isPending;
+
+  // Chống lộ chat cho người khác: đổi user trên cùng tab → xoá lịch sử của user trước.
+  useEffect(() => {
+    ensureAiChatOwner(currentUserId);
+  }, [currentUserId]);
 
   useEffect(() => {
     const container = scrollContainerRef.current;
@@ -85,39 +98,28 @@ export function AiChatPanel({ onClose }: AiChatPanelProps) {
       isPending: true,
     };
 
-    setMessages((current) => [...current, patientMessage, pendingMessage]);
+    addMessage(patientMessage);
+    addMessage(pendingMessage);
     setInput('');
 
     mutation.mutate(outgoing, {
       onSuccess: (response) => {
-        setMessages((current) =>
-          current.map((message) =>
-            message.id === pendingId
-              ? {
-                  ...message,
-                  isPending: false,
-                  text: response.answer.trim() !== '' ? response.answer : FALLBACK_ANSWER_MESSAGE,
-                  isUrgent: response.isUrgent,
-                  suggestions: response.isUrgent ? [] : response.suggestions,
-                  needsMoreInfo: response.needsMoreInfo,
-                }
-              : message,
-          ),
-        );
+        replaceMessage(pendingId, {
+          ...pendingMessage,
+          isPending: false,
+          text: response.answer.trim() !== '' ? response.answer : FALLBACK_ANSWER_MESSAGE,
+          isUrgent: response.isUrgent,
+          suggestions: response.isUrgent ? [] : response.suggestions,
+          needsMoreInfo: response.needsMoreInfo,
+        });
       },
       onError: (error) => {
-        setMessages((current) =>
-          current.map((message) =>
-            message.id === pendingId
-              ? {
-                  ...message,
-                  isPending: false,
-                  isError: true,
-                  text: resolveAiChatErrorMessage(error),
-                }
-              : message,
-          ),
-        );
+        replaceMessage(pendingId, {
+          ...pendingMessage,
+          isPending: false,
+          isError: true,
+          text: resolveAiChatErrorMessage(error),
+        });
       },
     });
   };
@@ -137,6 +139,17 @@ export function AiChatPanel({ onClose }: AiChatPanelProps) {
           <p className="text-sm font-extrabold text-ink">Trợ lý AI MedFlow</p>
           <p className="text-[11px] text-sub">Hỗ trợ chọn khoa &amp; đặt lịch khám</p>
         </div>
+        {messages.length > 0 && (
+          <button
+            type="button"
+            onClick={reset}
+            aria-label="Cuộc trò chuyện mới"
+            title="Cuộc trò chuyện mới"
+            className="rounded-lg p-2 text-sub transition-colors hover:bg-slate-100 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}
