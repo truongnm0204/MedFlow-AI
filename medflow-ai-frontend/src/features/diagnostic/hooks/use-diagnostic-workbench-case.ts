@@ -48,11 +48,20 @@ export function useDiagnosticWorkbenchCase({
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
+  const normalizedDetailKey = selectedOrderCode?.trim() ?? '';
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'my-room-queue'] });
     void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'results'] });
     void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'orders'] });
     void queryClient.invalidateQueries({ queryKey: ['diagnostic', 'queue'] });
+    // Invalidate trực tiếp chi tiết phiếu đang mở: prefix ['diagnostic','results'] đã khớp,
+    // nhưng invalidate exact giúp panel đổi trạng thái ngay cả khi observer đang inactive
+    // trong một frame (refetch active-first) — tránh hiển thị ORDERED cũ sau xác nhận.
+    if (normalizedDetailKey) {
+      void queryClient.invalidateQueries({
+        queryKey: ['diagnostic', 'results', 'entry', 'detail', normalizedDetailKey],
+      });
+    }
   };
 
   const queueActions = useDiagnosticWorkbenchQueueActions({

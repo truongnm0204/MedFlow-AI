@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -57,6 +57,33 @@ export interface CallQueueEntryVariables {
   note?: string | null;
 }
 
+/**
+ * Invalidate mọi biến thể exact của assigned-queue. Prefix ['doctor','assigned-queue'] đã khớp
+ * theo partial-matching của TanStack, nhưng invalidate thêm key đúng params đang cache để bảo
+ * đảm observer active nào cũng refetch ngay một nhịp (kể cả key với queueDate đang chọn) —
+ * tránh bàn khám phải chờ poll 15–30s sau khi gọi bệnh nhân.
+ */
+function invalidateDoctorQueueRelated(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({
+    queryKey: ['doctor', 'assigned-queue'],
+  });
+  void queryClient.invalidateQueries({
+    queryKey: ['doctor', 'assigned-queue', null],
+  });
+  void queryClient.invalidateQueries({
+    queryKey: ['doctor', 'consultation'],
+  });
+  void queryClient.invalidateQueries({
+    queryKey: ['doctor', 'dashboard'],
+  });
+  void queryClient.invalidateQueries({
+    queryKey: ['reception', 'examination-queue'],
+  });
+  void queryClient.invalidateQueries({
+    queryKey: ['reception', 'room-summary'],
+  });
+}
+
 export function useCallQueueEntryMutation() {
   const queryClient = useQueryClient();
 
@@ -64,24 +91,7 @@ export function useCallQueueEntryMutation() {
     mutationFn: ({ idOrCode, note }) => callQueueEntry(idOrCode, note),
     onSuccess: () => {
       // Workbench "Hàng đợi của tôi" dùng chung key này với trang Hàng đợi được phân công.
-      void queryClient.invalidateQueries({
-        queryKey: ['doctor', 'consultation'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['doctor', 'assigned-queue'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['doctor', 'consultation'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['doctor', 'dashboard'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['reception', 'examination-queue'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['reception', 'room-summary'],
-      });
+      invalidateDoctorQueueRelated(queryClient);
     },
   });
 }
@@ -92,21 +102,7 @@ export function useCallNextDoctorPatient() {
   return useMutation<DoctorCallNextResponseDto, unknown, CallNextDoctorPatientVariables>({
     mutationFn: ({ servicePointId, payload }) => callNextDoctorPatient(servicePointId, payload),
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ['doctor', 'consultation'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['doctor', 'assigned-queue'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['doctor', 'consultation'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['doctor', 'dashboard'],
-      });
-      void queryClient.invalidateQueries({
-        queryKey: ['reception', 'examination-queue'],
-      });
+      invalidateDoctorQueueRelated(queryClient);
     },
   });
 }
