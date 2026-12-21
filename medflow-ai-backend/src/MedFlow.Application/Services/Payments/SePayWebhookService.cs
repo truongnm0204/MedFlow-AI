@@ -93,11 +93,24 @@ public sealed class SePayWebhookService : ISePayWebhookService
             throw new ValidationException(InvalidAmountMessage);
 
         if (!string.Equals(request.TransferType?.Trim(), "in", StringComparison.OrdinalIgnoreCase))
+        {
+            _logger?.LogInformation(
+                "SePay webhook bo qua: giao dich khong phai tien vao (transferType={TransferType}), ma tham chieu={ExternalId}, luc {ReceivedAtUtc:O}.",
+                request.TransferType,
+                request.Id,
+                HospitalClock.GetUtcNow(_timeProvider));
             return new SePayWebhookResult(true, PaymentGatewayOutcomes.Ignored);
+        }
 
         var externalId = request.Id.ToString(CultureInfo.InvariantCulture);
         if (await _store.ExistsAsync(Provider, externalId, ct))
+        {
+            _logger?.LogInformation(
+                "SePay webhook bo qua: giao dich trung (da xu ly), ma tham chieu={ExternalId}, luc {ReceivedAtUtc:O}.",
+                externalId,
+                HospitalClock.GetUtcNow(_timeProvider));
             return new SePayWebhookResult(true, PaymentGatewayOutcomes.Ignored);
+        }
 
         var code = ExtractCode(request);
         var referenceCode = TrimTo(request.ReferenceCode, MaxReferenceLength);
@@ -139,6 +152,12 @@ public sealed class SePayWebhookService : ISePayWebhookService
                     _store.Add(unmatchedEvent);
                     await _db.SaveChangesAsync(ct);
                     await tx.CommitAsync(ct);
+                    _logger?.LogInformation(
+                        "SePay webhook khong khop: khong tim thay payment cho ma MF={PaymentCode}, so tien={Amount}, ma tham chieu={ExternalId}, luc {ReceivedAtUtc:O}.",
+                        code ?? "(khong tach duoc)",
+                        amount,
+                        externalId,
+                        HospitalClock.GetUtcNow(_timeProvider));
                     return new SePayWebhookResult(true, PaymentGatewayOutcomes.Unmatched);
                 }
 
@@ -755,6 +774,15 @@ public sealed class SePayWebhookService : ISePayWebhookService
             }
         }
 
+        _logger?.LogInformation(
+            "SePay webhook ket qua={OutcomeLabel} (outcome={Outcome}): ma MF={PaymentCode}, so tien={Amount}, ma tham chieu={ExternalId}, luc {ReceivedAtUtc:O}.",
+            DescribeOutcome(outcome),
+            outcome,
+            code ?? "(khong tach duoc)",
+            amount,
+            externalId,
+            HospitalClock.GetUtcNow(_timeProvider));
+
         return new SePayWebhookResult(
             true,
             outcome,
@@ -762,6 +790,20 @@ public sealed class SePayWebhookService : ISePayWebhookService
             postCommitEnrollment?.OutcomeCode,
             postCommitEnrollment?.QueueEntry?.QueueEntryId);
     }
+
+    // Chi map ket qua khop sang nhan tieng Viet de doc log; KHONG thay doi luong xu ly.
+    private static string DescribeOutcome(string? outcome) => outcome switch
+    {
+        PaymentGatewayOutcomes.Paid => "KHOP-PAID",
+        PaymentGatewayOutcomes.Partial => "SAI-TIEN-THIEU",
+        PaymentGatewayOutcomes.Overpaid => "SAI-TIEN-THUA",
+        PaymentGatewayOutcomes.Unmatched => "KHONG-KHOP",
+        PaymentGatewayOutcomes.Ignored => "BO-QUA",
+        PaymentGatewayOutcomes.AlreadyClosed => "DA-DONG",
+        CancelledServiceRefundRequiredOutcome => "HUY-CAN-HOAN",
+        DuplicateChargeReconcileOutcome => "TRUNG-CAN-DOI-SOAT",
+        _ => outcome ?? "KHONG-RO",
+    };
 
     internal static string? ExtractCode(SePayWebhookRequest request)
     {
