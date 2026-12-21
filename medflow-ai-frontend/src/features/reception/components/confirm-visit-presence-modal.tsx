@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { QrCode, Stethoscope, UserCheck } from 'lucide-react';
+import { Stethoscope, UserCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
@@ -32,25 +32,9 @@ type PresenceMethod = 'QR' | 'NURSE';
 
 const NOTE_MAX_LENGTH = 500;
 
-const METHOD_OPTIONS: ReadonlyArray<{
-  value: PresenceMethod;
-  label: string;
-  description: string;
-  icon: typeof QrCode;
-}> = [
-  {
-    value: 'QR',
-    label: 'Quét QR tại phòng',
-    description: 'Bệnh nhân quét mã QR tại phòng khám để xác nhận đã đến.',
-    icon: QrCode,
-  },
-  {
-    value: 'NURSE',
-    label: 'Điều dưỡng xác nhận',
-    description: 'Điều dưỡng/lễ tân xác nhận trực tiếp bệnh nhân đang có mặt tại phòng.',
-    icon: Stethoscope,
-  },
-];
+// QR tại phòng chưa vận hành thật — chỉ cho phép điều dưỡng/lễ tân xác nhận.
+// Backend vẫn chấp nhận cả QR, FE chỉ gửi NURSE.
+const FIXED_METHOD: PresenceMethod = 'NURSE';
 
 export function ConfirmVisitPresenceModal({
   open,
@@ -59,7 +43,6 @@ export function ConfirmVisitPresenceModal({
   onConfirmed,
 }: ConfirmVisitPresenceModalProps) {
   const queryClient = useQueryClient();
-  const [method, setMethod] = useState<PresenceMethod>('QR');
   const [note, setNote] = useState('');
 
   const mutation = useMutation<
@@ -98,7 +81,7 @@ export function ConfirmVisitPresenceModal({
     event.preventDefault();
     if (noteTooLong) return;
     const trimmed = note.trim();
-    mutation.mutate({ method, note: trimmed ? trimmed : undefined });
+    mutation.mutate({ method: FIXED_METHOD, note: trimmed ? trimmed : undefined });
   }
 
   return (
@@ -131,41 +114,18 @@ export function ConfirmVisitPresenceModal({
           </div>
         ) : null}
 
-        <fieldset>
-          <legend className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-navy">
-            Phương thức xác nhận
-          </legend>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {METHOD_OPTIONS.map((option) => {
-              const Icon = option.icon;
-              const selected = method === option.value;
-              return (
-                <label
-                  key={option.value}
-                  className={`flex cursor-pointer flex-col gap-1 rounded-xl border p-3 text-left transition-colors ${
-                    selected
-                      ? 'border-primary bg-sky-50/70 ring-2 ring-primary/30'
-                      : 'border-border bg-white hover:border-primary/60'
-                  }`}
-                >
-                  <span className="flex items-center gap-2 text-sm font-bold text-ink">
-                    <input
-                      type="radio"
-                      name="presence-method"
-                      value={option.value}
-                      checked={selected}
-                      onChange={() => setMethod(option.value)}
-                      className="size-4"
-                    />
-                    <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
-                    {option.label}
-                  </span>
-                  <span className="text-[11px] leading-relaxed text-sub">{option.description}</span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
+        <div
+          data-testid="presence-method-fixed"
+          className="flex flex-col gap-1 rounded-xl border border-primary bg-sky-50/70 p-3 ring-2 ring-primary/30"
+        >
+          <span className="flex items-center gap-2 text-sm font-bold text-ink">
+            <Stethoscope className="h-4 w-4 text-primary" aria-hidden="true" />
+            Điều dưỡng xác nhận
+          </span>
+          <span className="text-[11px] leading-relaxed text-sub">
+            Điều dưỡng/lễ tân xác nhận trực tiếp bệnh nhân đang có mặt tại phòng.
+          </span>
+        </div>
 
         <div>
           <label
@@ -181,7 +141,7 @@ export function ConfirmVisitPresenceModal({
             rows={2}
             aria-invalid={noteTooLong}
             className="w-full rounded-lg border border-border bg-canvas px-3 py-2 text-sm text-ink"
-            placeholder="vd: Bệnh nhân quét QR tại cửa phòng 102"
+            placeholder="vd: Điều dưỡng xác nhận bệnh nhân đã có mặt tại phòng 102"
           />
           <div className="mt-1 flex items-center justify-between text-[11px]">
             <span className={noteTooLong ? 'font-semibold text-rose-600' : 'text-sub'}>

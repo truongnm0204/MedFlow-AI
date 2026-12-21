@@ -57,21 +57,32 @@ describe('ConfirmVisitPresenceModal', () => {
     toast.clear();
   });
 
-  it('gửi method QR + note tùy chọn, gọi onConfirmed và refetch hàng đợi', async () => {
+  it('không còn lựa chọn QR, chỉ hiển thị cố định điều dưỡng xác nhận', () => {
+    renderModal();
+
+    // Không còn control chọn phương thức (radio) nào.
+    expect(screen.queryByRole('radio')).toBeNull();
+    // Không hiển thị lựa chọn quét QR.
+    expect(screen.queryByText(/Quét QR tại phòng/i)).toBeNull();
+    // Hiển thị cố định điều dưỡng xác nhận.
+    expect(screen.getByTestId('presence-method-fixed')).toHaveTextContent('Điều dưỡng xác nhận');
+  });
+
+  it('gửi method NURSE + note tùy chọn, gọi onConfirmed và refetch hàng đợi', async () => {
     const apiSpy = vi
       .spyOn(returnCoordinationApi, 'confirmVisitPresenceApi')
       .mockResolvedValueOnce(CONFIRMED_TICKET);
     const { invalidateSpy, onConfirmed } = renderModal();
 
     fireEvent.change(screen.getByLabelText(/Ghi chú/i), {
-      target: { value: '  Bệnh nhân quét QR tại cửa phòng  ' },
+      target: { value: '  Điều dưỡng xác nhận bệnh nhân đã có mặt  ' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận có mặt/i }));
 
     await waitFor(() => {
       expect(apiSpy).toHaveBeenCalledWith(TARGET.visitCode, {
-        method: 'QR',
-        note: 'Bệnh nhân quét QR tại cửa phòng',
+        method: 'NURSE',
+        note: 'Điều dưỡng xác nhận bệnh nhân đã có mặt',
       });
     });
     await waitFor(() => expect(onConfirmed).toHaveBeenCalledWith(CONFIRMED_TICKET));
@@ -80,13 +91,12 @@ describe('ConfirmVisitPresenceModal', () => {
     });
   });
 
-  it('gửi method NURSE khi điều dưỡng xác nhận và bỏ note rỗng', async () => {
+  it('gửi method NURSE và bỏ note rỗng', async () => {
     const apiSpy = vi
       .spyOn(returnCoordinationApi, 'confirmVisitPresenceApi')
       .mockResolvedValueOnce(CONFIRMED_TICKET);
     renderModal();
 
-    fireEvent.click(screen.getByRole('radio', { name: /Điều dưỡng xác nhận/i }));
     fireEvent.click(screen.getByRole('button', { name: /Xác nhận có mặt/i }));
 
     await waitFor(() => {
