@@ -542,7 +542,11 @@ public sealed class VisitRoomAssignmentService : IVisitRoomAssignmentService
             PreviousRoomCode: previousRoomCode,
             QueueEntryId: queueEntry.Id,
             QueueNumber: queueEntry.QueueNumber,
-            QueueCode: queueEntry.QueueNumber.HasValue ? $"B{queueEntry.QueueNumber.Value:D3}" : null,
+            QueueCode: queueEntry.QueueNumber.HasValue
+                ? VisitQueueEnrollmentService.FormatTicketNo(
+                    ClinicalQueueRules.ResolveQueueType(queueEntry.QueueType, visit.Status),
+                    queueEntry.QueueNumber)
+                : null,
             QueueStatus: queueEntry.Status,
             Priority: queueEntry.ManualPriority,
             ServicePointId: effectiveServicePointId,

@@ -469,7 +469,8 @@ public sealed class VisitDoctorAssignmentServiceTests : IDisposable
         Assert.Equal(3L, response.ServicePointId);
         Assert.NotNull(response.QueueEntryId);
         Assert.Equal(1, response.QueueNumber);
-        Assert.Equal("B001", response.QueueCode);
+        // Canonical STT label (#1104): first-visit EXAMINATION entry -> A prefix, never hardcoded B.
+        Assert.Equal("A001", response.QueueCode);
     }
 
     [Fact]

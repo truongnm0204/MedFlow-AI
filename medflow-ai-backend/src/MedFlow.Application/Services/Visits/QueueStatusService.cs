@@ -2662,24 +2662,13 @@ public sealed class QueueStatusService : IQueueStatusService
         Visit? visit,
         int queueNumber,
         string? roomCode)
-        => ClinicalQueueRules.ResolveQueueType(queueEntry.QueueType, visit?.Status) ==
-           ClinicalQueueRules.QueueTypeReturnConsultation
-            ? $"R{queueNumber:D3}"
-            : FormatTicketNo(queueNumber, roomCode);
-
-    private static string FormatTicketNo(int queueNumber, string? roomCode)
     {
-        var prefix = "A";
-        if (!string.IsNullOrWhiteSpace(roomCode))
-        {
-            var firstLetter = roomCode.Trim().FirstOrDefault(char.IsAsciiLetter);
-            if (firstLetter != default)
-            {
-                prefix = char.ToUpperInvariant(firstLetter).ToString();
-            }
-        }
-
-        return $"{prefix}{queueNumber:D3}";
+        // Canonical STT label (#1104): prefix derives from the entry's REAL queueType
+        // (EXAMINATION -> A, RETURN_CONSULTATION -> R) — never from the roomCode first letter.
+        _ = roomCode; // kept for signature stability; no longer influences the prefix.
+        return VisitQueueEnrollmentService.FormatTicketNo(
+            ClinicalQueueRules.ResolveQueueType(queueEntry.QueueType, visit?.Status),
+            queueNumber);
     }
 
     private sealed record OperatorAccessContext(

@@ -458,6 +458,49 @@ public sealed class QueueStatusServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetQueueEntryStatusAsync_ExaminationEntryInDashLetteredRoom_UsesCanonicalAPrefixNotRoomLetter()
+    {
+        // Regression for BE-5 (#1104): prefix derives from the entry's queueType, never from the
+        // first letter of the roomCode. Entries in a room coded "B-201" must show A###/R###,
+        // never B###.
+        var returnVisit = new Visit
+        {
+            Id = 2002,
+            VisitCode = "VIS-202604-2002",
+            PatientId = 502,
+            AssignedDoctorId = 60,
+            ExaminationRoomId = 201,
+            Status = "RETURN_CONSULTATION",
+            CheckedInAt = new DateTime(2026, 4, 18, 8, 10, 0),
+        };
+        _db.Visits.Add(returnVisit);
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            Id = 21,
+            VisitId = 2002,
+            ServicePointId = 2,
+            CurrentServicePointId = 2,
+            QueueDate = new DateOnly(2026, 4, 18),
+            QueueNumber = 7,
+            QueueType = "RETURN_CONSULTATION",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            StateVersion = 1,
+        });
+        await _db.SaveChangesAsync();
+
+        // Entries 20/21 live in hospital 2 room "B-201" — use SYSTEM_ADMIN (userId 11) for cross-hospital access.
+        var exam = await _service.GetQueueEntryStatusAsync(11, "20");
+        Assert.Equal("EXAMINATION", exam.QueueType);
+        Assert.Equal("A001", exam.TicketNo);
+        Assert.StartsWith("A", exam.TicketNo);
+
+        var returnConsult = await _service.GetQueueEntryStatusAsync(11, "21");
+        Assert.Equal("RETURN_CONSULTATION", returnConsult.QueueType);
+        Assert.Equal("R007", returnConsult.TicketNo);
+    }
+
+    [Fact]
     public async Task UpdateQueueEntryStatusAsync_FullLifecycle_UpdatesTimestampsVisitStatusStateVersionAndAuditLogs()
     {
         // 1. WAITING -> READY

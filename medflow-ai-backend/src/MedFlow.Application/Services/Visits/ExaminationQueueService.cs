@@ -963,10 +963,14 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         var patientId = v?.PatientId ?? appt?.PatientId;
         patientsById.TryGetValue(patientId ?? 0, out var patient);
 
-        var ticketPrefix = bucket is not null
-            ? ResolveTicketPrefixForEntry(q, v, bucket, bucketsByRawSpId, bucketsByRoomId, firstTransferFromRoomByVisitId)
-            : 'A';
-        var ticketNo = $"{ticketPrefix}{queueNumber:D3}";
+        // Canonical STT label (#1104): prefix derives from the entry's REAL queueType
+        // (EXAMINATION -> A, RETURN_CONSULTATION -> R) — never from room/bucket index.
+        var ticketQueueType = ClinicalQueueRules.ResolveQueueType(q?.QueueType, v?.Status);
+        var ticketNo = VisitQueueEnrollmentService.FormatTicketNo(ticketQueueType, queueNumber);
+        if (string.IsNullOrEmpty(ticketNo))
+        {
+            ticketNo = $"A{queueNumber:D3}";
+        }
         var visitCode = ResolveVisitCode(v, appt, q, effectiveQueueDate);
         var patientName = !string.IsNullOrWhiteSpace(patient?.FullName)
             ? patient.FullName.Trim()
@@ -1000,7 +1004,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
 
         var status = NormalizeEntryStatus(q, v);
         var priority = ClinicalQueueRules.ResolveEffectivePriority(q?.ManualPriority, patient?.DateOfBirth, effectiveQueueDate);
-        var queueType = ClinicalQueueRules.ResolveQueueType(q?.QueueType, v?.Status);
+        var queueType = ticketQueueType;
         var presenceStatus = NormalizePresenceStatus(q, v);
         var arrivalClass = NormalizeArrivalClass(q, visitType);
 
@@ -2031,37 +2035,6 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         }
 
         return result;
-    }
-
-    private static char ResolveTicketPrefixForEntry(
-        QueueEntry? queueEntry,
-        Visit? visit,
-        ServicePointBucket currentBucket,
-        IReadOnlyDictionary<long, ServicePointBucket> bucketsByRawSpId,
-        IReadOnlyDictionary<long, ServicePointBucket> bucketsByRoomId,
-        IReadOnlyDictionary<long, long> firstTransferFromRoomByVisitId)
-    {
-        if (queueEntry is not null &&
-            ClinicalQueueRules.ResolveQueueType(queueEntry.QueueType, visit?.Status) ==
-            ClinicalQueueRules.QueueTypeReturnConsultation)
-        {
-            return 'R';
-        }
-
-        if (queueEntry?.ServicePointId is long originSpId &&
-            bucketsByRawSpId.TryGetValue(originSpId, out var originSpBucket))
-        {
-            return originSpBucket.TicketPrefix;
-        }
-
-        if (visit is not null &&
-            firstTransferFromRoomByVisitId.TryGetValue(visit.Id, out var originRoomId) &&
-            bucketsByRoomId.TryGetValue(originRoomId, out var originRoomBucket))
-        {
-            return originRoomBucket.TicketPrefix;
-        }
-
-        return currentBucket.TicketPrefix;
     }
 
     private static bool IsVisitInHospital(

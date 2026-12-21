@@ -362,7 +362,7 @@ public sealed class VisitDoctorAssignmentEndpointTests : AuthTestBase
                 ServiceName: "Khám Tiêu hóa lần đầu",
                 QueueEntryId: 50L,
                 QueueNumber: 1,
-                QueueCode: "B001",
+                QueueCode: "A001",
                 QueueStatus: "WAITING",
                 Priority: "NORMAL",
                 ServicePointId: 1L,
