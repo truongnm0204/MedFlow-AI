@@ -135,9 +135,6 @@ export function PrescriptionSearchPage() {
             onChange={handleFilterChange}
             doctors={doctors}
             counts={counts}
-            onScanBarcode={() =>
-              setNotice('Đang kích hoạt đầu đọc mã vạch [F2] để quét mã đơn thuốc RX...')
-            }
           />
 
           {notice && (

@@ -1,6 +1,4 @@
-import { Barcode, Search, X } from 'lucide-react';
-
-import { Button } from '@/shared/ui/button';
+import { Search, X } from 'lucide-react';
 
 import type {
   PrescriptionSearchFilters,
@@ -17,7 +15,6 @@ interface PrescriptionSearchFiltersBarProps {
     preparing: number;
     readyForDispense: number;
   };
-  onScanBarcode?: () => void;
 }
 
 export function PrescriptionSearchFiltersBar({
@@ -25,7 +22,6 @@ export function PrescriptionSearchFiltersBar({
   onChange,
   doctors,
   counts,
-  onScanBarcode,
 }: PrescriptionSearchFiltersBarProps) {
   const tabs: Array<{ id: 'ALL' | PrescriptionSearchStatus; label: string; count: number }> = [
     { id: 'ALL', label: 'Tất cả', count: counts.all },
@@ -80,18 +76,6 @@ export function PrescriptionSearchFiltersBar({
             </option>
           ))}
         </select>
-
-        {/* Barcode scan button */}
-        <Button
-          type="button"
-          variant="primary"
-          size="sm"
-          onClick={onScanBarcode}
-          className="h-10 gap-2 shrink-0 shadow-xs"
-        >
-          <Barcode className="h-4 w-4" aria-hidden="true" />
-          <span>Quét mã vạch [F2]</span>
-        </Button>
       </div>
 
       {/* Status filter pills */}
