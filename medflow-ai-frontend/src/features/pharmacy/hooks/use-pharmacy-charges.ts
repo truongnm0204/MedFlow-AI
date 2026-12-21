@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 
 import type {
   CollectCashPaymentRequest,
   GenerateQrPaymentResponse,
 } from '@/features/payment/types/payment.types';
+import { useVisitPaymentSettlement } from '@/features/payment/hooks/use-visit-payment-settlement';
 
 import {
   collectPharmacyCashPaymentApi,
@@ -11,6 +12,17 @@ import {
   generatePharmacyQrPaymentApi,
   type GeneratePharmacyQrPaymentRequest,
 } from '../api/pharmacy-charge.api';
+
+function buildPharmacySettlementExtraKeys(rxCode?: string): QueryKey[] {
+  const dispenseCode = rxCode?.trim() || '';
+  if (!dispenseCode) return [];
+  return [
+    ['pharmacy', 'dispense-context', dispenseCode],
+    ['pharmacy', 'dispense-confirm-context', dispenseCode],
+    ['pharmacy', 'prepare-context', dispenseCode],
+    ['pharmacy', 'dispense-queue'],
+  ];
+}
 
 function useChargeInvalidation(visitIdOrCode: string, rxCode?: string) {
   const queryClient = useQueryClient();
@@ -40,15 +52,22 @@ function useChargeInvalidation(visitIdOrCode: string, rxCode?: string) {
   };
 }
 
-/** Danh sách khoản thu (gồm dòng MEDICINE) của lượt khám tại quầy thuốc. */
-export function usePharmacyVisitCharges(visitIdOrCode: string | undefined) {
+/**
+ * Danh sách khoản thu (gồm dòng MEDICINE) của lượt khám tại quầy thuốc.
+ * Realtime `VisitPaymentChanged` + polling fallback — khi webhook ngân hàng đánh PAID,
+ * cả ngữ cảnh bàn giao (`dispense-context`...) được invalidate cùng để mở khoá bước xuất thuốc.
+ */
+export function usePharmacyVisitCharges(visitIdOrCode: string | undefined, rxCode?: string) {
   const code = visitIdOrCode?.trim() || '';
-  return useQuery({
-    queryKey: ['pharmacy', 'visit-charges', code] as const,
-    queryFn: () => fetchPharmacyVisitChargesApi(code),
-    enabled: code.length > 0,
-    retry: false,
-  });
+  return useVisitPaymentSettlement(
+    code,
+    ['pharmacy', 'visit-charges', code],
+    fetchPharmacyVisitChargesApi,
+    {
+      enabled: code.length > 0,
+      additionalInvalidateKeys: buildPharmacySettlementExtraKeys(rxCode),
+    },
+  );
 }
 
 export function useCollectPharmacyCashMutation(visitIdOrCode: string, rxCode?: string) {

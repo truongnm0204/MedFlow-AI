@@ -1,10 +1,11 @@
 import { Banknote, CheckCircle2, Printer, QrCode, RefreshCw, XCircle } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { PaymentQrCard } from '@/features/payment/components/payment-qr-card';
 import { PaymentReceiptModal } from '@/features/payment/components/payment-receipt-modal';
 import { useRemainingMs } from '@/features/payment/hooks/use-remaining-ms';
+import { useVisitPaymentSettlement } from '@/features/payment/hooks/use-visit-payment-settlement';
 import type {
   CollectCashPaymentResponse,
   GenerateQrPaymentResponse,
@@ -76,11 +77,12 @@ export function ReceptionCashCollectionModal({
   const idempotencyKeysRef = useRef<Record<string, string>>({});
   const qrIdempotencyKeysRef = useRef<Record<string, string>>({});
 
-  const chargesQuery = useQuery({
-    queryKey: ['reception-visit-charges', visitIdOrCode],
-    queryFn: () => fetchReceptionVisitChargesApi(visitIdOrCode),
-    enabled: open && Boolean(visitIdOrCode),
-  });
+  const chargesQuery = useVisitPaymentSettlement(
+    visitIdOrCode,
+    ['reception-visit-charges', visitIdOrCode],
+    fetchReceptionVisitChargesApi,
+    { enabled: open },
+  );
 
   const collectMutation = useMutation({
     mutationFn: ({
@@ -212,6 +214,21 @@ export function ReceptionCashCollectionModal({
     }
   };
 
+  // KHÔNG tin snapshot qr.status lúc tạo — webhook ngân hàng cập nhật qua charges.
+  // PAID khi settlement tổng PAID hoặc mọi khoản trong QR đều không còn UNPAID.
+  const qrSettlementPaid = useMemo(() => {
+    if (!charges || !qr) return false;
+    if (charges.settlementStatus === 'PAID') return true;
+    const allocatedIds = (qr.allocations ?? [])
+      .map((a) => a.visitChargeId)
+      .filter((id): id is number => id != null);
+    const targetIds = allocatedIds.length > 0 ? new Set(allocatedIds) : new Set(selectedIds);
+    if (targetIds.size === 0) return false;
+    const lines = charges.charges.filter((l) => l.chargeId != null && targetIds.has(l.chargeId));
+    if (lines.length === 0) return false;
+    return lines.every((l) => (l.lineSettlementStatus ?? 'UNPAID') !== 'UNPAID');
+  }, [charges, qr, selectedIds]);
+
   if (!target) return null;
 
   const activeError = collectMutation.error ?? declineMutation.error;
@@ -326,56 +343,85 @@ export function ReceptionCashCollectionModal({
                 </div>
               </div>
             ) : qr ? (
-              <div className="space-y-3">
-                {qrMutation.isError ? (
-                  <Alert tone="error">{getErrorMessage(qrMutation.error)}</Alert>
-                ) : null}
-                <p className="rounded-xl border border-border bg-canvas px-3.5 py-2 text-xs text-sub">
-                  Quét VietQR cho {selectedIds.length} khoản đã chọn. Bệnh nhân chuyển khoản đúng
-                  nội dung; trạng thái thanh toán tự cập nhật qua cổng ngân hàng.
-                </p>
-                <PaymentQrCard qr={qr} remainingMs={qrRemainingMs} isExpired={isQrExpired} />
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setQr(null);
-                      setQrExpiresAt(null);
-                    }}
-                  >
-                    Chọn lại danh sách khoản
-                  </Button>
-                  <div className="flex items-center gap-2">
-                    {(isQrExpired ||
-                      (qr.status.trim().toUpperCase() !== 'PENDING' &&
-                        qr.status.trim().toUpperCase() !== 'PAID')) &&
-                    selectedIds.length > 0 ? (
-                      <Button
-                        type="button"
-                        variant="primary"
-                        size="sm"
-                        loading={qrMutation.isPending}
-                        onClick={() => void handleGenerateQr()}
-                      >
-                        <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Tạo mã VietQR mới</span>
-                      </Button>
-                    ) : null}
+              qrSettlementPaid ? (
+                <div className="space-y-3">
+                  <Alert tone="success">
+                    <span className="font-semibold">
+                      Đã thanh toán qua VietQR: {formatVnd(qr.amount)} — mã phiếu thu{' '}
+                      {qr.paymentCode}.
+                    </span>{' '}
+                    Trạng thái cập nhật tự động từ cổng ngân hàng; danh sách khoản thu đã được làm
+                    mới.
+                  </Alert>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     <Button
                       type="button"
                       variant="secondary"
                       size="sm"
-                      loading={chargesQuery.isFetching}
-                      onClick={() => void chargesQuery.refetch()}
+                      onClick={() => {
+                        setQr(null);
+                        setQrExpiresAt(null);
+                      }}
                     >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Làm mới trạng thái</span>
+                      Thu tiếp khoản khác
+                    </Button>
+                    <Button type="button" variant="primary" size="sm" onClick={onClose}>
+                      Hoàn tất
                     </Button>
                   </div>
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-3">
+                  {qrMutation.isError ? (
+                    <Alert tone="error">{getErrorMessage(qrMutation.error)}</Alert>
+                  ) : null}
+                  <p className="rounded-xl border border-border bg-canvas px-3.5 py-2 text-xs text-sub">
+                    Quét VietQR cho {selectedIds.length} khoản đã chọn. Bệnh nhân chuyển khoản đúng
+                    nội dung; trạng thái thanh toán tự cập nhật qua cổng ngân hàng.
+                  </p>
+                  <PaymentQrCard qr={qr} remainingMs={qrRemainingMs} isExpired={isQrExpired} />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setQr(null);
+                        setQrExpiresAt(null);
+                      }}
+                    >
+                      Chọn lại danh sách khoản
+                    </Button>
+                    <div className="flex items-center gap-2">
+                      {(isQrExpired ||
+                        (qr.status.trim().toUpperCase() !== 'PENDING' &&
+                          qr.status.trim().toUpperCase() !== 'PAID')) &&
+                      selectedIds.length > 0 ? (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="sm"
+                          loading={qrMutation.isPending}
+                          onClick={() => void handleGenerateQr()}
+                        >
+                          <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Tạo mã VietQR mới</span>
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        loading={chargesQuery.isFetching}
+                        onClick={() => void chargesQuery.refetch()}
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Làm mới trạng thái</span>
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )
             ) : (
               <>
                 <div className="divide-y divide-border rounded-xl border border-border bg-white max-h-72 overflow-y-auto">
