@@ -19,6 +19,7 @@ import {
   paymentSchema,
   queueItemRawSchema,
 } from './dispense-workbench.schemas';
+import { pharmacyTicketLabel } from '../dispense-workbench.logic';
 
 function toPayment(raw?: z.infer<typeof paymentSchema>): DispensePaymentInfo {
   return {
@@ -38,6 +39,7 @@ function toClockTime(raw: string | null): string | null {
 }
 
 export function toQueueItem(raw: z.infer<typeof queueItemRawSchema>): DispenseQueueItem {
+  const payment = toPayment(raw.payment);
   return {
     id:
       (raw.queueEntryId != null ? String(raw.queueEntryId) : '') ||
@@ -54,10 +56,10 @@ export function toQueueItem(raw: z.infer<typeof queueItemRawSchema>): DispenseQu
     departmentRoom: raw.departmentRoom?.trim() || '',
     prescribedAt: toClockTime(raw.prescribedAt),
     itemCount: raw.itemCount > 0 ? raw.itemCount : null,
-    payment: toPayment(raw.payment),
+    payment,
     queueEntryId: raw.queueEntryId ?? null,
     queueNumber: raw.queueNumber,
-    ticketNo: raw.ticketNo?.trim() || '—',
+    ticketNo: pharmacyTicketLabel(raw.ticketNo, payment.status),
     status: raw.status || '',
     reservationExpiresAt: raw.reservationExpiresAt,
     isHoldExpired: raw.isHoldExpired,

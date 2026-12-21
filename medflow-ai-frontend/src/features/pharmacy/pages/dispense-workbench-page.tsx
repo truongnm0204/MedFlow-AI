@@ -20,7 +20,12 @@ import { PharmacyWorkbenchHeader } from '../components/pharmacy-workbench-header
 import { useDispenseWorkbenchController } from '../hooks/use-dispense-workbench-controller';
 import { totalPendingDispenseOrders } from '../hooks/use-dispense-workbench';
 import { useMarkPrescriptionNotCollected } from '../hooks/use-mark-not-collected';
-import { canMarkNotCollected, paymentLabel, paymentTone } from '../dispense-workbench.logic';
+import {
+  canMarkNotCollected,
+  isRealPharmacyTicket,
+  paymentLabel,
+  paymentTone,
+} from '../dispense-workbench.logic';
 import { StepConfirmDispense } from '../steps/step-confirm-dispense';
 import { StepPrepareFefo } from '../steps/step-prepare-fefo';
 import { StepReviewPayment } from '../steps/step-review-payment';
@@ -75,7 +80,7 @@ export function DispenseWorkbenchPage() {
                 setReticketTarget({
                   visitCode: item.visitCode,
                   patientName: item.patientName,
-                  oldTicketNo: item.ticketNo !== '—' ? item.ticketNo : null,
+                  oldTicketNo: isRealPharmacyTicket(item.ticketNo) ? item.ticketNo : null,
                 })
               }
             />
