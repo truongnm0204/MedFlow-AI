@@ -43,6 +43,21 @@ export function AppointmentSlotBookingPage() {
   const selectSlot = useBookingStore((s) => s.selectSlot);
   const setSymptomNote = useBookingStore((s) => s.setSymptomNote);
 
+  // Deep-link từ nguồn ngoài (vd thẻ bác sĩ trong khung chat AI): ?date=yyyy-MM-dd&slotId=...
+  // Đồng bộ vào booking.store MỘT LẦN khi mount — không override lựa chọn của user sau đó
+  // và không auto-submit: slot vẫn qua validate sẵn có bên dưới (FULL/không tồn tại → bỏ chọn).
+  useEffect(() => {
+    const dateParam = searchParams.get('date');
+    if (dateParam !== null && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      selectDate(dateParam);
+    }
+    const slotParam = searchParams.get('slotId')?.trim() ?? '';
+    if (slotParam !== '') {
+      selectSlot(slotParam);
+    }
+    // oxlint-disable-next-line react/exhaustive-deps -- chỉ chạy một lần khi mount
+  }, []);
+
   const [reasonErrorState, setReasonErrorState] = useState<{
     doctorId: string | null;
     message: string;

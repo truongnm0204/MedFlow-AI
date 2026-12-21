@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 import type {
+  AiChatDoctorCard,
+  AiChatDoctorShift,
   AiChatServiceSuggestion,
   AiChatShiftSuggestion,
   AiChatResponse,
@@ -44,6 +46,31 @@ export const aiChatResponseSchema = z.object({
   isUrgent: z.boolean().catch(false),
   needsMoreInfo: z.boolean().catch(false),
   suggestions: z.array(z.unknown()).catch([]),
+  // doctors là trường TUY CHỌN: vắng/null/sai kiểu → rỗng (FE cũ vẫn chạy).
+  doctors: z.array(z.unknown()).nullish().catch([]),
+});
+
+const nullableTrimmedString = z
+  .preprocess(trimToString, z.string().nullable().catch(null))
+  .catch(null);
+
+export const aiChatDoctorShiftSchema = z.object({
+  date: safeTrimmedString,
+  shiftId: safeTrimmedString,
+  label: safeTrimmedString,
+  remaining: z.number().int().min(0).catch(0),
+});
+
+export const aiChatDoctorCardSchema = z.object({
+  doctorId: safeTrimmedString,
+  doctorCode: safeTrimmedString,
+  fullName: safeTrimmedString,
+  title: nullableTrimmedString,
+  departmentName: safeTrimmedString,
+  roomName: nullableTrimmedString,
+  serviceId: safeTrimmedString,
+  examinationPrice: z.number().min(0).nullable().catch(null),
+  nextShifts: z.array(z.unknown()).catch([]),
 });
 
 function parseShift(raw: unknown): AiChatShiftSuggestion | null {
@@ -64,6 +91,32 @@ function parseSuggestion(raw: unknown): AiChatServiceSuggestion | null {
     shifts: data.shifts
       .map(parseShift)
       .filter((shift): shift is AiChatShiftSuggestion => shift !== null)
+      .slice(0, 3),
+  };
+}
+
+function parseDoctorShift(raw: unknown): AiChatDoctorShift | null {
+  const parsed = aiChatDoctorShiftSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  return parsed.data;
+}
+
+function parseDoctorCard(raw: unknown): AiChatDoctorCard | null {
+  const parsed = aiChatDoctorCardSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const data = parsed.data;
+  return {
+    doctorId: data.doctorId,
+    doctorCode: data.doctorCode,
+    fullName: data.fullName,
+    title: data.title?.trim() ? data.title : null,
+    departmentName: data.departmentName,
+    roomName: data.roomName?.trim() ? data.roomName : null,
+    serviceId: data.serviceId,
+    examinationPrice: data.examinationPrice,
+    nextShifts: data.nextShifts
+      .map(parseDoctorShift)
+      .filter((shift): shift is AiChatDoctorShift => shift !== null)
       .slice(0, 3),
   };
 }
@@ -91,11 +144,21 @@ export function parseAiChatResponse(raw: unknown): AiChatResponse {
         .map(parseSuggestion)
         .filter((item): item is AiChatServiceSuggestion => item !== null && item.serviceId !== '');
 
+  const doctors = data.isUrgent
+    ? []
+    : (data.doctors ?? [])
+        .map(parseDoctorCard)
+        .filter(
+          (card): card is AiChatDoctorCard =>
+            card !== null && card.doctorId !== '' && card.serviceId !== '',
+        );
+
   return {
     answer: data.answer,
     answerSource: data.answerSource,
     isUrgent: data.isUrgent,
     needsMoreInfo: data.needsMoreInfo,
     suggestions,
+    doctors,
   };
 }

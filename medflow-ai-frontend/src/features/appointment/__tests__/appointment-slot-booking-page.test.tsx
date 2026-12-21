@@ -223,4 +223,69 @@ describe('AppointmentSlotBookingPage — Đặt khám theo Bác sĩ (SCR-APT-05)
       screen.queryByRole('button', { name: /Tiếp tục: Soát xét Đặt lịch/i }),
     ).not.toBeInTheDocument();
   });
+
+  it('deep-link ?date&slotId (từ thẻ bác sĩ AI): đồng bộ store và fetch đúng ngày ngay lần đầu', async () => {
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation(async (url, config) => {
+      if (url === '/appointments/available-slots') {
+        const params: unknown = config?.params;
+        const requestedDate =
+          params !== null &&
+          typeof params === 'object' &&
+          'dateIso' in params &&
+          typeof params.dateIso === 'string'
+            ? params.dateIso
+            : undefined;
+        return {
+          data: getMockAvailableSlotsPayload('doc-01', null, requestedDate),
+        };
+      }
+      throw new Error(`Unexpected GET ${url}`);
+    });
+
+    renderSlotBookingPage('/appointment/doctors/doc-01/booking?date=2026-10-14&slotId=slot-1430');
+
+    await waitFor(() => {
+      expect(useBookingStore.getState().selectedDateIso).toBe('2026-10-14');
+      expect(useBookingStore.getState().selectedSlotId).toBe('slot-1430');
+    });
+
+    // Ngày deep-link phải được dùng ngay ở request đầu tiên — store đồng bộ sync khi mount.
+    expect(getSpy).toHaveBeenCalledWith('/appointments/available-slots', {
+      params: expect.objectContaining({ doctorId: 'doc-01', dateIso: '2026-10-14' }),
+    });
+
+    // Ngày 14/10 là Thứ 4 trong mock — strip phải chọn đúng ngày deep-link.
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: /Thứ 4/i })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+
+    // Slot deep-link (14:30 - 15:00, còn chỗ) được chọn — hiện trong phần tóm tắt.
+    expect(await screen.findByText(/14:30 - 15:00 • Thứ Tư, 14\/10\/2026/)).toBeInTheDocument();
+  });
+
+  it('deep-link slotId FULL/không còn hợp lệ: validate sẵn có bỏ chọn, không auto-submit', async () => {
+    // slot-0730 là ca 07:30 - 08:00 status FULL trong mock → không được chọn.
+    renderSlotBookingPage('/appointment/doctors/doc-01/booking?slotId=slot-0730');
+
+    await screen.findByText('BS.CKII Trần Quốc Tuấn');
+
+    // Không điều hướng tự động sang review.
+    expect(screen.queryByText('Soát xét Đặt lịch Mock')).not.toBeInTheDocument();
+    // Slot FULL không xuất hiện trong phần tóm tắt lựa chọn (fallback ca còn chỗ đầu tiên).
+    expect(screen.queryByText(/07:30 - 08:00 •/)).not.toBeInTheDocument();
+  });
+
+  it('deep-link date sai format: bỏ qua, không chọn ngày rác vào store', async () => {
+    renderSlotBookingPage('/appointment/doctors/doc-01/booking?date=khong-phai-ngay');
+
+    await screen.findByText('BS.CKII Trần Quốc Tuấn');
+
+    // Chuỗi rác không bao giờ vào store; store nằm trong dải ngày hợp lệ của payload.
+    const selected = useBookingStore.getState().selectedDateIso;
+    expect(selected).not.toBe('khong-phai-ngay');
+    expect(selected).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
 });

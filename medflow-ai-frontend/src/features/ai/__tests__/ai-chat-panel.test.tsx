@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
@@ -45,9 +46,11 @@ function renderPanel(onClose = vi.fn()) {
   return {
     onClose,
     ...render(
-      <QueryClientProvider client={queryClient}>
-        <AiChatPanel onClose={onClose} />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={queryClient}>
+          <AiChatPanel onClose={onClose} />
+        </QueryClientProvider>
+      </MemoryRouter>,
     ),
   };
 }
@@ -273,5 +276,94 @@ describe('AiChatPanel — giữ tin nhắn trong phiên (sessionStorage)', () =>
   it('không hiện nút "Cuộc trò chuyện mới" khi chưa có tin nào', () => {
     renderPanel();
     expect(screen.queryByLabelText('Cuộc trò chuyện mới')).not.toBeInTheDocument();
+  });
+
+  it('response có doctors: render thẻ bác sĩ với nút đặt khám trỏ đúng trang booking', async () => {
+    vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(
+      makeResponse({
+        doctors: [
+          {
+            doctorId: 'doc-01',
+            doctorCode: 'BS-001',
+            fullName: 'Trần Quốc Tuấn',
+            title: 'BS.CKII',
+            departmentName: 'Tiêu Hóa',
+            roomName: 'P.203',
+            serviceId: 'svc-01',
+            examinationPrice: 250000,
+            nextShifts: [
+              { date: '2026-12-22', shiftId: 'shift-1700', label: '17:00–21:00', remaining: 5 },
+            ],
+          },
+        ],
+      }),
+    );
+    renderPanel();
+
+    await sendMessage('tôi muốn khám tiêu hóa');
+
+    expect(await screen.findByText('BS.CKII Trần Quốc Tuấn')).toBeInTheDocument();
+    expect(screen.getByText('250.000 VNĐ')).toBeInTheDocument();
+
+    const bookingLink = screen
+      .getAllByRole('link', { name: /Đặt khám/ })
+      .find((link) => link.getAttribute('href')?.includes('slotId=shift-1700'));
+    expect(bookingLink?.getAttribute('href')).toBe(
+      '/doctors/doc-01/booking?serviceId=svc-01&date=2026-12-22&slotId=shift-1700',
+    );
+
+    // doctors đi cùng message trong store → persist cùng phiên.
+    const assistantMessage = useAiChatStore.getState().messages.at(-1);
+    expect(assistantMessage?.doctors).toHaveLength(1);
+    expect(assistantMessage?.doctors?.[0]?.doctorId).toBe('doc-01');
+
+    const raw = sessionStorage.getItem(AI_CHAT_STORAGE_KEY);
+    const persisted = raw
+      ? (JSON.parse(raw) as { state?: { messages?: Array<{ doctors?: unknown[] }> } })
+      : null;
+    const persistedAssistant = persisted?.state?.messages?.at(-1);
+    expect(persistedAssistant?.doctors).toHaveLength(1);
+  });
+
+  it('response không có trường doctors (BE cũ): không render thẻ nào, không crash', async () => {
+    vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(makeResponse());
+    renderPanel();
+
+    await sendMessage('câu hỏi bình thường');
+
+    await waitFor(() => {
+      expect(screen.getByText('Bạn nên khám khoa Nội tổng quát.')).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Đặt khám với/)).not.toBeInTheDocument();
+  });
+
+  it('response isUrgent: không render thẻ bác sĩ dù BE trả kèm doctors', async () => {
+    vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(
+      makeResponse({
+        isUrgent: true,
+        answer: 'Triệu chứng khẩn cấp.',
+        doctors: [
+          {
+            doctorId: 'doc-01',
+            doctorCode: 'BS-001',
+            fullName: 'Trần Quốc Tuấn',
+            title: null,
+            departmentName: 'Tiêu Hóa',
+            roomName: null,
+            serviceId: 'svc-01',
+            examinationPrice: null,
+            nextShifts: [],
+          },
+        ],
+      }),
+    );
+    renderPanel();
+
+    await sendMessage('đau ngực dữ dội');
+
+    await waitFor(() => {
+      expect(screen.getByText('Triệu chứng khẩn cấp.')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Trần Quốc Tuấn')).not.toBeInTheDocument();
   });
 });

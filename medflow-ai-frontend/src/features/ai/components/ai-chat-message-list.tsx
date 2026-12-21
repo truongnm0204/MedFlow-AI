@@ -1,6 +1,7 @@
 import { AlertTriangle, Bot, TriangleAlert, User } from 'lucide-react';
 
 import type { AiChatMessage } from '../types/ai-chat.types';
+import { AiDoctorCards } from './ai-doctor-cards';
 import { AiChatSuggestionCard } from './ai-chat-suggestion-card';
 
 interface AiChatMessageListProps {
@@ -85,6 +86,10 @@ export function AiChatMessageList({ messages }: AiChatMessageListProps) {
                   <div className="rounded-2xl rounded-tl-sm border border-border bg-white px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words text-ink shadow-xs">
                     {message.text}
                   </div>
+                )}
+
+                {!message.isPending && !message.isError && !message.isUrgent && (
+                  <AiDoctorCards doctors={message.doctors} />
                 )}
 
                 {!message.isPending &&
