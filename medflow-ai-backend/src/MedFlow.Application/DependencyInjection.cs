@@ -121,6 +121,7 @@ public static class DependencyInjection
         services.AddScoped<IPharmacyAccessGuard, PharmacyAccessGuard>();
         services.AddScoped<IPrescriptionPaymentSummaryReader, PrescriptionPaymentSummaryReader>();
         services.AddScoped<IPharmacyDispenseQueueService, PharmacyDispenseQueueService>();
+        services.AddScoped<IPharmacyInventoryService, PharmacyInventoryService>();
         services.AddScoped<IPharmacyDispenseContextService, PharmacyDispenseContextService>();
         services.AddScoped<IPrescriptionSearchService, PrescriptionSearchService>();
         services.AddScoped<IDispensingResultService, DispensingResultService>();
