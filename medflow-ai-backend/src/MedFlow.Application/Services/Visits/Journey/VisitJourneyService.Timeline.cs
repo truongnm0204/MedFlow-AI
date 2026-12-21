@@ -205,6 +205,9 @@ public sealed partial class VisitJourneyService
             ?? (VisitBillingReadModel.Normalize(activePrescription?.Status) == "DISPENSED"
                 ? pharmacyQueue?.CompletedAt
                 : null);
+        // Hoàn tất không thể trước lần cấp phát thuốc cuối: khi hoàn tất hành chính trước rồi
+        // nhà thuốc phát thuốc sau (checkout sớm), mốc hoàn tất phải dời theo giờ phát thuốc.
+        var visitCompletedAt = Max(visit.CompletedAt, pharmacyCompletedAt);
 
         var returnSchedule = batch.ReturnSchedules
             .Where(r => r.VisitId == visit.Id)
@@ -364,7 +367,7 @@ public sealed partial class VisitJourneyService
                 "Hoàn tất",
                 IsApplicable: true,
                 StartedAt: null,
-                CompletedAt: visit.CompletedAt,
+                CompletedAt: visitCompletedAt,
                 Location: null,
                 Note: VisitBillingReadModel.Normalize(visit.AdministrativeStatus) == "COMPLETED"
                     ? "Đã hoàn tất thủ tục ra về."

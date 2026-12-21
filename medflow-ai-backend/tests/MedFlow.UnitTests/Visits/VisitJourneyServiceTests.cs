@@ -1058,6 +1058,90 @@ public sealed class VisitJourneyServiceTests : IDisposable
         Assert.Equal("C008", item.TicketNo);
     }
 
+    [Fact]
+    public async Task GetTimelineAsync_DispenseAfterVisitCompletion_CompletedMilestoneFollowsLastDispense()
+    {
+        // Regression: hoàn tất hành chính 10:49 nhưng nhà thuốc phát thuốc 11:01 — mốc Hoàn tất
+        // trên timeline phải dời theo lần cấp phát cuối, không để ngược thời gian.
+        var visit = AddVisit(940, "VIS-JNY-940", "COMPLETED");
+        visit.CheckedInAt = new DateTime(2026, 11, 2, 8, 0, 0);
+        visit.CompletedAt = new DateTime(2026, 11, 2, 10, 49, 41);
+        var prescription = AddPrescription(visit.Id, "DISPENSED");
+        var charge = AddCharge(
+            visit.Id,
+            VisitChargeTypes.Medicine,
+            50_000m,
+            diagnosticOrderId: null,
+            prescriptionId: prescription.Id,
+            medicineId: 940);
+        AddPaidPayment(visit.Id, charge.Id, 50_000m);
+        _db.MedicationDispenses.Add(new MedicationDispense
+        {
+            PrescriptionId = prescription.Id,
+            Status = "DISPENSED",
+            DispensedAt = new DateTime(2026, 11, 2, 11, 1, 42),
+        });
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        var completed = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Completed);
+        Assert.Equal(new DateTime(2026, 11, 2, 11, 1, 42), completed.CompletedAt);
+        Assert.Equal(VisitTimelineStates.Done, completed.State);
+
+        var pharmacy = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Pharmacy);
+        Assert.Equal(new DateTime(2026, 11, 2, 11, 1, 42), pharmacy.CompletedAt);
+        Assert.False(
+            completed.CompletedAt < pharmacy.CompletedAt,
+            "Mốc hoàn tất không được trước giờ cấp phát thuốc.");
+    }
+
+    [Fact]
+    public async Task GetTimelineAsync_DispenseBeforeVisitCompletion_CompletedMilestoneKeepsVisitTime()
+    {
+        // Luồng chuẩn: phát thuốc xong rồi mới hoàn tất ra về — mốc Hoàn tất giữ nguyên
+        // giờ hoàn tất của lượt khám (lấy max, không bị kéo lùi).
+        var visit = AddVisit(941, "VIS-JNY-941", "COMPLETED");
+        visit.CheckedInAt = new DateTime(2026, 11, 2, 8, 0, 0);
+        visit.CompletedAt = new DateTime(2026, 11, 2, 11, 30, 0);
+        var prescription = AddPrescription(visit.Id, "DISPENSED");
+        var charge = AddCharge(
+            visit.Id,
+            VisitChargeTypes.Medicine,
+            50_000m,
+            diagnosticOrderId: null,
+            prescriptionId: prescription.Id,
+            medicineId: 941);
+        AddPaidPayment(visit.Id, charge.Id, 50_000m);
+        _db.MedicationDispenses.Add(new MedicationDispense
+        {
+            PrescriptionId = prescription.Id,
+            Status = "DISPENSED",
+            DispensedAt = new DateTime(2026, 11, 2, 11, 1, 42),
+        });
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        var completed = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Completed);
+        Assert.Equal(new DateTime(2026, 11, 2, 11, 30, 0), completed.CompletedAt);
+    }
+
+    [Fact]
+    public async Task GetTimelineAsync_NoPharmacyDispense_CompletedMilestoneUnchanged()
+    {
+        // Không có đơn thuốc/cấp phát: mốc Hoàn tất vẫn là giờ hoàn tất của lượt khám.
+        var visit = AddVisit(942, "VIS-JNY-942", "COMPLETED");
+        visit.CheckedInAt = new DateTime(2026, 11, 2, 8, 0, 0);
+        visit.CompletedAt = new DateTime(2026, 11, 2, 10, 49, 41);
+        await _db.SaveChangesAsync();
+
+        var timeline = await CreateSut().GetTimelineAsync(visit);
+
+        var completed = timeline.Stages.Single(p => p.Code == VisitTimelinePhases.Completed);
+        Assert.Equal(new DateTime(2026, 11, 2, 10, 49, 41), completed.CompletedAt);
+    }
+
     [Theory]
     [InlineData("WAITING")]
     [InlineData("CALLED")]
