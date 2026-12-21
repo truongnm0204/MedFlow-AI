@@ -406,17 +406,73 @@ public sealed class AiChatServiceIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task ChatAsync_DoctorCardsPresent_AnswerContainsFactualTemplateIndependentOfLlm()
+    public async Task ChatAsync_DoctorCardsPresent_AnswerIsFixedTemplateWithoutLlmText()
     {
         var sut = CreateSut();
 
         var response = await sut.ChatAsync(1, "tôi đau bụng nên khám khoa nào");
 
-        // LLM chỉ viết đoạn tư vấn trên; phần dữ kiện bác sĩ + ca nối phía dưới bằng template.
-        Assert.Contains("Bạn nên khám khoa Tiêu hóa.", response.Answer);
-        Assert.Contains("Bác sĩ còn lịch khám bạn có thể đặt:", response.Answer);
+        // Văn bản LLM bị loại bỏ hoàn toàn khi có thẻ bác sĩ — answer chỉ còn template dữ kiện
+        // cố định + disclaimer, không bao giờ mâu thuẫn với các thẻ.
+        Assert.DoesNotContain("Bạn nên khám khoa Tiêu hóa.", response.Answer);
+        Assert.StartsWith("Dưới đây là các bác sĩ và ca khám còn chỗ:", response.Answer);
         Assert.Contains("BS Võ Văn Hòa", response.Answer);
         Assert.Contains("17:00–21:00", response.Answer);
+        Assert.Contains("Thông tin chỉ để tham khảo, không thay thế ý kiến bác sĩ.", response.Answer);
+    }
+
+    [Fact]
+    public async Task ChatAsync_LlmDeniesSchedule_DoctorCardsPresent_AnswerNeverContradictsCards()
+    {
+        // Regression cho bug production: LLM trả văn bản phủ nhận lịch ("không có thông tin về
+        // lịch khám") trong khi doctors[] có 3 thẻ thật — answer cuối không được chứa bất kỳ
+        // câu phủ nhận nào của LLM.
+        _upstreamHandler.Payload = new
+        {
+            answer = "Mình không có thông tin về lịch khám của các bác sĩ. Bạn vui lòng liên hệ quầy lễ tân.",
+            answer_source = "llm",
+            sources = new[] { "department:GI" },
+            analysis = new
+            {
+                safety = new { urgent_warning = false, requires_clarification = false },
+                ml = new { predictions = Array.Empty<object>() },
+            },
+        };
+
+        var sut = CreateSut();
+        var response = await sut.ChatAsync(1, "bác sĩ tiêu hóa nào còn lịch hôm nay");
+
+        Assert.NotNull(response.Doctors);
+        Assert.NotEmpty(response.Doctors!);
+        Assert.DoesNotContain("không có thông tin", response.Answer);
+        Assert.DoesNotContain("chưa có", response.Answer);
+        Assert.DoesNotContain("quầy lễ tân", response.Answer);
+        Assert.StartsWith("Dưới đây là các bác sĩ và ca khám còn chỗ:", response.Answer);
+    }
+
+    [Fact]
+    public async Task ChatAsync_NoDoctorCards_LlmAnswerUsedUnchanged()
+    {
+        // doctors[] rỗng (upstream không gợi ý khoa, câu hỏi không có intent đặt lịch) → hành vi
+        // cũ giữ nguyên: answer là nguyên văn văn bản upstream (LLM), không template.
+        _upstreamHandler.Payload = new
+        {
+            answer = "Bệnh viện mở cửa từ 7h đến 21h hằng ngày.",
+            answer_source = "llm",
+            sources = Array.Empty<string>(),
+            analysis = new
+            {
+                safety = new { urgent_warning = false, requires_clarification = false },
+                ml = new { predictions = Array.Empty<object>() },
+            },
+        };
+
+        var sut = CreateSut();
+        var response = await sut.ChatAsync(1, "xin chào, bệnh viện mở cửa mấy giờ");
+
+        Assert.Null(response.Doctors);
+        Assert.Equal("Bệnh viện mở cửa từ 7h đến 21h hằng ngày.", response.Answer);
+        Assert.DoesNotContain("Dưới đây là các bác sĩ", response.Answer);
     }
 
     [Fact]
@@ -442,7 +498,7 @@ public sealed class AiChatServiceIntegrationTests : IDisposable
         Assert.Equal("fallback", response.AnswerSource);
         Assert.NotNull(response.Doctors);
         Assert.NotEmpty(response.Doctors!);
-        Assert.Contains("Bác sĩ còn lịch khám bạn có thể đặt:", response.Answer);
+        Assert.Contains("Dưới đây là các bác sĩ và ca khám còn chỗ:", response.Answer);
     }
 
     [Fact]
@@ -467,8 +523,9 @@ public sealed class AiChatServiceIntegrationTests : IDisposable
         Assert.Equal("safety", response.AnswerSource);
         Assert.Null(response.Doctors);
         Assert.Empty(response.Suggestions);
-        // Câu trả lời urgent không được nối template đặt lịch.
-        Assert.DoesNotContain("Bác sĩ còn lịch khám", response.Answer);
+        // Câu trả lời urgent không được thay bằng template đặt lịch.
+        Assert.DoesNotContain("Dưới đây là các bác sĩ", response.Answer);
+        Assert.DoesNotContain("còn chỗ", response.Answer);
     }
 
     [Fact]
