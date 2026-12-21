@@ -518,7 +518,7 @@ public sealed class ExaminationQueueServiceTests : IDisposable
         Assert.Equal(0, sp1.SkippedCount);
 
         Assert.Equal(4, sp1.Entries.Count);
-        Assert.Equal(["A003", "A002", "A004", "A001"], sp1.Entries.Select(e => e.TicketNo).ToArray());
+        Assert.Equal(["A003", "A002", "A004", "A001"], sp1.Entries.Select(e => e.TicketNo!).ToArray());
         Assert.Equal([1, 2, 3, 4], sp1.Entries.Select(e => e.ServingOrder).ToArray());
         Assert.Equal(["IN_PROGRESS", "ELIGIBLE", "ELIGIBLE", "COMPLETED"], sp1.Entries.Select(e => e.QueueGroup!).ToArray());
 
@@ -572,15 +572,116 @@ public sealed class ExaminationQueueServiceTests : IDisposable
         Assert.Equal("EXAMINATION", examEntry.QueueType);
         Assert.Equal($"A{examEntry.QueueNumber:D3}", examEntry.TicketNo);
         Assert.StartsWith("A", examEntry.TicketNo);
-        Assert.False(examEntry.TicketNo.StartsWith("B", StringComparison.Ordinal), "must never use the B bucket prefix");
+        Assert.False(examEntry.TicketNo!.StartsWith("B", StringComparison.Ordinal), "must never use the B bucket prefix");
 
         // Every EXAMINATION entry across all service points uses A; every RETURN_CONSULTATION uses R.
         var allEntries = result.ServicePoints.SelectMany(sp => sp.Entries).ToList();
         Assert.All(allEntries.Where(e => e.QueueType == "EXAMINATION"),
-            e => Assert.StartsWith("A", e.TicketNo));
+            e => Assert.StartsWith("A", e.TicketNo!));
         Assert.All(allEntries.Where(e => e.QueueType == "RETURN_CONSULTATION"),
-            e => Assert.StartsWith("R", e.TicketNo));
-        Assert.DoesNotContain(allEntries, e => e.TicketNo.StartsWith("B", StringComparison.Ordinal));
+            e => Assert.StartsWith("R", e.TicketNo!));
+        Assert.DoesNotContain(allEntries, e => e.TicketNo!.StartsWith("B", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task GetExaminationQueueAsync_VisitOnlyCandidateWithoutQueueEntry_GetsNullTicketNo_AndOrderingIsUnchanged()
+    {
+        // Regression for the phantom/fallback STT bug: a checked-in visit whose examination
+        // fee is not yet settled has NO real QueueEntry (BE deliberately does not issue STT).
+        // The fallback number used internally to ORDER the bucket must never surface as the
+        // displayed ticketNo — it is computed over bucket candidates and frequently diverges
+        // from the real number allocated at payment time (service-point scope).
+
+        // Unpaid walk-in checked in between the two paid WAITING entries (07:50 / 08:10).
+        // (In this lightweight context the settlement reader cannot evaluate the fee gate, so
+        // the candidate stays engine-eligible; what matters here is that its position is driven
+        // by the same internal ordering key as before — only the displayed ticket changes.)
+        _db.Visits.Add(new Visit
+        {
+            Id = 40,
+            VisitCode = "VIS-202610-0040",
+            PatientId = 4,
+            AppointmentId = null,
+            AssignedDoctorId = 1,
+            ExaminationRoomId = 1,
+            CheckedInByStaffId = 3,
+            Status = "CHECKED_IN",
+            CheckedInAt = new DateTime(2026, 10, 22, 8, 5, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetExaminationQueueAsync(actorUserId: 5);
+
+        var sp1 = Assert.Single(result.ServicePoints, sp => sp.ServicePointId == "sp-1");
+        var entries = sp1.Entries;
+
+        // ORDERING UNCHANGED: the visit-only candidate keeps the exact same position the
+        // internal fallback ordering key gave it before the display change — A004 (pregnant,
+        // fast-track tier) precedes it, and it precedes the COMPLETED walk-in, exactly as the
+        // engine ordered the fallback-numbered candidate before this change.
+        Assert.Equal(
+            new string?[] { "A003", "A002", "A004", null, "A001" },
+            entries.Select(e => e.TicketNo).ToArray());
+        Assert.Equal(
+            ["q-002", "q-001", "q-003", "vis-040", "q-004"],
+            entries.Select(e => e.Id).ToArray());
+        Assert.Equal([1, 2, 3, 4, 5], entries.Select(e => e.ServingOrder).ToArray());
+
+        // The candidate without a QueueEntry gets ticketNo null (previously a phantom A###);
+        // its queueNumber still carries the internal ordering key but is not a real STT.
+        var unpaidEntry = entries.Single(e => e.VisitCode == "VIS-202610-0040");
+        Assert.Null(unpaidEntry.TicketNo);
+        Assert.True(unpaidEntry.QueueNumber > 0);
+        Assert.Equal("WAITING", unpaidEntry.Status);
+        Assert.False(unpaidEntry.IsExaminationFeePaid);
+
+        // Candidates WITH a real QueueEntry still show their canonical tickets.
+        Assert.Equal("A003", entries.Single(e => e.Id == "q-002").TicketNo);
+        Assert.Equal("A002", entries.Single(e => e.Id == "q-001").TicketNo);
+        Assert.Equal("A004", entries.Single(e => e.Id == "q-003").TicketNo);
+        Assert.Equal("A001", entries.Single(e => e.Id == "q-004").TicketNo);
+
+        // No phantom ticket may leak into the bucket header either: the first waiting
+        // entries are paid here, so the next-ticket stays the canonical real one.
+        Assert.Equal("A002", sp1.NextTicketNo);
+        Assert.Equal("A003", sp1.CurrentServingTicketNo);
+    }
+
+    [Fact]
+    public async Task GetDoctorAssignedQueueAsync_VisitOnlyCandidateWithoutQueueEntry_GetsNullTicketNo_AndOrderingIsUnchanged()
+    {
+        _db.Visits.Add(new Visit
+        {
+            Id = 41,
+            VisitCode = "VIS-202610-0041",
+            PatientId = 4,
+            AppointmentId = null,
+            AssignedDoctorId = 1,
+            ExaminationRoomId = 1,
+            CheckedInByStaffId = 3,
+            Status = "CHECKED_IN",
+            CheckedInAt = new DateTime(2026, 10, 22, 8, 5, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetDoctorAssignedQueueAsync(actorUserId: 3);
+
+        var sp = Assert.Single(result.ServicePoints);
+        Assert.Equal("sp-1", sp.ServicePointId);
+        Assert.Equal(
+            new string?[] { "A003", "A002", "A004", null, "A001" },
+            sp.Entries.Select(e => e.TicketNo).ToArray());
+        Assert.Equal(
+            ["q-002", "q-001", "q-003", "vis-041", "q-004"],
+            sp.Entries.Select(e => e.Id).ToArray());
+        Assert.Equal([1, 2, 3, 4, 5], sp.Entries.Select(e => e.ServingOrder).ToArray());
+
+        var unpaidEntry = sp.Entries.Single(e => e.VisitCode == "VIS-202610-0041");
+        Assert.Null(unpaidEntry.TicketNo);
+
+        // Real queue entries keep canonical tickets on the doctor surface too.
+        Assert.Equal("A002", sp.Entries.Single(e => e.Id == "q-001").TicketNo);
+        Assert.Equal("A003", sp.CurrentServingTicketNo);
     }
 
     [Fact]
@@ -672,13 +773,13 @@ public sealed class ExaminationQueueServiceTests : IDisposable
             new GetExaminationQueueRequest(ServicePointId: "sp-1"));
         Assert.Equal(
             ["A003", "A002", "A004", "A001"],
-            defaultResult.ServicePoints.SelectMany(sp => sp.Entries).Select(e => e.TicketNo).ToArray());
+            defaultResult.ServicePoints.SelectMany(sp => sp.Entries).Select(e => e.TicketNo!).ToArray());
 
         var sorted = await _service.GetExaminationQueueAsync(
             actorUserId: 5,
             new GetExaminationQueueRequest(ServicePointId: "sp-1", Sort: "checkin"));
         var sortedEntries = sorted.ServicePoints.SelectMany(sp => sp.Entries).ToList();
-        Assert.Equal(["A001", "A002", "A003", "A004"], sortedEntries.Select(e => e.TicketNo).ToArray());
+        Assert.Equal(["A001", "A002", "A003", "A004"], sortedEntries.Select(e => e.TicketNo!).ToArray());
         Assert.Equal([1, 2, 3, 4], sortedEntries.Select(e => e.ServingOrder).ToArray());
         Assert.Equal(4, sorted.Total);
 
@@ -687,7 +788,7 @@ public sealed class ExaminationQueueServiceTests : IDisposable
             new GetExaminationQueueRequest(ServicePointId: "sp-1", OrderBy: "check-in"));
         Assert.Equal(
             ["A001", "A002", "A003", "A004"],
-            orderByAlias.ServicePoints.SelectMany(sp => sp.Entries).Select(e => e.TicketNo).ToArray());
+            orderByAlias.ServicePoints.SelectMany(sp => sp.Entries).Select(e => e.TicketNo!).ToArray());
 
         var firstPage = await _service.GetExaminationQueueAsync(
             actorUserId: 5,
@@ -695,7 +796,7 @@ public sealed class ExaminationQueueServiceTests : IDisposable
         Assert.Equal(5, firstPage.Total);
         Assert.Equal(
             ["A001", "A002"],
-            firstPage.ServicePoints.SelectMany(sp => sp.Entries).Select(e => e.TicketNo).ToArray());
+            firstPage.ServicePoints.SelectMany(sp => sp.Entries).Select(e => e.TicketNo!).ToArray());
 
         await Assert.ThrowsAsync<ValidationException>(() =>
             _service.GetExaminationQueueAsync(
@@ -1729,7 +1830,7 @@ public sealed class ExaminationQueueServiceTests : IDisposable
 
         var sp = Assert.Single(result.ServicePoints);
         Assert.Equal("sp-1", sp.ServicePointId);
-        Assert.Equal(["A003", "A002", "A004", "A001"], sp.Entries.Select(e => e.TicketNo).ToArray());
+        Assert.Equal(["A003", "A002", "A004", "A001"], sp.Entries.Select(e => e.TicketNo!).ToArray());
         Assert.Equal([1, 2, 3, 4], sp.Entries.Select(e => e.ServingOrder).ToArray());
         Assert.Equal(["IN_PROGRESS", "ELIGIBLE", "ELIGIBLE", "COMPLETED"], sp.Entries.Select(e => e.QueueGroup!).ToArray());
         Assert.Equal("A003", sp.CurrentServingTicketNo);
@@ -1757,7 +1858,7 @@ public sealed class ExaminationQueueServiceTests : IDisposable
         await _db.SaveChangesAsync();
 
         var result = await _service.GetDoctorAssignedQueueAsync(actorUserId: 3);
-        var entries = Assert.Single(result.ServicePoints).Entries.ToDictionary(e => e.TicketNo);
+        var entries = Assert.Single(result.ServicePoints).Entries.ToDictionary(e => e.TicketNo!);
 
         Assert.Equal("NOT_ARRIVED", entries["A002"].IneligibleReason);
         Assert.Equal("AWAITING_RESULTS", entries["R005"].IneligibleReason);

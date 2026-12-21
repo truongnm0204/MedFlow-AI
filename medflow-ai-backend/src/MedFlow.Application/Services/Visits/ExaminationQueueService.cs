@@ -266,7 +266,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         var orderedReturnedEntries = sortByCheckIn
             ? allReturnedEntries
                 .OrderBy(e => checkInSortTimeById.GetValueOrDefault(e.Id, DateTime.MaxValue))
-                .ThenBy(e => e.TicketNo, StringComparer.Ordinal)
+                .ThenBy(e => e.TicketNo ?? string.Empty, StringComparer.Ordinal)
                 .ThenBy(e => e.Id, StringComparer.Ordinal)
                 .ToList()
             : allReturnedEntries;
@@ -965,11 +965,18 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
 
         // Canonical STT label (#1104): prefix derives from the entry's REAL queueType
         // (EXAMINATION -> A, RETURN_CONSULTATION -> R) — never from room/bucket index.
+        // A candidate WITHOUT a real QueueEntry gets no display ticket: the fallback
+        // `queueNumber` is a bucket-local ordering key only and must never surface as a
+        // ticket — it diverges from the real number allocated at payment time.
         var ticketQueueType = ClinicalQueueRules.ResolveQueueType(q?.QueueType, v?.Status);
-        var ticketNo = VisitQueueEnrollmentService.FormatTicketNo(ticketQueueType, queueNumber);
-        if (string.IsNullOrEmpty(ticketNo))
+        string? ticketNo = null;
+        if (q is not null)
         {
-            ticketNo = $"A{queueNumber:D3}";
+            ticketNo = VisitQueueEnrollmentService.FormatTicketNo(ticketQueueType, queueNumber);
+            if (string.IsNullOrEmpty(ticketNo))
+            {
+                ticketNo = $"A{queueNumber:D3}";
+            }
         }
         var visitCode = ResolveVisitCode(v, appt, q, effectiveQueueDate);
         var patientName = !string.IsNullOrWhiteSpace(patient?.FullName)
@@ -2670,7 +2677,7 @@ public sealed partial class ExaminationQueueService : IExaminationQueueService
         if (normalizedKeyword is not null)
         {
             var matched =
-                entry.TicketNo.Contains(normalizedKeyword, StringComparison.OrdinalIgnoreCase) ||
+                (entry.TicketNo?.Contains(normalizedKeyword, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 entry.PatientName.Contains(normalizedKeyword, StringComparison.OrdinalIgnoreCase) ||
                 entry.PatientCode.Contains(normalizedKeyword, StringComparison.OrdinalIgnoreCase) ||
                 entry.VisitCode.Contains(normalizedKeyword, StringComparison.OrdinalIgnoreCase) ||

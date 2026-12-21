@@ -44,7 +44,7 @@ public sealed record ExaminationQueueEntryDto(
     string Id,
     string Date,
     int QueueNumber,
-    string TicketNo,
+    string? TicketNo,
     int ServingOrder,
     string VisitCode,
     string PatientName,

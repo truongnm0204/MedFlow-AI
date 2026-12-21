@@ -2,7 +2,7 @@ namespace MedFlow.Application.DTOs.Visits;
 
 public sealed record EarlyArrivalBackfillResponseDto(
     string QueueEntryId,
-    string TicketNo,
+    string? TicketNo,
     int QueueNumber,
     string VisitCode,
     string PatientCode,
