@@ -110,6 +110,7 @@ export function AiChatPanel({ onClose }: AiChatPanelProps) {
           text: response.answer.trim() !== '' ? response.answer : FALLBACK_ANSWER_MESSAGE,
           isUrgent: response.isUrgent,
           suggestions: response.isUrgent ? [] : response.suggestions,
+          doctors: response.isUrgent ? [] : (response.doctors ?? []),
           needsMoreInfo: response.needsMoreInfo,
         });
       },
