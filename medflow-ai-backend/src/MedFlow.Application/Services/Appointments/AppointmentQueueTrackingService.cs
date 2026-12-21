@@ -144,7 +144,8 @@ public sealed class AppointmentQueueTrackingService : IAppointmentQueueTrackingS
         string queueNumber;
         if (effectiveQueue?.QueueNumber is > 0)
         {
-            queueNumber = $"A{effectiveQueue.QueueNumber.Value:D3}";
+            var ownQueueType = ClinicalQueueRules.ResolveQueueType(effectiveQueue.QueueType, view.Visit?.Status);
+            queueNumber = VisitQueueEnrollmentService.FormatTicketNo(ownQueueType, effectiveQueue.QueueNumber.Value);
         }
         else
         {
@@ -525,13 +526,13 @@ public sealed class AppointmentQueueTrackingService : IAppointmentQueueTrackingS
         var servingEntry = ordered.FirstOrDefault(e => e.Item.Status == "IN_PROGRESS")
             ?? ordered.FirstOrDefault(e => e.Item.Status == "CALLED");
         var servingQueueNumber = servingEntry is not null
-            ? $"A{servingEntry.Item.QueueNumber:D3}"
+            ? VisitQueueEnrollmentService.FormatTicketNo(servingEntry.Item.QueueType, servingEntry.Item.QueueNumber)
             : null;
 
         var nextEntry = ordered.FirstOrDefault(e => e.Eval.IsEligible)
             ?? ordered.FirstOrDefault(e => e.Item.Status is "READY" or "WAITING" && e.Item.PresenceStatus != "LEFT");
         var nextQueueNumber = nextEntry is not null
-            ? $"A{nextEntry.Item.QueueNumber:D3}"
+            ? VisitQueueEnrollmentService.FormatTicketNo(nextEntry.Item.QueueType, nextEntry.Item.QueueNumber)
             : null;
 
         var patientPendingRequiredResults = view.Visit is not null

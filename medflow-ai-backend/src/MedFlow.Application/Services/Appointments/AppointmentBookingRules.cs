@@ -1,7 +1,9 @@
 using System.Globalization;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Policies;
+using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
+using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
@@ -414,6 +416,6 @@ public static class AppointmentBookingRules
         }
 
         var rank = await query.CountAsync(ct);
-        return $"A{rank:D3}";
+        return VisitQueueEnrollmentService.FormatTicketNo(QueueEnrollmentTargets.Examination, rank);
     }
 }

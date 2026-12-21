@@ -366,6 +366,44 @@ public sealed class AppointmentQueueTrackingServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetMyAppointmentQueueStatusAsync_ReturnConsultationEntry_UsesCanonicalRPrefix()
+    {
+        var queueDate = new DateOnly(2026, 11, 4);
+        var appointment = _db.Appointments.Single(a => a.Id == 103);
+        appointment.Status = "CHECKED_IN";
+
+        _db.Visits.Add(new Visit
+        {
+            Id = 540,
+            VisitCode = "VIS-202611-0540",
+            AppointmentId = 103,
+            PatientId = 1,
+            ExaminationRoomId = 1,
+            AssignedDoctorId = 1,
+            Status = "RETURN_CONSULTATION",
+            CheckedInAt = new DateTime(2026, 11, 4, 14, 30, 0),
+        });
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            Id = 640,
+            VisitId = 540,
+            AppointmentId = 103,
+            QueueDate = queueDate,
+            QueueNumber = 9,
+            QueueType = "RETURN_CONSULTATION",
+            Status = "WAITING",
+            PresenceStatus = "PRESENT",
+            ArrivedAt = new DateTime(2026, 11, 4, 14, 30, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var sut = CreateSut();
+        var dto = await sut.GetMyAppointmentQueueStatusAsync(1, "103");
+
+        Assert.Equal("R009", dto.QueueNumber);
+    }
+
+    [Fact]
     public async Task GetMyAppointmentQueueStatusAsync_CancelledAppointment_ThrowsConflictExceptionWithExactMessage()
     {
         var sut = CreateSut();

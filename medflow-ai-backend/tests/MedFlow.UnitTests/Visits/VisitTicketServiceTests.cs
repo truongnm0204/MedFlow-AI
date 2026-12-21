@@ -610,6 +610,41 @@ public sealed class VisitTicketServiceTests : IDisposable
         Assert.Equal("A002", dto.TicketNo);
     }
 
+    [Fact]
+    public async Task GetExaminationTicketAsync_ReturnConsultationQueue_UsesCanonicalRPrefix()
+    {
+        _db.Visits.Add(new Visit
+        {
+            Id = 60,
+            VisitCode = "VIS-202610-0060",
+            PatientId = 1,
+            AssignedDoctorId = 1,
+            ExaminationRoomId = 1,
+            CheckedInByStaffId = 3,
+            Status = "RETURN_CONSULTATION",
+            CheckedInAt = new DateTime(2026, 10, 25, 10, 5, 0),
+        });
+        _db.QueueEntries.Add(new QueueEntry
+        {
+            Id = 60,
+            VisitId = 60,
+            ServicePointId = 1,
+            QueueDate = new DateOnly(2026, 10, 25),
+            QueueNumber = 4,
+            QueueType = "RETURN_CONSULTATION",
+            Status = "WAITING",
+            ManualPriority = "NORMAL",
+            ArrivedAt = new DateTime(2026, 10, 25, 10, 5, 0),
+        });
+        await _db.SaveChangesAsync();
+
+        var dto = await _service.GetExaminationTicketAsync(5, "60");
+
+        Assert.Equal("R004", dto.TicketNo);
+        Assert.Equal("R004", dto.QueueNumberFormatted);
+        Assert.Equal(4, dto.QueueNumber);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-10)]
