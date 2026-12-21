@@ -652,6 +652,7 @@ export function ConsultationCompleteVisitPanel({
 
         {isActionable && isFormOpen && (
           <form
+            id="complete-visit-form"
             onSubmit={(e) => void handleSubmit(e)}
             aria-label="Biểu mẫu hoàn tất lượt khám"
             className="rounded-2xl border border-primary/25 bg-canvas/60 p-4 space-y-4"

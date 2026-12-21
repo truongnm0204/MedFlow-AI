@@ -77,3 +77,20 @@ describe('DiagnosticRow — STT và trạng thái hàng đợi CLS', () => {
     expect(screen.getByTestId('journey-diagnostics-total')).toHaveTextContent('150.000 VNĐ');
   });
 });
+
+describe('AppointmentJourneyDiagnostics — tiêu đề theo trạng thái chỉ định CLS', () => {
+  it('diagnostics rỗng -> tiêu đề đã hoàn tất và không còn cảnh báo chưa hoàn tất', () => {
+    render(<AppointmentJourneyDiagnostics visitCode="VIS-2026-1202-001" diagnostics={[]} />);
+
+    expect(screen.getByText('Chỉ định cận lâm sàng đã hoàn tất')).toBeInTheDocument();
+    expect(screen.queryByText('Chỉ định cận lâm sàng chưa hoàn tất')).toBeNull();
+    expect(screen.getByText('Không còn chỉ định cận lâm sàng chờ xử lý.')).toBeInTheDocument();
+  });
+
+  it('còn diagnostics -> giữ tiêu đề chưa hoàn tất', () => {
+    renderDiagnostic({});
+
+    expect(screen.getByText('Chỉ định cận lâm sàng chưa hoàn tất')).toBeInTheDocument();
+    expect(screen.queryByText('Chỉ định cận lâm sàng đã hoàn tất')).toBeNull();
+  });
+});

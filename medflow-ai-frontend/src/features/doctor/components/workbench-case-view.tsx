@@ -31,6 +31,7 @@ export function WorkbenchCaseView({
   onOpenPaymentQr,
 }: WorkbenchCaseViewProps) {
   const { workspace, viewedStep } = controller;
+  const isSignFormOpen = viewedStep === WORKBENCH_STEPS.length && controller.signFormOpen;
 
   return (
     <main className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:p-6 xl:grid-cols-[340px_minmax(0,1fr)]">
@@ -119,15 +120,17 @@ export function WorkbenchCaseView({
               )}
             </div>
 
-            <div className="sticky bottom-0 rounded-2xl border border-border bg-white p-3 shadow-sm">
-              <NextActionButton
-                size="lg"
-                label={controller.primary.label}
-                disabledReason={controller.primary.disabledReason}
-                disabled={controller.openPending}
-                onClick={controller.primary.onClick}
-              />
-            </div>
+            {!isSignFormOpen && (
+              <div className="sticky bottom-0 rounded-2xl border border-border bg-white p-3 shadow-sm">
+                <NextActionButton
+                  size="lg"
+                  label={controller.primary.label}
+                  disabledReason={controller.primary.disabledReason}
+                  disabled={controller.openPending}
+                  onClick={controller.primary.onClick}
+                />
+              </div>
+            )}
           </>
         )}
       </section>
