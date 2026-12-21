@@ -20,8 +20,10 @@ class AccentLinker:
     def __init__(self, entries):
         """entries: danh sách {phrase, symptom_id} của Dictionary V2."""
         self.table = {}
+        self.accented = {}
         for entry in entries:
             self.table.setdefault(strip_accents(entry["phrase"]).strip(), set()).add(entry["symptom_id"])
+            self.accented.setdefault(unicodedata.normalize("NFC", entry["phrase"]).casefold().strip(), set()).add(entry["symptom_id"])
 
     @staticmethod
     def applies(text):
@@ -65,3 +67,23 @@ class AccentLinker:
             if _RESOLVED.search(text[:entity["start"]].lower()):
                 entity["resolved"] = True
         return result
+
+    def link_contained(self, mention):
+        """Cụm UNKNOWN dài (model abstain) nhưng CHỨA cụm Dictionary — link theo cụm khớp sớm nhất.
+
+        Triệu chứng chính thường đứng đầu cụm ("đau đầu chóng mặt" -> đau đầu), nên ưu tiên cụm khớp ở vị trí
+        sớm nhất; cùng vị trí thì cụm dài hơn thắng. Chỉ nhận cụm map tới đúng một symptom_id, dài >= 4 ký tự
+        để tránh nhiễu từ ngắn. Trả (symptom_id, cụm khớp) hoặc None. Câu không dấu đã qua `find` ở trên.
+        """
+        folded = unicodedata.normalize("NFC", mention).casefold()
+        best = None  # (vị trí, -độ dài, symptom_id, cụm)
+        for phrase, ids in self.accented.items():
+            if len(phrase) < 4 or len(ids) != 1:
+                continue
+            pos = folded.find(phrase)
+            if pos < 0:
+                continue
+            rank = (pos, -len(phrase))
+            if best is None or rank < best[0]:
+                best = (rank, next(iter(ids)), phrase)
+        return (best[1], best[2]) if best else None

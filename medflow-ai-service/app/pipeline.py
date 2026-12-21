@@ -7,6 +7,7 @@ import unicodedata
 from app.accent_linker import AccentLinker, strip_accents
 from app.feature_adapter import build_features
 from app.nlp_postprocess import postprocess
+from app.specialty_overlay import refine_specialties
 
 log = logging.getLogger("medflow.ai")
 
@@ -72,7 +73,7 @@ class AnalysisPipeline:
             response["nlp_raw"] = raw
             if self.linker and self.linker.applies(text):
                 raw = self.linker.respan(text, self.nlp, raw)
-            response["nlp"] = postprocess(text, raw)
+            response["nlp"] = postprocess(text, raw, self.linker)
         except Exception as error:  # không log nội dung câu (thông tin sức khỏe)
             log.error("nlp failed: %s", type(error).__name__)
             response["ml"]["status"] = "NLP_FAILED"
@@ -101,6 +102,10 @@ class AnalysisPipeline:
             for subject, group in features["subjects"].items():
                 ml["used_symptom_ids"] += group["symptom_ids"]
                 specialties = self.ml.predict(group["vector"])
+                # Hiệu chỉnh deterministic chống thiên lệch ngoại/CTCH của model demo — chỉnh danh sách khoa,
+                # không đổi schema; an toàn hơn retrain vì rule nhỏ, review được, không đụng model hash-verified.
+                label_names = {label["specialty_code"]: label["name_vi"] for label in getattr(self.ml, "labels", [])}
+                specialties = refine_specialties(group["symptom_ids"], specialties, label_names)
                 ml["predictions"].append({"subject": subject, "experiencer": group["experiencer"],
                                           "specialties": specialties,
                                           "needs_more_info": len(group["symptom_ids"]) < 2 or not specialties})
