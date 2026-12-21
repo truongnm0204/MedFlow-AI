@@ -5,6 +5,7 @@ import { AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient } from '@/shared/lib/axios';
+import { useToastStore } from '@/shared/ui/toast';
 
 import { PharmacyReticketModal } from '../components/pharmacy-reticket-modal';
 import { canRequestNewPharmacyTicket } from '../pharmacy-reticket.logic';
@@ -203,5 +204,54 @@ describe('PharmacyReticketModal — lấy số thuốc mới (#1008)', () => {
     expect(
       await screen.findByText(/Chưa có quầy nhà thuốc nào đang hoạt động/i),
     ).toBeInTheDocument();
+  });
+
+  it('toast ưu tiên ticketNo canonical, không fallback số trần (STT canonical #1111/#1112)', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: {
+        queueEntryId: 777,
+        ticketNo: 'P021',
+        queueNumber: 21,
+        queueDate: '2026-12-21',
+        servicePointId: 301,
+        status: 'WAITING',
+        idempotentReplay: false,
+      },
+    });
+    renderModal();
+
+    await user.click(screen.getByRole('button', { name: /Xác nhận lấy số mới/i }));
+
+    await waitFor(() => {
+      const toasts = useToastStore.getState().toasts;
+      expect(toasts.some((t) => t.message.includes('STT P021'))).toBe(true);
+    });
+    useToastStore.getState().clear();
+  });
+
+  it('ticketNo null nhưng có queueNumber -> "Chưa cấp số", KHÔNG hiện số trần', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(apiClient, 'post').mockResolvedValue({
+      data: {
+        queueEntryId: 778,
+        ticketNo: null,
+        queueNumber: 22,
+        queueDate: '2026-12-21',
+        servicePointId: 301,
+        status: 'WAITING',
+        idempotentReplay: false,
+      },
+    });
+    renderModal();
+
+    await user.click(screen.getByRole('button', { name: /Xác nhận lấy số mới/i }));
+
+    await waitFor(() => {
+      const toasts = useToastStore.getState().toasts;
+      expect(toasts.some((t) => t.message.includes('Chưa cấp số'))).toBe(true);
+      expect(toasts.some((t) => /STT 22\b/.test(t.message))).toBe(false);
+    });
+    useToastStore.getState().clear();
   });
 });
