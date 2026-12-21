@@ -31,11 +31,20 @@ def find_subject(text, start):
     return "OTHER", last.group().split()[0]
 
 
-def postprocess(text, raw):
+def postprocess(text, raw, linker=None):
     """Trả bản hiệu lực; `raw` giữ nguyên để debug."""
     result = copy.deepcopy(raw)
     applied = []
     for entity in result["entities"]:
+        # Model abstain (UNKNOWN_SYMPTOM) trên cụm dài, nhưng cụm đó chứa đúng một cụm Dictionary —
+        # link theo từ điển thay vì bỏ phí triệu chứng. Rule deterministic, không đoán.
+        if linker and entity.get("symptom_id") == "UNKNOWN_SYMPTOM":
+            found_link = linker.link_contained(entity["text"])
+            if found_link:
+                symptom_id, phrase = found_link
+                entity["symptom_id"] = symptom_id
+                entity["linking_method"] = "dictionary_contained"
+                applied.append(f"link:{entity['text']}->{symptom_id}({phrase})")
         found = find_subject(text, entity["start"])
         entity["subject"] = {"SELF": "self", "MULTIPLE": "multiple", "OTHER": "other"}.get(entity["experiencer"], "unknown")
         if found:
