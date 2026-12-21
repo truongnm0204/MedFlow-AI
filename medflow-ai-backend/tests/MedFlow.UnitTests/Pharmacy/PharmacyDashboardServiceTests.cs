@@ -50,7 +50,7 @@ public sealed class PharmacyDashboardServiceTests : IDisposable
         public DbSet<Appointment> Appointments => throw NotUsed();
         public DbSet<PatientFamilyLink> PatientFamilyLinks => throw NotUsed();
         public DbSet<Visit> Visits => Set<Visit>();
-        public DbSet<QueueEntry> QueueEntries => throw NotUsed();
+        public DbSet<QueueEntry> QueueEntries => Set<QueueEntry>();
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<Medicine> Medicines => Set<Medicine>();
         public DbSet<MedicineBatch> MedicineBatches => Set<MedicineBatch>();
@@ -75,7 +75,6 @@ public sealed class PharmacyDashboardServiceTests : IDisposable
             modelBuilder.Ignore<HospitalPolicy>();
             modelBuilder.Ignore<Appointment>();
             modelBuilder.Ignore<PatientFamilyLink>();
-            modelBuilder.Ignore<QueueEntry>();
 
             modelBuilder.Entity<User>().HasKey(u => u.Id);
             modelBuilder.Entity<Role>().HasKey(r => r.Id);
@@ -98,6 +97,7 @@ public sealed class PharmacyDashboardServiceTests : IDisposable
                 .WithMany()
                 .HasForeignKey(d => d.SpecialtyId);
             modelBuilder.Entity<Visit>().HasKey(v => v.Id);
+            modelBuilder.Entity<QueueEntry>().HasKey(q => q.Id);
             modelBuilder.Entity<Payment>().HasKey(p => p.Id);
             modelBuilder.Entity<Medicine>().HasKey(m => m.Id);
             modelBuilder.Entity<MedicineBatch>().HasKey(mb => mb.Id);
@@ -806,6 +806,41 @@ public sealed class PharmacyDashboardServiceTests : IDisposable
 
         var matchedByPatient = Assert.Single(byPatient.PrescriptionQueue);
         Assert.Equal("RX-202610-0006", matchedByPatient.PrescriptionCode);
+    }
+
+    [Fact]
+    public async Task GetDashboardAsync_PharmacyQueueEntryExists_TicketNoUsesRealQueueNumber()
+    {
+        // Prescription 1 (RX-202610-0014) is PENDING; without a pharmacy queue entry its
+        // legacy ticket is P001 (prescription PK). Seed a real pharmacy queue entry with
+        // QueueNumber = 7 so the dashboard surfaces P007, matching workbench/journey.
+        _dbContext.QueueEntries.Add(new QueueEntry
+        {
+            Id = 900,
+            VisitId = 1,
+            PrescriptionId = 1,
+            QueueDate = new DateOnly(2026, 10, 23),
+            QueueNumber = 7,
+            QueueType = "PHARMACY",
+            Status = "WAITING",
+        });
+        await _dbContext.SaveChangesAsync();
+
+        var result = await _service.GetDashboardAsync(9, new GetPharmacyDashboardRequest(Status: "PENDING"));
+
+        var entry = Assert.Single(result.PrescriptionQueue);
+        Assert.Equal("RX-202610-0014", entry.PrescriptionCode);
+        Assert.Equal("P007", entry.TicketNo);
+    }
+
+    [Fact]
+    public async Task GetDashboardAsync_NoPharmacyQueueEntry_FallsBackToPrescriptionIdTicket()
+    {
+        var result = await _service.GetDashboardAsync(9, new GetPharmacyDashboardRequest(Status: "PENDING"));
+
+        var entry = Assert.Single(result.PrescriptionQueue);
+        Assert.Equal("RX-202610-0014", entry.PrescriptionCode);
+        Assert.Equal("P001", entry.TicketNo);
     }
 
     [Fact]

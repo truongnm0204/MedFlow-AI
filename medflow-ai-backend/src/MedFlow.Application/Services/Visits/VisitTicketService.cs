@@ -364,7 +364,8 @@ public sealed class VisitTicketService : IVisitTicketService
                 : Math.Max(1, sameDayVisits.Count(v => v.Id <= visit.Id));
         }
 
-        var ticketNo = $"A{queueNumber:D3}";
+        var examQueueType = ClinicalQueueRules.ResolveQueueType(examQueue?.QueueType, visit.Status);
+        var ticketNo = VisitQueueEnrollmentService.FormatTicketNo(examQueueType, queueNumber);
         var queueNumberFormatted = ticketNo;
 
         var queueStatus = AppointmentBookingRules.NormalizeStatusKey(examQueue?.Status);

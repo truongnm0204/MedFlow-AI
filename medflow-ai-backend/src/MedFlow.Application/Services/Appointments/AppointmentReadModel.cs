@@ -1,10 +1,12 @@
 using System.Globalization;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Appointments;
+using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Doctors;
 using MedFlow.Application.Services.Policies;
 using MedFlow.Application.Services.Services;
+using MedFlow.Application.Services.Visits;
 using MedFlow.Application.Services.Visits.Queueing;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
@@ -448,7 +450,12 @@ internal static class AppointmentReadModel
             ? start.AddMinutes(-15).ToString("HH:mm", vi)
             : null;
 
-        var queueNumber = queue?.QueueNumber is int displayQueueNum && displayQueueNum > 0 ? $"A{displayQueueNum:D3}" : null;
+        var displayQueueType = queue is not null
+            ? ClinicalQueueRules.ResolveQueueType(queue.QueueType, visit?.Status)
+            : QueueEnrollmentTargets.Examination;
+        var queueNumber = queue?.QueueNumber is int displayQueueNum && displayQueueNum > 0
+            ? VisitQueueEnrollmentService.FormatTicketNo(displayQueueType, displayQueueNum)
+            : null;
         var bookingChannel = string.Equals(a.BookingChannel?.Trim(), "COUNTER", StringComparison.OrdinalIgnoreCase)
             ? "COUNTER"
             : "ONLINE";

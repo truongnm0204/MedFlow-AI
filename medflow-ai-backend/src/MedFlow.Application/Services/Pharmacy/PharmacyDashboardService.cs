@@ -1,8 +1,10 @@
 using System.Globalization;
 using MedFlow.Application.Common.Time;
 using MedFlow.Application.DTOs.Pharmacy;
+using MedFlow.Application.DTOs.Visits;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Interfaces.Services;
+using MedFlow.Application.Services.Visits;
 using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
@@ -313,6 +315,26 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
         var scopedPrescriptionIds = scopedPrescriptions.Select(p => p.Id).ToHashSet();
         var medicinePaymentSummaries = await _paymentReader.LoadAsync(scopedPrescriptions.Select(p => p.Id).ToList(), ct);
 
+        var pharmacyQueueEntries = scopedPrescriptionIds.Count > 0
+            ? await _db.QueueEntries
+                .AsNoTracking()
+                .Where(q =>
+                    q.PrescriptionId.HasValue &&
+                    scopedPrescriptionIds.Contains(q.PrescriptionId.Value) &&
+                    q.QueueType != null &&
+                    q.QueueType.ToUpper() == "PHARMACY")
+                .ToListAsync(ct)
+            : [];
+
+        var pharmacyQueueByPrescriptionId = pharmacyQueueEntries
+            .GroupBy(q => q.PrescriptionId!.Value)
+            .ToDictionary(
+                g => g.Key,
+                g => g
+                    .OrderByDescending(q => !string.Equals(q.Status?.Trim(), "CANCELLED", StringComparison.OrdinalIgnoreCase))
+                    .ThenByDescending(q => q.Id)
+                    .First());
+
         var scopedVisitIds = scopedPrescriptions
             .Where(p => p.VisitId.HasValue)
             .Select(p => p.VisitId!.Value)
@@ -410,7 +432,10 @@ public sealed class PharmacyDashboardService : IPharmacyDashboardService
                 ? prescription.PrescriptionCode
                 : $"RX-{prescription.Id:D4}";
 
-            var ticketNo = $"P{prescription.Id:D3}";
+            var ticketNo = pharmacyQueueByPrescriptionId.TryGetValue(prescription.Id, out var pharmacyQueue) &&
+                           pharmacyQueue.QueueNumber is > 0
+                ? VisitQueueEnrollmentService.FormatTicketNo(QueueEnrollmentTargets.Pharmacy, pharmacyQueue.QueueNumber.Value)
+                : $"P{prescription.Id:D3}";
             var patientName = !string.IsNullOrWhiteSpace(patient?.FullName)
                 ? patient.FullName
                 : "Bệnh nhân ngoại trú";

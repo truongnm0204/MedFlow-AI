@@ -1052,6 +1052,20 @@ public sealed partial class ConsultationWorkspaceServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task OpenWorkspace_ReturnConsultationEntry_TicketNoUsesCanonicalRPrefix()
+    {
+        var entry = await _db.QueueEntries.FirstAsync(q => q.Id == 11);
+        entry.QueueType = "RETURN_CONSULTATION";
+        await _db.SaveChangesAsync();
+
+        var result = await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");
+
+        Assert.NotNull(result.Queue);
+        Assert.Equal("RETURN_CONSULTATION", result.Queue!.QueueType);
+        Assert.Equal("R001", result.Queue.TicketNo);
+    }
+
+    [Fact]
     public async Task OpenWorkspace_CalledVisitByQueueEntryId_TransitionsToInProgressAndbecomesIdempotentOnSecondCall()
     {
         var firstOpen = await _service.OpenWorkspaceAsync(3, "q-011");
