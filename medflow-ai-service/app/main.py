@@ -12,7 +12,6 @@ from pydantic import BaseModel, Field
 
 from app.accent_linker import AccentLinker
 from app.chat import ChatService
-from app.gemini_client import GeminiClient
 from app.knowledge import Catalog
 from app.ml_predictor import MlPredictor
 from app.ollama_client import OLLAMA_MODEL, OllamaClient
@@ -21,13 +20,11 @@ from app.pipeline import AnalysisPipeline
 log = logging.getLogger("medflow.ai")
 ROOT = Path(__file__).resolve().parents[1]
 
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama").strip().lower()  # ollama | gemini
+LLM_PROVIDER = "ollama"  # nhà cung cấp duy nhất; không còn đường Gemini
 
 
-def make_llm(provider=LLM_PROVIDER):
-    """Chọn client LLM theo cấu hình; lỗi khởi tạo thì chat vẫn chạy với câu dự phòng."""
-    if provider == "gemini":
-        return GeminiClient(), os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
+def make_llm():
+    """Ollama là LLM duy nhất; lỗi khởi tạo thì chat vẫn chạy với câu dự phòng."""
     return OllamaClient(), OLLAMA_MODEL
 
 
@@ -72,14 +69,14 @@ async def lifespan(app):
     try:
         llm, llm_model = make_llm()
     except Exception as error:
-        log.error("llm (%s) not configured: %s", LLM_PROVIDER, error)
+        log.error("llm (ollama) not configured: %s", error)
         llm, llm_model = None, None
     app.state.llm_provider, app.state.llm_model = LLM_PROVIDER, llm_model
     if llm is not None:
         # Nạp model sẵn trong bộ nhớ: lần gọi đầu của Ollama có thể mất ~48 s để load weights.
         try:
             llm.generate("chào")
-            log.info("llm (%s/%s) pre-loaded", LLM_PROVIDER, llm_model)
+            log.info("llm (ollama/%s) pre-loaded", llm_model)
         except Exception as error:
             log.error("llm pre-load failed: %s", type(error).__name__)
     app.state.chat = ChatService(app.state.pipeline, Catalog(ROOT / "knowledge/hospital_catalog.json"), llm)

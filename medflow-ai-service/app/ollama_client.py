@@ -14,7 +14,7 @@ TIMEOUT_S = float(os.getenv("OLLAMA_TIMEOUT_S", "30"))  # quá hạn thì chat d
 
 
 class OllamaClient:
-    """Client tối thiểu cho Ollama /api/chat: cùng chữ ký generate(prompt) như GeminiClient."""
+    """Client tối thiểu cho Ollama /api/chat — nhà cung cấp LLM duy nhất của ai-service."""
 
     def __init__(self, base_url=OLLAMA_URL, model=OLLAMA_MODEL, timeout_s=TIMEOUT_S):
         self.base_url, self.model, self.timeout_s = base_url.rstrip("/"), model, timeout_s

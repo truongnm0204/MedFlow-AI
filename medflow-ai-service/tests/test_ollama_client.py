@@ -81,13 +81,6 @@ def test_unreachable_raises():
         client.generate("không có server")
 
 
-def test_provider_selection_defaults_to_ollama(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    llm, model = make_llm("ollama")
+def test_make_llm_always_ollama():
+    llm, model = make_llm()
     assert isinstance(llm, OllamaClient) and model == "medflow-gemma4:e4b-v1"
-
-
-def test_provider_selection_gemini_requires_key(monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    with pytest.raises(RuntimeError):
-        make_llm("gemini")
