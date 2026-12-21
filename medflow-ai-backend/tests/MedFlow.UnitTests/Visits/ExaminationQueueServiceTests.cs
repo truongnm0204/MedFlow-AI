@@ -555,6 +555,35 @@ public sealed class ExaminationQueueServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task GetExaminationQueueAsync_ExaminationEntryInSecondRoomBucket_UsesCanonicalAPrefix()
+    {
+        // Regression for B028/BE-1: ticket prefix derives from the entry's queueType
+        // (EXAMINATION -> A), never from the room/bucket index. A first-visit examination
+        // patient routed to the SECOND bucket (sp-room-2 / RM-002) must still show A###,
+        // never B###. A RETURN_CONSULTATION entry must show R### regardless of bucket.
+        var visit1 = await _db.Visits.SingleAsync(v => v.Id == 1);
+        visit1.ExaminationRoomId = 2; // transfer into the second bucket
+        await _db.SaveChangesAsync();
+
+        var result = await _service.GetExaminationQueueAsync(actorUserId: 5);
+
+        var spRoom2 = Assert.Single(result.ServicePoints, sp => sp.RoomCode == "RM-002");
+        var examEntry = Assert.Single(spRoom2.Entries);
+        Assert.Equal("EXAMINATION", examEntry.QueueType);
+        Assert.Equal($"A{examEntry.QueueNumber:D3}", examEntry.TicketNo);
+        Assert.StartsWith("A", examEntry.TicketNo);
+        Assert.False(examEntry.TicketNo.StartsWith("B", StringComparison.Ordinal), "must never use the B bucket prefix");
+
+        // Every EXAMINATION entry across all service points uses A; every RETURN_CONSULTATION uses R.
+        var allEntries = result.ServicePoints.SelectMany(sp => sp.Entries).ToList();
+        Assert.All(allEntries.Where(e => e.QueueType == "EXAMINATION"),
+            e => Assert.StartsWith("A", e.TicketNo));
+        Assert.All(allEntries.Where(e => e.QueueType == "RETURN_CONSULTATION"),
+            e => Assert.StartsWith("R", e.TicketNo));
+        Assert.DoesNotContain(allEntries, e => e.TicketNo.StartsWith("B", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task GetExaminationQueueAsync_AppliesServicePointStatusPriorityVisitTypeAndKeywordFilters()
     {
         var byServicePoint = await _service.GetExaminationQueueAsync(

@@ -826,7 +826,15 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
 
             var queueNumber = examQueue?.QueueNumber ?? sequenceCounter;
             sequenceCounter++;
-            var queueNo = $"B{queueNumber:D3}";
+            var status = ResolveQueueStatus(visit.Status, examQueue, visitDiagQueues);
+            var queueType = ResolveQueueType(visit.Status, examQueue, visitDiagQueues, status);
+            // Canonical STT label (#1104): prefix from the entry's real queueType (EXAMINATION -> A,
+            // RETURN_CONSULTATION -> R) — never a hardcoded room prefix.
+            var queueNo = VisitQueueEnrollmentService.FormatTicketNo(queueType, queueNumber);
+            if (string.IsNullOrEmpty(queueNo))
+            {
+                queueNo = $"A{queueNumber:D3}";
+            }
 
             var chiefComplaint = FirstNonEmpty(
                 visit.ReasonForVisit,
@@ -845,9 +853,7 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                 ? assignedTimestamp.Value.ToString("HH:mm", CultureInfo.InvariantCulture)
                 : "08:00";
 
-            var status = ResolveQueueStatus(visit.Status, examQueue, visitDiagQueues);
             var priority = ResolvePriority(examQueue?.ManualPriority, age);
-            var queueType = ResolveQueueType(visit.Status, examQueue, visitDiagQueues, status);
             var tierOrder = status == "WAITING"
                 ? ClinicalQueueRules.GetWaitingTier(priority, visit.AppointmentId.HasValue, examQueue?.ArrivalClass)
                 : 0;
@@ -924,7 +930,14 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
 
             var queueNumber = examQueue?.QueueNumber ?? sequenceCounter;
             sequenceCounter++;
-            var queueNo = $"B{queueNumber:D3}";
+            var status = ResolveQueueStatus(null, examQueue, null);
+            var queueType = ResolveQueueType(null, examQueue, null, status);
+            // Canonical STT label (#1104): prefix from the entry's real queueType — never hardcoded.
+            var queueNo = VisitQueueEnrollmentService.FormatTicketNo(queueType, queueNumber);
+            if (string.IsNullOrEmpty(queueNo))
+            {
+                queueNo = $"A{queueNumber:D3}";
+            }
 
             var chiefComplaint = FirstNonEmpty(
                 appt.ReasonForVisit,
@@ -941,9 +954,7 @@ public sealed class DoctorDashboardService : IDoctorDashboardService
                 ? assignedTimestamp.Value.ToString("HH:mm", CultureInfo.InvariantCulture)
                 : "08:30";
 
-            var status = ResolveQueueStatus(null, examQueue, null);
             var priority = ResolvePriority(examQueue?.ManualPriority, age);
-            var queueType = ResolveQueueType(null, examQueue, null, status);
             var tierOrder = status == "WAITING"
                 ? ClinicalQueueRules.GetWaitingTier(priority, isScheduled: true, examQueue?.ArrivalClass)
                 : 0;

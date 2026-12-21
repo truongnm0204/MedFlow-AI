@@ -1195,7 +1195,9 @@ public sealed class VisitDoctorAssignmentService : IVisitDoctorAssignmentService
             QueueEntryId: queueEntry?.Id,
             QueueNumber: queueEntry?.QueueNumber,
             QueueCode: queueEntry?.QueueNumber.HasValue == true
-                ? $"B{queueEntry.QueueNumber.Value:D3}"
+                ? VisitQueueEnrollmentService.FormatTicketNo(
+                    ClinicalQueueRules.ResolveQueueType(queueEntry.QueueType, visit.Status),
+                    queueEntry.QueueNumber)
                 : null,
             QueueStatus: queueEntry?.Status,
             Priority: queueEntry?.ManualPriority ?? normalizedPriority,

@@ -661,18 +661,19 @@ public sealed class DoctorDashboardServiceTests : IDisposable
         // AssignedQueue contains only Doctor 1's 5 visits, never Doctor 2's patient
         Assert.Equal(5, result.AssignedQueue.Count);
         Assert.DoesNotContain(result.AssignedQueue, q => q.PatientCode == "PAT-0201");
-        Assert.Contains(result.AssignedQueue, q => q.QueueNo == "B008" && q.Status == "IN_CONSULTATION" && q.Priority == "PREGNANT");
-        Assert.Contains(result.AssignedQueue, q => q.QueueNo == "B009" && q.Status == "CALLED");
-        Assert.Contains(result.AssignedQueue, q => q.QueueNo == "B005" && q.Status == "WAITING" && q.Priority == "NORMAL" && q.QueueType == "RETURN_CONSULTATION");
-        Assert.Contains(result.AssignedQueue, q => q.QueueNo == "B006" && q.Status == "AWAITING_RESULTS");
-        Assert.Contains(result.AssignedQueue, q => q.QueueNo == "B004" && q.Status == "COMPLETED");
+        Assert.Contains(result.AssignedQueue, q => q.QueueNo == "A008" && q.Status == "IN_CONSULTATION" && q.Priority == "PREGNANT");
+        Assert.Contains(result.AssignedQueue, q => q.QueueNo == "A009" && q.Status == "CALLED");
+        Assert.Contains(result.AssignedQueue, q => q.QueueNo == "R005" && q.Status == "WAITING" && q.Priority == "NORMAL" && q.QueueType == "RETURN_CONSULTATION");
+        Assert.Contains(result.AssignedQueue, q => q.QueueNo == "A006" && q.Status == "AWAITING_RESULTS");
+        Assert.Contains(result.AssignedQueue, q => q.QueueNo == "A004" && q.Status == "COMPLETED");
+        Assert.DoesNotContain(result.AssignedQueue, q => q.QueueNo.StartsWith("B", StringComparison.Ordinal));
 
-        // Arrival class/checked-in: B009 check-in 08:18 vs slot 07:30 + grace 15 → LATE; B005 walk-in.
-        var lateEntry = Assert.Single(result.AssignedQueue, q => q.QueueNo == "B009");
+        // Arrival class/checked-in: A009 check-in 08:18 vs slot 07:30 + grace 15 → LATE; R005 walk-in.
+        var lateEntry = Assert.Single(result.AssignedQueue, q => q.QueueNo == "A009");
         Assert.Equal("LATE", lateEntry.ArrivalClass);
         Assert.Equal(new DateTime(2026, 4, 20, 8, 18, 0), lateEntry.CheckedInAt);
 
-        var walkInEntry = Assert.Single(result.AssignedQueue, q => q.QueueNo == "B005");
+        var walkInEntry = Assert.Single(result.AssignedQueue, q => q.QueueNo == "R005");
         Assert.Equal("WALK_IN", walkInEntry.ArrivalClass);
         Assert.Equal(new DateTime(2026, 4, 20, 8, 25, 0), walkInEntry.CheckedInAt);
 
@@ -697,7 +698,7 @@ public sealed class DoctorDashboardServiceTests : IDisposable
 
         var result = await _service.GetDashboardAsync(3, new GetDoctorDashboardRequest());
 
-        var entry = Assert.Single(result.AssignedQueue, q => q.QueueNo == "B008");
+        var entry = Assert.Single(result.AssignedQueue, q => q.QueueNo == "A008");
         Assert.Equal("EARLY", entry.ArrivalClass);
         Assert.Equal(new DateTime(2026, 4, 20, 8, 10, 0), entry.CheckedInAt);
     }

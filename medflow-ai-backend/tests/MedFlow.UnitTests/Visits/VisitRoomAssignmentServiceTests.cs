@@ -340,7 +340,8 @@ public sealed class VisitRoomAssignmentServiceTests : IDisposable
         Assert.Equal(3L, result.CheckedInByStaffId);
         Assert.Equal(500L, result.QueueEntryId);
         Assert.Equal(3, result.QueueNumber);
-        Assert.Equal("B003", result.QueueCode);
+        // Canonical STT label (#1104): first-visit EXAMINATION entry -> A prefix, never hardcoded B.
+        Assert.Equal("A003", result.QueueCode);
         Assert.Equal("WAITING", result.QueueStatus);
         Assert.Equal("PREGNANT", result.Priority);
         Assert.Equal(1L, result.ServicePointId);
