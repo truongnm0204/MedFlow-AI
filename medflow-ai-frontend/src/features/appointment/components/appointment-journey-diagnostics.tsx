@@ -1,4 +1,4 @@
-import { ClipboardList, QrCode } from 'lucide-react';
+import { CheckCircle2, ClipboardList, QrCode } from 'lucide-react';
 
 import { formatVnd } from '@/features/payment/utils/payment-format';
 
@@ -20,6 +20,7 @@ export function AppointmentJourneyDiagnostics({
   showPaymentTotal = true,
 }: AppointmentJourneyDiagnosticsProps) {
   const groups = groupPendingDiagnostics(diagnostics);
+  const hasDiagnostics = diagnostics.length > 0;
   const totalAmount = diagnostics.reduce((sum, item) => {
     // totalAmount là tổng BE chốt cho chỉ định; chỉ ưu tiên khi có giá trị dương.
     if (
@@ -37,10 +38,18 @@ export function AppointmentJourneyDiagnostics({
   return (
     <div className="mt-3">
       <p className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
-        <ClipboardList className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-        <span>Chỉ định cận lâm sàng chưa hoàn tất</span>
+        {hasDiagnostics ? (
+          <ClipboardList className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+        ) : (
+          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+        )}
+        <span>
+          {hasDiagnostics
+            ? 'Chỉ định cận lâm sàng chưa hoàn tất'
+            : 'Chỉ định cận lâm sàng đã hoàn tất'}
+        </span>
       </p>
-      {diagnostics.length === 0 ? (
+      {!hasDiagnostics ? (
         <p className="mt-1 text-[11px] text-sub">Không còn chỉ định cận lâm sàng chờ xử lý.</p>
       ) : (
         <div className="mt-1.5 space-y-2">

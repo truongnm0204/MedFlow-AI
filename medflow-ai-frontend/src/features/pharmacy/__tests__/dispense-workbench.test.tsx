@@ -78,7 +78,7 @@ describe('DispenseWorkbenchPage — hàng đợi và khoá bước theo contract
     vi.restoreAllMocks();
   });
 
-  it('render tab theo counts.byTab, ticketNo null thành — và mở stepper khi chọn đơn', async () => {
+  it('render tab theo counts.byTab và mở stepper khi chọn đơn', async () => {
     mockWorkbenchApi();
     renderWorkbench('/pharmacy/dispense-workbench');
 

@@ -90,6 +90,37 @@ export function paymentLabel(payment: DispensePaymentInfo): string {
   }
 }
 
+/** Nhãn STT khi đã thu tiền nhưng BE chưa cấp số nhà thuốc. */
+export const PHARMACY_TICKET_UNISSUED_LABEL = 'Chưa cấp số';
+/** Nhãn STT khi chưa thu tiền thuốc (BE chỉ cấp ticketNo sau khi thu tiền). */
+export const PHARMACY_TICKET_UNPAID_LABEL = 'Chưa thu tiền';
+
+/**
+ * Nhãn cột STT nhà thuốc theo trạng thái thật của vé.
+ * BE: đơn thuốc chỉ có ticketNo (P###) SAU khi thu tiền thuốc; trước đó ticketNo null là đúng.
+ * - Có ticketNo -> giữ nguyên P###.
+ * - Không có ticketNo nhưng payment.status = PAID -> đã thu tiền nhưng chưa cấp số -> 'Chưa cấp số'.
+ * - Còn lại (UNPAID/PARTIAL/UNPRICED/không rõ) -> chưa thu tiền -> 'Chưa thu tiền'.
+ * Chỉ dựa vào field payment.status của BE, không suy diễn thêm.
+ */
+export function pharmacyTicketLabel(
+  ticketNo: string | null | undefined,
+  paymentStatus: string | null | undefined,
+): string {
+  const ticket = ticketNo?.trim();
+  if (ticket) return ticket;
+  return paymentStatus?.trim().toUpperCase() === 'PAID'
+    ? PHARMACY_TICKET_UNISSUED_LABEL
+    : PHARMACY_TICKET_UNPAID_LABEL;
+}
+
+/** true khi giá trị cột STT là một số vé thật (P###), không phải nhãn trạng thái. */
+export function isRealPharmacyTicket(ticketNo: string | null | undefined): boolean {
+  const ticket = ticketNo?.trim();
+  if (!ticket) return false;
+  return ticket !== PHARMACY_TICKET_UNISSUED_LABEL && ticket !== PHARMACY_TICKET_UNPAID_LABEL;
+}
+
 export function paymentTone(payment: DispensePaymentInfo): 'emerald' | 'amber' | 'rose' {
   switch (payment.status.toUpperCase()) {
     case 'PAID':

@@ -79,7 +79,15 @@ export function useWorkbenchActions(data: WorkbenchData): WorkbenchActions {
     openDisabledReason,
     onOpen: () => void handleOpenSession(),
     onGoStep: data.setViewedStep,
-    onSign: () => data.setSignFormOpen(true),
+    onSign: () => {
+      data.setSignFormOpen(true);
+      if (typeof document === 'undefined') return;
+      setTimeout(() => {
+        document
+          .getElementById('complete-visit-form')
+          ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      }, 0);
+    },
   });
 
   return {

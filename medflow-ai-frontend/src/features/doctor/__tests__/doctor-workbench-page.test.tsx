@@ -264,7 +264,14 @@ describe('DoctorWorkbenchPage (U1)', () => {
     expect(
       screen.getByRole('heading', { name: 'Hoàn tất lượt khám & Khóa hồ sơ bệnh án' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Xác nhận hoàn tất & khóa bệnh án' })).toBeEnabled();
+
+    // Nút sticky chữ thường mở form hoàn tất; khi form mở nó biến mất, chỉ còn nút submit trong form.
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hoàn tất & khóa bệnh án' }));
+    expect(
+      await screen.findByRole('form', { name: 'Biểu mẫu hoàn tất lượt khám' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xác nhận hoàn tất & Khóa bệnh án' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Xác nhận hoàn tất & khóa bệnh án' })).toBeNull();
   });
 
   it('keeps Ký & hoàn tất disabled at step 4 when BE blocks complete-visit (#1027)', async () => {
@@ -926,5 +933,45 @@ describe('DoctorWorkbenchPage (U1)', () => {
     expect(await screen.findByText(/Phiên bản #2/)).toBeInTheDocument();
     expect(screen.getByTestId('workbench-step-exam')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByLabelText('Huyết áp tâm thu (mmHg)')).toHaveValue(120);
+  });
+
+  it('restores the sticky sign action when the complete-visit form is collapsed and hides it again when reopened', async () => {
+    const signable = structuredClone(CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK);
+    signable.clinicalContext.diagnoses = signable.clinicalContext.diagnoses.map((diagnosis) =>
+      diagnosis.isPrimary
+        ? { ...diagnosis, status: 'CONFIRMED', confirmedAt: '2026-11-07T08:20:00' }
+        : diagnosis,
+    );
+    mockWorkbenchApi((url) =>
+      url === '/doctor/consultation/VIS-2026-0212' ? signable : undefined,
+    );
+    renderWorkbench('/doctor/workbench?visit=VIS-2026-0212&step=conclusion');
+
+    expect(await screen.findByRole('heading', { name: 'Nguyễn Văn An' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ký & hoàn tất' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Hoàn tất lượt khám & Khóa hồ sơ bệnh án' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận hoàn tất & khóa bệnh án' }));
+
+    expect(
+      await screen.findByRole('form', { name: 'Biểu mẫu hoàn tất lượt khám' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xác nhận hoàn tất & Khóa bệnh án' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Xác nhận hoàn tất & khóa bệnh án' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thu gọn biểu mẫu' }));
+    expect(screen.queryByRole('form', { name: 'Biểu mẫu hoàn tất lượt khám' })).toBeNull();
+    const stickyButton = await screen.findByRole('button', {
+      name: 'Xác nhận hoàn tất & khóa bệnh án',
+    });
+    expect(stickyButton).toBeEnabled();
+    fireEvent.click(stickyButton);
+
+    expect(
+      await screen.findByRole('form', { name: 'Biểu mẫu hoàn tất lượt khám' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xác nhận hoàn tất & khóa bệnh án' })).toBeNull();
   });
 });
