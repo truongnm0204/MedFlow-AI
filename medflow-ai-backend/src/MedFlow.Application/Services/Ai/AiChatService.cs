@@ -97,9 +97,11 @@ public sealed class AiChatService : IAiChatService
 
         if (doctors.Count > 0)
         {
-            // Phần văn bản dữ kiện liệt kê bác sĩ + ca — template cố định nối sau câu trả lời
-            // của LLM (LLM chỉ viết đoạn tư vấn ngắn phía trên).
-            answer = ComposeAnswerWithDoctorFacts(answer, doctors);
+            // Khi đã có thẻ bác sĩ (dữ kiện thật từ DB), câu trả lời phải là template cố định —
+            // BỎ hoàn toàn văn bản LLM vì LLM thường xuyên khẳng định "không có thông tin lịch
+            // khám", mâu thuẫn trực tiếp với các thẻ bên dưới. Thẻ/card mang phần dữ kiện; text
+            // không bao giờ được phủ nhận lịch còn chỗ.
+            answer = ComposeAnswerWithDoctorFacts(doctors);
         }
 
         _logger.LogInformation(
@@ -182,14 +184,14 @@ public sealed class AiChatService : IAiChatService
     }
 
     /// <summary>
-    /// Nối phần dữ kiện bác sĩ + ca trống (template cố định, không qua LLM) vào sau câu trả lời.
-    /// Format text ngắn gọn để hiển thị kể cả khi frontend chưa render thẻ: mỗi bác sĩ một dòng
-    /// tên + khoa, kèm các ca còn chỗ dạng "dd/MM HH:mm–HH:mm (còn N chỗ)".
+    /// Câu trả lời thay thế hoàn toàn văn bản LLM khi có thẻ bác sĩ: template cố định, không qua
+    /// LLM. Format text ngắn gọn để hiển thị kể cả khi frontend chưa render thẻ: mỗi bác sĩ một
+    /// dòng tên + khoa, kèm các ca còn chỗ dạng "dd/MM HH:mm–HH:mm (còn N chỗ)". Kết bằng
+    /// disclaimer tham khảo / không chẩn đoán.
     /// </summary>
-    private static string ComposeAnswerWithDoctorFacts(string answer, IReadOnlyList<AiChatDoctorCardDto> doctors)
+    private static string ComposeAnswerWithDoctorFacts(IReadOnlyList<AiChatDoctorCardDto> doctors)
     {
-        var sb = new StringBuilder(answer.TrimEnd());
-        sb.Append("\n\nBác sĩ còn lịch khám bạn có thể đặt:");
+        var sb = new StringBuilder("Dưới đây là các bác sĩ và ca khám còn chỗ:");
 
         foreach (var doc in doctors)
         {
@@ -211,6 +213,7 @@ public sealed class AiChatService : IAiChatService
             sb.Append(": ").Append(string.Join("; ", shiftTexts));
         }
 
+        sb.Append("\nThông tin chỉ để tham khảo, không thay thế ý kiến bác sĩ.");
         return sb.ToString();
     }
 

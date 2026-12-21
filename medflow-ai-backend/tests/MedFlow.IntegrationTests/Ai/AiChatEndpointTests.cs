@@ -268,9 +268,11 @@ public sealed class AiChatEndpointTests : IClassFixture<AiChatEndpointTests.AiCh
             // shiftId phải parse được thành long (examination_slots PK) — đúng shape SlotOrShiftId.
             Assert.True(long.TryParse(shift.GetProperty("shiftId").GetString(), out var shiftPk) && shiftPk > 0);
 
-            // Phần dữ kiện template trong answer (không phụ thuộc LLM).
+            // Phần dữ kiện template trong answer (không phụ thuộc LLM) — khi có doctors[] thì
+            // answer là template cố định, không chứa văn bản LLM gốc.
             var answer = root.GetProperty("answer").GetString() ?? string.Empty;
-            Assert.Contains("Bác sĩ còn lịch khám", answer);
+            Assert.Contains("Dưới đây là các bác sĩ và ca khám còn chỗ:", answer);
+            Assert.DoesNotContain("không có thông tin", answer);
 
             // Upstream đã được gọi đúng contract snake_case {"text": ...}.
             Assert.NotNull(_factory.AiServer.LastRequestBody);
