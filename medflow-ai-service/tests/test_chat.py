@@ -37,6 +37,12 @@ def test_emergency_never_calls_llm():
     assert reply["answer_source"] == "safety" and "115" in reply["answer"] and not llm.prompts
 
 
+def test_emergency_short_circuits_clarification():
+    # Triệu chứng UNKNOWN thường hỏi lại — nhưng đau ngực là dấu đỏ nên phải báo 115 ngay, không hỏi.
+    reply, llm = chat("Tôi đau ngực dữ dội", ("đau ngực", {"experiencer": "UNKNOWN"}))
+    assert reply["answer_source"] == "safety" and "115" in reply["answer"] and not llm.prompts
+
+
 def test_unknown_subject_asks_back():
     reply, llm = chat("Đau đầu quá", ("đau đầu", {"experiencer": "UNKNOWN"}))
     assert reply["answer_source"] == "clarification" and not llm.prompts

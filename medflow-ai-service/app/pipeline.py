@@ -10,15 +10,31 @@ from app.nlp_postprocess import postprocess
 
 log = logging.getLogger("medflow.ai")
 
-_EMERGENCY = [r"khó thở dữ dội", r"không thở được", r"đau ngực(?=.*khó thở)|khó thở(?=.*đau ngực)",
-              r"bất tỉnh", r"co giật", r"méo miệng", r"nôn ra máu", r"chảy máu không cầm", r"tự tử"]
+# Dấu đỏ cấp cứu — HARD rule không qua LLM: khớp là cảnh báo 115 ngay, ưu tiên an toàn hơn tránh false-positive.
+# Ranh giới \b (regex Python hỗ trợ Unicode) chặn khớp lòng vòng như "máu" trong "máu mỡ" hay "ngất" trong "đoạn ngất".
+# "đau bụng" thường chỉ là triệu chứng tiêu hóa — chỉ báo động khi kèm "dữ dội" hoặc cứng bụng/bụng cứng trong 20 ký tự
+# (bụng cấp). "chảy máu nhiều" chỉ áp vết thương ngoài, không áp máu tiêu hóa (đã có cụm nôn/đại tiện riêng) hay tiết niệu
+# (tiểu ra máu khám tiết niệu, không cấp cứu). "tự tử" đặt sau (?<!từ ) để không bắt "từ từ" khi bỏ dấu.
+_EMERGENCY = [r"\bđau ngực\b", r"\btức ngực\b", r"\bkhó thở\b", r"\bkhông thở được\b", r"thở không ra hơi",
+              r"\bbất tỉnh\b", r"(?<!\bđoạn )(?<!\bquãng )\bngất(?: xỉu)?\b", r"\bco giật\b",
+              r"liệt nửa người", r"\bméo miệng\b", r"nói ngọng đột ngột|đột nhiên nói ngọng",
+              r"\bchảy máu\b(?<!tiểu tiện \bchảy máu\b)(?<!đại tiện \bchảy máu\b)(?:\s+(?:nhiều|không cầm|ào ào|liên tục))?",
+              r"chảy máu nhiều", r"ra nhiều máu", r"ho ra máu", r"khạc ra máu", r"nôn ra máu", r"ói ra máu",
+              r"đại tiện ra máu nhiều|đi (?:ngoài|cầu) ra máu nhiều",
+              r"sốt cao co giật", r"sốt cao mà co giật",
+              r"đau bụng dữ dội", r"đau bụng.{0,20}(?:cứng bụng|bụng cứng)|(?:cứng bụng|bụng cứng).{0,20}đau bụng",
+              r"nuốt phải chất độc|uống phải chất độc|nuốt nhầm chất độc|uống nhầm chất độc",
+              r"(?<!\btừ )\btự tử", r"ý định tự tử|muốn tự tử"]
+# Phủ định đứng ngay trước cụm khớp ("không bị co giật") thì không cảnh báo; tiểu tiện ra máu thuộc tiết niệu, không cấp cứu.
 _NEGATION = re.compile(r"(?:không|chưa|chẳng|hết)(?: (?:bị|còn|có))? $")
+_URINARY_BLOOD = re.compile(r"(?:tiểu tiện|đi tiểu|tiểu) ra máu$")
 _ML_INTENTS = {"SYMPTOM_REPORT", "DEPARTMENT_QUERY"}
 
 
-# Bản không dấu, chỉ dùng khi cả câu không dấu ("tự tử" bỏ ra vì trùng "từ từ").
-_EMERGENCY_PLAIN = [strip_accents(p) for p in _EMERGENCY if p != r"tự tử"]
+# Bản không dấu, chỉ dùng khi cả câu không dấu ("tự tử" bỏ ra vì trùng "từ từ" mất dấu không phân biệt được).
+_EMERGENCY_PLAIN = [strip_accents(p) for p in _EMERGENCY if p not in (r"(?<!\btừ )\btự tử", r"ý định tự tử|muốn tự tử")]
 _NEGATION_PLAIN = re.compile(r"(?:khong|chua|chang|het)(?: (?:bi|con|co))? $")
+_URINARY_BLOOD_PLAIN = strip_accents(_URINARY_BLOOD.pattern)
 _URGENT_MESSAGE = ("Có dấu hiệu có thể nguy hiểm. Hãy gọi cấp cứu 115 hoặc đến cơ sở y tế gần nhất ngay. "
                    "Đây không phải chẩn đoán.")
 
@@ -28,8 +44,14 @@ def is_urgent(text):
     lowered = unicodedata.normalize("NFC", text).lower()
     plain = AccentLinker.applies(lowered)
     patterns, negation = (_EMERGENCY_PLAIN, _NEGATION_PLAIN) if plain else (_EMERGENCY, _NEGATION)
-    return any(not negation.search(lowered[:m.start()])
-               for pattern in patterns for m in re.finditer(pattern, lowered))
+    urinary = re.compile(_URINARY_BLOOD_PLAIN if plain else _URINARY_BLOOD.pattern)
+    for pattern in patterns:
+        for match in re.finditer(pattern, lowered):
+            before = lowered[:match.start()]
+            if negation.search(before) or urinary.search(before + match.group()):
+                continue
+            return True
+    return False
 
 
 class AnalysisPipeline:

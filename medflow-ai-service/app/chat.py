@@ -2,7 +2,7 @@
 import logging
 import re
 
-from app.gemini_client import redact
+from app.llm_config import redact
 
 log = logging.getLogger("medflow.ai")
 

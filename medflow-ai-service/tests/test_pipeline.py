@@ -99,6 +99,41 @@ def test_11_emergency(text, expected):
     assert is_urgent(text) is expected
 
 
+# HARD rule cấp cứu: mỗi cụm dấu đỏ phải báo 115 ngay cả khi đứng một mình — đau ngực nhẹ vẫn báo (an toàn trước).
+@pytest.mark.parametrize("text", ["Tôi đang đau ngực dữ dội", "Tôi đau ngực", "Tôi đau ngực nhẹ", "Tôi bị đau ngực"])
+def test_emergency_chest_pain_alone(text):
+    assert is_urgent(text)
+
+
+@pytest.mark.parametrize("text", ["Tức ngực quá", "Tôi khó thở", "Tôi đang khó thở", "không thở được",
+                                  "Tôi thở không ra hơi", "Bà tôi vừa ngất xỉu", "ông ấy ngất rồi",
+                                  "em bé đang co giật", "Bệnh nhân liệt nửa người", "mặt méo miệng",
+                                  "nói ngọng đột ngột", "đột nhiên nói ngọng", "vết thương chảy máu nhiều",
+                                  "chảy máu cam không cầm", "Tôi ho ra máu", "khạc ra máu", "Tôi nôn ra máu",
+                                  "Tôi ói ra máu", "Tôi đại tiện ra máu nhiều", "đi ngoài ra máu nhiều",
+                                  "bé sốt cao co giật", "sốt cao mà co giật", "đau bụng dữ dội cứng bụng",
+                                  "đau bụng quá, bụng cứng", "đau bụng dữ dội", "trẻ nuốt phải chất độc",
+                                  "uống nhầm chất độc", "tôi muốn tự tử", "có ý định tự tử",
+                                  "bà cụ bất tỉnh", "ra nhiều máu"])
+def test_emergency_red_flag_clusters(text):
+    assert is_urgent(text)
+
+
+# Đau bụng thượng vị là triệu chứng tiêu hóa thường, không báo; tiểu tiện ra máu thuộc tiết niệu.
+# Phủ định ngay trước cụm khớp thì không báo; lỗi chính tả cắn nhau (đoạn ngắn, máu mỡ) không khớp nhờ \b.
+@pytest.mark.parametrize("text,expected", [("Tôi đau bụng thượng vị", False), ("Tôi đau bụng", False),
+                                           ("bé sốt cao", False), ("Tôi đi tiểu ra máu", False),
+                                           ("đi tiểu ra máu nhiều", False), ("tiểu ra máu", False),
+                                           ("Tôi đại tiện ra máu", False), ("Tôi không bị ngất đâu", False),
+                                           ("chẳng bị ngất xỉu", False), ("Tôi không đau ngực", False),
+                                           ("Tôi hết bị co giật rồi", False), ("cụ nói ngọng", False),
+                                           ("tức bụng", False), ("ngứa ngáy", False), ("máu mỡ trong tim", False),
+                                           ("đoạn ngắn", False), ("thời đoạn ngất văn", False), ("sợi máu", False),
+                                           ("đau đầu chóng mặt", False), ("không thở được", True)])
+def test_emergency_false_positives_avoided(text, expected):
+    assert is_urgent(text) is expected
+
+
 def test_12_unsupported_id_not_mapped():
     r = analyze("Tôi bị lạ", ("lạ", {}))
     assert r["ml"]["unsupported_symptom_ids"] == ["S9"] and used(r) == []
@@ -132,6 +167,23 @@ def test_accent_linker_never_guesses():
 @pytest.mark.parametrize("text,expected", [("dau nguc va kho tho du doi", True), ("toi khong bi co giat", False),
                                            ("uong tu tu thoi", False)])
 def test_emergency_without_accents(text, expected):
+    assert is_urgent(text) is expected
+
+
+# Câu không dấu: mỗi cụm dấu đỏ vẫn phải báo. "tự tử" bỏ dấu trùng "từ từ" nên không bắt được — chấp nhận,
+# để không báo động giả khi người dùng khuyên nhau "uống từ từ thôi".
+@pytest.mark.parametrize("text", ["dau nguc nhe", "tuc nguc", "toi bi kho tho", "khong tho duoc", "tho khong ra hoi",
+                                  "ngat xiu", "co giat", "liet nua nguoi", "meo mieng", "noi ngong dot ngot",
+                                  "vet thuong chay mau nhieu", "ho ra mau", "non ra mau", "dai tien ra mau nhieu",
+                                  "sot cao co giat", "dau bung du doi", "dau bung cung bung", "nuot phai chat doc"])
+def test_emergency_red_flags_unaccented(text):
+    assert is_urgent(text)
+
+
+@pytest.mark.parametrize("text,expected", [("dau bung thuong vi", False), ("dai tien ra mau", False),
+                                           ("di tieu ra mau nhieu", False), ("toi khong bi co giat", False),
+                                           ("uong tu tu thoi", False), ("muon tu tu", False), ("y dinh tu tu", False)])
+def test_emergency_unaccented_false_positives(text, expected):
     assert is_urgent(text) is expected
 
 
