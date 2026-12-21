@@ -12,13 +12,23 @@ from pydantic import BaseModel, Field
 
 from app.accent_linker import AccentLinker
 from app.chat import ChatService
-from app.gemini_client import MODEL, GeminiClient
+from app.gemini_client import GeminiClient
 from app.knowledge import Catalog
 from app.ml_predictor import MlPredictor
+from app.ollama_client import OLLAMA_MODEL, OllamaClient
 from app.pipeline import AnalysisPipeline
 
 log = logging.getLogger("medflow.ai")
 ROOT = Path(__file__).resolve().parents[1]
+
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama").strip().lower()  # ollama | gemini
+
+
+def make_llm(provider=LLM_PROVIDER):
+    """Chọn client LLM theo cấu hình; lỗi khởi tạo thì chat vẫn chạy với câu dự phòng."""
+    if provider == "gemini":
+        return GeminiClient(), os.getenv("GEMINI_MODEL", "gemini-4-hydrogen")
+    return OllamaClient(), OLLAMA_MODEL
 
 
 def load_nlp(model_dir):
@@ -59,7 +69,19 @@ async def lifespan(app):
     linker = _try_load("linker", load_linker, nlp_dir)
     ml = _try_load("ml", MlPredictor, os.getenv("ML_MODEL_DIR", ROOT / "models/ml"))
     app.state.pipeline = AnalysisPipeline(nlp, ml, linker)
-    llm = _try_load("llm", lambda _: GeminiClient(), MODEL)
+    try:
+        llm, llm_model = make_llm()
+    except Exception as error:
+        log.error("llm (%s) not configured: %s", LLM_PROVIDER, error)
+        llm, llm_model = None, None
+    app.state.llm_provider, app.state.llm_model = LLM_PROVIDER, llm_model
+    if llm is not None:
+        # Nạp model sẵn trong bộ nhớ: lần gọi đầu của Ollama có thể mất ~48 s để load weights.
+        try:
+            llm.generate("chào")
+            log.info("llm (%s/%s) pre-loaded", LLM_PROVIDER, llm_model)
+        except Exception as error:
+            log.error("llm pre-load failed: %s", type(error).__name__)
     app.state.chat = ChatService(app.state.pipeline, Catalog(ROOT / "knowledge/hospital_catalog.json"), llm)
     yield
 
@@ -75,7 +97,10 @@ class AnalyzeRequest(BaseModel):
 def health():
     pipeline = app.state.pipeline
     return {"status": "ok" if pipeline.nlp else "degraded",
-            "nlp_loaded": pipeline.nlp is not None, "ml_loaded": pipeline.ml is not None, "llm_configured": app.state.chat.llm is not None}
+            "nlp_loaded": pipeline.nlp is not None, "ml_loaded": pipeline.ml is not None,
+            "llm_configured": app.state.chat.llm is not None,
+            "llm_provider": getattr(app.state, "llm_provider", None),
+            "llm_model": getattr(app.state, "llm_model", None)}
 
 
 @app.post("/chat")
