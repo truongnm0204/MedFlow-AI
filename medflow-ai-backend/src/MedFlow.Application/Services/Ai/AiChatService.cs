@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MedFlow.Application.DTOs.Ai;
 using MedFlow.Application.DTOs.Appointments;
 using MedFlow.Application.Interfaces.Persistence;
 using MedFlow.Application.Services.Appointments;
+using MedFlow.Application.Services.Policies;
 using MedFlow.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -39,6 +41,7 @@ public sealed class AiChatService : IAiChatService
     private readonly HttpClient _httpClient;
     private readonly IApplicationDbContext _db;
     private readonly IAppointmentSlotService _slotService;
+    private readonly IAppointmentPolicyService _policyService;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<AiChatService> _logger;
 
@@ -46,12 +49,14 @@ public sealed class AiChatService : IAiChatService
         HttpClient httpClient,
         IApplicationDbContext db,
         IAppointmentSlotService slotService,
+        IAppointmentPolicyService policyService,
         TimeProvider timeProvider,
         ILogger<AiChatService> logger)
     {
         _httpClient = httpClient;
         _db = db;
         _slotService = slotService;
+        _policyService = policyService;
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -84,16 +89,129 @@ public sealed class AiChatService : IAiChatService
             ? []
             : await BuildSuggestionsAsync(userId, departmentCodes, ct);
 
+        // Thẻ bác sĩ (B1): dữ kiện hoàn toàn từ DB, KHÔNG phụ thuộc LLM — nên Ollama chậm/lỗi
+        // (answerSource=fallback) thẻ vẫn đầy đủ. Không gợi ý bác sĩ khi câu hỏi urgent.
+        var doctors = isUrgent
+            ? []
+            : await BuildDoctorCardsAsync(trimmed, departmentCodes, ct);
+
+        if (doctors.Count > 0)
+        {
+            // Phần văn bản dữ kiện liệt kê bác sĩ + ca — template cố định nối sau câu trả lời
+            // của LLM (LLM chỉ viết đoạn tư vấn ngắn phía trên).
+            answer = ComposeAnswerWithDoctorFacts(answer, doctors);
+        }
+
         _logger.LogInformation(
-            "ai-chat served: userId={UserId} messageLength={MessageLength} answerSource={AnswerSource} isUrgent={IsUrgent} suggestions={SuggestionCount}",
-            userId, trimmed.Length, answerSource, isUrgent, suggestions.Count);
+            "ai-chat served: userId={UserId} messageLength={MessageLength} answerSource={AnswerSource} isUrgent={IsUrgent} suggestions={SuggestionCount} doctors={DoctorCount}",
+            userId, trimmed.Length, answerSource, isUrgent, suggestions.Count, doctors.Count);
 
         return new AiChatResponse(
             Answer: answer,
             AnswerSource: answerSource,
             IsUrgent: isUrgent,
             NeedsMoreInfo: needsMoreInfo,
-            Suggestions: suggestions);
+            Suggestions: suggestions,
+            Doctors: doctors.Count == 0 ? null : doctors);
+    }
+
+    /// <summary>
+    /// Dựng thẻ bác sĩ từ DB. Nguồn khoa: (1) khoa ai-service gợi ý từ triệu chứng; (2) khoa
+    /// người dùng nhắc trực tiếp trong câu hỏi khi có ý định đặt lịch/hỏi bác sĩ (khớp tên khoa
+    /// không dấu). Tên bác sĩ trong câu hỏi được khớp với DB bên trong builder.
+    /// </summary>
+    private async Task<IReadOnlyList<AiChatDoctorCardDto>> BuildDoctorCardsAsync(
+        string message,
+        IReadOnlyList<string> suggestedDepartmentCodes,
+        CancellationToken ct)
+    {
+        var unaccentedMessage = VietnameseUnaccented.StripLower(message);
+        var orderedCodes = new List<string>(suggestedDepartmentCodes);
+
+        if (DoctorBookingIntent.HasDoctorOrBookingIntent(unaccentedMessage))
+        {
+            var mentionedCodes = await MatchMentionedDepartmentCodesAsync(unaccentedMessage, ct);
+            foreach (var code in mentionedCodes)
+            {
+                if (!orderedCodes.Contains(code, StringComparer.OrdinalIgnoreCase))
+                    orderedCodes.Add(code);
+            }
+        }
+
+        // Không có khoa gợi ý lẫn không intent vẫn gọi builder: khớp tên bác sĩ là trigger độc
+        // lập ("Võ Văn Hòa" trần không chứa keyword nào). Builder tự return rỗng khi không khớp gì
+        // — chi phí một scan bác sĩ active, chấp nhận được ở quy mô demo.
+        return await AiChatDoctorCardBuilder.BuildAsync(
+            _db,
+            _policyService,
+            _timeProvider,
+            new AiChatDoctorCardBuilder.Request(orderedCodes, unaccentedMessage),
+            ct);
+    }
+
+    /// <summary>
+    /// Khớp tên khoa trong câu hỏi (không dấu) với danh sách khoa active trong DB —
+    /// ví dụ "khoa tieu hoa" khớp "Khoa Tiêu hóa". Bỏ tiền tố "khoa" trong tên trước khi khớp
+    /// để người dùng chỉ cần gõ tên chuyên khoa ("tieu hoa", "tim mach").
+    /// </summary>
+    private async Task<IReadOnlyList<string>> MatchMentionedDepartmentCodesAsync(
+        string unaccentedLowerMessage,
+        CancellationToken ct)
+    {
+        var departments = await _db.Departments
+            .AsNoTracking()
+            .Where(d => d.IsActive == true)
+            .Select(d => new { d.DepartmentCode, d.Name })
+            .ToListAsync(ct);
+
+        var matched = new List<string>();
+        foreach (var dept in departments)
+        {
+            var nameKey = VietnameseUnaccented.StripLower(dept.Name).Trim();
+            if (nameKey.StartsWith("khoa ", StringComparison.Ordinal))
+                nameKey = nameKey["khoa ".Length..].TrimStart();
+
+            if (nameKey.Length < 3)
+                continue;
+
+            if (unaccentedLowerMessage.Contains(nameKey, StringComparison.Ordinal))
+                matched.Add(dept.DepartmentCode);
+        }
+
+        return matched;
+    }
+
+    /// <summary>
+    /// Nối phần dữ kiện bác sĩ + ca trống (template cố định, không qua LLM) vào sau câu trả lời.
+    /// Format text ngắn gọn để hiển thị kể cả khi frontend chưa render thẻ: mỗi bác sĩ một dòng
+    /// tên + khoa, kèm các ca còn chỗ dạng "dd/MM HH:mm–HH:mm (còn N chỗ)".
+    /// </summary>
+    private static string ComposeAnswerWithDoctorFacts(string answer, IReadOnlyList<AiChatDoctorCardDto> doctors)
+    {
+        var sb = new StringBuilder(answer.TrimEnd());
+        sb.Append("\n\nBác sĩ còn lịch khám bạn có thể đặt:");
+
+        foreach (var doc in doctors)
+        {
+            sb.Append('\n').Append("• ").Append(doc.FullName);
+            if (!string.IsNullOrWhiteSpace(doc.DepartmentName))
+                sb.Append(" — ").Append(doc.DepartmentName);
+
+            if (doc.NextShifts.Count == 0)
+            {
+                continue;
+            }
+
+            var shiftTexts = doc.NextShifts.Select(s =>
+            {
+                // date yyyy-MM-dd → dd/MM cho gọn.
+                var displayDate = s.Date.Length == 10 ? $"{s.Date[8..10]}/{s.Date[5..7]}" : s.Date;
+                return string.Create(CultureInfo.InvariantCulture, $"{displayDate} {s.Label} (còn {s.Remaining} chỗ)");
+            });
+            sb.Append(": ").Append(string.Join("; ", shiftTexts));
+        }
+
+        return sb.ToString();
     }
 
     private async Task<UpstreamChatResponse> CallUpstreamAsync(string message, CancellationToken ct)
