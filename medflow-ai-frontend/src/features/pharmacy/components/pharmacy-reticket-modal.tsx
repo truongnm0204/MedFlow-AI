@@ -55,8 +55,10 @@ export function PharmacyReticketModal({ open, target, onClose }: PharmacyReticke
       void queryClient.invalidateQueries({ queryKey: ['pharmacy', 'dispense-queue'] });
       void queryClient.invalidateQueries({ queryKey: ['pharmacy', 'dispense-context'] });
       void queryClient.invalidateQueries({ queryKey: ['appointment', 'journey'] });
-      const ticket =
-        res.ticketNo?.trim() || (res.queueNumber != null ? String(res.queueNumber) : '—');
+      // Sau khi BE canonical theo queueType (#1111/#1112), queueNumber luôn đi kèm ticketNo
+      // canonical (P###) — nhánh số trần là dead code, tuyệt đối không hiện số trần gây hiểu nhầm.
+      // Đồng nhất nguyên tắc diagnosticOrderTicketLabel: không có vé canonical -> "Chưa cấp số".
+      const ticket = res.ticketNo?.trim() || 'Chưa cấp số';
       toast.success(
         `Đã lấy số thuốc mới: STT ${ticket}${res.idempotentReplay ? ' (vé đã cấp trước đó)' : ''}.`,
         'Lấy số thuốc mới',

@@ -240,7 +240,7 @@ export function ReceptionVisitResumeModal({
       void queryClient.invalidateQueries({ queryKey: ['reception', 'examination-queue'] });
       void queryClient.invalidateQueries({ queryKey: ['appointment', 'journey'] });
       toast.success(
-        `Đã xếp lại lượt khám, STT mới ${res.ticketNo?.trim() || res.queueNumber || '—'}.`,
+        `Đã xếp lại lượt khám, STT mới ${res.ticketNo?.trim() || 'Chưa cấp số'}.`,
         'Xếp lại lượt khám',
       );
       onClose();
