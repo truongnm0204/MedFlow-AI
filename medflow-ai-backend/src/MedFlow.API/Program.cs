@@ -466,6 +466,9 @@ if (!app.Environment.IsEnvironment("Test") ||
 
 app.MapControllers();
 
+// Minimal infrastructure health probe for Docker/Compose; no database or business checks.
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+
 // Realtime:CloseOnAuthenticationExpiration — operational knob, default true (production security
 // feature: server closes the WebSocket when the client JWT expires). Auth still runs on the real
 // system clock (JwtTokenService resolves the keyed system TimeProvider, never the demo clock), so

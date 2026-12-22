@@ -1,0 +1,13 @@
+models/
+data/
+.env
+.env.*
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+tests/
+.git/
+.gitignore
+*.log
+Dockerfile
+.dockerignore

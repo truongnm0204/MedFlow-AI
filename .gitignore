@@ -4,6 +4,11 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Production deploy artifacts (host-local, never committed)
+/certs/
+/data/
+medflow-ai-service/models/
+
 # Node / Frontend
 node_modules/
 dist/
@@ -12,6 +17,7 @@ coverage/
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
 # .NET / Backend
 bin/
