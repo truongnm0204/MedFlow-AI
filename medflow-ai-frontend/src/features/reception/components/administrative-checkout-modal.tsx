@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
   CheckCircle2,
@@ -13,6 +13,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { createPaymentException } from '@/features/payment-exceptions/api/payment-exception.api';
 import { createPaymentExceptionSchema } from '@/features/payment-exceptions/schemas/payment-exception.schema';
 import { fetchVisitChargesApi } from '@/features/payment/api/payment.api';
+import { useVisitPaymentSettlement } from '@/features/payment/hooks/use-visit-payment-settlement';
 import { formatPaidAt, formatVnd } from '@/features/payment/utils/payment-format';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 import { visitStatusLabel } from '@/shared/lib/status-label';
@@ -67,11 +68,19 @@ export function AdministrativeCheckoutModal({
   const [checkoutSuccess, setCheckoutSuccess] = useState<string | null>(null);
 
   const statusQuery = useAdministrativeCheckoutStatus(activeVisitCode || null, open);
-  const chargesQuery = useQuery({
-    queryKey: ['administrative-checkout-charges', activeVisitCode],
-    queryFn: () => fetchVisitChargesApi(activeVisitCode),
-    enabled: open && Boolean(activeVisitCode),
-  });
+  const chargesQuery = useVisitPaymentSettlement(
+    activeVisitCode,
+    ['administrative-checkout-charges', activeVisitCode],
+    fetchVisitChargesApi,
+    {
+      enabled: open && Boolean(activeVisitCode),
+      additionalInvalidateKeys: [
+        ['administrative-checkout', activeVisitCode],
+        ['reception', 'examination-queue'],
+        ['visit-charges', activeVisitCode],
+      ],
+    },
+  );
   const checkoutMutation = useSubmitAdministrativeCheckout(activeVisitCode || null);
   const transferMutation = useMutation({
     mutationFn: (variables: { visitIdOrCode: string; visitChargeId: number; reason: string }) =>

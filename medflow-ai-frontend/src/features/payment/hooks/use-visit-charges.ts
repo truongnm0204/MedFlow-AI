@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { useRealtimeSubscription } from '@/shared/hooks/use-realtime-subscription';
 import { scheduleCoalescedInvalidation, type RealtimeChannel } from '@/shared/lib/realtime-client';
@@ -13,11 +13,8 @@ const PAYMENT_CONNECTED_POLL_INTERVAL_MS = 15_000;
 function isTerminalPaymentState(data: VisitChargesResponseDto | undefined): boolean {
   if (!data) return false;
   if (data.settlementStatus === 'PAID') return true;
-  if (data.charges.length === 0) {
-    const status = data.paymentStatus?.toUpperCase() ?? '';
-    return status === 'CANCELLED' || status === 'FAILED';
-  }
-  return false;
+  const status = data.paymentStatus?.toUpperCase() ?? '';
+  return status === 'CANCELLED' || status === 'FAILED';
 }
 
 function hasAnyPendingPayment(data: VisitChargesResponseDto | undefined): boolean {
@@ -40,12 +37,20 @@ export function useVisitChargesQuery(visitIdOrCode: string, options?: { enabled?
     [shouldSubscribe, trimmed],
   );
 
+  const invalidateRelatedQueries = useCallback(() => {
+    if (!trimmed) return;
+    scheduleCoalescedInvalidation(queryClient, ['payments', 'charges', visitIdOrCode]);
+    scheduleCoalescedInvalidation(queryClient, ['my-visits']);
+    scheduleCoalescedInvalidation(queryClient, ['appointments']);
+    scheduleCoalescedInvalidation(queryClient, ['appointment']);
+    scheduleCoalescedInvalidation(queryClient, ['visits', 'timeline']);
+  }, [queryClient, trimmed, visitIdOrCode]);
+
   const invalidatePaymentQueries = useCallback(() => {
     if (!trimmed) return;
     scheduleCoalescedInvalidation(queryClient, ['visit-charges', visitIdOrCode]);
-    scheduleCoalescedInvalidation(queryClient, ['payments', 'charges', visitIdOrCode]);
-    scheduleCoalescedInvalidation(queryClient, ['my-visits']);
-  }, [queryClient, trimmed, visitIdOrCode]);
+    invalidateRelatedQueries();
+  }, [queryClient, trimmed, visitIdOrCode, invalidateRelatedQueries]);
 
   const { isLive } = useRealtimeSubscription({
     channel,
@@ -55,16 +60,29 @@ export function useVisitChargesQuery(visitIdOrCode: string, options?: { enabled?
     enabled: shouldSubscribe,
   });
 
-  return useQuery({
+  const query = useQuery({
     queryKey,
     queryFn: () => fetchVisitChargesApi(visitIdOrCode),
     enabled: enabled && Boolean(trimmed),
     retry: false,
     refetchInterval: (query) => {
-      if (!hasAnyPendingPayment(query.state.data)) {
+      if (isTerminalPaymentState(query.state.data) || !hasAnyPendingPayment(query.state.data)) {
         return false;
       }
       return isLive ? PAYMENT_CONNECTED_POLL_INTERVAL_MS : PAYMENT_POLL_INTERVAL_MS;
     },
   });
+
+  // Polling fallback khi realtime không tới: PAID chạm terminal thì làm mới luôn
+  // appointments/timeline/my-visits để journey và thẻ "Bây giờ bạn cần" không kẹt snapshot.
+  const wasTerminalRef = useRef(isTerminalPaymentState(cachedData));
+  useEffect(() => {
+    const terminal = isTerminalPaymentState(query.data);
+    if (terminal && !wasTerminalRef.current) {
+      invalidateRelatedQueries();
+    }
+    wasTerminalRef.current = terminal;
+  }, [query.data, invalidateRelatedQueries]);
+
+  return query;
 }

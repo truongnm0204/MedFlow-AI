@@ -32,11 +32,8 @@ export type VisitPaymentSettlementQuery = UseQueryResult<VisitChargesResponse, E
 function isTerminalSettlement(data: VisitChargesResponse | undefined): boolean {
   if (!data) return false;
   if (data.settlementStatus === 'PAID') return true;
-  if (data.charges.length === 0) {
-    const status = data.paymentStatus?.toUpperCase() ?? '';
-    return status === 'CANCELLED' || status === 'FAILED';
-  }
-  return false;
+  const status = data.paymentStatus?.toUpperCase() ?? '';
+  return status === 'CANCELLED' || status === 'FAILED';
 }
 
 function hasAnyPendingPayment(data: VisitChargesResponse | undefined): boolean {
@@ -87,6 +84,8 @@ export function useVisitPaymentSettlement(
     additionalKeysRef.current = additionalKeys;
   }, [serializedKey, additionalKeysSerialized]);
 
+  const wasTerminalRef = useRef(isTerminalSettlement(cachedData));
+
   const invalidateChargeQueries = useCallback(() => {
     if (!trimmed) return;
     scheduleCoalescedInvalidation(queryClient, baseKeyRef.current);
@@ -109,12 +108,24 @@ export function useVisitPaymentSettlement(
     enabled: enabled && Boolean(trimmed),
     retry: false,
     refetchInterval: (q) => {
-      if (!hasAnyPendingPayment(q.state.data)) {
+      if (isTerminalSettlement(q.state.data) || !hasAnyPendingPayment(q.state.data)) {
         return false;
       }
       return isLive ? SETTLEMENT_CONNECTED_POLL_INTERVAL_MS : PAYMENT_POLL_INTERVAL_MS;
     },
   });
+
+  // Polling cũng có thể là nguồn phát hiện PAID khi realtime không tới: lan invalidation
+  // sang các query ngữ cảnh liên quan (queue, bàn giao thuốc...) đúng một lần khi chạm terminal.
+  useEffect(() => {
+    const terminal = isTerminalSettlement(query.data);
+    if (terminal && !wasTerminalRef.current) {
+      for (const extra of additionalKeysRef.current) {
+        scheduleCoalescedInvalidation(queryClient, extra);
+      }
+    }
+    wasTerminalRef.current = terminal;
+  }, [query.data, queryClient]);
 
   return Object.assign(query, {
     isLive,
