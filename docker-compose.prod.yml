@@ -1,0 +1,137 @@
+name: medflow
+
+# Production stack for EC2. PostgreSQL is NOT a service here: the backend connects
+# to the external RDS PostgreSQL 16 instance over TLS (VerifyFull + RDS CA bundle).
+# Usage:
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+
+services:
+  backend:
+    build:
+      context: ./medflow-ai-backend
+      dockerfile: Dockerfile
+    image: medflow-backend:latest
+    container_name: medflow-backend
+    restart: unless-stopped
+    env_file:
+      - .env.prod
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5000
+      # Internal compose address; overrides any localhost value from .env.prod.
+      AiService__BaseUrl: http://ai-service:8000
+      Storage__DiagnosticResults: /var/lib/medflow/diagnostic-results
+    ports:
+      # Loopback only: host nginx (systemd) proxies to 127.0.0.1:5000.
+      - "127.0.0.1:5000:5000"
+    volumes:
+      # RDS CA bundle (global-bundle.pem) mounted read-only; connection string
+      # references /etc/ssl/certs/medflow/global-bundle.pem.
+      - ./certs:/etc/ssl/certs/medflow:ro
+      # Persistent diagnostic result files. Host dir must be writable by APP_UID 1654.
+      - ./data/diagnostic-results:/var/lib/medflow/diagnostic-results
+    depends_on:
+      ai-service:
+        condition: service_healthy
+    networks:
+      - medflow
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  ai-service:
+    build:
+      context: ./medflow-ai-service
+      dockerfile: Dockerfile
+    image: medflow-ai-service:latest
+    container_name: medflow-ai-service
+    restart: unless-stopped
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-medflow-gemma4:e4b-v1}
+      OLLAMA_TIMEOUT_S: ${OLLAMA_TIMEOUT_S:-30}
+      NLP_MODEL_DIR: /models/nlp/v2
+      ML_MODEL_DIR: /models/ml
+    ports:
+      # Loopback only for local health/debug checks; only the backend needs this service.
+      - "127.0.0.1:8000:8000"
+    volumes:
+      # Models are trained locally and never committed; mount read-only from host.
+      - ./medflow-ai-service/models/nlp/v2:/models/nlp/v2:ro
+      - ./medflow-ai-service/models/ml:/models/ml:ro
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks:
+      - medflow
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: medflow-ollama
+    restart: unless-stopped
+    environment:
+      # Bind on all interfaces inside the container so ai-service can reach
+      # http://ollama:11434 over the compose network (host publish stays loopback).
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    ports:
+      # Loopback only; never expose 11434 to the Internet.
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+      # Read-only access to the GGUF + Modelfile for `ollama create`.
+      - ./medflow-ai-service/models/llm:/models/llm:ro
+    networks:
+      - medflow
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+networks:
+  medflow:
+    driver: bridge
+    ipam:
+      config:
+        # Fixed subnet so the Docker bridge gateway IP is stable for
+        # ReverseProxy__KnownProxies (172.28.0.1) when nginx on the host proxies
+        # to 127.0.0.1:5000. Change both here and in .env.prod if it conflicts.
+        - subnet: 172.28.0.0/24
+          gateway: 172.28.0.1
+
+volumes:
+  ollama-data:
