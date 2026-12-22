@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 
 import { PaymentQrCard } from '@/features/payment/components/payment-qr-card';
 import { useCreateQrPaymentMutation } from '@/features/payment/hooks/use-create-qr-payment';
 import { useRemainingMs } from '@/features/payment/hooks/use-remaining-ms';
 import { useVisitChargesQuery } from '@/features/payment/hooks/use-visit-charges';
+import { useVisitPaymentSettlement } from '@/features/payment/hooks/use-visit-payment-settlement';
 import type {
   GenerateQrPaymentRequest,
   QrPaymentResponseDto,
@@ -45,6 +46,10 @@ export interface PaymentQrModalProps {
   onPaid: () => void;
 }
 
+async function missingStaffChargesFetcher(): Promise<VisitChargesResponseDto> {
+  throw new Error('Thiếu loadCharges cho PaymentQrModal');
+}
+
 function createIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `qr-${crypto.randomUUID()}`;
@@ -81,13 +86,19 @@ export function PaymentQrModal({
 }: PaymentQrModalProps) {
   const visit = visitIdOrCode?.trim() ?? '';
   const patientChargesQuery = useVisitChargesQuery(visit, { enabled: open && !loadCharges });
-  const staffChargesQuery = useQuery({
-    queryKey: ['reception-visit-charges', visit],
-    queryFn: () => loadCharges!(visit),
-    enabled: open && Boolean(visit) && Boolean(loadCharges),
-    retry: false,
-    refetchInterval: 5000,
-  });
+  const staffChargesQuery = useVisitPaymentSettlement(
+    visit,
+    ['reception-visit-charges', visit],
+    loadCharges ?? missingStaffChargesFetcher,
+    {
+      enabled: open && Boolean(visit) && Boolean(loadCharges),
+      additionalInvalidateKeys: [
+        ['visit-charges', visit],
+        ['appointments'],
+        ['visits', 'timeline'],
+      ],
+    },
+  );
   const chargesQuery = loadCharges ? staffChargesQuery : patientChargesQuery;
   const createMutation = useCreateQrPaymentMutation(visit);
   const qrPath = toRelativeQrPath(qrEndpoint);
@@ -165,15 +176,38 @@ export function PaymentQrModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, visit, amount]);
 
+  // PAID suy ra từ charges server (settlementStatus/lineSettlementStatus), KHÔNG tin
+  // snapshot qr.status lúc tạo. Với QR thanh toán một phần khoản phí (stage CLS...),
+  // settlementStatus tổng của lượt vẫn có thể UNPAID nên phải xét đúng các khoản trong QR.
+  const isSettlementPaid = useMemo(() => {
+    if (qr?.status?.trim().toUpperCase() === 'PAID') return true;
+    const data = chargesQuery.data;
+    if (!data) return false;
+    if (data.settlementStatus === 'PAID') return true;
+    const allocatedIds = (qr?.allocations ?? [])
+      .map((a) => a.visitChargeId)
+      .filter((id): id is number => id != null);
+    const targetIds =
+      allocatedIds.length > 0 ? new Set(allocatedIds) : new Set(visitChargeIds ?? []);
+    if (targetIds.size === 0) return false;
+    const lines = data.charges.filter((l) => l.chargeId != null && targetIds.has(l.chargeId));
+    if (lines.length === 0) return false;
+    return lines.every((l) => {
+      const settlement = (l.lineSettlementStatus ?? '').toUpperCase();
+      if (['PAID', 'WAIVED', 'CANCELLED', 'PAID_NOT_PERFORMED'].includes(settlement)) {
+        return true;
+      }
+      return (l.paymentStatus ?? '').toUpperCase() === 'PAID';
+    });
+  }, [chargesQuery.data, qr, visitChargeIds]);
+
   useEffect(() => {
     if (!open || paidNotifiedRef.current) return;
-    const paid =
-      chargesQuery.data?.settlementStatus === 'PAID' || qr?.status?.trim().toUpperCase() === 'PAID';
-    if (!paid) return;
+    if (!isSettlementPaid) return;
     paidNotifiedRef.current = true;
     onPaid();
     onClose();
-  }, [open, chargesQuery.data?.settlementStatus, qr, onPaid, onClose]);
+  }, [open, isSettlementPaid, onPaid, onClose]);
 
   return (
     <Modal open={open} onClose={onClose} maxWidth="max-w-2xl">

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, BadgeCheck, Banknote, QrCode, RefreshCw } from 'lucide-react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 
+import { useVisitPaymentSettlement } from '@/features/payment/hooks/use-visit-payment-settlement';
 import { PaymentQrModal } from '@/shared/components/journey';
 import { formatVnd } from '@/features/payment/utils/payment-format';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
@@ -93,16 +94,20 @@ export function CheckInExamFeeStep({
   const [settledLocally, setSettledLocally] = useState(false);
   const queryClient = useQueryClient();
 
-  const chargesQuery = useQuery({
-    queryKey: ['reception-visit-charges', visitIdOrCode],
-    queryFn: () => fetchReceptionVisitChargesApi(visitIdOrCode),
-    enabled: Boolean(visitIdOrCode),
-    retry: false,
-    refetchInterval: (query) => {
-      const fee = resolveExaminationFee(query.state.data);
-      return fee.kind === 'paid' ? false : 5000;
+  const chargesQuery = useVisitPaymentSettlement(
+    visitIdOrCode,
+    ['reception-visit-charges', visitIdOrCode],
+    fetchReceptionVisitChargesApi,
+    {
+      enabled: Boolean(visitIdOrCode),
+      additionalInvalidateKeys: [
+        ['reception', 'examination-queue'],
+        ['reception', 'dashboard-summary'],
+        ['visit-charges', visitIdOrCode],
+        ['appointments'],
+      ],
     },
-  });
+  );
 
   const chargesFee = resolveExaminationFee(chargesQuery.data, chargesQuery.isError);
   const fee = resolveCheckInFeeState(

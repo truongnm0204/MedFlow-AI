@@ -73,7 +73,15 @@ export function ConsultationVietQrModal({
     visitIdOrCode,
     ['doctor-visit-charges', visitIdOrCode],
     fetchDoctorVisitChargesApi,
-    { enabled: open },
+    {
+      enabled: open,
+      additionalInvalidateKeys: [
+        ['visits', 'timeline'],
+        ['appointments'],
+        ['doctor', 'assigned-queue'],
+        ['doctor', 'dashboard'],
+      ],
+    },
   );
 
   const qrMutation = useMutation({

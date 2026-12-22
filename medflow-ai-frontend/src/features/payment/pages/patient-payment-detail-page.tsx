@@ -1,5 +1,5 @@
 import { ArrowLeft, QrCode, RefreshCw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { AppHeader } from '@/shared/components/layout/app-header';
@@ -136,13 +136,25 @@ export function PatientPaymentDetailPage() {
     };
   }, [activeQr, pendingTargetChargeId, pendingTargetCode, visitCode]);
 
-  const activeQrChargeLine =
-    activeQr?.visitChargeId != null
-      ? charges?.charges.find((l) => l.chargeId === activeQr.visitChargeId)
-      : undefined;
+  // PAID suy ra từ charges server cho đúng các khoản trong QR (allocation/chargeId),
+  // KHÔNG dựa vào snapshot activeQr.status (có thể kẹt PENDING sau webhook).
+  const activeQrChargeIds = useMemo(() => {
+    if (!activeQr) return [];
+    const allocatedIds = (activeQr.allocations ?? [])
+      .map((a) => a.visitChargeId)
+      .filter((id): id is number => id != null);
+    if (allocatedIds.length > 0) return allocatedIds;
+    if (activeQr.visitChargeId != null) return [activeQr.visitChargeId];
+    return pendingTargetChargeId != null ? [pendingTargetChargeId] : [];
+  }, [activeQr, pendingTargetChargeId]);
   const activeQrAlreadySettled =
     isAllSettled ||
-    (activeQrChargeLine != null && resolveLineSettlement(activeQrChargeLine, charges!) === 'PAID');
+    (charges != null &&
+      activeQrChargeIds.length > 0 &&
+      activeQrChargeIds.every((chargeId) => {
+        const line = charges.charges.find((l) => l.chargeId === chargeId);
+        return line != null && resolveLineSettlement(line, charges) === 'PAID';
+      }));
 
   const showPanel = !activeQrAlreadySettled && (Boolean(activeQr) || Boolean(pendingTargetCode));
 

@@ -79,4 +79,79 @@ describe('PaymentQrModal — endpoint do BE trả', () => {
       expect.objectContaining({ visitChargeIds: [11] }),
     );
   });
+
+  it('onPaid + onClose khi khoản trong QR đã PAID dù settlementStatus tổng còn UNPAID', async () => {
+    const partialCharges: VisitChargesResponseDto = {
+      ...chargesDto,
+      charges: [
+        {
+          chargeId: 11,
+          chargeSource: 'PERSISTED',
+          serviceId: 1,
+          serviceCode: 'XN-CTM',
+          serviceName: 'Xét nghiệm công thức máu',
+          diagnosticOrderId: 501,
+          unitPrice: 120000,
+          paymentRequirement: 'REQUIRED',
+          payable: true,
+          chargeDataStatus: 'VALID',
+          chargeType: 'DIAGNOSTIC',
+          chargeStatus: 'ACTIVE',
+          lineSettlementStatus: 'PAID',
+          paymentStatus: 'PAID',
+        },
+        {
+          chargeId: 12,
+          chargeSource: 'PERSISTED',
+          serviceId: 2,
+          serviceCode: 'SA-BUNG',
+          serviceName: 'Siêu âm bụng',
+          diagnosticOrderId: 502,
+          unitPrice: 100000,
+          paymentRequirement: 'REQUIRED',
+          payable: true,
+          chargeDataStatus: 'VALID',
+          chargeType: 'DIAGNOSTIC',
+          chargeStatus: 'ACTIVE',
+          lineSettlementStatus: 'UNPAID',
+          paymentStatus: null,
+        },
+      ],
+    };
+    const partialQr: QrPaymentResponseDto = {
+      ...qrDto,
+      status: 'PENDING',
+      amount: 120000,
+      allocations: [
+        {
+          visitChargeId: 11,
+          serviceName: 'Xét nghiệm công thức máu',
+          allocatedAmount: 120000,
+          status: 'PENDING',
+        },
+      ],
+    };
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: partialCharges });
+    vi.spyOn(apiClient, 'post').mockResolvedValue({ data: partialQr });
+    const onPaid = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <QueryClientProvider
+        client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
+        <PaymentQrModal
+          open
+          amount={120000}
+          visitIdOrCode="VIS-1"
+          qrEndpoint="/api/v1/visits/VIS-1/payments/qr"
+          onClose={onClose}
+          onPaid={onPaid}
+        />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(onPaid).toHaveBeenCalledTimes(1));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

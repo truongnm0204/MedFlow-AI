@@ -81,7 +81,15 @@ export function ReceptionCashCollectionModal({
     visitIdOrCode,
     ['reception-visit-charges', visitIdOrCode],
     fetchReceptionVisitChargesApi,
-    { enabled: open },
+    {
+      enabled: open,
+      additionalInvalidateKeys: [
+        ['reception', 'examination-queue'],
+        ['reception', 'dashboard-summary'],
+        ['visit-charges', visitIdOrCode],
+        ['appointments'],
+      ],
+    },
   );
 
   const collectMutation = useMutation({
