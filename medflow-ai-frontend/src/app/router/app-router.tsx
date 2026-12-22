@@ -472,6 +472,13 @@ const MedicalRecordDetailPage = withRouteSuspense(
     })),
   ),
 );
+const MedicalRecordPrintPage = withRouteSuspense(
+  lazy(() =>
+    import('@/features/patient-records/pages/medical-record-print-page').then((m) => ({
+      default: m.MedicalRecordPrintPage,
+    })),
+  ),
+);
 const MedicalRecordListPage = withRouteSuspense(
   lazy(() =>
     import('@/features/patient-records/pages/medical-record-list-page').then((m) => ({
@@ -2083,6 +2090,30 @@ function AppRoutes() {
             <RequirePatientPortal>
               <RequireRole allowedRoles={['PATIENT']}>
                 <PatientPrescriptionDetailPage />
+              </RequireRole>
+            </RequirePatientPortal>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/emr/:recordId/print"
+        element={
+          <RequireAuth>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <MedicalRecordPrintPage />
+              </RequireRole>
+            </RequirePatientPortal>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/patient/emr/:recordId/print"
+        element={
+          <RequireAuth>
+            <RequirePatientPortal>
+              <RequireRole allowedRoles={['PATIENT']}>
+                <MedicalRecordPrintPage />
               </RequireRole>
             </RequirePatientPortal>
           </RequireAuth>

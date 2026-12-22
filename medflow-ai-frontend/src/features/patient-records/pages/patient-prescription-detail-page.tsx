@@ -78,7 +78,16 @@ export function PatientPrescriptionDetailPage() {
                 )}
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    if (!rx?.visitCode) {
+                      window.print();
+                      return;
+                    }
+                    const rxParam = rx.prescriptionCode
+                      ? `&rx=${encodeURIComponent(rx.prescriptionCode)}`
+                      : '';
+                    navigate(`/emr/${encodeURIComponent(rx.visitCode)}/print?doc=rx${rxParam}`);
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary-dark focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <Printer className="h-4 w-4" aria-hidden="true" />
