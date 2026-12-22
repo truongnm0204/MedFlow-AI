@@ -9,6 +9,7 @@ import {
   Printer,
   RefreshCw,
 } from 'lucide-react';
+import { useCallback, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { PatientRecordsSubnav } from '@/features/patient-records/components/patient-records-subnav';
@@ -45,8 +46,42 @@ export function PatientDiagnosticResultPage() {
     }
   };
 
+  const canPrintSheet = Boolean(orderParam && sheet?.isPublishedToPatient);
+  const sheetOrderCode = sheet?.orderCode;
+
+  /** In (hoặc lưu PDF) CHỈ phiếu kết quả, không in cả màn hình; tên file theo mã chỉ định. */
+  const handlePrintSheet = useCallback(() => {
+    const previousTitle = document.title;
+    if (sheetOrderCode) document.title = `Phieu-ket-qua-CLS-${sheetOrderCode}`;
+    window.print();
+    document.title = previousTitle;
+  }, [sheetOrderCode]);
+
+  useEffect(() => {
+    if (!canPrintSheet) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        handlePrintSheet();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [canPrintSheet, handlePrintSheet]);
+
   return (
     <div className="flex min-h-screen flex-col bg-canvas font-sans text-ink antialiased">
+      {canPrintSheet && (
+        <style>{`
+          @page { size: A4 portrait; margin: 10mm; }
+          @media print {
+            body * { visibility: hidden !important; }
+            #diagnostic-result-print-area, #diagnostic-result-print-area * { visibility: visible !important; }
+            #diagnostic-result-print-area { position: absolute; left: 0; top: 0; width: 100%; margin: 0 !important; }
+            #diagnostic-result-print-area > * { box-shadow: none !important; max-width: none !important; margin: 0 !important; }
+          }
+        `}</style>
+      )}
       <AppHeader />
 
       <main className="flex-1 pt-5 pb-16">
@@ -86,16 +121,27 @@ export function PatientDiagnosticResultPage() {
                   <button
                     type="button"
                     onClick={handleOpenReportFile}
+                    title="Tải tệp kết quả gốc do kỹ thuật viên đính kèm"
                     className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-white px-3.5 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas focus-visible:ring-2 focus-visible:ring-primary"
                   >
-                    <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Tải file PDF</span>
+                    <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Tải tệp gốc</span>
                   </button>
                 )}
 
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={handlePrintSheet}
+                  title="Chọn máy in 'Lưu dưới dạng PDF' trong hộp thoại in"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-white px-3.5 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Tải phiếu PDF</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handlePrintSheet}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary-dark focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <Printer className="h-4 w-4" aria-hidden="true" />
@@ -107,7 +153,7 @@ export function PatientDiagnosticResultPage() {
 
           <header className="mb-6 print:hidden">
             <h1 className="text-2xl font-bold text-navy">
-              {sheet ? sheet.fileName : 'Kết quả Cận lâm sàng'}
+              {sheet ? sheet.serviceName || 'Kết quả Cận lâm sàng' : 'Kết quả Cận lâm sàng'}
             </h1>
             <p className="mt-1 text-xs leading-relaxed text-sub">
               {orderParam
@@ -221,7 +267,9 @@ export function PatientDiagnosticResultPage() {
           )}
 
           {orderParam && !detailQuery.isPending && sheet && sheet.isPublishedToPatient && (
-            <PatientDiagnosticPdfPreview sheet={sheet} />
+            <div id="diagnostic-result-print-area">
+              <PatientDiagnosticPdfPreview sheet={sheet} />
+            </div>
           )}
         </div>
       </main>
