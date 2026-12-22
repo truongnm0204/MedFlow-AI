@@ -3,7 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 
-import { composeAiChatMessage } from '../api/ai-chat.api';
+import {
+  composeAiChatMessage,
+  composeAiChatMessageWithContext,
+  isAiChatShortFollowUp,
+} from '../api/ai-chat.api';
 import { resolveAiChatErrorMessage } from '../api/ai-chat-error';
 import { useAiChatMutation } from '../hooks/use-ai-chat';
 import { AI_CHAT_MESSAGE_MAX_LENGTH } from '../schemas/ai-chat.schemas';
@@ -44,6 +48,20 @@ function extractPreviousUserMessage(
   return null;
 }
 
+/** Tối đa 3 lượt người dùng gần nhất (theo thứ tự thời gian) làm ngữ cảnh cho câu bổ sung ngắn. */
+const MAX_CONTEXT_USER_TURNS = 3;
+
+/**
+ * Lấy tối đa `limit` câu của bệnh nhân gần nhất trong phiên, theo thứ tự thời gian (cũ → mới).
+ * Dùng khi câu mới là bổ sung ngắn: AI không nhớ hội thoại nên cần ghép các lượt trước.
+ */
+function extractRecentUserMessages(messages: AiChatMessage[], limit: number): string[] {
+  return messages
+    .filter((m) => m.role === 'patient')
+    .slice(-limit)
+    .map((m) => m.text);
+}
+
 /**
  * Khung chat trợ lý AI cho bệnh nhân. Tin nhắn giữ trong Zustand store persist vào
  * sessionStorage — đóng/mở panel hay reload trang trong cùng tab vẫn còn lịch sử;
@@ -76,14 +94,27 @@ export function AiChatPanel({ onClose }: AiChatPanelProps) {
     if (isSending || text.length < 1 || text.length > AI_CHAT_MESSAGE_MAX_LENGTH) return;
 
     // AI không nhớ hội thoại: câu trả lời trước có needsMoreInfo → ghép `<câu trước>\n<câu mới>`.
+    // Ngoài ra câu BỔ SUNG NGẮN ("còn sốt nữa", "ở bên trái") sau khi AI đã gợi ý khoa/hỏi
+    // follow-up cũng trơ trọng y hệt → ghép tối đa 3 lượt người dùng gần nhất làm ngữ cảnh.
+    // Câu dài hoặc chuyển chủ đề ("thôi hỏi chuyện khác: …") gửi nguyên văn.
     const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
     const isClarificationChain =
       lastAssistant !== undefined && !lastAssistant.isError && lastAssistant.needsMoreInfo === true;
     const previousUserText = isClarificationChain
       ? extractPreviousUserMessage(messages, lastAssistant)
       : null;
+    const hasAssistantReply = messages.some((m) => m.role === 'assistant' && !m.isPending);
+    const isShortFollowUp =
+      previousUserText === null && hasAssistantReply && isAiChatShortFollowUp(text);
     const outgoing =
-      previousUserText !== null ? composeAiChatMessage(previousUserText, text) : text;
+      previousUserText !== null
+        ? composeAiChatMessage(previousUserText, text)
+        : isShortFollowUp
+          ? composeAiChatMessageWithContext(
+              extractRecentUserMessages(messages, MAX_CONTEXT_USER_TURNS),
+              text,
+            )
+          : text;
 
     const patientMessage: AiChatMessage = {
       id: createMessageId(),

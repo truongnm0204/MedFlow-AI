@@ -278,6 +278,165 @@ describe('AiChatPanel — giữ tin nhắn trong phiên (sessionStorage)', () =>
     expect(screen.queryByLabelText('Cuộc trò chuyện mới')).not.toBeInTheDocument();
   });
 
+  it('case 1: "đau bụng" rồi "có liên quan đến ăn uống" → payload GHÉP ngữ cảnh, câu mới ở cuối', async () => {
+    const spy = vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(
+      makeResponse({
+        needsMoreInfo: false,
+        suggestions: [
+          {
+            departmentCode: 'TIET',
+            departmentName: 'Tiêu Hóa',
+            serviceId: 'svc-01',
+            serviceName: 'Khám Tiêu Hóa',
+            shifts: [],
+          },
+        ],
+      }),
+    );
+    renderPanel();
+
+    await sendMessage('đau bụng');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+
+    await sendMessage('có liên quan đến ăn uống');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+
+    expect(spy.mock.calls[0]?.[0]).toBe('đau bụng');
+    expect(spy.mock.calls[1]?.[0]).toBe('đau bụng\ncó liên quan đến ăn uống');
+  });
+
+  it('case 2: "ho và đau họng" rồi "còn sốt nữa" → payload GHÉP', async () => {
+    const spy = vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(makeResponse());
+    renderPanel();
+
+    await sendMessage('ho và đau họng');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+    await sendMessage('còn sốt nữa');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+
+    expect(spy.mock.calls[1]?.[0]).toBe('ho và đau họng\ncòn sốt nữa');
+  });
+
+  it('case 3: "đau bụng" rồi "ở bên trái" → payload GHÉP', async () => {
+    const spy = vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(makeResponse());
+    renderPanel();
+
+    await sendMessage('đau bụng');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+    await sendMessage('ở bên trái');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+
+    expect(spy.mock.calls[1]?.[0]).toBe('đau bụng\nở bên trái');
+  });
+
+  it('case 4: "đau đầu" rồi "thôi hỏi chuyện khác: giá khám bao nhiêu" → KHÔNG ghép', async () => {
+    const spy = vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(makeResponse());
+    renderPanel();
+
+    await sendMessage('đau đầu');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+    await sendMessage('thôi hỏi chuyện khác: giá khám bao nhiêu');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+
+    expect(spy.mock.calls[1]?.[0]).toBe('thôi hỏi chuyện khác: giá khám bao nhiêu');
+  });
+
+  it('câu dài mô tả triệu chứng mới đầy đủ → KHÔNG ghép ngữ cảnh cũ', async () => {
+    const spy = vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(makeResponse());
+    renderPanel();
+
+    await sendMessage('đau đầu');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+    await sendMessage('tôi bị đau bụng quặn thắt vùng hạ sườn phải từ tối qua');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+
+    expect(spy.mock.calls[1]?.[0]).toBe('tôi bị đau bụng quặn thắt vùng hạ sườn phải từ tối qua');
+  });
+
+  it('câu đầu phiên (chưa có lượt assistant nào) → không ghép dù ngắn', async () => {
+    const spy = vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(makeResponse());
+    renderPanel();
+
+    await sendMessage('đau bụng');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+
+    expect(spy.mock.calls[0]?.[0]).toBe('đau bụng');
+  });
+
+  it('chuỗi bổ sung liên tiếp: ghép tối đa 3 lượt người dùng gần nhất, mới nhất kề câu mới', async () => {
+    const spy = vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(makeResponse());
+    renderPanel();
+
+    for (const text of ['đau bụng', 'từ tối qua', 'còn sốt nữa', 'ở bên trái']) {
+      await sendMessage(text);
+      await waitFor(() => {
+        expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+      });
+    }
+
+    // Lượt 4: context = 3 lượt user gần nhất (đau bụng / từ tối qua / còn sốt nữa).
+    expect(spy.mock.calls[3]?.[0]).toBe('đau bụng\ntừ tối qua\ncòn sốt nữa\nở bên trái');
+  });
+
+  it('lượt assistant needsMoreInfo: vẫn ghép theo logic cũ (1 câu trước), không nhân đôi', async () => {
+    const spy = vi
+      .spyOn(aiChatApi, 'postAiChatMessageApi')
+      .mockResolvedValue(makeResponse({ needsMoreInfo: true, answer: 'Bạn đau ở vị trí nào?' }));
+    renderPanel();
+
+    await sendMessage('đau bụng');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+    await sendMessage('ở bên trái');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+
+    expect(spy.mock.calls[1]?.[0]).toBe('đau bụng\nở bên trái');
+  });
+
+  it('payload ghép không vượt AI_CHAT_MESSAGE_MAX_LENGTH', async () => {
+    const spy = vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(makeResponse());
+    renderPanel();
+
+    const longSymptom = 'đau bụng '.repeat(50).trim(); // ~450 ký tự
+    await sendMessage(longSymptom);
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+    await sendMessage('còn sốt nữa');
+    await waitFor(() => {
+      expect(useAiChatStore.getState().messages.at(-1)?.isPending).toBe(false);
+    });
+
+    const secondPayload = spy.mock.calls[1]?.[0] ?? '';
+    expect(secondPayload.length).toBeLessThanOrEqual(1000);
+    expect(secondPayload.endsWith('còn sốt nữa')).toBe(true);
+  });
+
   it('response có doctors: render thẻ bác sĩ với nút đặt khám trỏ đúng trang booking', async () => {
     vi.spyOn(aiChatApi, 'postAiChatMessageApi').mockResolvedValue(
       makeResponse({
