@@ -7,13 +7,14 @@ import {
   Printer,
   ShieldAlert,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useRoleAccess } from '@/features/auth/hooks/use-role-access';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { buildPrintAreaStyle, printArea, usePrintHotkey } from '@/shared/lib/print-area';
 import { Alert } from '@/shared/ui/alert';
 import { Card, CardContent } from '@/shared/ui/card';
 import { Spinner } from '@/shared/ui/spinner';
@@ -38,6 +39,9 @@ import type { DiagnosticResultsReviewResponseDto } from '../types/review-diagnos
 export interface DoctorReviewDiagnosticsPageProps {
   explicitPermissions?: readonly string[] | null;
 }
+
+/** id vùng in chứa toàn bộ phiếu kết quả CLS — CSS `@media print` chỉ hiện vùng này. */
+const REVIEW_RESULTS_PRINT_AREA_ID = 'review-diagnostic-results-print-area';
 
 function ReadinessBanner({ data }: { data: DiagnosticResultsReviewResponseDto }) {
   const ready = data.readyResultsCount;
@@ -126,6 +130,14 @@ export function DoctorReviewDiagnosticsPage({
   const readyOrderIds = visibleItems
     .filter((item) => item.isResultReady)
     .map((item) => item.orderId);
+
+  const canPrintResults = Boolean(data && visibleItems.length > 0);
+  const handlePrintResults = useCallback(() => {
+    printArea(REVIEW_RESULTS_PRINT_AREA_ID, {
+      documentTitle: `Phieu-ket-qua-CLS-${data?.visitCode ?? visitIdOrCode ?? 'ket-qua'}`,
+    });
+  }, [data?.visitCode, visitIdOrCode]);
+  usePrintHotkey(handlePrintResults, { enabled: canPrintResults });
 
   const handleReview = async (input: ReviewDiagnosticResultsInput): Promise<boolean> => {
     setReviewSuccess(null);
@@ -275,29 +287,42 @@ export function DoctorReviewDiagnosticsPage({
                   Lượt khám chưa có phiếu chỉ định cận lâm sàng nào.
                 </div>
               ) : (
-                <div className="grid gap-6 lg:grid-cols-2">
-                  <section aria-label="Danh mục kết quả cận lâm sàng" className="space-y-3">
-                    <h2 className="text-xs font-bold uppercase tracking-wide text-navy">
-                      DANH MỤC KẾT QUẢ CẬN LÂM SÀNG ({data.totalOrdersCount} Dịch vụ)
-                    </h2>
-                    {visibleItems.map((result, index) => (
-                      <DiagnosticResultListCard
-                        key={result.orderId}
-                        result={result}
-                        index={index + 1}
-                        isSelected={result.orderId === selected?.orderId}
-                        onSelect={setSelectedOrderId}
-                      />
-                    ))}
-                  </section>
+                <>
+                  <style>
+                    {buildPrintAreaStyle(REVIEW_RESULTS_PRINT_AREA_ID, {
+                      paper: 'A4',
+                      marginMm: 10,
+                    })}
+                  </style>
+                  <div
+                    id={REVIEW_RESULTS_PRINT_AREA_ID}
+                    aria-label="Vùng in phiếu kết quả cận lâm sàng"
+                  >
+                    <div className="grid gap-6 lg:grid-cols-2">
+                      <section aria-label="Danh mục kết quả cận lâm sàng" className="space-y-3">
+                        <h2 className="text-xs font-bold uppercase tracking-wide text-navy">
+                          DANH MỤC KẾT QUẢ CẬN LÂM SÀNG ({data.totalOrdersCount} Dịch vụ)
+                        </h2>
+                        {visibleItems.map((result, index) => (
+                          <DiagnosticResultListCard
+                            key={result.orderId}
+                            result={result}
+                            index={index + 1}
+                            isSelected={result.orderId === selected?.orderId}
+                            onSelect={setSelectedOrderId}
+                          />
+                        ))}
+                      </section>
 
-                  <section aria-label="Phiếu kết quả CLS" className="space-y-3">
-                    <h2 className="text-xs font-bold uppercase tracking-wide text-navy">
-                      PHIẾU KẾT QUẢ CLS
-                    </h2>
-                    {selected ? <DiagnosticResultDetailPanel result={selected} /> : null}
-                  </section>
-                </div>
+                      <section aria-label="Phiếu kết quả CLS" className="space-y-3">
+                        <h2 className="text-xs font-bold uppercase tracking-wide text-navy">
+                          PHIẾU KẾT QUẢ CLS
+                        </h2>
+                        {selected ? <DiagnosticResultDetailPanel result={selected} /> : null}
+                      </section>
+                    </div>
+                  </div>
+                </>
               )}
 
               {reviewSuccess ? (
@@ -340,7 +365,7 @@ export function DoctorReviewDiagnosticsPage({
               </button>
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={handlePrintResults}
                 aria-label="In toàn bộ phiếu kết quả (Ctrl+P)"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
               >

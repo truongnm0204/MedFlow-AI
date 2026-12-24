@@ -10,8 +10,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { useCallback } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { buildPrintAreaStyle, printArea, usePrintHotkey } from '@/shared/lib/print-area';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -64,6 +66,8 @@ function formatGeneratedAt(value?: string | null): string {
   });
 }
 
+const DIAGNOSTIC_ORDER_PRINT_AREA_ID = 'diagnostic-order-print-area';
+
 export function ConsultationDiagnosticOrderPrintModal({
   open,
   visitIdOrCode,
@@ -71,6 +75,13 @@ export function ConsultationDiagnosticOrderPrintModal({
 }: ConsultationDiagnosticOrderPrintModalProps) {
   const slipQuery = useDiagnosticRequestSlip(visitIdOrCode, open);
   const slip = slipQuery.data;
+
+  const handlePrint = useCallback(() => {
+    printArea(DIAGNOSTIC_ORDER_PRINT_AREA_ID, {
+      documentTitle: `Phieu-chi-dinh-CLS-${slip?.visitCode ?? visitIdOrCode ?? 'phieu'}`,
+    });
+  }, [slip?.visitCode, visitIdOrCode]);
+  usePrintHotkey(handlePrint, { enabled: open && Boolean(slip) });
 
   const locationNames = slip
     ? Array.from(
@@ -113,7 +124,7 @@ export function ConsultationDiagnosticOrderPrintModal({
               type="button"
               variant="primary"
               disabled={!slip || slipQuery.isPending}
-              onClick={() => window.print()}
+              onClick={handlePrint}
             >
               <Printer className="h-4 w-4" aria-hidden="true" />
               <span>In phiếu</span>
@@ -148,8 +159,12 @@ export function ConsultationDiagnosticOrderPrintModal({
           <article
             aria-label="Phiếu chỉ định cận lâm sàng"
             data-testid="consultation-diagnostic-request-slip"
+            id={DIAGNOSTIC_ORDER_PRINT_AREA_ID}
             className="mt-4 rounded-2xl border border-border bg-white p-5 shadow-sm print:border-0 print:shadow-none"
           >
+            <style>
+              {buildPrintAreaStyle(DIAGNOSTIC_ORDER_PRINT_AREA_ID, { paper: 'A4', marginMm: 10 })}
+            </style>
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
               <div className="flex items-start gap-3">
                 <div

@@ -13,6 +13,8 @@ import type {
 
 interface DiagnosticAssignmentSlipProps {
   slip: DiagnosticOrderAssignmentSlipDto;
+  /** id vùng in (print-area) — gắn lên thẻ article để CSS `@media print` chỉ hiện phiếu này. */
+  printAreaId?: string;
 }
 
 function formatDateTime(iso?: string | null): string {
@@ -36,11 +38,12 @@ function assignmentPointLabel(order: DiagnosticOrderAssignmentItemDto): string {
   return room ? `${order.assignedServicePointName} — ${room}` : order.assignedServicePointName;
 }
 
-export function DiagnosticAssignmentSlip({ slip }: DiagnosticAssignmentSlipProps) {
+export function DiagnosticAssignmentSlip({ slip, printAreaId }: DiagnosticAssignmentSlipProps) {
   return (
     <article
       aria-label="Phiếu chỉ định cận lâm sàng"
       data-testid="diagnostic-assignment-slip"
+      id={printAreaId}
       className="rounded-2xl border border-border bg-white p-5 shadow-sm print:border-0 print:shadow-none"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">

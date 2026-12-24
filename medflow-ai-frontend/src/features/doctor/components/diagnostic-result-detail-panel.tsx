@@ -145,7 +145,7 @@ export function DiagnosticResultDetailPanel({ result }: DiagnosticResultDetailPa
                             {formatFileSizeBytes(file.sizeBytes)} • {file.mimeType}
                           </p>
                         </div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 print:hidden">
                           <button
                             type="button"
                             onClick={() =>
@@ -183,7 +183,7 @@ export function DiagnosticResultDetailPanel({ result }: DiagnosticResultDetailPa
                       'download',
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas print:hidden"
                 >
                   <FileDown className="h-4 w-4" aria-hidden="true" />
                   <span>Tải file kết quả gốc</span>
@@ -193,7 +193,7 @@ export function DiagnosticResultDetailPanel({ result }: DiagnosticResultDetailPa
                   href={reportUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-2 text-xs font-semibold text-navy transition-colors hover:bg-canvas print:hidden"
                 >
                   <FileDown className="h-4 w-4" aria-hidden="true" />
                   <span>Tải file PDF kết quả gốc</span>
