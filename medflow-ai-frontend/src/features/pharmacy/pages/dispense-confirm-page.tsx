@@ -12,6 +12,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { buildPrintAreaStyle, printArea, usePrintHotkey } from '@/shared/lib/print-area';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -71,6 +72,9 @@ function isShortageError(error: unknown): boolean {
 
 const SHORTAGE_GUIDANCE_SUFFIX =
   ' Không đủ thuốc để cấp phát — vui lòng báo bệnh nhân và kết thúc luồng cấp phát.';
+
+/** Vùng in phiếu biên nhận: đối chiếu danh tính người nhận + bảng thuốc bàn giao. */
+const DISPENSE_CONFIRM_PRINT_AREA_ID = 'dispense-confirm-print-area';
 
 export function DispenseConfirmPage() {
   const params = useParams<{ prescriptionCode?: string }>();
@@ -197,6 +201,15 @@ export function DispenseConfirmPage() {
       };
     });
   };
+
+  const handlePrintReceipt = () => {
+    if (!ctx) return;
+    printArea(DISPENSE_CONFIRM_PRINT_AREA_ID, {
+      documentTitle: `Bien-nhan-cap-phat-${dispensedCode ?? ctx.rxCode}`,
+    });
+  };
+
+  usePrintHotkey(handlePrintReceipt, { enabled: Boolean(ctx) });
 
   const handleConfirmDispense = async () => {
     if (!ctx || isServerBlocked) return;
@@ -350,6 +363,7 @@ export function DispenseConfirmPage() {
 
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
+      {ctx && <style>{buildPrintAreaStyle(DISPENSE_CONFIRM_PRINT_AREA_ID, { paper: 'A4' })}</style>}
       <PharmacySidebar
         pharmacistName={user?.fullName ?? 'Dược sĩ nhà thuốc'}
         counterLabel="Quầy Dược ngoại trú"
@@ -463,7 +477,10 @@ export function DispenseConfirmPage() {
           )}
 
           {ctx && (
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+            <div
+              id={DISPENSE_CONFIRM_PRINT_AREA_ID}
+              className="grid grid-cols-1 gap-6 xl:grid-cols-12"
+            >
               {isMedicinePaymentBlocked && (
                 <>
                   <div className="xl:col-span-12" role="alert">
@@ -520,7 +537,7 @@ export function DispenseConfirmPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => window.print()}
+                onClick={handlePrintReceipt}
                 className="gap-1.5"
               >
                 <Printer className="h-4 w-4" aria-hidden="true" />

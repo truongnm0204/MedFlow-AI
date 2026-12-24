@@ -12,6 +12,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { buildPrintAreaStyle, printArea, usePrintHotkey } from '@/shared/lib/print-area';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -47,6 +48,9 @@ interface PrepareReservationResult {
   reservationExpiresAt: string | null;
   reservationHoldMinutes: number;
 }
+
+/** Vùng in nhãn/phiếu hướng dẫn uống thuốc: thông tin bệnh nhân + bảng thuốc đã soạn. */
+const PREPARE_LABEL_PRINT_AREA_ID = 'prepare-label-print-area';
 
 export function PrepareMedicinesPage() {
   const params = useParams<{ prescriptionCode?: string }>();
@@ -345,8 +349,22 @@ export function PrepareMedicinesPage() {
   const totalPickedUnits = items.reduce((sum, i) => sum + i.pickedQty, 0);
   const preparedCount = items.filter((i) => i.isPrepared).length;
 
+  const handlePrintLabel = () => {
+    if (!ctx) return;
+    printArea(PREPARE_LABEL_PRINT_AREA_ID, {
+      documentTitle: `Nhan-huong-dan-uong-thuoc-${ctx.rxCode}`,
+    });
+  };
+
+  usePrintHotkey(handlePrintLabel, { enabled: Boolean(ctx) });
+
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
+      {ctx && (
+        <style>
+          {buildPrintAreaStyle(PREPARE_LABEL_PRINT_AREA_ID, { paper: 'A5', marginMm: 10 })}
+        </style>
+      )}
       <PharmacySidebar
         pharmacistName={user?.fullName ?? 'Dược sĩ nhà thuốc'}
         counterLabel="Quầy Dược ngoại trú"
@@ -447,51 +465,66 @@ export function PrepareMedicinesPage() {
 
           {activeRxCode && ctx && (
             <>
-              <section
-                aria-label="Thông tin bệnh nhân và đơn thuốc"
-                className="rounded-2xl border border-border bg-white p-5 shadow-2xs space-y-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <p className="text-base font-bold text-navy">{ctx.patientName}</p>
-                      <span className="text-xs text-sub">
-                        • {ctx.gender}, {ctx.ageLabel}
-                      </span>
-                      <Badge tone={isReadyForDispense ? 'emerald' : 'sky'}>
-                        {isReadyForDispense ? 'Đã soạn xong • Chờ phát' : 'Đang soạn thuốc'}
-                      </Badge>
+              <div id={PREPARE_LABEL_PRINT_AREA_ID}>
+                <section
+                  aria-label="Thông tin bệnh nhân và đơn thuốc"
+                  className="rounded-2xl border border-border bg-white p-5 shadow-2xs space-y-4 print:rounded-none print:border-0 print:p-0 print:shadow-none"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <p className="text-base font-bold text-navy">{ctx.patientName}</p>
+                        <span className="text-xs text-sub">
+                          • {ctx.gender}, {ctx.ageLabel}
+                        </span>
+                        <Badge tone={isReadyForDispense ? 'emerald' : 'sky'}>
+                          {isReadyForDispense ? 'Đã soạn xong • Chờ phát' : 'Đang soạn thuốc'}
+                        </Badge>
+                      </div>
+                      <p className="font-mono text-xs text-sub">
+                        Mã BN: <strong className="text-navy">{ctx.patientCode}</strong> • Mã đơn:{' '}
+                        <strong className="text-primary">{ctx.rxCode}</strong> • Lượt khám:{' '}
+                        <strong className="text-navy">{ctx.visitCode}</strong>
+                      </p>
+                      <p className="text-xs text-ink">
+                        <strong className="text-navy">Chẩn đoán xác định:</strong>{' '}
+                        {ctx.primaryDiagnosis}
+                        {ctx.secondaryDiagnosis ? ` • ${ctx.secondaryDiagnosis}` : ''}
+                      </p>
                     </div>
-                    <p className="font-mono text-xs text-sub">
-                      Mã BN: <strong className="text-navy">{ctx.patientCode}</strong> • Mã đơn:{' '}
-                      <strong className="text-primary">{ctx.rxCode}</strong> • Lượt khám:{' '}
-                      <strong className="text-navy">{ctx.visitCode}</strong>
-                    </p>
-                    <p className="text-xs text-ink">
-                      <strong className="text-navy">Chẩn đoán xác định:</strong>{' '}
-                      {ctx.primaryDiagnosis}
-                      {ctx.secondaryDiagnosis ? ` • ${ctx.secondaryDiagnosis}` : ''}
-                    </p>
+
+                    <div className="space-y-2 text-right">
+                      {showPaymentBadge && (
+                        <Badge tone={paymentBadgeTone}>{paymentBadgeText}</Badge>
+                      )}
+                      <div className="text-[11px] text-sub">
+                        BS kê đơn: <strong className="text-navy">{ctx.doctorName}</strong>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="space-y-2 text-right">
-                    {showPaymentBadge && <Badge tone={paymentBadgeTone}>{paymentBadgeText}</Badge>}
-                    <div className="text-[11px] text-sub">
-                      BS kê đơn: <strong className="text-navy">{ctx.doctorName}</strong>
+                  {ctx.criticalAllergy && (
+                    <div
+                      role="note"
+                      className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700"
+                    >
+                      <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{ctx.criticalAllergy}</span>
                     </div>
-                  </div>
+                  )}
+                </section>
+
+                <div className="mt-5 print:mt-2">
+                  <PrepareMedicineTable
+                    items={items}
+                    canOverrideFefo={ctx.canOverrideFefo}
+                    onPickedQtyChange={handlePickedQtyChange}
+                    onBatchChange={handleBatchChange}
+                    onOverrideReasonChange={handleOverrideReasonChange}
+                    onTogglePrepared={handleTogglePrepared}
+                  />
                 </div>
-
-                {ctx.criticalAllergy && (
-                  <div
-                    role="note"
-                    className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-700"
-                  >
-                    <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{ctx.criticalAllergy}</span>
-                  </div>
-                )}
-              </section>
+              </div>
 
               {notice && (
                 <div role="status" aria-live="polite">
@@ -505,15 +538,6 @@ export function PrepareMedicinesPage() {
                   holdMinutes={reservationByRx[activeRxCode].reservationHoldMinutes}
                 />
               )}
-
-              <PrepareMedicineTable
-                items={items}
-                canOverrideFefo={ctx.canOverrideFefo}
-                onPickedQtyChange={handlePickedQtyChange}
-                onBatchChange={handleBatchChange}
-                onOverrideReasonChange={handleOverrideReasonChange}
-                onTogglePrepared={handleTogglePrepared}
-              />
 
               <PrepareGppChecklist checks={gppChecks} onToggleCheck={handleToggleCheck} />
             </>
@@ -548,7 +572,7 @@ export function PrepareMedicinesPage() {
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => window.print()}
+                onClick={handlePrintLabel}
                 className="gap-1.5"
               >
                 <Printer className="h-4 w-4" aria-hidden="true" />

@@ -2,6 +2,7 @@ import { CalendarClock, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { buildPrintAreaStyle, printArea } from '@/shared/lib/print-area';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -17,7 +18,10 @@ import type {
   CreateVisitReturnScheduleRequest,
   VisitReturnScheduleDto,
 } from '../types/return-schedule.types';
-import { ReturnSchedulePrintSlip } from './return-schedule-print-slip';
+import {
+  RETURN_SCHEDULE_PRINT_AREA_ID,
+  ReturnSchedulePrintSlip,
+} from './return-schedule-print-slip';
 
 export interface CreateReturnSchedulePrefill {
   visitId?: string;
@@ -165,7 +169,9 @@ export function CreateReturnScheduleModal({
     setPrintError(null);
     try {
       await printMutation.mutateAsync({ idOrCode: createdSchedule.scheduleCode, copies: 1 });
-      window.print();
+      printArea(RETURN_SCHEDULE_PRINT_AREA_ID, {
+        documentTitle: `Phieu-hen-tra-ket-qua-${createdSchedule.scheduleCode}`,
+      });
     } catch (error) {
       setPrintError(
         getErrorMessage(
@@ -188,7 +194,10 @@ export function CreateReturnScheduleModal({
   return (
     <Modal open={open} onClose={handleClose} maxWidth="max-w-2xl">
       <div className="max-h-[90vh] overflow-y-auto p-6" aria-label="Lập phiếu hẹn trả kết quả">
-        <div className="flex items-start gap-3 border-b border-border pb-4 pr-8">
+        {createdSchedule && (
+          <style>{buildPrintAreaStyle(RETURN_SCHEDULE_PRINT_AREA_ID, { paper: 'A5' })}</style>
+        )}
+        <div className="flex items-start gap-3 border-b border-border pb-4 pr-8 print:hidden">
           <div
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-white"
             aria-hidden="true"
@@ -207,7 +216,7 @@ export function CreateReturnScheduleModal({
 
         {createdSchedule ? (
           <div className="mt-5 space-y-4" data-testid="create-return-schedule-success">
-            <Alert tone="success">
+            <Alert tone="success" className="print:hidden">
               <span className="font-semibold">
                 Đã lập phiếu hẹn{' '}
                 <span className="font-mono font-bold">{createdSchedule.scheduleCode}</span> cho bệnh
@@ -215,7 +224,7 @@ export function CreateReturnScheduleModal({
               </span>
             </Alert>
 
-            <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-canvas p-4 text-xs sm:grid-cols-2">
+            <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-canvas p-4 text-xs sm:grid-cols-2 print:hidden">
               <div>
                 <dt className="text-[10px] font-bold uppercase tracking-wider text-sub">
                   Mã phiếu hẹn
@@ -274,7 +283,7 @@ export function CreateReturnScheduleModal({
 
             {/* Xem trước phiếu in theo Baseline IX.4 (nội dung thực tế của lệnh in) */}
             <section aria-label="Xem trước phiếu in" className="space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-sub">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-sub print:hidden">
                 Xem trước phiếu hẹn
               </p>
               {ticketQuery.isLoading ? (
@@ -291,7 +300,7 @@ export function CreateReturnScheduleModal({
               )}
             </section>
 
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4">
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4 print:hidden">
               <Button type="button" variant="secondary" onClick={handleClose}>
                 Đóng
               </Button>
