@@ -10,12 +10,13 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { buildPrintAreaStyle, printArea, usePrintHotkey } from '@/shared/lib/print-area';
 import {
   buildDiagnosticResultFileContentUrl,
   formatFileSizeBytes,
@@ -60,6 +61,9 @@ function formatGender(gender: string | null): string {
   return gender;
 }
 
+/** id vùng in chứa phiếu kết quả CLS — CSS `@media print` chỉ hiện vùng này. */
+const DIAGNOSTIC_RESULT_PRINT_AREA_ID = 'diagnostic-result-view-print-area';
+
 export function DiagnosticResultViewPage() {
   const params = useParams<{ orderIdOrCode?: string }>();
   const [searchParams] = useSearchParams();
@@ -77,6 +81,13 @@ export function DiagnosticResultViewPage() {
   const response = detailQuery.data;
   const item = response?.item;
   const clinical = response?.clinicalContext;
+
+  const handlePrintResult = useCallback(() => {
+    printArea(DIAGNOSTIC_RESULT_PRINT_AREA_ID, {
+      documentTitle: `Phieu-ket-qua-CLS-${item?.orderCode ?? activeOrderCode ?? 'ket-qua'}`,
+    });
+  }, [item?.orderCode, activeOrderCode]);
+  usePrintHotkey(handlePrintResult, { enabled: Boolean(item) });
 
   const handleOpenDocument = async () => {
     const firstUploaded = item?.resultFiles?.[0];
@@ -253,6 +264,17 @@ export function DiagnosticResultViewPage() {
 
           {item && (
             <>
+              <style>
+                {buildPrintAreaStyle(DIAGNOSTIC_RESULT_PRINT_AREA_ID, {
+                  paper: 'A4',
+                  marginMm: 10,
+                })}
+              </style>
+              <style>{`@media print {
+  /* Vùng in nằm trong grid 2 cột: gỡ positioning fixed của buildPrintAreaStyle (tránh tràn trang 2+),
+     cột trái đã print:hidden nên không cần neo góc. */
+  #${DIAGNOSTIC_RESULT_PRINT_AREA_ID} { position: static !important; }
+}`}</style>
               <section
                 aria-label="Thông tin bệnh nhân và chỉ định CLS"
                 className="rounded-2xl border border-border bg-white p-5 shadow-2xs space-y-3"
@@ -311,7 +333,7 @@ export function DiagnosticResultViewPage() {
               </section>
 
               <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-                <div className="space-y-4 xl:col-span-5">
+                <div className="space-y-4 print:hidden xl:col-span-5">
                   <Card>
                     <CardHeader className="py-3.5">
                       <h2 className="text-sm font-bold text-navy">
@@ -439,7 +461,23 @@ export function DiagnosticResultViewPage() {
                   )}
                 </div>
 
-                <div className="xl:col-span-7">
+                <div id={DIAGNOSTIC_RESULT_PRINT_AREA_ID} className="xl:col-span-7">
+                  <div className="print-patient-header mb-4 hidden rounded-xl border border-border bg-white p-4 print:block">
+                    <p className="text-sm font-bold text-navy">{item.patient.fullName}</p>
+                    <p className="mt-0.5 font-mono text-[11px] text-sub">
+                      Mã BN: {item.patient.patientCode} • Lượt khám: {item.visitCode} • Mã chỉ định:{' '}
+                      {item.orderCode}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-sub">
+                      {item.serviceName} • BS chỉ định: {item.orderingDoctorName} • Phòng:{' '}
+                      {item.roomName || item.departmentName}
+                    </p>
+                    {item.patient.allergies ? (
+                      <p className="mt-1 text-[11px] font-bold text-rose-700">
+                        Cảnh báo dị ứng: {item.patient.allergies}
+                      </p>
+                    ) : null}
+                  </div>
                   <Card>
                     <CardHeader className="flex flex-wrap items-center justify-between gap-2 py-3.5">
                       <div className="flex items-center gap-2">
@@ -526,7 +564,7 @@ export function DiagnosticResultViewPage() {
                 type="button"
                 variant="primary"
                 size="sm"
-                onClick={() => window.print()}
+                onClick={handlePrintResult}
                 className="gap-1.5 shadow-xs"
               >
                 <Printer className="h-4 w-4" aria-hidden="true" />

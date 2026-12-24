@@ -1,6 +1,8 @@
 import { Printer, RefreshCw } from 'lucide-react';
+import { useCallback } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { buildPrintAreaStyle, printArea, usePrintHotkey } from '@/shared/lib/print-area';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
@@ -14,6 +16,8 @@ interface DiagnosticAssignmentSlipModalProps {
   onClose: () => void;
 }
 
+export const DIAGNOSTIC_ASSIGNMENT_PRINT_AREA_ID = 'diagnostic-assignment-print-area';
+
 export function DiagnosticAssignmentSlipModal({
   open,
   visitIdOrCode,
@@ -23,6 +27,14 @@ export function DiagnosticAssignmentSlipModal({
     scope: 'visit',
     enabled: open,
   });
+
+  const visitCode = slipQuery.data?.visitCode ?? visitIdOrCode ?? 'phieu';
+  const handlePrint = useCallback(() => {
+    printArea(DIAGNOSTIC_ASSIGNMENT_PRINT_AREA_ID, {
+      documentTitle: `Phieu-phan-cong-CLS-${visitCode}`,
+    });
+  }, [visitCode]);
+  usePrintHotkey(handlePrint, { enabled: open && Boolean(slipQuery.data) });
 
   return (
     <Modal open={open} onClose={onClose} maxWidth="max-w-4xl">
@@ -48,7 +60,7 @@ export function DiagnosticAssignmentSlipModal({
               type="button"
               variant="primary"
               disabled={!slipQuery.data}
-              onClick={() => window.print()}
+              onClick={handlePrint}
             >
               <Printer className="h-4 w-4" aria-hidden="true" />
               <span>In phiếu</span>
@@ -72,7 +84,20 @@ export function DiagnosticAssignmentSlipModal({
             </Alert>
           )}
 
-          {slipQuery.data && <DiagnosticAssignmentSlip slip={slipQuery.data} />}
+          {slipQuery.data && (
+            <>
+              <style>
+                {buildPrintAreaStyle(DIAGNOSTIC_ASSIGNMENT_PRINT_AREA_ID, {
+                  paper: 'A4',
+                  marginMm: 10,
+                })}
+              </style>
+              <DiagnosticAssignmentSlip
+                slip={slipQuery.data}
+                printAreaId={DIAGNOSTIC_ASSIGNMENT_PRINT_AREA_ID}
+              />
+            </>
+          )}
         </div>
       </div>
     </Modal>
