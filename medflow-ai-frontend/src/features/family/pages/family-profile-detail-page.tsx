@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, ChevronRight, Home, RefreshCw } from 'lucide-re
 
 import { AppHeader } from '@/shared/components/layout/app-header';
 import { PatientFooter } from '@/shared/components/layout/patient-footer';
+import { buildPrintAreaStyle, printArea } from '@/shared/lib/print-area';
 
 import { EditFamilyMemberModal } from '../components/edit-family-member-modal';
 import { FamilyMemberContactCard } from '../components/family-member-contact-card';
@@ -26,7 +27,9 @@ export function FamilyProfileDetailPage() {
   };
 
   const handleDownloadPdf = () => {
-    window.print();
+    printArea('family-profile-print-area', {
+      documentTitle: `Ho-so-nguoi-than-${member?.patientCode ?? memberId}`,
+    });
   };
 
   return (
@@ -38,7 +41,7 @@ export function FamilyProfileDetailPage() {
           {/* Breadcrumb */}
           <nav
             aria-label="Breadcrumb"
-            className="mb-6 flex items-center gap-2 text-xs text-slate-500"
+            className="mb-6 flex items-center gap-2 text-xs text-slate-500 print:hidden"
           >
             <Link to="/" className="flex items-center gap-1.5 transition-colors hover:text-sky-600">
               <Home className="h-3.5 w-3.5" />
@@ -62,7 +65,7 @@ export function FamilyProfileDetailPage() {
           {isPending && (
             <div
               role="status"
-              className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xs"
+              className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xs print:hidden"
             >
               <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-sky-600" />
               <p className="mt-4 text-sm font-semibold text-slate-700">
@@ -75,7 +78,7 @@ export function FamilyProfileDetailPage() {
           {!isPending && (isError || !member) && (
             <div
               role="alert"
-              className="rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-xs"
+              className="rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-xs print:hidden"
             >
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
                 <AlertCircle className="h-6 w-6" />
@@ -111,7 +114,7 @@ export function FamilyProfileDetailPage() {
           {!isPending && member && member.permissions?.relationshipStatus === 'REJECTED' && (
             <div
               role="alert"
-              className="mb-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4"
+              className="mb-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4 print:hidden"
             >
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
                 <AlertCircle className="h-4.5 w-4.5" aria-hidden="true" />
@@ -139,31 +142,41 @@ export function FamilyProfileDetailPage() {
             </div>
           )}
 
-          {/* Main 2-Column Content */}
+          {/* Main 2-Column Content — vùng in chỉ gồm hồ sơ (sidebar + identity + contact). */}
           {!isPending && member && (
-            <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-              <aside className="lg:col-span-4 xl:col-span-4">
-                <FamilyMemberDetailSidebar
-                  member={member}
-                  onBookAppointment={handleBookAppointment}
-                />
-              </aside>
+            <>
+              <style>
+                {buildPrintAreaStyle('family-profile-print-area', { paper: 'A4', marginMm: 10 })}
+              </style>
+              <div
+                id="family-profile-print-area"
+                className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12"
+              >
+                <aside className="lg:col-span-4 xl:col-span-4">
+                  <FamilyMemberDetailSidebar
+                    member={member}
+                    onBookAppointment={handleBookAppointment}
+                  />
+                </aside>
 
-              <section className="lg:col-span-8 xl:col-span-8">
-                <FamilyMemberIdentityCard member={member} />
-                <FamilyMemberContactCard
-                  member={member}
-                  onEditContact={() => setIsEditModalOpen(true)}
-                />
-                <FamilyMemberDetailActions
-                  member={member}
-                  onBookAppointment={handleBookAppointment}
-                  onDownloadPdf={handleDownloadPdf}
-                  onEditContact={() => setIsEditModalOpen(true)}
-                  onRemoveMember={() => setIsRemoveModalOpen(true)}
-                />
-              </section>
-            </div>
+                <section className="lg:col-span-8 xl:col-span-8">
+                  <FamilyMemberIdentityCard member={member} />
+                  <FamilyMemberContactCard
+                    member={member}
+                    onEditContact={() => setIsEditModalOpen(true)}
+                  />
+                  <div className="print:hidden">
+                    <FamilyMemberDetailActions
+                      member={member}
+                      onBookAppointment={handleBookAppointment}
+                      onDownloadPdf={handleDownloadPdf}
+                      onEditContact={() => setIsEditModalOpen(true)}
+                      onRemoveMember={() => setIsRemoveModalOpen(true)}
+                    />
+                  </div>
+                </section>
+              </div>
+            </>
           )}
         </div>
       </main>

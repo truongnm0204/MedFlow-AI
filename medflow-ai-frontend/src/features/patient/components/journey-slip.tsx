@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { buildPrintAreaStyle, printArea } from '@/shared/lib/print-area';
 import { Alert } from '@/shared/ui/alert';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -48,7 +49,10 @@ export function JourneySlip({ visitIdOrCode }: JourneySlipProps) {
     mutationFn: () => printJourneySlipApi(visitIdOrCode),
     onSuccess: (result) => {
       setPrintNote(result.note);
-      window.print();
+      // Audit POST /print đã thành công — giữ nguyên thứ tự audit trước, in sau.
+      printArea('journey-slip-print-area', {
+        documentTitle: `Phieu-hanh-trinh-${slipQuery.data?.visitCode ?? visitIdOrCode}`,
+      });
     },
   });
 
@@ -72,7 +76,8 @@ export function JourneySlip({ visitIdOrCode }: JourneySlipProps) {
   }
 
   return (
-    <div className="space-y-4" data-testid="journey-slip">
+    <div id="journey-slip-print-area" className="space-y-4" data-testid="journey-slip">
+      <style>{buildPrintAreaStyle('journey-slip-print-area', { paper: 'A4', marginMm: 10 })}</style>
       <header className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-ink">Phiếu hành trình khám</h3>
@@ -82,6 +87,7 @@ export function JourneySlip({ visitIdOrCode }: JourneySlipProps) {
         </div>
         <Button
           type="button"
+          className="print:hidden"
           onClick={() => printMutation.mutate()}
           disabled={printMutation.isPending}
         >
@@ -90,8 +96,10 @@ export function JourneySlip({ visitIdOrCode }: JourneySlipProps) {
         </Button>
       </header>
 
-      {error && <Alert tone="error">{error}</Alert>}
-      {printNote && <Alert tone="success">{printNote}</Alert>}
+      <div className="print:hidden">
+        {error && <Alert tone="error">{error}</Alert>}
+        {printNote && <Alert tone="success">{printNote}</Alert>}
+      </div>
 
       {(slip.currentAssignedDoctorDisplay || slip.currentExaminationRoomDisplay) && (
         <div className="rounded-lg border border-border bg-surface p-3 text-sm text-sub">
