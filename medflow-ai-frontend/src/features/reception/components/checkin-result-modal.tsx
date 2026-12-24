@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 
+import { buildPrintAreaStyle, printArea } from '@/shared/lib/print-area';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 
@@ -22,6 +23,15 @@ import type { CheckInPriority, CheckInSuccessResult } from '../types/checkin.typ
 import { fetchCheckInResult } from '../api/reception.api';
 import { CheckInExamFeeStep } from './checkin-exam-fee-step';
 import { PRIORITY_LABELS } from '@/shared/lib/priority';
+
+const PRINT_AREA_ID = 'checkin-slip-print-area';
+const PRINT_STYLE = buildPrintAreaStyle(PRINT_AREA_ID, { paper: 'A5', marginMm: 10 });
+
+function printCheckInSlip(result: CheckInSuccessResult) {
+  printArea(PRINT_AREA_ID, {
+    documentTitle: `Phieu-tiep-nhan-${result.visitCode ?? result.visitId}`,
+  });
+}
 
 const PRIORITY_BADGE_CONFIG: Record<
   CheckInPriority,
@@ -49,10 +59,11 @@ interface CheckInResultContentProps {
 export function CheckInResultContent({
   result,
   onClose,
-  onPrint = () => window.print(),
+  onPrint,
   onViewJourney,
   beforeActions,
 }: CheckInResultContentProps) {
+  const handlePrint = onPrint ?? (() => printCheckInSlip(result));
   const priorityConfig = result.priority
     ? PRIORITY_BADGE_CONFIG[result.priority]
     : PRIORITY_BADGE_CONFIG.NORMAL;
@@ -73,132 +84,141 @@ export function CheckInResultContent({
       data-testid="checkin-success-view"
       className="py-2 text-center space-y-6 animate-in fade-in zoom-in-95 duration-150"
     >
+      <style>{PRINT_STYLE}</style>
       {/* Success Badge */}
-      <div className="w-16 h-16 rounded-3xl bg-emerald-100 text-emerald-600 border border-emerald-200 flex items-center justify-center mx-auto shadow-xs">
+      <div className="w-16 h-16 rounded-3xl bg-emerald-100 text-emerald-600 border border-emerald-200 flex items-center justify-center mx-auto shadow-xs print:hidden">
         <CheckCircle2 className="w-9 h-9" aria-hidden="true" />
       </div>
 
-      <div className="space-y-1">
-        <div className="flex items-center justify-center gap-2">
-          <span className="text-xs font-bold text-emerald-700 uppercase tracking-wider">
-            Check-in Thành Công
-          </span>
-          <Badge tone={priorityConfig.tone}>{priorityConfig.label}</Badge>
-        </div>
-        {showTicket ? (
-          <h3 className="text-2xl font-black text-slate-900">
-            Số Thứ Tự: <span className="font-mono text-primary">{ticketNo}</span>
-          </h3>
-        ) : feePending ? (
-          <p data-testid="checkin-ticket-pending" className="text-sm font-bold text-amber-700">
-            Chưa cấp số thứ tự — chờ thanh toán phí khám
-          </p>
-        ) : null}
-        <p className="text-xs text-slate-500">
-          Lượt khám kích hoạt:{' '}
-          <span className="font-mono font-bold text-slate-700">
-            {result.visitCode ?? result.visitId}
-          </span>
-        </p>
-        {result.followUpOfVisitId ? (
+      {/* Vùng in phiếu tiếp nhận — chỉ phần này xuất hiện khi in, mọi thứ khác (nút,
+          bước thu phí, icon thành công) nằm ngoài hoặc print:hidden. */}
+      <div id={PRINT_AREA_ID} className="space-y-6 print:space-y-4 print:text-left">
+        <div className="space-y-1">
+          <div className="flex items-center justify-center gap-2">
+            <span className="text-xs font-bold text-emerald-700 uppercase tracking-wider">
+              Check-in Thành Công
+            </span>
+            <Badge tone={priorityConfig.tone}>{priorityConfig.label}</Badge>
+          </div>
+          {showTicket ? (
+            <h3 className="text-2xl font-black text-slate-900">
+              Số Thứ Tự: <span className="font-mono text-primary">{ticketNo}</span>
+            </h3>
+          ) : feePending ? (
+            <p data-testid="checkin-ticket-pending" className="text-sm font-bold text-amber-700">
+              Chưa cấp số thứ tự — chờ thanh toán phí khám
+            </p>
+          ) : null}
           <p className="text-xs text-slate-500">
-            Tái khám theo lượt khám trước:{' '}
-            <span className="font-mono font-bold text-slate-700">#{result.followUpOfVisitId}</span>
+            Lượt khám kích hoạt:{' '}
+            <span className="font-mono font-bold text-slate-700">
+              {result.visitCode ?? result.visitId}
+            </span>
           </p>
+          {result.followUpOfVisitId ? (
+            <p className="text-xs text-slate-500">
+              Tái khám theo lượt khám trước:{' '}
+              <span className="font-mono font-bold text-slate-700">
+                #{result.followUpOfVisitId}
+              </span>
+            </p>
+          ) : null}
+        </div>
+
+        {/* Ticket & Room Information Card */}
+        <div className="max-w-lg mx-auto p-5 rounded-2xl bg-canvas border border-border text-left text-xs space-y-3 print:border-slate-300">
+          <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60">
+            <span className="text-slate-500 flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              Bệnh nhân:
+            </span>
+            <div className="text-right">
+              <span className="font-bold text-slate-900">{result.patientName}</span>
+              {result.patientCode && (
+                <span className="ml-2 font-mono text-[11px] text-slate-500">
+                  ({result.patientCode})
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60">
+            <span className="text-slate-500 flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              Phòng khám:
+            </span>
+            <span className="font-bold text-emerald-700 text-sm">
+              {result.roomName} {result.departmentName ? `• ${result.departmentName}` : ''}
+            </span>
+          </div>
+
+          <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60">
+            <span className="text-slate-500 flex items-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              Bác sĩ khám:
+            </span>
+            <span className="font-bold text-slate-800">
+              {result.doctorName?.trim() || 'Chưa phân công'}
+            </span>
+          </div>
+
+          <div className="flex justify-between items-center py-1.5">
+            <span className="text-slate-500 flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+              Thời gian check-in:
+            </span>
+            <span className="font-mono text-slate-700">{result.checkedInAt}</span>
+          </div>
+        </div>
+
+        {/* Queue & Estimated Waiting Section */}
+        {showTicket ? (
+          <div className="max-w-lg mx-auto grid grid-cols-2 gap-3 text-left">
+            <div className="p-3.5 rounded-2xl bg-sky-50/60 border border-sky-100 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <div className="text-[11px] text-sky-800 font-semibold">Đang chờ trước</div>
+                <div className="text-sm font-black text-sky-950 font-mono">
+                  {result.waitingCountBefore != null ? `${result.waitingCountBefore} người` : '—'}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-amber-50/60 border border-amber-100 flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <Clock className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div>
+                <div className="text-[11px] text-amber-800 font-semibold">Thời gian dự kiến</div>
+                <div className="text-sm font-black text-amber-950 font-mono">
+                  {result.estimatedWaitMinutes != null
+                    ? `~${result.estimatedWaitMinutes} phút`
+                    : '—'}
+                </div>
+              </div>
+            </div>
+          </div>
         ) : null}
-      </div>
 
-      {/* Ticket & Room Information Card */}
-      <div className="max-w-lg mx-auto p-5 rounded-2xl bg-canvas border border-border text-left text-xs space-y-3">
-        <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60">
-          <span className="text-slate-500 flex items-center gap-1.5">
-            <User className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-            Bệnh nhân:
-          </span>
-          <div className="text-right">
-            <span className="font-bold text-slate-900">{result.patientName}</span>
-            {result.patientCode && (
-              <span className="ml-2 font-mono text-[11px] text-slate-500">
-                ({result.patientCode})
-              </span>
-            )}
+        {/* Next Step Instructions for Patient */}
+        <div className="max-w-lg mx-auto p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-left space-y-2.5 print:border-slate-300">
+          <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            <FileText className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+            <span>Hướng dẫn tiếp theo cho người bệnh</span>
           </div>
+          <ol className="space-y-1.5 text-xs text-slate-600 pl-1">
+            {instructions.map((step, idx) => (
+              <li key={idx} className="flex items-start gap-2">
+                <span className="w-4 h-4 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
+                  {idx + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
         </div>
-
-        <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60">
-          <span className="text-slate-500 flex items-center gap-1.5">
-            <MapPin className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-            Phòng khám:
-          </span>
-          <span className="font-bold text-emerald-700 text-sm">
-            {result.roomName} {result.departmentName ? `• ${result.departmentName}` : ''}
-          </span>
-        </div>
-
-        <div className="flex justify-between items-center py-1.5 border-b border-slate-200/60">
-          <span className="text-slate-500 flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-            Bác sĩ khám:
-          </span>
-          <span className="font-bold text-slate-800">
-            {result.doctorName?.trim() || 'Chưa phân công'}
-          </span>
-        </div>
-
-        <div className="flex justify-between items-center py-1.5">
-          <span className="text-slate-500 flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-            Thời gian check-in:
-          </span>
-          <span className="font-mono text-slate-700">{result.checkedInAt}</span>
-        </div>
-      </div>
-
-      {/* Queue & Estimated Waiting Section */}
-      {showTicket ? (
-        <div className="max-w-lg mx-auto grid grid-cols-2 gap-3 text-left">
-          <div className="p-3.5 rounded-2xl bg-sky-50/60 border border-sky-100 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
-              <Users className="w-4 h-4" aria-hidden="true" />
-            </div>
-            <div>
-              <div className="text-[11px] text-sky-800 font-semibold">Đang chờ trước</div>
-              <div className="text-sm font-black text-sky-950 font-mono">
-                {result.waitingCountBefore != null ? `${result.waitingCountBefore} người` : '—'}
-              </div>
-            </div>
-          </div>
-
-          <div className="p-3.5 rounded-2xl bg-amber-50/60 border border-amber-100 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-              <Clock className="w-4 h-4" aria-hidden="true" />
-            </div>
-            <div>
-              <div className="text-[11px] text-amber-800 font-semibold">Thời gian dự kiến</div>
-              <div className="text-sm font-black text-amber-950 font-mono">
-                {result.estimatedWaitMinutes != null ? `~${result.estimatedWaitMinutes} phút` : '—'}
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Next Step Instructions for Patient */}
-      <div className="max-w-lg mx-auto p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-left space-y-2.5">
-        <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-          <FileText className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
-          <span>Hướng dẫn tiếp theo cho người bệnh</span>
-        </div>
-        <ol className="space-y-1.5 text-xs text-slate-600 pl-1">
-          {instructions.map((step, idx) => (
-            <li key={idx} className="flex items-start gap-2">
-              <span className="w-4 h-4 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-[10px] shrink-0 mt-0.5">
-                {idx + 1}
-              </span>
-              <span>{step}</span>
-            </li>
-          ))}
-        </ol>
       </div>
 
       {beforeActions}
@@ -211,7 +231,7 @@ export function CheckInResultContent({
             Xem lộ trình
           </Button>
         ) : null}
-        <Button variant="secondary" size="sm" onClick={onPrint} className="gap-2">
+        <Button variant="secondary" size="sm" onClick={handlePrint} className="gap-2">
           <Printer className="w-4 h-4" aria-hidden="true" />
           In phiếu tiếp nhận (STT)
         </Button>

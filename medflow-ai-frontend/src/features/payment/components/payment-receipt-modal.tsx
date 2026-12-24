@@ -2,6 +2,7 @@ import { AlertCircle, Printer } from 'lucide-react';
 import { useState } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { buildPrintAreaStyle, printArea } from '@/shared/lib/print-area';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
@@ -17,13 +18,8 @@ interface PaymentReceiptModalProps {
   onClose: () => void;
 }
 
-const PRINT_STYLE = `@media print {
-  @page { size: auto; margin: 12mm; }
-  body * { visibility: hidden !important; }
-  [role="dialog"], [role="dialog"] * { overflow: visible !important; max-height: none !important; }
-  #payment-receipt-print-area, #payment-receipt-print-area * { visibility: visible !important; }
-  #payment-receipt-print-area { position: fixed !important; inset: 0 auto auto 0 !important; width: 100% !important; background: #ffffff !important; }
-}`;
+const PRINT_AREA_ID = 'payment-receipt-print-area';
+const PRINT_STYLE = buildPrintAreaStyle(PRINT_AREA_ID, { paper: 'A5', marginMm: 12 });
 
 export function PaymentReceiptModal({
   open,
@@ -45,8 +41,9 @@ export function PaymentReceiptModal({
     }
 
     try {
-      await printMutation.mutateAsync({ visitCode, paymentIdOrCode });
-      window.print();
+      // Audit trước (POST /print), in sau — giữ nguyên thứ tự ghi nhận nhật ký kiểm toán.
+      const printed = await printMutation.mutateAsync({ visitCode, paymentIdOrCode });
+      printArea(PRINT_AREA_ID, { documentTitle: `Bien-nhan-${printed.receiptNumber}` });
     } catch (error) {
       setPrintError(getErrorMessage(error, 'Không thể ghi nhận lệnh in biên nhận.'));
     }

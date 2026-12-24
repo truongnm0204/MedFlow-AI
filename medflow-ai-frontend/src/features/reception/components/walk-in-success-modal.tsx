@@ -1,5 +1,6 @@
 import { CheckCircle2, ChevronRight, Printer, Sparkles, X } from 'lucide-react';
 
+import { buildPrintAreaStyle, printArea } from '@/shared/lib/print-area';
 import { Button } from '@/shared/ui/button';
 
 import type { CreatedWalkInVisitResult } from '../types/walk-in-visit.types';
@@ -11,6 +12,9 @@ interface WalkInSuccessModalProps {
   onGoToRouting?: () => void;
 }
 
+const PRINT_AREA_ID = 'walkin-slip-print-area';
+const PRINT_STYLE = buildPrintAreaStyle(PRINT_AREA_ID, { paper: 'A5', marginMm: 10 });
+
 export function WalkInSuccessModal({
   isOpen,
   onClose,
@@ -19,6 +23,10 @@ export function WalkInSuccessModal({
 }: WalkInSuccessModalProps) {
   if (!isOpen || !result) return null;
 
+  const handlePrint = () => {
+    printArea(PRINT_AREA_ID, { documentTitle: `Phieu-tiep-nhan-${result.visitCode}` });
+  };
+
   return (
     <div
       role="dialog"
@@ -26,6 +34,7 @@ export function WalkInSuccessModal({
       aria-labelledby="walkin-success-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
     >
+      <style>{PRINT_STYLE}</style>
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs transition-opacity"
@@ -62,47 +71,50 @@ export function WalkInSuccessModal({
 
         {/* Content body */}
         <div className="p-6 space-y-5 text-center">
-          <div className="space-y-1">
-            <div className="text-xs text-slate-500 font-medium">Số thứ tự tiếp đón</div>
-            <div className="text-3xl font-black text-primary font-mono tracking-tight">
-              {result.ticketNo}
-            </div>
-            <div className="text-xs text-slate-600 font-mono">
-              Mã lượt khám: <strong className="text-slate-800">{result.visitCode}</strong>
-            </div>
-            {result.followUpOfVisitId ? (
-              <div className="text-xs text-slate-600">
-                Tái khám theo lượt khám trước:{' '}
-                <strong className="font-mono text-slate-800">#{result.followUpOfVisitId}</strong>
+          {/* Vùng in phiếu tiếp nhận — chỉ phần này xuất hiện khi in. */}
+          <div id={PRINT_AREA_ID} className="space-y-5 print:p-0 print:text-left">
+            <div className="space-y-1">
+              <div className="text-xs text-slate-500 font-medium">Số thứ tự tiếp đón</div>
+              <div className="text-3xl font-black text-primary font-mono tracking-tight">
+                {result.ticketNo}
               </div>
-            ) : null}
-          </div>
+              <div className="text-xs text-slate-600 font-mono">
+                Mã lượt khám: <strong className="text-slate-800">{result.visitCode}</strong>
+              </div>
+              {result.followUpOfVisitId ? (
+                <div className="text-xs text-slate-600">
+                  Tái khám theo lượt khám trước:{' '}
+                  <strong className="font-mono text-slate-800">#{result.followUpOfVisitId}</strong>
+                </div>
+              ) : null}
+            </div>
 
-          {/* Ticket summary card */}
-          <div className="p-4.5 rounded-2xl bg-canvas border border-border text-left text-xs space-y-2.5">
-            <div className="flex justify-between py-1 border-b border-slate-200/60">
-              <span className="text-slate-500">Bệnh nhân:</span>
-              <span className="font-bold text-slate-900">{result.patientName}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-slate-200/60">
-              <span className="text-slate-500">Khoa tiếp nhận:</span>
-              <span className="font-bold text-sky-700">{result.departmentName}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-slate-200/60">
-              <span className="text-slate-500">Dịch vụ:</span>
-              <span className="font-medium text-slate-800">{result.serviceName}</span>
-            </div>
-            <div className="flex justify-between py-1 border-b border-slate-200/60">
-              <span className="text-slate-500">Chi phí:</span>
-              <span className="font-mono font-bold text-slate-900">{result.priceFormatted}</span>
-            </div>
-            <div className="flex justify-between py-1">
-              <span className="text-slate-500">Hình thức thanh toán:</span>
-              <span className="font-medium text-emerald-700">
-                {result.paymentMethod === 'VIETQR'
-                  ? 'Quét mã VietQR tại quầy'
-                  : 'Quầy thu ngân Tầng 1'}
-              </span>
+            {/* Ticket summary card */}
+            <div className="p-4.5 rounded-2xl bg-canvas border border-border text-left text-xs space-y-2.5 print:border-slate-300">
+              <div className="flex justify-between py-1 border-b border-slate-200/60">
+                <span className="text-slate-500">Bệnh nhân:</span>
+                <span className="font-bold text-slate-900">{result.patientName}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-200/60">
+                <span className="text-slate-500">Khoa tiếp nhận:</span>
+                <span className="font-bold text-sky-700">{result.departmentName}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-200/60">
+                <span className="text-slate-500">Dịch vụ:</span>
+                <span className="font-medium text-slate-800">{result.serviceName}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-slate-200/60">
+                <span className="text-slate-500">Chi phí:</span>
+                <span className="font-mono font-bold text-slate-900">{result.priceFormatted}</span>
+              </div>
+              <div className="flex justify-between py-1">
+                <span className="text-slate-500">Hình thức thanh toán:</span>
+                <span className="font-medium text-emerald-700">
+                  {result.paymentMethod === 'VIETQR'
+                    ? 'Quét mã VietQR tại quầy'
+                    : 'Quầy thu ngân Tầng 1'}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -114,7 +126,7 @@ export function WalkInSuccessModal({
 
         {/* Footer */}
         <div className="p-5 border-t border-border bg-slate-50 flex items-center justify-between gap-3">
-          <Button variant="secondary" size="sm" onClick={() => window.print()} className="gap-1.5">
+          <Button variant="secondary" size="sm" onClick={handlePrint} className="gap-1.5">
             <Printer className="w-4 h-4" aria-hidden="true" />
             <span>In phiếu tiếp nhận</span>
           </Button>
