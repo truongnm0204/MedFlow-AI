@@ -1,8 +1,9 @@
-import { useState, type CSSProperties } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { buildPrintAreaStyle, printArea, usePrintHotkey } from '@/shared/lib/print-area';
 import { getNow } from '@/shared/lib/server-clock';
 import { Alert } from '@/shared/ui/alert';
 import { Spinner } from '@/shared/ui/spinner';
@@ -34,13 +35,20 @@ export function AppointmentPrintPreviewPage() {
     }
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
+  const handlePrint = useCallback(() => {
+    printArea('appointment-print-preview-print-area', {
+      documentTitle: `Phieu-hen-kham-${appointment?.appointmentCode ?? appointmentId}`,
+    });
+  }, [appointment?.appointmentCode, appointmentId]);
+
+  usePrintHotkey(handlePrint);
 
   return (
     <div className="min-h-screen bg-slate-100 font-sans text-ink print:bg-white">
-      <style>{`@page { size: A5 ${orientation}; margin: 8mm; }`}</style>
+      <style>{`${buildPrintAreaStyle('appointment-print-preview-print-area', {
+        paper: 'A5',
+        marginMm: 8,
+      })}\n@page { size: A5 ${orientation}; margin: 8mm; }`}</style>
 
       <PrintPreviewToolbar
         orientation={orientation}
@@ -72,7 +80,7 @@ export function AppointmentPrintPreviewPage() {
             <Alert tone="error">Lịch hẹn đã hủy, không thể in phiếu hẹn.</Alert>
           </div>
         ) : (
-          <div className="flex justify-center print:p-0">
+          <div id="appointment-print-preview-print-area" className="flex justify-center print:p-0">
             <div
               style={{ '--slip-scale': zoom / 100 } as CSSProperties}
               className={`origin-top scale-(--slip-scale) print:scale-100 ${

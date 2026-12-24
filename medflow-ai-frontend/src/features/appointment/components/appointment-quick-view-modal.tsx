@@ -1,5 +1,6 @@
 import { Building2, Calendar, CheckCircle2, Clock, Printer, ShieldCheck } from 'lucide-react';
 
+import { buildPrintAreaStyle, printArea } from '@/shared/lib/print-area';
 import { Modal } from '@/shared/ui/modal';
 
 import { useAppointmentDetailQuery } from '../hooks/use-appointment-detail';
@@ -12,15 +13,10 @@ interface AppointmentQuickViewModalProps {
   onClose: () => void;
 }
 
-const APPOINTMENT_SLIP_PRINT_STYLE = `@media print {
-  @page { size: auto; margin: 10mm; }
-  body > :not(:has(#appointment-slip-print-area)) { display: none !important; }
-  [role="dialog"]:has(#appointment-slip-print-area) { position: static !important; inset: auto !important; display: block !important; background: transparent !important; padding: 0 !important; }
-  [role="dialog"]:has(#appointment-slip-print-area) > div { max-width: none !important; box-shadow: none !important; border-radius: 0 !important; }
-  [role="dialog"]:has(#appointment-slip-print-area), [role="dialog"]:has(#appointment-slip-print-area) * { overflow: visible !important; max-height: none !important; }
-  [role="dialog"]:has(#appointment-slip-print-area) [aria-label="Đóng"] { display: none !important; }
-  #appointment-slip-print-area { position: static !important; width: 100% !important; background: #ffffff !important; padding: 0 !important; }
-}`;
+const APPOINTMENT_SLIP_PRINT_STYLE = buildPrintAreaStyle('appointment-slip-print-area', {
+  paper: 'auto',
+  marginMm: 10,
+});
 
 export function AppointmentQuickViewModal({
   appointment,
@@ -172,7 +168,11 @@ export function AppointmentQuickViewModal({
           <div className="flex items-center gap-2 print:hidden">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() =>
+                printArea('appointment-slip-print-area', {
+                  documentTitle: `Phieu-hen-kham-${appointment.appointmentCode}`,
+                })
+              }
               className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-white px-3.5 py-2 text-xs font-bold text-ink transition-colors hover:bg-canvas"
             >
               <Printer className="h-3.5 w-3.5" aria-hidden="true" />
