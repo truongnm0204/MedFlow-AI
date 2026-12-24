@@ -6,6 +6,9 @@ import { HoldBadges } from '@/shared/ui/hold-badges';
 
 import type { VisitReturnScheduleTicketDto } from '../types/return-schedule.types';
 
+/** Id vùng in chuẩn của phiếu hẹn trả kết quả — tái dùng bởi modal in lẫn modal lập phiếu. */
+export const RETURN_SCHEDULE_PRINT_AREA_ID = 'return-schedule-print-area';
+
 interface ReturnSchedulePrintSlipProps {
   ticket: VisitReturnScheduleTicketDto;
 }
@@ -40,6 +43,7 @@ export function ReturnSchedulePrintSlip({ ticket }: ReturnSchedulePrintSlipProps
 
   return (
     <article
+      id={RETURN_SCHEDULE_PRINT_AREA_ID}
       aria-label="Phiếu hẹn trả kết quả cận lâm sàng"
       className="rounded-2xl border border-border bg-white p-6 shadow-sm print:rounded-none print:border-0 print:shadow-none"
     >

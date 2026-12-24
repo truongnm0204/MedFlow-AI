@@ -2,6 +2,7 @@ import { CheckCircle2, Printer } from 'lucide-react';
 import { useState } from 'react';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
+import { buildPrintAreaStyle, printArea, usePrintHotkey } from '@/shared/lib/print-area';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
@@ -9,7 +10,10 @@ import { Spinner } from '@/shared/ui/spinner';
 
 import { usePrintReturnSchedule, useReturnScheduleTicket } from '../hooks/use-return-schedules';
 import type { VisitReturnScheduleTicketDto } from '../types/return-schedule.types';
-import { ReturnSchedulePrintSlip } from './return-schedule-print-slip';
+import {
+  RETURN_SCHEDULE_PRINT_AREA_ID,
+  ReturnSchedulePrintSlip,
+} from './return-schedule-print-slip';
 
 interface ReturnSchedulePrintModalProps {
   open: boolean;
@@ -73,7 +77,9 @@ export function ReturnSchedulePrintModal({
       });
 
       // Bước 2: audit thành công → mới được phép mở hộp thoại in của trình duyệt.
-      window.print();
+      printArea(RETURN_SCHEDULE_PRINT_AREA_ID, {
+        documentTitle: `Phieu-hen-tra-ket-qua-${printed.scheduleCode}`,
+      });
 
       setPrintSuccessMsg(
         `Đã ghi nhật ký in phiếu hẹn ${printed.scheduleCode} (${printed.copies} bản) — lệnh in đã mở trên trình duyệt.`,
@@ -84,10 +90,19 @@ export function ReturnSchedulePrintModal({
     }
   };
 
+  usePrintHotkey(
+    () => {
+      if (!displayedTicket || ticketQuery.isLoading || printMutation.isPending) return;
+      void handlePrint();
+    },
+    { enabled: open && Boolean(displayedTicket) },
+  );
+
   return (
     <Modal open={open} onClose={onClose} maxWidth="max-w-3xl">
       <div className="max-h-[90vh] overflow-y-auto p-6" aria-label="In phiếu hẹn trả kết quả">
-        <div className="border-b border-border pb-4 pr-8">
+        <style>{buildPrintAreaStyle(RETURN_SCHEDULE_PRINT_AREA_ID, { paper: 'A5' })}</style>
+        <div className="border-b border-border pb-4 pr-8 print:hidden">
           <h2 className="text-lg font-bold text-navy">In phiếu hẹn trả kết quả cận lâm sàng</h2>
           <p className="mt-0.5 text-xs text-sub">
             Mẫu Baseline IX.4 — chứng từ thuần túy: in phiếu không tạo lịch khám mới và không đóng
@@ -113,7 +128,7 @@ export function ReturnSchedulePrintModal({
         )}
 
         {/* Slip preview */}
-        <div className="mt-4">
+        <div className="mt-4 print:mt-0">
           {ticketQuery.isLoading ? (
             <div className="flex items-center justify-center gap-2 rounded-2xl border border-border bg-canvas p-8 text-xs font-medium text-sub">
               <Spinner className="h-4 w-4" />

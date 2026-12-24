@@ -4,10 +4,14 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useLogout } from '@/features/auth/hooks/use-auth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { buildPrintAreaStyle, printArea, usePrintHotkey } from '@/shared/lib/print-area';
 import { Alert } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
 
-import { DispensingReceiptCard } from '../components/dispensing-receipt-card';
+import {
+  DISPENSE_RECEIPT_PRINT_AREA_ID,
+  DispensingReceiptCard,
+} from '../components/dispensing-receipt-card';
 import { PharmacySidebar } from '../components/pharmacy-sidebar';
 import { useDispensingResult } from '../hooks/use-dispensing-result';
 
@@ -23,8 +27,20 @@ export function DispensingResultPage() {
   const detail = resultQuery.data;
   const [notice, setNotice] = useState<string | null>(null);
 
+  const handlePrint = () => {
+    if (!detail) return;
+    printArea(DISPENSE_RECEIPT_PRINT_AREA_ID, {
+      documentTitle: `Bien-nhan-cap-phat-${detail.dispenseCode}`,
+    });
+  };
+
+  usePrintHotkey(handlePrint, { enabled: Boolean(detail) });
+
   return (
     <div className="flex min-h-screen bg-canvas font-sans text-ink antialiased">
+      {detail && (
+        <style>{buildPrintAreaStyle(DISPENSE_RECEIPT_PRINT_AREA_ID, { paper: 'A4' })}</style>
+      )}
       <PharmacySidebar
         pharmacistName={user?.fullName ?? 'Dược sĩ nhà thuốc'}
         counterLabel="Quầy Dược ngoại trú"
@@ -144,13 +160,10 @@ export function DispensingResultPage() {
                 variant="secondary"
                 size="sm"
                 onClick={() => {
-                  const prevTitle = document.title;
-                  document.title = `${detail.dispenseCode} - Biên nhận cấp phát thuốc`;
                   setNotice(
                     `Đang mở hộp thoại in / lưu PDF cho biên nhận ${detail.dispenseCode}.pdf...`,
                   );
-                  window.print();
-                  document.title = prevTitle;
+                  handlePrint();
                 }}
                 className="gap-1.5"
               >
@@ -161,7 +174,7 @@ export function DispensingResultPage() {
               <Button
                 variant="primary"
                 size="sm"
-                onClick={() => window.print()}
+                onClick={handlePrint}
                 className="gap-1.5 shadow-xs"
               >
                 <Printer className="h-4 w-4" aria-hidden="true" />

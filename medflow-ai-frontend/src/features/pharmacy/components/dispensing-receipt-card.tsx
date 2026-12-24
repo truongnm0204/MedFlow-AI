@@ -5,13 +5,16 @@ import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 
 import type { DispensingResultDetail } from '../types/dispensing-result.types';
 
+/** Id vùng in chuẩn của biên nhận cấp phát — tái dùng bởi modal lẫn trang kết quả bàn giao. */
+export const DISPENSE_RECEIPT_PRINT_AREA_ID = 'dispense-receipt-print-area';
+
 interface DispensingReceiptCardProps {
   detail: DispensingResultDetail;
 }
 
 export function DispensingReceiptCard({ detail }: DispensingReceiptCardProps) {
   return (
-    <Card className="overflow-hidden border-emerald-200">
+    <Card id={DISPENSE_RECEIPT_PRINT_AREA_ID} className="overflow-hidden border-emerald-200">
       {/* Green Handover Confirmation Banner */}
       <div className="bg-emerald-600 px-6 py-4 text-white flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
