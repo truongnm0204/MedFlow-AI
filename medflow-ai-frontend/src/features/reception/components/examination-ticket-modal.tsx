@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useCallback } from 'react';
 import { Printer } from 'lucide-react';
 
+import { buildPrintAreaStyle, printArea, usePrintHotkey } from '@/shared/lib/print-area';
 import { Button } from '@/shared/ui/button';
 import { Modal } from '@/shared/ui/modal';
 
@@ -12,26 +13,20 @@ interface ExaminationTicketModalProps {
   onClose: () => void;
 }
 
-const PRINT_STYLE = `@media print {
-  body * { visibility: hidden !important; }
-  #examination-ticket-print-area, #examination-ticket-print-area * { visibility: visible !important; }
-  #examination-ticket-print-area { position: absolute; left: 0; top: 0; width: 100%; }
-}`;
+const PRINT_AREA_ID = 'examination-ticket-print-area';
+const PRINT_STYLE = buildPrintAreaStyle(PRINT_AREA_ID, { paper: 'A5', marginMm: 8 });
 
 export function ExaminationTicketModal({ ticket, onClose }: ExaminationTicketModalProps) {
   const open = ticket !== null;
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'F4') {
-        e.preventDefault();
-        window.print();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  const visitCode = ticket?.visitCode;
+  const handlePrint = useCallback(() => {
+    printArea(PRINT_AREA_ID, {
+      documentTitle: visitCode ? `Phieu-kham-${visitCode}` : undefined,
+    });
+  }, [visitCode]);
+
+  usePrintHotkey(handlePrint, { enabled: open, includeF4: true });
 
   return (
     <Modal open={open} onClose={onClose} maxWidth="max-w-md">
@@ -50,7 +45,7 @@ export function ExaminationTicketModal({ ticket, onClose }: ExaminationTicketMod
             >
               Đóng
             </Button>
-            <Button type="button" aria-label="In phiếu khám (F4)" onClick={() => window.print()}>
+            <Button type="button" aria-label="In phiếu khám (F4)" onClick={handlePrint}>
               <Printer className="mr-2 h-4 w-4" aria-hidden="true" />
               In phiếu khám (F4)
             </Button>
