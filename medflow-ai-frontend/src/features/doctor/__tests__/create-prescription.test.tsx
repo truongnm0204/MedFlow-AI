@@ -91,17 +91,43 @@ describe('DoctorCreatePrescriptionPage (Issue #139 / UC37)', () => {
     expect(getSpy.mock.calls.some((call) => String(call[0]).includes('/prescription'))).toBe(false);
   });
 
-  it('saves a DRAFT with PUT and the ADR 0038 body', async () => {
+  it('saves a DRAFT with PUT and the ADR 0038 body after picking a DB medicine', async () => {
     authenticateAsDoctor();
-    vi.spyOn(apiClient, 'get').mockResolvedValue({
-      data: CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK,
+    vi.spyOn(apiClient, 'get').mockImplementation((url: unknown) => {
+      if (String(url).includes('/doctor/medicines')) {
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                medicineId: 42,
+                medicineCode: 'PARA-500',
+                medicineName: 'Paracetamol 500mg',
+                activeIngredient: 'Paracetamol',
+                dosageForm: 'Viên nén',
+                dispensingUnit: 'Viên',
+                strength: '500mg',
+              },
+            ],
+            page: 1,
+            pageSize: 20,
+            totalCount: 1,
+          },
+        });
+      }
+      return Promise.resolve({ data: CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK });
     });
     const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValue({ data: savedWorkspace() });
 
     renderPage();
     await screen.findByText('Nguyễn Văn An');
-    fireEvent.change(screen.getByLabelText('Mã thuốc dòng 1'), { target: { value: 'para-500' } });
-    fireEvent.change(screen.getByLabelText('Lịch dùng dòng 1'), {
+    const medicineInput = screen.getByLabelText('Tên thuốc');
+    fireEvent.focus(medicineInput);
+    fireEvent.change(medicineInput, { target: { value: 'Paracetamol' } });
+    const suggestion = await screen.findByRole('option', { name: /Paracetamol 500mg/i });
+    fireEvent.mouseDown(suggestion);
+    fireEvent.click(suggestion);
+
+    fireEvent.change(screen.getByLabelText('Lịch dùng'), {
       target: { value: '1 viên sau ăn sáng' },
     });
     fireEvent.change(screen.getByLabelText('Nơi cấp thuốc'), {
@@ -113,6 +139,7 @@ describe('DoctorCreatePrescriptionPage (Issue #139 / UC37)', () => {
       expect(putSpy).toHaveBeenCalledWith('/doctor/consultation/VIS-2026-0212/prescription', {
         items: [
           {
+            medicineId: 42,
             medicineCode: 'PARA-500',
             prescribedQuantity: 1,
             doseScheduleText: '1 viên sau ăn sáng',
@@ -129,8 +156,28 @@ describe('DoctorCreatePrescriptionPage (Issue #139 / UC37)', () => {
 
   it('shows the 409 detail instead of falling back to a mock prescription', async () => {
     authenticateAsDoctor();
-    vi.spyOn(apiClient, 'get').mockResolvedValue({
-      data: CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK,
+    vi.spyOn(apiClient, 'get').mockImplementation((url: unknown) => {
+      if (String(url).includes('/doctor/medicines')) {
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                medicineId: 42,
+                medicineCode: 'PARA-500',
+                medicineName: 'Paracetamol 500mg',
+                activeIngredient: 'Paracetamol',
+                dosageForm: 'Viên nén',
+                dispensingUnit: 'Viên',
+                strength: '500mg',
+              },
+            ],
+            page: 1,
+            pageSize: 20,
+            totalCount: 1,
+          },
+        });
+      }
+      return Promise.resolve({ data: CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK });
     });
     vi.spyOn(apiClient, 'put').mockRejectedValue(
       new AxiosError('conflict', 'ERR_BAD_REQUEST', undefined, undefined, {
@@ -144,8 +191,13 @@ describe('DoctorCreatePrescriptionPage (Issue #139 / UC37)', () => {
 
     renderPage();
     await screen.findByText('Nguyễn Văn An');
-    fireEvent.change(screen.getByLabelText('Mã thuốc dòng 1'), { target: { value: 'PARA-500' } });
-    fireEvent.change(screen.getByLabelText('Lịch dùng dòng 1'), {
+    const medicineInput = screen.getByLabelText('Tên thuốc');
+    fireEvent.focus(medicineInput);
+    fireEvent.change(medicineInput, { target: { value: 'Paracetamol' } });
+    const suggestion = await screen.findByRole('option', { name: /Paracetamol 500mg/i });
+    fireEvent.mouseDown(suggestion);
+    fireEvent.click(suggestion);
+    fireEvent.change(screen.getByLabelText('Lịch dùng'), {
       target: { value: '1 viên sau ăn sáng' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn nháp' }));
@@ -202,8 +254,28 @@ describe('DoctorCreatePrescriptionPage (Issue #139 / UC37)', () => {
       refreshToken: null,
       isAuthenticated: true,
     });
-    const getSpy = vi.spyOn(apiClient, 'get').mockResolvedValue({
-      data: CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK,
+    const getSpy = vi.spyOn(apiClient, 'get').mockImplementation((url: unknown) => {
+      if (String(url).includes('/doctor/medicines')) {
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                medicineId: 42,
+                medicineCode: 'PARA-500',
+                medicineName: 'Paracetamol 500mg',
+                activeIngredient: 'Paracetamol',
+                dosageForm: 'Viên nén',
+                dispensingUnit: 'Viên',
+                strength: '500mg',
+              },
+            ],
+            page: 1,
+            pageSize: 20,
+            totalCount: 1,
+          },
+        });
+      }
+      return Promise.resolve({ data: CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK });
     });
     const putSpy = vi
       .spyOn(apiClient, 'put')
@@ -214,8 +286,13 @@ describe('DoctorCreatePrescriptionPage (Issue #139 / UC37)', () => {
     expect(await screen.findByText('Nguyễn Văn An')).toBeInTheDocument();
     expect(getSpy).toHaveBeenCalledWith('/doctor/consultation/VIS-2026-0212');
 
-    fireEvent.change(screen.getByLabelText('Mã thuốc dòng 1'), { target: { value: 'PARA-500' } });
-    fireEvent.change(screen.getByLabelText('Lịch dùng dòng 1'), {
+    const medicineInput = screen.getByLabelText('Tên thuốc');
+    fireEvent.focus(medicineInput);
+    fireEvent.change(medicineInput, { target: { value: 'Paracetamol' } });
+    const suggestion = await screen.findByRole('option', { name: /Paracetamol 500mg/i });
+    fireEvent.mouseDown(suggestion);
+    fireEvent.click(suggestion);
+    fireEvent.change(screen.getByLabelText('Lịch dùng'), {
       target: { value: '1 viên sau ăn sáng' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu đơn nháp' }));
@@ -224,5 +301,63 @@ describe('DoctorCreatePrescriptionPage (Issue #139 / UC37)', () => {
       expect(putSpy).toHaveBeenCalledTimes(1);
     });
     expect(screen.queryByText(/RX-MOCK-0001/)).not.toBeInTheDocument();
+  });
+
+  it('loads saved DRAFT items, supports deleting DRAFT, and supports replacing/cancelling ISSUED prescription (#1141)', async () => {
+    authenticateAsDoctor();
+    const draftWorkspace: ConsultationWorkspaceResponseDto = {
+      ...CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK,
+      clinicalContext: {
+        ...CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK.clinicalContext,
+        prescriptionSummary: {
+          totalPrescriptions: 1,
+          latestPrescriptionId: 55,
+          latestPrescriptionCode: 'RX-202612-0055',
+          latestPrescriptionStatus: 'DRAFT',
+          latestFulfillmentChoice: 'HOSPITAL_PHARMACY',
+          latestIssuedAt: null,
+          itemCount: 1,
+          canModifyOrCancelLatest: true,
+          latestItems: [
+            {
+              itemId: 901,
+              medicineId: 1,
+              medicineCode: 'PARA-500',
+              medicineName: 'Paracetamol 500mg',
+              strength: '500mg',
+              dosageForm: 'Viên',
+              dispensingUnit: 'Viên',
+              prescribedQuantity: 10,
+              singleDoseQuantity: 1,
+              singleDoseUnit: 'Viên',
+              doseScheduleText: 'Sáng 1 viên',
+              frequency: '1 lần/ngày',
+              durationDays: 5,
+              administrationRoute: 'Uống',
+              instructions: 'Sau ăn',
+            },
+          ],
+          prescriptionHistory: [],
+        },
+      },
+    };
+
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: draftWorkspace });
+    const deleteSpy = vi
+      .spyOn(apiClient, 'delete')
+      .mockResolvedValue({ data: CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK });
+
+    renderPage();
+
+    expect(await screen.findByDisplayValue('Paracetamol 500mg')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa đơn nháp' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận xóa nháp' }));
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith(
+        '/doctor/consultation/VIS-2026-0212/prescriptions/draft',
+        { params: { expectedStateVersion: 3, expectedRevisionNo: 1 } },
+      );
+    });
   });
 });

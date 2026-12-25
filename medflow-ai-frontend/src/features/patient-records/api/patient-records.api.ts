@@ -39,6 +39,27 @@ export async function getMyMedicalRecordDetail(
   return data;
 }
 
+export async function getDoctorMedicalRecordDetail(
+  idOrCode: string,
+): Promise<PatientMedicalRecordDetail> {
+  const normalized = idOrCode.trim();
+  const { data } = await apiClient.get<PatientMedicalRecordDetail>(
+    `/doctor/medical-records/${encodeURIComponent(normalized)}`,
+  );
+  return data;
+}
+
+export async function recordDoctorMedicalRecordPrintAudit(
+  idOrCode: string,
+  payload: { docFilter?: string | null; prescriptionCode?: string | null } = {},
+): Promise<void> {
+  const normalized = idOrCode.trim();
+  await apiClient.post(
+    `/doctor/medical-records/${encodeURIComponent(normalized)}/print-audit`,
+    payload,
+  );
+}
+
 export async function getMyPrescriptions(
   params: { page?: number; pageSize?: number } = {},
 ): Promise<PatientPrescriptionListResponse> {

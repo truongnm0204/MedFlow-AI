@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 
@@ -20,6 +21,7 @@ export interface WorkbenchSignStepProps {
   onToggleForm: (open: boolean) => void;
   onRefreshWorkspace: () => void;
   onCompleted: () => void;
+  onOpenPrescription?: () => void;
 }
 
 /** Bước Ký: dùng lại panel hoàn tất lượt khám, giữ nguyên mọi điều kiện chặn của BE. */
@@ -30,7 +32,9 @@ export function WorkbenchSignStep({
   onToggleForm,
   onRefreshWorkspace,
   onCompleted,
+  onOpenPrescription,
 }: WorkbenchSignStepProps) {
+  const navigate = useNavigate();
   const completeVisitMutation = useCompleteVisit();
   const approveOverdueMutation = useApproveOverdueReturnResults();
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -114,6 +118,10 @@ export function WorkbenchSignStep({
       isApprovingOverdueResults={approveOverdueMutation.isPending}
       onRefreshWorkspace={onRefreshWorkspace}
       onClearSubmitError={() => setSubmitError(null)}
+      onPrintDocument={(doc) =>
+        navigate(`/doctor/emr/${encodeURIComponent(workspace.visit.visitCode)}/print?doc=${doc}`)
+      }
+      onManagePrescription={onOpenPrescription}
     />
   );
 }

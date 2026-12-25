@@ -242,7 +242,11 @@ export function resolveStepGate(
     return { enabled: false, disabledReason: STEP_NO_DATA_REASON };
   }
 
+  const isVisitFinalized =
+    context.medicalRecordStatus === 'FINALIZED' || workspace.workspaceState === 'COMPLETED';
+
   if (step === 4) {
+    if (isVisitFinalized) return { enabled: true, disabledReason: null };
     const actionGate = gateFromAction(findAction(workspace, ['record-diagnosis']));
     if (actionGate) return actionGate;
     if (context.diagnosticSummary.allMandatoryResultsReady || orders.length === 0) {
@@ -251,6 +255,7 @@ export function resolveStepGate(
     return { enabled: false, disabledReason: STEP_NO_DATA_REASON };
   }
 
+  if (isVisitFinalized) return { enabled: true, disabledReason: null };
   const completeGate = gateFromAction(findAction(workspace, ['complete-visit']));
   if (completeGate) return completeGate;
   return {

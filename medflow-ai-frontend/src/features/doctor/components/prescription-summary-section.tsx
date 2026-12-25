@@ -57,15 +57,19 @@ export function PrescriptionSummarySection({
         {allergyText ? <Alert tone="warning">Cảnh báo dị ứng: {allergyText}</Alert> : null}
         {summary.itemCount > 0 ? (
           <Alert tone="info">
-            Đơn {summary.latestPrescriptionCode ?? ''} đang{' '}
-            {prescriptionStatusLabel(summary.latestPrescriptionStatus)} với {summary.itemCount}{' '}
-            khoản. API không trả từng dòng thuốc. Lưu lại sẽ thay toàn bộ dòng của đơn nháp
-            DRAFT/PENDING.
+            Đơn{' '}
+            <span className="font-mono font-semibold">{summary.latestPrescriptionCode ?? ''}</span>{' '}
+            đang ở trạng thái {prescriptionStatusLabel(summary.latestPrescriptionStatus)} với{' '}
+            {summary.itemCount} khoản thuốc.
+            {(summary.latestPrescriptionStatus ?? '').toUpperCase() === 'DRAFT'
+              ? ' Lưu lại sẽ cập nhật các dòng của đơn nháp này.'
+              : ''}
           </Alert>
         ) : (
           <p className="text-xs text-sub">
-            Kê đơn tạo hoặc thay đơn nháp DRAFT. Phát hành ISSUED khi hoàn tất lượt khám, không phải
-            trên màn này.
+            {summary.latestPrescriptionStatus?.toUpperCase() === 'CANCELLED'
+              ? `Đơn thuốc gần nhất (${summary.latestPrescriptionCode ?? ''}) đã được hủy.`
+              : 'Kê đơn tạo hoặc thay đơn nháp DRAFT. Phát hành ISSUED khi hoàn tất lượt khám.'}
           </p>
         )}
       </section>

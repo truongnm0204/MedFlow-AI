@@ -5524,7 +5524,8 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         CancellationToken ct,
         bool acquireWriteLocks = false,
         bool lockHospitalDiagnosticPoints = false,
-        bool lockVisitPrescriptions = false)
+        bool lockVisitPrescriptions = false,
+        bool includeChargeAndPaymentLocks = false)
     {
         if (acquireWriteLocks)
         {
@@ -5535,6 +5536,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 isQueuePrefix,
                 lockHospitalDiagnosticPoints,
                 lockVisitPrescriptions,
+                includeChargeAndPaymentLocks,
                 ct);
 
             if (_db is DbContext trackerCtx &&
@@ -6138,6 +6140,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
         bool isQueuePrefix,
         bool lockHospitalDiagnosticPoints,
         bool lockVisitPrescriptions,
+        bool includeChargeAndPaymentLocks,
         CancellationToken ct)
     {
         long? targetVisitId = null;
@@ -6233,7 +6236,7 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
             extraServicePointIds: extraSpIds,
             extraQueueEntryIds: extraQueueEntryId.HasValue ? [extraQueueEntryId.Value] : null,
             extraDiagnosticOrderIds: null,
-            includeChargeAndPaymentLocks: false,
+            includeChargeAndPaymentLocks: includeChargeAndPaymentLocks,
             ct: ct);
 
         if (lockVisitPrescriptions)
@@ -7056,31 +7059,387 @@ public sealed partial class ConsultationWorkspaceService : IConsultationWorkspac
                 return new ConsultationPrescriptionSummaryDto(0, null, null, null, 0);
             }
 
-            var latest = prescriptions[0];
-            var itemCount = 0;
-
+            var rxIds = prescriptions.Select(p => p.Id).ToList();
+            List<PrescriptionItem> allItems = [];
             try
             {
-                itemCount = await _db.PrescriptionItems
+                allItems = await _db.PrescriptionItems
                     .AsNoTracking()
-                    .CountAsync(i => i.PrescriptionId == latest.Id, ct);
+                    .Where(i => i.PrescriptionId.HasValue && rxIds.Contains(i.PrescriptionId.Value))
+                    .OrderBy(i => i.Id)
+                    .ToListAsync(ct);
             }
             catch (NotSupportedException)
             {
-                itemCount = 0;
+                allItems = [];
             }
+
+            var medicineIds = allItems
+                .Where(i => i.MedicineId.HasValue)
+                .Select(i => i.MedicineId!.Value)
+                .Distinct()
+                .ToList();
+
+            Dictionary<long, Medicine> medicinesById = new();
+            if (medicineIds.Count > 0)
+            {
+                try
+                {
+                    medicinesById = await _db.Medicines
+                        .AsNoTracking()
+                        .Where(m => medicineIds.Contains(m.Id))
+                        .ToDictionaryAsync(m => m.Id, ct);
+                }
+                catch (NotSupportedException)
+                {
+                    medicinesById = new();
+                }
+            }
+
+            var itemsByRxId = allItems
+                .Where(i => i.PrescriptionId.HasValue)
+                .GroupBy(i => i.PrescriptionId!.Value)
+                .ToDictionary(
+                    g => g.Key,
+                    g => (IReadOnlyList<ConsultationPrescriptionItemDto>)g
+                        .Select(item =>
+                        {
+                            Medicine? med = null;
+                            if (item.MedicineId.HasValue)
+                            {
+                                medicinesById.TryGetValue(item.MedicineId.Value, out med);
+                            }
+
+                            return new ConsultationPrescriptionItemDto(
+                                ItemId: item.Id,
+                                MedicineId: item.MedicineId ?? 0,
+                                MedicineCode: med?.MedicineCode,
+                                MedicineName: med?.Name ?? $"Thuốc #{item.MedicineId}",
+                                Strength: med?.Strength,
+                                DosageForm: med?.DosageForm,
+                                DispensingUnit: med?.DispensingUnit ?? item.SingleDoseUnit,
+                                PrescribedQuantity: item.PrescribedQuantity ?? 0m,
+                                SingleDoseQuantity: item.SingleDoseQuantity,
+                                SingleDoseUnit: item.SingleDoseUnit,
+                                DoseScheduleText: item.DoseScheduleText,
+                                Frequency: item.Frequency,
+                                DurationDays: item.DurationDays,
+                                AdministrationRoute: item.AdministrationRoute,
+                                Instructions: item.Instructions);
+                        })
+                        .ToList());
+
+            var lockedRxIdsByDispense = await LoadDispenseLockedPrescriptionIdsAsync(rxIds, ct);
+            var paidRxIds = await LoadPaidPrescriptionIdsAsync(visitId, rxIds, ct);
+            var medicineChargeStatusesByRx = await LoadMedicineChargeStateByPrescriptionAsync(rxIds, ct);
+
+            var nonCancelled = prescriptions
+                .Where(p => AppointmentBookingRules.NormalizeStatusKey(p.Status) != "CANCELLED")
+                .ToList();
+            var latest = nonCancelled.FirstOrDefault() ?? prescriptions[0];
+            var latestStatus = AppointmentBookingRules.NormalizeStatusKey(latest.Status);
+            var latestItems = itemsByRxId.TryGetValue(latest.Id, out var foundLatestItems)
+                ? foundLatestItems
+                : Array.Empty<ConsultationPrescriptionItemDto>();
+
+            var history = new List<ConsultationPrescriptionHistoryDto>(prescriptions.Count);
+            foreach (var rx in prescriptions)
+            {
+                var rxItems = itemsByRxId.TryGetValue(rx.Id, out var foundItems)
+                    ? foundItems
+                    : Array.Empty<ConsultationPrescriptionItemDto>();
+                var (paymentStatus, canModifyOrCancel, disabledReason) = EvaluatePrescriptionModificationState(
+                    rx,
+                    prescriptions,
+                    lockedRxIdsByDispense,
+                    paidRxIds,
+                    medicineChargeStatusesByRx);
+
+                history.Add(new ConsultationPrescriptionHistoryDto(
+                    PrescriptionId: rx.Id,
+                    PrescriptionCode: rx.PrescriptionCode,
+                    Status: AppointmentBookingRules.NormalizeStatusKey(rx.Status),
+                    FulfillmentChoice: rx.FulfillmentChoice,
+                    CreatedAt: rx.CreatedAt,
+                    IssuedAt: rx.IssuedAt,
+                    ReplacesPrescriptionId: rx.ReplacesPrescriptionId,
+                    ItemCount: rxItems.Count,
+                    PaymentStatus: paymentStatus,
+                    CanModifyOrCancel: canModifyOrCancel,
+                    ModifyOrCancelDisabledReason: disabledReason,
+                    Items: rxItems));
+            }
+
+            var latestEval = history.First(h => h.PrescriptionId == latest.Id);
+            var exposedItems = latestStatus == "CANCELLED"
+                ? Array.Empty<ConsultationPrescriptionItemDto>()
+                : latestItems;
 
             return new ConsultationPrescriptionSummaryDto(
                 TotalPrescriptions: prescriptions.Count,
                 LatestPrescriptionCode: latest.PrescriptionCode,
                 LatestPrescriptionStatus: latest.Status,
                 LatestIssuedAt: latest.IssuedAt ?? latest.CreatedAt,
-                ItemCount: itemCount);
+                ItemCount: exposedItems.Count,
+                LatestPrescriptionId: latest.Id,
+                LatestFulfillmentChoice: latest.FulfillmentChoice,
+                LatestReplacesPrescriptionId: latest.ReplacesPrescriptionId,
+                LatestPrescriptionPaymentStatus: latestEval.PaymentStatus,
+                CanModifyOrCancelLatest: latestEval.CanModifyOrCancel,
+                ModifyOrCancelDisabledReason: latestEval.ModifyOrCancelDisabledReason,
+                LatestItems: exposedItems,
+                PrescriptionHistory: history);
         }
         catch (NotSupportedException)
         {
             return new ConsultationPrescriptionSummaryDto(0, null, null, null, 0);
         }
+    }
+
+    private async Task<HashSet<long>> LoadDispenseLockedPrescriptionIdsAsync(
+        IReadOnlyCollection<long> rxIds,
+        CancellationToken ct)
+    {
+        var locked = new HashSet<long>();
+        if (rxIds.Count == 0)
+        {
+            return locked;
+        }
+
+        try
+        {
+            var dispenses = await _db.MedicationDispenses
+                .AsNoTracking()
+                .Where(md => md.PrescriptionId.HasValue && rxIds.Contains(md.PrescriptionId.Value))
+                .Select(md => new { md.PrescriptionId, md.Status })
+                .ToListAsync(ct);
+
+            foreach (var d in dispenses)
+            {
+                if (d.PrescriptionId.HasValue &&
+                    AppointmentBookingRules.NormalizeStatusKey(d.Status) is "PREPARING" or "READY" or "DISPENSED" or "COMPLETED")
+                {
+                    locked.Add(d.PrescriptionId.Value);
+                }
+            }
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit test DbContexts omit MedicationDispenses.
+        }
+
+        try
+        {
+            var reservedRxIds = await _db.MedicineStockReservations
+                .AsNoTracking()
+                .Where(r =>
+                    rxIds.Contains(r.PrescriptionId) &&
+                    r.Status != null &&
+                    r.Status.ToUpper() == StockReservationStatuses.Active)
+                .Select(r => r.PrescriptionId)
+                .Distinct()
+                .ToListAsync(ct);
+
+            foreach (var id in reservedRxIds)
+            {
+                locked.Add(id);
+            }
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit test DbContexts omit MedicineStockReservations.
+        }
+
+        return locked;
+    }
+
+    private async Task<HashSet<long>> LoadPaidPrescriptionIdsAsync(
+        long visitId,
+        IReadOnlyCollection<long> rxIds,
+        CancellationToken ct)
+    {
+        var paidRxIds = new HashSet<long>();
+        if (rxIds.Count == 0)
+        {
+            return paidRxIds;
+        }
+
+        try
+        {
+            var charges = await _db.VisitCharges
+                .AsNoTracking()
+                .Where(c =>
+                    c.VisitId == visitId &&
+                    c.PrescriptionId.HasValue &&
+                    rxIds.Contains(c.PrescriptionId.Value) &&
+                    c.ChargeType == VisitChargeTypes.Medicine)
+                .Select(c => new { c.Id, PrescriptionId = c.PrescriptionId!.Value })
+                .ToListAsync(ct);
+
+            if (charges.Count == 0)
+            {
+                return paidRxIds;
+            }
+
+            var chargeToRx = charges.ToDictionary(c => c.Id, c => c.PrescriptionId);
+            var chargeIds = charges.Select(c => c.Id).ToList();
+
+            try
+            {
+                var paidAllocChargeIds = await (
+                    from pa in _db.PaymentAllocations.AsNoTracking()
+                    join p in _db.Payments.AsNoTracking() on pa.PaymentId equals p.Id
+                    where chargeIds.Contains(pa.VisitChargeId) &&
+                          pa.Status != null &&
+                          pa.Status.ToUpper() == PaymentAllocationStatuses.Paid &&
+                          p.Status != null &&
+                          p.Status.ToUpper() == PaymentStatuses.Paid
+                    select pa.VisitChargeId)
+                    .ToListAsync(ct);
+
+                foreach (var cId in paidAllocChargeIds)
+                {
+                    if (chargeToRx.TryGetValue(cId, out var rxId))
+                    {
+                        paidRxIds.Add(rxId);
+                    }
+                }
+            }
+            catch (NotSupportedException)
+            {
+                // Minimal unit test DbContexts may omit PaymentAllocations.
+            }
+
+            try
+            {
+                var directPaidChargeIds = await _db.Payments
+                    .AsNoTracking()
+                    .Where(p =>
+                        p.VisitChargeId.HasValue &&
+                        chargeIds.Contains(p.VisitChargeId.Value) &&
+                        p.Status != null &&
+                        p.Status.ToUpper() == PaymentStatuses.Paid)
+                    .Select(p => p.VisitChargeId!.Value)
+                    .ToListAsync(ct);
+
+                foreach (var cId in directPaidChargeIds)
+                {
+                    if (chargeToRx.TryGetValue(cId, out var rxId))
+                    {
+                        paidRxIds.Add(rxId);
+                    }
+                }
+            }
+            catch (NotSupportedException)
+            {
+                // Minimal unit test DbContexts may omit Payments.
+            }
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit test DbContexts may omit VisitCharges.
+        }
+
+        return paidRxIds;
+    }
+
+    private async Task<Dictionary<long, (bool HasActiveCharge, bool HasUnpricedCharge)>> LoadMedicineChargeStateByPrescriptionAsync(
+        IReadOnlyCollection<long> rxIds,
+        CancellationToken ct)
+    {
+        var map = new Dictionary<long, (bool HasActiveCharge, bool HasUnpricedCharge)>();
+        if (rxIds.Count == 0)
+        {
+            return map;
+        }
+
+        try
+        {
+            var activeCharges = await _db.VisitCharges
+                .AsNoTracking()
+                .Where(c =>
+                    c.PrescriptionId.HasValue &&
+                    rxIds.Contains(c.PrescriptionId.Value) &&
+                    c.ChargeType == VisitChargeTypes.Medicine &&
+                    c.Status == VisitChargeStatuses.Active)
+                .Select(c => new { PrescriptionId = c.PrescriptionId!.Value, c.UnitPrice })
+                .ToListAsync(ct);
+
+            foreach (var g in activeCharges.GroupBy(x => x.PrescriptionId))
+            {
+                map[g.Key] = (true, g.Any(x => !x.UnitPrice.HasValue));
+            }
+        }
+        catch (NotSupportedException)
+        {
+            // Minimal unit test DbContexts omit VisitCharges.
+        }
+
+        return map;
+    }
+
+    private static (string PaymentStatus, bool CanModifyOrCancel, string? DisabledReason) EvaluatePrescriptionModificationState(
+        Prescription rx,
+        IReadOnlyList<Prescription> visitPrescriptions,
+        HashSet<long> dispenseLockedRxIds,
+        HashSet<long> paidRxIds,
+        Dictionary<long, (bool HasActiveCharge, bool HasUnpricedCharge)> chargeStates)
+    {
+        var status = AppointmentBookingRules.NormalizeStatusKey(rx.Status);
+        var isExternal = string.Equals(rx.FulfillmentChoice?.Trim(), "EXTERNAL_PHARMACY", StringComparison.OrdinalIgnoreCase);
+
+        if (status is "DRAFT" or "PENDING" or "")
+        {
+            return ("UNPAID", true, null);
+        }
+
+        if (status == "CANCELLED")
+        {
+            return ("CANCELLED", false, "Đơn thuốc đã được hủy.");
+        }
+
+        if (status == "NOT_COLLECTED")
+        {
+            return ("NOT_COLLECTED", false, "Đơn thuốc đã ghi nhận bệnh nhân không lĩnh thuốc tại quầy.");
+        }
+
+        if (status is "PREPARING" or "READY" or "DISPENSED" || dispenseLockedRxIds.Contains(rx.Id))
+        {
+            var paymentStatus = paidRxIds.Contains(rx.Id)
+                ? "PAID"
+                : (isExternal ? "EXTERNAL" : "UNPAID");
+            return (
+                paymentStatus,
+                false,
+                "Đơn thuốc đã được nhà thuốc tiếp nhận chuẩn bị hoặc cấp phát, không thể điều chỉnh hay hủy.");
+        }
+
+        var isSuperseded = visitPrescriptions.Any(other =>
+            other.Id != rx.Id &&
+            other.ReplacesPrescriptionId == rx.Id &&
+            AppointmentBookingRules.NormalizeStatusKey(other.Status) != "CANCELLED");
+        if (isSuperseded)
+        {
+            return ("CANCELLED", false, "Đơn thuốc đã được thay thế bởi đơn mới hơn.");
+        }
+
+        if (paidRxIds.Contains(rx.Id))
+        {
+            return (
+                "PAID",
+                false,
+                "Đơn thuốc đã có giao dịch thanh toán, không thể tự điều chỉnh hoặc hủy.");
+        }
+
+        if (isExternal)
+        {
+            return ("EXTERNAL", true, null);
+        }
+
+        var resolvedPayStatus = chargeStates.TryGetValue(rx.Id, out var cState) && cState.HasUnpricedCharge
+            ? "UNPRICED"
+            : "UNPAID";
+        return (resolvedPayStatus, true, null);
     }
 
     private static ConsultationVitalSignsDto ParseVitalSigns(string? vitalSignsJson)

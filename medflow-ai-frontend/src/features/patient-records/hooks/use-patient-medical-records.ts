@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 
-import { getMyMedicalRecordDetail, getMyMedicalRecords } from '../api/patient-records.api';
+import {
+  getDoctorMedicalRecordDetail,
+  getMyMedicalRecordDetail,
+  getMyMedicalRecords,
+} from '../api/patient-records.api';
 import type { PatientMedicalRecordFilterParams } from '../types/patient-records.types';
 
 export function usePatientMedicalRecords(params: PatientMedicalRecordFilterParams) {
@@ -11,12 +15,22 @@ export function usePatientMedicalRecords(params: PatientMedicalRecordFilterParam
   });
 }
 
-export function usePatientMedicalRecordDetail(idOrCode: string | undefined) {
+export function usePatientMedicalRecordDetail(idOrCode: string | undefined, enabled = true) {
   const normalized = idOrCode?.trim() ?? '';
   return useQuery({
     queryKey: ['patient-medical-record-detail', normalized],
     queryFn: () => getMyMedicalRecordDetail(normalized),
-    enabled: normalized.length > 0,
+    enabled: enabled && normalized.length > 0,
+    retry: false,
+  });
+}
+
+export function useDoctorMedicalRecordDetail(idOrCode: string | undefined, enabled = true) {
+  const normalized = idOrCode?.trim() ?? '';
+  return useQuery({
+    queryKey: ['doctor', 'medical-record-print', normalized],
+    queryFn: () => getDoctorMedicalRecordDetail(normalized),
+    enabled: enabled && normalized.length > 0,
     retry: false,
   });
 }

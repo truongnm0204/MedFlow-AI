@@ -41,13 +41,23 @@ export function EmrPrintPrescriptionSheet({
       codeCaption="Đơn thuốc điện tử"
       qrValue={rxCode}
       title="ĐƠN THUỐC NGOẠI TRÚ"
-      subtitle="(Khám Ngoại trú Tự nguyện - Không áp dụng BHYT)"
+      subtitle={
+        rx.replacesPrescriptionId
+          ? '(Đơn điều chỉnh / thay thế • Khám Ngoại trú Tự nguyện - Không áp dụng BHYT)'
+          : '(Khám Ngoại trú Tự nguyện - Không áp dụng BHYT)'
+      }
       footerNote={`Đơn thuốc có giá trị mua tại nhà thuốc ${hospital}`}
       pageLabel={`Mã hồ sơ: ${detail.recordCode} • ${pageLabel}`}
       signDate={`Ngày ${formatEmrDateVn(rx.issuedAt ?? detail.visitDate)}`}
       signRole="Bác sĩ kê đơn"
       signName={rx.prescribingDoctorName ?? detail.doctorName ?? '—'}
-      verifiedLabel={rx.issuedAt ? 'Đơn đã phát hành' : null}
+      verifiedLabel={
+        rx.replacesPrescriptionId
+          ? 'Đơn thay thế hiệu lực'
+          : rx.issuedAt
+            ? 'Đơn đã phát hành'
+            : null
+      }
     >
       {detail.relevantHistoryAllergies && detail.relevantHistoryAllergies.trim() && (
         <div className="mb-4 flex items-center gap-2.5 rounded-lg border border-red-300 bg-red-50 px-3.5 py-2.5 text-red-900">

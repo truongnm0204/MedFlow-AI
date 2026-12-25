@@ -14,6 +14,7 @@ export interface WorkbenchConclusionStepProps {
   onReload: () => void;
   onDirtyChange: (isDirty: boolean) => void;
   onOpenSign: () => void;
+  defaultTab?: ConclusionTab;
 }
 
 /** Bước Kết luận & kê đơn: hai tab dùng lại nguyên màn chẩn đoán và màn kê đơn hiện có. */
@@ -22,9 +23,16 @@ export function WorkbenchConclusionStep({
   onReload,
   onDirtyChange,
   onOpenSign,
+  defaultTab = 'diagnosis',
 }: WorkbenchConclusionStepProps) {
-  const [tab, setTab] = useState<ConclusionTab>('diagnosis');
+  const [tab, setTab] = useState<ConclusionTab>(defaultTab);
+  const [syncedDefaultTab, setSyncedDefaultTab] = useState<ConclusionTab>(defaultTab);
   const recordDiagnosis = useRecordDiagnosis();
+
+  if (defaultTab !== syncedDefaultTab) {
+    setSyncedDefaultTab(defaultTab);
+    setTab(defaultTab);
+  }
 
   return (
     <div className="space-y-3">

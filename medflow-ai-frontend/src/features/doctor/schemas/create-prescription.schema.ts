@@ -20,6 +20,7 @@ export const prescriptionLineFormSchema = z
   .object({
     medicineId: z.string().trim(),
     medicineCode: optionalText('Mã thuốc', 40),
+    medicineName: z.string().trim().optional(),
     prescribedQuantity: z.string().trim(),
     singleDoseQuantity: z.string().trim(),
     singleDoseUnit: optionalText('Đơn vị liều', 40),
@@ -32,21 +33,13 @@ export const prescriptionLineFormSchema = z
   .superRefine((line, ctx) => {
     const idText = line.medicineId.trim();
     const id = idText === '' ? null : Number(idText);
-    const code = line.medicineCode.trim();
     const idValid = id !== null && Number.isInteger(id) && id > 0;
 
-    if (!idValid && code.length === 0) {
+    if (!idValid) {
       ctx.addIssue({
         code: 'custom',
         path: ['medicineCode'],
-        message: 'Nhập mã thuốc hoặc ID thuốc.',
-      });
-    }
-    if (idText !== '' && !idValid) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['medicineId'],
-        message: 'ID thuốc phải là số nguyên dương.',
+        message: 'Vui lòng gõ tên hoặc mã thuốc và chọn thuốc có trong danh mục bệnh viện.',
       });
     }
 
@@ -176,6 +169,7 @@ export function blankPrescriptionLine(): PrescriptionLineFormValues {
   return {
     medicineId: '',
     medicineCode: '',
+    medicineName: '',
     prescribedQuantity: '1',
     singleDoseQuantity: '',
     singleDoseUnit: '',

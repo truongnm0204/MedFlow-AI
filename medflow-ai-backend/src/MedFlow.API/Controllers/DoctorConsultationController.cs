@@ -429,6 +429,84 @@ public sealed class DoctorConsultationController : ControllerBase
             ct));
 
     /// <summary>
+    /// DELETE /api/v1/doctor/consultation/{idOrCode}/prescriptions/draft — Xóa đơn thuốc nháp (DRAFT) của lượt khám (#1141).
+    /// </summary>
+    [HttpDelete("/api/v1/doctor/consultation/{idOrCode}/prescriptions/draft")]
+    [HttpDelete("/api/v1/doctor/consultation/{idOrCode}/prescription/draft")]
+    [HttpDelete("/api/v1/doctor/visits/{idOrCode}/prescriptions/draft")]
+    [HttpDelete("/api/v1/visits/{idOrCode}/prescriptions/draft")]
+    [ProducesResponseType<ConsultationWorkspaceResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ConsultationWorkspaceResponseDto>> DeleteDraftPrescription(
+        string idOrCode,
+        [FromQuery] int? expectedStateVersion = null,
+        [FromQuery] int? expectedRevisionNo = null,
+        CancellationToken ct = default)
+        => Ok(await _consultationWorkspaceService.DeleteDraftPrescriptionAsync(
+            GetUserId(),
+            idOrCode,
+            expectedStateVersion,
+            expectedRevisionNo,
+            GetIp(),
+            ct));
+
+    /// <summary>
+    /// POST/PUT /api/v1/doctor/consultation/{idOrCode}/prescriptions/{prescriptionId}/replace — Điều chỉnh/thay thế đơn thuốc đã phát hành (#1141).
+    /// </summary>
+    [HttpPost("/api/v1/doctor/consultation/{idOrCode}/prescriptions/{prescriptionId:long}/replace")]
+    [HttpPut("/api/v1/doctor/consultation/{idOrCode}/prescriptions/{prescriptionId:long}/replace")]
+    [HttpPost("/api/v1/doctor/visits/{idOrCode}/prescriptions/{prescriptionId:long}/replace")]
+    [HttpPost("/api/v1/visits/{idOrCode}/prescriptions/{prescriptionId:long}/replace")]
+    [ProducesResponseType<ConsultationWorkspaceResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ConsultationWorkspaceResponseDto>> ReplacePrescription(
+        string idOrCode,
+        long prescriptionId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplacePrescriptionRequest? request = null,
+        CancellationToken ct = default)
+        => Ok(await _consultationWorkspaceService.ReplacePrescriptionAsync(
+            GetUserId(),
+            idOrCode,
+            prescriptionId,
+            request!,
+            GetIp(),
+            ct));
+
+    /// <summary>
+    /// POST/DELETE /api/v1/doctor/consultation/{idOrCode}/prescriptions/{prescriptionId}/cancel — Hủy đơn thuốc đã phát hành có lý do (#1141).
+    /// </summary>
+    [HttpPost("/api/v1/doctor/consultation/{idOrCode}/prescriptions/{prescriptionId:long}/cancel")]
+    [HttpDelete("/api/v1/doctor/consultation/{idOrCode}/prescriptions/{prescriptionId:long}")]
+    [HttpPost("/api/v1/doctor/visits/{idOrCode}/prescriptions/{prescriptionId:long}/cancel")]
+    [HttpPost("/api/v1/visits/{idOrCode}/prescriptions/{prescriptionId:long}/cancel")]
+    [ProducesResponseType<ConsultationWorkspaceResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ConsultationWorkspaceResponseDto>> CancelPrescription(
+        string idOrCode,
+        long prescriptionId,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CancelPrescriptionRequest? request = null,
+        CancellationToken ct = default)
+        => Ok(await _consultationWorkspaceService.CancelPrescriptionAsync(
+            GetUserId(),
+            idOrCode,
+            prescriptionId,
+            request!,
+            GetIp(),
+            ct));
+
+    /// <summary>
     /// GET /api/v1/doctor/icd10-codes — Tra cứu danh mục mã bệnh ICD-10 (UC36 / #112).
     /// </summary>
     [HttpGet("/api/v1/doctor/icd10-codes")]

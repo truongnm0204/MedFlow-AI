@@ -189,12 +189,53 @@ export interface ConsultationDiagnosticSummaryDto {
   reviewRequiredCount?: number;
 }
 
+export interface ConsultationPrescriptionItemDto {
+  itemId: number;
+  medicineId: number;
+  medicineCode: string | null;
+  medicineName: string;
+  strength: string | null;
+  dosageForm: string | null;
+  dispensingUnit: string | null;
+  prescribedQuantity: number;
+  singleDoseQuantity: number | null;
+  singleDoseUnit: string | null;
+  doseScheduleText: string | null;
+  frequency: string | null;
+  durationDays: number | null;
+  administrationRoute: string | null;
+  instructions: string | null;
+}
+
+export interface ConsultationPrescriptionHistoryDto {
+  prescriptionId: number;
+  prescriptionCode: string | null;
+  status: string;
+  fulfillmentChoice: string | null;
+  createdAt: string | null;
+  issuedAt: string | null;
+  replacesPrescriptionId: number | null;
+  itemCount: number;
+  paymentStatus: string | null;
+  canModifyOrCancel: boolean;
+  modifyOrCancelDisabledReason: string | null;
+  items: ConsultationPrescriptionItemDto[];
+}
+
 export interface ConsultationPrescriptionSummaryDto {
   totalPrescriptions: number;
   latestPrescriptionCode: string | null;
   latestPrescriptionStatus: string | null;
   latestIssuedAt: string | null;
   itemCount: number;
+  latestPrescriptionId?: number | null;
+  latestFulfillmentChoice?: PrescriptionFulfillmentChoice | (string & {}) | null;
+  latestReplacesPrescriptionId?: number | null;
+  latestPrescriptionPaymentStatus?: string | null;
+  canModifyOrCancelLatest?: boolean;
+  modifyOrCancelDisabledReason?: string | null;
+  latestItems?: ConsultationPrescriptionItemDto[] | null;
+  prescriptionHistory?: ConsultationPrescriptionHistoryDto[] | null;
 }
 
 export interface ConsultationDiagnosticOrderDto {
@@ -483,6 +524,20 @@ export interface CreatePrescriptionRequest {
   fulfillmentChoice?: PrescriptionFulfillmentChoice | null;
   status?: 'DRAFT' | 'ISSUED' | (string & {}) | null;
   issueImmediately?: boolean | null;
+  expectedStateVersion?: number | null;
+  expectedRevisionNo?: number | null;
+}
+
+export interface ReplacePrescriptionRequest {
+  items?: CreatePrescriptionItemRequest[] | null;
+  fulfillmentChoice?: PrescriptionFulfillmentChoice | null;
+  reason?: string | null;
+  expectedStateVersion?: number | null;
+  expectedRevisionNo?: number | null;
+}
+
+export interface CancelPrescriptionRequest {
+  reason?: string | null;
   expectedStateVersion?: number | null;
   expectedRevisionNo?: number | null;
 }

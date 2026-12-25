@@ -124,6 +124,8 @@ export interface PatientMedicalRecordPrescriptionSummary {
   itemCount: number;
   canViewPrescriptionDetail: boolean;
   items: PatientMedicalRecordPrescriptionItemSummary[];
+  replacesPrescriptionId?: number | null;
+  fulfillmentChoice?: string | null;
 }
 
 export interface PatientMedicalRecordDetail {
@@ -173,6 +175,9 @@ export interface PatientMedicalRecordDetail {
   followUpInstructions?: string | null;
   followUpDate?: string | null;
   warningSigns?: string | null;
+  identificationMasked?: string | null;
+  patientPhone?: string | null;
+  patientAddress?: string | null;
 }
 
 export interface PatientPrescriptionListItem {

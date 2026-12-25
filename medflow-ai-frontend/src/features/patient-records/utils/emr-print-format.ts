@@ -36,8 +36,9 @@ export function buildPrintVitalCells(v: PatientMedicalRecordVitalSigns | null): 
   const temp = fmtNumber(v?.temperatureC);
   const spo2 = fmtNumber(v?.spo2Percent, 0);
   const bmi = fmtNumber(v?.bmi);
+  const bpDisplay = !bp ? '—' : /mmhg$/i.test(bp.trim()) ? bp.trim() : `${bp.trim()} mmHg`;
   return [
-    { label: 'Huyết áp', value: bp ? `${bp} mmHg` : '—' },
+    { label: 'Huyết áp', value: bpDisplay },
     { label: 'Mạch', value: pulse ? `${pulse} l/p` : '—' },
     { label: 'Nhiệt độ', value: temp ? `${temp}°C` : '—' },
     { label: 'SpO2', value: spo2 ? `${spo2}%` : '—' },
