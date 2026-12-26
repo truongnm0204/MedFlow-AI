@@ -25,12 +25,12 @@ export function EmrPrintToolbar(props: EmrPrintToolbarProps) {
     props.onZoomChange(Math.min(150, Math.max(60, props.zoom + delta)));
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200 bg-white shadow-sm print:hidden">
-      <div className="mx-auto flex min-h-16 max-w-[1440px] flex-wrap items-center justify-between gap-3 px-6 py-2">
-        <div className="flex min-w-0 items-center gap-4">
+      <div className="mx-auto flex min-h-16 max-w-[1440px] flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-2.5 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <button
             type="button"
             onClick={props.onBack}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             <span>Quay lại Hồ sơ khám</span>
@@ -41,7 +41,7 @@ export function EmrPrintToolbar(props: EmrPrintToolbarProps) {
           </h1>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <select
             aria-label="Chọn tài liệu in"
             className={SELECT_CLASS}
