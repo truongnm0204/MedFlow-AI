@@ -8,9 +8,11 @@ import {
 
 import {
   approveOverdueReturnResults,
+  cancelPrescription,
   completeClinicalReview,
   completeVisit,
   createDiagnosticOrder,
+  deleteDraftPrescription,
   fetchConsultationWorkspace,
   fetchDiagnosticOrderCatalog,
   fetchDiagnosticResultsReview,
@@ -18,6 +20,7 @@ import {
   openConsultationWorkspace,
   recordClinicalExamination,
   recordDiagnosis,
+  replacePrescription,
   revalidateDiagnosticOrder,
   reviewDiagnosticResults,
   savePrescription,
@@ -25,6 +28,7 @@ import {
 } from '../api/consultation-workspace.api';
 import type {
   ApproveOverdueReturnResultsRequest,
+  CancelPrescriptionRequest,
   CompleteClinicalReviewRequest,
   CompleteVisitRequest,
   ConsultationWorkspaceResponseDto,
@@ -34,6 +38,7 @@ import type {
   OpenConsultationWorkspaceRequest,
   RecordClinicalExaminationRequest,
   RecordDiagnosisRequest,
+  ReplacePrescriptionRequest,
   RevalidateDiagnosticOrderRequest,
 } from '../types/consultation-workspace.types';
 import type { ReviewDiagnosticResultsRequest } from '../types/review-diagnostic.types';
@@ -198,6 +203,76 @@ export function useSavePrescription() {
       void queryClient.invalidateQueries({
         queryKey: ['doctor', 'dashboard'],
       });
+    },
+  });
+}
+
+export interface DeleteDraftPrescriptionVariables {
+  idOrCode: string;
+  expectedStateVersion?: number | null;
+  expectedRevisionNo?: number | null;
+}
+
+export function useDeleteDraftPrescription() {
+  const queryClient = useQueryClient();
+
+  return useMutation<ConsultationWorkspaceResponseDto, unknown, DeleteDraftPrescriptionVariables>({
+    mutationFn: ({ idOrCode, expectedStateVersion, expectedRevisionNo }) =>
+      deleteDraftPrescription(idOrCode, { expectedStateVersion, expectedRevisionNo }),
+    onSuccess: (data, variables) => {
+      syncConsultationWorkspaceCache(queryClient, variables.idOrCode, data);
+      void queryClient.invalidateQueries({ queryKey: ['visits', 'timeline'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'medical-history'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'assigned-queue'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'dashboard'] });
+    },
+  });
+}
+
+export interface ReplacePrescriptionVariables {
+  idOrCode: string;
+  prescriptionId: number;
+  payload: ReplacePrescriptionRequest;
+}
+
+export function useReplacePrescription() {
+  const queryClient = useQueryClient();
+
+  return useMutation<ConsultationWorkspaceResponseDto, unknown, ReplacePrescriptionVariables>({
+    mutationFn: ({ idOrCode, prescriptionId, payload }) =>
+      replacePrescription(idOrCode, prescriptionId, payload),
+    onSuccess: (data, variables) => {
+      syncConsultationWorkspaceCache(queryClient, variables.idOrCode, data);
+      void queryClient.invalidateQueries({ queryKey: ['visits', 'timeline'] });
+      void queryClient.invalidateQueries({ queryKey: ['visits', 'charges'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'medical-history'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'medical-record-print'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'assigned-queue'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'dashboard'] });
+    },
+  });
+}
+
+export interface CancelPrescriptionVariables {
+  idOrCode: string;
+  prescriptionId: number;
+  payload: CancelPrescriptionRequest;
+}
+
+export function useCancelPrescription() {
+  const queryClient = useQueryClient();
+
+  return useMutation<ConsultationWorkspaceResponseDto, unknown, CancelPrescriptionVariables>({
+    mutationFn: ({ idOrCode, prescriptionId, payload }) =>
+      cancelPrescription(idOrCode, prescriptionId, payload),
+    onSuccess: (data, variables) => {
+      syncConsultationWorkspaceCache(queryClient, variables.idOrCode, data);
+      void queryClient.invalidateQueries({ queryKey: ['visits', 'timeline'] });
+      void queryClient.invalidateQueries({ queryKey: ['visits', 'charges'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'medical-history'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'medical-record-print'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'assigned-queue'] });
+      void queryClient.invalidateQueries({ queryKey: ['doctor', 'dashboard'] });
     },
   });
 }

@@ -6,6 +6,7 @@ using MedFlow.Application.Interfaces.Services;
 using MedFlow.Application.Services.Appointments;
 using MedFlow.Application.Services.Diagnostic;
 using MedFlow.Application.Services.Doctors;
+using MedFlow.Domain.Constants;
 using MedFlow.Domain.Entities;
 using MedFlow.Domain.Enums;
 using MedFlow.Domain.Exceptions;
@@ -16,6 +17,8 @@ namespace MedFlow.Application.Services.Patients;
 public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
 {
     public const string AuditActionRecordViewed = "PATIENT_MEDICAL_RECORD_VIEWED";
+    public const string AuditActionDoctorRecordViewed = "DOCTOR_MEDICAL_RECORD_VIEWED";
+    public const string AuditActionDoctorRecordPrinted = "DOCTOR_MEDICAL_RECORD_PRINTED";
 
     private const int MaxIdentifierLength = 40;
     private const int MaxKeywordLength = 100;
@@ -183,6 +186,171 @@ public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
             ct);
 
         return detail;
+    }
+
+    public async Task<PatientMedicalRecordDetailDto> GetDoctorMedicalRecordAsync(
+        long actorUserId,
+        string? idOrCode,
+        CancellationToken ct = default,
+        string? ipAddress = null)
+    {
+        var (candidate, member, lookups, hospitalId) = await ResolveAndAuthorizeDoctorRecordAsync(
+            actorUserId,
+            idOrCode,
+            ct);
+
+        var detail = MapDetail(candidate, member, lookups);
+
+        await WriteAuditWithActionAsync(
+            actorUserId,
+            hospitalId,
+            AuditActionDoctorRecordViewed,
+            "MEDICAL_RECORD",
+            candidate.Record.Id.ToString(CultureInfo.InvariantCulture),
+            new
+            {
+                scope = "DOCTOR_DETAIL",
+                visitId = candidate.Visit.Id,
+                visitCode = candidate.Visit.VisitCode,
+                patientId = member.Scope.Patient.Id,
+            },
+            ipAddress,
+            ct);
+
+        return detail;
+    }
+
+    public async Task RecordDoctorMedicalRecordPrintAuditAsync(
+        long actorUserId,
+        string? idOrCode,
+        string? docFilter = null,
+        string? prescriptionCode = null,
+        CancellationToken ct = default,
+        string? ipAddress = null)
+    {
+        var (candidate, member, _, hospitalId) = await ResolveAndAuthorizeDoctorRecordAsync(
+            actorUserId,
+            idOrCode,
+            ct);
+
+        var normalizedDocFilter = string.IsNullOrWhiteSpace(docFilter)
+            ? "all"
+            : docFilter.Trim().ToLowerInvariant();
+        if (normalizedDocFilter is not ("all" or "exam" or "rx"))
+        {
+            normalizedDocFilter = "all";
+        }
+
+        await WriteAuditWithActionAsync(
+            actorUserId,
+            hospitalId,
+            AuditActionDoctorRecordPrinted,
+            "MEDICAL_RECORD",
+            candidate.Record.Id.ToString(CultureInfo.InvariantCulture),
+            new
+            {
+                scope = "DOCTOR_PRINT",
+                docFilter = normalizedDocFilter,
+                prescriptionCode = BlankToNull(prescriptionCode),
+                visitId = candidate.Visit.Id,
+                visitCode = candidate.Visit.VisitCode,
+                recordCode = FormatRecordCode(candidate.Record.Id),
+                patientId = member.Scope.Patient.Id,
+            },
+            ipAddress,
+            ct);
+    }
+
+    private async Task<(
+        VisitRecordCandidate Candidate,
+        ScopedPhiMember Member,
+        EmrLookups Lookups,
+        long DoctorHospitalId)> ResolveAndAuthorizeDoctorRecordAsync(
+        long actorUserId,
+        string? idOrCode,
+        CancellationToken ct)
+    {
+        var doctorHospitalId = await EnsureActiveDoctorHospitalIdAsync(actorUserId, ct);
+        var identifier = ParseIdentifier(idOrCode);
+        var (record, visit) = await ResolveTargetRecordAndVisitAsync(identifier, ct);
+
+        if (!IsVisitVisibleToPatient(visit) || record is null || !IsRecordFinalized(record))
+            throw new NotFoundException(NotFoundMessage);
+
+        var resolvedPatientId = await ResolveVisitPatientIdAsync(visit, ct);
+        if (!resolvedPatientId.HasValue)
+            throw new NotFoundException(NotFoundMessage);
+
+        var patient = await _db.Patients.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == resolvedPatientId.Value, ct)
+            ?? throw new NotFoundException(NotFoundMessage);
+
+        var candidate = new VisitRecordCandidate(visit, record);
+        var lookups = await LoadLookupsAsync([candidate], ct);
+        var context = ResolveVisitContext(candidate, lookups);
+
+        if (context.Hospital?.Id is not long visitHospitalId || visitHospitalId != doctorHospitalId)
+        {
+            throw new ForbiddenException("Bạn không có quyền truy cập hồ sơ bệnh án của cơ sở y tế khác.");
+        }
+
+        var member = new ScopedPhiMember(
+            new AppointmentReadModel.ScopeMember(patient, "Bệnh nhân", string.Empty),
+            IsSelf: true);
+
+        return (candidate, member, lookups, doctorHospitalId);
+    }
+
+    private async Task<long> EnsureActiveDoctorHospitalIdAsync(long actorUserId, CancellationToken ct)
+    {
+        if (actorUserId <= 0)
+            throw new UnauthorizedAccessException("Thông tin định danh người dùng không hợp lệ.");
+
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
+        var user = await _db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(candidate => candidate.Id == actorUserId, ct)
+            ?? throw new NotFoundException("User", actorUserId);
+
+        if (user.AccountStatus != AccountStatus.ACTIVE ||
+            (user.LockedUntil.HasValue && user.LockedUntil.Value > nowUtc))
+        {
+            throw new ForbiddenException("Tài khoản bác sĩ không hoạt động hoặc đang bị tạm khóa.");
+        }
+
+        var roleIds = await _db.UserRoles.AsNoTracking()
+            .Where(ur => ur.UserId == actorUserId)
+            .Select(ur => ur.RoleId)
+            .ToListAsync(ct);
+
+        var hasDoctorRole = await _db.Roles.AsNoTracking()
+            .AnyAsync(
+                r => roleIds.Contains(r.Id) &&
+                     r.Code != null &&
+                     r.Code.ToUpper() == RoleNames.Doctor,
+                ct);
+        if (!hasDoctorRole)
+            throw new ForbiddenException("Người dùng không có quyền bác sĩ để xem/in hồ sơ bệnh án.");
+
+        var staff = await _db.Staff.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.UserId == actorUserId, ct);
+        if (staff is null || !staff.HospitalId.HasValue ||
+            !string.Equals(staff.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ForbiddenException("Hồ sơ nhân sự của bác sĩ không hoạt động hoặc chưa gán cơ sở y tế.");
+        }
+
+        var doctor = await _db.Doctors.AsNoTracking()
+            .FirstOrDefaultAsync(d => d.StaffId == staff.Id && d.IsActive, ct);
+        if (doctor is null)
+            throw new ForbiddenException("Hồ sơ hành nghề bác sĩ hiện không hoạt động.");
+
+        var hospitalId = doctor.HospitalId ?? staff.HospitalId.Value;
+        var hospital = await _db.Hospitals.AsNoTracking()
+            .FirstOrDefaultAsync(h => h.Id == hospitalId, ct);
+        if (hospital is null || hospital.IsActive == false)
+            throw new ForbiddenException("Cơ sở y tế của bác sĩ hiện đang ngừng hoạt động.");
+
+        return hospitalId;
     }
 
     private async Task EnsureActiveUserAsync(long actorUserId, CancellationToken ct)
@@ -692,6 +860,9 @@ public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
             .ToList();
 
         var patient = member.Scope.Patient;
+        var identificationMasked = !string.IsNullOrWhiteSpace(patient.IdentificationLast4)
+            ? $"********{patient.IdentificationLast4.Trim()}"
+            : null;
         return new PatientMedicalRecordDetailDto(
             MedicalRecordId: candidate.Record.Id,
             RecordCode: projected.Item.RecordCode,
@@ -738,7 +909,10 @@ public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
             DischargeInstructions: BlankToNull(revision?.DischargeInstructions),
             FollowUpInstructions: BlankToNull(revision?.FollowUpInstructions),
             FollowUpDate: revision?.FollowUpDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            WarningSigns: BlankToNull(revision?.WarningSigns));
+            WarningSigns: BlankToNull(revision?.WarningSigns),
+            IdentificationMasked: identificationMasked,
+            PatientPhone: BlankToNull(patient.Phone),
+            PatientAddress: BlankToNull(patient.Address));
     }
 
     private static PatientMedicalRecordDiagnosticSummaryDto MapDiagnosticSummary(
@@ -844,7 +1018,9 @@ public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
             PrescribingDoctorName: doctorName,
             ItemCount: itemDtos.Count,
             CanViewPrescriptionDetail: isSelfProfile,
-            Items: itemDtos);
+            Items: itemDtos,
+            ReplacesPrescriptionId: prescription.ReplacesPrescriptionId,
+            FulfillmentChoice: BlankToNull(prescription.FulfillmentChoice));
     }
 
     private static ResolvedVisitContext ResolveVisitContext(
@@ -991,8 +1167,27 @@ public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
         return query;
     }
 
-    private async Task WriteAuditAsync(
+    private Task WriteAuditAsync(
         long actorUserId,
+        string entityType,
+        string entityId,
+        object changeData,
+        string? ipAddress,
+        CancellationToken ct)
+        => WriteAuditWithActionAsync(
+            actorUserId,
+            null,
+            AuditActionRecordViewed,
+            entityType,
+            entityId,
+            changeData,
+            ipAddress,
+            ct);
+
+    private async Task WriteAuditWithActionAsync(
+        long actorUserId,
+        long? hospitalId,
+        string action,
         string entityType,
         string entityId,
         object changeData,
@@ -1001,7 +1196,8 @@ public sealed class PatientMedicalRecordService : IPatientMedicalRecordService
     {
         _auditLogger.Add(
             actorUserId,
-            AuditActionRecordViewed,
+            hospitalId,
+            action,
             entityType,
             entityId,
             changeData,

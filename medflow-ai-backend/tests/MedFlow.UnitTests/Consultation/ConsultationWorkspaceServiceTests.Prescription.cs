@@ -415,6 +415,172 @@ public sealed partial class ConsultationWorkspaceServiceTests
         Assert.Equal(baseline, await _db.Prescriptions.CountAsync());
     }
 
+    [Fact]
+    public async Task DeleteDraftPrescription_ValidDraft_RemovesDraftItemsAndAudits()
+    {
+        await OpenDiagnosedVisitAsync();
+
+        var created = await _service.CreatePrescriptionAsync(
+            3,
+            "VIS-202610-0011",
+            new CreatePrescriptionRequest(
+                Items:
+                [
+                    new CreatePrescriptionItemRequest(
+                        MedicineId: 1,
+                        PrescribedQuantity: 10,
+                        DoseScheduleText: "Sáng 1 viên sau ăn"),
+                ]));
+
+        var draftRxId = created.ClinicalContext.PrescriptionSummary.LatestPrescriptionId!.Value;
+        Assert.NotEmpty(created.ClinicalContext.PrescriptionSummary.LatestItems!);
+
+        var deleted = await _service.DeleteDraftPrescriptionAsync(3, "VIS-202610-0011");
+
+        Assert.Equal("PRESCRIPTION_DRAFT_DELETED", deleted.ActionOutcome);
+        Assert.Equal(0, deleted.ClinicalContext.PrescriptionSummary.TotalPrescriptions);
+        Assert.Null(deleted.ClinicalContext.PrescriptionSummary.LatestPrescriptionCode);
+        Assert.False(await _db.Prescriptions.AnyAsync(p => p.VisitId == 11));
+        Assert.False(await _db.PrescriptionItems.AnyAsync(i => i.PrescriptionId == draftRxId));
+
+        var audit = await _db.AuditLogs.SingleAsync(a => a.Action == "PRESCRIPTION_DRAFT_DELETED");
+        Assert.Equal("PRESCRIPTION", audit.EntityType);
+    }
+
+    [Fact]
+    public async Task ReplacePrescription_IssuedUnpaid_CancelsOldCreatesReplacementAndAudits()
+    {
+        await OpenDiagnosedVisitAsync();
+
+        await _service.CreatePrescriptionAsync(
+            3,
+            "VIS-202610-0011",
+            new CreatePrescriptionRequest(
+                FulfillmentChoice: "HOSPITAL",
+                Items:
+                [
+                    new CreatePrescriptionItemRequest(
+                        MedicineId: 1,
+                        PrescribedQuantity: 10,
+                        DoseScheduleText: "Sáng 1 viên"),
+                ]));
+
+        var completed = await _service.CompleteVisitAsync(3, "VIS-202610-0011");
+        var issuedId = completed.ClinicalContext.PrescriptionSummary.LatestPrescriptionId!.Value;
+        Assert.Equal("ISSUED", completed.ClinicalContext.PrescriptionSummary.LatestPrescriptionStatus);
+        Assert.True(completed.ClinicalContext.PrescriptionSummary.CanModifyOrCancelLatest);
+
+        var replaced = await _service.ReplacePrescriptionAsync(
+            3,
+            "VIS-202610-0011",
+            issuedId,
+            new ReplacePrescriptionRequest(
+                FulfillmentChoice: "EXTERNAL_PHARMACY",
+                Reason: "Điều chỉnh thuốc phù hợp tình trạng bệnh nhân",
+                Items:
+                [
+                    new CreatePrescriptionItemRequest(
+                        MedicineCode: "MED-002",
+                        PrescribedQuantity: 14,
+                        DoseScheduleText: "Tối 1 gói sau ăn"),
+                ]));
+
+        Assert.Equal("PRESCRIPTION_REPLACED", replaced.ActionOutcome);
+        Assert.Equal("ISSUED", replaced.ClinicalContext.PrescriptionSummary.LatestPrescriptionStatus);
+        Assert.Equal(issuedId, replaced.ClinicalContext.PrescriptionSummary.LatestReplacesPrescriptionId);
+        Assert.Equal("EXTERNAL_PHARMACY", replaced.ClinicalContext.PrescriptionSummary.LatestFulfillmentChoice);
+        Assert.Equal(2, replaced.ClinicalContext.PrescriptionSummary.TotalPrescriptions);
+
+        var oldRx = await _db.Prescriptions.FirstAsync(p => p.Id == issuedId);
+        var newRx = await _db.Prescriptions.FirstAsync(p => p.Id == replaced.ClinicalContext.PrescriptionSummary.LatestPrescriptionId);
+        Assert.Equal("CANCELLED", oldRx.Status);
+        Assert.Equal(issuedId, newRx.ReplacesPrescriptionId);
+
+        var audit = await _db.AuditLogs.SingleAsync(a => a.Action == "PRESCRIPTION_REPLACED");
+        Assert.Equal(newRx.PrescriptionCode, audit.EntityId);
+    }
+
+    [Fact]
+    public async Task CancelPrescription_IssuedUnpaid_MarksCancelledCancelsChargesAndAudits()
+    {
+        await OpenDiagnosedVisitAsync();
+        await _service.CreatePrescriptionAsync(
+            3,
+            "VIS-202610-0011",
+            new CreatePrescriptionRequest(
+                Items:
+                [
+                    new CreatePrescriptionItemRequest(
+                        MedicineId: 1,
+                        PrescribedQuantity: 10,
+                        DoseScheduleText: "Sáng 1 viên"),
+                ]));
+
+        var completed = await _service.CompleteVisitAsync(3, "VIS-202610-0011");
+        var issuedId = completed.ClinicalContext.PrescriptionSummary.LatestPrescriptionId!.Value;
+
+        var cancelled = await _service.CancelPrescriptionAsync(
+            3,
+            "VIS-202610-0011",
+            issuedId,
+            new CancelPrescriptionRequest(Reason: "Bệnh nhân không cần dùng thuốc nữa"));
+
+        Assert.Equal("PRESCRIPTION_CANCELLED", cancelled.ActionOutcome);
+        Assert.Equal("CANCELLED", cancelled.ClinicalContext.PrescriptionSummary.LatestPrescriptionStatus);
+        Assert.False(cancelled.ClinicalContext.PrescriptionSummary.CanModifyOrCancelLatest);
+
+        var rx = await _db.Prescriptions.FirstAsync(p => p.Id == issuedId);
+        Assert.Equal("CANCELLED", rx.Status);
+        Assert.True(await _db.AuditLogs.AnyAsync(a => a.Action == "PRESCRIPTION_CANCELLED"));
+    }
+
+    [Fact]
+    public async Task ReplaceOrCancelPrescription_PaidMedicineCharge_ThrowsConflictException()
+    {
+        await OpenDiagnosedVisitAsync();
+        await _service.CreatePrescriptionAsync(
+            3,
+            "VIS-202610-0011",
+            new CreatePrescriptionRequest(
+                Items:
+                [
+                    new CreatePrescriptionItemRequest(
+                        MedicineId: 1,
+                        PrescribedQuantity: 10,
+                        DoseScheduleText: "Sáng 1 viên"),
+                ]));
+
+        var completed = await _service.CompleteVisitAsync(3, "VIS-202610-0011");
+        var issuedId = completed.ClinicalContext.PrescriptionSummary.LatestPrescriptionId!.Value;
+
+        var charge = new Domain.Entities.VisitCharge
+        {
+            VisitId = 11,
+            PrescriptionId = issuedId,
+            ChargeType = Domain.Constants.VisitChargeTypes.Medicine,
+            Status = Domain.Constants.VisitChargeStatuses.Active,
+            UnitPrice = 50_000m,
+        };
+        _db.VisitCharges.Add(charge);
+        await _db.SaveChangesAsync();
+
+        _db.Payments.Add(new Domain.Entities.Payment
+        {
+            VisitId = 11,
+            VisitChargeId = charge.Id,
+            Amount = 50_000m,
+            Status = "PAID",
+        });
+        await _db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ConflictException>(() =>
+            _service.CancelPrescriptionAsync(
+                3,
+                "VIS-202610-0011",
+                issuedId,
+                new CancelPrescriptionRequest(Reason: "Thử hủy đơn đã thanh toán")));
+    }
+
     private async Task OpenDiagnosedVisitAsync()
     {
         await _service.OpenWorkspaceAsync(3, "VIS-202610-0011");

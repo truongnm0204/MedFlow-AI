@@ -85,23 +85,32 @@ export function EmrPrintSheetFrame(props: EmrPrintSheetFrameProps) {
         {props.children}
       </div>
 
-      <div className="mt-6 flex items-end justify-between border-t border-slate-200 pt-4 text-xs text-slate-600">
+      <div className="mt-6 flex items-end justify-between gap-4 border-t border-slate-200 pt-4 text-xs text-slate-600">
         <div>
           <p>{props.footerNote}</p>
           <p className="mt-0.5 font-mono text-[11px] text-slate-500">{props.pageLabel}</p>
         </div>
-        <div className="min-w-[200px] text-center">
-          <p className="font-medium text-slate-700">{props.signDate}</p>
-          <p className="mt-0.5 font-bold text-slate-900">{props.signRole}</p>
-          {props.verifiedLabel ? (
-            <div className="my-2 inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-primary">
-              <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{props.verifiedLabel}</span>
+        <div className="flex items-start gap-6">
+          <div className="min-w-[160px] text-center">
+            <p className="font-bold text-slate-900">Xác nhận cơ sở KCB</p>
+            <p className="mt-0.5 text-[11px] text-slate-500">(Ký, đóng dấu nếu nộp bảo hiểm)</p>
+            <div className="mx-auto mt-2 flex h-12 w-32 items-center justify-center rounded border border-dashed border-slate-300 text-[10px] text-slate-400">
+              Dấu cơ sở y tế
             </div>
-          ) : (
-            <div className="h-10" />
-          )}
-          <p className="text-sm font-bold text-slate-900">{props.signName}</p>
+          </div>
+          <div className="min-w-[190px] text-center">
+            <p className="font-medium text-slate-700">{props.signDate}</p>
+            <p className="mt-0.5 font-bold text-slate-900">{props.signRole}</p>
+            {props.verifiedLabel ? (
+              <div className="my-2 inline-flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-medium text-primary">
+                <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{props.verifiedLabel}</span>
+              </div>
+            ) : (
+              <div className="h-10" />
+            )}
+            <p className="text-sm font-bold text-slate-900">{props.signName}</p>
+          </div>
         </div>
       </div>
     </article>

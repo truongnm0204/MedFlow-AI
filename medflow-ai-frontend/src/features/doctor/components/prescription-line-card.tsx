@@ -28,13 +28,17 @@ export function PrescriptionLineCard({
   const fieldClass =
     'rounded-lg border border-border px-3 py-2 text-sm font-normal text-ink disabled:opacity-60';
 
-  /** Chọn thuốc từ danh mục: điền ID (DTO number → string input) + mã vào dòng đơn. */
+  /** Chọn thuốc từ danh mục DB: lưu ngầm ID + mã + tên hiển thị vào dòng đơn. */
   const handleSelectMedicine = (medicine: DoctorMedicineItemDto) => {
     onChange({
       medicineId: String(medicine.medicineId),
       medicineCode: medicine.medicineCode,
+      medicineName: medicine.medicineName,
     });
   };
+
+  const isSelectedFromDb = line.medicineId.trim().length > 0 && Number(line.medicineId) > 0;
+  const displayValue = line.medicineName?.trim() || line.medicineCode;
 
   return (
     <Card>
@@ -42,25 +46,24 @@ export function PrescriptionLineCard({
         <div className="md:col-span-2">
           <MedicinePickerCombobox
             id={`medicine-picker-line-${index + 1}`}
-            label={`Mã thuốc dòng ${index + 1}`}
-            value={line.medicineCode}
+            label="Tên thuốc"
+            value={displayValue}
+            selectedMedicineCode={line.medicineCode}
+            selectedMedicineName={line.medicineName}
+            isSelectedFromDb={isSelectedFromDb}
             disabled={disabled}
-            onTextChange={(text) => onChange({ medicineCode: text })}
+            onTextChange={(text) =>
+              onChange({
+                medicineId: '',
+                medicineCode: text,
+                medicineName: '',
+              })
+            }
             onSelect={handleSelectMedicine}
           />
         </div>
         <label className="flex flex-col gap-1 text-xs font-semibold text-navy">
-          {`ID thuốc dòng ${index + 1}`}
-          <input
-            inputMode="numeric"
-            value={line.medicineId}
-            disabled={disabled}
-            onChange={(event) => onChange({ medicineId: event.target.value })}
-            className={fieldClass}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-semibold text-navy">
-          {`Số lượng dòng ${index + 1}`}
+          Số lượng
           <input
             inputMode="decimal"
             value={line.prescribedQuantity}
@@ -70,7 +73,7 @@ export function PrescriptionLineCard({
           />
         </label>
         <label className="flex flex-col gap-1 text-xs font-semibold text-navy">
-          {`Lịch dùng dòng ${index + 1}`}
+          Lịch dùng
           <input
             value={line.doseScheduleText}
             disabled={disabled}
@@ -79,7 +82,7 @@ export function PrescriptionLineCard({
           />
         </label>
         <label className="flex flex-col gap-1 text-xs font-semibold text-navy md:col-span-2">
-          {`Hướng dẫn dòng ${index + 1}`}
+          Hướng dẫn
           <input
             value={line.instructions}
             disabled={disabled}
@@ -96,7 +99,7 @@ export function PrescriptionLineCard({
             onClick={onRemove}
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
-            {`Xóa dòng ${index + 1}`}
+            Xóa thuốc
           </Button>
         </div>
       </CardContent>

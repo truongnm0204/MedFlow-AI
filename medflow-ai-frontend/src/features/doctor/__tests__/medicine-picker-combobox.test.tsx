@@ -81,12 +81,13 @@ describe('Medicine picker combobox trong form kê đơn', () => {
     });
   });
 
-  it('gõ tìm → debounce gọi API 1 lần → render gợi ý → click chọn điền medicineId/medicineCode', async () => {
+  it('gõ tìm → debounce gọi API → render gợi ý → click chọn không hiện ô ID thô và xác nhận thuốc DB', async () => {
     authenticateAsDoctor();
     const getSpy = mockWorkspaceAndMedicines([PARA_MEDICINE]);
 
     renderPage();
-    const searchInput = await screen.findByLabelText('Mã thuốc dòng 1');
+    const searchInput = await screen.findByLabelText('Tên thuốc');
+    expect(screen.queryByLabelText('ID thuốc dòng 1')).not.toBeInTheDocument();
 
     fireEvent.change(searchInput, { target: { value: 'para' } });
     fireEvent.change(searchInput, { target: { value: 'paracetamol' } });
@@ -104,38 +105,42 @@ describe('Medicine picker combobox trong form kê đơn', () => {
       const calls = getSpy.mock.calls.filter((call) =>
         String(call[0]).includes('/doctor/medicines'),
       );
-      expect(calls).toHaveLength(1);
-      expect(calls[0][1]).toMatchObject({ params: expect.objectContaining({ q: 'paracetamol' }) });
+      expect(calls.length).toBeGreaterThanOrEqual(1);
+      expect(calls.at(-1)?.[1]).toMatchObject({
+        params: expect.objectContaining({ q: 'paracetamol' }),
+      });
     });
 
     // Click thật bằng chuột: mousedown (preventDefault giữ focus) rồi click phải đăng ký chọn.
     fireEvent.mouseDown(suggestion);
     fireEvent.click(suggestion);
 
-    expect(screen.getByLabelText('ID thuốc dòng 1')).toHaveValue('42');
-    expect(screen.getByLabelText('Mã thuốc dòng 1')).toHaveValue('PARA-500');
+    expect(screen.getByLabelText('Tên thuốc')).toHaveValue('Paracetamol 500mg');
+    expect(screen.getByText(/Đã chọn từ danh mục:/i)).toBeInTheDocument();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
-  it('gõ tay không chọn gợi ý vẫn giữ giá trị và không điền ID', async () => {
+  it('gõ tay không chọn gợi ý thì hiển thị nhắc chọn thuốc từ danh mục bệnh viện', async () => {
     authenticateAsDoctor();
     mockWorkspaceAndMedicines([PARA_MEDICINE]);
 
     renderPage();
-    const searchInput = await screen.findByLabelText('Mã thuốc dòng 1');
+    const searchInput = await screen.findByLabelText('Tên thuốc');
 
     fireEvent.change(searchInput, { target: { value: 'thuốc ngoài danh mục' } });
     await screen.findByRole('option', { name: /Paracetamol 500mg/i });
 
-    // Blur mà không click chọn: giá trị tay vẫn giữ nguyên, dropdown đóng.
+    // Blur mà không click chọn: giá trị tay vẫn giữ nguyên, dropdown đóng, nhắc chọn từ DB.
     fireEvent.blur(searchInput);
 
-    expect(screen.getByLabelText('Mã thuốc dòng 1')).toHaveValue('thuốc ngoài danh mục');
-    expect(screen.getByLabelText('ID thuốc dòng 1')).toHaveValue('');
+    expect(screen.getByLabelText('Tên thuốc')).toHaveValue('thuốc ngoài danh mục');
+    expect(
+      screen.getByText(/Vui lòng chọn một thuốc có sẵn trong danh sách gợi ý của bệnh viện/i),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
-  it('lỗi mạng khi tìm thuốc vẫn cho gõ tay bình thường', async () => {
+  it('lỗi mạng khi tìm thuốc hiển thị cảnh báo', async () => {
     authenticateAsDoctor();
     vi.spyOn(apiClient, 'get').mockImplementation((url: unknown) => {
       if (String(url).includes('/doctor/medicines')) {
@@ -145,22 +150,24 @@ describe('Medicine picker combobox trong form kê đơn', () => {
     });
 
     renderPage();
-    const searchInput = await screen.findByLabelText('Mã thuốc dòng 1');
+    const searchInput = await screen.findByLabelText('Tên thuốc');
 
     fireEvent.change(searchInput, { target: { value: 'para' } });
     expect(await screen.findByRole('alert')).toHaveTextContent(/Không kết nối được máy chủ/i);
     expect(searchInput).toHaveValue('para');
   });
 
-  it('danh sách rỗng hiển thị trạng thái trống và vẫn nhập tay được', async () => {
+  it('danh sách rỗng hiển thị không tìm thấy thuốc trong danh mục bệnh viện', async () => {
     authenticateAsDoctor();
     mockWorkspaceAndMedicines([]);
 
     renderPage();
-    const searchInput = await screen.findByLabelText('Mã thuốc dòng 1');
+    const searchInput = await screen.findByLabelText('Tên thuốc');
 
     fireEvent.change(searchInput, { target: { value: 'xyz' } });
-    expect(await screen.findByText(/Không tìm thấy thuốc trong danh mục/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Không tìm thấy thuốc này trong danh mục bệnh viện/i),
+    ).toBeInTheDocument();
     expect(searchInput).toHaveValue('xyz');
   });
 });
@@ -183,7 +190,7 @@ describe('Dropdown thuốc — scrollIntoView + z-index', () => {
     const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView');
 
     renderPage();
-    const searchInput = await screen.findByLabelText('Mã thuốc dòng 1');
+    const searchInput = await screen.findByLabelText('Tên thuốc');
     fireEvent.change(searchInput, { target: { value: 'para' } });
 
     await screen.findByRole('option', { name: /Paracetamol 500mg/i });

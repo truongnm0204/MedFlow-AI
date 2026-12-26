@@ -1,9 +1,11 @@
 using System.Security.Claims;
 using MedFlow.Application.DTOs.Consultation;
+using MedFlow.Application.DTOs.Patients;
 using MedFlow.Application.Interfaces.Services;
 using MedFlow.Domain.Constants;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace MedFlow.API.Controllers;
 
@@ -12,10 +14,14 @@ namespace MedFlow.API.Controllers;
 public sealed class DoctorMedicalHistoryController : ControllerBase
 {
     private readonly IMedicalHistoryService _medicalHistoryService;
+    private readonly IPatientMedicalRecordService? _medicalRecordService;
 
-    public DoctorMedicalHistoryController(IMedicalHistoryService medicalHistoryService)
+    public DoctorMedicalHistoryController(
+        IMedicalHistoryService medicalHistoryService,
+        IPatientMedicalRecordService? medicalRecordService = null)
     {
         _medicalHistoryService = medicalHistoryService;
+        _medicalRecordService = medicalRecordService;
     }
 
     /// <summary>
@@ -109,6 +115,53 @@ public sealed class DoctorMedicalHistoryController : ControllerBase
             ct);
 
         return Ok(result);
+    }
+
+    /// <summary>
+    /// GET /api/v1/doctor/medical-records/{idOrCode} — Lấy chi tiết hồ sơ bệnh án & đơn thuốc đã hoàn tất để bác sĩ xem/in (#1140).
+    /// </summary>
+    [HttpGet("api/v1/doctor/medical-records/{idOrCode}")]
+    [ProducesResponseType<PatientMedicalRecordDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PatientMedicalRecordDetailDto>> GetMedicalRecordForPrint(
+        [FromRoute] string idOrCode,
+        CancellationToken ct = default)
+    {
+        var service = _medicalRecordService
+            ?? throw new NotSupportedException("Dịch vụ hồ sơ bệnh án chưa được cấu hình.");
+
+        return Ok(await service.GetDoctorMedicalRecordAsync(GetUserId(), idOrCode, ct, GetIp()));
+    }
+
+    /// <summary>
+    /// POST /api/v1/doctor/medical-records/{idOrCode}/print-audit — Ghi nhận audit log khi bác sĩ in hồ sơ bệnh án / đơn thuốc (#1140).
+    /// </summary>
+    [HttpPost("api/v1/doctor/medical-records/{idOrCode}/print-audit")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> RecordMedicalRecordPrintAudit(
+        [FromRoute] string idOrCode,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] RecordDoctorMedicalRecordPrintRequest? request = null,
+        CancellationToken ct = default)
+    {
+        var service = _medicalRecordService
+            ?? throw new NotSupportedException("Dịch vụ hồ sơ bệnh án chưa được cấu hình.");
+
+        await service.RecordDoctorMedicalRecordPrintAuditAsync(
+            GetUserId(),
+            idOrCode,
+            request?.DocFilter,
+            request?.PrescriptionCode,
+            ct,
+            GetIp());
+
+        return NoContent();
     }
 
     private long GetUserId()

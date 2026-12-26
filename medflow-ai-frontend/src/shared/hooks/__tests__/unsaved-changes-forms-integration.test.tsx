@@ -218,9 +218,31 @@ describe('Issue #825 — 16 Forms Unsaved Change Protection & Edge-Case Matrix',
 
   it('[3/16] DoctorCreatePrescriptionPage blocks leaving dirty prescription lines and keeps lock when save fails', async () => {
     loginAsRole('DOCTOR');
-    vi.spyOn(apiClient, 'get').mockResolvedValue({
-      data: CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK,
-    } as AxiosResponse);
+    vi.spyOn(apiClient, 'get').mockImplementation(async (url) => {
+      if (typeof url === 'string' && url.includes('/doctor/medicines')) {
+        return {
+          data: {
+            items: [
+              {
+                medicineId: 42,
+                medicineCode: 'PARA-500',
+                medicineName: 'Paracetamol 500mg',
+                activeIngredient: 'Paracetamol',
+                dosageForm: 'Viên nén',
+                dispensingUnit: 'Viên',
+                strength: '500mg',
+              },
+            ],
+            page: 1,
+            pageSize: 20,
+            totalCount: 1,
+          },
+        } as AxiosResponse;
+      }
+      return {
+        data: CONSULTATION_WORKSPACE_IN_PROGRESS_MOCK,
+      } as AxiosResponse;
+    });
     vi.spyOn(apiClient, 'put').mockRejectedValueOnce(new Error('Lỗi máy chủ 500'));
 
     const qc = createTestQueryClient();
@@ -241,9 +263,13 @@ describe('Issue #825 — 16 Forms Unsaved Change Protection & Edge-Case Matrix',
       </QueryClientProvider>,
     );
 
-    const medCodeInput = await screen.findByLabelText('Mã thuốc dòng 1');
-    fireEvent.change(medCodeInput, { target: { value: 'PARA-500' } });
-    fireEvent.change(screen.getByLabelText('Lịch dùng dòng 1'), {
+    const medicineInput = await screen.findByLabelText('Tên thuốc');
+    fireEvent.focus(medicineInput);
+    fireEvent.change(medicineInput, { target: { value: 'Paracetamol' } });
+    const suggestion = await screen.findByRole('option', { name: /Paracetamol 500mg/i });
+    fireEvent.mouseDown(suggestion);
+    fireEvent.click(suggestion);
+    fireEvent.change(screen.getByLabelText('Lịch dùng'), {
       target: { value: 'Ngày 2 lần sau ăn' },
     });
 

@@ -3,7 +3,9 @@ import {
   CheckCircle2,
   ClipboardCheck,
   FileCheck2,
+  FileEdit,
   Lock,
+  Printer,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
@@ -48,6 +50,8 @@ export interface ConsultationCompleteVisitPanelProps {
   isApprovingOverdueResults?: boolean;
   onRefreshWorkspace?: () => Promise<unknown> | void;
   onClearSubmitError?: () => void;
+  onPrintDocument?: (doc: 'rx' | 'all') => void;
+  onManagePrescription?: () => void;
 }
 
 export function ConsultationCompleteVisitPanel({
@@ -68,6 +72,8 @@ export function ConsultationCompleteVisitPanel({
   isApprovingOverdueResults = false,
   onRefreshWorkspace,
   onClearSubmitError,
+  onPrintDocument,
+  onManagePrescription,
 }: ConsultationCompleteVisitPanelProps) {
   const isFinalized =
     clinicalContext.medicalRecordStatus === 'FINALIZED' || workspaceState === 'COMPLETED';
@@ -476,6 +482,57 @@ export function ConsultationCompleteVisitPanel({
                 </strong>
               </span>
             </div>
+
+            {(onPrintDocument || onManagePrescription) && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-emerald-200/80">
+                {onPrintDocument &&
+                clinicalContext.prescriptionSummary.latestPrescriptionId &&
+                (
+                  clinicalContext.prescriptionSummary.latestPrescriptionStatus ?? ''
+                ).toUpperCase() !== 'CANCELLED' ? (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => onPrintDocument('rx')}
+                  >
+                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>In đơn thuốc</span>
+                  </Button>
+                ) : null}
+
+                {onPrintDocument ? (
+                  <Button
+                    type="button"
+                    variant={
+                      clinicalContext.prescriptionSummary.latestPrescriptionId &&
+                      (
+                        clinicalContext.prescriptionSummary.latestPrescriptionStatus ?? ''
+                      ).toUpperCase() !== 'CANCELLED'
+                        ? 'secondary'
+                        : 'primary'
+                    }
+                    size="sm"
+                    onClick={() => onPrintDocument('all')}
+                  >
+                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>In bệnh án &amp; đơn thuốc</span>
+                  </Button>
+                ) : null}
+
+                {onManagePrescription ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={onManagePrescription}
+                  >
+                    <FileEdit className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Điều chỉnh / Quản lý đơn thuốc</span>
+                  </Button>
+                ) : null}
+              </div>
+            )}
           </div>
         )}
 

@@ -1,29 +1,38 @@
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, ReceiptText } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getErrorMessage } from '@/shared/lib/get-error-message';
 
+import { recordDoctorMedicalRecordPrintAudit } from '../api/patient-records.api';
 import { EmrPrintExamSheet } from '../components/print/emr-print-exam-sheet';
 import { EmrPrintPrescriptionSheet } from '../components/print/emr-print-prescription-sheet';
 import type { EmrPaperSize } from '../components/print/emr-print-sheet-frame';
 import { EmrPrintToolbar, type EmrPrintDocFilter } from '../components/print/emr-print-toolbar';
-import { usePatientMedicalRecordDetail } from '../hooks/use-patient-medical-records';
+import {
+  useDoctorMedicalRecordDetail,
+  usePatientMedicalRecordDetail,
+} from '../hooks/use-patient-medical-records';
 
 function parseDocFilter(value: string | null): EmrPrintDocFilter {
   return value === 'exam' || value === 'rx' ? value : 'all';
 }
 
 /**
- * SCR-PRT-01 — Màn xem trước & in Phiếu khám + Đơn thuốc của bệnh nhân.
- * Route: /emr/:recordId/print (và /patient/emr/:recordId/print); query ?doc=all|exam|rx&rx=<mã đơn>.
- * Nút In ở trang chi tiết mở màn này; chỉ tại đây mới gọi window.print().
+ * SCR-PRT-01 — Màn xem trước & in Phiếu khám + Đơn thuốc của bệnh nhân & bác sĩ.
+ * Route: /emr/:recordId/print, /patient/emr/:recordId/print, /doctor/emr/:recordId/print; query ?doc=all|exam|rx&rx=<mã đơn>.
+ * Nút In ở trang chi tiết / bàn khám mở màn này; chỉ tại đây mới gọi window.print().
  */
-export function MedicalRecordPrintPage() {
+export function MedicalRecordPrintPage({ mode }: { mode?: 'patient' | 'doctor' } = {}) {
   const { recordId } = useParams<{ recordId: string }>();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
-  const query = usePatientMedicalRecordDetail(recordId);
+  const resolvedMode = mode ?? (location.pathname.startsWith('/doctor/') ? 'doctor' : 'patient');
+  const isDoctorMode = resolvedMode === 'doctor';
+  const patientQuery = usePatientMedicalRecordDetail(recordId, !isDoctorMode);
+  const doctorQuery = useDoctorMedicalRecordDetail(recordId, isDoctorMode);
+  const query = isDoctorMode ? doctorQuery : patientQuery;
   const detail = query.data;
 
   const [docFilter, setDocFilter] = useState<EmrPrintDocFilter>(() =>
@@ -47,9 +56,15 @@ export function MedicalRecordPrintPage() {
   const handlePrint = useCallback(() => {
     const previousTitle = document.title;
     if (detail) document.title = `Phieu-kham-don-thuoc-${detail.recordCode}`;
+    if (isDoctorMode && recordId) {
+      void recordDoctorMedicalRecordPrintAudit(recordId, {
+        docFilter,
+        prescriptionCode: prescriptions[0]?.prescriptionCode ?? rxCodeFilter ?? null,
+      }).catch(() => undefined);
+    }
     window.print();
     document.title = previousTitle;
-  }, [detail]);
+  }, [detail, docFilter, isDoctorMode, prescriptions, recordId, rxCodeFilter]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -64,6 +79,7 @@ export function MedicalRecordPrintPage() {
 
   const goBack = () => {
     if (window.history.length > 1) navigate(-1);
+    else if (isDoctorMode) navigate('/doctor/workbench');
     else navigate(recordId ? `/emr/${encodeURIComponent(recordId)}` : '/emr');
   };
 
@@ -113,6 +129,25 @@ export function MedicalRecordPrintPage() {
             <p className="mt-1 text-xs text-slate-600">
               {getErrorMessage(query.error, 'Hồ sơ chưa khóa hoặc không thuộc phạm vi của bạn.')}
             </p>
+          </div>
+        )}
+
+        {detail && (
+          <div className="flex w-full max-w-[210mm] flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/90 px-4 py-2.5 text-xs text-slate-700 print:hidden">
+            <p>
+              <span className="font-semibold text-slate-900">Hồ sơ nộp bảo hiểm thương mại:</span>{' '}
+              gồm (1) Phiếu kết quả khám bệnh ngoại trú, (2) Đơn thuốc, và (3) Biên lai thu tiền /
+              Bảng kê chi phí lượt khám.
+            </p>
+            {!isDoctorMode && (
+              <Link
+                to={`/payments/${encodeURIComponent(detail.visitCode ?? String(detail.visitId))}`}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-sky-300 bg-white px-3 py-1.5 font-semibold text-primary hover:bg-sky-100"
+              >
+                <ReceiptText className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Xem / In biên lai viện phí</span>
+              </Link>
+            )}
           </div>
         )}
 

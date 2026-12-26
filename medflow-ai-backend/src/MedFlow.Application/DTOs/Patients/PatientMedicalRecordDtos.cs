@@ -116,7 +116,9 @@ public sealed record PatientMedicalRecordPrescriptionSummaryDto(
     string? PrescribingDoctorName,
     int ItemCount,
     bool CanViewPrescriptionDetail,
-    IReadOnlyList<PatientMedicalRecordPrescriptionItemSummaryDto> Items);
+    IReadOnlyList<PatientMedicalRecordPrescriptionItemSummaryDto> Items,
+    long? ReplacesPrescriptionId = null,
+    string? FulfillmentChoice = null);
 
 public sealed record PatientMedicalRecordDetailDto(
     long MedicalRecordId,
@@ -164,4 +166,11 @@ public sealed record PatientMedicalRecordDetailDto(
     string? DischargeInstructions = null,
     string? FollowUpInstructions = null,
     string? FollowUpDate = null,
-    string? WarningSigns = null);
+    string? WarningSigns = null,
+    string? IdentificationMasked = null,
+    string? PatientPhone = null,
+    string? PatientAddress = null);
+
+public sealed record RecordDoctorMedicalRecordPrintRequest(
+    string? DocFilter = null,
+    string? PrescriptionCode = null);

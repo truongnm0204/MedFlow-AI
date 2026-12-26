@@ -134,4 +134,31 @@ public interface IConsultationWorkspaceService
         string? ipAddress = null,
         CancellationToken ct = default)
         => throw new NotSupportedException("HandoffToDiagnosticAsync is not implemented by this test double.");
+
+    Task<ConsultationWorkspaceResponseDto> DeleteDraftPrescriptionAsync(
+        long actorUserId,
+        string visitIdOrCode,
+        int? expectedStateVersion = null,
+        int? expectedRevisionNo = null,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+        => throw new NotSupportedException("DeleteDraftPrescriptionAsync is not implemented by this test double.");
+
+    Task<ConsultationWorkspaceResponseDto> ReplacePrescriptionAsync(
+        long actorUserId,
+        string visitIdOrCode,
+        long prescriptionId,
+        ReplacePrescriptionRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+        => throw new NotSupportedException("ReplacePrescriptionAsync is not implemented by this test double.");
+
+    Task<ConsultationWorkspaceResponseDto> CancelPrescriptionAsync(
+        long actorUserId,
+        string visitIdOrCode,
+        long prescriptionId,
+        CancelPrescriptionRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+        => throw new NotSupportedException("CancelPrescriptionAsync is not implemented by this test double.");
 }

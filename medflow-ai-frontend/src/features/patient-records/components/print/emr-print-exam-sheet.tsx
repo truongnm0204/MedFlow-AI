@@ -80,6 +80,18 @@ export function EmrPrintExamSheet({ detail, paper, zoom, pageLabel }: EmrPrintEx
             <span className="text-slate-600">Ngày khám:</span>{' '}
             <span className="font-medium text-slate-900">{formatEmrDateVn(detail.visitDate)}</span>
           </div>
+          <div>
+            <span className="text-slate-600">Số CCCD/Định danh:</span>{' '}
+            <span className="font-mono font-medium text-slate-900">
+              {detail.identificationMasked ?? '—'}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-600">Số điện thoại:</span>{' '}
+            <span className="font-mono font-medium text-slate-900">
+              {detail.patientPhone ?? '—'}
+            </span>
+          </div>
           {detail.bloodType && (
             <div>
               <span className="text-slate-600">Nhóm máu:</span>{' '}
@@ -92,6 +104,10 @@ export function EmrPrintExamSheet({ detail, paper, zoom, pageLabel }: EmrPrintEx
               <span className="font-medium text-slate-900">{detail.specialtyName}</span>
             </div>
           )}
+          <div className="col-span-2">
+            <span className="text-slate-600">Địa chỉ cư trú:</span>{' '}
+            <span className="font-medium text-slate-900">{detail.patientAddress ?? '—'}</span>
+          </div>
         </div>
       </section>
 

@@ -21,3 +21,15 @@ public sealed record CreatePrescriptionItemRequest(
     int? DurationDays = null,
     string? AdministrationRoute = null,
     string? Instructions = null);
+
+public sealed record ReplacePrescriptionRequest(
+    IReadOnlyList<CreatePrescriptionItemRequest>? Items = null,
+    string? FulfillmentChoice = null,
+    string? Reason = null,
+    int? ExpectedStateVersion = null,
+    int? ExpectedRevisionNo = null);
+
+public sealed record CancelPrescriptionRequest(
+    string? Reason = null,
+    int? ExpectedStateVersion = null,
+    int? ExpectedRevisionNo = null);

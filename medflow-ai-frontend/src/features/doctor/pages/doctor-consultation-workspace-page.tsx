@@ -710,6 +710,16 @@ export function DoctorConsultationWorkspacePage({
                       isApprovingOverdueResults={approveOverdueMutation.isPending}
                       onRefreshWorkspace={() => refetch()}
                       onClearSubmitError={() => setCompleteVisitError(null)}
+                      onPrintDocument={(doc) =>
+                        navigate(
+                          `/doctor/emr/${encodeURIComponent(data.visit.visitCode)}/print?doc=${doc}`,
+                        )
+                      }
+                      onManagePrescription={() =>
+                        navigate(
+                          `/doctor/consultation/${encodeURIComponent(data.visit.visitCode)}/prescription`,
+                        )
+                      }
                     />
                   </div>
 

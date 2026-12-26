@@ -2,6 +2,7 @@ import { apiClient } from '@/shared/lib/axios';
 
 import type {
   ApproveOverdueReturnResultsRequest,
+  CancelPrescriptionRequest,
   CompleteClinicalReviewRequest,
   CompleteVisitRequest,
   ConsultationWorkspaceResponseDto,
@@ -13,6 +14,7 @@ import type {
   OpenConsultationWorkspaceRequest,
   RecordClinicalExaminationRequest,
   RecordDiagnosisRequest,
+  ReplacePrescriptionRequest,
   RevalidateDiagnosticOrderRequest,
   SearchIcd10CodesParams,
 } from '../types/consultation-workspace.types';
@@ -117,6 +119,60 @@ export async function savePrescription(
   const encoded = encodeURIComponent(idOrCode.trim());
   const { data } = await apiClient.put<ConsultationWorkspaceResponseDto>(
     `/doctor/consultation/${encoded}/prescription`,
+    payload,
+  );
+  return data;
+}
+
+/**
+ * Xóa đơn thuốc nháp (DRAFT) của lượt khám (`DELETE /doctor/consultation/{idOrCode}/prescriptions/draft` — #1141).
+ */
+export async function deleteDraftPrescription(
+  idOrCode: string,
+  params?: { expectedStateVersion?: number | null; expectedRevisionNo?: number | null },
+): Promise<ConsultationWorkspaceResponseDto> {
+  const encoded = encodeURIComponent(idOrCode.trim());
+  const cleanParams: Record<string, number> = {};
+  if (params?.expectedStateVersion && params.expectedStateVersion > 0) {
+    cleanParams.expectedStateVersion = params.expectedStateVersion;
+  }
+  if (params?.expectedRevisionNo && params.expectedRevisionNo > 0) {
+    cleanParams.expectedRevisionNo = params.expectedRevisionNo;
+  }
+  const { data } = await apiClient.delete<ConsultationWorkspaceResponseDto>(
+    `/doctor/consultation/${encoded}/prescriptions/draft`,
+    { params: cleanParams },
+  );
+  return data;
+}
+
+/**
+ * Điều chỉnh / thay thế đơn thuốc đã phát hành (`POST /doctor/consultation/{idOrCode}/prescriptions/{prescriptionId}/replace` — #1141).
+ */
+export async function replacePrescription(
+  idOrCode: string,
+  prescriptionId: number,
+  payload: ReplacePrescriptionRequest,
+): Promise<ConsultationWorkspaceResponseDto> {
+  const encoded = encodeURIComponent(idOrCode.trim());
+  const { data } = await apiClient.post<ConsultationWorkspaceResponseDto>(
+    `/doctor/consultation/${encoded}/prescriptions/${prescriptionId}/replace`,
+    payload,
+  );
+  return data;
+}
+
+/**
+ * Hủy đơn thuốc đã phát hành có lý do (`POST /doctor/consultation/{idOrCode}/prescriptions/{prescriptionId}/cancel` — #1141).
+ */
+export async function cancelPrescription(
+  idOrCode: string,
+  prescriptionId: number,
+  payload: CancelPrescriptionRequest,
+): Promise<ConsultationWorkspaceResponseDto> {
+  const encoded = encodeURIComponent(idOrCode.trim());
+  const { data } = await apiClient.post<ConsultationWorkspaceResponseDto>(
+    `/doctor/consultation/${encoded}/prescriptions/${prescriptionId}/cancel`,
     payload,
   );
   return data;

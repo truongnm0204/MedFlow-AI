@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { NextActionButton } from '@/shared/components/journey';
 import { Alert } from '@/shared/ui/alert';
@@ -31,6 +31,7 @@ export function WorkbenchCaseView({
   onOpenPaymentQr,
 }: WorkbenchCaseViewProps) {
   const { workspace, viewedStep } = controller;
+  const [conclusionTab, setConclusionTab] = useState<'diagnosis' | 'prescription'>('diagnosis');
   const isSignFormOpen = viewedStep === WORKBENCH_STEPS.length && controller.signFormOpen;
 
   return (
@@ -100,9 +101,11 @@ export function WorkbenchCaseView({
                 />
               ) : viewedStep === 4 ? (
                 <WorkbenchConclusionStep
+                  key={workspace.visit.visitCode}
                   workspace={workspace}
                   onReload={controller.refetchWorkspace}
                   onDirtyChange={controller.setDiagnosisDirty}
+                  defaultTab={conclusionTab}
                   onOpenSign={() => {
                     controller.setViewedStep(5);
                     controller.setSignFormOpen(true);
@@ -116,6 +119,10 @@ export function WorkbenchCaseView({
                   onToggleForm={controller.setSignFormOpen}
                   onRefreshWorkspace={controller.refetchWorkspace}
                   onCompleted={controller.refetchWorkspace}
+                  onOpenPrescription={() => {
+                    setConclusionTab('prescription');
+                    controller.setViewedStep(4);
+                  }}
                 />
               )}
             </div>

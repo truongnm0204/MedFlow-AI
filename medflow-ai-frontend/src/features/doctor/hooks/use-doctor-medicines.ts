@@ -21,8 +21,8 @@ export function useDoctorMedicineSearch(query: string, enabled = true) {
   const normalized = debouncedQuery.trim();
   const search = useQuery({
     queryKey: ['doctor', 'medicines', normalized],
-    queryFn: () => searchDoctorMedicines({ q: normalized, page: 1, pageSize: 20 }),
-    enabled: enabled && normalized.length > 0,
+    queryFn: () => searchDoctorMedicines({ q: normalized || undefined, page: 1, pageSize: 20 }),
+    enabled,
     staleTime: 60_000,
     placeholderData: keepPreviousData,
   });

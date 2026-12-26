@@ -2108,6 +2108,16 @@ function AppRoutes() {
         }
       />
       <Route
+        path="/doctor/emr/:recordId/print"
+        element={
+          <RequireAuth>
+            <RequireRole allowedRoles={['DOCTOR']}>
+              <MedicalRecordPrintPage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
         path="/patient/emr/:recordId/print"
         element={
           <RequireAuth>

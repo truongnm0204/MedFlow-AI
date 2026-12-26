@@ -165,12 +165,51 @@ public sealed record ConsultationDiagnosticSummaryDto(
     int UndecidedOptionalPendingCount = 0,
     int ReviewRequiredCount = 0);
 
+public sealed record ConsultationPrescriptionItemDto(
+    long ItemId,
+    long MedicineId,
+    string? MedicineCode,
+    string MedicineName,
+    string? Strength,
+    string? DosageForm,
+    string? DispensingUnit,
+    decimal PrescribedQuantity,
+    decimal? SingleDoseQuantity,
+    string? SingleDoseUnit,
+    string? DoseScheduleText,
+    string? Frequency,
+    int? DurationDays,
+    string? AdministrationRoute,
+    string? Instructions);
+
+public sealed record ConsultationPrescriptionHistoryDto(
+    long PrescriptionId,
+    string? PrescriptionCode,
+    string Status,
+    string? FulfillmentChoice,
+    DateTime? CreatedAt,
+    DateTime? IssuedAt,
+    long? ReplacesPrescriptionId,
+    int ItemCount,
+    string? PaymentStatus,
+    bool CanModifyOrCancel,
+    string? ModifyOrCancelDisabledReason,
+    IReadOnlyList<ConsultationPrescriptionItemDto> Items);
+
 public sealed record ConsultationPrescriptionSummaryDto(
     int TotalPrescriptions,
     string? LatestPrescriptionCode,
     string? LatestPrescriptionStatus,
     DateTime? LatestIssuedAt,
-    int ItemCount);
+    int ItemCount,
+    long? LatestPrescriptionId = null,
+    string? LatestFulfillmentChoice = null,
+    long? LatestReplacesPrescriptionId = null,
+    string? LatestPrescriptionPaymentStatus = null,
+    bool CanModifyOrCancelLatest = false,
+    string? ModifyOrCancelDisabledReason = null,
+    IReadOnlyList<ConsultationPrescriptionItemDto>? LatestItems = null,
+    IReadOnlyList<ConsultationPrescriptionHistoryDto>? PrescriptionHistory = null);
 
 public sealed record ConsultationWorkspaceActionDto(
     string Id,
